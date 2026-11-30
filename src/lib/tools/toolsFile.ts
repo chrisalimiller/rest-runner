@@ -1,18 +1,19 @@
 import { cleanCollections, locate, type Collection } from "../collections";
 import { addByPath, mergeById, replaceNode, type ExportedRequest } from "../flows/flowFile";
 import { validateImportedMethods } from "../importMethods";
+import { containsGraphql } from "../graphql";
 import { toolUsesLists, toolUsesRows } from "./lists";
 import { cleanTools } from "./tools";
 import type { Tool } from "./types";
 
-/** The newest tools file this version of the app reads. Version 2 is a file with a tool that uses lists, version 3 one with a Fields block that shows a list as a table. */
-export const TOOLS_FILE_VERSION = 3;
+/** The newest tools file this version of the app reads. Version 2 is a file with a tool that uses lists, version 3 one with a Fields block that shows a list as a table, version 4 one with a GraphQL request. */
+export const TOOLS_FILE_VERSION = 4;
 
 /** File format for exporting tools together with the saved requests they use. Same shape and rules as the flows file. */
 export interface ToolsFile {
   app: "rest-runner";
   kind: "tools";
-  version: 1 | 2 | 3;
+  version: 1 | 2 | 3 | 4;
   exportedAt: string;
   tools: Tool[];
   requests: ExportedRequest[];
@@ -36,6 +37,11 @@ export function toolsVersionNeeded(tools: Tool[]): 1 | 2 | 3 {
   return tools.some(toolUsesRows) ? 3 : tools.some(toolUsesLists) ? 2 : 1;
 }
 
+/** The version of a tools file: as `toolsVersionNeeded`, or 4 when one of its saved requests is GraphQL. */
+export function toolsFileVersionNeeded(tools: Tool[], requests: ExportedRequest[]): 1 | 2 | 3 | 4 {
+  return containsGraphql(requests) ? 4 : toolsVersionNeeded(tools);
+}
+
 /** Throws when a file says it needs a newer tools format than this app reads. */
 export function assertToolsVersionReadable(version: unknown): void {
   if (typeof version === "number" && version > TOOLS_FILE_VERSION) throw new Error("This file needs a newer REST Runner.");
@@ -43,8 +49,9 @@ export function assertToolsVersionReadable(version: unknown): void {
 
 export function toToolsFile(tools: Tool[], collections: Collection[]): string {
   // Stays version 1 or 2, byte for byte the same shape as before, unless a tool uses something only a newer version knows.
-  const version = toolsVersionNeeded(tools);
-  const file: ToolsFile = { app: "rest-runner", kind: "tools", version, exportedAt: new Date().toISOString(), tools, requests: requestsUsedBy(tools, collections) };
+  const requests = requestsUsedBy(tools, collections);
+  const version = toolsFileVersionNeeded(tools, requests);
+  const file: ToolsFile = { app: "rest-runner", kind: "tools", version, exportedAt: new Date().toISOString(), tools, requests };
   return JSON.stringify(file, null, 2);
 }
 

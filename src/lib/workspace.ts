@@ -24,6 +24,10 @@ import { validateImportedMethods } from "./importMethods";
 import type { TestSuite } from "./testing/types";
 import { detectPostmanFile, importPostmanCollection, importPostmanEnvironment } from "./postman";
 import type { RequestDef } from "./types";
+import { assertFileVersionReadable, containsGraphql } from "./graphql";
+
+/** The newest workspace file this app reads. Version 5 holds a GraphQL request; files without one stay version 4. */
+export const WORKSPACE_FILE_VERSION = 5;
 
 /**
  * File format for exporting and importing a whole workspace: collections,
@@ -35,7 +39,7 @@ import type { RequestDef } from "./types";
 export interface WorkspaceFile {
   app: "rest-runner";
   kind: "workspace";
-  version: 4;
+  version: 4 | 5;
   exportedAt: string;
   collections: Collection[];
   environments: Environment[];
@@ -81,7 +85,8 @@ export function toWorkspaceFile(
   const file: WorkspaceFile = {
     app: "rest-runner",
     kind: "workspace",
-    version: 4,
+    // Stays version 4, byte for byte as before, unless a request is GraphQL.
+    version: containsGraphql([collections, options.suites, options.flows, options.tools]) ? 5 : 4,
     exportedAt: new Date().toISOString(),
     collections,
     environments,
@@ -236,6 +241,7 @@ export function importWorkspace(text: string, current: Workspace): WorkspaceImpo
   if (!["collections", "savedRequests", "environments", "suites", "flows", "tools"].some((k) => Array.isArray(data[k]))) {
     throw new Error("This REST Runner file has no collections, environments, test suites, flows or tools to import.");
   }
+  assertFileVersionReadable(data.version, WORKSPACE_FILE_VERSION);
   assertToolsVersionReadable(data.toolsVersion);
   const base = importCollectionsAndEnvironments(data, current.collections, current.environments);
   const suites = mergeById(current.suites, cleanSuites(data.suites));
