@@ -1,6 +1,7 @@
 import { certificateForExport, type CertificateEntry } from "./certificates";
 import { emptyRow, newRequest } from "./defaults";
 import { newId } from "./ids";
+import { graphqlPartsFromJson } from "./graphql";
 import { formatJson, stripJsonComments } from "./jsonFormat";
 import { HTTP_METHODS, type AuthConfig, type BodyMode, type HttpMethod, type KeyValue, type RequestDef } from "./types";
 
@@ -11,6 +12,8 @@ export interface CurlNote {
   /** "warn" is shown to the user; "info" is for things that are only worth a line in the details. */
   level: "info" | "warn";
   text: string;
+  /** The banner shows a button for this note. */
+  action?: "keep-json";
 }
 
 export interface CurlCommand {
@@ -519,6 +522,7 @@ function summarize(def: RequestDef): string {
   const headers = def.headers.filter((h) => h.key.trim() !== "").length;
   if (headers > 0) parts.push(`${headers} header${headers === 1 ? "" : "s"}`);
   if (def.bodyMode === "json") parts.push("JSON body");
+  else if (def.bodyMode === "graphql") parts.push("GraphQL body");
   else if (def.bodyMode === "urlencoded") parts.push("form body");
   else if (def.bodyMode === "text") parts.push("text body");
   if (def.auth.type === "bearer") parts.push("Bearer token");
@@ -772,8 +776,19 @@ function buildCommand(tokens: Tok[], line: number, raw: string, options: CurlPar
     warn("--get was combined with a body option, so the body was left out.");
   }
 
+  let graphqlVariables: string | undefined;
+  let graphqlOperationName: string | undefined;
   if (bodyMode === "json") {
-    body = formatJson(body) ?? body;
+    const gql = method === "GET" || method === "HEAD" ? null : graphqlPartsFromJson(body);
+    if (gql) {
+      bodyMode = "graphql";
+      body = gql.query;
+      graphqlVariables = gql.variables;
+      graphqlOperationName = gql.operationName;
+      notes.push({ level: "info", text: "The body has the shape of a GraphQL request (query, variables), so it was imported as one.", action: "keep-json" });
+    } else {
+      body = formatJson(body) ?? body;
+    }
     dropContentType("application/json");
   } else if (bodyMode === "urlencoded") {
     dropContentType("application/x-www-form-urlencoded");
@@ -799,6 +814,7 @@ function buildCommand(tokens: Tok[], line: number, raw: string, options: CurlPar
     headers: [...headers, emptyRow()],
     bodyMode,
     body,
+    ...(bodyMode === "graphql" ? { graphqlVariables, ...(graphqlOperationName ? { graphqlOperationName } : {}) } : {}),
     formBody: [...formBody, emptyRow()],
     auth,
   };

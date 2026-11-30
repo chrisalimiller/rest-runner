@@ -13,6 +13,8 @@ interface Props {
   onToggleVars: () => void;
   onUndo: () => void;
   onDismiss: () => void;
+  /** The body was imported as GraphQL; this turns it into a plain JSON body. */
+  onKeepJson?: () => void;
 }
 
 /** Joins "a, b and c". */
@@ -24,7 +26,7 @@ function listNames(names: string[]): React.ReactNode[] {
 }
 
 /** Under the URL row after a cURL command filled a request: what was done, what was left out, and Undo. */
-export function CurlBanner({ summary, swaps, envName, usingVars, notes, onToggleVars, onUndo, onDismiss }: Props) {
+export function CurlBanner({ summary, swaps, envName, usingVars, notes, onToggleVars, onUndo, onDismiss, onKeepJson }: Props) {
   const names = [...new Set(swaps.map((s) => s.name))];
   const env = envName || "the selected environment";
   return (
@@ -63,6 +65,14 @@ export function CurlBanner({ summary, swaps, envName, usingVars, notes, onToggle
         {notes.map((n, i) => (
           <li key={i}>
             <span className={`curl-mark ${n.level === "warn" ? "warn" : "muted"}`}>{n.level === "warn" ? "!" : "·"}</span> {n.text}
+            {n.action === "keep-json" && onKeepJson && (
+              <>
+                {" "}
+                <button className="link-btn" onClick={onKeepJson}>
+                  Keep as JSON
+                </button>
+              </>
+            )}
           </li>
         ))}
       </ul>

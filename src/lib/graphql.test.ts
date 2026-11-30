@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newRequest } from "./defaults";
-import { applyGraphqlTemplate, containsGraphql, graphqlWithoutComments } from "./graphql";
+import { applyGraphqlTemplate, containsGraphql, graphqlToJsonRequest, graphqlWithoutComments } from "./graphql";
 import { toFlowsFile, importFlowsFile } from "./flows/flowFile";
 import { newFlow } from "./flows/flows";
 import { sendRequest } from "./http";
@@ -205,5 +205,15 @@ describe("file versions", () => {
     void newBlock;
     expect(JSON.parse(toToolsFile([tool], [g])).version).toBe(4);
     expect(JSON.parse(toToolsFile([tool], [restCollection()])).version).toBe(1);
+  });
+});
+
+describe("graphqlToJsonRequest", () => {
+  it("builds the JSON body from the query, variables and operation name", () => {
+    const def = { ...newRequest(), bodyMode: "graphql" as const, body: "query A { a }", graphqlVariables: '{\n // note\n "x": 1\n}', graphqlOperationName: "A", graphqlErrorsFail: false };
+    const json = graphqlToJsonRequest(def);
+    expect(json.bodyMode).toBe("json");
+    expect(JSON.parse(json.body)).toEqual({ query: "query A { a }", variables: { x: 1 }, operationName: "A" });
+    expect("graphqlVariables" in json || "graphqlErrorsFail" in json).toBe(false);
   });
 });

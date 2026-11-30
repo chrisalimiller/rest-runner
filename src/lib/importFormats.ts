@@ -1,3 +1,4 @@
+import { graphqlPartsFromJson } from "./graphql";
 import { requestNode, type Collection, type FolderNode, type TreeNode } from "./collections";
 import { emptyRow } from "./defaults";
 import type { Environment } from "./environments";
@@ -210,6 +211,7 @@ export function parseBrunoCollection(data: unknown): ParsedCollections {
       let bodyMode: BodyMode = "none";
       let text = "";
       let form: KeyValue[] = [];
+      let graphqlVariables: string | undefined;
       switch (body.mode) {
         case "json":
           bodyMode = "json";
@@ -232,16 +234,9 @@ export function parseBrunoCollection(data: unknown): ParsedCollections {
           break;
         case "graphql": {
           const g = isObj(body.graphql) ? body.graphql : {};
-          bodyMode = "json";
-          const out: Json = { query: str(g.query) };
-          if (str(g.variables).trim() !== "") {
-            try {
-              out.variables = JSON.parse(str(g.variables));
-            } catch {
-              out.variables = str(g.variables);
-            }
-          }
-          text = JSON.stringify(out, null, 2);
+          bodyMode = "graphql";
+          text = str(g.query);
+          graphqlVariables = str(g.variables);
           break;
         }
       }
@@ -256,6 +251,7 @@ export function parseBrunoCollection(data: unknown): ParsedCollections {
         headers: rowsOrEmpty(brunoRows(r.headers)),
         bodyMode,
         body: text,
+        ...(bodyMode === "graphql" ? { graphqlVariables } : {}),
         formBody: rowsOrEmpty(form),
         auth: brunoAuth(r.auth, where, warnings),
       };
@@ -327,7 +323,15 @@ export function parseInsomnia(data: unknown): ParsedCollections {
     let bodyMode: BodyMode = "none";
     let text = "";
     let form: KeyValue[] = [];
-    if (mime.includes("json") || mime === "application/graphql") {
+    let graphqlVariables: string | undefined;
+    let graphqlOperationName: string | undefined;
+    const gql = mime === "application/graphql" ? graphqlPartsFromJson(tx(body.text)) : null;
+    if (gql) {
+      bodyMode = "graphql";
+      text = gql.query;
+      graphqlVariables = gql.variables;
+      graphqlOperationName = gql.operationName || undefined;
+    } else if (mime.includes("json") || mime === "application/graphql") {
       bodyMode = "json";
       text = tx(body.text);
     } else if (mime === "application/x-www-form-urlencoded") {
@@ -359,6 +363,7 @@ export function parseInsomnia(data: unknown): ParsedCollections {
       headers: rowsOrEmpty(rows(r.headers)),
       bodyMode,
       body: text,
+      ...(bodyMode === "graphql" ? { graphqlVariables, ...(graphqlOperationName ? { graphqlOperationName } : {}) } : {}),
       formBody: rowsOrEmpty(form),
       auth,
     };

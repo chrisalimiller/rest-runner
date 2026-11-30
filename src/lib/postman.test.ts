@@ -95,7 +95,8 @@ describe("importPostmanCollection", () => {
   it("converts graphql and rejects other files", () => {
     const g = importPostmanCollection({ info: { name: "G" }, item: [{ name: "q", request: { method: "POST", url: "x", body: { mode: "graphql", graphql: { query: "{a}", variables: '{"x":1}' } } } }] });
     const d = listRequests([g.collection])[0].request;
-    expect(JSON.parse(d.body)).toEqual({ query: "{a}", variables: { x: 1 } });
+    expect(d).toMatchObject({ bodyMode: "graphql", body: "{a}", graphqlVariables: '{"x":1}' });
+    expect(prepareRequest(d, {}).body).toBe('{"query":"{a}","variables":{"x":1}}');
     expect(() => importPostmanCollection({})).toThrow(/not a Postman/);
   });
 });

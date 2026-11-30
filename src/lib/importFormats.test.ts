@@ -216,3 +216,35 @@ describe("parseInsomnia", () => {
     expect(() => parseInsomnia({ _type: "export", resources: [] })).toThrow(/no requests/);
   });
 });
+
+describe("GraphQL requests", () => {
+  const requestsOf = (items: ReturnType<typeof parseBrunoCollection>["collections"][number]["items"]) => items.flatMap((i) => (i.kind === "request" ? [i.request] : []));
+
+  it("Bruno graphql bodies become GraphQL bodies", () => {
+    const r = parseBrunoCollection({
+      name: "G",
+      version: "1",
+      brunoConfig: {},
+      items: [{ type: "graphql-request", name: "Q", request: { method: "POST", url: "u", body: { mode: "graphql", graphql: { query: "{ a }", variables: '{"x": {{x}}}' } } } }],
+    });
+    expect(requestsOf(r.collections[0].items)[0]).toMatchObject({ bodyMode: "graphql", body: "{ a }", graphqlVariables: '{"x": {{x}}}' });
+  });
+
+  it("Insomnia graphql bodies become GraphQL bodies, other JSON stays JSON", () => {
+    const base = { _type: "request", method: "POST", url: "u", parentId: "wrk_1" };
+    const r = parseInsomnia({
+      _type: "export",
+      resources: [
+        { _id: "wrk_1", _type: "workspace", name: "W" },
+        { ...base, _id: "r1", metaSortKey: 1, name: "G", body: { mimeType: "application/graphql", text: '{"query":"{ a }","variables":{"x":1},"operationName":"A"}' } },
+        { ...base, _id: "r2", metaSortKey: 2, name: "Ext", body: { mimeType: "application/graphql", text: '{"query":"{ a }","extensions":{}}' } },
+        { ...base, _id: "r3", metaSortKey: 3, name: "J", body: { mimeType: "application/json", text: '{"query":"{ a }"}' } },
+      ],
+    });
+    const [g, ext, j] = requestsOf(r.collections[0].items);
+    expect(g).toMatchObject({ bodyMode: "graphql", body: "{ a }", graphqlOperationName: "A" });
+    expect(JSON.parse(g.graphqlVariables ?? "")).toEqual({ x: 1 });
+    expect(ext.bodyMode).toBe("json");
+    expect(j.bodyMode).toBe("json");
+  });
+});

@@ -58,6 +58,7 @@ import { openSidePanel } from "./lib/sidePanels";
 import { newRequest } from "./lib/defaults";
 import { earlierSends, whenLabel } from "./lib/earlierSends";
 import { cleanHistory, fitHistory, historyLabel, historyOutcome, MAX_HISTORY_BODY, responseNotKept } from "./lib/history";
+import { graphqlToJsonRequest } from "./lib/graphql";
 import { looksLikeCurl, parseCurl, type CurlCommand, type CurlNote } from "./lib/curlImport";
 import { matchVariables, type VarSwap } from "./lib/curlVariables";
 import { SecretStatusBanner } from "./components/shell/SecretStatusBanner";
@@ -1158,6 +1159,12 @@ export default function App({ active = true, shell, command }: Props) {
         }}
         onUndo={() => undoCurl(activeId)}
         onDismiss={() => dropCurlBanner(activeId)}
+        onKeepJson={() => {
+          const graphqlDef = def;
+          applyTabs((s) => updateTabDef(s, activeId, () => graphqlToJsonRequest(graphqlDef)));
+          dropCurlBanner(activeId);
+          toast.show({ message: "Kept the body as JSON", onUndo: () => applyTabs((s) => updateTabDef(s, activeId, () => graphqlDef)) });
+        }}
       />
     ) : undefined;
   const sends = earlierSends(history, runs.filter((r) => !runDelete.hidden.has(r.id)), def);
