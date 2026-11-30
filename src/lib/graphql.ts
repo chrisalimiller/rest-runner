@@ -73,7 +73,7 @@ export function applyGraphqlTemplate(input: string, vars: Vars): string {
         if (p.kind === "block") {
           // A block string has no escape for a backslash, but \""" ends up as an escaped triple quote. So triple quotes get
           // escaped, and a value that ends in a backslash gets a space after it so it cannot escape the closing quotes.
-          const escaped = value.replace(/"""/g, '\\"""');
+          const escaped = value.split('"""').join('\\"""');
           return escaped.endsWith("\\") ? `${escaped} ` : escaped;
         }
         return value;
