@@ -92,6 +92,10 @@ describe("applyGraphqlTemplate", () => {
     expect(out).toBe('{ post(body: """line1\nsay \\"""hi\\"""""") }');
   });
 
+  it("keeps a trailing backslash from escaping the closing quotes of a block string", () => {
+    expect(applyGraphqlTemplate('{ a(b: """{{v}}""") c }', { v: "C:\\dir\\" })).toBe('{ a(b: """C:\\dir\\ """) c }');
+  });
+
   it("skips # comments, even with a placeholder or quote in them", () => {
     const q = '# who is {{name}}\n{ user(name: "{{name}}") } # "tail {{name}}';
     expect(applyGraphqlTemplate(q, { name: "Bo" })).toBe('# who is {{name}}\n{ user(name: "Bo") } # "tail {{name}}');

@@ -70,7 +70,12 @@ export function applyGraphqlTemplate(input: string, vars: Vars): string {
         if (!Object.prototype.hasOwnProperty.call(vars, name)) return match;
         const value = vars[name];
         if (p.kind === "string") return JSON.stringify(value).slice(1, -1);
-        if (p.kind === "block") return value.replace(/"""/g, '\\"""');
+        if (p.kind === "block") {
+          // A block string has no escape for a backslash, but \""" ends up as an escaped triple quote. So triple quotes get
+          // escaped, and a value that ends in a backslash gets a space after it so it cannot escape the closing quotes.
+          const escaped = value.replace(/"""/g, '\\"""');
+          return escaped.endsWith("\\") ? `${escaped} ` : escaped;
+        }
         return value;
       });
     })
