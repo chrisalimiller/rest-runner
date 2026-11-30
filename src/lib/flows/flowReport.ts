@@ -1,5 +1,6 @@
 import { redactReport } from "../secrets";
-import { CALL_COLUMNS, callCells, csvFile, emptyCallCells, type CsvOptions } from "../reportCsv";
+import { GRAPHQL_REPORT_CSS } from "../graphqlErrors";
+import { anyGraphql, callCellsFor, callColumnsFor, csvFile, emptyCallCells, type CsvOptions } from "../reportCsv";
 import { iterationText } from "../testing/caseStatus";
 import { caseBodyHtml, scriptLog, toTestHtmlReport } from "../testing/testReport";
 import type { Vars } from "../template";
@@ -102,6 +103,7 @@ function formatDuration(ms: number): string {
  */
 export function toFlowCsvReport(run: FlowRun, options?: CsvOptions): string {
   run = redactReport(run, options?.secrets ?? []);
+  const gql = anyGraphql(orderedSteps(run).flatMap((s) => (s.child?.results ?? []).map((r) => r.outcome)));
   const head = [
     "step",
     "branch",
@@ -118,7 +120,7 @@ export function toFlowCsvReport(run: FlowRun, options?: CsvOptions): string {
     "iteration",
     "case_result",
     "failed_checks",
-    ...CALL_COLUMNS,
+    ...callColumnsFor(gql),
     "script_output",
     "case_notes",
     "flow_result",
@@ -139,7 +141,7 @@ export function toFlowCsvReport(run: FlowRun, options?: CsvOptions): string {
       s.notes.join("\n"),
       varChanges(s.varsBefore, s.varsAfter).join("\n"),
     ];
-    rows.push([...stepCells, "", "", "", "", ...emptyCallCells(), "", "", end]);
+    rows.push([...stepCells, "", "", "", "", ...emptyCallCells(gql), "", "", end]);
     for (const r of s.child?.results ?? []) {
       rows.push([
         ...stepCells,
@@ -150,7 +152,7 @@ export function toFlowCsvReport(run: FlowRun, options?: CsvOptions): string {
           .filter((c) => !c.passed)
           .map((c) => `${c.name}${c.message ? `: ${c.message}` : ""}`)
           .join("\n"),
-        ...callCells(r.outcome, options),
+        ...callCellsFor(r.outcome, options ?? {}, gql),
         scriptLog(r),
         r.notes.join("\n"),
         end,
@@ -231,6 +233,7 @@ summary .type, summary .where, summary .out, summary .ms { color: var(--muted); 
 .notes, .tries { margin: 6px 0; padding-left: 18px; }
 pre { background: var(--soft); padding: 10px; border-radius: 4px; white-space: pre-wrap; word-break: break-word; }
 .kv { width: 100%; } .kv th, .kv td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border); vertical-align: top; word-break: break-all; } .kv th { width: 28%; font-weight: 600; } .kv td, .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+${GRAPHQL_REPORT_CSS}
 .status { font-weight: 600; } .status.ok { color: var(--ok); } .status.bad { color: var(--bad); } .status.redir { color: #2563eb; }
 .checks { list-style: none; padding: 0; margin: 0; } .checks li { padding: 2px 0; } .checks li.ok b { color: var(--ok); } .checks li.bad b { color: var(--bad); } .checks .msg { color: var(--muted); font-size: 12px; }
 iframe.child { width: 100%; height: 600px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }

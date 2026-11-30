@@ -240,3 +240,11 @@ describe("rowDetail", () => {
     expect(d.tables[0].more).toBe(5);
   });
 });
+
+describe("callView with GraphQL errors", () => {
+  it("is an http-error with the messages even for a 200", () => {
+    const v = callView({ result: done("c1", {}, 200, { graphqlErrors: ["Nope"] }), sending: false, lookingUp: false });
+    expect(v).toMatchObject({ kind: "http-error", status: 200, graphqlErrors: ["Nope"] });
+    expect(statusLabel(v)).toBe("GraphQL errors · 120 ms");
+  });
+});

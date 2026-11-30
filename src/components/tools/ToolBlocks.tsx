@@ -174,7 +174,7 @@ export function BlockCard({ block, tool, state, findRequest, actions }: CardProp
  * the time, faint; anything else says its status plainly.
  */
 export function headerStatus(view: CallView): { text: string; tone: string; loud: boolean } | null {
-  if ((view.kind === "ok" || view.kind === "http-error") && view.status >= 200 && view.status < 300) {
+  if ((view.kind === "ok" || view.kind === "http-error") && view.status >= 200 && view.status < 300 && !(view.kind === "http-error" && view.graphqlErrors)) {
     return view.ms === undefined ? null : { text: formatMs(view.ms), tone: "faint", loud: false };
   }
   const text = statusLabel(view);
@@ -336,8 +336,20 @@ function ActionResult({ result, view }: { result: CallResult; view: CallView }) 
         <strong>{statusLabel(view)}</strong>
         {result.response?.statusText ? ` ${result.response.statusText}` : ""}
       </p>
+      {view.kind === "http-error" && view.graphqlErrors && <GraphqlErrorList messages={view.graphqlErrors} />}
       {body && <pre className="code-view tool-error-body">{body}</pre>}
     </div>
+  );
+}
+
+/** The error messages of a GraphQL response that came back with a 200. */
+function GraphqlErrorList({ messages }: { messages: string[] }) {
+  return (
+    <ul className="graphql-errors-list small">
+      {messages.map((m, i) => (
+        <li key={i}>{m}</li>
+      ))}
+    </ul>
   );
 }
 
@@ -401,9 +413,10 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
       return (
         <div className="tool-problem">
           <p className="tone-bad tool-problem-text">
-            <strong>{view.status}</strong>
-            {result?.response?.statusText ? ` ${result.response.statusText}` : ""}
+            <strong>{view.graphqlErrors ? "GraphQL errors" : view.status}</strong>
+            {!view.graphqlErrors && result?.response?.statusText ? ` ${result.response.statusText}` : ""}
           </p>
+          {view.graphqlErrors && <GraphqlErrorList messages={view.graphqlErrors} />}
           {body && <pre className="code-view tool-error-body">{body}</pre>}
           <div className="tool-problem-actions">
             <RetryButton call={call} actions={actions} disabled={state.running} />

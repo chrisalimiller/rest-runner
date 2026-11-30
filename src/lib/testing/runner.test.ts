@@ -396,3 +396,29 @@ describe("case retry", () => {
     expect(result?.attempts).toBeUndefined();
   });
 });
+
+describe("GraphQL errors in a 200 response", () => {
+  const errBody = JSON.stringify({ data: null, errors: [{ message: "Nope" }] });
+  const gqlCase = (extra: Partial<TestCase["request"]> = {}) => {
+    const tc = makeCase("gql", "https://api.test/graphql");
+    return { ...tc, request: { ...tc.request, method: "POST" as const, bodyMode: "graphql" as const, body: "{ a }", ...extra } };
+  };
+
+  it("fails the case with a No GraphQL errors check", async () => {
+    const f = fakeServer(() => ({ status: 200, body: errBody }));
+    const { results } = await run(suiteOf([gqlCase()]), f.send);
+    expect(results[0].passed).toBe(false);
+    expect(results[0].checks.find((c) => c.name === "No GraphQL errors")).toMatchObject({ passed: false, message: "Nope" });
+  });
+
+  it("passes with the check when there are none, and when the request accepts errors", async () => {
+    const ok = fakeServer(() => ({ status: 200, body: '{"data":{"a":1}}' }));
+    const a = await run(suiteOf([gqlCase()]), ok.send);
+    expect(a.results[0].passed).toBe(true);
+    expect(a.results[0].checks.map((c) => c.name)).toContain("No GraphQL errors");
+    const accepting = fakeServer(() => ({ status: 200, body: errBody }));
+    const b = await run(suiteOf([gqlCase({ graphqlErrorsFail: false })]), accepting.send);
+    expect(b.results[0].passed).toBe(true);
+    expect(b.results[0].notes.join(" ")).toContain("GraphQL errors not counted as a failure");
+  });
+});

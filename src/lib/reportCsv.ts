@@ -1,4 +1,5 @@
 import { certificateLabel } from "./certificates";
+import { describeGraphqlError, findGraphqlErrors } from "./graphqlErrors";
 import { durationOf } from "./run";
 import { maskSecrets } from "./secrets";
 import type { SendOutcome } from "./types";
@@ -109,9 +110,31 @@ export function callCells(o: SendOutcome | null | undefined, options: CsvOptions
   ];
 }
 
+/** The extra column CSV reports add, right after the call columns, only when a run holds a GraphQL call. */
+export const GRAPHQL_COLUMN = "graphql_errors";
+
+/** True when any of the outcomes is a GraphQL request. */
+export function anyGraphql(outcomes: Iterable<SendOutcome | null | undefined>): boolean {
+  for (const o of outcomes) if (o?.request.graphql) return true;
+  return false;
+}
+
+/** The call columns, plus graphql_errors for a run that has a GraphQL call. Existing layouts stay as they were otherwise. */
+export function callColumnsFor(withGraphql: boolean): string[] {
+  return withGraphql ? [...CALL_COLUMNS, GRAPHQL_COLUMN] : [...CALL_COLUMNS];
+}
+
+/** callCells, plus the graphql_errors cell (one error per line) when the report has that column. */
+export function callCellsFor(o: SendOutcome | null | undefined, options: CsvOptions, withGraphql: boolean): (string | number)[] {
+  const cells = callCells(o, options);
+  if (!withGraphql) return cells;
+  const found = o?.ok && o.request.graphql ? findGraphqlErrors(o.response.body) : null;
+  return [...cells, found ? safeCell(found.errors.map(describeGraphqlError).join("\n"), options.secrets ?? []) : ""];
+}
+
 /** Empty cells for rows that are not a call (a Set variable step, for example). */
-export function emptyCallCells(): string[] {
-  return CALL_COLUMNS.map(() => "");
+export function emptyCallCells(withGraphql = false): string[] {
+  return callColumnsFor(withGraphql).map(() => "");
 }
 
 /** A CSV file: BOM so Excel reads UTF-8, CRLF row ends. */

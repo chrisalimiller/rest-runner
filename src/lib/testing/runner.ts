@@ -1,4 +1,5 @@
 import type { SendFn } from "../batch";
+import { graphqlErrorsOf, summarizeGraphqlErrors } from "../graphqlErrors";
 import { prepareRequest } from "../request";
 import { combineScripts } from "../requestScripts";
 import { findPlaceholders, type Vars } from "../template";
@@ -191,10 +192,23 @@ async function runCaseOnce(run: CaseRun, options: SuiteRunOptions, ctx: Omit<Sui
   if (implicitStatus) {
     checks.push({ name: "Status is below 400", passed: status < 400, message: `Got ${status}`, source: "status" });
   }
+  // A GraphQL call that reports errors in a 200 response fails, unless the request accepts them.
+  const gqlErrors = graphqlErrorsOf(prepared, outcome.response);
+  const implicitGraphql = !!prepared.graphql?.errorsFail;
+  if (implicitGraphql) {
+    checks.push({
+      name: "No GraphQL errors",
+      passed: !gqlErrors,
+      message: gqlErrors ? `${summarizeGraphqlErrors(gqlErrors)}${gqlErrors.partialData ? " (partial data was returned too)" : ""}` : undefined,
+      source: "status",
+    });
+  } else if (gqlErrors) {
+    notes.push(`GraphQL errors not counted as a failure (the request accepts them): ${summarizeGraphqlErrors(gqlErrors)}.`);
+  }
   checks.push(...scriptChecks(postScript, "post-script"));
 
-  // The implicit status check is not one of the case's own checks.
-  if (checks.length === (implicitStatus ? 1 : 0)) {
+  // The implicit checks are not among the case's own checks.
+  if (checks.length === (implicitStatus ? 1 : 0) + (implicitGraphql ? 1 : 0)) {
     notes.push(
       implicitStatus
         ? "This case has no assertions or tests, so it passes whenever a response comes back with a status below 400."

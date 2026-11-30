@@ -11,6 +11,9 @@ interface Props {
   onQueryChange: (query: string) => void;
   onVariablesChange: (variables: string) => void;
   onOperationNameChange: (name: string) => void;
+  /** A 200 response with an `errors` array fails the call. Defaults to on. */
+  errorsFail?: boolean;
+  onErrorsFailChange?: (fail: boolean) => void;
   lineNumbers?: boolean;
 }
 
@@ -21,7 +24,7 @@ function lineCol(text: string, offset: number): string {
 }
 
 /** The GraphQL body: the query on top, the variables (JSON) below, a draggable divider between them. */
-export function GraphqlEditor({ query, variables, operationName, onQueryChange, onVariablesChange, onOperationNameChange, lineNumbers = false }: Props) {
+export function GraphqlEditor({ query, variables, operationName, onQueryChange, onVariablesChange, onOperationNameChange, errorsFail = true, onErrorsFailChange, lineNumbers = false }: Props) {
   const hover = useVariables();
   const variableHover = hover ? { show: hover.hoverShow, leave: hover.hoverLeave, open: hover.hoverOpen } : undefined;
   const box = useRef<HTMLDivElement>(null);
@@ -134,6 +137,10 @@ export function GraphqlEditor({ query, variables, operationName, onQueryChange, 
           </p>
         )}
       </section>
+      <label className="graphql-toggle" title="GraphQL servers usually answer 200 even when the query failed, with the problems in an errors list. Turn off to treat those responses as passed; the errors are still shown.">
+        <input type="checkbox" checked={errorsFail} onChange={(e) => onErrorsFailChange?.(e.target.checked)} />
+        <span>Treat GraphQL errors as a failure</span>
+      </label>
     </div>
   );
 }

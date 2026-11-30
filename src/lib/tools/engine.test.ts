@@ -558,3 +558,14 @@ describe("runWriteCall", () => {
     expect((await p).state).toBe("stopped");
   });
 });
+
+describe("GraphQL errors in a 200 answer", () => {
+  const gqlDef = { bodyMode: "graphql" as const, method: "POST" as const, body: "{ a }" };
+  it("marks the call as a problem with the messages, unless the request accepts errors", async () => {
+    const reply = () => ({ body: { data: null, errors: [{ message: "Nope", path: ["a"] }] } });
+    const strict = await runLookup(toolOf([mk("a", "r1")]), {}, ctxOf(setup({ r1: "https://x/graphql" }, gqlDef), server(reply).send));
+    expect(byId(strict, "a")).toMatchObject({ state: "done", status: 200, graphqlErrors: ["Nope (at a)"] });
+    const accepting = await runLookup(toolOf([mk("a", "r1")]), {}, ctxOf(setup({ r1: "https://x/graphql" }, { ...gqlDef, graphqlErrorsFail: false }), server(reply).send));
+    expect(byId(accepting, "a").graphqlErrors).toBeUndefined();
+  });
+});
