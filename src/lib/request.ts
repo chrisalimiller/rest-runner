@@ -1,3 +1,4 @@
+import { buildGraphqlBody, graphqlWithoutComments } from "./graphql";
 import { stripJsonComments } from "./jsonFormat";
 import { applyJsonTemplate, applyTemplate, findPlaceholders, type Vars } from "./template";
 import type { AuthConfig, KeyValue, PreparedRequest, RequestDef } from "./types";
@@ -77,9 +78,19 @@ export function prepareRequest(def: RequestDef, vars: Vars = {}): PreparedReques
   }
 
   let body: string | undefined;
+  let graphql: PreparedRequest["graphql"];
+  let error: string | undefined;
   const allowsBody = def.method !== "GET" && def.method !== "HEAD";
   if (allowsBody) {
-    if (def.bodyMode === "json" || def.bodyMode === "text") {
+    if (def.bodyMode === "graphql") {
+      graphql = { errorsFail: def.graphqlErrorsFail !== false };
+      try {
+        body = buildGraphqlBody({ ...def, graphqlOperationName: applyTemplate(def.graphqlOperationName ?? "", vars) }, vars, (text) => applyJsonTemplate(text, vars));
+      } catch (err) {
+        error = err instanceof Error ? err.message : String(err);
+      }
+      if (!hasHeader(headers, "Content-Type")) headers.push(["Content-Type", "application/json"]);
+    } else if (def.bodyMode === "json" || def.bodyMode === "text") {
       body = def.bodyMode === "json" ? applyJsonTemplate(stripJsonComments(def.body), vars) : applyTemplate(def.body, vars);
       if (!hasHeader(headers, "Content-Type")) {
         headers.push(["Content-Type", def.bodyMode === "json" ? "application/json" : "text/plain"]);
@@ -93,7 +104,7 @@ export function prepareRequest(def: RequestDef, vars: Vars = {}): PreparedReques
   }
 
   const url = appendQuery(normalizeUrl(applyTemplate(def.url, vars)), query);
-  return { method: def.method, url, headers, body, ...(credentialHeaders.length ? { credentialHeaders } : {}), ...(def.noCertificate ? { noCertificate: true } : {}) };
+  return { method: def.method, url, headers, body, ...(credentialHeaders.length ? { credentialHeaders } : {}), ...(def.noCertificate ? { noCertificate: true } : {}), ...(graphql ? { graphql } : {}), ...(error ? { error } : {}) };
 }
 
 /** Lists the {{placeholders}} a request uses in the parts that will actually be sent. */
@@ -105,6 +116,7 @@ export function requestPlaceholders(def: RequestDef): string[] {
   addRows(def.params);
   addRows(def.headers);
   const allowsBody = def.method !== "GET" && def.method !== "HEAD";
+  if (allowsBody && def.bodyMode === "graphql") parts.push(graphqlWithoutComments(def.body), stripJsonComments(def.graphqlVariables ?? ""), def.graphqlOperationName ?? "");
   if (allowsBody && (def.bodyMode === "json" || def.bodyMode === "text")) parts.push(def.bodyMode === "json" ? stripJsonComments(def.body) : def.body);
   if (allowsBody && def.bodyMode === "urlencoded") addRows(def.formBody);
   const a = def.auth;

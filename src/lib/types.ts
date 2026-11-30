@@ -16,7 +16,7 @@ export interface KeyValue {
   secret?: boolean;
 }
 
-export type BodyMode = "none" | "json" | "text" | "urlencoded";
+export type BodyMode = "none" | "json" | "text" | "urlencoded" | "graphql";
 
 export type AuthConfig =
   | { type: "none" }
@@ -33,9 +33,16 @@ export interface RequestDef {
   params: KeyValue[];
   headers: KeyValue[];
   bodyMode: BodyMode;
+  /** The raw body. For a GraphQL request, the query text. */
   body: string;
   formBody: KeyValue[];
   auth: AuthConfig;
+  /** GraphQL only: the variables as JSON text, with {{placeholders}} (comments allowed like a JSON body). */
+  graphqlVariables?: string;
+  /** GraphQL only: which operation to run when the query holds several. */
+  graphqlOperationName?: string;
+  /** GraphQL only: a 200 response with an `errors` array fails the call. Missing means it does. */
+  graphqlErrorsFail?: boolean;
   /** JavaScript run before the request is sent (same `rr` API as test cases). Missing on older saved requests. */
   preScript?: string;
   /** JavaScript run after the response arrives. */
@@ -54,6 +61,10 @@ export interface PreparedRequest {
   credentialHeaders?: string[];
   /** Mirrors RequestDef.noCertificate. */
   noCertificate?: boolean;
+  /** Set for GraphQL requests, so runners can apply the errors rule without the RequestDef. */
+  graphql?: { errorsFail: boolean };
+  /** Why the request cannot be sent (for example GraphQL variables that are not valid JSON). Sending it fails with this message. */
+  error?: string;
 }
 
 export interface ResponseResult {

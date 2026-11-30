@@ -82,6 +82,7 @@ export const BODY_LABELS: Record<BodyMode, string> = {
   json: "Raw JSON",
   text: "Raw text",
   urlencoded: "Form (urlencoded)",
+  graphql: "GraphQL",
 };
 
 /** Body mode plus "Valid" / "Invalid JSON" for JSON bodies. */
@@ -99,7 +100,7 @@ export function requestSummaryLine(def: RequestDef): string {
   if (def.auth.type !== "none") parts.push(AUTH_LABELS[def.auth.type]);
   const headers = rowCounts(def.headers).on;
   if (headers) parts.push(`Headers ${headers}`);
-  const body: Record<BodyMode, string> = { none: "", json: "JSON body", text: "Text body", urlencoded: "Form body" };
+  const body: Record<BodyMode, string> = { none: "", json: "JSON body", text: "Text body", urlencoded: "Form body", graphql: "GraphQL body" };
   if (body[def.bodyMode]) parts.push(body[def.bodyMode]);
   return parts.length ? parts.join(" · ") : "No params, auth, headers or body";
 }

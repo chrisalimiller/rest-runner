@@ -4,6 +4,10 @@ import { validateImportedMethods } from "../importMethods";
 import type { TestSuite } from "../testing/types";
 import { cleanImportedFlows } from "./flows";
 import type { Flow } from "./types";
+import { assertFileVersionReadable, containsGraphql } from "../graphql";
+
+/** The newest flows file this app reads. Version 2 holds a GraphQL request. */
+const FLOWS_FILE_VERSION = 2;
 
 /** A saved request a flow uses, with where it sat so the import can put it back in the same place. */
 export interface ExportedRequest {
@@ -16,7 +20,7 @@ export interface ExportedRequest {
 export interface FlowsFile {
   app: "rest-runner";
   kind: "flows";
-  version: 1;
+  version: 1 | 2;
   exportedAt: string;
   flows: Flow[];
   suites: TestSuite[];
@@ -44,7 +48,8 @@ export function itemsUsedBy(flows: Flow[], suites: TestSuite[], collections: Col
 
 export function toFlowsFile(flows: Flow[], suites: TestSuite[], collections: Collection[]): string {
   const used = itemsUsedBy(flows, suites, collections);
-  const file: FlowsFile = { app: "rest-runner", kind: "flows", version: 1, exportedAt: new Date().toISOString(), flows, ...used };
+  const version = containsGraphql([flows, used]) ? 2 : 1;
+  const file: FlowsFile = { app: "rest-runner", kind: "flows", version, exportedAt: new Date().toISOString(), flows, ...used };
   return JSON.stringify(file, null, 2);
 }
 
@@ -121,6 +126,7 @@ export function importFlowsFile(text: string, current: { flows: Flow[]; suites: 
     throw new Error("The file is not valid JSON.");
   }
   if (data.app !== "rest-runner" || data.kind !== "flows") throw new Error("This is not a REST Runner flows file.");
+  assertFileVersionReadable(data.version, FLOWS_FILE_VERSION);
   validateImportedMethods([data.requests, data.suites]);
   const flows = mergeById(current.flows, cleanImportedFlows(data.flows));
   const suites = mergeById(current.suites, cleanSuites(data.suites));

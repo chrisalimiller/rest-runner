@@ -167,7 +167,7 @@ describe("combined workspace file", () => {
     expect(JSON.parse(toWorkspaceFile([], [], { tools: [newTool("Plain")] }))).not.toHaveProperty("toolsVersion");
     const back = importWorkspace(toWorkspaceFile([], [], { tools: [rows] }), empty);
     expect(back.tools[0].blocks[0].fields[0].list?.item?.kind).toBe("rows");
-    const future = JSON.stringify({ app: "rest-runner", kind: "workspace", version: 4, toolsVersion: 4, collections: [], tools: [rows] });
+    const future = JSON.stringify({ app: "rest-runner", kind: "workspace", version: 4, toolsVersion: 5, collections: [], tools: [rows] });
     expect(() => importWorkspace(future, empty)).toThrow(/newer REST Runner/);
     const futureTools = JSON.stringify({ app: "rest-runner", kind: "tools", version: 4, tools: [rows], requests: [] });
     expect(() => importWorkspace(futureTools, empty)).toThrow(/newer REST Runner/);

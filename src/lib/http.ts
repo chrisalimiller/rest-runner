@@ -142,6 +142,7 @@ async function browserSend(req: PreparedRequest, limit: number, signal?: AbortSi
  */
 export async function sendRequest(req: PreparedRequest, signal?: AbortSignal, maxResponseBytes = getResponseLimit()): Promise<SendOutcome> {
   const sentAt = new Date().toISOString();
+  if (req.error) return { ok: false, request: req, sentAt, error: req.error, durationMs: 0 };
   const start = performance.now();
   let current = req;
   let certificate: CertificateUse | undefined;

@@ -20,7 +20,7 @@ export function newRequest(): RequestDef {
   };
 }
 
-const BODY_MODES: readonly BodyMode[] = ["none", "json", "text", "urlencoded"];
+const BODY_MODES: readonly BodyMode[] = ["none", "json", "text", "urlencoded", "graphql"];
 
 function cleanRows(x: unknown): KeyValue[] {
   if (!Array.isArray(x)) return [emptyRow()];
@@ -72,6 +72,9 @@ export function completeRequest(x: unknown): RequestDef | null {
     body: typeof r.body === "string" ? r.body : "",
     formBody: cleanRows(r.formBody),
     auth: cleanAuth(r.auth),
+    ...(typeof r.graphqlVariables === "string" ? { graphqlVariables: r.graphqlVariables } : {}),
+    ...(typeof r.graphqlOperationName === "string" ? { graphqlOperationName: r.graphqlOperationName } : {}),
+    ...(typeof r.graphqlErrorsFail === "boolean" ? { graphqlErrorsFail: r.graphqlErrorsFail } : {}),
     preScript: typeof r.preScript === "string" ? r.preScript : undefined,
     postScript: typeof r.postScript === "string" ? r.postScript : undefined,
   };
