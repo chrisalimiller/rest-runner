@@ -341,6 +341,8 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
                 graphqlOperationName={def.graphqlOperationName}
                 onGraphqlVariablesChange={(graphqlVariables) => onChange({ graphqlVariables })}
                 onGraphqlOperationNameChange={(graphqlOperationName) => onChange({ graphqlOperationName })}
+                graphqlErrorsFail={def.graphqlErrorsFail}
+                onGraphqlErrorsFailChange={(fail) => onChange({ graphqlErrorsFail: fail ? undefined : false })}
               />
             </>
           ) : (

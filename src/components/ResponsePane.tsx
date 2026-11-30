@@ -4,6 +4,8 @@ import { formatMs, statusTone } from "../lib/earlierSends";
 import { prettyBody, splitBytes } from "../lib/format";
 import { CANCELLED, isResponseLimitError, RESPONSE_LIMIT_HINT } from "../lib/http";
 import { BodyView } from "./BodyView";
+import { GraphqlErrorStrip } from "./GraphqlErrorStrip";
+import { graphqlOperationLabel } from "../lib/graphqlErrors";
 import { RainbowText } from "./RainbowText";
 import { useSlidingUnderline } from "./useTabMotion";
 import { ScriptResults, ScriptsBadge, scriptsTabLabel, scriptTestCounts, type ScriptRun } from "./ScriptResults";
@@ -208,6 +210,11 @@ export function ResponsePane({ outcome, sending, isSample = false, sampleLabel, 
               {splitBytes(res.sizeBytes).value} <span className="unit">{splitBytes(res.sizeBytes).unit}</span>
             </span>
           )}
+          {!isSample && graphqlOperationLabel(outcome.request) && (
+            <span className="hero-meta mono" title="The GraphQL operation that was sent">
+              {graphqlOperationLabel(outcome.request)}
+            </span>
+          )}
           {!isSample && outcome.certificate && (
             <span className="hero-meta" title={`Sent with the certificate "${outcome.certificate.name}"`}>
               <LockIcon size={11} /> {outcome.certificate.name}
@@ -282,7 +289,10 @@ export function ResponsePane({ outcome, sending, isSample = false, sampleLabel, 
           (res && bodyNote ? (
             <p className="muted small body-note">{bodyNote}</p>
           ) : res ? (
-            <BodyView body={res.body} pretty={pretty} beautify={beautify} lineNumbers />
+            <>
+              <GraphqlErrorStrip request={outcome.request} body={res.body} />
+              <BodyView body={res.body} pretty={pretty} beautify={beautify} lineNumbers />
+            </>
           ) : (
             <div className="error-box">
               <div className="error-title">

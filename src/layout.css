@@ -3972,3 +3972,43 @@ select:focus-visible,
 .step-group-title {
   margin: 18px 0 8px;
 }
+
+/* GraphQL errors above a response body */
+.graphql-errors {
+  margin: 8px 12px 0;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent);
+  background: color-mix(in srgb, var(--bad) 8%, transparent);
+  border-radius: var(--r-lg);
+}
+
+.graphql-errors.accepted {
+  border-color: var(--border);
+  background: var(--bg-soft);
+}
+
+.graphql-errors.fails.partial {
+  border-color: color-mix(in srgb, var(--warn) 50%, transparent);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+}
+
+.graphql-errors-head {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.graphql-errors-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.graphql-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px 8px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}

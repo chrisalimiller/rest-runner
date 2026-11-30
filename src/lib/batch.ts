@@ -1,3 +1,4 @@
+import { failingGraphqlErrors } from "./graphqlErrors";
 import { sendWithScripts } from "./requestScripts";
 import type { Vars } from "./template";
 import { createWorkerScriptRunner, type ScriptRunner } from "./testing/scriptRunner";
@@ -58,7 +59,9 @@ function withoutColumns(vars: Vars, row: Vars): Vars {
 
 export function isFailure(outcome: SendOutcome, httpErrorsFail: boolean): boolean {
   if (!outcome.ok) return true;
-  return httpErrorsFail && outcome.response.status >= 400;
+  if (httpErrorsFail && outcome.response.status >= 400) return true;
+  // A GraphQL server reports most failures with a 200 and an `errors` array, which fails the call unless the request accepts them.
+  return failingGraphqlErrors(outcome.request, outcome.response) !== null;
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {

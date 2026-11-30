@@ -1,6 +1,7 @@
 import { redactReport } from "../secrets";
+import { GRAPHQL_REPORT_CSS, graphqlErrorsHtml } from "../graphqlErrors";
 import { certificateLabel } from "../certificates";
-import { CALL_COLUMNS, callCells, csvFile, reportBody, type CsvOptions } from "../reportCsv";
+import { anyGraphql, callCellsFor, callColumnsFor, csvFile, reportBody, type CsvOptions } from "../reportCsv";
 import { iterationText } from "./caseStatus";
 import { describeMode } from "./describe";
 import { caseStats, iterationsLabel, requestMs, sourceLabel, testRunTimes, type TestRun } from "./testRun";
@@ -89,6 +90,7 @@ function iterationLabel(r: CaseResult): string {
 /** One line per case per iteration, with every check, the full request and response, script output and notes. */
 export function toTestCsvReport(run: TestRun, options?: CsvOptions): string {
   run = redactReport(run, options?.secrets ?? []);
+  const gql = anyGraphql(run.results.map((r) => r.outcome));
   const head = [
     "iteration",
     "csv_row",
@@ -101,7 +103,7 @@ export function toTestCsvReport(run: TestRun, options?: CsvOptions): string {
     "failed_checks",
     "all_checks",
     "started_at",
-    ...CALL_COLUMNS,
+    ...callColumnsFor(gql),
     "script_output",
     "notes",
     ...run.columns.map((c) => `var:${c}`),
@@ -121,7 +123,7 @@ export function toTestCsvReport(run: TestRun, options?: CsvOptions): string {
       failed.map((c) => `${c.name}${c.message ? `: ${c.message}` : ""}`).join("\n"),
       r.checks.map((c) => `${c.passed ? "PASS" : "FAIL"} ${c.name}`).join("\n"),
       r.startedAt,
-      ...callCells(r.outcome, options),
+      ...callCellsFor(r.outcome, options ?? {}, gql),
       scriptLog(r),
       r.notes.join("\n"),
       ...run.columns.map((c) => r.vars[c] ?? ""),
@@ -203,7 +205,7 @@ ${
   res
     ? `<p><span class="status ${statusClass(r)}">${res.status} ${esc(res.statusText)}</span> · ${res.durationMs} ms · ${res.sizeBytes.toLocaleString()} bytes</p>
 ${kvTable(res.headers)}
-<pre>${res.body ? esc(pretty(reportBody(res.body, res.headers, res.sizeBytes))) : '<span class="muted">(empty body)</span>'}</pre>`
+${graphqlErrorsHtml(o.request, res.body, esc)}<pre>${res.body ? esc(pretty(reportBody(res.body, res.headers, res.sizeBytes))) : '<span class="muted">(empty body)</span>'}</pre>`
     : `<p class="status bad">No response: ${esc(o.ok ? "" : o.error)}</p>`
 }`
     : `<p class="status bad">The request was not sent.</p>`
@@ -261,6 +263,7 @@ table { border-collapse: collapse; } .info td, .info th { text-align: left; padd
 .cases { width: 100%; } .cases th, .cases td { text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--border); } .cases th { color: var(--muted); font-weight: 500; } .cases tbody tr { cursor: pointer; } .cases tbody tr:hover, .cases tr.active { background: var(--soft); }
 .kv { width: 100%; } .kv th, .kv td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border); vertical-align: top; word-break: break-all; } .kv th { width: 28%; font-weight: 600; }
 .log { list-style: none; padding: 0; margin: 0; } .log li { padding: 2px 0; } .log time { color: var(--muted); margin-right: 8px; font-size: 12px; }
+${GRAPHQL_REPORT_CSS}
 .status { font-weight: 600; } .status.ok, .ok { color: var(--ok); } .status.bad, .bad { color: var(--bad); } .status.redir { color: var(--redir); }
 .toolbar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; position: sticky; top: 0; background: var(--bg); padding: 8px 0; }
 .toolbar input[type=search] { flex: 1; min-width: 200px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); }

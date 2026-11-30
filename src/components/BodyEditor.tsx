@@ -21,6 +21,8 @@ interface Props {
   graphqlOperationName?: string;
   onGraphqlVariablesChange?: (variables: string) => void;
   onGraphqlOperationNameChange?: (name: string) => void;
+  graphqlErrorsFail?: boolean;
+  onGraphqlErrorsFailChange?: (fail: boolean) => void;
   /** Show the mode choice, JSON status and Format link. Off when a section header shows them instead. */
   toolbar?: boolean;
   /** Line numbers in the text and JSON editor. */
@@ -43,7 +45,7 @@ function lineCol(text: string, offset: number): string {
   return `line ${line}, column ${col}`;
 }
 
-export function BodyEditor({ mode, body, formBody, placeholderVars, methodAllowsBody, onModeChange, onBodyChange, onFormChange, graphqlVariables = "", graphqlOperationName = "", onGraphqlVariablesChange, onGraphqlOperationNameChange, toolbar = true, lineNumbers = false }: Props) {
+export function BodyEditor({ mode, body, formBody, placeholderVars, methodAllowsBody, onModeChange, onBodyChange, onFormChange, graphqlVariables = "", graphqlOperationName = "", onGraphqlVariablesChange, onGraphqlOperationNameChange, graphqlErrorsFail, onGraphqlErrorsFailChange, toolbar = true, lineNumbers = false }: Props) {
   const variables = useVariables();
   const problem = mode === "json" ? findJsonProblem(body) : null;
 
@@ -110,6 +112,8 @@ export function BodyEditor({ mode, body, formBody, placeholderVars, methodAllows
           onQueryChange={onBodyChange}
           onVariablesChange={(v) => onGraphqlVariablesChange?.(v)}
           onOperationNameChange={(n) => onGraphqlOperationNameChange?.(n)}
+          errorsFail={graphqlErrorsFail !== false}
+          onErrorsFailChange={onGraphqlErrorsFailChange}
           lineNumbers={lineNumbers}
         />
       )}

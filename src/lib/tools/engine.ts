@@ -1,3 +1,4 @@
+import { failingGraphqlErrors, graphqlErrorMessages } from "../graphqlErrors";
 import type { SendFn } from "../batch";
 import { guardFor, type Environment } from "../environments";
 import type { RequestLookup } from "../flows/flows";
@@ -273,7 +274,18 @@ async function sendCall(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRu
     const { outcome } = sent;
     const request = { method: outcome.request.method, url: outcome.request.url };
     if (outcome.ok) {
-      return { callId: call.id, name: call.name, state: "done", status: outcome.response.status, response: outcome.response, request, sentAt: outcome.sentAt, durationMs: outcome.response.durationMs };
+      const gql = failingGraphqlErrors(outcome.request, outcome.response);
+      return {
+        callId: call.id,
+        name: call.name,
+        state: "done",
+        status: outcome.response.status,
+        response: outcome.response,
+        ...(gql ? { graphqlErrors: graphqlErrorMessages(gql) } : {}),
+        request,
+        sentAt: outcome.sentAt,
+        durationMs: outcome.response.durationMs,
+      };
     }
     return { callId: call.id, name: call.name, state: "network-error", error: outcome.error, request, sentAt: outcome.sentAt, durationMs: outcome.durationMs };
   } catch (e) {
@@ -354,7 +366,7 @@ export function withEachResult(result: CallResult, entry: EachResult): CallResul
 
 /** Whether an item's answer is a failure (no response, or an error status). */
 export function eachFailed(r: EachResult): boolean {
-  return r.state === "network-error" || (r.state === "done" && (r.status ?? r.response?.status ?? 0) >= 400);
+  return r.state === "network-error" || (r.state === "done" && ((r.status ?? r.response?.status ?? 0) >= 400 || !!r.graphqlErrors?.length));
 }
 
 /** Runs a per-item call for every item, a few at a time, when it runs on its own (Retry), not inside a lookup. */

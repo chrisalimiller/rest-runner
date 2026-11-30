@@ -87,7 +87,8 @@ export type CallView =
   | { kind: "waiting" }
   | { kind: "running" }
   | { kind: "ok"; status: number; ms?: number }
-  | { kind: "http-error"; status: number; ms?: number }
+  /** An error status, or (graphqlErrors set) a 200 whose GraphQL response held errors. */
+  | { kind: "http-error"; status: number; ms?: number; graphqlErrors?: string[] }
   | { kind: "skipped"; message: string; missingRequest: boolean }
   | { kind: "network-error"; message: string }
   | { kind: "stopped" }
@@ -113,6 +114,7 @@ export function callView({ result, sending, lookingUp }: CallViewInput): CallVie
     case "done": {
       const status = result.status ?? result.response?.status ?? 0;
       const ms = result.durationMs ?? result.response?.durationMs;
+      if (result.graphqlErrors?.length) return { kind: "http-error", status, ms, graphqlErrors: result.graphqlErrors };
       return status >= 400 ? { kind: "http-error", status, ms } : { kind: "ok", status, ms };
     }
     case "skipped":
@@ -128,8 +130,10 @@ export function callView({ result, sending, lookingUp }: CallViewInput): CallVie
 export function statusLabel(v: CallView): string {
   switch (v.kind) {
     case "ok":
-    case "http-error":
-      return v.ms === undefined ? String(v.status) : `${v.status} · ${formatMs(v.ms)}`;
+    case "http-error": {
+      const what = v.kind === "http-error" && v.graphqlErrors ? "GraphQL errors" : String(v.status);
+      return v.ms === undefined ? what : `${what} · ${formatMs(v.ms)}`;
+    }
     case "each": {
       const what = v.failed > 0 ? `${v.failed} of ${v.sent} failed` : `${v.sent} ${v.sent === 1 ? "request" : "requests"}`;
       return v.ms === undefined ? what : `${what} · ${formatMs(v.ms)}`;
@@ -386,6 +390,7 @@ function eachCell(f: BlockField, index: number, results: Record<string, CallResu
     case "done": {
       const status = e.status ?? e.response?.status ?? 0;
       if (status >= 400) return { text: `HTTP ${status}`, status: { kind: "failed", callId, index } };
+      if (e.graphqlErrors?.length) return { text: "GraphQL errors", status: { kind: "failed", callId, index } };
       return { text: formatFieldValue(readPath(eachBody(e), f.path), f.format), status: null };
     }
   }

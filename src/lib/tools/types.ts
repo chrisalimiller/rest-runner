@@ -206,6 +206,8 @@ export interface CallResult {
   /** Present when state is done. */
   status?: number;
   response?: ResponseResult;
+  /** A GraphQL call whose 200 response held errors the request does not accept: the messages. Counts as a problem like an error status. */
+  graphqlErrors?: string[];
   /** Present when state is network-error. */
   error?: string;
   /** What was sent (no headers, so no credentials end up in history). */
@@ -235,6 +237,7 @@ export interface EachResult {
   message?: string;
   status?: number;
   response?: ResponseResult;
+  graphqlErrors?: string[];
   error?: string;
   request?: { method: string; url: string };
   sentAt?: string;

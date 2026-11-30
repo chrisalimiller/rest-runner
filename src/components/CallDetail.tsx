@@ -2,6 +2,7 @@ import { useState } from "react";
 import { currentMasker } from "../lib/secrets";
 import { formatBytes, statusClass } from "../lib/format";
 import { BodyView } from "./BodyView";
+import { GraphqlErrorStrip } from "./GraphqlErrorStrip";
 import { ScriptResults, ScriptsBadge, scriptsTabLabel } from "./ScriptResults";
 import { certificateLabel } from "../lib/certificates";
 import type { RunEntry } from "../lib/run";
@@ -103,7 +104,10 @@ export function CallDetail({ entry }: { entry: RunEntry }) {
         )}
         {tab === "response" &&
           (res ? (
-            <BodyView body={mask(res.body)} />
+            <>
+              <GraphqlErrorStrip request={o.request} body={res.body} />
+              <BodyView body={mask(res.body)} />
+            </>
           ) : (
             <div className="error-box">
               <strong>No response.</strong>

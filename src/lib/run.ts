@@ -1,4 +1,5 @@
 import type { BatchEnd, BatchItemResult, BatchOptions } from "./batch";
+import { graphqlErrorsOf, summarizeGraphqlErrors } from "./graphqlErrors";
 import { scriptNotes } from "./requestScripts";
 import { findPlaceholders, type Vars } from "./template";
 import type { ScriptOutput } from "./testing/types";
@@ -143,6 +144,16 @@ export function entryNotes(result: BatchItemResult, options: BatchOptions, def?:
     );
   } else if (res.status >= 300) {
     notes.push(`HTTP ${res.status} redirect was returned and not followed.`);
+  }
+
+  const gqlErrors = graphqlErrorsOf(req, res);
+  if (gqlErrors) {
+    const partial = gqlErrors.partialData ? " Partial data was returned too." : "";
+    notes.push(
+      req.graphql?.errorsFail
+        ? `GraphQL errors counted as a failure: ${summarizeGraphqlErrors(gqlErrors)}.${partial}`
+        : `GraphQL errors not counted as a failure (the request accepts them): ${summarizeGraphqlErrors(gqlErrors)}.${partial}`,
+    );
   }
 
   const contentType = res.headers.find(([k]) => k.toLowerCase() === "content-type")?.[1];
