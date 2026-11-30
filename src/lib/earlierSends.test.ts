@@ -111,3 +111,12 @@ describe("sendTooltip", () => {
     expect(sendTooltip(older, history)).not.toContain("Since the previous send");
   });
 });
+
+describe("diffSummary for GraphQL", () => {
+  it("counts the variables and operation name as body changes", () => {
+    const base = { ...newRequest(), bodyMode: "graphql" as const, body: "query { a }" };
+    expect(diffSummary(base, { ...base, graphqlVariables: '{"a":1}' })).toBe("body changed");
+    expect(diffSummary(base, { ...base, graphqlOperationName: "A" })).toBe("body changed");
+    expect(diffSummary(base, { ...base, graphqlVariables: "" })).toBeNull();
+  });
+});

@@ -9,7 +9,7 @@
 import { isBoolean, load, save } from "./storage";
 
 /** Which rules decide what is a string or a comment. "plain" treats every bracket as a bracket (curl commands, form bodies). */
-export type BracketLanguage = "json" | "js" | "python" | "shell" | "plain";
+export type BracketLanguage = "json" | "js" | "python" | "shell" | "graphql" | "plain";
 
 export interface BracketToken {
   /** Offset of the bracket character in the text. */
@@ -43,6 +43,7 @@ const RULES: Record<BracketLanguage, Rules> = {
   js: { quotes: "\"'`", multiline: "`", triple: false, slashComments: true, hashComments: false, rawSingle: false },
   python: { quotes: "\"'", multiline: "", triple: true, slashComments: false, hashComments: true, rawSingle: false },
   shell: { quotes: "\"'", multiline: "", triple: false, slashComments: false, hashComments: true, rawSingle: true },
+  graphql: { quotes: '"', multiline: "", triple: true, slashComments: false, hashComments: true, rawSingle: false },
   plain: { quotes: "", multiline: "", triple: false, slashComments: false, hashComments: false, rawSingle: false },
 };
 

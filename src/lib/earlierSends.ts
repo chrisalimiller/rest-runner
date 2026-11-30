@@ -63,7 +63,7 @@ export function diffSummary(prev: RequestDef, def: RequestDef): string | null {
   if (prev.url !== def.url) changed.push("URL");
   if (!sameRows(prev.params, def.params)) changed.push("params");
   if (!sameRows(prev.headers, def.headers)) changed.push("headers");
-  if (prev.bodyMode !== def.bodyMode || prev.body !== def.body || !sameRows(prev.formBody, def.formBody)) changed.push("body");
+  if (prev.bodyMode !== def.bodyMode || prev.body !== def.body || (prev.graphqlVariables ?? "") !== (def.graphqlVariables ?? "") || (prev.graphqlOperationName ?? "") !== (def.graphqlOperationName ?? "") || !sameRows(prev.formBody, def.formBody)) changed.push("body");
   if (JSON.stringify(prev.auth) !== JSON.stringify(def.auth)) changed.push("auth");
   return changed.length ? `${changed.join(", ")} changed` : null;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newRequest } from "./defaults";
 import { prepareRequest } from "./request";
-import { authConfigured, authSummary, bodySummary, countsLabel, loadEditorTab, methodPatch, paramsText, requestSummaryLine, resolvedUrl, placeholderAt, rowCounts, splitPlaceholders } from "./requestSummary";
+import { authConfigured, authSummary, bodyModePatch, bodySummary, countsLabel, loadEditorTab, methodPatch, paramsText, requestSummaryLine, resolvedUrl, placeholderAt, rowCounts, splitPlaceholders } from "./requestSummary";
 import type { KeyValue, RequestDef } from "./types";
 
 const row = (key: string, value: string, enabled = true): KeyValue => ({ id: key + value, key, value, enabled });
@@ -137,5 +137,13 @@ describe("authConfigured", () => {
     expect(authConfigured({ type: "bearer", token: "{{token}}" })).toBe(true);
     expect(authConfigured({ type: "basic", username: "me", password: "" })).toBe(true);
     expect(authConfigured({ type: "apikey", key: "X-Key", value: "", addTo: "query" })).toBe(true);
+  });
+});
+
+describe("bodyModePatch", () => {
+  it("makes a GET request a POST when GraphQL is chosen, and keeps the body", () => {
+    expect(bodyModePatch(req({ method: "GET" }), "graphql")).toEqual({ bodyMode: "graphql", method: "POST" });
+    expect(bodyModePatch(req({ method: "PUT" }), "graphql")).toEqual({ bodyMode: "graphql" });
+    expect(bodyModePatch(req({ method: "GET" }), "json")).toEqual({ bodyMode: "json" });
   });
 });

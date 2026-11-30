@@ -369,6 +369,7 @@ export function isBlankRequest(d: RequestDef): boolean {
     d.url === "" &&
     d.body === "" &&
     d.bodyMode === "none" &&
+    !d.graphqlVariables &&
     d.auth.type === "none" &&
     blankRows(d.params) &&
     blankRows(d.headers) &&

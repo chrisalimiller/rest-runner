@@ -20,6 +20,7 @@ import {
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { useEffect, useRef } from "react";
+import { formatGraphql } from "../lib/graphqlFormat";
 import { findJsonComments, findJsonProblem, formatJson, isFormatShortcut } from "../lib/jsonFormat";
 import { bracketClass, findBrackets, type BracketLanguage, type BracketToken } from "../lib/rainbowBrackets";
 import { placeholderAt, placeholderPattern } from "../lib/requestSummary";
@@ -47,6 +48,61 @@ const scriptLanguages: Record<ScriptViewLanguage, () => Extension> = {
   python: () => python(),
   bash: () => StreamLanguage.define(shell),
 };
+
+const GRAPHQL_KEYWORDS = new Set(["query", "mutation", "subscription", "fragment", "on", "extend", "schema", "type", "interface", "union", "enum", "input", "scalar", "directive", "implements", "repeatable"]);
+
+/** Colours GraphQL: keywords, $variables, Types, field names before a colon, strings, numbers and # comments. */
+const graphqlLanguage = StreamLanguage.define<{ block: boolean }>({
+  name: "graphql",
+  startState: () => ({ block: false }),
+  token(stream, state) {
+    if (state.block) {
+      while (!stream.eol()) {
+        if (stream.match('"""')) {
+          state.block = false;
+          return "string";
+        }
+        stream.next();
+      }
+      return "string";
+    }
+    if (stream.eatSpace()) return null;
+    if (stream.match("{{", false)) {
+      // A {{placeholder}} is coloured by the placeholder marks, so leave it as plain text.
+      if (stream.match(/^\{\{[^{}\n]*\}\}/)) return null;
+    }
+    if (stream.match("#")) {
+      stream.skipToEnd();
+      return "lineComment";
+    }
+    if (stream.match('"""')) {
+      state.block = true;
+      while (!stream.eol()) {
+        if (stream.match('"""')) {
+          state.block = false;
+          break;
+        }
+        stream.next();
+      }
+      return "string";
+    }
+    if (stream.match(/^"(?:[^"\\\n]|\\.)*"?/)) return "string";
+    if (stream.match(/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/)) return "number";
+    if (stream.match(/^\$[A-Za-z_][A-Za-z0-9_]*/)) return "atom";
+    if (stream.match(/^@[A-Za-z_][A-Za-z0-9_]*/)) return "keyword";
+    if (stream.match(/^[A-Za-z_][A-Za-z0-9_]*/)) {
+      const word = stream.current();
+      if (GRAPHQL_KEYWORDS.has(word)) return "keyword";
+      if (word === "true" || word === "false" || word === "null") return "atom";
+      if (/^[A-Z]/.test(word)) return "className";
+      if (stream.match(/^\s*:/, false)) return "propertyName";
+      return null;
+    }
+    stream.next();
+    return null;
+  },
+  languageData: { commentTokens: { line: "#" } },
+});
 
 const editorTheme = EditorView.theme(
   {
@@ -220,6 +276,14 @@ export function formatEditorJson(view: EditorView): boolean {
   return true;
 }
 
+/** Formats the whole document as GraphQL when its brackets and strings are in order. */
+export function formatEditorGraphql(view: EditorView): boolean {
+  const formatted = formatGraphql(view.state.doc.toString());
+  if (formatted === null) return false;
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: formatted } });
+  return true;
+}
+
 /** A warning to mark in the editor. With `replacement`, the hover offers a Replace button that swaps from..to for it. */
 export interface CodeIssue {
   from: number;
@@ -233,6 +297,8 @@ interface Props {
   onChange?: (value: string) => void;
   /** JSON mode adds highlighting, error marks, and format on paste. */
   json?: boolean;
+  /** GraphQL mode adds highlighting and Shift+Alt+F to format the query. */
+  graphql?: boolean;
   /** JavaScript mode adds highlighting, plus the given autocomplete source when there is one. */
   javascript?: boolean;
   completions?: CompletionSource;
@@ -316,6 +382,7 @@ export function CodeEditor({
   onChange,
   json: isJson = false,
   javascript: isJs = false,
+  graphql: isGraphql = false,
   completions,
   findIssues,
   onView,
@@ -368,10 +435,11 @@ export function CodeEditor({
         findIssues && !readOnly ? issueLinter(findIssues) : [],
       ];
     }
+    if (isGraphql) return [graphqlLanguage, syntaxHighlighting(themedHighlight)];
     return isJson ? [json(), jsonCommentTokens, commentMarks, syntaxHighlighting(themedHighlight), readOnly ? [] : [jsonLinter, formatOnPaste]] : [];
   };
 
-  const rainbowLanguage: BracketLanguage = language ? (language === "bash" ? "shell" : "python") : isJs ? "js" : isJson ? "json" : "plain";
+  const rainbowLanguage: BracketLanguage = language ? (language === "bash" ? "shell" : "python") : isJs ? "js" : isGraphql ? "graphql" : isJson ? "json" : "plain";
   const rainbowExtension = (): Extension => (rainbow ? rainbowBrackets(rainbowLanguage) : []);
 
   useEffect(() => {
@@ -405,7 +473,8 @@ export function CodeEditor({
             if (e.metaKey || e.ctrlKey) flushRef.current();
             if (isJs || !isFormatShortcut(e)) return false;
             e.preventDefault();
-            formatEditorJson(v);
+            if (isGraphql) formatEditorGraphql(v);
+            else formatEditorJson(v);
             return true;
           },
           blur() {
@@ -453,7 +522,7 @@ export function CodeEditor({
   useEffect(() => {
     view.current?.dispatch({ effects: modeCompartment.current.reconfigure(modeExtensions()) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isJson, isJs, language, findIssues]);
+  }, [isJson, isJs, isGraphql, language, findIssues]);
 
   useEffect(() => {
     view.current?.dispatch({ effects: rainbowCompartment.current.reconfigure(rainbowExtension()) });

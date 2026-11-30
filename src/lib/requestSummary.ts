@@ -180,6 +180,11 @@ export function loadEditorTab(raw: unknown): DetailsTab {
   return DETAILS_TABS.find((t) => t === r.tab) ?? "body";
 }
 
+/** What choosing a body type changes. GraphQL goes in a POST, so a GET becomes one; the body itself is kept. */
+export function bodyModePatch(def: RequestDef, bodyMode: BodyMode): Partial<RequestDef> {
+  return bodyMode === "graphql" && def.method === "GET" ? { bodyMode, method: "POST" } : { bodyMode };
+}
+
 /** Choosing POST, PUT or PATCH on a request that has no body yet starts it as Raw JSON, the common case; anything already set up is left alone. */
 export function methodPatch(def: RequestDef, method: RequestDef["method"]): Partial<RequestDef> {
   const wantsBody = method === "POST" || method === "PUT" || method === "PATCH";
