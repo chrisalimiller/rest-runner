@@ -38,6 +38,9 @@ Turn saved requests into small lookup pages: type an ID, press Look up, and see 
 
 <p align="center"><img src="docs/images/tools.png" alt="The Tools section: a Subscriber 360 lookup page with several answers side by side" width="760"></p>
 
+### GraphQL
+A GraphQL body type with Query and Variables boxes, `{{placeholders}}` and CSV columns, and failures reported when a 200 response carries `errors`. It imports from Postman, Bruno, Insomnia and cURL, and exports to the Python and Bash scripts. Subscriptions, GET queries and schema introspection are not supported. See [docs/graphql.md](docs/graphql.md).
+
 ## Local by design
 
 - No account, no sync, no telemetry banners. Your data lives on your computer.

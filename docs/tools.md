@@ -30,6 +30,7 @@ There is no pass or fail; each block shows how its call ended.
 | Waiting | A grey placeholder: the call needs another call to finish first. When it needs a row you have not picked yet: "Waiting for a row in Devices" with **Go to the table** |
 | Running | A moving placeholder and "Running" |
 | Done, status 2xx | The block's content, with only the time in faint type in its header (`120 ms`) |
+| Done, GraphQL errors | For a [GraphQL](graphql.md) request, a 200 whose response holds `errors` shows **GraphQL errors** with the messages, like an error status (unless the request accepts them) |
 | Done, any other status | The status with the time in its header (`404 · 120 ms`), plus for 400 and above the response body and **Retry** / **Open request** |
 | No response | The reason (for example "connection refused") and **Retry** |
 | Skipped | Why: "Needs accountId from Subscriber" (a value is missing) or "Request missing", which also offers **Choose another request** (opens Build with that block selected) |
@@ -85,7 +86,7 @@ A call with lists finishes as soon as its response is in. Only the calls that re
 
 Fields and mappings with no list keep reading the whole response, as before. A call with **Ask me to pick a row** keeps working as it did; a call has either that or lists.
 
-**Export files.** A tools file that uses lists, or a request that runs once per item, is written as `version: 2`; a file without them stays `version: 1`. This version refuses a file with a newer version ("This file needs a newer REST Runner"). A file whose tools show a list as a table (**Table in this block**) is written as `version: 3`; this version and later read it, and 0.3.4 and earlier refuse it. Earlier versions ignore `version` and would drop the list fields on import, so update before importing a file that uses lists.
+**Export files.** A tools file with a saved GraphQL request is written as `version: 4`; older versions refuse it.  A tools file that uses lists, or a request that runs once per item, is written as `version: 2`; a file without them stays `version: 1`. This version refuses a file with a newer version ("This file needs a newer REST Runner"). A file whose tools show a list as a table (**Table in this block**) is written as `version: 3`; this version and later read it, and 0.3.4 and earlier refuse it. Earlier versions ignore `version` and would drop the list fields on import, so update before importing a file that uses lists.
 
 ### Run a call for each item
 

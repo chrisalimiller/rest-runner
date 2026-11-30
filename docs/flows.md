@@ -71,7 +71,7 @@ Run steps point at the **live** case, suite or request, by id. They do not copy 
 
 ## Passing and failing
 
-- A Run step that fails follows its **failed** wire.
+- A Run step that fails follows its **failed** wire. A step that sends a [GraphQL](graphql.md) request also fails when the response holds `errors`, unless that request accepts them.
 - If nothing is wired to **failed**, the flow stops there and is marked **Failed**.
 - If the failed wire was followed and the flow reaches its end, the flow is marked **Passed with handled failures** (amber). A flow is **Passed** (green) only when no Run step failed on the way. A flow with an unhandled failure is **Failed**. The report counts how many Run steps failed in every case.
 

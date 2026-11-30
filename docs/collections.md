@@ -76,6 +76,8 @@ The import is worked out on a copy first and written only when it is complete, s
 - **Environments and globals:** each file is one environment. Disabled variables stay disabled. Secret variables are marked secret; Postman may have exported their values empty.
 - **Scripts and methods:** Postman scripts (`pm.*`) are copied but do not run here until converted, and requests with a method other than GET, POST, PUT, PATCH, DELETE, HEAD or OPTIONS are skipped, each with a warning.
 
+**GraphQL:** Postman, Bruno and Insomnia GraphQL requests import as [GraphQL](graphql.md#importing) bodies. Re-importing a Postman collection replaces the older JSON-wrapped version.
+
 **Insomnia:** each workspace becomes a collection (folders and order kept) and each non-empty environment an environment, with nested values flattened to `a.b`. `{{ _.name }}` becomes `{{name}}`. JSON, text and url-encoded bodies and Bearer, Basic and API key auth carry over. Other auth, multipart files, gRPC and WebSocket requests, and template tags such as `now` or `uuid` are reported as warnings.
 
 **Bruno:** folders, requests, headers, query params, JSON, text, XML, GraphQL and url-encoded bodies, Bearer, Basic and API key auth, and the collection's environments come across. Scripts and tests are skipped with a warning (Bruno's `bru` API differs from the [`rr` API](scripting.md)). Bruno does not store secret values in environment files, so secret variables arrive empty.
