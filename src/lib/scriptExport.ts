@@ -1,5 +1,6 @@
 import type { BatchOptions } from "./batch";
 import { certificateForExport, type CertificateEntry, type CertificateExport } from "./certificates";
+import { GRAPHQL_PLACEHOLDER, splitGraphql } from "./graphql";
 import { stripJsonComments } from "./jsonFormat";
 import { loadEnvironments } from "./environments";
 import { storedSecrets } from "./secrets";
@@ -112,6 +113,9 @@ export function scriptExportNotes(input: ScriptExportInput): string[] {
   if (cert?.ca) {
     notes.push(`The app also trusts the CA of "${cert.ca.name}" for this address; set CA_CERT to your copy of that file.`);
   }
+  if (def.bodyMode === "graphql") {
+    notes.push(`The script sends the query as the same JSON body as the app, and counts a response with GraphQL errors as a failed request${def.graphqlErrorsFail === false ? " only if you turn GRAPHQL_ERRORS_FAIL on (this request accepts errors in the app)" : " (setting GRAPHQL_ERRORS_FAIL)"}. The bash script shows the error messages only when jq is installed, and does not check that the variables are valid JSON.`);
+  }
   if (input.options.concurrency > 1) {
     notes.push(`The script sends one request at a time, not ${Math.floor(input.options.concurrency)} at once like the app.`);
   }
@@ -192,8 +196,11 @@ function runnerFlags(input: ScriptExportInput): Record<string, boolean> {
   const { def } = input;
   const auth = withAuthDefaults(def.auth);
   const body = sendsBody(def) ? def.bodyMode : "none";
+  const json = body === "json" && jsonSegments(requestBody(def)).some((seg) => "name" in seg && seg.json);
   return {
-    json: body === "json" && jsonSegments(requestBody(def)).some((seg) => "name" in seg && seg.json),
+    json: json || body === "graphql",
+    jsonesc: json || body === "graphql",
+    graphql: def.bodyMode === "graphql",
     encode: activeRows(def.params).length > 0 || body === "urlencoded" || (auth.type === "apikey" && auth.addTo !== "header"),
     apikeyheader: auth.type === "apikey" && auth.addTo === "header",
     cert: exportedCertificate(input) !== null,
@@ -260,10 +267,12 @@ function pyRequest(def: RequestDef): string {
   }
   let body = "None";
   if (sendsBody(def)) {
-    const type = { json: "application/json", text: "text/plain", urlencoded: "application/x-www-form-urlencoded" }[def.bodyMode as "json" | "text" | "urlencoded"];
+    const type = { json: "application/json", graphql: "application/json", text: "text/plain", urlencoded: "application/x-www-form-urlencoded" }[def.bodyMode as "json" | "graphql" | "text" | "urlencoded"];
     if (!hasHeader(headers, "Content-Type")) lines.push(`    headers.append(("Content-Type", ${py(type)}))`);
     if (def.bodyMode === "urlencoded") {
       lines.push(`    body = encode(${pyPairs(activeRows(def.formBody))})`);
+    } else if (def.bodyMode === "graphql") {
+      lines.push(`    body = graphql_body(${py(def.body)}, ${py(stripJsonComments(def.graphqlVariables ?? ""))}, ${py(def.graphqlOperationName ?? "")}, v)`);
     } else {
       lines.push(`    body = ${pyFill(requestBody(def), def.bodyMode === "json")}`);
     }
@@ -296,6 +305,7 @@ export function buildPythonScript(input: ScriptExportInput): string {
     `CSV_FILE = ${py(input.csvName ?? "")}  # used when none is given on the command line`,
     `STOP_ON_FAILURE = ${py(options.stopOnFailure)}  # stop after the first failed request`,
     `HTTP_ERRORS_FAIL = ${py(options.httpErrorsFail)}  # count 4xx and 5xx responses as failures`,
+    ...(def.bodyMode === "graphql" ? [`GRAPHQL_ERRORS_FAIL = ${py(def.graphqlErrorsFail !== false)}  # count a response with GraphQL errors as a failure, even with a 200 status`] : []),
     `DELAY_MS = ${Math.max(0, Math.floor(options.delayMs) || 0)}  # pause between requests`,
     "TIMEOUT = 120  # seconds to wait for each response",
     'RESULTS_FILE = ""  # empty: <csv name>-results-<date and time>.csv',
@@ -395,6 +405,36 @@ function bashJsonBody(body: string): string[] {
   return ["  s=''", ...parts.map((part) => `  ${part}; s+=$REPLY`), "  REPLY=$s"];
 }
 
+/** Bash lines that leave the GraphQL JSON body ({"query": …, "variables": …, "operationName": …}) in $REPLY. */
+function bashGraphqlBody(def: RequestDef): string[] {
+  const lines = [`  local g=${sq('{"query":"')}`];
+  const text = (t: string) => lines.push(`  g+=${sq(JSON.stringify(t).slice(1, -1))}`);
+  for (const piece of splitGraphql(def.body)) {
+    if (piece.kind === "comment") {
+      text(piece.text);
+      continue;
+    }
+    const filler = { code: "v", string: "vj", block: "vb" }[piece.kind];
+    let last = 0;
+    for (const m of piece.text.matchAll(new RegExp(GRAPHQL_PLACEHOLDER.source, "g"))) {
+      if (m.index > last) text(piece.text.slice(last, m.index));
+      lines.push(`  ${filler} ${sq(m[1])} ${sq(m[0])}; jesc "$REPLY"; g+=$REPLY`);
+      last = m.index + m[0].length;
+    }
+    if (last < piece.text.length) text(piece.text.slice(last));
+  }
+  lines.push(`  g+='"'`);
+  const variables = stripJsonComments(def.graphqlVariables ?? "").trim();
+  if (variables !== "") {
+    lines.push(...bashJsonBody(variables), '  trim "$REPLY"', `  [ -n "$REPLY" ] && g+=",\\"variables\\":$REPLY"`);
+  }
+  if ((def.graphqlOperationName ?? "").trim() !== "" || /\{\{/.test(def.graphqlOperationName ?? "")) {
+    lines.push(`  fill ${sq(def.graphqlOperationName ?? "")}; trim "$REPLY"`, `  if [ -n "$REPLY" ]; then jesc "$REPLY"; g+=",\\"operationName\\":\\"$REPLY\\""; fi`);
+  }
+  lines.push(`  REPLY=$g'}'`);
+  return lines;
+}
+
 function bashRequest(def: RequestDef): string {
   const headers = activeRows(def.headers);
   const url = bashValue(def.url);
@@ -428,9 +468,11 @@ function bashRequest(def: RequestDef): string {
   }
 
   if (sendsBody(def)) {
-    const type = { json: "application/json", text: "text/plain", urlencoded: "application/x-www-form-urlencoded" }[def.bodyMode as "json" | "text" | "urlencoded"];
+    const type = { json: "application/json", graphql: "application/json", text: "text/plain", urlencoded: "application/x-www-form-urlencoded" }[def.bodyMode as "json" | "graphql" | "text" | "urlencoded"];
     if (def.bodyMode === "urlencoded") {
       lines.push(...bashPairs(activeRows(def.formBody), "FK", "FV"), "  encode_pairs FK FV");
+    } else if (def.bodyMode === "graphql") {
+      lines.push(...bashGraphqlBody(def));
     } else if (def.bodyMode === "json") {
       lines.push(...bashJsonBody(requestBody(def)));
     } else {
@@ -467,6 +509,7 @@ export function buildBashScript(input: ScriptExportInput): string {
     `CSV_FILE=${sq(input.csvName ?? "")}  # used when none is given on the command line`,
     `STOP_ON_FAILURE=${options.stopOnFailure ? 1 : 0}  # 1 stops after the first failed request`,
     `HTTP_ERRORS_FAIL=${options.httpErrorsFail ? 1 : 0}  # 1 counts 4xx and 5xx responses as failures`,
+    ...(def.bodyMode === "graphql" ? [`GRAPHQL_ERRORS_FAIL=${def.graphqlErrorsFail !== false ? 1 : 0}  # 1 counts a response with GraphQL errors as a failure, even with a 200 status`] : []),
     `DELAY_MS=${Math.max(0, Math.floor(options.delayMs) || 0)}  # pause between requests`,
     "TIMEOUT=120  # seconds to wait for each response",
     "RESULTS_FILE=''  # empty: <csv name>-results-<date and time>.csv",

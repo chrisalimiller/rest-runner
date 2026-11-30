@@ -15,11 +15,11 @@ export function containsGraphql(value: unknown): boolean {
   return Object.values(o).some(containsGraphql);
 }
 
-type Piece = { text: string; kind: "code" | "string" | "block" | "comment" };
+export type GraphqlPiece = { text: string; kind: "code" | "string" | "block" | "comment" };
 
 /** Splits GraphQL text into code, "strings", """block strings""" and # comments, so each can be treated by its own rules. */
-function splitGraphql(input: string): Piece[] {
-  const out: Piece[] = [];
+export function splitGraphql(input: string): GraphqlPiece[] {
+  const out: GraphqlPiece[] = [];
   let i = 0;
   let codeStart = 0;
   const flushCode = (end: number) => {
@@ -56,7 +56,7 @@ function splitGraphql(input: string): Piece[] {
   return out;
 }
 
-const PLACEHOLDER = /\{\{\s*([^{}]+?)\s*\}\}/g;
+export const GRAPHQL_PLACEHOLDER = /\{\{\s*([^{}]+?)\s*\}\}/g;
 
 /**
  * Fills {{placeholders}} in GraphQL text. A value inside a "string" is escaped like JSON, one inside a
@@ -66,7 +66,7 @@ export function applyGraphqlTemplate(input: string, vars: Vars): string {
   return splitGraphql(input)
     .map((p) => {
       if (p.kind === "comment") return p.text;
-      return p.text.replace(PLACEHOLDER, (match, name: string) => {
+      return p.text.replace(GRAPHQL_PLACEHOLDER, (match, name: string) => {
         if (!Object.prototype.hasOwnProperty.call(vars, name)) return match;
         const value = vars[name];
         if (p.kind === "string") return JSON.stringify(value).slice(1, -1);
@@ -113,4 +113,56 @@ export function buildGraphqlBody(def: Pick<RequestDef, "body" | "graphqlVariable
 /** Throws when a file says it needs a newer file format than this app reads. */
 export function assertFileVersionReadable(version: unknown, newest: number): void {
   if (typeof version === "number" && version > newest) throw new Error("This file needs a newer REST Runner.");
+}
+
+export interface GraphqlParts {
+  query: string;
+  /** The variables as pretty JSON, or "" when there are none. */
+  variables: string;
+  operationName: string;
+}
+
+/**
+ * Reads a JSON body of the shape GraphQL servers take: an object with a `query` string and optionally `variables` (an object)
+ * and `operationName`. Returns null for anything else (other keys such as `extensions`, an array of queries, text that is not JSON),
+ * so such a body stays plain JSON.
+ */
+export function graphqlPartsFromJson(text: string): GraphqlParts | null {
+  // Numbers with more than 15 digits would lose digits in the round trip through JSON.parse.
+  if (/\d{16,}/.test(text)) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stripJsonComments(text));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const o = parsed as Record<string, unknown>;
+  if (Object.keys(o).some((k) => k !== "query" && k !== "variables" && k !== "operationName")) return null;
+  if (typeof o.query !== "string" || o.query.trim() === "") return null;
+  const variables = o.variables;
+  if (variables !== undefined && variables !== null && (typeof variables !== "object" || Array.isArray(variables))) return null;
+  const operationName = o.operationName;
+  if (operationName !== undefined && operationName !== null && typeof operationName !== "string") return null;
+  return {
+    query: o.query,
+    variables: variables ? JSON.stringify(variables, null, 2) : "",
+    operationName: operationName ?? "",
+  };
+}
+
+/** The same request with its GraphQL body turned into the JSON body that is sent (query, variables, operationName). */
+export function graphqlToJsonRequest(def: RequestDef): RequestDef {
+  const out: Record<string, unknown> = { query: def.body };
+  const variables = stripJsonComments(def.graphqlVariables ?? "").trim();
+  if (variables !== "") {
+    try {
+      out.variables = JSON.parse(variables);
+    } catch {
+      out.variables = variables;
+    }
+  }
+  if ((def.graphqlOperationName ?? "").trim() !== "") out.operationName = def.graphqlOperationName!.trim();
+  const { graphqlVariables: _v, graphqlOperationName: _o, graphqlErrorsFail: _e, ...rest } = def;
+  return { ...rest, bodyMode: "json", body: JSON.stringify(out, null, 2) };
 }

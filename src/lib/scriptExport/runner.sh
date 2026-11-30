@@ -55,12 +55,11 @@ fill() {
   done
   REPLY=$out$rest
 }
-#@if json
+#@if jsonesc
 
-# Like v, but escapes the value for use inside a JSON string.
-vj() {
-  v "$1" "$2" || return 0
-  local s=$REPLY out='' c i n
+# Escapes $1 for use inside a JSON string. Sets REPLY.
+jesc() {
+  local s=$1 out='' c i n
   for ((i = 0; i < ${#s}; i++)); do
     c=${s:i:1}
     case $c in
@@ -77,6 +76,43 @@ vj() {
     esac
   done
   REPLY=$out
+}
+#@end
+#@if json
+
+# Like v, but escapes the value for use inside a JSON string.
+vj() {
+  v "$1" "$2" || return 0
+  jesc "$REPLY"
+}
+#@end
+#@if graphql
+
+# Like v, but for a value inside a """block string""": any """ is escaped.
+vb() {
+  v "$1" "$2" || return 0
+  local s=$REPLY
+  s=${s//\"\"\"/\\\"\"\"}
+  case $s in *\\) s+=' ' ;; esac
+  REPLY=$s
+}
+
+# Succeeds when the response body in file $1 has a non-empty "errors" array, like GraphQL
+# servers send with a 200 status. Sets REPLY to the first messages (needs jq) or a short note.
+graphql_errors() {
+  if command -v jq >/dev/null 2>&1; then
+    REPLY=$(jq -r 'if type == "object" and (.errors | type) == "array" and (.errors | length) > 0 then
+      ([.errors[0:2][] | if type == "object" then ((.message // "Unknown error" | tostring)
+        + (if (.path | type) == "array" and (.path | length) > 0 then " (at " + (.path | map(tostring) | join(".")) + ")" else "" end)
+        + (if (.extensions | type) == "object" and .extensions.code != null then " [" + (.extensions.code | tostring) + "]" else "" end))
+        else tostring end] | join("; ")) + (if (.errors | length) > 2 then "; and \((.errors | length) - 2) more" else "" end)
+      else empty end' "$1" 2>/dev/null) && [ -n "$REPLY" ]
+    return
+  fi
+  local body re='"errors"[[:space:]]*:[[:space:]]*\[[[:space:]]*[^][:space:]]'
+  IFS= read -r -d '' body <"$1"
+  [[ $body =~ $re ]] || return 1
+  REPLY='the response has an errors array (install jq to see the messages)'
 }
 #@end
 #@if encode
@@ -217,6 +253,12 @@ send_request() {
   fi
   LAST_FAILED=0
   if [ -z "$status" ] || { [ "$HTTP_ERRORS_FAIL" = 1 ] && [ "$status" -ge 400 ]; }; then LAST_FAILED=1; fi
+#@if graphql
+  if [ -n "$status" ] && [ "$GRAPHQL_ERRORS_FAIL" = 1 ] && [ -s "$tmp.body" ] && graphql_errors "$tmp.body"; then
+    LAST_FAILED=1
+    err="GraphQL errors counted as a failure: $REPLY."
+  fi
+#@end
   result=PASS
   [ "$LAST_FAILED" = 1 ] && result=FAIL
   printf '%s %3s %6d ms  row %d  %s %s  %s\n' "$result" "${status:-ERR}" "$ms" "$((INDEX + 1))" "$REQ_METHOD" "$REQ_URL" "$err"

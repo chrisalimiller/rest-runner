@@ -59,6 +59,115 @@ def fill_json(text, v):
     return "".join(out)
 #@end
 
+#@if graphql
+LAST = {}  # the body of the latest response
+
+
+def graphql_pieces(text):
+    # Splits GraphQL text into code, "strings", block strings and # comments, like the app does.
+    out, i, start, n = [], 0, 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "#":
+            if i > start:
+                out.append(("code", text[start:i]))
+            end = i
+            while end < n and text[end] not in "\r\n":
+                end += 1
+            out.append(("comment", text[i:end]))
+            i = start = end
+        elif ch == '"':
+            if i > start:
+                out.append(("code", text[start:i]))
+            if text.startswith('"' * 3, i):
+                end, kind = i + 3, "block"
+                while end < n and not (text.startswith('"' * 3, end) and text[end - 1] != "\\"):
+                    end += 1
+                end = min(n, end + 3)
+            else:
+                end, kind = i + 1, "string"
+                while end < n and text[end] not in '"\n':
+                    end += 2 if text[end] == "\\" else 1
+                end = min(n, end + 1)
+            out.append((kind, text[i:end]))
+            i = start = end
+        else:
+            i += 1
+    if n > start:
+        out.append(("code", text[start:]))
+    return out
+
+
+def fill_graphql(text, v):
+    """Like fill, but a value inside a "string" is escaped, one inside a block string has any triple quote escaped, and # comments are left alone."""
+
+    def replacer(kind):
+        def replace(m):
+            if m.group(1) not in v:
+                return m.group(0)
+            value = v[m.group(1)]
+            if kind == "string":
+                return json.dumps(value, ensure_ascii=False)[1:-1]
+            if kind == "block":
+                value = value.replace('"' * 3, '\\' + '"' * 3)
+                return value + " " if value.endswith("\\") else value
+            return value
+
+        return replace
+
+    return "".join(t if k == "comment" else re.sub(r"\{\{\s*([^{}]+?)\s*\}\}", replacer(k), t) for k, t in graphql_pieces(text))
+
+
+def graphql_body(query, variables, operation, v):
+    """The JSON body GraphQL servers read. Raises ValueError when the variables are not a JSON object."""
+    parts = ['"query":' + json.dumps(fill_graphql(query, v), ensure_ascii=False)]
+    filled = fill_json(variables, v).strip()
+    if filled:
+        try:
+            parsed = json.loads(filled)
+        except ValueError as e:
+            raise ValueError("GraphQL variables are not valid JSON: %s" % e)
+        if not isinstance(parsed, dict):
+            raise ValueError("GraphQL variables must be a JSON object.")
+        parts.append('"variables":' + filled)
+    name = fill(operation, v).strip()
+    if name:
+        parts.append('"operationName":' + json.dumps(name, ensure_ascii=False))
+    return "{" + ",".join(parts) + "}"
+
+
+def graphql_errors(text):
+    """Describes a non-empty "errors" array in a JSON response, like the app does. Empty when there is none."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return ""
+    errors = data.get("errors") if isinstance(data, dict) else None
+    if not isinstance(errors, list) or not errors:
+        return ""
+
+    def plain(x):
+        if isinstance(x, bool):
+            return "true" if x else "false"
+        return str(x) if isinstance(x, (str, int, float)) else None
+
+    shown = []
+    for e in errors[:2]:
+        if not isinstance(e, dict):
+            shown.append(plain(e) or "Unknown error")
+            continue
+        line = plain(e.get("message")) or "Unknown error"
+        if isinstance(e.get("path"), list) and e["path"]:
+            line += " (at %s)" % ".".join(str(p) for p in e["path"])
+        ext = e.get("extensions")
+        code = plain(ext.get("code")) if isinstance(ext, dict) else None
+        if code:
+            line += " [%s]" % code
+        shown.append(line)
+    more = len(errors) - 2
+    return "; ".join(shown) + ("; and %d more" % more if more > 0 else "")
+#@end
+
 
 def encode(pairs):
     return "&".join(urllib.parse.quote(k, safe="-_.!~*'()") + "=" + urllib.parse.quote(val, safe="-_.!~*'()") for k, val in pairs)
@@ -119,6 +228,9 @@ def send(method, url, headers, body):
     req.add_header("User-Agent", "rest-runner-script")
     for k, val in headers:
         req.add_header(k, val)
+#@if graphql
+    LAST.clear()
+#@end
     try:
         try:
             res = OPENER.open(req, timeout=TIMEOUT)
@@ -128,6 +240,9 @@ def send(method, url, headers, body):
             text = res.read().decode("utf-8", errors="replace")
     except Exception as e:  # no response: connection refused, DNS failure, timeout...
         return None, "", str(getattr(e, "reason", None) or e)
+#@if graphql
+    LAST["body"] = text
+#@end
     status = res.status if hasattr(res, "status") else res.code
     return status, message(("HTTP %d %s" % (status, res.reason or "")).strip(), list(res.headers.items()), text), ""
 
@@ -162,7 +277,16 @@ def main():
 
     if DRY_RUN:
         for i, row in enumerate(rows):
+#@if graphql
+            try:
+                method, url, headers, body = build_request({**VALUES, **row})
+            except ValueError as e:  # the variables are not valid JSON
+                print("Row %d\nNot sent: %s\n" % (i + 1, e))
+                continue
+#@end
+#@if !graphql
             method, url, headers, body = build_request({**VALUES, **row})
+#@end
             print("Row %d\n%s\n" % (i + 1, message(method + " " + url, headers, body)))
         return 0
 
@@ -178,11 +302,32 @@ def main():
             for i, row in enumerate(rows):
                 if i and DELAY_MS:
                     time.sleep(DELAY_MS / 1000)
+#@if graphql
+                try:
+                    method, url, headers, body = build_request({**VALUES, **row})
+                except ValueError as e:  # the variables are not valid JSON: nothing is sent
+                    sent += 1
+                    failed += 1
+                    print("FAIL ERR %6d ms  row %d  %s" % (0, i + 1, e), flush=True)
+                    out.writerow(map(cell, [i + 1, "FAIL", "ERR", 0, "", "", "", str(e)]))
+                    if STOP_ON_FAILURE and i + 1 < len(rows):
+                        end = "Stopped after a failure"
+                        break
+                    continue
+#@end
+#@if !graphql
                 method, url, headers, body = build_request({**VALUES, **row})
+#@end
                 start = time.perf_counter()
                 status, response, error = send(method, url, headers, body)
                 ms = round((time.perf_counter() - start) * 1000)
                 ok = status is not None and not (HTTP_ERRORS_FAIL and status >= 400)
+#@if graphql
+                found = graphql_errors(LAST.get("body", "")) if status is not None and GRAPHQL_ERRORS_FAIL else ""
+                if found:
+                    ok = False
+                    error = "GraphQL errors counted as a failure: %s." % found
+#@end
                 sent += 1
                 failed += not ok
                 result = "PASS" if ok else "FAIL"

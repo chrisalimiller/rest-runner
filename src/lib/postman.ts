@@ -153,6 +153,7 @@ interface Body {
   bodyMode: BodyMode;
   body: string;
   formBody: KeyValue[];
+  graphqlVariables?: string;
 }
 
 function convertBody(body: unknown, where: string, warnings: string[]): Body {
@@ -176,16 +177,7 @@ function convertBody(body: unknown, where: string, warnings: string[]): Body {
     }
     case "graphql": {
       const g = isObj(body.graphql) ? body.graphql : {};
-      const out: Json = { query: str(g.query) };
-      const vars = str(g.variables).trim();
-      if (vars !== "") {
-        try {
-          out.variables = JSON.parse(vars);
-        } catch {
-          out.variables = vars;
-        }
-      }
-      return { ...none, bodyMode: "json", body: JSON.stringify(out, null, 2) };
+      return { ...none, bodyMode: "graphql", body: str(g.query), graphqlVariables: str(g.variables) };
     }
     case "file":
       warnings.push(`${where}: a file body is not supported and was dropped.`);

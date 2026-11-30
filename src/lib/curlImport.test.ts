@@ -376,3 +376,39 @@ describe("the request that comes out", () => {
     expect(one("curl {{baseUrl}}/items").def.name).toBe("GET /items");
   });
 });
+
+describe("GraphQL bodies", () => {
+  it("imports a query with variables as a GraphQL body", () => {
+    const c = one(`curl https://a.test/graphql -H 'Content-Type: application/json' -d '{"query":"query U($id: ID!) { user(id: $id) { name } }","variables":{"id":7},"operationName":"U"}'`);
+    expect(c.def).toMatchObject({ method: "POST", bodyMode: "graphql", body: "query U($id: ID!) { user(id: $id) { name } }", graphqlOperationName: "U" });
+    expect(JSON.parse(c.def.graphqlVariables ?? "")).toEqual({ id: 7 });
+    expect(c.summary).toMatch(/GraphQL body/);
+    expect(c.notes.find((n) => n.action === "keep-json")?.level).toBe("info");
+    expect(filled(c.def.headers)).toEqual([]); // the app adds the JSON content type itself
+  });
+
+  it("imports a query without variables", () => {
+    const c = one(`curl https://a.test/graphql --json '{"query":"{ me { id } }"}'`);
+    expect(c.def).toMatchObject({ bodyMode: "graphql", body: "{ me { id } }", graphqlVariables: "" });
+  });
+
+  it("keeps other JSON bodies as JSON", () => {
+    for (const body of [
+      '{"query":"{ me }","extensions":{"persistedQuery":1}}',
+      '[{"query":"{ a }"},{"query":"{ b }"}]',
+      '{"query":"{ me }","variables":[1]}',
+      '{"query":"  "}',
+      '{"query":5}',
+      '{"query":"{ me }","variables":{"big":12345678901234567890}}',
+      '{"search":"x"}',
+    ]) {
+      const c = one(`curl https://a.test -d '${body}'`);
+      expect(c.def.bodyMode, body).toBe("json");
+      expect(c.notes.some((n) => n.action)).toBe(false);
+    }
+  });
+
+  it("does not turn a GET body into GraphQL", () => {
+    expect(one(`curl -X GET https://a.test -d '{"query":"{ me }"}'`).def.bodyMode).toBe("json");
+  });
+});

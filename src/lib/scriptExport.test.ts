@@ -17,6 +17,7 @@ function has(cmd: string, args: string[]): boolean {
 const python = has("python3", ["--version"]) ? "python3" : has("python", ["--version"]) ? "python" : null;
 const bash = process.platform !== "win32" && has("bash", ["--version"]) ? "bash" : null;
 const curl = has("curl", ["--version"]);
+const hasJq = has("jq", ["--version"]);
 const LANGS: { lang: ScriptLanguage; cmd: string | null }[] = [
   { lang: "python", cmd: python },
   { lang: "bash", cmd: bash },
@@ -217,6 +218,12 @@ describe.skipIf(!curl && !python)("script export against a server", () => {
           res.end("=" + "x".repeat(40000));
           return;
         }
+        if (req.url?.startsWith("/gql")) {
+          const failing = body.includes("boom");
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(failing ? { data: null, errors: [{ message: "Boom", path: ["user", 0], extensions: { code: "BAD" } }, { message: "Two" }, { message: "Three" }] } : { data: { ok: true }, errors: [] }));
+          return;
+        }
         const status = req.url?.includes("/users/2") ? 500 : 201;
         res.writeHead(status, { "Content-Type": "application/json", "X-Echo": req.headers["x-id"] ?? "" });
         res.end(JSON.stringify({ got: body ? JSON.parse(body) : null }));
@@ -280,6 +287,52 @@ describe.skipIf(!curl && !python)("script export against a server", () => {
       expect(report.rows[0].response).toMatch(/^x-echo: 1$/im);
       expect(report.rows[0].response.endsWith('\n\n{"got":{"name":"Ann \\"A\\"","token":"tok"}}')).toBe(true);
       expect(report.rows[0].error).toBe("");
+    });
+
+    it.skipIf(!cmd || (lang === "bash" && !curl))(`${lang}: sends GraphQL like the app and fails a 200 response with errors`, async () => {
+      received.length = 0;
+      const def = request({
+        method: "POST",
+        url: `127.0.0.1:${port}/gql`,
+        bodyMode: "graphql",
+        body: 'query Find($id: ID!) { user(id: $id, name: "{{name}}") { id } } # {{name}} stays\n{ x(note: """a {{name}} b""") }',
+        graphqlVariables: '{\n  // comment\n  "id": {{id}},\n  "label": "{{name}}"\n}',
+        graphqlOperationName: "Find",
+      });
+      const rows = 'id,name\n1,"Ann ""A"""\n2,boom\n3,"Zo\u00eb \\"\n';
+      const input: ScriptExportInput = { def, options: DEFAULT_BATCH_OPTIONS, defaults: {} };
+
+      // The body is exactly the one the app builds.
+      const dry = writeScript(lang, input, rows, "data.csv", { DRY_RUN: true });
+      const d = await run(cmd!, [dry.script, "data.csv"], dry.sub);
+      expect(d.code, d.stderr).toBe(0);
+      expect(d.stdout).toBe(expectedDryRun(input, rows));
+
+      const { sub, script } = writeScript(lang, input, rows, "data.csv", out);
+      const r = await run(cmd!, [script, "data.csv"], sub);
+      expect(r.code, r.stderr).toBe(1);
+      expect(r.stdout).toMatch(/Finished: 3 of 3 sent, 2 passed, 1 failed/);
+      expect(received.map((x) => JSON.parse(x.body).variables)).toEqual([
+        { id: 1, label: 'Ann "A"' },
+        { id: 2, label: "boom" },
+        { id: 3, label: "Zo\u00eb \\" },
+      ]);
+      const report = parseCsv(readFileSync(join(sub, "out.csv"), "utf8"));
+      expect(report.rows.map((x) => [x.row, x.result, x.status])).toEqual([
+        ["1", "PASS", "200"],
+        ["2", "FAIL", "200"],
+        ["3", "PASS", "200"],
+      ]);
+      expect(report.rows[1].error).toMatch(/^GraphQL errors counted as a failure: /);
+      if (lang === "python" || hasJq) expect(report.rows[1].error).toBe("GraphQL errors counted as a failure: Boom (at user.0) [BAD]; Two; and 1 more.");
+      expect(report.rows[0].error).toBe("");
+    });
+
+    it.skipIf(!cmd || (lang === "bash" && !curl))(`${lang}: accepts GraphQL errors when the request does`, async () => {
+      const def = request({ method: "POST", url: `127.0.0.1:${port}/gql`, bodyMode: "graphql", body: "{ {{name}} }", graphqlErrorsFail: false });
+      const { sub, script } = writeScript(lang, { def, options: DEFAULT_BATCH_OPTIONS, defaults: {} }, "name\nboom\n", "data.csv", out);
+      const r = await run(cmd!, [script, "data.csv"], sub);
+      expect(r.code, r.stderr).toBe(0);
     });
 
     it.skipIf(!cmd || (lang === "bash" && !curl))(`${lang}: stops after a failure and reports connection errors`, async () => {
