@@ -124,7 +124,7 @@ For each iteration, a case runs like this:
 5. Each enabled assertion is evaluated.
 6. If **4xx/5xx fail a case…** is on and the case has no enabled Status code assertion, a check "Status is below 400" is added. A case with its own status assertion is judged by that assertion alone, so you can test that an endpoint returns 404.
 
-A case **passes when every check passes**: its enabled assertions, every `rr.test` in the scripts, both scripts finishing without an error, and a response arriving. A case with no checks at all passes whenever a response comes back, and its notes say so.
+A case **passes when every check passes**: its enabled assertions, every `rr.test` in the scripts, both scripts finishing without an error, and a response arriving. For a [GraphQL](graphql.md) request, a check **No GraphQL errors** is added too (unless the request is set to accept errors), because such servers answer 200 with an `errors` list. It applies even when the case has its own status assertion. A case with no checks at all passes whenever a response comes back, and its notes say so.
 
 Each result also gets plain-language notes (placeholders that had no value, an HTTP status that was judged by the case's own assertion, and so on).
 

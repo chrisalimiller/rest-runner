@@ -59,6 +59,7 @@ Pick the body type from the drop-down in the section header:
 - **Raw JSON**: a JSON editor with GitHub-style colors, `{{placeholders}}` highlighted, and errors underlined with the line and column. A "Valid" / "Invalid JSON" indicator is shown. Pasting that leaves valid JSON re-indents the whole body (Ctrl/Cmd + Z undoes it). The **Format** button, or Shift + Alt + F, formats at any time and keeps placeholders exactly as written, even bare ones like `"id": {{id}}`. The header `Content-Type: application/json` is added if you did not set a Content-Type.
 - **Raw text**: sent as is, with `Content-Type: text/plain` unless you set one.
 - **Form (urlencoded)**: a key/value table, sent as `application/x-www-form-urlencoded`.
+- **GraphQL**: a Query box and a Variables box (JSON), sent as the `{"query", "variables", "operationName"}` JSON that GraphQL servers read. **Format** and `Shift + Alt + F` work in both boxes, and a response with `errors` fails the call unless you turn that off. See [GraphQL](graphql.md).
 
 How a placeholder is filled in a JSON body:
 

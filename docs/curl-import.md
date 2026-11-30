@@ -61,6 +61,8 @@ Choose **In N new tabs** or **In a collection**. A collection import goes into a
 
 Body type: a body that parses as a JSON object or array, or any body sent with a JSON `Content-Type`, becomes **Raw JSON** (formatted like the editor does on paste). A form body (`a=1&b=2` with a form content type, or no content type) becomes **form fields**. Anything else is **text**. The `Content-Type` header is kept unless it is exactly the one the app adds itself for that body type. A `-d` body that is neither JSON nor form keeps text mode and gets `Content-Type: application/x-www-form-urlencoded`, which is what curl sends.
 
+**GraphQL:** a JSON body whose only keys are `query`, with optionally `variables` and `operationName`, becomes a **GraphQL** body (query and variables boxes) instead of Raw JSON, and the banner says so with a **Keep as JSON** button. Bodies with other keys such as `extensions`, an array of queries, or numbers over 15 digits stay Raw JSON, and GET and HEAD requests are never converted. See [GraphQL](graphql.md#importing).
+
 ### Quoting
 
 Bash: `'…'`, `"…"` (with `\"`, `\\`, `\$`), `$'…'` (`\n`, `\t`, `\xHH`, `\uHHHH`), backslash-newline joins lines, bundled flags (`-sSLX POST`), attached values (`-XPOST`, `-HAccept:x`) and `--flag=value`. `$VARIABLE` stays as written; nothing is expanded.

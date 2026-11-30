@@ -96,6 +96,7 @@ The banner appears only when some variable is marked secret, and can be dismisse
 
 ## Backing up and moving to another computer
 
+- **GraphQL:** a file that holds a GraphQL request is written with a newer file version (workspace 5, flows 2, tools 4) so older apps refuse it instead of dropping the query. Files without GraphQL are unchanged. See [GraphQL](graphql.md#files-and-older-versions).
 - **Everything at once:** **Export workspace…** in the collections sidebar's ⋯ menu writes collections, environments, test suites (with their CSV data), flows and tools to one file, and **Import…** reads it on the other computer. See [Export and import](collections.md#export-and-import).
 - **Tools** export and import from the Tools sidebar, with the saved requests they use. See [Tools](tools.md#export-and-import).
 - **Test suites** and **flows** also export and import on their own, from the Testing and Flows sidebars. See [Testing](testing.md#exporting-suites).
