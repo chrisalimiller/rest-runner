@@ -2,9 +2,10 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePanelFade } from "../useTabMotion";
 import { findLiteralSecrets } from "../../lib/redactStorage";
 import { requestToCurl } from "../../lib/curl";
+import { formatGraphql, findGraphqlProblem } from "../../lib/graphqlFormat";
 import { findJsonProblem, formatJson } from "../../lib/jsonFormat";
 import { unresolvedPlaceholders } from "../../lib/request";
-import { authConfigured, BODY_LABELS, loadEditorTab, methodPatch, resolvedUrl, rowCounts, splitPlaceholders, type DetailsTab } from "../../lib/requestSummary";
+import { authConfigured, BODY_LABELS, bodyModePatch, loadEditorTab, methodPatch, resolvedUrl, rowCounts, splitPlaceholders, type DetailsTab } from "../../lib/requestSummary";
 import { load, save } from "../../lib/storage";
 import type { Vars } from "../../lib/template";
 import { MethodSelect } from "../MethodSelect";
@@ -132,7 +133,7 @@ function useDebounced<A, B>(a: A, b: B, ms: number): { def: A; envVars: B } {
   return v;
 }
 
-const BODY_MODES: BodyMode[] = ["none", "json", "text", "urlencoded"];
+const BODY_MODES: BodyMode[] = ["none", "json", "text", "urlencoded", "graphql"];
 const CURL_OPEN_KEY = "rest-runner.curl-open";
 
 /**
@@ -214,7 +215,7 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
 
   const bodyTools = (
     <>
-      <select className="body-mode-select" value={def.bodyMode} onChange={(e) => onChange({ bodyMode: e.target.value as BodyMode })} aria-label="Body type">
+      <select className="body-mode-select" value={def.bodyMode} onChange={(e) => onChange(bodyModePatch(def, e.target.value as BodyMode))} aria-label="Body type">
         {BODY_MODES.map((m) => (
           <option key={m} value={m}>
             {BODY_LABELS[m]}
@@ -235,7 +236,24 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
           Format
         </button>
       )}
-      {(def.bodyMode === "json" || def.bodyMode === "text") && (
+      {def.bodyMode === "graphql" && (
+        <button
+          className="link-btn small"
+          onClick={() => {
+            const query = formatGraphql(def.body);
+            const variables = (def.graphqlVariables ?? "").trim() === "" ? null : formatJson(def.graphqlVariables ?? "");
+            const patch: Partial<RequestDef> = {};
+            if (query !== null) patch.body = query;
+            if (variables !== null) patch.graphqlVariables = variables;
+            if (Object.keys(patch).length) onChange(patch);
+          }}
+          disabled={findGraphqlProblem(def.body) !== null || def.body.trim() === ""}
+          title="Format the query and the variables (Shift+Alt+F in either box)"
+        >
+          Format
+        </button>
+      )}
+      {(def.bodyMode === "json" || def.bodyMode === "text" || def.bodyMode === "graphql") && (
         <button className="block-icon-btn" onClick={() => copyToClipboard(def.body, "Copied the body")} disabled={def.body === ""} aria-label="Copy body" title="Copy body">
           <CopyIcon />
         </button>
@@ -316,9 +334,13 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
                 formBody={def.formBody}
                 placeholderVars={envVars}
                 methodAllowsBody={methodAllowsBody}
-                onModeChange={(bodyMode) => onChange({ bodyMode })}
+                onModeChange={(bodyMode) => onChange(bodyModePatch(def, bodyMode))}
                 onBodyChange={(b) => onChange({ body: b })}
                 onFormChange={(formBody) => onChange({ formBody })}
+                graphqlVariables={def.graphqlVariables}
+                graphqlOperationName={def.graphqlOperationName}
+                onGraphqlVariablesChange={(graphqlVariables) => onChange({ graphqlVariables })}
+                onGraphqlOperationNameChange={(graphqlOperationName) => onChange({ graphqlOperationName })}
               />
             </>
           ) : (

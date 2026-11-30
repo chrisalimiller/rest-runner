@@ -135,7 +135,7 @@ function certificateArgs(cert: CertificateExport, shell: CurlShell, quote: (arg:
 export function requestToCurl(def: RequestDef, vars: Vars, shell: CurlShell, certificates: readonly CertificateEntry[] = []): CurlResult {
   const prepared = prepareRequest(def, vars);
   const certificate = certificates.length > 0 ? certificateForExport(prepared.url, certificates, def.noCertificate) : null;
-  const { command, notes } = preparedToCurl(prepared, shell, def.bodyMode === "json", certificate);
+  const { command, notes } = preparedToCurl(prepared, shell, def.bodyMode === "json" || def.bodyMode === "graphql", certificate);
   const texts = [prepared.url, ...prepared.headers.flat(), prepared.body ?? ""];
   const unresolved = [...new Set(texts.flatMap(findPlaceholders))];
   if ((def.preScript ?? "").trim() !== "") {

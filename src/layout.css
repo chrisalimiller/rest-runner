@@ -1413,6 +1413,83 @@ button.unfilled-dot:hover {
   padding: 4px 0 16px;
 }
 
+/* GraphQL body: query on top, variables below, a divider to drag between them. */
+.graphql-editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.graphql-pane {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.graphql-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+  padding: 2px 16px 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.graphql-operation {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.graphql-operation input {
+  width: 160px;
+  height: 22px;
+  padding: 0 6px;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+}
+
+.graphql-operation input[aria-invalid="true"] {
+  border-color: var(--warn);
+}
+
+.graphql-note {
+  margin: 0;
+  padding: 4px 16px 8px;
+}
+
+.graphql-divider {
+  flex: none;
+  height: 9px;
+  margin: 2px 0;
+  cursor: row-resize;
+  position: relative;
+  touch-action: none;
+}
+
+.graphql-divider::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.graphql-divider:hover::before,
+.graphql-divider:focus-visible::before {
+  border-top-color: var(--border-focus);
+  border-top-width: 2px;
+  top: 3px;
+}
+
+.graphql-divider:focus-visible {
+  outline: none;
+}
+
 .req-body-area .body-editor > .kv {
   margin: 4px 12px;
   width: calc(100% - 24px);

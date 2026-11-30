@@ -4,6 +4,7 @@ import { CodeEditor } from "./CodeEditor";
 import { useVariables } from "./variables/VariablesContext";
 import type { Vars } from "../lib/template";
 import { KeyValueEditor } from "./KeyValueEditor";
+import { GraphqlEditor } from "./GraphqlEditor";
 
 interface Props {
   mode: BodyMode;
@@ -15,6 +16,11 @@ interface Props {
   onModeChange: (mode: BodyMode) => void;
   onBodyChange: (body: string) => void;
   onFormChange: (rows: KeyValue[]) => void;
+  /** GraphQL mode: the variables and operation name, which live next to the query (the body). */
+  graphqlVariables?: string;
+  graphqlOperationName?: string;
+  onGraphqlVariablesChange?: (variables: string) => void;
+  onGraphqlOperationNameChange?: (name: string) => void;
   /** Show the mode choice, JSON status and Format link. Off when a section header shows them instead. */
   toolbar?: boolean;
   /** Line numbers in the text and JSON editor. */
@@ -26,6 +32,7 @@ const MODES: [BodyMode, string][] = [
   ["json", "raw JSON"],
   ["text", "raw text"],
   ["urlencoded", "x-www-form-urlencoded"],
+  ["graphql", "GraphQL"],
 ];
 
 /** Converts a character offset into "line X, column Y" for the error message. */
@@ -36,7 +43,7 @@ function lineCol(text: string, offset: number): string {
   return `line ${line}, column ${col}`;
 }
 
-export function BodyEditor({ mode, body, formBody, placeholderVars, methodAllowsBody, onModeChange, onBodyChange, onFormChange, toolbar = true, lineNumbers = false }: Props) {
+export function BodyEditor({ mode, body, formBody, placeholderVars, methodAllowsBody, onModeChange, onBodyChange, onFormChange, graphqlVariables = "", graphqlOperationName = "", onGraphqlVariablesChange, onGraphqlOperationNameChange, toolbar = true, lineNumbers = false }: Props) {
   const variables = useVariables();
   const problem = mode === "json" ? findJsonProblem(body) : null;
 
@@ -93,6 +100,18 @@ export function BodyEditor({ mode, body, formBody, placeholderVars, methodAllows
             </p>
           )}
         </>
+      )}
+
+      {mode === "graphql" && (
+        <GraphqlEditor
+          query={body}
+          variables={graphqlVariables}
+          operationName={graphqlOperationName}
+          onQueryChange={onBodyChange}
+          onVariablesChange={(v) => onGraphqlVariablesChange?.(v)}
+          onOperationNameChange={(n) => onGraphqlOperationNameChange?.(n)}
+          lineNumbers={lineNumbers}
+        />
       )}
 
       {mode === "urlencoded" && <KeyValueEditor rows={formBody} onChange={onFormChange} placeholderVars={placeholderVars} />}
