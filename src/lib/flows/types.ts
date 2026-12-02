@@ -190,6 +190,18 @@ export type { Attempt };
  */
 export type FlowStepStatus = "passed" | "failed" | "done" | "cancelled";
 
+/** How one CSV row of a Loop over CSV ended. Skipped is never a failure. */
+export type RowResult = "passed" | "failed" | "skipped";
+
+export interface RowOutcome {
+  /** 0-based CSV row. */
+  row: number;
+  result: RowResult;
+  /** Why the row failed or was skipped. */
+  reason?: string;
+  durationMs: number;
+}
+
 export interface FlowStep {
   /** 0-based position in the run, in the order steps started. */
   index: number;
@@ -216,6 +228,11 @@ export interface FlowStep {
   child?: TestRun;
   /** If steps: the condition as checked. */
   check?: Check;
+  /** Loop over CSV steps: how each row that ran ended, in order. */
+  rowOutcomes?: RowOutcome[];
+  /** Steps inside a loop row: how that row ended (the innermost loop's row). */
+  rowResult?: RowResult;
+  rowReason?: string;
 }
 
 /**

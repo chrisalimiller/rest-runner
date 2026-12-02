@@ -46,7 +46,7 @@ describe("flow reports", () => {
     const [head, , , , caseRow] = parseRecords(csv.slice(1).trimEnd(), ",");
     expect(head.slice(11, 15)).toEqual(["case", "iteration", "case_result", "failed_checks"]);
     expect(head.slice(15, 15 + CALL_COLUMNS.length)).toEqual([...CALL_COLUMNS]);
-    expect(head.slice(15 + CALL_COLUMNS.length)).toEqual(["script_output", "case_notes", "flow_result"]);
+    expect(head.slice(15 + CALL_COLUMNS.length)).toEqual(["script_output", "case_notes", "flow_result", "row_result", "row_reason"]);
     expect(caseRow[head.indexOf("url")]).toBe("https://api.test/fail");
     expect(caseRow[head.indexOf("response_body")]).toBe("{}");
     expect(caseRow[head.indexOf("response_size_bytes")]).toBe("2");
@@ -105,8 +105,10 @@ describe("run results", () => {
     expect(html).toContain("Passed with handled failures");
     expect(html).toContain('<b class="warn">');
     const csv = toFlowCsvReport(run).split("\r\n");
-    expect(csv[0].endsWith("flow_result")).toBe(true);
-    expect(csv[1].endsWith("Passed with handled failures")).toBe(true);
+    const fr = csv[0].split(",").indexOf("flow_result");
+    expect(fr).toBeGreaterThan(0);
+    expect(csv[0].endsWith("row_result,row_reason")).toBe(true);
+    expect(csv[1].split(",")[fr]).toBe("Passed with handled failures");
   });
 
   it("reads the last status code of a Run step", async () => {
@@ -183,4 +185,18 @@ it("redacts report data before search indexes, CSV and nested srcdoc encoding wi
   expect(csv).not.toContain(encodeURIComponent(secret));
   expect(csv).not.toContain("MiX&");
   expect(JSON.stringify(run)).toBe(before);
+});
+
+describe("row outcomes in reports", () => {
+  const base = { index: 0, nodeId: "l", nodeType: "loop", label: "Loop", status: "passed", startedAt: "2026-12-02T10:00:00.000Z", durationMs: 5, varsBefore: {}, varsAfter: {}, notes: [] } as const;
+  it("lists rows in the HTML report with their reasons", async () => {
+    const { rowsHtml } = await import("./flowReport");
+    const html = rowsHtml([
+      { ...base, rowOutcomes: [{ row: 0, result: "passed", durationMs: 10 }, { row: 1, result: "skipped", reason: "Variable id eq 2: false", durationMs: 3 }] } as never,
+    ]);
+    expect(html).toContain("1 passed");
+    expect(html).toContain("1 skipped");
+    expect(html).toContain("Variable id eq 2: false");
+    expect(rowsHtml([{ ...base } as never])).toBe("");
+  });
 });

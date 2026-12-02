@@ -37,6 +37,8 @@ export function stepOutputName(step: FlowStep): string | undefined {
 /** "passed · 200" style label for the steps list: the step result with the HTTP status when it has one. */
 export function stepResultLabel(step: FlowStep): string {
   const base = stepOutputName(step) ?? step.status;
+  // The If that ended a skipped row: show Skipped next to its output.
+  if (step.nodeType === "if" && step.rowResult === "skipped" && step.nextNodeId === null && base) return `${base} · skipped`;
   const code = stepStatusCode(step);
   return typeof code === "number" ? `${base} · ${code}` : base;
 }
@@ -124,6 +126,8 @@ export function toFlowCsvReport(run: FlowRun, options?: CsvOptions): string {
     "script_output",
     "case_notes",
     "flow_result",
+    "row_result",
+    "row_reason",
   ];
   const rows: (string | number)[][] = [head];
   const end = END_LABELS[run.end];
@@ -141,7 +145,8 @@ export function toFlowCsvReport(run: FlowRun, options?: CsvOptions): string {
       s.notes.join("\n"),
       varChanges(s.varsBefore, s.varsAfter).join("\n"),
     ];
-    rows.push([...stepCells, "", "", "", "", ...emptyCallCells(gql), "", "", end]);
+    const rowCells = [s.rowResult ?? "", s.rowReason ?? ""];
+    rows.push([...stepCells, "", "", "", "", ...emptyCallCells(gql), "", "", end, ...rowCells]);
     for (const r of s.child?.results ?? []) {
       rows.push([
         ...stepCells,
@@ -156,6 +161,7 @@ export function toFlowCsvReport(run: FlowRun, options?: CsvOptions): string {
         scriptLog(r),
         r.notes.join("\n"),
         end,
+        ...rowCells,
       ]);
     }
   }
@@ -166,6 +172,24 @@ export function toFlowCsvReport(run: FlowRun, options?: CsvOptions): string {
 
 function esc(value: string | number): string {
   return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+/** One table per Loop over CSV step that recorded row outcomes; empty string when the run has none. */
+export function rowsHtml(steps: FlowStep[]): string {
+  const loops = steps.filter((s) => s.rowOutcomes && s.rowOutcomes.length > 0);
+  if (loops.length === 0) return "";
+  return `<h2>Rows</h2>
+${loops
+  .map((s) => {
+    const o = s.rowOutcomes!;
+    const count = (r: string) => o.filter((x) => x.result === r).length;
+    const where = stepWhere(s);
+    return `<h4>${esc(s.label)}${where ? ` (${esc(where)})` : ""}: ${o.length} row${o.length === 1 ? "" : "s"}, <span class="ok">${count("passed")} passed</span>, <span class="${count("failed") ? "bad" : ""}">${count("failed")} failed</span>, <span class="warn">${count("skipped")} skipped</span></h4>
+<table class="kv"><tr><th>Row</th><th>Result</th><th>Time</th><th>Reason</th></tr>
+${o.map((x) => `<tr><td>${x.row + 1}</td><td class="${x.result === "failed" ? "bad" : x.result === "skipped" ? "warn" : "ok"}">${x.result}</td><td>${esc(formatDuration(x.durationMs))}</td><td>${x.reason ? esc(x.reason) : ""}</td></tr>`).join("\n")}
+</table>`;
+  })
+  .join("\n")}`;
 }
 
 function stepHtml(s: FlowStep, secrets: readonly string[]): string {
@@ -268,6 +292,7 @@ ${run.endReason ? `<tr><th>Why it ended</th><td>${esc(run.endReason)}</td></tr>`
 <h2>Run log</h2>
 <ul class="log">${run.log.map((l) => `<li><time>${esc(formatTime(l.at))}</time>${esc(l.message)}</li>`).join("")}</ul>
 
+${rowsHtml(steps)}
 <h2>Steps</h2>
 <div class="toolbar">
   <label><input type="radio" name="f" value="all" checked> All (${steps.length})</label>

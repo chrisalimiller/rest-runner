@@ -13,7 +13,7 @@ import { formatMs, nodeLabel, type RequestLookup } from "./flows";
 import { loopRowIndices } from "./loopRows";
 import { describeSchedule } from "./schedule";
 import { hasErrors, validateFlow } from "./validate";
-import type { Attempt, Flow, FlowNode, FlowOutput, FlowRun, FlowRunEnd, FlowStep, RunNode } from "./types";
+import type { Attempt, Flow, RowOutcome, FlowNode, FlowOutput, FlowRun, FlowRunEnd, FlowStep, RunNode } from "./types";
 
 /** A flow that keeps going round a loop stops after this many steps. */
 export const MAX_FLOW_STEPS = 1000;
@@ -89,7 +89,7 @@ interface Engine {
 /** How a walk along the wires ended. */
 type WalkEnd =
   /** Reached an output with no wire. `failed` when it was a failed output. */
-  | { kind: "end"; failed: boolean; reason?: string }
+  | { kind: "end"; failed: boolean; reason?: string; skipped?: boolean }
   /** Reached a Join while inside a Parallel branch. */
   | { kind: "join"; joinId: string }
   /** Wired back into the Loop over CSV it runs inside. */
@@ -385,6 +385,7 @@ async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "l
   const body = e.flow.edges.find((w) => w.source === node.id && w.sourceHandle === "row")?.target;
   const outer = { data: lane.data, row: lane.row };
   const failedRows: { row: number; reason?: string }[] = [];
+  const outcomes: RowOutcome[] = [];
   let ran = 0;
   let stoppedAt: number | null = null;
   let end: WalkEnd | null = null;
@@ -404,13 +405,32 @@ async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "l
       }
       lane.data = { ...outer.data, ...rows[i] };
       lane.row = i;
+      const firstStep = e.steps.length;
+      const rowStart = Date.now();
       const r = await walk(e, body, lane, { inParallel: false, loopId: node.id });
       if (r.kind === "cancelled" || r.kind === "error") {
         end = r;
         break;
       }
       ran += 1;
-      if (r.kind === "end" && r.failed) {
+      const failedRow = r.kind === "end" && r.failed;
+      const skippedRow = r.kind === "end" && r.skipped === true && !failedRow;
+      const outcome: RowOutcome = {
+        row: i,
+        result: failedRow ? "failed" : skippedRow ? "skipped" : "passed",
+        ...(failedRow || skippedRow ? { reason: (r as Extract<WalkEnd, { kind: "end" }>).reason ?? (failedRow ? "failed" : undefined) } : {}),
+        durationMs: Date.now() - rowStart,
+      };
+      if (outcome.reason === undefined) delete outcome.reason;
+      outcomes.push(outcome);
+      // Tag this row's steps (inner loops tag theirs first, so they keep their own row's result).
+      for (const s of e.steps.slice(firstStep)) {
+        if (s.row === i && s.rowResult === undefined && (s.branch ?? "").startsWith(lane.branch)) {
+          s.rowResult = outcome.result;
+          if (outcome.reason !== undefined) s.rowReason = outcome.reason;
+        }
+      }
+      if (failedRow) {
         failedRows.push({ row: i, reason: r.reason });
         if (stopOnFail) {
           stoppedAt = i;
@@ -423,15 +443,18 @@ async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "l
   lane.row = outer.row;
 
   const plural = (n: number) => `${n} row${n === 1 ? "" : "s"}`;
-  const passed = ran - failedRows.length;
+  const skipped = outcomes.filter((o) => o.result === "skipped").length;
+  const passed = ran - failedRows.length - skipped;
   const notRun = indices.length - ran;
   const notes = [
     !node.data ? "No CSV loaded." : indices.length === rows.length ? `${plural(rows.length)} in ${node.data.name}.` : `${indices.length} of ${plural(rows.length)} in ${node.data.name} selected.`,
-    body ? `${plural(passed)} passed, ${failedRows.length} failed.` : 'Nothing is wired to "each row".',
+    body ? `${plural(passed)} passed, ${failedRows.length} failed${skipped ? `, ${skipped} skipped` : ""}.` : 'Nothing is wired to "each row".',
     ...(stoppedAt !== null ? [`Stopped after row ${stoppedAt + 1}, the first failed row. ${plural(notRun)} not run.`] : []),
     ...(delayMs > 0 ? [`Waited ${formatMs(delayMs)} between rows.`] : []),
     ...failedRows.map((f) => `Row ${f.row + 1}: ${f.reason ?? "failed"}`),
+    ...outcomes.filter((o) => o.result === "skipped").map((o) => `Row ${o.row + 1} skipped: ${o.reason ?? "nothing wired after the If"}`),
   ];
+  step.rowOutcomes = outcomes;
   if (end) {
     endStep(e, lane, step, { status: "cancelled", notes });
     return { end };
@@ -477,6 +500,11 @@ async function walk(e: Engine, startId: string, lane: Lane, wc: WalkContext): Pr
       return { kind: "end", failed: true, reason: `"${step.label}"${where(lane)} failed and nothing is wired to its failed output.` };
     }
     if (outcome.status === "failed") e.log.push({ at: step.startedAt, message: `"${step.label}"${where(lane)} failed; following its failed wire.` });
+    // Inside a loop, an If output with nothing wired ends the row as skipped.
+    if (!next && node.type === "if" && wc.loopId && outcome.check) {
+      const c = outcome.check;
+      return { kind: "end", failed: false, skipped: true, reason: `${c.name}: ${c.passed}${c.message ? ` (${c.message})` : ""}` };
+    }
     current = next;
   }
   return { kind: "end", failed: false };
