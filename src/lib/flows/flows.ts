@@ -191,7 +191,7 @@ function cleanNode(v: unknown): FlowNode | null {
       return { ...base, type };
     case "loop": {
       const d = n.data as Partial<LoopData> | null | undefined;
-      return { ...base, type, data: d && typeof d.name === "string" && typeof d.text === "string" ? { name: d.name, text: d.text } : null };
+      return { ...base, type, data: d && typeof d.name === "string" && typeof d.text === "string" ? cleanLoopData(d as LoopData) : null };
     }
     case "wait":
       return { ...base, type, ms: num(n.ms, 1000) };
@@ -200,6 +200,15 @@ function cleanNode(v: unknown): FlowNode | null {
     case "note":
       return { ...base, type, text: str(n.text), width: num(n.width, NOTE_SIZE.width, 80), height: num(n.height, NOTE_SIZE.height, 40) };
   }
+}
+
+/** Keeps the optional Loop settings that are valid and drops the rest, so an older flow stays as it was. */
+function cleanLoopData(d: LoopData): LoopData {
+  const out: LoopData = { name: d.name, text: d.text };
+  if (Array.isArray(d.rows) && d.rows.every((r) => Array.isArray(r) && r.length === 2 && Number.isInteger(r[0]) && Number.isInteger(r[1]) && r[0] >= 0 && r[1] >= r[0])) out.rows = d.rows.map(([a, b]) => [a, b]);
+  if (typeof d.delayMs === "number" && Number.isFinite(d.delayMs) && d.delayMs > 0) out.delayMs = Math.min(Math.round(d.delayMs), 600000);
+  if (d.stopOnFail === true) out.stopOnFail = true;
+  return out;
 }
 
 /** Fills in anything missing from flows loaded from storage or an import, and drops what cannot be used. */

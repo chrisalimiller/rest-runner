@@ -10,6 +10,7 @@ import { DEFAULT_SUITE_OPTIONS, type Assertion, type CaseResult, type SuiteRunEn
 import type { RequestDef, ResponseResult } from "../types";
 import { evaluateCondition } from "./conditions";
 import { formatMs, nodeLabel, type RequestLookup } from "./flows";
+import { loopRowIndices } from "./loopRows";
 import { describeSchedule } from "./schedule";
 import { hasErrors, validateFlow } from "./validate";
 import type { Attempt, Flow, FlowNode, FlowOutput, FlowRun, FlowRunEnd, FlowStep, RunNode } from "./types";
@@ -378,16 +379,28 @@ async function runParallel(e: Engine, lane: Lane, node: FlowNode, wc: WalkContex
 async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "loop" }>): Promise<{ next?: string; end?: WalkEnd }> {
   const step = beginStep(e, lane, node);
   const rows = node.data ? parseCsv(node.data.text).rows : [];
+  const indices = node.data ? loopRowIndices(node.data, rows.length) : [];
+  const delayMs = node.data?.delayMs ?? 0;
+  const stopOnFail = node.data?.stopOnFail === true;
   const body = e.flow.edges.find((w) => w.source === node.id && w.sourceHandle === "row")?.target;
   const outer = { data: lane.data, row: lane.row };
   const failedRows: { row: number; reason?: string }[] = [];
+  let ran = 0;
+  let stoppedAt: number | null = null;
   let end: WalkEnd | null = null;
 
   if (body) {
-    for (let i = 0; i < rows.length; i++) {
+    for (const [n, i] of indices.entries()) {
       if (e.ctx.signal.aborted) {
         end = { kind: "cancelled" };
         break;
+      }
+      if (n > 0 && delayMs > 0) {
+        await sleep(delayMs, e.ctx.signal);
+        if (e.ctx.signal.aborted) {
+          end = { kind: "cancelled" };
+          break;
+        }
       }
       lane.data = { ...outer.data, ...rows[i] };
       lane.row = i;
@@ -396,15 +409,27 @@ async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "l
         end = r;
         break;
       }
-      if (r.kind === "end" && r.failed) failedRows.push({ row: i, reason: r.reason });
+      ran += 1;
+      if (r.kind === "end" && r.failed) {
+        failedRows.push({ row: i, reason: r.reason });
+        if (stopOnFail) {
+          stoppedAt = i;
+          break;
+        }
+      }
     }
   }
   lane.data = outer.data;
   lane.row = outer.row;
 
+  const plural = (n: number) => `${n} row${n === 1 ? "" : "s"}`;
+  const passed = ran - failedRows.length;
+  const notRun = indices.length - ran;
   const notes = [
-    !node.data ? "No CSV loaded." : `${rows.length} row${rows.length === 1 ? "" : "s"} in ${node.data.name}.`,
-    body ? `${rows.length - failedRows.length} row${rows.length - failedRows.length === 1 ? "" : "s"} passed, ${failedRows.length} failed.` : 'Nothing is wired to "each row".',
+    !node.data ? "No CSV loaded." : indices.length === rows.length ? `${plural(rows.length)} in ${node.data.name}.` : `${indices.length} of ${plural(rows.length)} in ${node.data.name} selected.`,
+    body ? `${plural(passed)} passed, ${failedRows.length} failed.` : 'Nothing is wired to "each row".',
+    ...(stoppedAt !== null ? [`Stopped after row ${stoppedAt + 1}, the first failed row. ${plural(notRun)} not run.`] : []),
+    ...(delayMs > 0 ? [`Waited ${formatMs(delayMs)} between rows.`] : []),
     ...failedRows.map((f) => `Row ${f.row + 1}: ${f.reason ?? "failed"}`),
   ];
   if (end) {
@@ -416,7 +441,8 @@ async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "l
   if (failed) {
     // Every row has run; a failed row now stops the flow (or this branch).
     step.nextNodeId = null;
-    return { end: { kind: "end", failed: true, reason: `${failedRows.length} of ${rows.length} rows of "${step.label}" failed.` } };
+    const reason = stoppedAt !== null ? `"${step.label}" stopped at row ${stoppedAt + 1}, its first failed row.` : `${failedRows.length} of ${indices.length} rows of "${step.label}" failed.`;
+    return { end: { kind: "end", failed: true, reason } };
   }
   return next ? { next } : { end: { kind: "end", failed: false } };
 }

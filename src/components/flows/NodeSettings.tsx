@@ -5,7 +5,13 @@ import { formatMs, NODE_TYPE_LABELS, nodeLabel } from "../../lib/flows/flows";
 import { NumberField, RetryEditor } from "../testing/RetryEditor";
 import type { FlowItems } from "../../lib/flows/items";
 import { nextDueAfter, scheduleProblem, WEEKDAY_NAMES, type Schedule, type ScheduleState } from "../../lib/flows/schedule";
-import type { ConditionSource, FlowCondition, FlowNode, LoopNode, ScheduleNode } from "../../lib/flows/types";
+import type { ConditionSource, Flow, FlowCondition, FlowNode, LoopNode, ScheduleNode } from "../../lib/flows/types";
+import { loopRowIndices, withLoopRows } from "../../lib/flows/loopRows";
+import { loopColumnUsage } from "../../lib/flows/loopSettings";
+import type { Vars } from "../../lib/template";
+import type { RowStatus } from "../../lib/rowSelection";
+import { PresetField } from "../PresetField";
+import { RowPicker } from "../RowPicker";
 import type { FlowProblem } from "../../lib/flows/validate";
 import { OP_LABELS, opNeedsValue } from "../../lib/testing/assertions";
 import type { Assertion } from "../../lib/testing/types";
@@ -17,8 +23,14 @@ import { EnvPicker } from "../shell/EnvPicker";
 import type { Environment } from "../../lib/environments";
 import { scheduleEnvironment, scheduleEnvironmentText } from "../../lib/flows/scheduleEnv";
 
+const NO_STATUSES: ReadonlyMap<number, RowStatus> = new Map();
+
 interface Props {
   node: FlowNode;
+  /** The flow the step is in, to see which Run request steps sit inside a Loop. */
+  flow: Flow;
+  /** Variables of the environment the Flows switch shows, for the Loop's "Filled from CSV" check. */
+  envVars: Vars;
   items: FlowItems;
   problems: FlowProblem[];
   /** What the scheduler remembers about this Schedule step, if it is one. */
@@ -165,10 +177,13 @@ function RequestSelect({ items, value, onChange }: { items: FlowItems; value: st
 }
 
 /** Loop over CSV: load a file; the rows and columns are shown. */
-function LoopEditor({ node, onChange }: { node: LoopNode; onChange: (n: LoopNode) => void }) {
+function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: LoopNode; flow: Flow; items: FlowItems; envVars: Vars; locked: boolean; onChange: (n: LoopNode) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const csv = useMemo(() => (node.data ? parseCsv(node.data.text) : null), [node.data]);
+  const csv = useMemo(() => (node.data ? parseCsv(node.data.text) : null), [node.data?.text]);
+  const selected = useMemo(() => new Set(node.data && csv ? loopRowIndices(node.data, csv.rows.length) : []), [node.data, csv]);
+  const usage = useMemo(() => (node.data ? loopColumnUsage(flow, node, items, envVars) : null), [flow, node, items, envVars]);
+  const setData = (patch: Partial<NonNullable<LoopNode["data"]>>) => node.data && onChange({ ...node, data: { ...node.data, ...patch } });
   const load = async (file: File) => {
     setError(null);
     const text = await file.text();
@@ -182,7 +197,8 @@ function LoopEditor({ node, onChange }: { node: LoopNode; onChange: (n: LoopNode
       return;
     }
     if (text.length > MAX_LOOP_CSV) setError(`${file.name} is large and may not fit in local storage with your other flows.`);
-    onChange({ ...node, data: { name: file.name, text } });
+    // A new file starts with every row selected, but keeps the delay and stop settings.
+    onChange({ ...node, data: { name: file.name, text, ...(node.data?.delayMs ? { delayMs: node.data.delayMs } : {}), ...(node.data?.stopOnFail ? { stopOnFail: true } : {}) } });
   };
   return (
     <fieldset className="flow-fieldset">
@@ -218,6 +234,83 @@ function LoopEditor({ node, onChange }: { node: LoopNode; onChange: (n: LoopNode
           e.target.value = "";
         }}
       />
+      {csv && node.data && csv.rows.length > 0 && (
+        <RowPicker
+          key={node.data.name}
+          csv={csv}
+          selected={selected}
+          onChange={(next) => node.data && onChange({ ...node, data: withLoopRows(node.data, next, csv.rows.length) })}
+          statuses={NO_STATUSES}
+          hasHistory={false}
+          disabled={locked}
+        />
+      )}
+      {usage && node.data && (
+        <div className="placeholder-check small">
+          {usage.requestSteps === 0 && <span className="muted">No Run request step is wired to "each row" yet, so no column is used.</span>}
+          {usage.requestSteps > 0 && usage.placeholders.length === 0 && <span className="warning">The requests inside the loop have no {"{{placeholders}}"}, so every row sends the same request.</span>}
+          {usage.fromColumns.length > 0 && (
+            <span>
+              Filled from CSV:{" "}
+              {usage.fromColumns.map((p) => (
+                <code key={p} className="chip ok">
+                  {p}
+                </code>
+              ))}
+            </span>
+          )}
+          {usage.fromEnvOrFlow.length > 0 && (
+            <span>
+              From the environment or a flow variable:{" "}
+              {usage.fromEnvOrFlow.map((p) => (
+                <code key={p} className="chip env">
+                  {p}
+                </code>
+              ))}
+            </span>
+          )}
+          {usage.unresolved.length > 0 && (
+            <span className="warning">
+              No column, environment or flow variable (sent as written):{" "}
+              {usage.unresolved.map((p) => (
+                <code key={p} className="chip bad">
+                  {p}
+                </code>
+              ))}
+            </span>
+          )}
+          {usage.unusedColumns.length > 0 && usage.requestSteps > 0 && (
+            <span className="muted">
+              Unused columns:{" "}
+              {usage.unusedColumns.map((p) => (
+                <code key={p} className="chip">
+                  {p}
+                </code>
+              ))}
+            </span>
+          )}
+        </div>
+      )}
+      {node.data && (
+        <div className="batch-options">
+          <PresetField
+            label="Delay between rows"
+            value={node.data.delayMs ?? 0}
+            presets={[0, 100, 250, 500, 1000]}
+            min={0}
+            max={600000}
+            step={100}
+            unit="ms"
+            format={(v) => (v === 1000 ? "1 s" : `${v} ms`)}
+            disabled={locked}
+            onChange={(v) => setData({ delayMs: v > 0 ? v : undefined })}
+          />
+          <label className="check">
+            <input type="checkbox" checked={node.data.stopOnFail === true} disabled={locked} onChange={(e) => setData({ stopOnFail: e.target.checked ? true : undefined })} />
+            Stop at the first failed row
+          </label>
+        </div>
+      )}
       <p className="muted small">
         The steps wired to "each row" run once per row, one row at a time. Their requests, scripts and Set variable steps can use the columns as {"{{column}}"} and rr.data. Flow variables carry from one row to the next. When every row has run, the flow continues from "done"; if a row failed with nothing wired to handle it, the flow stops as failed instead.
       </p>
@@ -316,7 +409,7 @@ function ScheduleEditor({ node, state, environments, switchEnvId, onChange }: { 
 const MAX_LOOP_CSV = 2 * 1024 * 1024;
 
 /** Settings for the selected node, in the right-hand panel. */
-export function NodeSettings({ node, items, problems, scheduleState, environments, switchEnvId, lastCall, onChange, onDelete, onClose, onOpenSuite, onOpenRequest, locked = false }: Props) {
+export function NodeSettings({ node, flow, envVars, items, problems, scheduleState, environments, switchEnvId, lastCall, onChange, onDelete, onClose, onOpenSuite, onOpenRequest, locked = false }: Props) {
   useEscape(onClose);
   const mine = problems.filter((p) => p.nodeId === node.id);
   const autoLabel = nodeLabel({ ...node, label: "" }, items.suites, items.findRequest);
@@ -430,7 +523,7 @@ export function NodeSettings({ node, items, problems, scheduleState, environment
           Waits until every branch of the Parallel before it has finished, then continues from "passed", or from "failed" if any branch failed. Variables set in the branches are merged; when two branches set the same one, the branch that finished last wins.
         </p>
       )}
-      {node.type === "loop" && <LoopEditor node={node} onChange={onChange} />}
+      {node.type === "loop" && <LoopEditor node={node} flow={flow} items={items} envVars={envVars} locked={locked} onChange={onChange} />}
 
       {node.type === "wait" && <NumberField label="Wait" value={node.ms} onChange={(ms) => onChange({ ...node, ms })} suffix={`ms (${formatMs(node.ms)})`} />}
 

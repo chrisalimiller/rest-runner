@@ -732,6 +732,8 @@ export function FlowsApp({ active, shell, command }: Props) {
               <NodeSettings
                 key={selected.id}
                 node={selected}
+                flow={flow}
+                envVars={environmentVars(environments.find((e) => e.id === envId))}
                 items={items}
                 problems={problems}
                 scheduleState={selected.type === "schedule" ? schedules[selected.id] : undefined}

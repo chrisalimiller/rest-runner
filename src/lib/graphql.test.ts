@@ -170,7 +170,7 @@ describe("file versions", () => {
   });
 
   it("refuses a workspace file from a newer app", () => {
-    const text = JSON.stringify({ app: "rest-runner", kind: "workspace", version: 6, collections: [] });
+    const text = JSON.stringify({ app: "rest-runner", kind: "workspace", version: 7, collections: [] });
     expect(() => importWorkspace(text, { collections: [], environments: [], suites: [], flows: [], tools: [] })).toThrow("This file needs a newer REST Runner.");
   });
 
@@ -194,7 +194,7 @@ describe("file versions", () => {
     const withStep = { ...flow, nodes: [{ id: "n", type: "run-request", requestId: reqId, x: 0, y: 0 } as never] };
     const text = toFlowsFile([withStep], [], [g]);
     expect(JSON.parse(text).version).toBe(2);
-    expect(() => importFlowsFile(JSON.stringify({ app: "rest-runner", kind: "flows", version: 3, flows: [] }), { flows: [], suites: [], collections: [] })).toThrow("newer REST Runner");
+    expect(() => importFlowsFile(JSON.stringify({ app: "rest-runner", kind: "flows", version: 4, flows: [] }), { flows: [], suites: [], collections: [] })).toThrow("newer REST Runner");
   });
 
   it("bumps a tools file to 4 only when a used request is GraphQL", () => {

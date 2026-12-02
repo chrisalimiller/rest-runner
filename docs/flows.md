@@ -103,6 +103,19 @@ Load a CSV file in the Loop step's settings (it is saved with the flow). The ste
 - A **Run suite** step inside a loop still uses the suite's own CSV; the loop's columns sit underneath it.
 - In the run, each step inside a loop shows its row number.
 
+### Loop settings
+
+Open the Loop step to change how it goes through the file:
+
+- **Row picker.** The CSV is shown as a table with a checkbox per row, the same picker Requests uses for a batch (filters, a range slider and select-all). Only the ticked rows run, in file order. The choice is saved with the flow; with every row ticked nothing extra is saved. Row numbers in the run still count from the file, so row 5 is row 5 even when rows 1 to 4 were skipped. Loading a different file starts with every row ticked.
+- **Filled from CSV.** Under the table, the Run request steps wired inside the loop are checked: which columns fill their `{{placeholders}}`, which come from the environment the Flows switch shows or from a flow variable (a Set variable step, or a script's `rr.vars.set`), which have nothing to fill them and would be sent as written, and which columns no request uses.
+- **Delay between rows.** A pause in milliseconds before each row after the first (not before the first). Stop ends it early.
+- **Stop at the first failed row.** After a row fails with nothing wired to handle it, the loop stops. The rest of the rows are not run, the Loop step is marked failed and its notes say how many were left.
+
+A Run request step keeps its own **4xx/5xx counts as failed** setting; the Loop settings never change what counts as a failed row. While the flow runs, the header shows how many rows have failed so far, for example **Running · Loop row 4 of 12 · 1 failed · 8.1 s**.
+
+A flows file that uses these settings is saved as file version 3 (a workspace file with them as version 6) and needs this app or newer; files from flows that do not use them stay readable by older versions.
+
 ## Retry
 
 Every Run step has a **Retry** setting (a test case in [Testing](testing.md#retrying-a-case) has the same one, and the two add up if both are on): try again up to N times, waiting a set time before each new try. The step passes as soon as one try passes, and fails if every try fails. Each try starts from the flow variables as they were when the step began, so a failed try's `rr.vars.set` calls don't leak into the next try. The report lists every try with its time and why it failed.

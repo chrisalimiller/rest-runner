@@ -539,6 +539,57 @@ describe("Loop over CSV", () => {
     expect(loopStep.notes.join(" ")).toMatch(/Row 2: "Suite › Get"/);
   });
 
+  it("goes through only the selected rows, numbering them by their place in the file", async () => {
+    const server = fakeServer(() => ({ status: 200 }));
+    const get = savedRequest("Get", "https://{{host}}/u/{{id}}");
+    const loop = node("loop", { data: { ...csv, rows: [[0, 0], [2, 2]] } });
+    const a = runRequestNode(get);
+    const run = await runFlow(flowOf([loop, a], [[loop, "row", a]]), ctxOf(server.send, [], [get]));
+    expect(server.urls()).toEqual(["https://api.test/u/1", "https://api.test/u/3"]);
+    expect(run.stepList.filter((s) => s.nodeType === "run-request").map((s) => s.row)).toEqual([0, 2]);
+    expect(run.stepList.find((s) => s.nodeType === "loop")!.notes.join(" ")).toMatch(/2 of 3 rows in users.csv selected/);
+  });
+
+  it("waits between rows, but not before the first", async () => {
+    const server = fakeServer(() => ({ status: 200 }), 0);
+    const get = savedRequest("Get", "https://{{host}}/u/{{id}}");
+    const loop = node("loop", { data: { ...csv, delayMs: 40 } });
+    const a = runRequestNode(get);
+    const t0 = Date.now();
+    await runFlow(flowOf([loop, a], [[loop, "row", a]]), ctxOf(server.send, [], [get]));
+    const took = Date.now() - t0;
+    expect(took).toBeGreaterThanOrEqual(75);
+    expect(server.sent).toHaveLength(3);
+  });
+
+  it("can stop at the first failed row and leave the rest unrun", async () => {
+    const server = fakeServer((req) => (req.url.endsWith("/2") ? { status: 500 } : { status: 200 }));
+    const get = savedRequest("Get", "https://{{host}}/u/{{id}}");
+    const loop = node("loop", { data: { ...csv, stopOnFail: true } });
+    const a = runRequestNode(get);
+    const run = await runFlow(flowOf([loop, a], [[loop, "row", a]]), ctxOf(server.send, [], [get]));
+    expect(server.urls()).toEqual(["https://api.test/u/1", "https://api.test/u/2"]);
+    expect(run.end).toBe("failed");
+    expect(run.endReason).toMatch(/stopped at row 2, its first failed row/);
+    const notes = run.stepList.find((s) => s.nodeType === "loop")!.notes.join(" ");
+    expect(notes).toMatch(/1 row not run/);
+  });
+
+  it("still runs every row when stop is off, and does not let Loop settings change what a Run request counts as failed", async () => {
+    const server = fakeServer((req) => (req.url.endsWith("/2") ? { status: 500 } : { status: 200 }));
+    const get = savedRequest("Get", "https://{{host}}/u/{{id}}");
+    const loop = node("loop", { data: { ...csv, stopOnFail: false } });
+    const a = { ...runRequestNode(get), httpErrorsFail: false } as FlowNode;
+    const run = await runFlow(flowOf([loop, a], [[loop, "row", a]]), ctxOf(server.send, [], [get]));
+    expect(server.sent).toHaveLength(3);
+    expect(run.end).toBe("passed");
+  });
+
+  it("needs at least one selected row", () => {
+    const f = flowOf([node("loop", { data: { ...csv, rows: [[5, 9]] } })], []);
+    expect(validateFlow(f, [], () => null).find((p) => p.level === "error")?.message).toMatch(/No rows are selected/);
+  });
+
   it("needs a CSV", () => {
     const f = flowOf([node("loop")], []);
     expect(validateFlow(f, [], () => null).find((p) => p.level === "error")?.message).toMatch(/Load a CSV/);

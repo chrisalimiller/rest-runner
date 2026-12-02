@@ -1,4 +1,5 @@
 import { parseCsv } from "../csv";
+import { loopRowIndices } from "./loopRows";
 import type { Flow, FlowStep } from "./types";
 
 /** Every node a wire path leads to from a node, not counting the node itself unless a loop leads back to it. */
@@ -14,10 +15,20 @@ function reachableFrom(flow: Flow, startIds: string[]): Set<string> {
   return seen;
 }
 
+/** The steps wired (directly or further on) to a Loop's "each row" output, not counting the Loop itself. */
+export function loopBodyIds(flow: Flow, loopId: string): Set<string> {
+  const first = flow.edges.filter((e) => e.source === loopId && e.sourceHandle === "row").map((e) => e.target);
+  const body = reachableFrom(flow, first);
+  body.delete(loopId);
+  return body;
+}
+
 export interface LoopProgress {
-  /** 1-based number of the row being run. */
+  /** 1-based position of the row being run among the rows the loop goes through. */
   row: number;
   total: number;
+  /** Rows that have failed so far (a step failed with nothing wired to its failed output). */
+  failed: number;
 }
 
 /**
@@ -27,19 +38,24 @@ export interface LoopProgress {
  */
 export function loopProgress(flow: Flow, steps: FlowStep[], runningNodeIds: string[]): LoopProgress | null {
   if (runningNodeIds.length === 0) return null;
-  let best: { loopId: string; body: Set<string>; total: number } | null = null;
+  let best: { loopId: string; body: Set<string>; indices: number[] } | null = null;
   for (const node of flow.nodes) {
     if (node.type !== "loop") continue;
-    const first = flow.edges.filter((e) => e.source === node.id && e.sourceHandle === "row").map((e) => e.target);
-    const body = reachableFrom(flow, first);
-    body.delete(node.id);
+    const body = loopBodyIds(flow, node.id);
     if (!runningNodeIds.some((id) => body.has(id))) continue;
-    if (!best || body.size < best.body.size) best = { loopId: node.id, body, total: node.data ? parseCsv(node.data.text).rows.length : 0 };
+    if (!best || body.size < best.body.size) best = { loopId: node.id, body, indices: node.data ? loopRowIndices(node.data, parseCsv(node.data.text).rows.length) : [] };
   }
-  if (!best || best.total === 0) return null;
-  let row = 0;
-  for (const s of steps) if (s.row !== undefined && best.body.has(s.nodeId)) row = Math.max(row, s.row + 1);
-  return { row: Math.min(Math.max(row, 1), best.total), total: best.total };
+  if (!best || best.indices.length === 0) return null;
+  const total = best.indices.length;
+  let latest = -1;
+  const failedRows = new Set<number>();
+  for (const s of steps) {
+    if (s.row === undefined || !best.body.has(s.nodeId)) continue;
+    latest = Math.max(latest, s.row);
+    if (s.status === "failed" && s.nextNodeId === null) failedRows.add(s.row);
+  }
+  const position = latest < 0 ? 1 : best.indices.filter((i) => i <= latest).length;
+  return { row: Math.min(Math.max(position, 1), total), total, failed: failedRows.size };
 }
 
 /** Edges the run just took into a step that is running now: these animate on the canvas. */
@@ -56,5 +72,5 @@ function clock(ms: number): string {
 
 /** "Running · Loop row 2 of 3 · 8.1 s" */
 export function runningLine(loop: LoopProgress | null, elapsedMs: number): string {
-  return ["Running", loop ? `Loop row ${loop.row} of ${loop.total}` : null, clock(elapsedMs)].filter(Boolean).join(" · ");
+  return ["Running", loop ? `Loop row ${loop.row} of ${loop.total}` : null, loop && loop.failed > 0 ? `${loop.failed} failed` : null, clock(elapsedMs)].filter(Boolean).join(" · ");
 }

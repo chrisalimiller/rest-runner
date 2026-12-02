@@ -27,8 +27,15 @@ function loopFlow(): { flow: Flow; loop: string; body: string; after: string } {
 describe("loopProgress", () => {
   it("reports the row after the latest finished step in the loop body", () => {
     const { flow, body } = loopFlow();
-    expect(loopProgress(flow, [], [body])).toEqual({ row: 1, total: 3 });
-    expect(loopProgress(flow, [step(body, { row: 0 }), step(body, { row: 1 })], [body])).toEqual({ row: 2, total: 3 });
+    expect(loopProgress(flow, [], [body])).toEqual({ row: 1, total: 3, failed: 0 });
+    expect(loopProgress(flow, [step(body, { row: 0 }), step(body, { row: 1 })], [body])).toEqual({ row: 2, total: 3, failed: 0 });
+  });
+
+  it("counts positions among the selected rows and the failed rows so far", () => {
+    const { flow, loop, body } = loopFlow();
+    const sel = { ...flow, nodes: flow.nodes.map((n) => (n.id === loop && n.type === "loop" && n.data ? { ...n, data: { ...n.data, rows: [[1, 2]] as [number, number][] } } : n)) };
+    const steps = [step(body, { row: 1, status: "failed", nextNodeId: null }), step(body, { row: 2, status: "failed", nextNodeId: "x" })];
+    expect(loopProgress(sel, steps, [body])).toEqual({ row: 2, total: 2, failed: 1 });
   });
 
   it("is null outside a loop or with nothing running", () => {
@@ -50,7 +57,8 @@ describe("activeEdgeIds", () => {
 
 describe("runningLine", () => {
   it("joins the parts", () => {
-    expect(runningLine({ row: 2, total: 3 }, 8100)).toBe("Running · Loop row 2 of 3 · 8.1 s");
+    expect(runningLine({ row: 2, total: 3, failed: 0 }, 8100)).toBe("Running · Loop row 2 of 3 · 8.1 s");
+    expect(runningLine({ row: 2, total: 3, failed: 1 }, 8100)).toBe("Running · Loop row 2 of 3 · 1 failed · 8.1 s");
     expect(runningLine(null, 65000)).toBe("Running · 1 m 5 s");
   });
 });
