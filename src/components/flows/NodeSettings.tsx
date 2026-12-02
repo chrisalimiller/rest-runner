@@ -541,6 +541,26 @@ export function NodeSettings({ node, flow, envVars, items, problems, scheduleSta
         </>
       )}
 
+      {node.type === "end-row" && (
+        <>
+          <label className="flow-field">
+            <span>Mark the row as</span>
+            <select value={node.result} onChange={(e) => onChange({ ...node, result: e.target.value as typeof node.result })}>
+              <option value="skipped">Skipped</option>
+              <option value="passed">Passed</option>
+              <option value="failed">Failed</option>
+            </select>
+          </label>
+          <label className="flow-field">
+            <span>Reason</span>
+            <input className="mono" value={node.reason} onChange={(e) => onChange({ ...node, reason: e.target.value })} placeholder="e.g. status is {{status}}" spellCheck={false} />
+          </label>
+          <p className="muted small">
+            Stops the steps for this CSV row and records the result and reason in the Rows view and the reports. Skipped rows are not failures. Failed rows fail the loop once every row has run. Outside a loop it ends the whole flow.
+          </p>
+        </>
+      )}
+
       {node.type === "note" && (
         <>
           <label className="flow-field">

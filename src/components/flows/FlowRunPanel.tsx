@@ -35,6 +35,8 @@ interface Props {
   onFocusNode: (nodeId: string) => void;
   /** Opens the saved run's full report. Only given once the run is saved. */
   onOpenReport?: () => void;
+  /** Re-runs the flow with one Loop limited to its failed rows. */
+  onRerunFailed?: (loopNodeId: string, rows: number[]) => void;
 }
 
 
@@ -102,7 +104,7 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
 }
 
 /** The right-hand panel when no step is selected: what blocks a run, then live progress or the shown run. */
-export function FlowRunPanel({ problems, run, labelFor, onFocusNode, onOpenReport }: Props) {
+export function FlowRunPanel({ problems, run, labelFor, onFocusNode, onOpenReport, onRerunFailed }: Props) {
   const [now, setNow] = useState(Date.now());
   const [view, setView] = useState<"steps" | "rows">("steps");
   useEffect(() => {
@@ -168,7 +170,7 @@ export function FlowRunPanel({ problems, run, labelFor, onFocusNode, onOpenRepor
             </div>
           )}
           {view === "rows" && loopSteps(run.steps).length > 0 ? (
-            <FlowRowsView steps={run.steps} />
+            <FlowRowsView steps={run.steps} onRerunFailed={onRerunFailed} rerunOff={run.running ? "Wait for this run to finish." : undefined} />
           ) : (
             <ol className="flow-steps">
               {[...run.steps].sort((a, b) => a.index - b.index).map((s) => (

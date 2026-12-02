@@ -577,6 +577,50 @@ describe("Loop over CSV", () => {
     expect(run.stepList.find((s) => s.nodeType === "loop")!.rowOutcomes!.map((o) => o.result)).toEqual(["skipped", "skipped", "passed"]);
   });
 
+  it("End row marks the row skipped, passed or failed with a reason filled from the row", async () => {
+    const server = fakeServer(() => ({ status: 200 }));
+    const get = savedRequest("Get", "https://{{host}}/u/{{id}}");
+    const loop = node("loop", { data: csv });
+    const check: FlowNode = { ...newNode("if"), type: "if", condition: { source: "variable", property: "id", op: "eq", expected: "1" } };
+    const skip = { ...newNode("end-row"), type: "end-row", result: "skipped", reason: "id {{id}} is not first" } as FlowNode;
+    const bad = { ...newNode("end-row"), type: "end-row", result: "failed", reason: "id {{id}} is bad" } as FlowNode;
+    const ok = { ...newNode("end-row"), type: "end-row", result: "passed", reason: "fine" } as FlowNode;
+    const check3: FlowNode = { ...newNode("if"), type: "if", condition: { source: "variable", property: "id", op: "eq", expected: "2" } };
+    const a = runRequestNode(get);
+    const run = await runFlow(flowOf([loop, check, ok, check3, bad, skip, a], [
+      [loop, "row", check],
+      [check, "true", ok],
+      [check, "false", check3],
+      [check3, "true", bad],
+      [check3, "false", skip],
+    ]), ctxOf(server.send, [], [get]));
+    const loopStep = run.stepList.find((s) => s.nodeType === "loop")!;
+    expect(loopStep.rowOutcomes!.map((o) => [o.row, o.result, o.reason])).toEqual([[0, "passed", "fine"], [1, "failed", "id 2 is bad"], [2, "skipped", "id 3 is not first"]]);
+    expect(run.end).toBe("failed");
+    expect(run.stepList.filter((s) => s.nodeType === "end-row").map((s) => s.status)).toEqual(["done", "failed", "done"]);
+  });
+
+  it("End row outside a loop ends the flow as the chosen result", async () => {
+    const server = fakeServer(() => ({ status: 200 }));
+    const bad = { ...newNode("end-row"), type: "end-row", result: "failed", reason: "nope" } as FlowNode;
+    const run = await runFlow(flowOf([bad], []), ctxOf(server.send));
+    expect(run.end).toBe("failed");
+    expect(run.endReason).toBe("nope");
+  });
+
+  it("re-runs only the given rows of one loop, with fresh variables", async () => {
+    const server = fakeServer(() => ({ status: 200 }));
+    const get = savedRequest("Get", "https://{{host}}/u/{{id}}");
+    const loop = node("loop", { data: csv });
+    const a = runRequestNode(get);
+    const f = flowOf([loop, a], [[loop, "row", a]]);
+    const run = await runFlow(f, ctxOf(server.send, [], [get], { onlyRows: { loopNodeId: loop.id, rows: [2] } }));
+    expect(server.urls()).toEqual(["https://api.test/u/3"]);
+    const outcomes = run.stepList.find((s) => s.nodeType === "loop")!.rowOutcomes!;
+    expect(outcomes.map((o) => o.row)).toEqual([2]);
+    expect(run.stepList.find((s) => s.nodeType === "loop")!.notes.join(" ")).toMatch(/Re-run: only the 1 row/);
+  });
+
   it("goes through only the selected rows, numbering them by their place in the file", async () => {
     const server = fakeServer(() => ({ status: 200 }));
     const get = savedRequest("Get", "https://{{host}}/u/{{id}}");

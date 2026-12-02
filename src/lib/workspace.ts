@@ -24,7 +24,7 @@ import { validateImportedMethods } from "./importMethods";
 import type { TestSuite } from "./testing/types";
 import { detectPostmanFile, importPostmanCollection, importPostmanEnvironment } from "./postman";
 import type { RequestDef } from "./types";
-import { usesLoopSettings } from "./flows/loopRows";
+import { flowUsesLoopFeatures } from "./flows/loopRows";
 import { assertFileVersionReadable, containsGraphql } from "./graphql";
 
 /** The newest workspace file this app reads. Version 5 holds a GraphQL request, version 6 a Loop with row, delay or stop settings; files without either stay version 4. */
@@ -87,7 +87,7 @@ export function toWorkspaceFile(
     app: "rest-runner",
     kind: "workspace",
     // Stays version 4, byte for byte as before, unless a request is GraphQL.
-    version: (options.flows ?? []).some((f) => f.nodes.some((n) => n.type === "loop" && usesLoopSettings(n.data))) ? 6 : containsGraphql([collections, options.suites, options.flows, options.tools]) ? 5 : 4,
+    version: (options.flows ?? []).some(flowUsesLoopFeatures) ? 6 : containsGraphql([collections, options.suites, options.flows, options.tools]) ? 5 : 4,
     exportedAt: new Date().toISOString(),
     collections,
     environments,

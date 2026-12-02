@@ -11,6 +11,10 @@ interface Props {
   selectedStep?: number | null;
   /** Opens a step's full test report, for steps with several calls. */
   onOpenChild?: (stepIndex: number) => void;
+  /** Runs the whole flow again from Start with this Loop limited to these rows. Missing hides the button. */
+  onRerunFailed?: (loopNodeId: string, rows: number[]) => void;
+  /** Why the button is off (for example, the flow is running). */
+  rerunOff?: string;
 }
 
 const MARK = { passed: "✓", failed: "✕", skipped: "↷" } as const;
@@ -56,7 +60,7 @@ function RowStep({ step, onOpenChild }: { step: FlowStep; onOpenChild?: (i: numb
 }
 
 /** The rows of a Loop over CSV: tiles, a filtered row table, and the steps (with their calls) of the picked row. */
-export function FlowRowsView({ steps, selectedStep, onOpenChild }: Props) {
+export function FlowRowsView({ steps, selectedStep, onOpenChild, onRerunFailed, rerunOff }: Props) {
   const loops = useMemo(() => loopSteps(steps), [steps]);
   const [chosen, setChosen] = useState<number | null>(null);
   const [filter, setFilter] = useState<RowFilter>("all");
@@ -120,6 +124,19 @@ export function FlowRowsView({ steps, selectedStep, onOpenChild }: Props) {
           <span>average</span>
         </div>
       </div>
+      {onRerunFailed && t.failed > 0 && loop.row === undefined && (
+        <div className="flow-rows-rerun">
+          <button
+            className="secondary"
+            disabled={!!rerunOff}
+            title={rerunOff ?? "Runs the whole flow again from Start. This loop goes only through the failed rows, with fresh variables."}
+            onClick={() => onRerunFailed(loop.nodeId, outcomes.filter((o) => o.result === "failed").map((o) => o.row))}
+          >
+            Re-run {t.failed} failed row{t.failed === 1 ? "" : "s"}
+          </button>
+          <span className="muted small">{rerunOff ?? "Runs the whole flow again, fresh variables."}</span>
+        </div>
+      )}
       <div className="results-toolbar flow-rows-filter">
         <label className="radio">
           <input type="radio" checked={filter === "all"} onChange={() => setFilter("all")} />

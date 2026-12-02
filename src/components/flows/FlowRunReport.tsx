@@ -20,6 +20,10 @@ interface Props {
   onDelete: (id: string) => void;
   /** Show the flow as it was for this run, read-only, with each step's result. */
   onShowCanvas: (run: FlowRun) => void;
+  /** Re-runs that flow from Start with the Loop limited to its failed rows. */
+  onRerunFailed?: (flowId: string, loopNodeId: string, rows: number[]) => void;
+  /** Why re-running is off for a flow (for example, it is running now). */
+  rerunOff?: (flowId: string) => string | undefined;
 }
 
 function formatDuration(ms: number): string {
@@ -110,7 +114,7 @@ function StepDetail({ step, onOpenChild }: { step: FlowStep; onOpenChild: () => 
 }
 
 /** A saved flow run: summary, run log, every step, and each Run step's full test report. */
-export function FlowRunReport({ runId, onBack, onDelete, onShowCanvas }: Props) {
+export function FlowRunReport({ runId, onBack, onDelete, onShowCanvas, onRerunFailed, rerunOff }: Props) {
   const [run, setRun] = useState<FlowRun | null | undefined>(undefined);
   const [selected, setSelected] = useState<number | null>(null);
   const [child, setChild] = useState<number | null>(null);
@@ -252,7 +256,7 @@ export function FlowRunReport({ runId, onBack, onDelete, onShowCanvas }: Props) 
         </div>
       )}
       {hasRows && view === "rows" ? (
-        <FlowRowsView steps={steps} selectedStep={selected} onOpenChild={setChild} />
+        <FlowRowsView steps={steps} selectedStep={selected} onOpenChild={setChild} onRerunFailed={onRerunFailed ? (loopId, rows) => onRerunFailed(run.flowId, loopId, rows) : undefined} rerunOff={rerunOff?.(run.flowId)} />
       ) : (
       <div className="explorer-body">
         <div className="results-list">

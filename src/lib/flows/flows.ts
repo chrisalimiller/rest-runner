@@ -61,6 +61,8 @@ export function newNode(type: FlowNodeType, position: FlowPosition = { x: 0, y: 
       return { ...base, type, ms: 1000 };
     case "set-var":
       return { ...base, type, name: "", value: "" };
+    case "end-row":
+      return { ...base, type, result: "skipped", reason: "" };
     case "note":
       return { ...base, type, text: "", width: NOTE_SIZE.width, height: NOTE_SIZE.height };
   }
@@ -84,6 +86,7 @@ export const NODE_TYPE_LABELS: Record<FlowNodeType, string> = {
   loop: "Loop over CSV",
   wait: "Wait",
   "set-var": "Set variable",
+  "end-row": "End row",
   note: "Sticky note",
 };
 
@@ -108,12 +111,16 @@ export function nodeLabel(node: FlowNode, suites: TestSuite[], findRequest: Requ
       return `Wait ${formatMs(node.ms)}`;
     case "set-var":
       return node.name ? `Set ${node.name}` : "Set variable";
+    case "end-row":
+      return `End row: ${END_ROW_LABELS[node.result]}`;
     case "note":
       return node.text.split("\n")[0].trim().slice(0, 40) || "Sticky note";
     default:
       return NODE_TYPE_LABELS[node.type];
   }
 }
+
+export const END_ROW_LABELS: Record<"passed" | "failed" | "skipped", string> = { passed: "Passed", failed: "Failed", skipped: "Skipped" };
 
 export function formatMs(ms: number): string {
   if (ms >= 60_000 && ms % 60_000 === 0) return `${ms / 60_000} min`;
@@ -197,6 +204,8 @@ function cleanNode(v: unknown): FlowNode | null {
       return { ...base, type, ms: num(n.ms, 1000) };
     case "set-var":
       return { ...base, type, name: str(n.name), value: str(n.value) };
+    case "end-row":
+      return { ...base, type, result: n.result === "passed" || n.result === "failed" ? n.result : "skipped", reason: str(n.reason) };
     case "note":
       return { ...base, type, text: str(n.text), width: num(n.width, NOTE_SIZE.width, 80), height: num(n.height, NOTE_SIZE.height, 40) };
   }
@@ -252,7 +261,7 @@ export function saveFlows(flows: Flow[]): boolean {
 export const STEP_GROUPS: { label: string; types: FlowNodeType[] }[] = [
   { label: "Triggers", types: ["start", "schedule"] },
   { label: "Run", types: ["run-case", "run-suite", "run-request"] },
-  { label: "Logic", types: ["if", "parallel", "join", "loop"] },
+  { label: "Logic", types: ["if", "parallel", "join", "loop", "end-row"] },
   { label: "Utility", types: ["wait", "set-var", "note"] },
 ];
 

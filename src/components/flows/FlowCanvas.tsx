@@ -67,6 +67,7 @@ const HINTS: Record<FlowNodeType, string> = {
   loop: "Run steps once per CSV row",
   wait: "Pause for a set time",
   "set-var": "Set a flow variable",
+  "end-row": "End a loop row as passed, failed or skipped",
   note: "Text to explain the flow",
 };
 

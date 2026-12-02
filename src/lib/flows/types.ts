@@ -123,6 +123,14 @@ export interface LoopNode extends NodeBase {
   data: LoopData | null;
 }
 
+/** Ends the current Loop row with a chosen result and a reason. Outside a Loop it ends the flow the same way. */
+export interface EndRowNode extends NodeBase {
+  type: "end-row";
+  result: RowResult;
+  /** May contain {{placeholders}}. */
+  reason: string;
+}
+
 /** Free text on the canvas to explain a flow. Never run, and has no wires. */
 export interface NoteNode extends NodeBase {
   type: "note";
@@ -144,10 +152,11 @@ export type FlowNode =
   | LoopNode
   | WaitNode
   | SetVarNode
+  | EndRowNode
   | NoteNode;
 export type FlowNodeType = FlowNode["type"];
 
-export const FLOW_NODE_TYPES: FlowNodeType[] = ["start", "schedule", "run-case", "run-suite", "run-request", "if", "parallel", "join", "loop", "wait", "set-var", "note"];
+export const FLOW_NODE_TYPES: FlowNodeType[] = ["start", "schedule", "run-case", "run-suite", "run-request", "if", "parallel", "join", "loop", "wait", "set-var", "end-row", "note"];
 
 /** The outputs each node type has, in the order they are drawn. */
 export const NODE_OUTPUTS: Record<FlowNodeType, FlowOutput[]> = {
@@ -162,6 +171,7 @@ export const NODE_OUTPUTS: Record<FlowNodeType, FlowOutput[]> = {
   loop: ["row", "done"],
   wait: ["next"],
   "set-var": ["next"],
+  "end-row": [],
   note: [],
 };
 

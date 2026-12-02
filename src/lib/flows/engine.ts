@@ -32,6 +32,8 @@ export interface FlowRunContext {
   /** "manual", or the id of the Schedule step that started the run. */
   trigger?: string;
   maxSteps?: number;
+  /** Re-run failed rows: this Loop goes only through these 0-based CSV rows (of those it would run). Other Loops are unaffected. */
+  onlyRows?: { loopNodeId: string; rows: number[] };
   /** Called when a step starts, before it has a result. */
   onStepStart?: (nodeId: string, index: number) => void;
   /** Called with each finished step. */
@@ -228,6 +230,7 @@ async function runSimpleNode(e: Engine, lane: Lane, node: FlowNode): Promise<Ste
     case "parallel":
     case "join":
     case "loop":
+    case "end-row":
       return { status: "done", notes: [] };
     case "wait": {
       await sleep(node.ms, e.ctx.signal);
@@ -379,7 +382,8 @@ async function runParallel(e: Engine, lane: Lane, node: FlowNode, wc: WalkContex
 async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "loop" }>): Promise<{ next?: string; end?: WalkEnd }> {
   const step = beginStep(e, lane, node);
   const rows = node.data ? parseCsv(node.data.text).rows : [];
-  const indices = node.data ? loopRowIndices(node.data, rows.length) : [];
+  const only = e.ctx.onlyRows?.loopNodeId === node.id ? new Set(e.ctx.onlyRows.rows) : null;
+  const indices = (node.data ? loopRowIndices(node.data, rows.length) : []).filter((i) => !only || only.has(i));
   const delayMs = node.data?.delayMs ?? 0;
   const stopOnFail = node.data?.stopOnFail === true;
   const body = e.flow.edges.find((w) => w.source === node.id && w.sourceHandle === "row")?.target;
@@ -418,7 +422,7 @@ async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "l
       const outcome: RowOutcome = {
         row: i,
         result: failedRow ? "failed" : skippedRow ? "skipped" : "passed",
-        ...(failedRow || skippedRow ? { reason: (r as Extract<WalkEnd, { kind: "end" }>).reason ?? (failedRow ? "failed" : undefined) } : {}),
+        ...(r.kind === "end" && (failedRow || skippedRow || r.reason) ? { reason: r.reason ?? (failedRow ? "failed" : undefined) } : {}),
         durationMs: Date.now() - rowStart,
         stepRange: [firstStep, e.steps.length],
       };
@@ -448,6 +452,7 @@ async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "l
   const passed = ran - failedRows.length - skipped;
   const notRun = indices.length - ran;
   const notes = [
+    ...(only ? [`Re-run: only the ${plural(indices.length)} that failed before.`] : []),
     !node.data ? "No CSV loaded." : indices.length === rows.length ? `${plural(rows.length)} in ${node.data.name}.` : `${indices.length} of ${plural(rows.length)} in ${node.data.name} selected.`,
     body ? `${plural(passed)} passed, ${failedRows.length} failed${skipped ? `, ${skipped} skipped` : ""}.` : 'Nothing is wired to "each row".',
     ...(stoppedAt !== null ? [`Stopped after row ${stoppedAt + 1}, the first failed row. ${plural(notRun)} not run.`] : []),
@@ -490,6 +495,14 @@ async function walk(e: Engine, startId: string, lane: Lane, wc: WalkContext): Pr
     }
 
     const step = beginStep(e, lane, node);
+    if (node.type === "end-row") {
+      const reason = applyTemplate(node.reason, templateVars(e, lane)).trim() || undefined;
+      const failed = node.result === "failed";
+      endStep(e, lane, step, { status: failed ? "failed" : "done", notes: [`Ended the row as ${node.result}${reason ? `: ${reason}` : ""}.`] });
+      step.nextNodeId = null;
+      if (failed) e.log.push({ at: step.startedAt, message: `"${step.label}"${where(lane)} ended as failed.` });
+      return { kind: "end", failed, ...(node.result === "skipped" ? { skipped: true } : {}), reason: reason ?? (failed ? `"${step.label}" ended the row as failed` : undefined) };
+    }
     const outcome =
       node.type === "join"
         ? // A Join reached outside a Parallel has one path coming in, so it just passes through.

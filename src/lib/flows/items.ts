@@ -60,6 +60,8 @@ export function nodeDetail(node: FlowNode, items: FlowItems): string {
       return formatMs(node.ms);
     case "set-var":
       return node.name ? `${node.name} = ${node.value}` : "No name yet";
+    case "end-row":
+      return node.reason || "No reason yet";
     case "note":
       return "";
   }
