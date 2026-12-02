@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, type TextareaHTMLAttributes } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type TextareaHTMLAttributes } from "react";
 import { looksLikeCurl } from "../../lib/curlImport";
 import { splitPlaceholders } from "../../lib/requestSummary";
 import type { Vars } from "../../lib/template";
@@ -21,17 +21,19 @@ type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "classN
  * typing, pasting and key handling; its text is drawn transparent and a copy of the
  * text with the placeholders marked sits behind it, scrolled in step with the field.
  *
- * It is a textarea (so a long URL scrolls sideways on one line, focused or not; the resolved URL
- * is shown in full by the hover summary). A URL never contains a line break, so Enter is swallowed and pasted breaks are removed.
+ * It is a textarea so the whole URL can be seen while editing: unfocused it is one
+ * line that scrolls sideways (the hover summary shows the resolved URL in full), focused it wraps
+ * and grows to show every line. A URL never contains a line break, so Enter is swallowed and pasted breaks are removed.
  */
 export function UrlInput({ value, className, onKeyDown, onMouseMove, onMouseLeave, onPaste, onPasteCurl, vars, onChange, onFocus, onBlur, ...inputProps }: Props) {
   const hover = usePlaceholderHover(".url-var");
   const input = useRef<HTMLTextAreaElement>(null);
+  const [expanded, setExpanded] = useState(false);
   const text = useRef<HTMLSpanElement>(null);
 
   const sync = useCallback(() => {
-    if (input.current && text.current) text.current.style.transform = `translateX(${-input.current.scrollLeft}px)`;
-  }, []);
+    if (input.current && text.current) text.current.style.transform = expanded ? "" : `translateX(${-input.current.scrollLeft}px)`;
+  }, [expanded]);
 
   // Typing and pasting can scroll the input before or after React renders, so check again on the next frame too.
   const syncSoon = useCallback(() => {
@@ -40,6 +42,29 @@ export function UrlInput({ value, className, onKeyDown, onMouseMove, onMouseLeav
   }, [sync]);
 
   useLayoutEffect(syncSoon, [value, syncSoon]);
+
+  // Focused, the box is as tall as the wrapped text; otherwise it returns to the one-line height from CSS.
+  // Wrapping depends on the width, so a window resize refits it too.
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.height = "";
+      if (expanded) el.style.height = `${el.scrollHeight}px`;
+    };
+    fit();
+    el.scrollLeft = 0;
+    if (!expanded) return;
+    // The box's width can change after focus (the row re-lays out) or with the window, and wrapping follows it.
+    let width = el.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fit();
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [value, expanded]);
 
   useLayoutEffect(() => {
     const el = input.current;
@@ -54,7 +79,7 @@ export function UrlInput({ value, className, onKeyDown, onMouseMove, onMouseLeav
   }, [syncSoon]);
 
   return (
-    <div ref={hover.root} className={`url-field ${hover.over ? "hover-var" : ""}`}>
+    <div ref={hover.root} className={`url-field ${expanded ? "expanded" : ""} ${hover.over ? "hover-var" : ""}`}>
       <div className="url-mirror" aria-hidden>
         <span ref={text} className="url-mirror-text">
           {splitPlaceholders(value, vars).map((p, i) =>
@@ -72,17 +97,19 @@ export function UrlInput({ value, className, onKeyDown, onMouseMove, onMouseLeav
         ref={input}
         {...inputProps}
         rows={1}
-        wrap="off"
+        wrap={expanded ? "soft" : "off"}
         value={value}
         className={`url-input ${className ?? ""}`.trim()}
         onChange={(e) => {
           if (/[\r\n]/.test(e.target.value)) e.target.value = e.target.value.replace(/[\r\n]+/g, "");
           onChange?.(e);
         }}
-        onFocus={onFocus}
+        onFocus={(e) => {
+          setExpanded(true);
+          onFocus?.(e);
+        }}
         onBlur={(e) => {
-          // Back to the start of the URL, as the box rests.
-          e.currentTarget.scrollLeft = 0;
+          setExpanded(false);
           onBlur?.(e);
         }}
         onKeyDown={(e) => {
