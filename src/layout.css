@@ -3524,6 +3524,13 @@ select:focus-visible,
   will-change: transform;
 }
 
+/* Focused: the URL wraps (anywhere, as URLs have no spaces) and the box grows to fit. */
+.url-field.expanded .url-input,
+.url-field.expanded .url-mirror-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* No padding, so the marked text lines up with the input's characters; the shadow gives the mark room instead. */
 .url-var {
   color: var(--placeholder-fg);
