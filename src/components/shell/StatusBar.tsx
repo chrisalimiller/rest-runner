@@ -5,6 +5,7 @@ import { CERT_WARNING_DAYS, railBadge, useSectionStatus, type RailBadge, type Ra
 import { toggleSidePanel, useSidePanels } from "../../lib/sidePanels";
 import { useRequestsSidebar } from "../../lib/requestsSidebar";
 import { FlowsIcon, LockIcon, RequestsIcon, SidebarIcon, TestingIcon, ToolsIcon } from "./Icons";
+import { RunnerMark } from "./RunnerMark";
 import { MOD_KEY, MODE_LABELS, type Mode } from "./TopBar";
 
 const MODE_ICONS: Record<Mode, () => React.ReactNode> = {
@@ -36,7 +37,8 @@ function soonestExpiryDays(notAfter: readonly number[], now: number): number | n
   return Math.ceil((Math.min(...notAfter) * 1000 - now) / 86_400_000);
 }
 
-const BACKGROUND: readonly StatusSection[] = ["testing", "flows", "tools"];
+const BACKGROUND: readonly StatusSection[] = ["requests", "testing", "flows", "tools"];
+const CAN_FAIL: readonly StatusSection[] = ["testing", "flows", "tools"];
 
 /**
  * The bar along the bottom of the window: the four sections as tabs, what is running or has just failed in another
@@ -66,6 +68,7 @@ export function StatusBar({ section, onMode }: Props) {
 
   /** Short status words for a section, used in the tooltip and the accessible name. */
   const sectionNote = (m: Mode): string => {
+    if (m === "requests") return status.requests.running ? "batch running" : "";
     if (m === "testing") {
       if (status.testing.running) return "running";
       return status.testing.unseen && status.testing.failed > 0 ? `last run: ${status.testing.failed} failed` : "";
@@ -93,7 +96,7 @@ export function StatusBar({ section, onMode }: Props) {
 
   // The activity slot: sections still working, else the first one whose latest run failed and has not been looked at.
   const running = BACKGROUND.filter((s) => status[s].running);
-  const failedSection = BACKGROUND.find((s) => status[s].unseen && status[s].failed > 0);
+  const failedSection = CAN_FAIL.find((s) => status[s].unseen && status[s].failed > 0);
   const failedText = (s: StatusSection) => {
     const n = status[s].failed;
     return s === "testing" ? `${MODE_LABELS[s]}: ${n} failed` : s === "flows" ? `${MODE_LABELS[s]}: run failed` : `${MODE_LABELS[s]}: lookup had problems`;
@@ -145,7 +148,7 @@ export function StatusBar({ section, onMode }: Props) {
       <div className="sb-activity" role="status">
         {running.length > 0 ? (
           <button type="button" className="sb-act" onClick={() => onMode(running[0])} title={`Go to ${MODE_LABELS[running[0]]}`}>
-            <span className="sb-pulse" aria-hidden />
+            <RunnerMark live className="sb-runner" />
             <span className="sb-long">{running.map((s) => MODE_LABELS[s]).join(" and ")} running</span>
           </button>
         ) : failedSection ? (

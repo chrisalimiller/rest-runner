@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
  * and the user has not looked yet, and facts about the active request (unfilled variables, certificate in use).
  * Module state with subscribers, like busyWork.ts and certificatesDialog.ts.
  */
-export type StatusSection = "testing" | "flows" | "tools";
+export type StatusSection = "requests" | "testing" | "flows" | "tools";
 
 export interface SectionState {
   running: boolean;
@@ -29,6 +29,8 @@ export interface RequestStatus {
 }
 
 export interface SectionStatus {
+  /** Only `running` is used: a CSV batch run in any open request. */
+  requests: SectionState;
   testing: SectionState;
   flows: SectionState;
   tools: SectionState;
@@ -37,7 +39,7 @@ export interface SectionStatus {
 
 const EMPTY: SectionState = { running: false, failed: 0, unseen: false };
 
-let state: SectionStatus = { testing: EMPTY, flows: EMPTY, tools: EMPTY, request: null };
+let state: SectionStatus = { requests: EMPTY, testing: EMPTY, flows: EMPTY, tools: EMPTY, request: null };
 const listeners = new Set<() => void>();
 
 function set(next: SectionStatus) {
@@ -68,7 +70,7 @@ export function getSectionStatus(): SectionStatus {
 }
 
 export function resetSectionStatus(): void {
-  set({ testing: EMPTY, flows: EMPTY, tools: EMPTY, request: null });
+  set({ requests: EMPTY, testing: EMPTY, flows: EMPTY, tools: EMPTY, request: null });
 }
 
 export function useSectionStatus(): SectionStatus {
@@ -102,6 +104,8 @@ export function certExpiresSoon(notAfter: readonly number[], now: number): boole
 /** The badge for a rail button, or null. `certNotAfter` lists the expiry (Unix seconds) of every stored certificate. */
 export function railBadge(item: RailItem, status: SectionStatus & { certNotAfter?: readonly number[] }, now: number): RailBadge | null {
   switch (item) {
+    case "requests":
+      return status.requests.running ? { kind: "pill", text: "●", tone: "accent" } : null;
     case "testing": {
       const s = status.testing;
       if (s.running) return { kind: "pill", text: "●", tone: "accent" };

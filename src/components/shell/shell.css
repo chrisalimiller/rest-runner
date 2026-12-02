@@ -387,24 +387,11 @@
   font-weight: 600;
 }
 
-.sb-pulse {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: sb-pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes sb-pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sb-pulse {
-    animation: none;
-  }
+.sb-runner {
+  width: 14px;
+  height: 16px;
+  flex: none;
+  color: currentColor;
 }
 
 .sb-badge {
