@@ -1,3 +1,4 @@
+import { stepsForRow as rowsViewSteps } from "./rowsView";
 import { describe, expect, it } from "vitest";
 import type { SendFn } from "../batch";
 import { newRequest } from "../defaults";
@@ -553,6 +554,9 @@ describe("Loop over CSV", () => {
     const loopStep = run.stepList.find((s) => s.nodeType === "loop")!;
     expect(loopStep.rowOutcomes!.map((o) => [o.row, o.result])).toEqual([[0, "passed"], [1, "skipped"], [2, "failed"]]);
     expect(loopStep.rowOutcomes![1].reason).toMatch(/false/);
+    // Each row records which steps it ran, so the Rows view can list them.
+    const ranges = loopStep.rowOutcomes!.map((o) => rowsViewSteps(run.stepList, loopStep, o).map((x) => x.label.length > 0));
+    expect(ranges.map((r) => r.length)).toEqual([2, 1, 2]);
     expect(loopStep.rowOutcomes![0].durationMs).toBeGreaterThanOrEqual(0);
     expect(loopStep.notes.join(" ")).toMatch(/1 row passed, 1 failed, 1 skipped/);
     expect(run.stepList.filter((s) => s.row === 1).every((s) => s.rowResult === "skipped")).toBe(true);
