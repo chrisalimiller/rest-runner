@@ -549,6 +549,19 @@
   border-top: 1px solid var(--border-muted);
 }
 
+.flow-fieldset {
+  min-width: 0;
+}
+
+.flow-fieldset > * {
+  min-width: 0;
+}
+
+.flow-fieldset .batch-options {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
 .flow-fieldset legend {
   padding: 0 0 4px;
 }

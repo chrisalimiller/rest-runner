@@ -109,6 +109,12 @@ export interface JoinNode extends NodeBase {
 export interface LoopData {
   name: string;
   text: string;
+  /** Inclusive [first, last] runs of 0-based CSV rows to go through. Missing = every row. */
+  rows?: [number, number][];
+  /** Pause before each row after the first, in ms. Missing = none. */
+  delayMs?: number;
+  /** Stop after the first row that fails, leaving the rest unrun. Missing = off. */
+  stopOnFail?: boolean;
 }
 
 /** Runs the steps wired to "row" once per CSV row, then continues from "done". */

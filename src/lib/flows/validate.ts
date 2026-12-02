@@ -1,3 +1,4 @@
+import { loopRowIndices } from "./loopRows";
 import type { TestSuite } from "../testing/types";
 import { nodeLabel, type RequestLookup } from "./flows";
 import { parseCsv } from "../csv";
@@ -61,7 +62,9 @@ function itemProblems(node: FlowNode, suites: TestSuite[], findRequest: RequestL
     }
     case "loop": {
       if (!node.data) return ["Load a CSV file for the loop to go through."];
-      if (parseCsv(node.data.text).headers.length === 0) return [`${node.data.name} has no header row.`];
+      const csv = parseCsv(node.data.text);
+      if (csv.headers.length === 0) return [`${node.data.name} has no header row.`];
+      if (loopRowIndices(node.data, csv.rows.length).length === 0 && csv.rows.length > 0) return ["No rows are selected for the loop. Pick at least one row."];
       return [];
     }
     default:

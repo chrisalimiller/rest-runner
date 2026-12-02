@@ -65,6 +65,25 @@ describe("flows file", () => {
     expect(() => importFlowsFile("nope", { flows: [], suites: [], collections: [] })).toThrow(/not valid JSON/);
     expect(() => importFlowsFile('{"app":"rest-runner","kind":"suites"}', { flows: [], suites: [], collections: [] })).toThrow(/not a REST Runner flows file/);
   });
+  it("writes version 1 for a plain Loop and version 3 only when it uses the new settings", () => {
+    const base = newFlow("L");
+    const plain = { ...newNode("loop"), data: { name: "a.csv", text: "id\n1\n2" } } as FlowNode;
+    const version = (n: FlowNode) => JSON.parse(toFlowsFile([{ ...base, nodes: [...base.nodes, n] }], [], [])).version;
+    expect(version(plain)).toBe(1);
+    expect(version({ ...plain, data: { ...(plain as { data: object }).data, stopOnFail: true } } as FlowNode)).toBe(3);
+    expect(version({ ...plain, data: { ...(plain as { data: object }).data, rows: [[0, 0]] } } as FlowNode)).toBe(3);
+  });
+
+  it("keeps valid Loop settings on import and drops invalid ones", () => {
+    const base = newFlow("L");
+    const bad = { ...newNode("loop"), data: { name: "a.csv", text: "id\n1", rows: "x", delayMs: -5, stopOnFail: "yes" } } as unknown as FlowNode;
+    const good = { ...newNode("loop"), data: { name: "a.csv", text: "id\n1\n2", rows: [[1, 1]], delayMs: 250, stopOnFail: true } } as FlowNode;
+    const file = JSON.stringify({ app: "rest-runner", kind: "flows", version: 3, flows: [{ ...base, nodes: [...base.nodes, bad, good] }], suites: [], requests: [] });
+    const out = importFlowsFile(file, { flows: [], suites: [], collections: [] });
+    const loops = out.flows[0].nodes.filter((n) => n.type === "loop");
+    expect((loops[0] as { data: object }).data).toEqual({ name: "a.csv", text: "id\n1" });
+    expect((loops[1] as { data: object }).data).toEqual({ name: "a.csv", text: "id\n1\n2", rows: [[1, 1]], delayMs: 250, stopOnFail: true });
+  });
 });
 
 
