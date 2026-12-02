@@ -200,6 +200,8 @@ export interface RowOutcome {
   /** Why the row failed or was skipped. */
   reason?: string;
   durationMs: number;
+  /** [first, end) positions in the run of the steps this row ran. Missing in runs saved before the Rows view. */
+  stepRange?: [number, number];
 }
 
 export interface FlowStep {

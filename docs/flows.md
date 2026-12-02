@@ -121,6 +121,14 @@ A Run request step keeps its own **4xx/5xx counts as failed** setting; the Loop 
 - The Loop step's notes read for example `1 row passed, 1 failed, 1 skipped.` and list each failed and skipped row with its reason.
 - The HTML report has a **Rows** section with a table per loop (row, result, time, reason). The CSV report gets two columns at the end, **row_result** and **row_reason**, filled on every step that ran inside a loop row. The existing columns keep their names and order.
 
+**Rows view.** Once a Loop over CSV has finished, the run panel and the saved run report (**Steps / Rows** switch) can show its rows:
+
+- Tiles for **Rows**, **Passed**, **Skipped**, **Failed**, **Elapsed** (the whole loop, delays included) and **Average** time per row.
+- A filter, **All**, **Failed + skipped** or **Failed**, over a table of row, result, time and reason.
+- Pick a row to see the steps it ran. Open a step to see its request and response, or **Open full report** when it made several calls. The first failed row is picked for you.
+- With nested loops or several loops, the view shows the innermost loop of the step you selected in the report. Use the **Loop** list to switch to another loop.
+- Runs saved before this view show rows by CSV row number only, which can be less exact for nested loops.
+
 A flows file that uses these settings is saved as file version 3 (a workspace file with them as version 6) and needs this app or newer; files from flows that do not use them stay readable by older versions.
 
 ## Retry

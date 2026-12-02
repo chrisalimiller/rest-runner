@@ -5,6 +5,8 @@ import { formatMs, whenLabel } from "../../lib/earlierSends";
 import type { FlowRunEnd, FlowStep } from "../../lib/flows/types";
 import type { FlowProblem } from "../../lib/flows/validate";
 import { END_LABELS, varChanges } from "../../lib/flows/flowReport";
+import { loopSteps } from "../../lib/flows/rowsView";
+import { FlowRowsView } from "./FlowRowsView";
 
 /** The run in progress, or the finished run being shown, for the open flow. */
 export interface FlowRunView {
@@ -102,6 +104,7 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
 /** The right-hand panel when no step is selected: what blocks a run, then live progress or the shown run. */
 export function FlowRunPanel({ problems, run, labelFor, onFocusNode, onOpenReport }: Props) {
   const [now, setNow] = useState(Date.now());
+  const [view, setView] = useState<"steps" | "rows">("steps");
   useEffect(() => {
     if (!run?.running) return;
     const t = setInterval(() => setNow(Date.now()), 250);
@@ -154,11 +157,25 @@ export function FlowRunPanel({ problems, run, labelFor, onFocusNode, onOpenRepor
             </p>
           )}
           {run.saveError && <p className="small warning">Could not save this run: {run.saveError}</p>}
-          <ol className="flow-steps">
-            {[...run.steps].sort((a, b) => a.index - b.index).map((s) => (
-              <StepRow key={s.index} step={s} onFocus={() => onFocusNode(s.nodeId)} />
-            ))}
-          </ol>
+          {loopSteps(run.steps).length > 0 && (
+            <div className="flow-view-switch" role="tablist" aria-label="Run view">
+              <button role="tab" aria-selected={view === "steps"} className={view === "steps" ? "on" : ""} onClick={() => setView("steps")}>
+                Steps
+              </button>
+              <button role="tab" aria-selected={view === "rows"} className={view === "rows" ? "on" : ""} onClick={() => setView("rows")}>
+                Rows
+              </button>
+            </div>
+          )}
+          {view === "rows" && loopSteps(run.steps).length > 0 ? (
+            <FlowRowsView steps={run.steps} />
+          ) : (
+            <ol className="flow-steps">
+              {[...run.steps].sort((a, b) => a.index - b.index).map((s) => (
+                <StepRow key={s.index} step={s} onFocus={() => onFocusNode(s.nodeId)} />
+              ))}
+            </ol>
+          )}
         </section>
       )}
     </aside>

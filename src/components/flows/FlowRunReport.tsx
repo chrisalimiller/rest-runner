@@ -10,6 +10,8 @@ import { NODE_TYPE_LABELS } from "../../lib/flows/flows";
 import type { FlowRun, FlowStep } from "../../lib/flows/types";
 import { saveTextFile } from "../../lib/saveFile";
 import { CaseResultView } from "../testing/CaseResultView";
+import { FlowRowsView } from "./FlowRowsView";
+import { loopSteps } from "../../lib/flows/rowsView";
 import { TestRunExplorer } from "../testing/TestRunExplorer";
 
 interface Props {
@@ -114,6 +116,7 @@ export function FlowRunReport({ runId, onBack, onDelete, onShowCanvas }: Props) 
   const [child, setChild] = useState<number | null>(null);
   const [onlyFailed, setOnlyFailed] = useState(false);
   const [showLog, setShowLog] = useState(false);
+  const [view, setView] = useState<"steps" | "rows">("steps");
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -154,6 +157,7 @@ export function FlowRunReport({ runId, onBack, onDelete, onShowCanvas }: Props) 
     return <TestRunExplorer preloaded={childStep.child} backLabel={`← Back to the flow run`} onBack={() => setChild(null)} />;
   }
 
+  const hasRows = loopSteps(steps).length > 0;
   const picked = selected !== null ? steps.find((s) => s.index === selected) : undefined;
   const exportReport = async (kind: "html" | "csv") => {
     setMessage(null);
@@ -237,6 +241,19 @@ export function FlowRunReport({ runId, onBack, onDelete, onShowCanvas }: Props) 
         </ul>
       )}
 
+      {hasRows && (
+        <div className="flow-view-switch" role="tablist" aria-label="Report view">
+          <button role="tab" aria-selected={view === "steps"} className={view === "steps" ? "on" : ""} onClick={() => setView("steps")}>
+            Steps
+          </button>
+          <button role="tab" aria-selected={view === "rows"} className={view === "rows" ? "on" : ""} onClick={() => setView("rows")}>
+            Rows
+          </button>
+        </div>
+      )}
+      {hasRows && view === "rows" ? (
+        <FlowRowsView steps={steps} selectedStep={selected} onOpenChild={setChild} />
+      ) : (
       <div className="explorer-body">
         <div className="results-list">
           <div className="results-toolbar">
@@ -282,6 +299,7 @@ export function FlowRunReport({ runId, onBack, onDelete, onShowCanvas }: Props) 
           {picked ? <StepDetail key={picked.index} step={picked} onOpenChild={() => setChild(picked.index)} /> : <p className="muted small">Select a step to see its details.</p>}
         </div>
       </div>
+      )}
     </section>
   );
 }

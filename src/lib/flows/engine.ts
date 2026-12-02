@@ -420,6 +420,7 @@ async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "l
         result: failedRow ? "failed" : skippedRow ? "skipped" : "passed",
         ...(failedRow || skippedRow ? { reason: (r as Extract<WalkEnd, { kind: "end" }>).reason ?? (failedRow ? "failed" : undefined) } : {}),
         durationMs: Date.now() - rowStart,
+        stepRange: [firstStep, e.steps.length],
       };
       if (outcome.reason === undefined) delete outcome.reason;
       outcomes.push(outcome);

@@ -1138,3 +1138,27 @@ table.results.flow-report-steps td {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+
+/* Rows view: tiles, row table and the picked row's steps */
+.flow-view-switch { display: inline-flex; gap: 2px; padding: 2px; margin: 6px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2, transparent); }
+.flow-view-switch button { padding: 3px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.flow-view-switch button.on { background: var(--accent-soft, var(--border)); color: var(--text); font-weight: 600; }
+.flow-rows { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.flow-rows-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
+.flow-rows-tiles .stat { padding: 6px 8px; }
+.flow-rows-filter { padding: 0; }
+.flow-rows-table { max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.flow-rows-table tbody tr { cursor: pointer; }
+.flow-rows-detail { min-width: 0; }
+.rows-steps { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rows-step-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; border-radius: 6px; }
+.rows-step-head:not(:disabled) { cursor: pointer; }
+.rows-step-head:not(:disabled):hover { background: var(--hover, rgba(127, 127, 127, 0.12)); }
+.rows-step-head .flow-step-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rows-step-body { padding: 4px 6px 8px 22px; min-width: 0; overflow-x: auto; }
+.flow-rows .flow-rows-table table.results th, .flow-rows .flow-rows-table table.results td { padding: 5px 10px; }
+.flow-rows .flow-rows-table table.results td.status { white-space: nowrap; }
+.flow-rows .flow-rows-table table.results th:nth-child(1) { width: 56px; }
+.flow-rows .flow-rows-table table.results th:nth-child(2) { width: 112px; }
+.flow-rows .flow-rows-table table.results th:nth-child(3) { width: 84px; }
+.flow-rows .flow-rows-table table.results td { overflow-wrap: anywhere; }
