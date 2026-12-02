@@ -114,6 +114,13 @@ Open the Loop step to change how it goes through the file:
 
 A Run request step keeps its own **4xx/5xx counts as failed** setting; the Loop settings never change what counts as a failed row. While the flow runs, the header shows how many rows have failed so far, for example **Running · Loop row 4 of 12 · 1 failed · 8.1 s**.
 
+**Row outcomes.** Every row that runs ends as **passed**, **failed** or **skipped**, with how long it took and, for failed and skipped rows, why:
+
+- A row ends **skipped** when it reaches an **If** output that has nothing wired to it, inside the loop. The reason is the condition as checked, for example `Variable status eq ACTIVE: false`. This always counts as skipped, never as a failure, so skipped rows do not fail the flow, do not trigger **Stop at the first failed row** and are not in the failed count. The If step is labelled **false · skipped** in the step list.
+- A row ends **failed** when a step fails with nothing wired to its failed output, as before.
+- The Loop step's notes read for example `1 row passed, 1 failed, 1 skipped.` and list each failed and skipped row with its reason.
+- The HTML report has a **Rows** section with a table per loop (row, result, time, reason). The CSV report gets two columns at the end, **row_result** and **row_reason**, filled on every step that ran inside a loop row. The existing columns keep their names and order.
+
 A flows file that uses these settings is saved as file version 3 (a workspace file with them as version 6) and needs this app or newer; files from flows that do not use them stay readable by older versions.
 
 ## Retry

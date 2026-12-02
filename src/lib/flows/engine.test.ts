@@ -539,6 +539,40 @@ describe("Loop over CSV", () => {
     expect(loopStep.notes.join(" ")).toMatch(/Row 2: "Suite › Get"/);
   });
 
+  it("records an outcome per row: unwired If outputs are skipped, never failed", async () => {
+    const server = fakeServer((req) => (req.url.endsWith("/3") ? { status: 500 } : { status: 200 }));
+    const get = savedRequest("Get", "https://{{host}}/u/{{id}}");
+    const loop = node("loop", { data: csv });
+    const a = runRequestNode(get);
+    const check: FlowNode = { ...newNode("if"), type: "if", condition: { source: "variable", property: "id", op: "neq", expected: "2" } };
+    const b = runRequestNode(get);
+    const run = await runFlow(flowOf([loop, a, check, b], [
+      [loop, "row", check],
+      [check, "true", b],
+    ]), ctxOf(server.send, [], [get]));
+    const loopStep = run.stepList.find((s) => s.nodeType === "loop")!;
+    expect(loopStep.rowOutcomes!.map((o) => [o.row, o.result])).toEqual([[0, "passed"], [1, "skipped"], [2, "failed"]]);
+    expect(loopStep.rowOutcomes![1].reason).toMatch(/false/);
+    expect(loopStep.rowOutcomes![0].durationMs).toBeGreaterThanOrEqual(0);
+    expect(loopStep.notes.join(" ")).toMatch(/1 row passed, 1 failed, 1 skipped/);
+    expect(run.stepList.filter((s) => s.row === 1).every((s) => s.rowResult === "skipped")).toBe(true);
+    expect(run.endReason).toMatch(/1 of 3 rows/);
+  });
+
+  it("a skipped row does not fail the flow or stop at first failed row", async () => {
+    const server = fakeServer(() => ({ status: 200 }));
+    const get = savedRequest("Get", "https://{{host}}/u/{{id}}");
+    const loop = node("loop", { data: { ...csv, stopOnFail: true } });
+    const check: FlowNode = { ...newNode("if"), type: "if", condition: { source: "variable", property: "id", op: "eq", expected: "3" } };
+    const b = runRequestNode(get);
+    const run = await runFlow(flowOf([loop, check, b], [
+      [loop, "row", check],
+      [check, "true", b],
+    ]), ctxOf(server.send, [], [get]));
+    expect(run.end).toBe("passed");
+    expect(run.stepList.find((s) => s.nodeType === "loop")!.rowOutcomes!.map((o) => o.result)).toEqual(["skipped", "skipped", "passed"]);
+  });
+
   it("goes through only the selected rows, numbering them by their place in the file", async () => {
     const server = fakeServer(() => ({ status: 200 }));
     const get = savedRequest("Get", "https://{{host}}/u/{{id}}");
