@@ -32,6 +32,12 @@ describe("railBadge", () => {
     expect(railBadge("testing", getSectionStatus(), NOW)).toEqual({ kind: "pill", text: "●", tone: "accent" });
   });
 
+  it("requests: dot while a batch runs, nothing otherwise", () => {
+    expect(railBadge("requests", getSectionStatus(), NOW)).toBeNull();
+    setSectionStatus("requests", { running: true });
+    expect(railBadge("requests", getSectionStatus(), NOW)).toEqual({ kind: "pill", text: "●", tone: "accent" });
+  });
+
   it("flows: green dot while running, ✕ after a failed run until seen", () => {
     setSectionStatus("flows", { running: true });
     expect(railBadge("flows", getSectionStatus(), NOW)).toEqual({ kind: "pill", text: "●", tone: "ok" });

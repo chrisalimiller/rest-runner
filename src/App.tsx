@@ -66,7 +66,7 @@ import { hasSecretVars } from "./lib/secretsUi";
 import { environmentVars, guardFor, guardStyle, loadEnvironments, mergeHydrated, onSecretsHydrated, saveEnvironments, type Environment } from "./lib/environments";
 import { loadCertificates, matchCertificate } from "./lib/certificates";
 import { convertLiteralToVariable, isAuthSecretPath } from "./lib/literalToVariable";
-import { setRequestStatus } from "./lib/sectionStatus";
+import { setRequestStatus, setSectionStatus } from "./lib/sectionStatus";
 import { resolvedUrl } from "./lib/requestSummary";
 import { certificatesForExport } from "./lib/certificatesFile";
 import { isTauri, sendRequest } from "./lib/http";
@@ -402,6 +402,9 @@ export default function App({ active = true, shell, command }: Props) {
   const busyIds = useMemo(() => new Set(tabs.tabs.filter((t) => runtime[t.id]?.sending || runtime[t.id]?.batchRunning).map((t) => t.id)), [tabs.tabs, runtime]);
   // The update dialog asks before restarting over a running batch.
   useEffect(() => setBusy("requests", busyIds.size > 0), [busyIds]);
+  // The status bar shows a running batch from any section.
+  const anyBatchRunning = tabs.tabs.some((t) => runtime[t.id]?.batchRunning);
+  useEffect(() => setSectionStatus("requests", { running: anyBatchRunning }), [anyBatchRunning]);
   const tabName = (t: RequestTab) => t.def.name || "Untitled request";
 
   const activateTab = (id: string) => {
