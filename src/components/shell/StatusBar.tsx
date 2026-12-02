@@ -5,6 +5,7 @@ import { CERT_WARNING_DAYS, railBadge, useSectionStatus, type RailBadge, type Ra
 import { toggleSidePanel, useSidePanels } from "../../lib/sidePanels";
 import { useRequestsSidebar } from "../../lib/requestsSidebar";
 import { FlowsIcon, LockIcon, RequestsIcon, SidebarIcon, TestingIcon, ToolsIcon } from "./Icons";
+import { RunnerMark } from "./RunnerMark";
 import { MOD_KEY, MODE_LABELS, type Mode } from "./TopBar";
 
 const MODE_ICONS: Record<Mode, () => React.ReactNode> = {
@@ -147,7 +148,7 @@ export function StatusBar({ section, onMode }: Props) {
       <div className="sb-activity" role="status">
         {running.length > 0 ? (
           <button type="button" className="sb-act" onClick={() => onMode(running[0])} title={`Go to ${MODE_LABELS[running[0]]}`}>
-            <span className="sb-pulse" aria-hidden />
+            <RunnerMark live className="sb-runner" />
             <span className="sb-long">{running.map((s) => MODE_LABELS[s]).join(" and ")} running</span>
           </button>
         ) : failedSection ? (
