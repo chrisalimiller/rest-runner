@@ -42,6 +42,7 @@ import { FlowRunPanel, type FlowRunView } from "./FlowRunPanel";
 import { FlowRunReport } from "./FlowRunReport";
 import { FlowsSidebar, type ScheduleInfo } from "./FlowsSidebar";
 import { NodeSettings } from "./NodeSettings";
+import { useFlowPanelWidth } from "./useFlowPanelWidth";
 import "./flows.css";
 
 const OPEN_FLOW_KEY = "rest-runner.flow-open";
@@ -103,6 +104,8 @@ function timeLabel(iso: string): string {
 /** Flows mode: chain test cases, suites and saved requests on a canvas and run them as one. */
 export function FlowsApp({ active, shell, command }: Props) {
   const [navCollapsed, toggleNav] = useCollapsed("rest-runner.flows-nav-collapsed");
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const panel = useFlowPanelWidth(layoutRef);
   const [flows, setFlows] = useState<Flow[]>(loadFlows);
   const [openFlowId, setOpenFlowId] = useState<string | null>(() => load<string | null>(OPEN_FLOW_KEY, null, isString));
   const [environments, setEnvironments] = useState<Environment[]>(loadEnvironments);
@@ -567,7 +570,11 @@ export function FlowsApp({ active, shell, command }: Props) {
         onEnvChange={setEnvId}
         envTitle="Flows (including scheduled runs) use this environment. Environments are edited in Requests mode."
       />
-      <div className={`flows-layout ${reportId ? "with-report" : ""} ${navCollapsed ? "nav-collapsed" : ""}`}>
+      <div
+        ref={layoutRef}
+        className={`flows-layout ${reportId ? "with-report" : ""} ${navCollapsed ? "nav-collapsed" : ""}`}
+        style={{ "--panel-w": `${panel.width}px` } as React.CSSProperties}
+      >
         <FlowsSidebar
           collapsed={navCollapsed}
           onToggleCollapsed={toggleNav}
@@ -708,6 +715,19 @@ export function FlowsApp({ active, shell, command }: Props) {
                 environmentId={envId}
               />
             </main>
+            {!reportId && (
+              <div
+                className="splitter flows-panel-splitter"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize the right panel"
+                aria-valuenow={panel.width}
+                tabIndex={0}
+                onPointerDown={panel.onPointerDown}
+                onKeyDown={panel.onKeyDown}
+                onDoubleClick={panel.reset}
+              />
+            )}
             {selected && !readOnly ? (
               <NodeSettings
                 key={selected.id}

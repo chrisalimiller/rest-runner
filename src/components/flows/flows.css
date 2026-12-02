@@ -4,7 +4,21 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--nav-w, 240px) minmax(0, 1fr) 320px;
+  grid-template-columns: var(--nav-w, 240px) minmax(0, 1fr) var(--panel-w, 640px);
+}
+
+/* The drag handle sits on the panel's left edge, over the panel's own border. */
+.flows-layout {
+  position: relative;
+}
+
+.flows-layout > .flows-panel-splitter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: var(--panel-w, 640px);
+  width: 1px;
+  z-index: 3;
 }
 
 .flow-main {
@@ -706,7 +720,7 @@ button.flow-problem:hover:not(:disabled) {
 
 @media (max-width: 1200px) {
   .flows-layout {
-    grid-template-columns: var(--nav-w, 220px) minmax(0, 1fr) 280px;
+    grid-template-columns: var(--nav-w, 220px) minmax(0, 1fr) var(--panel-w, 640px);
   }
 }
 
@@ -755,7 +769,7 @@ button.flow-problem:hover:not(:disabled) {
 
 @media (max-width: 1000px) {
   .flows-layout {
-    grid-template-columns: minmax(0, 1fr) 280px;
+    grid-template-columns: minmax(0, 1fr) var(--panel-w, 640px);
     grid-template-rows: auto minmax(0, 1fr);
   }
 
