@@ -206,7 +206,8 @@
 .type-join { --node-color: var(--redirect); }
 .type-loop { --node-color: var(--node-loop); }
 .type-wait,
-.type-set-var { --node-color: var(--other); }
+.type-set-var,
+.type-end-row { --node-color: var(--other); }
 .type-note { --node-color: var(--node-note); }
 
 .flow-canvas {
@@ -1162,3 +1163,4 @@ table.results.flow-report-steps td {
 .flow-rows .flow-rows-table table.results th:nth-child(2) { width: 112px; }
 .flow-rows .flow-rows-table table.results th:nth-child(3) { width: 84px; }
 .flow-rows .flow-rows-table table.results td { overflow-wrap: anywhere; }
+.flow-rows-rerun { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

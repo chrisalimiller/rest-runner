@@ -17,7 +17,7 @@ Flows are saved automatically as you edit. Like the other modes, Flows stays ali
 ## Building a flow
 
 - **Add a step already wired:** point at an output dot on a step (or tab to it) and click the **+** next to it. A small list opens, grouped as Run, Logic and Utility, with type-to-filter (Enter takes the first match). The new step lands 260 px to the right (lower down if that spot is taken), is wired from that output and is selected. The **+** shows on outputs that have no wire yet, and on Parallel's branches. In a new flow, the **+** next to Start is highlighted.
-- **The palette** is the rail on the left of the canvas, grouped Triggers (Start, Schedule), Run (Run case, Run suite, Run request), Logic (If, Parallel, Join, Loop over CSV) and Utility (Wait, Set variable, Sticky note). **Click** an item to add it to the right of the selected step, wired from its first free output; with nothing selected it goes next to the last step. **Drag** it onto the canvas to place it yourself.
+- **The palette** is the rail on the left of the canvas, grouped Triggers (Start, Schedule), Run (Run case, Run suite, Run request), Logic (If, Parallel, Join, Loop over CSV, End row) and Utility (Wait, Set variable, Sticky note). **Click** an item to add it to the right of the selected step, wired from its first free output; with nothing selected it goes next to the last step. **Drag** it onto the canvas to place it yourself.
 - **Wire steps:** drag from an output dot on the right of a step to the input dot on the left of another. Dragging a new wire from an output that already has one replaces the old wire.
 - **Select** a step to edit it on the right. **Delete** or **Backspace** removes the selected step or wire; so does **Delete step** in its settings. Nothing asks first; use [undo](#undo).
 - **Move around:** drag the background to pan, scroll or pinch to zoom, and use the buttons at the bottom left to zoom or fit the flow. The small map at the bottom right also pans and zooms.
@@ -55,6 +55,7 @@ Different flows can run at the same time (for example, a scheduled flow while yo
 | **Parallel** | Starts every step wired to **branches** at the same time. See [Parallel and Join](#parallel-and-join). | branches (any number of wires) |
 | **Join** | Waits for every branch of the Parallel before it, then continues. Fails if any branch failed. | passed, failed |
 | **Loop over CSV** | Runs the steps wired to **each row** once per row of a CSV file, then continues from **done**. See [Loop over CSV](#loop-over-csv). | each row, done |
+| **End row** | Inside a loop, ends the current row right here as **Skipped**, **Passed** or **Failed**, with a reason that can use `{{placeholders}}`. See [End row](#end-row). Outside a loop it ends the whole flow the same way. | none |
 | **Wait** | Pauses for a set time. **Stop** cuts it short. | next |
 | **Set variable** | Sets a flow variable. The value can use `{{placeholders}}` from the environment and earlier steps. | next |
 
@@ -129,7 +130,11 @@ A Run request step keeps its own **4xx/5xx counts as failed** setting; the Loop 
 - With nested loops or several loops, the view shows the innermost loop of the step you selected in the report. Use the **Loop** list to switch to another loop.
 - Runs saved before this view show rows by CSV row number only, which can be less exact for nested loops.
 
-A flows file that uses these settings is saved as file version 3 (a workspace file with them as version 6) and needs this app or newer; files from flows that do not use them stay readable by older versions.
+**End row.** Wire an **End row** step wherever a row should stop early, for example on a branch of an If. Choose **Skipped**, **Passed** or **Failed** and type a reason; `{{placeholders}}` fill from the row's CSV columns, the environment and flow variables, so `status is {{status}}` reads `status is ACTIVE`. The row's later steps do not run, and its result and reason appear in the step list, the Rows view and the reports like any other row outcome. A Failed row counts as failed (it fails the loop once every row has run, or stops it at the first one with **Stop at the first failed row**); Skipped never does. End row has no outputs. Inside a Parallel branch it ends that branch only. Outside a loop, Failed fails the flow and the other two end it as passed, and the editor warns that the step is not in a loop.
+
+**Re-run failed rows.** When a loop has failed rows, the Rows view shows **Re-run N failed rows** (for a loop that is not nested inside another loop; skipped rows are never included). It runs the whole flow again from Start using the flow as it is now, but that Loop goes only through the rows that failed, in file order, with its other settings (delay, stop at first failure) in place. Variables start empty, so nothing from the earlier run carries over. It is a new run with its own report, and its Loop step notes say it was a re-run. The button is off while the flow is running.
+
+A flows file that uses these settings or an End row step is saved as file version 3 (a workspace file with them as version 6) and needs this app or newer; files from flows that do not use them stay readable by older versions.
 
 ## Retry
 

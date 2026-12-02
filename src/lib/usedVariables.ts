@@ -30,6 +30,7 @@ export function flowPlaceholders(flow: Flow, items: FlowItems): string[] {
       const suite = items.suites.find((s) => s.id === node.suiteId);
       if (suite) names.push(...suitePlaceholders(suite));
     } else if (node.type === "set-var") names.push(...findPlaceholders(node.value));
+    else if (node.type === "end-row") names.push(...findPlaceholders(node.reason));
     else if (node.type === "if") names.push(...findPlaceholders(node.condition.expected));
   }
   return unique(names);

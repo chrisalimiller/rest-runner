@@ -72,6 +72,8 @@ describe("flows file", () => {
     expect(version(plain)).toBe(1);
     expect(version({ ...plain, data: { ...(plain as { data: object }).data, stopOnFail: true } } as FlowNode)).toBe(3);
     expect(version({ ...plain, data: { ...(plain as { data: object }).data, rows: [[0, 0]] } } as FlowNode)).toBe(3);
+    // An End row step also needs the newer format.
+    expect(version(newNode("end-row"))).toBe(3);
   });
 
   it("keeps valid Loop settings on import and drops invalid ones", () => {

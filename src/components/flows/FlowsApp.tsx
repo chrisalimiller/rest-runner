@@ -254,7 +254,7 @@ export function FlowsApp({ active, shell, command }: Props) {
     setLives((all) => (all[flowId] ? { ...all, [flowId]: fn(all[flowId]) } : all));
 
   /** Runs a flow from Start (or a Schedule step). Several flows can run at once, but one flow only once at a time. */
-  const run = async (f: Flow, entryNodeId?: string) => {
+  const run = async (f: Flow, entryNodeId?: string, onlyRows?: { loopNodeId: string; rows: number[] }) => {
     if (aborts.current.has(f.id)) return;
     const fresh = readFlowItems();
     setItems(fresh);
@@ -278,6 +278,7 @@ export function FlowsApp({ active, shell, command }: Props) {
         scripts: scripts.run,
         signal: controller.signal,
         entryNodeId,
+        onlyRows,
         trigger: entryNodeId ?? "manual",
         onStepStart: (nodeId) => setLive(f.id, (l) => ({ ...l, runningNodeIds: [...l.runningNodeIds, nodeId] })),
         onStep: (step) =>
@@ -430,6 +431,24 @@ export function FlowsApp({ active, shell, command }: Props) {
     setViewed(null);
     setSelectedId(null);
     setReportId(id);
+  };
+
+  /** Runs the flow again from Start with one Loop limited to the rows that failed. Uses the flow as it is now. */
+  const rerunFailed = (flowId: string, loopNodeId: string, rows: number[]) => {
+    const f = flowsRef.current.find((x) => x.id === flowId);
+    if (!f) {
+      setNotice("That flow was deleted, so it can't be run again.");
+      return;
+    }
+    if (!f.nodes.some((n) => n.id === loopNodeId && n.type === "loop")) {
+      setNotice("The Loop over CSV step is no longer in this flow, so its failed rows can't be re-run.");
+      return;
+    }
+    setViewed(null);
+    setReportId(null);
+    setOpenFlowId(flowId);
+    setSelectedId(null);
+    void run(f, undefined, { loopNodeId, rows });
   };
 
   const showRunOnCanvas = (r: FlowRun) => {
@@ -600,6 +619,8 @@ export function FlowsApp({ active, shell, command }: Props) {
                 setReportId(null);
               }}
               onShowCanvas={showRunOnCanvas}
+              onRerunFailed={rerunFailed}
+              rerunOff={(id) => (runningIds.includes(id) ? "This flow is running now." : undefined)}
             />
           </main>
         ) : flow ? (
@@ -754,6 +775,7 @@ export function FlowsApp({ active, shell, command }: Props) {
                 labelFor={labelFor}
                 onFocusNode={focusNode}
                 onOpenReport={shownRun?.runId ? () => openRunReport(shownRun.runId!) : undefined}
+                onRerunFailed={flow && !readOnly ? (loopId, rows) => rerunFailed(flow.id, loopId, rows) : undefined}
               />
             )}
           </>

@@ -1,4 +1,5 @@
 import { loopRowIndices } from "./loopRows";
+import { loopBodyIds } from "./progress";
 import type { TestSuite } from "../testing/types";
 import { nodeLabel, type RequestLookup } from "./flows";
 import { parseCsv } from "../csv";
@@ -151,6 +152,14 @@ export function validateFlow(flow: Flow, suites: TestSuite[], findRequest: Reque
     }
     if (node.type === "loop" && !out.some((e) => e.sourceHandle === "row")) {
       problems.push({ level: "warning", nodeId: node.id, message: `Nothing is wired to the "each row" output of "${label()}", so it does nothing per row.` });
+    }
+  }
+
+  const inLoops = new Set<string>();
+  for (const n of flow.nodes) if (n.type === "loop") for (const id of loopBodyIds(flow, n.id)) inLoops.add(id);
+  for (const node of flow.nodes) {
+    if (node.type === "end-row" && !inLoops.has(node.id)) {
+      problems.push({ level: "warning", nodeId: node.id, message: `"${nodeLabel(node, suites, findRequest)}" is not inside a Loop over CSV. Outside a loop it ends the whole flow as ${node.result}.` });
     }
   }
 

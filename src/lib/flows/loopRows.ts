@@ -1,5 +1,5 @@
 import { fromRanges, toRanges } from "../rowSelection";
-import type { LoopData } from "./types";
+import type { Flow, LoopData } from "./types";
 
 /** The 0-based CSV rows a loop goes through, in file order: the saved selection, or every row when none is saved. */
 export function loopRowIndices(data: Pick<LoopData, "rows">, rowCount: number): number[] {
@@ -17,4 +17,9 @@ export function withLoopRows(data: LoopData, selected: ReadonlySet<number>, rowC
 /** True when a Loop uses anything added after the first flows file format, so only such files need a newer app. */
 export function usesLoopSettings(data: LoopData | null): boolean {
   return !!data && (data.rows !== undefined || (data.delayMs ?? 0) > 0 || data.stopOnFail === true);
+}
+
+/** True when a flow uses anything a flows file from before Loop settings and End row cannot hold. */
+export function flowUsesLoopFeatures(flow: Flow): boolean {
+  return flow.nodes.some((n) => n.type === "end-row" || (n.type === "loop" && usesLoopSettings(n.data)));
 }

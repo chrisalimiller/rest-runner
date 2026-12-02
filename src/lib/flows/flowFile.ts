@@ -3,11 +3,11 @@ import { cleanSuites } from "../testing/suites";
 import { validateImportedMethods } from "../importMethods";
 import type { TestSuite } from "../testing/types";
 import { cleanImportedFlows } from "./flows";
-import { usesLoopSettings } from "./loopRows";
+import { flowUsesLoopFeatures } from "./loopRows";
 import type { Flow } from "./types";
 import { assertFileVersionReadable, containsGraphql } from "../graphql";
 
-/** The newest flows file this app reads. Version 2 holds a GraphQL request; version 3 a Loop with row, delay or stop settings. */
+/** The newest flows file this app reads. Version 2 holds a GraphQL request; version 3 a Loop with row, delay or stop settings, or an End row step. */
 const FLOWS_FILE_VERSION = 3;
 
 /** A saved request a flow uses, with where it sat so the import can put it back in the same place. */
@@ -49,7 +49,7 @@ export function itemsUsedBy(flows: Flow[], suites: TestSuite[], collections: Col
 
 export function toFlowsFile(flows: Flow[], suites: TestSuite[], collections: Collection[]): string {
   const used = itemsUsedBy(flows, suites, collections);
-  const usesLoop = flows.some((f) => f.nodes.some((n) => n.type === "loop" && usesLoopSettings(n.data)));
+  const usesLoop = flows.some(flowUsesLoopFeatures);
   const version = usesLoop ? 3 : containsGraphql([flows, used]) ? 2 : 1;
   const file: FlowsFile = { app: "rest-runner", kind: "flows", version, exportedAt: new Date().toISOString(), flows, ...used };
   return JSON.stringify(file, null, 2);
