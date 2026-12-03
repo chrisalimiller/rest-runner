@@ -4093,3 +4093,8 @@ select:focus-visible,
     display: none;
   }
 }
+
+/* A frame whose corner tools float over it. */
+.editor-corner-host {
+  position: relative;
+}
