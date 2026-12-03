@@ -135,6 +135,11 @@
   --rb-2: #56d4dd;
   --rb-3: #a5a5ff;
   --rb-err: #ff7b72;
+  /* Indent rainbow: faint bands behind each indent level. */
+  --ir-0: rgba(255, 220, 64, 0.12);
+  --ir-1: rgba(110, 231, 110, 0.12);
+  --ir-2: rgba(255, 127, 255, 0.12);
+  --ir-3: rgba(79, 220, 236, 0.13);
   color-scheme: dark;
 }
 
@@ -237,6 +242,11 @@
   --rb-2: #0a6c7a;
   --rb-3: #5340c8;
   --rb-err: #bf1f2a;
+  /* Indent rainbow: faint bands behind each indent level. */
+  --ir-0: rgba(214, 160, 0, 0.14);
+  --ir-1: rgba(30, 160, 60, 0.12);
+  --ir-2: rgba(190, 60, 170, 0.11);
+  --ir-3: rgba(10, 150, 180, 0.13);
   color-scheme: light;
 }
 
@@ -338,6 +348,10 @@
     --rb-2: #0a6c7a;
     --rb-3: #5340c8;
     --rb-err: #bf1f2a;
+    --ir-0: rgba(214, 160, 0, 0.14);
+    --ir-1: rgba(30, 160, 60, 0.12);
+    --ir-2: rgba(190, 60, 170, 0.11);
+    --ir-3: rgba(10, 150, 180, 0.13);
     color-scheme: light;
   }
 }
@@ -2772,6 +2786,10 @@ table.results.row-picker-table tr.rp-filters th {
 .rb-1, .rb-1 * { color: var(--rb-1) !important; }
 .rb-2, .rb-2 * { color: var(--rb-2) !important; }
 .rb-3, .rb-3 * { color: var(--rb-3) !important; }
+.ir-0 { background-color: var(--ir-0); }
+.ir-1 { background-color: var(--ir-1); }
+.ir-2 { background-color: var(--ir-2); }
+.ir-3 { background-color: var(--ir-3); }
 .rb-err, .rb-err * {
   color: var(--rb-err) !important;
   text-decoration: underline wavy var(--rb-err);
