@@ -11,6 +11,8 @@ import { ShortcutsList } from "./shell/ShortcutsList";
 import { loadConfirmProduction, saveConfirmProduction } from "../lib/productionGuard";
 import { setRainbowBrackets } from "../lib/rainbowBrackets";
 import { useRainbowBrackets } from "./useRainbowBrackets";
+import { setIndentRainbow } from "../lib/indentRainbow";
+import { useIndentRainbow } from "./useIndentRainbow";
 import { DEFAULT_RESPONSE_LIMIT, MAX_RESPONSE_LIMIT, getResponseLimit, setResponseLimit } from "../lib/http";
 import "./updateDialog.css";
 
@@ -23,6 +25,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   const [state, setState] = useState<UpdateState>({ kind: "idle" });
   const [confirmProd, setConfirmProd] = useState(loadConfirmProduction);
   const rainbow = useRainbowBrackets();
+  const indentRainbow = useIndentRainbow();
   const [limit, setLimit] = useState(() => String(getResponseLimit()));
   const [limitError, setLimitError] = useState("");
   const found = useRef<FoundUpdate | null>(null);
@@ -111,6 +114,13 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
                 <input type="checkbox" checked={rainbow} onChange={(e) => setRainbowBrackets(e.target.checked)} />
               </label>
               <p className="muted small">Colour matching brackets by how deeply they are nested in request and response bodies, scripts, the cURL command and exported scripts. Unmatched brackets show red.</p>
+            </section>
+            <section className="settings-block">
+              <label className="update-setting">
+                <span>Indent rainbow</span>
+                <input type="checkbox" checked={indentRainbow} onChange={(e) => setIndentRainbow(e.target.checked)} />
+              </label>
+              <p className="muted small">Tint each level of indentation with a faint band, so nesting is easy to follow in request and response bodies, scripts, the cURL command and exported scripts.</p>
             </section>
             <section className="settings-block">
               <label className="update-setting">

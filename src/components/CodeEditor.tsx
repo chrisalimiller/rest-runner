@@ -24,6 +24,8 @@ import { formatGraphql } from "../lib/graphqlFormat";
 import { findJsonComments, findJsonProblem, formatJson, isFormatShortcut } from "../lib/jsonFormat";
 import { bracketClass, findBrackets, type BracketLanguage, type BracketToken } from "../lib/rainbowBrackets";
 import { placeholderAt, placeholderPattern } from "../lib/requestSummary";
+import { indentClass, MAX_INDENT_CHARS, guessIndentUnit, indentBands } from "../lib/indentRainbow";
+import { useIndentRainbow } from "./useIndentRainbow";
 import { useRainbowBrackets } from "./useRainbowBrackets";
 
 /** Syntax colors come from --syn-* tokens, so they follow the theme. */
@@ -202,6 +204,51 @@ function rainbowBrackets(language: BracketLanguage): Extension {
           for (let i = lo; i < this.tokens.length && this.tokens[i].index < to; i++) {
             const t = this.tokens[i];
             ranges.push(markFor(bracketClass(t)).range(t.index, t.index + 1));
+          }
+        }
+        return Decoration.set(ranges, true);
+      }
+    },
+    { decorations: (v) => v.decorations },
+  );
+}
+
+/** Tints each level of a line's leading whitespace (ir-0 ... ir-3). Only lines in view are decorated; the indent width is guessed again when the text changes. */
+function indentRainbowBands(): Extension {
+  const marks = [0, 1, 2, 3].map((n) => Decoration.mark({ class: indentClass(n) }));
+  return ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      unit: number;
+      constructor(view: EditorView) {
+        this.unit = this.guess(view);
+        this.decorations = this.build(view);
+      }
+      guess(view: EditorView) {
+        return view.state.doc.length > MAX_INDENT_CHARS ? 0 : guessIndentUnit(view.state.doc.toString());
+      }
+      update(u: ViewUpdate) {
+        if (u.docChanged) this.unit = this.guess(u.view);
+        if (u.docChanged || u.viewportChanged) this.decorations = this.build(u.view);
+      }
+      build(view: EditorView): DecorationSet {
+        if (!this.unit) return Decoration.none;
+        const ranges = [];
+        let last = -1;
+        for (const { from, to } of view.visibleRanges) {
+          for (let pos = from; pos <= to; ) {
+            const line = view.state.doc.lineAt(pos);
+            pos = line.to + 1;
+            if (line.number === last) continue;
+            last = line.number;
+            const m = /^[ \t]+/.exec(line.text);
+            // A line of only whitespace is blank, not indentation.
+            if (!m || m[0].length === line.text.length) continue;
+            let at = line.from;
+            for (const b of indentBands(m[0], this.unit)) {
+              if (b.color !== null) ranges.push(marks[b.color].range(at, at + b.text.length));
+              at += b.text.length;
+            }
           }
         }
         return Decoration.set(ranges, true);
@@ -401,6 +448,8 @@ export function CodeEditor({
   hoverRef.current = variableHover;
   const modeCompartment = useRef(new Compartment());
   const rainbowCompartment = useRef(new Compartment());
+  const indentCompartment = useRef(new Compartment());
+  const indentOn = useIndentRainbow();
   const rainbow = useRainbowBrackets();
   /**
    * Edits are passed on once per frame, not once per keystroke. Fast typing used to queue an app-wide update per key
@@ -451,6 +500,7 @@ export function CodeEditor({
       lineNumbers ? lineNumbersExt() : [],
       modeCompartment.current.of(modeExtensions()),
       rainbowCompartment.current.of(rainbowExtension()),
+      indentCompartment.current.of(indentOn ? indentRainbowBands() : []),
       EditorView.contentAttributes.of({ "aria-label": ariaLabel ?? "Code", spellcheck: "false" }),
     ];
     if (readOnly) {
@@ -528,6 +578,10 @@ export function CodeEditor({
     view.current?.dispatch({ effects: rainbowCompartment.current.reconfigure(rainbowExtension()) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rainbow, rainbowLanguage]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: indentCompartment.current.reconfigure(indentOn ? indentRainbowBands() : []) });
+  }, [indentOn]);
 
   return <div ref={host} className={`code-editor ${readOnly ? "readonly" : ""} ${lineNumbers ? "with-lines" : ""}`} />;
 }
