@@ -30,6 +30,7 @@ import { useToast } from "../shell/Toast";
 import { TopBar } from "../shell/TopBar";
 import { TitleSwitcher } from "../shell/TitleSwitcher";
 import { useCollapsed } from "../shell/useCollapsed";
+import { navHandleProps, useNavWidth } from "../useNavWidth";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { ToolBuild } from "./ToolBuild";
 import { UnsavedDialog } from "./UnsavedDialog";
@@ -62,6 +63,8 @@ function readRequests(): RequestLookup {
  */
 export function ToolsApp({ active, shell, command }: Props) {
   const [navCollapsed, toggleNav] = useCollapsed("rest-runner.tools-nav-collapsed");
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const nav = useNavWidth("rest-runner.tools-nav-width", layoutRef, 240);
   const [tools, setTools] = useState<Tool[]>(loadTools);
   const [openToolId, setOpenToolId] = useState<string | null>(() => load<string | null>(OPEN_TOOL_KEY, null, isString));
   const [mode, setMode] = useState<ToolsMode>(() => (load<string>(MODE_KEY, "use") === "build" ? "build" : "use"));
@@ -526,7 +529,8 @@ export function ToolsApp({ active, shell, command }: Props) {
         onEnvChange={changeEnvironment}
         envTitle="Each tool keeps its own environment. Environments are edited in Requests mode."
       />
-      <div className={`tools-layout ${navCollapsed ? "nav-collapsed" : ""}`}>
+      <div ref={layoutRef} className={`tools-layout ${navCollapsed ? "nav-collapsed" : ""}`} style={{ "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}>
+        {!navCollapsed && <div className="nav-resize" {...navHandleProps(nav)} />}
         <ToolsSidebar
           collapsed={navCollapsed}
           onToggleCollapsed={toggleNav}

@@ -42,6 +42,7 @@ import { FlowRunPanel, type FlowRunView } from "./FlowRunPanel";
 import { FlowRunReport } from "./FlowRunReport";
 import { FlowsSidebar, type ScheduleInfo } from "./FlowsSidebar";
 import { NodeSettings } from "./NodeSettings";
+import { navHandleProps, useNavWidth } from "../useNavWidth";
 import { useFlowPanelWidth } from "./useFlowPanelWidth";
 import "./flows.css";
 
@@ -106,6 +107,7 @@ export function FlowsApp({ active, shell, command }: Props) {
   const [navCollapsed, toggleNav] = useCollapsed("rest-runner.flows-nav-collapsed");
   const layoutRef = useRef<HTMLDivElement>(null);
   const panel = useFlowPanelWidth(layoutRef);
+  const nav = useNavWidth("rest-runner.flows-nav-width", layoutRef, 240, panel.width);
   const [flows, setFlows] = useState<Flow[]>(loadFlows);
   const [openFlowId, setOpenFlowId] = useState<string | null>(() => load<string | null>(OPEN_FLOW_KEY, null, isString));
   const [environments, setEnvironments] = useState<Environment[]>(loadEnvironments);
@@ -592,8 +594,9 @@ export function FlowsApp({ active, shell, command }: Props) {
       <div
         ref={layoutRef}
         className={`flows-layout ${reportId ? "with-report" : ""} ${navCollapsed ? "nav-collapsed" : ""}`}
-        style={{ "--panel-w": `${panel.width}px` } as React.CSSProperties}
+        style={{ "--panel-w": `${panel.width}px`, "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}
       >
+        {!navCollapsed && <div className="nav-resize" {...navHandleProps(nav)} />}
         <FlowsSidebar
           collapsed={navCollapsed}
           onToggleCollapsed={toggleNav}

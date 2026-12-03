@@ -3797,7 +3797,7 @@ select:focus-visible,
 /* ---------- Requests: collapsible collections sidebar ---------- */
 .requests-sidebar {
   flex: none;
-  width: 260px;
+  width: var(--side-w, 260px);
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -4097,4 +4097,70 @@ select:focus-visible,
 /* A frame whose corner tools float over it. */
 .editor-corner-host {
   position: relative;
+}
+
+/* ---------- Resizable left sidebars (Requests, Testing, Flows, Tools) ---------- */
+.runbook,
+.tools-layout {
+  position: relative;
+}
+
+/* A 7px hit area on the sidebar's right edge; the 1px line shows on hover and focus. */
+.nav-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--nav-w, 240px) - 3px);
+  width: 7px;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.nav-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+  background: transparent;
+}
+
+.nav-resize:hover::after,
+.nav-resize:focus-visible::after,
+body.dragging-split .nav-resize::after {
+  background: var(--accent);
+}
+
+.nav-resize:focus-visible {
+  outline: none;
+}
+
+.requests-nav-resize {
+  left: calc(var(--side-w, 260px) - 3px);
+}
+
+/* No easing while the handle is being dragged. */
+body.dragging-split .side-slot {
+  transition: none;
+}
+
+/* The sidebars are hidden or full width in narrow windows, so there is nothing to drag. */
+@media (max-width: 1000px) {
+  .flows-layout > .nav-resize {
+    display: none;
+  }
+}
+
+@media (max-width: 1099px) {
+  .tools-layout > .nav-resize {
+    display: none;
+  }
+}
+
+@media (max-width: 800px) {
+  .runbook > .nav-resize {
+    display: none;
+  }
 }
