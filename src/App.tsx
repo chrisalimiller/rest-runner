@@ -14,6 +14,7 @@ import { ResponsePane } from "./components/ResponsePane";
 import { EarlierSendsSelect } from "./components/request/EarlierSendsSelect";
 import { RequestsSidebar, type SidebarTab } from "./components/request/RequestsSidebar";
 import { useCollapsed } from "./components/shell/useCollapsed";
+import { navHandleProps, useNavWidth } from "./components/useNavWidth";
 import { useViewportWidth } from "./components/useViewportWidth";
 import { publishRequestsSidebar } from "./lib/requestsSidebar";
 import { allNodeIds, filterCollections } from "./lib/collectionFilter";
@@ -313,6 +314,8 @@ export default function App({ active = true, shell, command }: Props) {
   const viewportWidth = useViewportWidth();
   const sideOverlay = viewportWidth < SIDEBAR_OVERLAY_BELOW;
   const [overlayOpen, setOverlayOpen] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const sideNav = useNavWidth("rest-runner.requests-sidebar-width", bodyRef, 260);
   const [sideTab, setSideTab] = useState<SidebarTab>("collections");
   const [sideQuery, setSideQuery] = useState("");
   const sideOpen = sideOverlay ? overlayOpen : !sideCollapsed;
@@ -1286,8 +1289,9 @@ export default function App({ active = true, shell, command }: Props) {
         }}
       />
       <SecretStatusBanner variant="shell" hasSecrets={hasSecretVars(environments)} />
-      <div className="requests-body">
+      <div className="requests-body" ref={bodyRef} style={{ "--side-w": `${sideNav.width}px` } as React.CSSProperties}>
         {sidebar}
+        {!sideOverlay && sideOpen && <div className="nav-resize requests-nav-resize" {...navHandleProps(sideNav)} />}
         {sideOverlay && overlayOpen && <div className="side-scrim" onClick={closeOverlay} aria-hidden />}
         <div className="requests-main">
         {showTabBar(tabs.tabs) && (

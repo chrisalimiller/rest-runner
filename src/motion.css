@@ -86,7 +86,7 @@
 }
 
 .side-slot.open {
-  width: 260px;
+  width: var(--side-w, 260px);
   visibility: visible;
   transition: width var(--dur-slow) var(--ease-out);
 }
