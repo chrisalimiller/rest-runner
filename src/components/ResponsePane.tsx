@@ -259,8 +259,12 @@ export function ResponsePane({ outcome, sending, isSample = false, sampleLabel, 
             </button>
           )}
         </div>
+      </div>
+
+      <div className="response-body" data-arrive={tab === "body" && (res?.body.length ?? 0) <= 200_000 ? arrival : undefined}>
         {showBodyTools && (
-          <div className="req-tabs-end">
+          <div className="editor-corner-anchor">
+          <div className="editor-corner" role="toolbar" aria-label="Response tools">
             <span className="block-head-type" title="Content-Type">
               {contentType}
             </span>
@@ -281,10 +285,8 @@ export function ResponsePane({ outcome, sending, isSample = false, sampleLabel, 
               <CopyIcon />
             </button>
           </div>
+          </div>
         )}
-      </div>
-
-      <div className="response-body" data-arrive={tab === "body" && (res?.body.length ?? 0) <= 200_000 ? arrival : undefined}>
         {tab === "body" &&
           (res && bodyNote ? (
             <p className="muted small body-note">{bodyNote}</p>
