@@ -12,6 +12,7 @@ import { MethodSelect } from "../MethodSelect";
 import { HTTP_METHODS, type BodyMode, type RequestDef } from "../../lib/types";
 import { AuthEditor } from "../AuthEditor";
 import { BodyEditor } from "../BodyEditor";
+import { EditorCorner } from "../EditorCorner";
 import { KeyValueEditor } from "../KeyValueEditor";
 import { ScriptEditor } from "../testing/ScriptEditor";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
@@ -325,7 +326,7 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
         <div className="req-body-block">
           {tab === "body" ? (
             <>
-              <div className="editor-corner" role="toolbar" aria-label="Body tools">{bodyTools}</div>
+              <EditorCorner id="body" label="Body tools">{bodyTools}</EditorCorner>
               <BodyEditor
                 toolbar={false}
                 lineNumbers

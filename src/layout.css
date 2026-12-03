@@ -4101,3 +4101,17 @@ select:focus-visible,
 .editor-corner-host {
   position: relative;
 }
+
+/* The fold arrow at the end of a corner, and the corner folded to a single dot. */
+.editor-corner-fold {
+  width: calc(20px * var(--ui-scale));
+  height: calc(20px * var(--ui-scale));
+  font-size: 15px;
+  line-height: 1;
+}
+
+.editor-corner.folded {
+  padding: 0;
+  gap: 0;
+  opacity: 0.7;
+}
