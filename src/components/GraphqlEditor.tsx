@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { findGraphqlProblem, graphqlOperations } from "../lib/graphqlFormat";
 import { findJsonProblem } from "../lib/jsonFormat";
+import { EditorCorner } from "./EditorCorner";
 import { CodeEditor } from "./CodeEditor";
 import { useVariables } from "./variables/VariablesContext";
 
@@ -122,9 +123,9 @@ export function GraphqlEditor({ query, variables, operationName, onQueryChange, 
         </div>
         <div className="code-editor-frame editor-corner-host">
           {variables.trim() !== "" && (
-            <div className="editor-corner" role="status">
+            <EditorCorner id="graphql-variables" label="Variables status" role="status">
               <span className={`json-status ${variablesProblem ? "bad" : "ok"}`}>{variablesProblem ? "Invalid JSON" : "Valid JSON"}</span>
-            </div>
+            </EditorCorner>
           )}
           <CodeEditor
             value={variables}

@@ -4028,14 +4028,15 @@ select:focus-visible,
   z-index: 3;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   max-width: calc(100% - 28px);
-  padding: 2px 6px;
+  padding: 3px 8px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(4px);
-  opacity: 0.85;
+  opacity: 0.95;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--text) 10%, transparent);
   transition: opacity 0.12s;
 }
 
@@ -4066,6 +4067,8 @@ select:focus-visible,
   height: 0;
   display: flex;
   justify-content: flex-end;
+  /* Without this the zero-height anchor squashes the pill to nothing and its contents spill out unpadded. */
+  align-items: flex-start;
   padding-right: 14px;
   pointer-events: none;
 }
@@ -4163,4 +4166,18 @@ body.dragging-split .side-slot {
   .runbook > .nav-resize {
     display: none;
   }
+}
+
+/* The fold arrow at the end of a corner, and the corner folded to a single dot. */
+.editor-corner-fold {
+  width: calc(20px * var(--ui-scale));
+  height: calc(20px * var(--ui-scale));
+  font-size: 15px;
+  line-height: 1;
+}
+
+.editor-corner.folded {
+  padding: 0;
+  gap: 0;
+  opacity: 0.7;
 }
