@@ -12,6 +12,7 @@ import { ScriptResults, ScriptsBadge, scriptsTabLabel, scriptTestCounts, type Sc
 import { AlertIcon, CopyIcon, LockIcon, PlayIcon } from "./shell/Icons";
 import { MOD_KEY } from "./shell/TopBar";
 import type { SendOutcome } from "../lib/types";
+import { EditorCorner } from "./EditorCorner";
 
 interface Props {
   outcome: SendOutcome | null;
@@ -264,7 +265,7 @@ export function ResponsePane({ outcome, sending, isSample = false, sampleLabel, 
       <div className="response-body" data-arrive={tab === "body" && (res?.body.length ?? 0) <= 200_000 ? arrival : undefined}>
         {showBodyTools && (
           <div className="editor-corner-anchor">
-          <div className="editor-corner" role="toolbar" aria-label="Response tools">
+          <EditorCorner id="response" label="Response tools">
             <span className="block-head-type" title="Content-Type">
               {contentType}
             </span>
@@ -284,7 +285,7 @@ export function ResponsePane({ outcome, sending, isSample = false, sampleLabel, 
             <button className="block-icon-btn" onClick={() => navigator.clipboard?.writeText(copyText(res.body, pretty, beautify))} aria-label="Copy response body" title="Copy response body">
               <CopyIcon />
             </button>
-          </div>
+          </EditorCorner>
           </div>
         )}
         {tab === "body" &&
