@@ -1351,7 +1351,7 @@ button.unfilled-dot:hover {
   flex-direction: column;
 }
 
-/* The body fills the pane to its edges; the tab row above carries the body type, Valid, Format and Copy. */
+/* The body fills the pane to its edges; its tools (body type, Valid, Format, Copy) float in the editor's top-right corner. */
 .req-body-block {
   position: relative;
   flex: 1;
@@ -4018,4 +4018,78 @@ select:focus-visible,
   padding: 6px 16px 8px;
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+
+/* Tools that belong to an editor float in its top-right corner, so they never widen the row above and never hide the response. */
+.editor-corner {
+  position: absolute;
+  top: 6px;
+  right: 14px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 28px);
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(4px);
+  opacity: 0.85;
+  transition: opacity 0.12s;
+}
+
+.editor-corner:hover,
+.editor-corner:focus-within {
+  opacity: 1;
+  background: var(--bg);
+}
+
+.editor-corner > * {
+  flex: none;
+}
+
+.editor-corner .body-mode-select {
+  max-width: 150px;
+  text-overflow: ellipsis;
+}
+
+.editor-corner:empty {
+  display: none;
+}
+
+/* A scrolling editor's corner tools: a zero-height anchor stays at the top-right while the text scrolls beneath. */
+.editor-corner-anchor {
+  position: sticky;
+  top: 6px;
+  z-index: 3;
+  height: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding-right: 14px;
+  pointer-events: none;
+}
+
+.editor-corner-anchor > .editor-corner {
+  position: static;
+  max-width: 100%;
+  pointer-events: auto;
+}
+
+.editor-corner .segmented,
+.editor-corner .block-head-type {
+  flex: none;
+}
+
+.editor-corner .block-head-type {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 700px) {
+  .editor-corner .json-status-text {
+    display: none;
+  }
 }

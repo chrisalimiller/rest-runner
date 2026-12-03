@@ -1,25 +1,15 @@
 /**
- * The request column's tab row (Params, Auth, Headers, Body, Scripts, plus the body tools and certificate chip at its
- * right end) needs a minimum width. When the column is narrower than that, the response column is hidden so the
- * request column gets the room, instead of the row's two halves drawing over each other.
+ * The request column's tab names (Params, Auth, Headers, Body, Scripts) need a minimum width. The body tools sit in the
+ * editor's corner and the certificate chip gives way, so only the names count. When the column is narrower than that
+ * (a very small window), the response column is hidden; it comes back as soon as the window allows.
  */
 
-/** Width the tab row's content takes, in px: the tabs, the right end's visible items, their gaps and the row's padding. */
+/** Width the tab names need, in px: the tabs and the row's padding. The right end (certificate chip) gives way instead. */
 export function tabRowNeededWidth(row: HTMLElement): number {
   const tabs = row.querySelector<HTMLElement>(".tabs");
-  const end = row.querySelector<HTMLElement>(".req-tabs-end");
   const style = getComputedStyle(row);
   const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-  const rowGap = parseFloat(style.columnGap) || 0;
-  let needed = pad + (tabs?.scrollWidth ?? 0);
-  if (end) {
-    const items = Array.from(end.children).filter((c) => (c as HTMLElement).offsetWidth > 0) as HTMLElement[];
-    if (items.length > 0) {
-      const gap = parseFloat(getComputedStyle(end).columnGap) || 0;
-      needed += rowGap + items.reduce((n, c) => n + c.offsetWidth, 0) + gap * (items.length - 1);
-    }
-  }
-  return Math.ceil(needed);
+  return Math.ceil(pad + (tabs?.scrollWidth ?? 0));
 }
 
 /** Width the request column gets next to the response column for a given inspector width and split (0..1). */

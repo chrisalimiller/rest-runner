@@ -315,7 +315,6 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
         warnings={postmanWarning ? { scripts: postmanWarning } : undefined}
         end={
           <>
-            {tab === "body" && bodyTools}
             {!methodAllowsBody && <span className="muted">No body for {def.method}</span>}
             <CertificateChip url={finalUrl} skipped={!!def.noCertificate} onSkip={(skip) => onChange({ noCertificate: skip || undefined })} />
           </>
@@ -326,6 +325,7 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
         <div className="req-body-block">
           {tab === "body" ? (
             <>
+              <div className="editor-corner" role="toolbar" aria-label="Body tools">{bodyTools}</div>
               <BodyEditor
                 toolbar={false}
                 lineNumbers
