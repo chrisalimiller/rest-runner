@@ -119,9 +119,13 @@ export function GraphqlEditor({ query, variables, operationName, onQueryChange, 
       <section className="graphql-pane" style={{ flex: `${1 - split} 1 0` }} aria-label="GraphQL variables">
         <div className="graphql-label">
           <span>Variables</span>
-          <span className={`json-status ${variablesProblem ? "bad" : variables.trim() ? "ok" : ""}`}>{variablesProblem ? "Invalid JSON" : variables.trim() ? "Valid JSON" : ""}</span>
         </div>
-        <div className="code-editor-frame">
+        <div className="code-editor-frame editor-corner-host">
+          {variables.trim() !== "" && (
+            <div className="editor-corner" role="status">
+              <span className={`json-status ${variablesProblem ? "bad" : "ok"}`}>{variablesProblem ? "Invalid JSON" : "Valid JSON"}</span>
+            </div>
+          )}
           <CodeEditor
             value={variables}
             onChange={onVariablesChange}
