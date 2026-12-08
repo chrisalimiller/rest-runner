@@ -1351,7 +1351,7 @@ button.unfilled-dot:hover {
   flex-direction: column;
 }
 
-/* The body fills the pane to its edges; its tools (body type, Valid, Format, Copy) float in the editor's top-right corner. */
+/* The body fills the pane to its edges; its tools sit in a slim strip above the editor. */
 .req-body-block {
   position: relative;
   flex: 1;
@@ -1410,7 +1410,7 @@ button.unfilled-dot:hover {
 }
 
 .req-body-area .cm-content {
-  padding: 4px 0 16px;
+  padding: 8px 0 16px;
 }
 
 /* GraphQL body: query on top, variables below, a divider to drag between them. */
@@ -1841,7 +1841,7 @@ button.unfilled-dot:hover {
 }
 
 .response-col .response-body > .code-view {
-  padding: 4px 16px 16px;
+  padding: 8px 16px 16px;
 }
 
 .error-box {
@@ -4020,86 +4020,127 @@ select:focus-visible,
   font-size: var(--fs-sm);
 }
 
-/* Tools that belong to an editor float in its top-right corner, so they never widen the row above and never hide the response. */
-.editor-corner {
-  position: absolute;
-  top: 6px;
-  right: 14px;
-  z-index: 3;
+/* Docked slim utility strip above Request/Response code views so tools never block long top lines. */
+.editor-strip {
+  container-type: inline-size;
+  flex: none;
+  box-sizing: border-box;
+  height: calc(34px * var(--ui-scale));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-muted);
+  font-size: var(--fs-sm);
+}
+
+.editor-strip-start,
+.editor-strip-end {
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: calc(100% - 28px);
-  padding: 3px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(4px);
-  opacity: 0.95;
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--text) 10%, transparent);
-  transition: opacity 0.12s;
+  min-width: 0;
 }
 
-.editor-corner:hover,
-.editor-corner:focus-within {
-  opacity: 1;
-  background: var(--bg);
+.editor-strip-start {
+  flex: 1 1 auto;
 }
 
-.editor-corner > * {
+.editor-strip-end {
   flex: none;
 }
 
-.editor-corner .body-mode-select {
+.editor-strip .body-mode-select {
   max-width: 150px;
   text-overflow: ellipsis;
 }
 
-.editor-corner:empty {
-  display: none;
+.editor-strip .block-head-type {
+  max-width: 180px;
 }
 
-/* A scrolling editor's corner tools: a zero-height anchor stays at the top-right while the text scrolls beneath. */
-.editor-corner-anchor {
-  position: sticky;
-  top: 6px;
-  z-index: 3;
-  height: 0;
-  display: flex;
-  justify-content: flex-end;
-  /* Without this the zero-height anchor squashes the pill to nothing and its contents spill out unpadded. */
-  align-items: flex-start;
-  padding-right: 14px;
-  pointer-events: none;
-}
-
-.editor-corner-anchor > .editor-corner {
-  position: static;
-  max-width: 100%;
-  pointer-events: auto;
-}
-
-.editor-corner .segmented,
-.editor-corner .block-head-type {
+.editor-strip .segmented {
   flex: none;
 }
 
-.editor-corner .block-head-type {
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@container (max-width: 700px) {
-  .editor-corner .json-status-text {
+@container (max-width: 440px) {
+  .editor-strip .json-status-text,
+  .editor-strip .copy-split-main span {
     display: none;
+  }
+
+  .editor-strip .body-mode-select {
+    max-width: 112px;
   }
 }
 
-/* A frame whose corner tools float over it. */
-.editor-corner-host {
+.graphql-label .json-status {
+  margin-left: auto;
+}
+
+/* Split Copy button [ Copy | ▾ ] and its portaled format menu. */
+.copy-split {
+  display: inline-flex;
+  align-items: stretch;
+  flex: none;
+}
+
+.copy-split-main,
+.copy-split-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(24px * var(--ui-scale));
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--text-soft);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.copy-split-main {
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: var(--r-sm) 0 0 var(--r-sm);
+}
+
+.copy-split-caret {
+  width: calc(20px * var(--ui-scale));
+  padding: 0;
+  border-left: 0;
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  color: var(--muted);
+}
+
+.copy-split-main:hover:not(:disabled),
+.copy-split-caret:hover:not(:disabled) {
+  background: var(--btn-bg);
+  color: var(--text);
+}
+
+.copy-split-main:focus-visible,
+.copy-split-caret:focus-visible {
   position: relative;
+  z-index: 1;
+}
+
+.copy-split-main.copied {
+  color: var(--ok);
+}
+
+.copy-popover {
+  min-width: 240px;
+}
+
+.copy-popover .copy-option-hint {
+  margin-left: auto;
+  padding-left: 16px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
 }
 
 /* ---------- Resizable left sidebars (Requests, Testing, Flows, Tools) ---------- */
@@ -4166,18 +4207,4 @@ body.dragging-split .side-slot {
   .runbook > .nav-resize {
     display: none;
   }
-}
-
-/* The fold arrow at the end of a corner, and the corner folded to a single dot. */
-.editor-corner-fold {
-  width: calc(20px * var(--ui-scale));
-  height: calc(20px * var(--ui-scale));
-  font-size: 15px;
-  line-height: 1;
-}
-
-.editor-corner.folded {
-  padding: 0;
-  gap: 0;
-  opacity: 0.7;
 }

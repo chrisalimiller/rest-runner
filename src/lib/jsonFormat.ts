@@ -292,6 +292,12 @@ export function formatJson(text: string, indent = "  "): string | null {
   return out;
 }
 
+/** Compacts valid JSON (placeholders allowed, comments stripped) onto one line, keeping large numbers and placeholders intact. Returns null when invalid. */
+export function minifyJson(text: string): string | null {
+  if (text.trim() === "" || findJsonProblem(text)) return null;
+  return tokenize(text).map((t) => t.text).join("");
+}
+
 /** True for Shift+Alt+F by physical key: on a Mac, Option+Shift+F types "Ï", so the key name can't be matched. */
 export function isFormatShortcut(e: Pick<KeyboardEvent, "code" | "shiftKey" | "altKey" | "ctrlKey" | "metaKey">): boolean {
   return e.code === "KeyF" && e.shiftKey && e.altKey && !e.ctrlKey && !e.metaKey;

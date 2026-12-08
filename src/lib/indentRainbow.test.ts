@@ -3,6 +3,7 @@ import {
   getIndentRainbow,
   guessIndentUnit,
   indentBands,
+  indentGradient,
   indentSegments,
   resetIndentRainbowCache,
   setIndentRainbow,
@@ -30,6 +31,40 @@ describe("indentBands", () => {
   it("treats a tab as one level and leaves a partial level uncoloured", () => {
     expect(indentBands("\t\t", 4).map((b) => b.color)).toEqual([0, 1]);
     expect(indentBands("   ", 2)).toEqual([{ text: "  ", color: 0 }, { text: " ", color: null }]);
+  });
+});
+
+describe("indentGradient", () => {
+  it("builds ch-based bands for space indents and cycles past four colours", () => {
+    expect(indentGradient("  ", 2)).toBe("linear-gradient(to right, var(--ir-0) 0ch, var(--ir-0) 2ch, transparent 2ch)");
+    expect(indentGradient("      ", 2)).toBe(
+      "linear-gradient(to right, var(--ir-0) 0ch, var(--ir-0) 2ch, var(--ir-1) 2ch, var(--ir-1) 4ch, var(--ir-2) 4ch, var(--ir-2) 6ch, transparent 6ch)",
+    );
+    expect(indentGradient("    ", 4)).toBe("linear-gradient(to right, var(--ir-0) 0ch, var(--ir-0) 4ch, transparent 4ch)");
+    expect(indentGradient("          ", 2)).toBe(
+      "linear-gradient(to right, var(--ir-0) 0ch, var(--ir-0) 2ch, var(--ir-1) 2ch, var(--ir-1) 4ch, var(--ir-2) 4ch, var(--ir-2) 6ch, var(--ir-3) 6ch, var(--ir-3) 8ch, var(--ir-0) 8ch, var(--ir-0) 10ch, transparent 10ch)",
+    );
+  });
+  it("leaves trailing partial spaces uncoloured and returns null when there are no full levels", () => {
+    expect(indentGradient("   ", 2)).toBe("linear-gradient(to right, var(--ir-0) 0ch, var(--ir-0) 2ch, transparent 2ch)");
+    expect(indentGradient(" ", 2)).toBeNull();
+    expect(indentGradient("", 2)).toBeNull();
+  });
+  it("expands tabs according to tabSize", () => {
+    expect(indentGradient("\t\t", 2)).toBe(
+      "linear-gradient(to right, var(--ir-0) 0ch, var(--ir-0) 4ch, var(--ir-1) 4ch, var(--ir-1) 8ch, transparent 8ch)",
+    );
+    expect(indentGradient("\t\t", 2, 2)).toBe(
+      "linear-gradient(to right, var(--ir-0) 0ch, var(--ir-0) 2ch, var(--ir-1) 2ch, var(--ir-1) 4ch, transparent 4ch)",
+    );
+  });
+  it("handles mixed spaces and tabs respecting tab stops", () => {
+    expect(indentGradient(" \t", 2, 4)).toBe(
+      "linear-gradient(to right, transparent 0ch, transparent 1ch, var(--ir-0) 1ch, var(--ir-0) 4ch, transparent 4ch)",
+    );
+    expect(indentGradient("   \t", 2, 4)).toBe(
+      "linear-gradient(to right, var(--ir-0) 0ch, var(--ir-0) 2ch, transparent 2ch, transparent 3ch, var(--ir-1) 3ch, var(--ir-1) 4ch, transparent 4ch)",
+    );
   });
 });
 

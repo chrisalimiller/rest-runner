@@ -24,7 +24,7 @@ import { formatGraphql } from "../lib/graphqlFormat";
 import { findJsonComments, findJsonProblem, formatJson, isFormatShortcut } from "../lib/jsonFormat";
 import { bracketClass, findBrackets, type BracketLanguage, type BracketToken } from "../lib/rainbowBrackets";
 import { placeholderAt, placeholderPattern } from "../lib/requestSummary";
-import { indentClass, MAX_INDENT_CHARS, guessIndentUnit, indentBands } from "../lib/indentRainbow";
+import { indentGradient, MAX_INDENT_CHARS, guessIndentUnit } from "../lib/indentRainbow";
 import { useIndentRainbow } from "./useIndentRainbow";
 import { useRainbowBrackets } from "./useRainbowBrackets";
 
@@ -213,9 +213,17 @@ function rainbowBrackets(language: BracketLanguage): Extension {
   );
 }
 
-/** Tints each level of a line's leading whitespace (ir-0 ... ir-3). Only lines in view are decorated; the indent width is guessed again when the text changes. */
+/** Tints each level of a line's leading whitespace (--ir-0 ... --ir-3) across the full line height. Only lines in view are decorated; the indent width is guessed again when the text changes. */
 function indentRainbowBands(): Extension {
-  const marks = [0, 1, 2, 3].map((n) => Decoration.mark({ class: indentClass(n) }));
+  const decos = new Map<string, Decoration>();
+  const decoFor = (bg: string) => {
+    let d = decos.get(bg);
+    if (!d) {
+      if (decos.size > 256) decos.clear();
+      decos.set(bg, (d = Decoration.line({ class: "ir-line", attributes: { style: `--ir-bg:${bg}` } })));
+    }
+    return d;
+  };
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
@@ -229,10 +237,13 @@ function indentRainbowBands(): Extension {
       }
       update(u: ViewUpdate) {
         if (u.docChanged) this.unit = this.guess(u.view);
-        if (u.docChanged || u.viewportChanged) this.decorations = this.build(u.view);
+        if (u.docChanged || u.viewportChanged || u.state.tabSize !== u.startState.tabSize) {
+          this.decorations = this.build(u.view);
+        }
       }
       build(view: EditorView): DecorationSet {
         if (!this.unit) return Decoration.none;
+        const tabSize = view.state.tabSize;
         const ranges = [];
         let last = -1;
         for (const { from, to } of view.visibleRanges) {
@@ -244,11 +255,8 @@ function indentRainbowBands(): Extension {
             const m = /^[ \t]+/.exec(line.text);
             // A line of only whitespace is blank, not indentation.
             if (!m || m[0].length === line.text.length) continue;
-            let at = line.from;
-            for (const b of indentBands(m[0], this.unit)) {
-              if (b.color !== null) ranges.push(marks[b.color].range(at, at + b.text.length));
-              at += b.text.length;
-            }
+            const bg = indentGradient(m[0], this.unit, tabSize);
+            if (bg) ranges.push(decoFor(bg).range(line.from));
           }
         }
         return Decoration.set(ranges, true);

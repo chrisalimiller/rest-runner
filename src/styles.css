@@ -2786,6 +2786,20 @@ table.results.row-picker-table tr.rp-filters th {
 .rb-1, .rb-1 * { color: var(--rb-1) !important; }
 .rb-2, .rb-2 * { color: var(--rb-2) !important; }
 .rb-3, .rb-3 * { color: var(--rb-3) !important; }
+/* Indent rainbow: full line-box height so consecutive lines form unbroken columns with no vertical gap. */
+.ir-line {
+  background-image: var(--ir-bg);
+  background-origin: content-box;
+  background-clip: content-box;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-size: 100% calc(1lh + 1px);
+}
+.ir {
+  display: inline-block;
+  vertical-align: top;
+  white-space: pre;
+}
 .ir-0 { background-color: var(--ir-0); }
 .ir-1 { background-color: var(--ir-1); }
 .ir-2 { background-color: var(--ir-2); }

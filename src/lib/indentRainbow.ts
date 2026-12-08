@@ -56,6 +56,34 @@ export function indentClass(color: number): string {
   return `ir ir-${color}`;
 }
 
+/**
+ * Builds a CSS `linear-gradient(...)` painting one vertical colour band per indent level along a line,
+ * measured in `ch` from the start of the line's text. Returns null when the leading whitespace has no full levels.
+ */
+export function indentGradient(leading: string, unit: number, tabSize = 4): string | null {
+  const step = tabSize > 0 ? tabSize : 4;
+  const bands = indentBands(leading, unit);
+  const stops: string[] = [];
+  let col = 0;
+  let coloredEnd = 0;
+  for (const b of bands) {
+    const start = col;
+    for (let i = 0; i < b.text.length; i++) {
+      col += b.text[i] === "\t" ? step - (col % step) : 1;
+    }
+    if (b.color !== null) {
+      if (start > coloredEnd) {
+        stops.push(`transparent ${coloredEnd}ch`, `transparent ${start}ch`);
+      }
+      stops.push(`var(--ir-${b.color}) ${start}ch`, `var(--ir-${b.color}) ${col}ch`);
+      coloredEnd = col;
+    }
+  }
+  if (stops.length === 0) return null;
+  stops.push(`transparent ${coloredEnd}ch`);
+  return `linear-gradient(to right, ${stops.join(", ")})`;
+}
+
 interface Piece {
   text: string;
   className?: string;
