@@ -2,21 +2,23 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePanelFade } from "../useTabMotion";
 import { findLiteralSecrets } from "../../lib/redactStorage";
 import { requestToCurl } from "../../lib/curl";
+import { applyGraphqlTemplate, buildGraphqlBody, graphqlWithoutComments } from "../../lib/graphql";
 import { formatGraphql, findGraphqlProblem } from "../../lib/graphqlFormat";
-import { findJsonProblem, formatJson } from "../../lib/jsonFormat";
+import { findJsonProblem, formatJson, stripJsonComments } from "../../lib/jsonFormat";
 import { unresolvedPlaceholders } from "../../lib/request";
 import { authConfigured, BODY_LABELS, bodyModePatch, loadEditorTab, methodPatch, resolvedUrl, rowCounts, splitPlaceholders, type DetailsTab } from "../../lib/requestSummary";
+import { currentMasker } from "../../lib/secrets";
 import { load, save } from "../../lib/storage";
-import type { Vars } from "../../lib/template";
+import { applyJsonTemplate, applyTemplate, findPlaceholders, type Vars } from "../../lib/template";
+import { type CopyPayload } from "../../lib/copyFormats";
 import { MethodSelect } from "../MethodSelect";
 import { HTTP_METHODS, type BodyMode, type RequestDef } from "../../lib/types";
 import { AuthEditor } from "../AuthEditor";
 import { BodyEditor } from "../BodyEditor";
-import { EditorCorner } from "../EditorCorner";
+import { CopyMenu } from "../CopyMenu";
 import { KeyValueEditor } from "../KeyValueEditor";
 import { ScriptEditor } from "../testing/ScriptEditor";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
-import { CopyIcon } from "../shell/Icons";
 import { useToast } from "../shell/Toast";
 import { useCertificates } from "../CertificatesDialog";
 import { CertificateChip } from "./CertificateChip";
@@ -214,53 +216,57 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
     },
   ];
 
-  const bodyTools = (
-    <>
-      <select className="body-mode-select" value={def.bodyMode} onChange={(e) => onChange(bodyModePatch(def, e.target.value as BodyMode))} aria-label="Body type">
-        {BODY_MODES.map((m) => (
-          <option key={m} value={m}>
-            {BODY_LABELS[m]}
-          </option>
-        ))}
-      </select>
-      {def.bodyMode === "json" && def.body.trim() !== "" && <span className={`json-status ${problem ? "bad" : "ok"}`} title={problem ? "Invalid JSON" : "Valid JSON"}><span className="json-status-text">{problem ? "Invalid JSON" : "Valid"}</span></span>}
-      {def.bodyMode === "json" && (
-        <button
-          className="link-btn small"
-          onClick={() => {
-            const formatted = formatJson(def.body);
-            if (formatted !== null) onChange({ body: formatted });
-          }}
-          disabled={problem !== null || def.body.trim() === ""}
-          title="Format (Shift+Alt+F)"
-        >
-          Format
-        </button>
-      )}
-      {def.bodyMode === "graphql" && (
-        <button
-          className="link-btn small"
-          onClick={() => {
-            const query = formatGraphql(def.body);
-            const variables = (def.graphqlVariables ?? "").trim() === "" ? null : formatJson(def.graphqlVariables ?? "");
-            const patch: Partial<RequestDef> = {};
-            if (query !== null) patch.body = query;
-            if (variables !== null) patch.graphqlVariables = variables;
-            if (Object.keys(patch).length) onChange(patch);
-          }}
-          disabled={findGraphqlProblem(def.body) !== null || def.body.trim() === ""}
-          title="Format the query and the variables (Shift+Alt+F in either box)"
-        >
-          Format
-        </button>
-      )}
-      {(def.bodyMode === "json" || def.bodyMode === "text" || def.bodyMode === "graphql") && (
-        <button className="block-icon-btn" onClick={() => copyToClipboard(def.body, "Copied the body")} disabled={def.body === ""} aria-label="Copy body" title="Copy body">
-          <CopyIcon />
-        </button>
-      )}
-    </>
-  );
+  const bodyCopyLanguage = def.bodyMode === "json" ? "json" : def.bodyMode === "graphql" ? "graphql" : "text";
+  const bodyCopyPayload: CopyPayload = {
+    raw: def.body,
+    language: bodyCopyLanguage,
+    resolveVariables: () => {
+      const checkText =
+        def.bodyMode === "json"
+          ? stripJsonComments(def.body)
+          : def.bodyMode === "graphql"
+            ? graphqlWithoutComments(def.body)
+            : def.body;
+      const hasPlaceholders = findPlaceholders(checkText).length > 0;
+      const resolved =
+        def.bodyMode === "json"
+          ? applyJsonTemplate(stripJsonComments(def.body), envVars)
+          : def.bodyMode === "graphql"
+            ? applyGraphqlTemplate(def.body, envVars)
+            : applyTemplate(def.body, envVars);
+      const mask = currentMasker();
+      const masked = mask(resolved);
+      const hasSecrets = masked !== resolved;
+      const formatted = def.bodyMode === "json" ? (formatJson(masked) ?? masked) : def.bodyMode === "graphql" ? (formatGraphql(masked) ?? masked) : masked;
+      return { text: formatted, hasPlaceholders, hasSecrets };
+    },
+    ...(def.bodyMode === "graphql"
+      ? {
+          buildGraphqlPayload: () => {
+            const mask = currentMasker();
+            const op = applyTemplate(def.graphqlOperationName ?? "", envVars);
+            const rawVars = stripJsonComments(def.graphqlVariables ?? "").trim();
+            try {
+              const rawJson = buildGraphqlBody({ body: def.body, graphqlVariables: def.graphqlVariables, graphqlOperationName: op }, envVars, (s) => applyJsonTemplate(s, envVars));
+              const masked = mask(rawJson);
+              return { json: formatJson(masked) ?? masked };
+            } catch (err) {
+              // If variables have unresolved {{placeholders}} yet pass placeholder-aware JSON validation as an object, build the envelope cleanly.
+              if (rawVars !== "" && findJsonProblem(rawVars) === null && rawVars.startsWith("{")) {
+                const filledQuery = applyGraphqlTemplate(def.body, envVars);
+                const filledVars = applyJsonTemplate(rawVars, envVars).trim();
+                const parts = [`"query":${JSON.stringify(filledQuery)}`, `"variables":${filledVars}`];
+                if (op.trim() !== "") parts.push(`"operationName":${JSON.stringify(op.trim())}`);
+                const envelope = `{${parts.join(",")}}`;
+                const masked = mask(envelope);
+                return { json: formatJson(masked) ?? masked };
+              }
+              return { json: null, error: err instanceof Error ? err.message : String(err) };
+            }
+          },
+        }
+      : {}),
+  };
 
   return (
     <>
@@ -326,7 +332,57 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
         <div className="req-body-block">
           {tab === "body" ? (
             <>
-              <EditorCorner id="body" label="Body tools">{bodyTools}</EditorCorner>
+              <div className="editor-strip" role="toolbar" aria-label="Body tools">
+                <div className="editor-strip-start">
+                  <select className="body-mode-select" value={def.bodyMode} onChange={(e) => onChange(bodyModePatch(def, e.target.value as BodyMode))} aria-label="Body type">
+                    {BODY_MODES.map((m) => (
+                      <option key={m} value={m}>
+                        {BODY_LABELS[m]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="editor-strip-end">
+                  {def.bodyMode === "json" && def.body.trim() !== "" && (
+                    <span className={`json-status ${problem ? "bad" : "ok"}`} title={problem ? "Invalid JSON" : "Valid JSON"}>
+                      <span className="json-status-text">{problem ? "Invalid JSON" : "Valid"}</span>
+                    </span>
+                  )}
+                  {def.bodyMode === "json" && (
+                    <button
+                      className="link-btn small"
+                      onClick={() => {
+                        const formatted = formatJson(def.body);
+                        if (formatted !== null) onChange({ body: formatted });
+                      }}
+                      disabled={problem !== null || def.body.trim() === ""}
+                      title="Format (Shift+Alt+F)"
+                    >
+                      Format
+                    </button>
+                  )}
+                  {def.bodyMode === "graphql" && (
+                    <button
+                      className="link-btn small"
+                      onClick={() => {
+                        const query = formatGraphql(def.body);
+                        const variables = (def.graphqlVariables ?? "").trim() === "" ? null : formatJson(def.graphqlVariables ?? "");
+                        const patch: Partial<RequestDef> = {};
+                        if (query !== null) patch.body = query;
+                        if (variables !== null) patch.graphqlVariables = variables;
+                        if (Object.keys(patch).length) onChange(patch);
+                      }}
+                      disabled={findGraphqlProblem(def.body) !== null || def.body.trim() === ""}
+                      title="Format the query and the variables (Shift+Alt+F in either box)"
+                    >
+                      Format
+                    </button>
+                  )}
+                  {(def.bodyMode === "json" || def.bodyMode === "text" || def.bodyMode === "graphql") && (
+                    <CopyMenu payload={bodyCopyPayload} disabled={def.body === ""} label="Copy body" />
+                  )}
+                </div>
+              </div>
               <BodyEditor
                 toolbar={false}
                 lineNumbers

@@ -2,17 +2,18 @@ import { currentMasker } from "../lib/secrets";
 import { useEffect, useRef, useState } from "react";
 import { formatMs, statusTone } from "../lib/earlierSends";
 import { prettyBody, splitBytes } from "../lib/format";
+import { detectCopyLanguage } from "../lib/copyFormats";
 import { CANCELLED, isResponseLimitError, RESPONSE_LIMIT_HINT } from "../lib/http";
 import { BodyView } from "./BodyView";
+import { CopyMenu } from "./CopyMenu";
 import { GraphqlErrorStrip } from "./GraphqlErrorStrip";
 import { graphqlOperationLabel } from "../lib/graphqlErrors";
 import { RainbowText } from "./RainbowText";
 import { useSlidingUnderline } from "./useTabMotion";
 import { ScriptResults, ScriptsBadge, scriptsTabLabel, scriptTestCounts, type ScriptRun } from "./ScriptResults";
-import { AlertIcon, CopyIcon, LockIcon, PlayIcon } from "./shell/Icons";
+import { AlertIcon, LockIcon, PlayIcon } from "./shell/Icons";
 import { MOD_KEY } from "./shell/TopBar";
 import type { SendOutcome } from "../lib/types";
-import { EditorCorner } from "./EditorCorner";
 
 interface Props {
   outcome: SendOutcome | null;
@@ -34,13 +35,6 @@ interface Props {
 }
 
 type Tab = "body" | "headers" | "request" | "scripts";
-
-/** What Copy puts on the clipboard: what is showing. Pretty and a beautified Raw view copy the indented JSON; plain Raw copies the body as received. */
-function copyText(raw: string, pretty: boolean, beautify: boolean): string {
-  if (!pretty && !beautify) return raw;
-  const p = prettyBody(raw);
-  return p.isJson ? p.text : raw;
-}
 
 function timeOfDay(iso: string): string {
   if (!iso) return "";
@@ -262,13 +256,14 @@ export function ResponsePane({ outcome, sending, isSample = false, sampleLabel, 
         </div>
       </div>
 
-      <div className="response-body" data-arrive={tab === "body" && (res?.body.length ?? 0) <= 200_000 ? arrival : undefined}>
-        {showBodyTools && (
-          <div className="editor-corner-anchor">
-          <EditorCorner id="response" label="Response tools">
+      {showBodyTools && res && (
+        <div className="editor-strip" role="toolbar" aria-label="Response tools">
+          <div className="editor-strip-start">
             <span className="block-head-type" title="Content-Type">
               {contentType}
             </span>
+          </div>
+          <div className="editor-strip-end">
             <div className="segmented small" role="group" aria-label="Body view">
               <button className={pretty ? "on" : ""} aria-pressed={pretty} onClick={() => setPretty(true)} title="Pretty-print JSON">
                 Pretty
@@ -282,12 +277,16 @@ export function ResponsePane({ outcome, sending, isSample = false, sampleLabel, 
                 {beautify ? "Beautified" : "Beautify"}
               </button>
             )}
-            <button className="block-icon-btn" onClick={() => navigator.clipboard?.writeText(copyText(res.body, pretty, beautify))} aria-label="Copy response body" title="Copy response body">
-              <CopyIcon />
-            </button>
-          </EditorCorner>
+            <CopyMenu
+              payload={{ raw: res.body, language: detectCopyLanguage(contentType, res.body), contentType }}
+              disabled={res.body === ""}
+              label="Copy response body"
+            />
           </div>
-        )}
+        </div>
+      )}
+
+      <div className="response-body" data-arrive={tab === "body" && (res?.body.length ?? 0) <= 200_000 ? arrival : undefined}>
         {tab === "body" &&
           (res && bodyNote ? (
             <p className="muted small body-note">{bodyNote}</p>
