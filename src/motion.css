@@ -13,23 +13,6 @@
   }
 }
 
-@keyframes rr-rise {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* ---------- Switching sections ---------- */
-/* Sections stay mounted (a running batch keeps going), so only the incoming one animates, and not on the first paint. */
-.root-sections.switched .root-section:not([hidden]) {
-  animation: rr-rise 340ms var(--ease-out) backwards;
-}
-
 /* ---------- Status bar ---------- */
 .sb-tab,
 .sb-item {
@@ -264,46 +247,57 @@
   opacity: 0.7;
 }
 
-/* The runner jogs toward the far side without reaching it, then dashes off the end when the response is in. */
+/* The runner jogs toward the far side without reaching it, then dashes off the end when the response is in.
+   It travels by transform inside a button-sized track; the track is a size container so cqw is the button's width. */
+.send-track {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  pointer-events: none;
+}
+
 .send .runner {
   position: absolute;
-  left: -16px;
+  left: 0;
   bottom: 3px;
   width: 13px;
   height: 15px;
   opacity: 0;
+  transform: translateX(-16px);
 }
 
 .send.running .runner {
-  left: 80%;
+  transform: translateX(80cqw);
   opacity: 1;
   transition:
-    left 2.4s var(--ease-out),
+    transform 2.4s var(--ease-out),
     opacity var(--dur-fast) var(--ease-out);
 }
 
 .send.finish .runner {
-  left: calc(100% + 16px);
+  transform: translateX(calc(100cqw + 16px));
   opacity: 0;
   transition:
-    left 240ms var(--ease-in),
-    opacity 240ms var(--ease-in);
+    transform 240ms var(--ease-out),
+    opacity 240ms var(--ease-out);
 }
 
 /* ---------- Batch progress: the runner stands at the progress ---------- */
 .batch-track {
   position: relative;
   padding-top: 22px;
+  container-type: inline-size;
 }
 
 .batch-track .runner {
   position: absolute;
   top: 0;
-  left: calc((100% - 16px) * var(--p, 0));
+  left: 0;
   width: 16px;
   height: 18px;
+  transform: translateX(calc((100cqw - 16px) * var(--p, 0)));
   transition:
-    left 200ms linear,
+    transform var(--dur-base) var(--ease-out),
     opacity var(--dur-base) var(--ease-out);
 }
 
@@ -323,16 +317,15 @@
   left: 0;
   bottom: 0;
   height: 2px;
-  width: var(--ul-w, 0px);
-  transform: translateX(var(--ul-x, 0px));
+  width: 1px;
+  transform-origin: left;
+  transform: translateX(var(--ul-x, 0px)) scaleX(var(--ul-scale, 0));
   background: var(--tab-underline, var(--accent));
   pointer-events: none;
 }
 
 .tabs.slide.ul-ready::after {
-  transition:
-    transform var(--dur-base) var(--ease-out),
-    width var(--dur-base) var(--ease-out);
+  transition: transform var(--dur-base) var(--ease-out);
 }
 
 .tabs.slide button.active {
@@ -347,10 +340,6 @@
 /* ---------- Reduced motion ---------- */
 /* Fewer and gentler, not none: colour and opacity changes stay, travel goes. */
 @media (prefers-reduced-motion: reduce) {
-  .root-sections.switched .root-section:not([hidden]) {
-    animation-name: rr-fade;
-  }
-
   .sb-tab::before,
   .sb-sidebar,
   .side-slot,
@@ -373,7 +362,7 @@
   }
 
   .send.running .runner {
-    left: 40%;
+    transform: translateX(40cqw);
     transition: opacity var(--dur-base) linear;
     animation: rr-pulse 2.4s ease-in-out infinite;
   }

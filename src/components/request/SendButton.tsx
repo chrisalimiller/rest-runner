@@ -47,7 +47,9 @@ export function SendButton({ sending, label, guarded = false, style, disabled = 
         <span className="send-b">Cancel</span>
       </span>
       <span className="send-rail" aria-hidden />
-      <RunnerMark live={sending || finishing} />
+      <span className="send-track" aria-hidden>
+        <RunnerMark live={sending || finishing} />
+      </span>
     </button>
   );
 }

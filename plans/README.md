@@ -9,7 +9,7 @@ Grounded in Emil Kowalski's design-engineering skills (`find-animation-opportuni
 
 | # | Plan | Severity | Dependency | Execution Model | Status |
 |---|---|---|---|---|---|
-| 001 | [Motion tokens, high-severity removals & GPU cleanup](./001-motion-tokens-and-removals.md) | HIGH | None (Stage 1 Foundation) | `claude-sonnet-5-5` (medium) | TODO |
+| 001 | [Motion tokens, high-severity removals & GPU cleanup](./001-motion-tokens-and-removals.md) | HIGH | None (Stage 1 Foundation) | `claude-sonnet-5-5` (medium) | DONE |
 | 002 | [Trigger-anchored popovers & warm hover cards](./002-trigger-anchored-popovers-and-hover-cards.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | TODO |
 | 003 | [Tactile press & inline action feedback](./003-tactile-press-and-action-feedback.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | TODO |
 | 004 | [FLIP drag reorder & test case collapse](./004-flip-drag-reorder.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | TODO |

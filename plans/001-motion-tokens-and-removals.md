@@ -1,6 +1,6 @@
 # 001 — Motion tokens, high-severity removals & GPU cleanup
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: `c1d6005`
 - **Severity**: HIGH
 - **Category**: Purpose & frequency / Easing & duration / Performance / Cohesion & tokens

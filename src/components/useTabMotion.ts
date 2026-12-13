@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 
 /**
  * One underline that slides between the tabs of a strip instead of each tab drawing its own. It measures the active
- * tab (`.active`) and publishes its position as --ul-x / --ul-w on the strip; motion.css draws and animates it.
+ * tab (`.active`) and publishes its position as --ul-x (px) and --ul-scale (the width in px, unitless, as the scaleX of a 1px bar) on the strip; motion.css draws and animates it.
  * The first measurement is not animated, so a strip that has just mounted does not sweep in from the left.
  */
 export function useSlidingUnderline(strip: RefObject<HTMLElement | null>, activeKey: string) {
@@ -12,11 +12,11 @@ export function useSlidingUnderline(strip: RefObject<HTMLElement | null>, active
     const measure = () => {
       const tab = el.querySelector<HTMLElement>(".active");
       if (!tab) {
-        el.style.setProperty("--ul-w", "0px");
+        el.style.setProperty("--ul-scale", "0");
         return;
       }
       el.style.setProperty("--ul-x", `${tab.offsetLeft}px`);
-      el.style.setProperty("--ul-w", `${tab.offsetWidth}px`);
+      el.style.setProperty("--ul-scale", `${tab.offsetWidth}`);
     };
     measure();
     if (!el.classList.contains("ul-ready")) requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("ul-ready")));
