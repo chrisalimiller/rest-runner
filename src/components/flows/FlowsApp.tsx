@@ -755,7 +755,6 @@ export function FlowsApp({ active, shell, command }: Props) {
             )}
             {selected && !readOnly ? (
               <NodeSettings
-                key={selected.id}
                 node={selected}
                 flow={flow}
                 envVars={environmentVars(environments.find((e) => e.id === envId))}
@@ -781,6 +780,7 @@ export function FlowsApp({ active, shell, command }: Props) {
               onFocusNode={focusNode}
               onOpenReport={shownRun?.runId ? () => openRunReport(shownRun.runId!) : undefined}
               onRerunFailed={flow && !readOnly ? (loopId, rows) => rerunFailed(flow.id, loopId, rows) : undefined}
+              inert={Boolean(selected && !readOnly)}
             />
           </>
         ) : (

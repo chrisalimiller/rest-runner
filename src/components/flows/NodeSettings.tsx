@@ -410,17 +410,25 @@ function ScheduleEditor({ node, state, environments, switchEnvId, onChange }: { 
 /** CSV files above this size may not fit in local storage. */
 const MAX_LOOP_CSV = 2 * 1024 * 1024;
 
-/** Settings for the selected node, in the right-hand panel. */
-export function NodeSettings({ node, flow, envVars, items, problems, scheduleState, environments, switchEnvId, lastCall, onChange, onDelete, onClose, onOpenSuite, onOpenRequest, locked = false }: Props) {
-  useEscape(onClose);
+/** Settings for the selected node, in the right-hand panel. The outer drawer stays mounted across node switches so it only slides on open/close. */
+export function NodeSettings(props: Props) {
+  useEscape(props.onClose);
   const panelRef = useRef<HTMLElement>(null);
   useExitTransition(panelRef);
+  return (
+    <aside ref={panelRef} className="flow-panel rr-overlay-panel" data-state="open" aria-label="Step settings">
+      <NodeSettingsBody key={props.node.id} {...props} />
+    </aside>
+  );
+}
+
+function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState, environments, switchEnvId, lastCall, onChange, onDelete, onClose, onOpenSuite, onOpenRequest, locked = false }: Props) {
   const mine = problems.filter((p) => p.nodeId === node.id);
   const autoLabel = nodeLabel({ ...node, label: "" }, items.suites, items.findRequest);
   const suite = "suiteId" in node ? items.suites.find((s) => s.id === node.suiteId) : undefined;
 
   return (
-    <aside ref={panelRef} className="flow-panel rr-overlay-panel" data-state="open" aria-label="Step settings">
+    <>
       <div className="flow-panel-head">
         <span className="section-title">{NODE_TYPE_LABELS[node.type]}</span>
         <button className="icon-btn" onClick={onClose} aria-label="Close settings" title="Close">
@@ -582,6 +590,6 @@ export function NodeSettings({ node, flow, envVars, items, problems, scheduleSta
           Delete {node.type === "note" ? "note" : "step"}
         </button>
       </div>
-    </aside>
+    </>
   );
 }
