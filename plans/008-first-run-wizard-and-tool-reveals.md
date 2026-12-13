@@ -1,6 +1,6 @@
 # 008 — FirstRun stagger, ImportDialog wizard & ToolBlocks reveal
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: `c1d6005` (depends on `001`)
 - **Severity**: LOW
 - **Category**: Choreography / Rare-tier delight / Preventing jarring changes

@@ -1,6 +1,6 @@
 # 005 — Hold-to-discard UnsavedBar & symmetric exit
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: `c1d6005` (depends on `001`)
 - **Severity**: MEDIUM
 - **Category**: Feedback / Asymmetric timing / Interruptibility / Spatial consistency

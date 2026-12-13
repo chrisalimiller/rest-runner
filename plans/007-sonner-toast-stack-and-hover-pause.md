@@ -1,6 +1,6 @@
 # 007 — Sonner-grade Toast stack, hover pause & swipe dismiss
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: `c1d6005` (depends on `001`)
 - **Severity**: MEDIUM
 - **Category**: Interruptibility / Spatial consistency / Cohesion

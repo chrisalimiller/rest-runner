@@ -1,6 +1,6 @@
 # 002 — Trigger-anchored popovers & warm hover cards
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: `c1d6005` (depends on `001`)
 - **Severity**: MEDIUM
 - **Category**: Physicality & origin / Cohesion / Interruptibility

@@ -1,6 +1,6 @@
 # 003 — Tactile press & inline action feedback
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: `c1d6005` (depends on `001`)
 - **Severity**: MEDIUM
 - **Category**: Physicality & origin / Feedback / Cohesion

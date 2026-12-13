@@ -1,6 +1,6 @@
 # 004 — FLIP drag reorder & test case collapse
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: `c1d6005` (depends on `001`)
 - **Severity**: MEDIUM
 - **Category**: Spatial consistency / Interruptibility / Performance

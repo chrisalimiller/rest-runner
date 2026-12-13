@@ -1,6 +1,6 @@
 # 006 — GPU-composited overlay panels & consistent left sidebars
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: `c1d6005` (depends on `001`)
 - **Severity**: MEDIUM
 - **Category**: Performance / Spatial consistency / Cohesion

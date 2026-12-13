@@ -10,13 +10,13 @@ Grounded in Emil Kowalski's design-engineering skills (`find-animation-opportuni
 | # | Plan | Severity | Dependency | Execution Model | Status |
 |---|---|---|---|---|---|
 | 001 | [Motion tokens, high-severity removals & GPU cleanup](./001-motion-tokens-and-removals.md) | HIGH | None (Stage 1 Foundation) | `claude-sonnet-5-5` (medium) | DONE |
-| 002 | [Trigger-anchored popovers & warm hover cards](./002-trigger-anchored-popovers-and-hover-cards.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | TODO |
-| 003 | [Tactile press & inline action feedback](./003-tactile-press-and-action-feedback.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | TODO |
-| 004 | [FLIP drag reorder & test case collapse](./004-flip-drag-reorder.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | TODO |
-| 005 | [Hold-to-discard UnsavedBar & symmetric exit](./005-hold-to-discard-unsaved-bar.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | TODO |
-| 006 | [GPU-composited overlay panels & consistent left sidebars](./006-gpu-overlay-panels-and-consistent-sidebars.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | TODO |
-| 007 | [Sonner-grade Toast stack, hover pause & swipe dismiss](./007-sonner-toast-stack-and-hover-pause.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | TODO |
-| 008 | [FirstRun stagger, ImportDialog wizard & ToolBlocks reveal](./008-first-run-wizard-and-tool-reveals.md) | LOW | `001` | `claude-sonnet-5-5` (medium) | TODO |
+| 002 | [Trigger-anchored popovers & warm hover cards](./002-trigger-anchored-popovers-and-hover-cards.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | DONE |
+| 003 | [Tactile press & inline action feedback](./003-tactile-press-and-action-feedback.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | DONE |
+| 004 | [FLIP drag reorder & test case collapse](./004-flip-drag-reorder.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | DONE |
+| 005 | [Hold-to-discard UnsavedBar & symmetric exit](./005-hold-to-discard-unsaved-bar.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | DONE |
+| 006 | [GPU-composited overlay panels & consistent left sidebars](./006-gpu-overlay-panels-and-consistent-sidebars.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | DONE |
+| 007 | [Sonner-grade Toast stack, hover pause & swipe dismiss](./007-sonner-toast-stack-and-hover-pause.md) | MEDIUM | `001` | `claude-sonnet-5-5` (medium) | DONE |
+| 008 | [FirstRun stagger, ImportDialog wizard & ToolBlocks reveal](./008-first-run-wizard-and-tool-reveals.md) | LOW | `001` | `claude-sonnet-5-5` (medium) | DONE |
 
 ## Execution Order & Parallelism
 
