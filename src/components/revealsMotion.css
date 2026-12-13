@@ -1,0 +1,36 @@
+/* Plan 008: FirstRun stagger, ToolBlocks reveals. Pure CSS (ToolBlocks renders via SSR in tests). */
+
+.first-run.rr-first-run[data-state="open"] { animation: rr-fade-in 160ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+.first-run.rr-first-run[data-state="closing"] { pointer-events: none; animation: rr-fade-out 160ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+
+.rr-stagger-item {
+  animation: rr-stagger-in 260ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both;
+  animation-delay: var(--delay, 0ms);
+  animation-fill-mode: backwards; /* not forwards: a held transform would override .first-run-choice:active */
+  --rr-y: 8px;
+}
+.rr-stagger-item.rr-lead { --rr-y: 10px; }
+.rr-stagger-item.rr-support { --rr-y: 6px; }
+.first-run[data-state="closing"] .rr-stagger-item { animation: none; }
+
+.first-run-choice { transition: border-color 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), background-color 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), transform 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)); }
+.first-run-choice:active { transform: scale(0.98); }
+
+.tool-block-reveal { animation: rr-block-reveal 160ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+.tool-action-result.rr-action-reveal { animation: rr-action-in 160ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+
+@keyframes rr-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rr-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes rr-stagger-in { from { opacity: 0; transform: translateY(var(--rr-y, 8px)); } to { opacity: 1; transform: none; } }
+@keyframes rr-block-reveal { from { opacity: 0; filter: blur(2px); } to { opacity: 1; filter: blur(0); } }
+@keyframes rr-action-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes rr-opacity-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .first-run.rr-first-run[data-state="open"] { animation: rr-opacity-in 150ms linear both; }
+  .first-run.rr-first-run[data-state="closing"] { animation: rr-fade-out 150ms linear both; }
+  .rr-stagger-item { animation: rr-opacity-in 150ms linear backwards; animation-delay: 0ms; }
+  .first-run-choice:active { transform: none; }
+  .tool-block-reveal { animation: rr-opacity-in 120ms linear both; }
+  .tool-action-result.rr-action-reveal { animation: rr-opacity-in 120ms linear both; }
+}
