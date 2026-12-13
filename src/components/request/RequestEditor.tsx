@@ -16,6 +16,7 @@ import { HTTP_METHODS, type BodyMode, type RequestDef } from "../../lib/types";
 import { AuthEditor } from "../AuthEditor";
 import { BodyEditor } from "../BodyEditor";
 import { CopyMenu } from "../CopyMenu";
+import { CheckIcon } from "../shell/Icons";
 import { KeyValueEditor } from "../KeyValueEditor";
 import { ScriptEditor } from "../testing/ScriptEditor";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
@@ -149,6 +150,20 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
   useEffect(() => {
     save(detailsKey, { tab: stored });
   }, [detailsKey, stored]);
+
+  const [formatted, setFormatted] = useState(false);
+  const formatTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(formatTimer.current), []);
+  // A new body type is a new Format button; drop the confirmation of the old one.
+  useEffect(() => {
+    clearTimeout(formatTimer.current);
+    setFormatted(false);
+  }, [def.bodyMode]);
+  const confirmFormat = () => {
+    setFormatted(true);
+    clearTimeout(formatTimer.current);
+    formatTimer.current = setTimeout(() => setFormatted(false), 1400);
+  };
 
   const methodAllowsBody = def.method !== "GET" && def.method !== "HEAD";
   const panelId = useId();
@@ -350,32 +365,56 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
                   )}
                   {def.bodyMode === "json" && (
                     <button
-                      className="link-btn small"
+                      className={`link-btn small format-btn ${formatted ? "ok" : ""}`}
                       onClick={() => {
-                        const formatted = formatJson(def.body);
-                        if (formatted !== null) onChange({ body: formatted });
+                        const next = formatJson(def.body);
+                        if (next !== null) {
+                          onChange({ body: next });
+                          confirmFormat();
+                        }
                       }}
                       disabled={problem !== null || def.body.trim() === ""}
                       title="Format (Shift+Alt+F)"
                     >
-                      Format
+                      <span className="icon-swap" data-active={formatted ? "b" : "a"} aria-hidden="true">
+                        <span className="icon-swap-item a" />
+                        <span className="icon-swap-item b">
+                          <CheckIcon size={11} />
+                        </span>
+                      </span>
+                      <span className="format-label">
+                        <span className="a">Format</span>
+                        <span className="b">Formatted</span>
+                      </span>
                     </button>
                   )}
                   {def.bodyMode === "graphql" && (
                     <button
-                      className="link-btn small"
+                      className={`link-btn small format-btn ${formatted ? "ok" : ""}`}
                       onClick={() => {
                         const query = formatGraphql(def.body);
                         const variables = (def.graphqlVariables ?? "").trim() === "" ? null : formatJson(def.graphqlVariables ?? "");
                         const patch: Partial<RequestDef> = {};
                         if (query !== null) patch.body = query;
                         if (variables !== null) patch.graphqlVariables = variables;
-                        if (Object.keys(patch).length) onChange(patch);
+                        if (Object.keys(patch).length) {
+                          onChange(patch);
+                          confirmFormat();
+                        }
                       }}
                       disabled={findGraphqlProblem(def.body) !== null || def.body.trim() === ""}
                       title="Format the query and the variables (Shift+Alt+F in either box)"
                     >
-                      Format
+                      <span className="icon-swap" data-active={formatted ? "b" : "a"} aria-hidden="true">
+                        <span className="icon-swap-item a" />
+                        <span className="icon-swap-item b">
+                          <CheckIcon size={11} />
+                        </span>
+                      </span>
+                      <span className="format-label">
+                        <span className="a">Format</span>
+                        <span className="b">Formatted</span>
+                      </span>
                     </button>
                   )}
                   {(def.bodyMode === "json" || def.bodyMode === "text" || def.bodyMode === "graphql") && (
