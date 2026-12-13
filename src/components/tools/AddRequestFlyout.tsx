@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
 import { requestLine } from "../../lib/tools/view";
 import { CheckIcon, SearchIcon } from "../shell/Icons";
+import { useExitTransition } from "../useExitTransition";
+import "../popoversMotion.css";
 
 /** What a dragged saved request carries, so the Calls column (or any later source) can accept it. */
 export const REQUEST_DRAG_TYPE = "application/x-rest-runner-request";
@@ -46,6 +48,7 @@ export function AddRequestFlyout({ anchor, counts, onAdd, onClose }: Props) {
   const [just, setJust] = useState<string | null>(null);
   const [place, setPlace] = useState<{ style: React.CSSProperties; caret: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  useExitTransition(box);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const timer = useRef(0);
@@ -112,7 +115,8 @@ export function AddRequestFlyout({ anchor, counts, onAdd, onClose }: Props) {
     <div
       ref={box}
       id={FLYOUT_ID}
-      className="add-request-flyout"
+      data-state="open"
+      className="add-request-flyout rr-pop-flyout"
       role="dialog"
       aria-label="Add a saved request"
       style={place?.style ?? { visibility: "hidden" }}

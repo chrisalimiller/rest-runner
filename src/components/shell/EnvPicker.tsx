@@ -3,6 +3,7 @@ import { ENV_COLOR_VARS, type Environment } from "../../lib/environments";
 import { filterEnvs, loadRecentEnvs, pushRecent, recentEnvs, saveRecentEnvs } from "../../lib/envPicker";
 import { moveIndex } from "../../lib/listbox";
 import { ChevronDownIcon, SearchIcon } from "./Icons";
+import { ExitDiv } from "../ExitDiv";
 
 interface Props {
   environments: Environment[];
@@ -154,7 +155,7 @@ export function EnvPicker({ environments, activeId, onChange }: Props) {
         <ChevronDownIcon />
       </button>
       {open && (
-        <div className="env-picker-popover" onKeyDown={onKeyDown}>
+        <ExitDiv className="env-picker-popover rr-pop rr-pop-tr" onKeyDown={onKeyDown}>
           <div className="env-picker-search">
             <SearchIcon />
             <input
@@ -177,7 +178,7 @@ export function EnvPicker({ environments, activeId, onChange }: Props) {
             {allRows.length > 0 && <div className="env-picker-group">{searching ? `Matches (${allRows.length})` : `All (${environments.length})`}</div>}
             {allRows.map((r, i) => renderRow(r, recentRows.length + i))}
           </div>
-        </div>
+        </ExitDiv>
       )}
     </div>
   );

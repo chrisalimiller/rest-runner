@@ -151,8 +151,8 @@ export function VariablesProvider({ environments, activeEnvId, scriptVars, setEn
         const open = cardRef.current;
         if (open && open.name === name) return;
         window.clearTimeout(openTimer.current);
-        if (open) setCard({ name, rect, origin, focus: false });
-        else openTimer.current = window.setTimeout(() => setCard({ name, rect, origin, focus: false }), OPEN_MS);
+        if (open) setCard({ name, rect, origin, focus: false, instant: true });
+        else openTimer.current = window.setTimeout(() => setCard({ name, rect, origin, focus: false, instant: false }), OPEN_MS);
       },
       hoverLeave() {
         window.clearTimeout(openTimer.current);
@@ -163,7 +163,7 @@ export function VariablesProvider({ environments, activeEnvId, scriptVars, setEn
       hoverOpen(name, rect, origin) {
         clearTimers();
         pinned.current = false;
-        setCard({ name, rect, origin, focus: true });
+        setCard({ name, rect, origin, focus: true, instant: false });
       },
     }),
     [core, closeCard],

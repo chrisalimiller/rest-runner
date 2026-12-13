@@ -81,7 +81,7 @@ export function OverflowMenu({ items, label = "More actions", disabled, trigger,
         {trigger ?? <MoreIcon />}
       </button>
       {open && (
-        <ExitDiv className="overflow-popover" role="menu" aria-label={label} ref={menu} onKeyDown={onKeyDown} style={pos ? { top: pos.top, right: pos.right } : { visibility: "hidden" }}>
+        <ExitDiv className="overflow-popover rr-pop rr-pop-tr" role="menu" aria-label={label} ref={menu} onKeyDown={onKeyDown} style={pos ? { top: pos.top, right: pos.right } : { visibility: "hidden" }}>
           {items.map((item) => (
             <button
               key={item.label}
