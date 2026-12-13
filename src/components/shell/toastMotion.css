@@ -1,0 +1,10 @@
+/* motion/react drives toast enter, exit, reflow and swipe; switch off the legacy CSS keyframes from shell.css. */
+.toast-region .toast {
+  animation: none;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.toast-region .toast[data-exiting="true"] {
+  pointer-events: none;
+}
