@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Modal } from "./shell/Modal";
 import { AlertIcon, CheckIcon } from "./shell/Icons";
 import { RevealButton } from "./shell/RevealButton";
@@ -158,15 +159,41 @@ export function ImportDialog({ onClose, onChanged }: Props) {
     </button>
   );
 
-  // ---- Step 4: done ----
+  const fileErrors = scans.filter((s) => s.error).length;
+  const selectedIndex = Math.max(0, choices.findIndex((c) => c.item.key === selectedKey));
+  const selectedChoice = choices[selectedIndex] ?? null;
+
+  const stageIndex = done ? 3 : stage === "add" ? 0 : 1;
+  const [track, setTrack] = useState({ index: stageIndex, direction: 1 });
+  if (track.index !== stageIndex) setTrack({ index: stageIndex, direction: stageIndex > track.index ? 1 : -1 });
+  const direction = track.direction;
+  const reduced = useReducedMotion();
+  const stageKey = done ? "done" : stage;
+  const stageTransition = { duration: reduced ? 0.12 : 0.18, ease: [0.23, 1, 0.32, 1] as const };
+  const stageVariants = {
+    enter: (dir: number) => ({ opacity: 0, x: reduced ? 0 : dir * 12 }),
+    center: { opacity: 1, x: 0 },
+    exit: (dir: number) => ({ opacity: 0, x: reduced ? 0 : dir * -12 }),
+  };
+
+  const header = (
+    <div className="modal-head dlg-head">
+      <h3>{done ? (done.kind === "undone" ? "Import undone" : "Import finished") : "Import"}</h3>
+      {!done && stage === "review" && unresolved > 0 && (
+        <span className="dlg-pill danger">
+          <AlertIcon size={11} />
+          {plural(unresolved, "clash", "clashes")} to resolve
+        </span>
+      )}
+      {closeButton}
+    </div>
+  );
+
+  let body: ReactNode;
+  let foot: ReactNode;
   if (done) {
-    return (
-      <Modal label="Import" onClose={onClose} className="dlg-modal import-modal">
-        <div className="modal-head dlg-head">
-          <h3>{done.kind === "undone" ? "Import undone" : "Import finished"}</h3>
-          {closeButton}
-        </div>
-        <div className="dlg-body">
+    body = (
+      <motion.div className="dlg-body" key={stageKey} custom={direction} variants={stageVariants} initial="enter" animate="center" exit="exit" transition={stageTransition}>
           <aside className="dlg-side" aria-label="Progress">
             {stepper(3, true)}
           </aside>
@@ -221,8 +248,10 @@ export function ImportDialog({ onClose, onChanged }: Props) {
               </p>
             )}
           </section>
-        </div>
-        <div className="dlg-foot">
+        </motion.div>
+    );
+    foot = (
+      <div className="dlg-foot">
           {done.kind === "done" && (
             <button className="secondary" onClick={() => undo(done.result)}>
               Undo import
@@ -231,33 +260,10 @@ export function ImportDialog({ onClose, onChanged }: Props) {
           <span className="spacer" />
           <button onClick={onClose}>Done</button>
         </div>
-      </Modal>
     );
-  }
-
-  const fileErrors = scans.filter((s) => s.error).length;
-  const selectedIndex = Math.max(0, choices.findIndex((c) => c.item.key === selectedKey));
-  const selectedChoice = choices[selectedIndex] ?? null;
-
-  const header = (
-    <div className="modal-head dlg-head">
-      <h3>Import</h3>
-      {stage === "review" && unresolved > 0 && (
-        <span className="dlg-pill danger">
-          <AlertIcon size={11} />
-          {plural(unresolved, "clash", "clashes")} to resolve
-        </span>
-      )}
-      {closeButton}
-    </div>
-  );
-
-  // ---- Step 1: add files ----
-  if (stage === "add") {
-    return (
-      <Modal label="Import" onClose={onClose} className="dlg-modal import-modal">
-        {header}
-        <div className="dlg-body">
+  } else if (stage === "add") {
+    body = (
+      <motion.div className="dlg-body" key={stageKey} custom={direction} variants={stageVariants} initial="enter" animate="center" exit="exit" transition={stageTransition}>
           <aside className="dlg-side" aria-label="Progress">
             {stepper(0, false)}
           </aside>
@@ -338,8 +344,10 @@ export function ImportDialog({ onClose, onChanged }: Props) {
               </div>
             )}
           </section>
-        </div>
-        <div className="dlg-foot">
+        </motion.div>
+    );
+    foot = (
+      <div className="dlg-foot">
           <span className="muted small">{choices.length === 0 ? (fileErrors > 0 ? "Nothing importable yet." : "Add a file to begin.") : `${plural(choices.length, "item")} found`}</span>
           <span className="spacer" />
           <button className="secondary" onClick={onClose}>
@@ -355,15 +363,10 @@ export function ImportDialog({ onClose, onChanged }: Props) {
             Review
           </button>
         </div>
-      </Modal>
     );
-  }
-
-  // ---- Steps 2 and 3: review and resolve clashes ----
-  return (
-    <Modal label="Import" onClose={onClose} className="dlg-modal import-modal">
-      {header}
-      <div className="dlg-body">
+  } else {
+    body = (
+      <motion.div className="dlg-body" key={stageKey} custom={direction} variants={stageVariants} initial="enter" animate="center" exit="exit" transition={stageTransition}>
         <aside className="dlg-side" aria-label="Found in your files">
           {stepper(1, false)}
           <div className="dlg-label imp-found-label">Found ({choices.length})</div>
@@ -403,7 +406,9 @@ export function ImportDialog({ onClose, onChanged }: Props) {
             </p>
           )}
         </section>
-      </div>
+      </motion.div>
+    );
+    foot = (
       <div className="dlg-foot">
         {unresolved > 0 ? (
           <span className="dlg-pill danger">
@@ -443,6 +448,16 @@ export function ImportDialog({ onClose, onChanged }: Props) {
           {busy ? "Importing…" : `Import${checkedCount > 0 ? ` ${checkedCount}` : ""}`}
         </button>
       </div>
+    );
+  }
+
+  return (
+    <Modal label="Import" onClose={onClose} className="dlg-modal import-modal">
+      {header}
+      <AnimatePresence mode="wait" initial={false} custom={direction}>
+        {body}
+      </AnimatePresence>
+      {foot}
     </Modal>
   );
 }
