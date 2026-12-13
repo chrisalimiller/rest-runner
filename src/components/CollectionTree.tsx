@@ -3,6 +3,7 @@ import { MoreIcon } from "./shell/Icons";
 import { useEscape } from "./useEscape";
 import { usedByLabel } from "../lib/tools/usage";
 import { TreeChildren } from "./TreeChildren";
+import { ExitDiv } from "./ExitDiv";
 import { countVisibleRows } from "../lib/treeMotion";
 import {
   countRequests,
@@ -275,13 +276,13 @@ export function CollectionTree(props: Props) {
         })}
       </ul>
       {menu && (
-        <div ref={menuRef} className="menu" style={{ left: menuLeft + shift.x, top: menuTop + shift.y }} role="menu">
+        <ExitDiv ref={menuRef} className="menu rr-pop rr-pop-tl" style={{ left: menuLeft + shift.x, top: menuTop + shift.y }} role="menu">
           {menu.items.map((m) => (
             <button key={m.label} className={`${m.danger ? "danger" : ""} ${m.note ? "menu-note" : ""}`.trim()} onClick={m.run} role="menuitem" disabled={!!m.note} title={m.note}>
               {m.label}
             </button>
           ))}
-        </div>
+        </ExitDiv>
       )}
     </>
   );

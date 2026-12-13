@@ -4,6 +4,7 @@ import { groupTabs, pinMonograms, type RequestTab } from "../../lib/requestTabs"
 import { ChevronDownIcon } from "../shell/Icons";
 import { MOD_KEY } from "../shell/TopBar";
 import { useEscape } from "../useEscape";
+import { ExitDiv } from "../ExitDiv";
 import "./requestTabs.css";
 
 interface Props {
@@ -263,7 +264,7 @@ function PopoverMenu({ items, label, x, y, onDone }: { items: { label: string; r
   const left = Math.min(x, window.innerWidth - 210);
   const top = Math.min(y, window.innerHeight - 220);
   return (
-    <div className="overflow-popover" role="menu" aria-label={label} ref={ref} style={{ left, top }} onKeyDown={onKeyDown}>
+    <ExitDiv className="overflow-popover rr-pop rr-pop-tl" role="menu" aria-label={label} ref={ref} style={{ left, top }} onKeyDown={onKeyDown}>
       {items.map((item) => (
         <button
           key={item.label}
@@ -278,7 +279,7 @@ function PopoverMenu({ items, label, x, y, onDone }: { items: { label: string; r
           {item.label}
         </button>
       ))}
-    </div>
+    </ExitDiv>
   );
 }
 
@@ -365,7 +366,7 @@ function AllTabs(props: Props & { groups: ReturnType<typeof groupTabs>["groups"]
         <ChevronDownIcon />
       </button>
       {open && (
-        <div className="overflow-popover rtab-all-pop" role="dialog" aria-label="All open tabs" ref={pop} onKeyDown={onKeyDown} style={pos ? { top: pos.top, right: pos.right } : { visibility: "hidden" }}>
+        <ExitDiv className="overflow-popover rtab-all-pop rr-pop rr-pop-tr" role="dialog" aria-label="All open tabs" ref={pop} onKeyDown={onKeyDown} style={pos ? { top: pos.top, right: pos.right } : { visibility: "hidden" }}>
           <input
             className="rtab-filter"
             ref={filter}
@@ -428,7 +429,7 @@ function AllTabs(props: Props & { groups: ReturnType<typeof groupTabs>["groups"]
               <kbd className="overflow-hint">{MOD_KEY} ⇧ T</kbd>
             </button>
           </div>
-        </div>
+        </ExitDiv>
       )}
     </>
   );

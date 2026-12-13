@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { maskSecrets, storedSecrets } from "../../lib/secrets";
 import { sourceLabel, type VariableSource } from "../../lib/variables";
 import type { VariablesApi } from "./VariablesContext";
+import { useExitTransition } from "../useExitTransition";
+import "../popoversMotion.css";
 import "./variables.css";
 
 export interface HoverTarget {
@@ -11,6 +13,8 @@ export interface HoverTarget {
   origin: HTMLElement | null;
   /** Opened from the keyboard: the card's value field takes focus. */
   focus: boolean;
+  /** Slid straight from another variable's card: skip the entrance animation. */
+  instant?: boolean;
 }
 
 interface Props {
@@ -42,6 +46,7 @@ export function VariableHoverCard({ api, target, batchColumns, onEnter, onLeave,
   const [envId, setEnvId] = useState<string | null>(activeEnv?.id ?? api.environments[0]?.id ?? null);
   const ref = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  useExitTransition(ref);
   const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
 
   // A different variable, or a value changed elsewhere, starts the draft over.
@@ -105,7 +110,9 @@ export function VariableHoverCard({ api, target, batchColumns, onEnter, onLeave,
   return (
     <div
       ref={ref}
-      className={`variable-card ${pos?.above ? "above" : ""}`}
+      data-state="open"
+      data-instant={target.instant ? "true" : undefined}
+      className={`variable-card rr-pop-card ${pos?.above ? "above" : ""}`}
       role="dialog"
       aria-label={`Variable ${name}`}
       style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width: WIDTH }}

@@ -1,5 +1,6 @@
 import { forwardRef, useImperativeHandle, useRef, type HTMLAttributes } from "react";
 import { useExitTransition } from "./useExitTransition";
+import "./popoversMotion.css";
 
 /** A div that fades out when it unmounts (see useExitTransition). For popovers and menus rendered inline as `{open && ...}`. */
 export const ExitDiv = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(function ExitDiv(props, ref) {

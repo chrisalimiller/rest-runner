@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { canFollow, filterStepGroups, NODE_TYPE_LABELS } from "../../lib/flows/flows";
 import type { FlowNodeType } from "../../lib/flows/types";
 import { useEscape } from "../useEscape";
+import { useExitTransition } from "../useExitTransition";
+import "../popoversMotion.css";
 
 interface Props {
   /** Screen position of the "+" the picker opened from. */
@@ -17,6 +19,7 @@ export function StepPicker({ anchor, onPick, onClose }: Props) {
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  useExitTransition(box);
   useEscape(onClose);
   useEffect(() => input.current?.focus(), []);
   useEffect(() => {
@@ -35,7 +38,7 @@ export function StepPicker({ anchor, onPick, onClose }: Props) {
   const top = Math.max(8, Math.min(anchor.y - 12, window.innerHeight - 340));
 
   return (
-    <div ref={box} className="step-picker" style={{ left, top, width: WIDTH }} role="dialog" aria-label="Add a step">
+    <div ref={box} data-state="open" className="step-picker rr-pop rr-pop-tl" style={{ left, top, width: WIDTH }} role="dialog" aria-label="Add a step">
       <input
         ref={input}
         className="step-picker-search"

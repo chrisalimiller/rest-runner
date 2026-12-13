@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type HTMLAttributes, type KeyboardEvent } from "react";
+import { useExitTransition } from "./useExitTransition";
+import "./popoversMotion.css";
 import { moveIndex, typeAheadIndex } from "../lib/listbox";
 
 type Props<T extends string> = {
@@ -8,6 +10,13 @@ type Props<T extends string> = {
   "aria-label"?: string;
   className?: string;
 };
+
+/** The listbox: a child component so it can leave an exit ghost when it unmounts. */
+function MethodList(props: HTMLAttributes<HTMLUListElement>) {
+  const ref = useRef<HTMLUListElement>(null);
+  useExitTransition(ref);
+  return <ul ref={ref} data-state="open" {...props} />;
+}
 
 /** Accessible dropdown for HTTP methods; each option is drawn in its method color (.m-get etc). */
 export function MethodSelect<T extends string>({ value, options, onChange, className, ...rest }: Props<T>) {
@@ -95,7 +104,7 @@ export function MethodSelect<T extends string>({ value, options, onChange, class
         <span className="method-caret" aria-hidden />
       </button>
       {open && (
-        <ul id={`${id}-list`} role="listbox" className="method-list" aria-label={rest["aria-label"]}>
+        <MethodList id={`${id}-list`} role="listbox" className="method-list rr-pop rr-pop-tl" aria-label={rest["aria-label"]}>
           {options.map((m, i) => (
             <li
               key={m}
@@ -110,7 +119,7 @@ export function MethodSelect<T extends string>({ value, options, onChange, class
               {m}
             </li>
           ))}
-        </ul>
+        </MethodList>
       )}
     </div>
   );
