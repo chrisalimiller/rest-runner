@@ -1,0 +1,172 @@
+/* Plan 003: tactile press, inline action confirmation, Run/Stop crossfade.
+   Loaded from Root.tsx ahead of the global sheets, so selectors carry an element name to win the cascade
+   over the plain-class transitions declared there. Existing color transitions are repeated, then transform added. */
+
+/* ---------- Press ---------- */
+button.secondary,
+button.primary-outline {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+button.send,
+button.icon-btn,
+button.copy-split-main,
+button.copy-split-caret,
+button.env-picker-btn,
+button.method-trigger,
+button.earlier-trigger {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+.url-row button.send {
+  transition:
+    background-color var(--dur-base) var(--ease-out),
+    color var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+button.secondary:active:not(:disabled),
+button.primary-outline:active:not(:disabled),
+button.send:active:not(:disabled),
+button.icon-btn:active:not(:disabled),
+button.copy-split-main:active:not(:disabled),
+button.copy-split-caret:active:not(:disabled),
+button.env-picker-btn:active:not(:disabled),
+button.method-trigger:active:not(:disabled),
+button.earlier-trigger:active:not(:disabled),
+.url-row button.send:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* ---------- Icon swap (Copy -> Check, Format -> Check) ---------- */
+.icon-swap {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+.icon-swap-item {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  transition:
+    opacity 150ms var(--ease-out),
+    transform 150ms var(--ease-out);
+}
+
+.icon-swap-item.b,
+.icon-swap[data-active="b"] .icon-swap-item.a {
+  opacity: 0;
+  transform: scale(0.88);
+}
+
+.icon-swap[data-active="b"] .icon-swap-item.b {
+  opacity: 1;
+  transform: none;
+}
+
+/* "Copy" <-> "Copied" never changes the button width. */
+button.copy-split-main {
+  min-width: calc(62px * var(--ui-scale));
+}
+
+/* ---------- Format confirmation ---------- */
+.format-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: color 150ms var(--ease-out);
+}
+
+.format-btn.ok {
+  color: var(--ok);
+}
+
+.format-label {
+  display: inline-grid;
+}
+
+.format-label > span {
+  grid-area: 1 / 1;
+  transition: opacity 150ms var(--ease-out);
+}
+
+.format-label > .b {
+  opacity: 0;
+}
+
+.format-btn.ok .format-label > .a {
+  opacity: 0;
+}
+
+.format-btn.ok .format-label > .b {
+  opacity: 1;
+}
+
+/* ---------- Batch Run / Stop ---------- */
+.batch-send {
+  position: relative;
+  display: inline-grid;
+  overflow: hidden;
+}
+
+.batch-send-a,
+.batch-send-b {
+  grid-area: 1 / 1;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    opacity var(--dur-base) var(--ease-out);
+}
+
+.batch-send-b {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.batch-send.running .batch-send-a {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+.batch-send.running .batch-send-b {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- Reduced motion: keep opacity/color, drop travel and scale ---------- */
+@media (prefers-reduced-motion: reduce) {
+  button.secondary:active:not(:disabled),
+  button.primary-outline:active:not(:disabled),
+  button.send:active:not(:disabled),
+  button.icon-btn:active:not(:disabled),
+  button.copy-split-main:active:not(:disabled),
+  button.copy-split-caret:active:not(:disabled),
+  button.env-picker-btn:active:not(:disabled),
+  button.method-trigger:active:not(:disabled),
+  button.earlier-trigger:active:not(:disabled),
+  .url-row button.send:active:not(:disabled) {
+    transform: none;
+  }
+
+  .icon-swap-item,
+  .icon-swap-item.b,
+  .icon-swap[data-active="b"] .icon-swap-item.a,
+  .icon-swap[data-active="b"] .icon-swap-item.b {
+    transform: none;
+  }
+
+  .batch-send-b,
+  .batch-send.running .batch-send-a,
+  .batch-send.running .batch-send-b {
+    transform: none;
+  }
+}

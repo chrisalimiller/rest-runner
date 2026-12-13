@@ -450,15 +450,19 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirm
           <button className="secondary" onClick={() => setShowPreview((s) => !s)} disabled={!file || chosen.length === 0 || running}>
             {showPreview ? "Hide preview" : "Preview"}
           </button>
-          {running ? (
-            <button className="send cancel" onClick={stop}>
-              Stop
-            </button>
-          ) : (
-            <button className="send" onClick={() => void start()} disabled={!file || chosen.length === 0 || def.url.trim() === ""}>
+          <button
+            type="button"
+            className={`send batch-send ${running ? "cancel running" : ""}`}
+            onClick={() => (running ? stop() : void start())}
+            disabled={!running && (!file || chosen.length === 0 || def.url.trim() === "")}
+          >
+            <span className="batch-send-a" aria-hidden={running}>
               {chosen.length === 0 ? "Select rows to run" : `Run ${chosen.length} ${chosen.length === 1 ? "request" : "requests"}`}
-            </button>
-          )}
+            </span>
+            <span className="batch-send-b" aria-hidden={!running}>
+              Stop
+            </span>
+          </button>
           </div>
         </div>
       </div>
