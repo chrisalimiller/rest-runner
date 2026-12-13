@@ -523,28 +523,42 @@ button.call-request:hover {
 }
 
 .build-gap {
-  height: 12px;
-  border-radius: var(--r-sm);
-  transition: background var(--dur-fast) var(--ease-out), height var(--dur-fast) var(--ease-out);
+  position: relative;
+  height: calc(16px * var(--ui-scale));
 }
 
-.build-gap.armed {
-  height: calc(24px * var(--ui-scale));
+/* The drop slot is drawn by a pseudo-element, so arming a gap never changes layout height. */
+.build-gap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
   border: 1px dashed var(--border);
+  border-radius: var(--r-sm);
   background: transparent;
+  opacity: 0;
+  transform: scaleY(0.4);
+  transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
 }
 
-.build-gap.active {
+.build-gap.armed::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+.build-gap.active::before {
   background: var(--accent-subtle);
   border-color: var(--accent);
 }
 
 .build-gap-label {
+  position: absolute;
+  inset: 0;
   display: block;
   text-align: center;
   font-size: var(--fs-xs);
-  line-height: calc(22px * var(--ui-scale));
+  line-height: calc(14px * var(--ui-scale));
   color: var(--accent-fg);
+  pointer-events: none;
 }
 
 .build-row {
@@ -1391,7 +1405,7 @@ button.call-request:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .build-gap,
+  .build-gap::before,
   .call-options-chev,
   .build-more {
     transition: none;
