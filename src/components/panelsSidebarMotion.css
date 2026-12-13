@@ -67,10 +67,10 @@
   }
 }
 
-/* ---------- Left sidebars: one curve in all four modes ---------- */
-.runbook,
-.flows-layout,
-.tools-layout {
+/* ---------- Left sidebars: one curve in all four modes (pointer toggles only; Mod+B stays instant) ---------- */
+.runbook[data-sidebar-animate="true"],
+.flows-layout[data-sidebar-animate="true"],
+.tools-layout[data-sidebar-animate="true"] {
   transition: grid-template-columns var(--dur-slow) var(--ease-drawer);
 }
 
@@ -78,23 +78,35 @@
   overflow-x: hidden;
 }
 
-.nav-resize {
+.runbook[data-sidebar-animate="true"] > .nav-resize,
+.flows-layout[data-sidebar-animate="true"] > .nav-resize,
+.tools-layout[data-sidebar-animate="true"] > .nav-resize {
   transition: left var(--dur-slow) var(--ease-drawer);
 }
 
-.requests-body > .side-slot {
+.requests-body:not([data-sidebar-animate="true"]) > .side-slot {
+  transition: none;
+}
+
+.requests-body[data-sidebar-animate="true"] > .side-slot {
   transition:
     width var(--dur-slow) var(--ease-drawer),
     visibility 0s linear var(--dur-slow);
 }
 
-.requests-body > .side-slot.open {
+.requests-body[data-sidebar-animate="true"] > .side-slot.open {
   transition: width var(--dur-slow) var(--ease-drawer);
 }
 
 body .sb-sidebar {
   transition:
     width var(--dur-slow) var(--ease-drawer),
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+body.sidebar-instant .sb-sidebar {
+  transition:
     background-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out);
 }

@@ -173,7 +173,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
   const stageVariants = {
     enter: (dir: number) => ({ opacity: 0, x: reduced ? 0 : dir * 12 }),
     center: { opacity: 1, x: 0 },
-    exit: (dir: number) => ({ opacity: 0, x: reduced ? 0 : dir * -12 }),
+    exit: (dir: number) => ({ opacity: 0, x: reduced ? 0 : dir * -12, pointerEvents: "none" as const }),
   };
 
   const header = (
@@ -189,95 +189,98 @@ export function ImportDialog({ onClose, onChanged }: Props) {
     </div>
   );
 
-  let body: ReactNode;
+  let side: ReactNode;
+  let main: ReactNode;
+  let mainLabel: string | undefined;
   let foot: ReactNode;
   if (done) {
-    body = (
-      <motion.div className="dlg-body" key={stageKey} custom={direction} variants={stageVariants} initial="enter" animate="center" exit="exit" transition={stageTransition}>
-          <aside className="dlg-side" aria-label="Progress">
-            {stepper(3, true)}
-          </aside>
-          <section className="dlg-main">
-            {done.kind === "undone" ? (
-              <p>Everything is back as it was before the import.</p>
-            ) : (
-              <>
-                <div className="dlg-section">
-                  <div className="dlg-section-head">
-                    <span className="dlg-label">
-                      {done.result.outcome.counts.added} added, {done.result.outcome.counts.merged} merged, {done.result.outcome.counts.replaced} replaced
+    side = (
+      <aside className="dlg-side" aria-label="Progress">
+        {stepper(3, true)}
+      </aside>
+    );
+    main = (
+      <>
+        {done.kind === "undone" ? (
+          <p>Everything is back as it was before the import.</p>
+        ) : (
+          <>
+            <div className="dlg-section">
+              <div className="dlg-section-head">
+                <span className="dlg-label">
+                  {done.result.outcome.counts.added} added, {done.result.outcome.counts.merged} merged, {done.result.outcome.counts.replaced} replaced
+                </span>
+              </div>
+              <ul className="imp-result" aria-label="What was imported">
+                {done.result.outcome.lines.map((l, i) => (
+                  <li key={i}>
+                    <span className="imp-tick" aria-hidden>
+                      <CheckIcon size={14} />
                     </span>
-                  </div>
-                  <ul className="imp-result" aria-label="What was imported">
-                    {done.result.outcome.lines.map((l, i) => (
-                      <li key={i}>
-                        <span className="imp-tick" aria-hidden>
-                          <CheckIcon size={14} />
-                        </span>
-                        {l}
-                      </li>
+                    {l}
+                  </li>
+                ))}
+                {done.result.certificates && (
+                  <li>
+                    <span className="imp-tick" aria-hidden>
+                      <CheckIcon size={14} />
+                    </span>
+                    {done.result.certificates}
+                  </li>
+                )}
+              </ul>
+            </div>
+            {done.result.outcome.warnings.length > 0 && (
+              <div className="dlg-banner" role="status">
+                <AlertIcon size={14} />
+                <div className="dlg-banner-text">
+                  <strong>{plural(done.result.outcome.warnings.length, "warning")}</strong>
+                  <ul className="imp-warn-list">
+                    {done.result.outcome.warnings.map((w, i) => (
+                      <li key={i}>{w}</li>
                     ))}
-                    {done.result.certificates && (
-                      <li>
-                        <span className="imp-tick" aria-hidden>
-                          <CheckIcon size={14} />
-                        </span>
-                        {done.result.certificates}
-                      </li>
-                    )}
                   </ul>
                 </div>
-                {done.result.outcome.warnings.length > 0 && (
-                  <div className="dlg-banner" role="status">
-                    <AlertIcon size={14} />
-                    <div className="dlg-banner-text">
-                      <strong>{plural(done.result.outcome.warnings.length, "warning")}</strong>
-                      <ul className="imp-warn-list">
-                        {done.result.outcome.warnings.map((w, i) => (
-                          <li key={i}>{w}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-                )}
-              </>
+              </div>
             )}
-            {error && (
-              <p className="import-error" role="alert">
-                {error}
-              </p>
-            )}
-          </section>
-        </motion.div>
+          </>
+        )}
+        {error && (
+          <p className="import-error" role="alert">
+            {error}
+          </p>
+        )}
+      </>
     );
     foot = (
       <div className="dlg-foot">
-          {done.kind === "done" && (
-            <button className="secondary" onClick={() => undo(done.result)}>
-              Undo import
-            </button>
-          )}
-          <span className="spacer" />
-          <button onClick={onClose}>Done</button>
-        </div>
+        {done.kind === "done" && (
+          <button className="secondary" onClick={() => undo(done.result)}>
+            Undo import
+          </button>
+        )}
+        <span className="spacer" />
+        <button onClick={onClose}>Done</button>
+      </div>
     );
   } else if (stage === "add") {
-    body = (
-      <motion.div className="dlg-body" key={stageKey} custom={direction} variants={stageVariants} initial="enter" animate="center" exit="exit" transition={stageTransition}>
-          <aside className="dlg-side" aria-label="Progress">
-            {stepper(0, false)}
-          </aside>
-          <section className="dlg-main">
-            <div
-              className={`import-drop ${dragging ? "over" : ""}`}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragging(true);
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragging(false);
+    side = (
+      <aside className="dlg-side" aria-label="Progress">
+        {stepper(0, false)}
+      </aside>
+    );
+    main = (
+      <>
+        <div
+          className={`import-drop ${dragging ? "over" : ""}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
                 void addFiles(e.dataTransfer.files);
               }}
             >
@@ -343,8 +346,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
                 </ul>
               </div>
             )}
-          </section>
-        </motion.div>
+      </>
     );
     foot = (
       <div className="dlg-foot">
@@ -365,48 +367,49 @@ export function ImportDialog({ onClose, onChanged }: Props) {
         </div>
     );
   } else {
-    body = (
-      <motion.div className="dlg-body" key={stageKey} custom={direction} variants={stageVariants} initial="enter" animate="center" exit="exit" transition={stageTransition}>
-        <aside className="dlg-side" aria-label="Found in your files">
-          {stepper(1, false)}
-          <div className="dlg-label imp-found-label">Found ({choices.length})</div>
-          <div className="dlg-side-list">
-            {choices.map((c, i) => {
-              const env = c.item.environment;
-              const color = env?.color && env.color !== "none" ? ENV_COLOR_VARS[env.color] : undefined;
-              const clash = c.checked && outcome.clashes[i];
-              const name = c.name.trim() || c.item.name;
-              return (
-                <div key={c.item.key} className={`dlg-item imp-item${i === selectedIndex ? " active" : ""}`}>
-                  <input type="checkbox" checked={c.checked} onChange={(e) => patch(c.item.key, { checked: e.target.checked })} aria-label={`Import ${c.item.name}`} />
-                  <button className="imp-item-btn" onClick={() => setSelectedKey(c.item.key)} aria-current={i === selectedIndex ? "true" : undefined} title={`${KIND_LABELS[c.item.kind]}: ${name}`}>
-                    <span className={`dlg-dot${color ? "" : " none"}`} style={color ? { background: color } : undefined} aria-hidden />
-                    <span className="dlg-item-name">{name}</span>
-                    {clash ? <span className="dlg-pill danger">Clash</span> : <span className="dlg-item-count">{c.item.detail.split(" ")[0]}</span>}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </aside>
-        <section className="dlg-main" aria-label={selectedChoice ? `${selectedChoice.item.name} details` : "Details"}>
-          {selectedChoice && (
-            <ItemDetail
-              choice={selectedChoice}
-              clash={selectedChoice.checked && outcome.clashes[selectedIndex]}
-              takenName={uniqueName(selectedChoice.name.trim() || selectedChoice.item.name, new Set(namesOf(current, selectedChoice.item.kind).map((n) => n.trim().toLowerCase())))}
-              onChange={(change) => patch(selectedChoice.item.key, change)}
-              revealed={revealed}
-              onToggleReveal={toggleReveal}
-            />
-          )}
-          {error && (
-            <p className="import-error" role="alert">
-              {error}
-            </p>
-          )}
-        </section>
-      </motion.div>
+    side = (
+      <aside className="dlg-side" aria-label="Found in your files">
+        {stepper(1, false)}
+        <div className="dlg-label imp-found-label">Found ({choices.length})</div>
+        <div className="dlg-side-list">
+          {choices.map((c, i) => {
+            const env = c.item.environment;
+            const color = env?.color && env.color !== "none" ? ENV_COLOR_VARS[env.color] : undefined;
+            const clash = c.checked && outcome.clashes[i];
+            const name = c.name.trim() || c.item.name;
+            return (
+              <div key={c.item.key} className={`dlg-item imp-item${i === selectedIndex ? " active" : ""}`}>
+                <input type="checkbox" checked={c.checked} onChange={(e) => patch(c.item.key, { checked: e.target.checked })} aria-label={`Import ${c.item.name}`} />
+                <button className="imp-item-btn" onClick={() => setSelectedKey(c.item.key)} aria-current={i === selectedIndex ? "true" : undefined} title={`${KIND_LABELS[c.item.kind]}: ${name}`}>
+                  <span className={`dlg-dot${color ? "" : " none"}`} style={color ? { background: color } : undefined} aria-hidden />
+                  <span className="dlg-item-name">{name}</span>
+                  {clash ? <span className="dlg-pill danger">Clash</span> : <span className="dlg-item-count">{c.item.detail.split(" ")[0]}</span>}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </aside>
+    );
+    mainLabel = selectedChoice ? `${selectedChoice.item.name} details` : "Details";
+    main = (
+      <>
+        {selectedChoice && (
+          <ItemDetail
+            choice={selectedChoice}
+            clash={selectedChoice.checked && outcome.clashes[selectedIndex]}
+            takenName={uniqueName(selectedChoice.name.trim() || selectedChoice.item.name, new Set(namesOf(current, selectedChoice.item.kind).map((n) => n.trim().toLowerCase())))}
+            onChange={(change) => patch(selectedChoice.item.key, change)}
+            revealed={revealed}
+            onToggleReveal={toggleReveal}
+          />
+        )}
+        {error && (
+          <p className="import-error" role="alert">
+            {error}
+          </p>
+        )}
+      </>
     );
     foot = (
       <div className="dlg-foot">
@@ -454,9 +457,26 @@ export function ImportDialog({ onClose, onChanged }: Props) {
   return (
     <Modal label="Import" onClose={onClose} className="dlg-modal import-modal">
       {header}
-      <AnimatePresence mode="wait" initial={false} custom={direction}>
-        {body}
-      </AnimatePresence>
+      <div className="dlg-body">
+        {side}
+        <div className="imp-stage-wrap">
+          <AnimatePresence mode="popLayout" initial={false} custom={direction}>
+            <motion.section
+              className="dlg-main"
+              key={stageKey}
+              aria-label={mainLabel}
+              custom={direction}
+              variants={stageVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={stageTransition}
+            >
+              {main}
+            </motion.section>
+          </AnimatePresence>
+        </div>
+      </div>
       {foot}
     </Modal>
   );

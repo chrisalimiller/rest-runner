@@ -76,7 +76,7 @@ interface OpenReport {
 
 /** The Testing section: suites of test cases, running them, and their reports. */
 export function TestingApp({ active, shell, command }: Props) {
-  const [navCollapsed, toggleNav] = useCollapsed("rest-runner.testing-nav-collapsed");
+  const [navCollapsed, toggleNav, navAnimating] = useCollapsed("rest-runner.testing-nav-collapsed");
   const layoutRef = useRef<HTMLDivElement>(null);
   const nav = useNavWidth("rest-runner.testing-nav-width", layoutRef, 240, 280);
   const [suites, setSuites] = useState<TestSuite[]>(() => cleanSuites(load(SUITES_KEY, [])));
@@ -387,11 +387,11 @@ export function TestingApp({ active, shell, command }: Props) {
         onEnvChange={setEnvId}
         envTitle="Environments are edited in Requests mode"
       />
-      <div ref={layoutRef} className={`runbook ${openRunId !== null ? "with-report" : ""} ${navCollapsed ? "nav-collapsed" : ""}`} style={{ "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}>
+      <div ref={layoutRef} data-sidebar-animate={navAnimating ? "true" : undefined} className={`runbook ${openRunId !== null ? "with-report" : ""} ${navCollapsed ? "nav-collapsed" : ""}`} style={{ "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}>
         {!navCollapsed && <div className="nav-resize" {...navHandleProps(nav)} />}
         <TestingSidebar
           collapsed={navCollapsed}
-          onToggleCollapsed={toggleNav}
+          onToggleCollapsed={() => toggleNav()}
           suites={suites}
           activeSuiteId={openSuiteId}
           onOpenSuite={(id) => {

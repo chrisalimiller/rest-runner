@@ -23,11 +23,15 @@ function longestMs(value: string): number {
 export function playExit(node: HTMLElement): HTMLElement | null {
   const parent = node.parentNode;
   if (!parent || !node.isConnected) return null;
+  // Capture mid-flight state before cloning so closing mid-entrance animates from where the element is now.
+  const current = getComputedStyle(node);
   const ghost = node.cloneNode(true) as HTMLElement;
   ghost.setAttribute("data-state", "closing");
   ghost.setAttribute("aria-hidden", "true");
   ghost.setAttribute("inert", "");
   ghost.style.pointerEvents = "none";
+  if (current.opacity && current.opacity !== "1") ghost.style.opacity = current.opacity;
+  if (current.transform && current.transform !== "none") ghost.style.transform = current.transform;
   ghost.removeAttribute("id");
   for (const el of ghost.querySelectorAll<HTMLElement>("[id]")) el.removeAttribute("id");
   for (const el of ghost.querySelectorAll<HTMLElement>("a, button, input, select, textarea, [tabindex]")) el.tabIndex = -1;

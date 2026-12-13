@@ -143,7 +143,7 @@ export function CopyMenu({ payload, disabled = false, label = "Copy body" }: Pro
         createPortal(
           <ExitDiv
             ref={menuRef}
-            className="overflow-popover copy-popover"
+            className="overflow-popover copy-popover rr-pop rr-pop-tr"
             role="menu"
             aria-label="Copy options"
             onKeyDown={onMenuKeyDown}

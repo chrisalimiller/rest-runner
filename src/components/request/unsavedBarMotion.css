@@ -22,7 +22,7 @@
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
-  min-width: 112px;
+  min-width: 124px;
   transition: transform 140ms var(--ease-out);
 }
 

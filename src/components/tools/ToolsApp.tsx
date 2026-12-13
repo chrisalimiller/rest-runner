@@ -63,7 +63,7 @@ function readRequests(): RequestLookup {
  * running while another tool or section is on screen.
  */
 export function ToolsApp({ active, shell, command }: Props) {
-  const [navCollapsed, toggleNav] = useCollapsed("rest-runner.tools-nav-collapsed");
+  const [navCollapsed, toggleNav, navAnimating] = useCollapsed("rest-runner.tools-nav-collapsed");
   const layoutRef = useRef<HTMLDivElement>(null);
   const nav = useNavWidth("rest-runner.tools-nav-width", layoutRef, 240);
   const [tools, setTools] = useState<Tool[]>(loadTools);
@@ -530,11 +530,11 @@ export function ToolsApp({ active, shell, command }: Props) {
         onEnvChange={changeEnvironment}
         envTitle="Each tool keeps its own environment. Environments are edited in Requests mode."
       />
-      <div ref={layoutRef} className={`tools-layout ${navCollapsed ? "nav-collapsed" : ""}`} style={{ "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}>
+      <div ref={layoutRef} data-sidebar-animate={navAnimating ? "true" : undefined} className={`tools-layout ${navCollapsed ? "nav-collapsed" : ""}`} style={{ "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}>
         {!navCollapsed && <div className="nav-resize" {...navHandleProps(nav)} />}
         <ToolsSidebar
           collapsed={navCollapsed}
-          onToggleCollapsed={toggleNav}
+          onToggleCollapsed={() => toggleNav()}
           tools={tools}
           activeToolId={openToolId && tool ? openToolId : null}
           onOpenTool={openTool}

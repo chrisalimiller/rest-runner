@@ -24,6 +24,7 @@ interface Props {
 export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
   const [holding, setHolding] = useState(false);
   const [kbdConfirm, setKbdConfirm] = useState(false);
+  const [tapHint, setTapHint] = useState(false);
   const [hint, setHint] = useState("");
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdStart = useRef(0);
@@ -42,6 +43,12 @@ export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
     return () => clearTimeout(t);
   }, [kbdConfirm]);
 
+  useEffect(() => {
+    if (!tapHint) return;
+    const t = setTimeout(() => setTapHint(false), 1500);
+    return () => clearTimeout(t);
+  }, [tapHint]);
+
   useEffect(
     () => () => {
       if (holdTimer.current !== null) clearTimeout(holdTimer.current);
@@ -51,12 +58,8 @@ export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
 
   function onPointerDown(e: PointerEvent<HTMLButtonElement>) {
     if (e.button !== 0 || !e.isPrimary || holdTimer.current !== null) return;
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      /* capture is best-effort; pointerleave still cancels */
-    }
     setKbdConfirm(false);
+    setTapHint(false);
     setHint("");
     setHolding(true);
     holdStart.current = performance.now();
@@ -70,7 +73,10 @@ export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
   function onPointerEnd() {
     const wasHolding = holdTimer.current !== null;
     clearHold();
-    if (wasHolding && performance.now() - holdStart.current < HOLD_TO_DISCARD_MS) setHint("Hold to discard");
+    if (wasHolding && performance.now() - holdStart.current < HOLD_TO_DISCARD_MS) {
+      setTapHint(true);
+      setHint("Hold to discard");
+    }
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
@@ -110,10 +116,11 @@ export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
           onBlur={() => {
             clearHold();
             setKbdConfirm(false);
+            setTapHint(false);
             setHint("");
           }}
         >
-          <span aria-hidden>{kbdConfirm ? "Discard?" : "Discard"}</span>
+          <span aria-hidden>{kbdConfirm ? "Discard?" : tapHint ? "Hold to discard" : "Discard"}</span>
           <span className="hold-fill" aria-hidden>
             Discard
           </span>

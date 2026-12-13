@@ -156,8 +156,10 @@ export function SuiteEditor(props: Props) {
       for (const el of bodies) {
         const id = el.parentElement?.dataset.caseId ?? "";
         if (id !== openCaseId && id !== prevOpen) continue;
-        el.getAnimations().forEach((a) => a.cancel());
-        const from = heightsRef.current.get(id);
+        const activeAnims = typeof el.getAnimations === "function" ? el.getAnimations() : [];
+        const liveHeight = activeAnims.length > 0 ? el.getBoundingClientRect().height : undefined;
+        activeAnims.forEach((a) => a.cancel());
+        const from = liveHeight ?? heightsRef.current.get(id);
         const to = el.offsetHeight;
         heightsRef.current.set(id, to);
         if (reduce || from === undefined || Math.abs(from - to) < 2 || typeof el.animate !== "function") continue;
@@ -170,9 +172,10 @@ export function SuiteEditor(props: Props) {
           { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
         );
       }
+    } else {
+      for (const el of bodies) heightsRef.current.set(el.parentElement?.dataset.caseId ?? "", el.offsetHeight);
     }
-    for (const el of bodies) if (!el.getAnimations().length) heightsRef.current.set(el.parentElement?.dataset.caseId ?? "", el.offsetHeight);
-  });
+  }, [openCaseId, caseOrder]);
   const say = (id: string, phase: Parameters<typeof reorderAnnouncement>[1]) => {
     const group = groupOf(propsRef.current.suite.cases, id);
     const i = group.findIndex((s) => s.testCase.id === id);

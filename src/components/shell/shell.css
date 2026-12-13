@@ -218,9 +218,11 @@
   line-height: 1.4;
 }
 
-.first-run-choice:hover {
-  background: var(--bg-hover);
-  border-color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .first-run-choice:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent);
+  }
 }
 
 .first-run-error {
