@@ -3,6 +3,7 @@ import { formatMs } from "../../lib/earlierSends";
 import { singleCall, stepResultLabel } from "../../lib/flows/flowReport";
 import { filterRows, loopForStep, loopSteps, rowTiles, stepsForRow, type RowFilter } from "../../lib/flows/rowsView";
 import type { FlowStep, RowOutcome } from "../../lib/flows/types";
+import { Collapse } from "../Collapse";
 import { CaseResultView } from "../testing/CaseResultView";
 
 interface Props {
@@ -37,7 +38,8 @@ function RowStep({ step, onOpenChild }: { step: FlowStep; onOpenChild?: (i: numb
         <span className="muted small">{stepResultLabel(step)}</span>
         <span className="muted mono small">{formatMs(step.durationMs)}</span>
       </button>
-      {open && step.child && (
+      {step.child && (
+        <Collapse open={open}>
         <div className="rows-step-body">
           {call ? (
             <CaseResultView key={step.index} result={call} title={call.caseName} initialTab={call.passed ? "response" : "checks"} />
@@ -54,6 +56,7 @@ function RowStep({ step, onOpenChild }: { step: FlowStep; onOpenChild?: (i: numb
             </p>
           )}
         </div>
+        </Collapse>
       )}
     </li>
   );

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useExitTransition } from "../useExitTransition";
+import "../panelsSidebarMotion.css";
 import { checkCsvFile, parseCsv } from "../../lib/csv";
 import { CONDITION_SOURCE_LABELS, OPS_FOR_CONDITION } from "../../lib/flows/conditions";
 import { formatMs, NODE_TYPE_LABELS, nodeLabel } from "../../lib/flows/flows";
@@ -411,12 +413,14 @@ const MAX_LOOP_CSV = 2 * 1024 * 1024;
 /** Settings for the selected node, in the right-hand panel. */
 export function NodeSettings({ node, flow, envVars, items, problems, scheduleState, environments, switchEnvId, lastCall, onChange, onDelete, onClose, onOpenSuite, onOpenRequest, locked = false }: Props) {
   useEscape(onClose);
+  const panelRef = useRef<HTMLElement>(null);
+  useExitTransition(panelRef);
   const mine = problems.filter((p) => p.nodeId === node.id);
   const autoLabel = nodeLabel({ ...node, label: "" }, items.suites, items.findRequest);
   const suite = "suiteId" in node ? items.suites.find((s) => s.id === node.suiteId) : undefined;
 
   return (
-    <aside className="flow-panel" aria-label="Step settings">
+    <aside ref={panelRef} className="flow-panel rr-overlay-panel" data-state="open" aria-label="Step settings">
       <div className="flow-panel-head">
         <span className="section-title">{NODE_TYPE_LABELS[node.type]}</span>
         <button className="icon-btn" onClick={onClose} aria-label="Close settings" title="Close">

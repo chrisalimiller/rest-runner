@@ -38,6 +38,7 @@ import { ToolsSidebar } from "./ToolsSidebar";
 import { ToolUse } from "./ToolUse";
 import { useToolSession } from "./useToolSession";
 import "./tools.css";
+import "../panelsSidebarMotion.css";
 
 const OPEN_TOOL_KEY = "rest-runner.tool-open";
 const MODE_KEY = "rest-runner.tools-mode";

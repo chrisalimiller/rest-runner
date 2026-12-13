@@ -41,6 +41,7 @@ import { TitleSwitcher } from "../shell/TitleSwitcher";
 import { useCollapsed } from "../shell/useCollapsed";
 import { navHandleProps, useNavWidth } from "../useNavWidth";
 import { TestRunExplorer } from "./TestRunExplorer";
+import "../panelsSidebarMotion.css";
 
 const SUITES_KEY = "rest-runner.test-suites";
 const OPEN_SUITE_KEY = "rest-runner.test-open-suite";
