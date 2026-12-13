@@ -1,0 +1,201 @@
+/* Plan 006: right panels slide over the content on the compositor (transform + opacity, no reflow);
+   the four left sidebars share one drawer curve; secondary disclosures reveal instead of snapping. */
+
+/* ---------- Right panels: Variables, Certificates ---------- */
+/* The slot no longer takes width beside the sections: it floats over their right edge. */
+.app-body {
+  position: relative;
+}
+
+.app-body > .side-panel-slot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 65;
+  pointer-events: none;
+}
+
+.app-body > .side-panel-slot > * {
+  pointer-events: auto;
+}
+
+.variables-panel.rr-overlay-panel,
+.certs-panel.rr-overlay-panel {
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  box-shadow: -12px 0 32px var(--shadow-pop);
+}
+
+/* Flows: NodeSettings covers the right column (still reserved by the grid, so the canvas never moves). */
+.flows-layout > .flow-panel.rr-overlay-panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  z-index: 35;
+  box-sizing: border-box;
+  width: var(--panel-w, 420px);
+  max-width: calc(100% - 48px);
+  box-shadow: -12px 0 32px var(--shadow-pop);
+}
+
+.flows-layout > .flows-panel-splitter {
+  z-index: 36;
+}
+
+.rr-overlay-panel[data-state="open"] {
+  animation: rr-panel-right-in 240ms var(--ease-drawer) both;
+}
+
+.rr-overlay-panel[data-state="closing"] {
+  animation: rr-panel-right-out 160ms var(--ease-out) both;
+  pointer-events: none;
+}
+
+@keyframes rr-panel-right-in {
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
+@keyframes rr-panel-right-out {
+  to {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
+/* ---------- Left sidebars: one curve in all four modes ---------- */
+.runbook,
+.flows-layout,
+.tools-layout {
+  transition: grid-template-columns var(--dur-slow) var(--ease-drawer);
+}
+
+.runbook-nav {
+  overflow-x: hidden;
+}
+
+.nav-resize {
+  transition: left var(--dur-slow) var(--ease-drawer);
+}
+
+.requests-body > .side-slot {
+  transition:
+    width var(--dur-slow) var(--ease-drawer),
+    visibility 0s linear var(--dur-slow);
+}
+
+.requests-body > .side-slot.open {
+  transition: width var(--dur-slow) var(--ease-drawer);
+}
+
+body .sb-sidebar {
+  transition:
+    width var(--dur-slow) var(--ease-drawer),
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+/* The handle follows the pointer 1:1: no easing while it is dragged. */
+body.dragging-split .runbook,
+body.dragging-split .flows-layout,
+body.dragging-split .tools-layout,
+body.dragging-split .nav-resize,
+body.dragging-split .requests-body > .side-slot,
+body.dragging-split .requests-body > .side-slot.open {
+  transition: none;
+}
+
+/* Narrow windows: the floating sidebar and its scrim animate out as well as in. */
+.side-overlay-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.side-overlay-wrap > .requests-sidebar.overlay {
+  pointer-events: auto;
+}
+
+.side-overlay-wrap[data-state="closing"] {
+  animation: rr-slide-out 160ms var(--ease-out) both;
+}
+
+.side-scrim[data-state="closing"] {
+  animation: rr-fade-out 160ms var(--ease-out) both;
+  pointer-events: none;
+}
+
+@keyframes rr-slide-out {
+  to {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+@keyframes rr-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ---------- cURL panel ---------- */
+.curl-panel.rr-curl-reveal[data-state="open"] {
+  animation: rr-curl-in 160ms var(--ease-out) both;
+}
+
+.curl-panel.rr-curl-reveal[data-state="closing"] {
+  animation: rr-curl-out 120ms var(--ease-out) both;
+  pointer-events: none;
+}
+
+@keyframes rr-curl-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes rr-curl-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* ---------- Reduced motion: fades stay, travel and layout easing go ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .rr-overlay-panel[data-state="open"] {
+    animation: rr-fade 120ms linear both;
+  }
+
+  .rr-overlay-panel[data-state="closing"] {
+    animation: rr-fade-out 120ms linear both;
+  }
+
+  .runbook,
+  .flows-layout,
+  .tools-layout,
+  .nav-resize,
+  .requests-body > .side-slot,
+  .requests-body > .side-slot.open,
+  body .sb-sidebar {
+    transition: none;
+  }
+
+  .side-overlay-wrap[data-state="closing"] {
+    animation: rr-fade-out 120ms linear both;
+  }
+
+  .curl-panel.rr-curl-reveal[data-state="open"] {
+    animation: rr-fade 120ms linear both;
+  }
+
+  .curl-panel.rr-curl-reveal[data-state="closing"] {
+    animation: rr-fade-out 120ms linear both;
+  }
+}

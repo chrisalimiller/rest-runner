@@ -45,6 +45,7 @@ import { NodeSettings } from "./NodeSettings";
 import { navHandleProps, useNavWidth } from "../useNavWidth";
 import { useFlowPanelWidth } from "./useFlowPanelWidth";
 import "./flows.css";
+import "../panelsSidebarMotion.css";
 
 const OPEN_FLOW_KEY = "rest-runner.flow-open";
 const FLOW_ENV_KEY = "rest-runner.flow-environment";
@@ -771,16 +772,16 @@ export function FlowsApp({ active, shell, command }: Props) {
                 onOpenRequest={shell.onOpenRequest}
                 locked={flowRunning}
               />
-            ) : (
-              <FlowRunPanel
-                problems={problems}
-                run={shownRun}
-                labelFor={labelFor}
-                onFocusNode={focusNode}
-                onOpenReport={shownRun?.runId ? () => openRunReport(shownRun.runId!) : undefined}
-                onRerunFailed={flow && !readOnly ? (loopId, rows) => rerunFailed(flow.id, loopId, rows) : undefined}
-              />
-            )}
+            ) : null}
+            {/* Stays mounted under the NodeSettings overlay, so the right column never goes empty or moves. */}
+            <FlowRunPanel
+              problems={problems}
+              run={shownRun}
+              labelFor={labelFor}
+              onFocusNode={focusNode}
+              onOpenReport={shownRun?.runId ? () => openRunReport(shownRun.runId!) : undefined}
+              onRerunFailed={flow && !readOnly ? (loopId, rows) => rerunFailed(flow.id, loopId, rows) : undefined}
+            />
           </>
         ) : (
           <main className="suite-doc testing-empty">
