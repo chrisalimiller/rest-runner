@@ -50,6 +50,10 @@ export function playExit(node: HTMLElement): HTMLElement | null {
 export function useExitTransition(ref: RefObject<HTMLElement | null>): void {
   useLayoutEffect(() => {
     const node = ref.current;
+    // In React StrictMode dev double-invocation, cleanup runs while `node` stays mounted; remove that stale ghost immediately.
+    if (node?.previousElementSibling?.getAttribute("data-state") === "closing") {
+      node.previousElementSibling.remove();
+    }
     return () => {
       if (node) playExit(node);
     };
