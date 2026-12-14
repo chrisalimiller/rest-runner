@@ -148,13 +148,13 @@ export function listSource(call: ToolCall, result: CallResult, resolve: ValueRes
 export function readCallValue(call: ToolCall, result: CallResult | undefined, path: string, list?: ListRef, resolve?: ValueResolver): ValueResult {
   if (isMetaPath(path)) return readResponseValue(result, path);
   const body = responseJson(result);
-  if (!body.ok) return body;
+  if (!body.ok || !result) return body;
   if (list) {
-    const r = readListValue(listSource(call, result!, resolve), path, list);
+    const r = readListValue(listSource(call, result, resolve), path, list);
     return r.ok ? r : { ok: false, reason: { kind: "list", message: r.message } };
   }
   if (call.pickRow) {
-    const row = result!.picked ? pickRows(call, result!)?.[result!.picked.index] : undefined;
+    const row = result.picked ? pickRows(call, result)?.[result.picked.index] : undefined;
     return row === undefined ? { ok: false, reason: { kind: "no-row" } } : readJsonValue(row, path);
   }
   return readJsonValue(body.value, path);
