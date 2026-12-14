@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { newEnvironment, type Environment } from "../environments";
 import { newRequest } from "../defaults";
 import type { RequestDef, ResponseResult } from "../types";
-import { applyTopSuggestion, fillBlankTool, isBlankTool, toolFromRequest } from "./fromRequest";
+import { renameBlock, updateField } from "./builder";
+import { applyTopSuggestion, fillBlankTool, isBlankTool, toolFromRequest, viewStillShown } from "./fromRequest";
 import { newInput, newTool, validateTool } from "./tools";
 import type { CallResult } from "./types";
 
@@ -161,5 +162,14 @@ describe("applyTopSuggestion", () => {
     const write = toolFromRequest(request({ method: "POST", url: "https://x.test/orders" }), null);
     const noBlocks = { ...write.tool, blocks: [] };
     expect(applyTopSuggestion(noBlocks, write.callId, done(write.callId, { id: 1, name: "Ada" }))).toBeNull();
+  });
+
+  it("stops offering a swap once the block was edited or deleted", () => {
+    const applied = applyTopSuggestion(made.tool, made.callId, done(made.callId, { id: 1, name: "Ada" }))!;
+    const block = applied.tool.blocks[0];
+    expect(viewStillShown(block, applied.views[0])).toBe(true);
+    expect(viewStillShown(renameBlock(block, "Mine"), applied.views[0])).toBe(false);
+    expect(viewStillShown(updateField(block, 0, { label: "Number" }), applied.views[0])).toBe(false);
+    expect(viewStillShown(undefined, applied.views[0])).toBe(false);
   });
 });

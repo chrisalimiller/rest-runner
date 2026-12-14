@@ -4,7 +4,7 @@ import type { RequestDef } from "../types";
 import { addCall, blankBlock, connectSuggestion, humanize, setMappingSource } from "./builder";
 import { suggestionsForCall, type Suggestion } from "./suggest";
 import { newInput, newTool } from "./tools";
-import type { CallResult, Tool } from "./types";
+import type { CallResult, Tool, ToolBlock } from "./types";
 
 /**
  * Make a tool from one saved request in a single step: the tool is named after the request, the request is its one
@@ -79,4 +79,9 @@ export function applyTopSuggestion(tool: Tool, callId: string, result: CallResul
   if (views.length === 0) return null;
   const { tool: next, block } = connectSuggestion(tool, callId, views[0]);
   return { tool: next, blockId: block.id, views };
+}
+
+/** Whether the block still is the view as it was suggested. Once the person edits it, the offer to swap it for another stops. */
+export function viewStillShown(block: ToolBlock | undefined, view: Suggestion): boolean {
+  return !!block && block.type === view.type && block.title === view.title && JSON.stringify(block.fields) === JSON.stringify(view.fields);
 }
