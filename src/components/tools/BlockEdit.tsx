@@ -34,7 +34,7 @@ export function FieldEdit({ block, index, kind, edit }: { block: ToolBlock; inde
   const f = block.fields[index];
   const [open, setOpen] = useState(false);
   const pencil = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(false);
+  const openAtMouseDown = useRef(false);
   if (!f) return null;
   const name = f.label || f.path;
   const close = (focus: FocusAfter) => {
@@ -54,11 +54,11 @@ export function FieldEdit({ block, index, kind, edit }: { block: ToolBlock; inde
         aria-haspopup="dialog"
         aria-expanded={open}
         onMouseDown={() => {
-          wasOpen.current = open;
+          openAtMouseDown.current = open;
         }}
         onClick={(e) => {
           e.stopPropagation();
-          if (wasOpen.current) wasOpen.current = false;
+          if (openAtMouseDown.current) openAtMouseDown.current = false;
           else setOpen(true);
         }}
       >
