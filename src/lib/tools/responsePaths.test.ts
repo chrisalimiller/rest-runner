@@ -3,7 +3,7 @@ import type { SendFn } from "../batch";
 import { newRequest } from "../defaults";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
 import type { RequestDef, SendOutcome } from "../types";
-import { callJson, readCallField, readCallValue, resolvePlaceholders, runLookup, valueResolver, type LookupContext } from "./engine";
+import { callBody, readCallField, readCallValue, resolvePlaceholders, runLookup, valueResolver, type LookupContext } from "./engine";
 import { newCall, newTool } from "./tools";
 import type { CallResult, PlaceholderMapping, ToolCall } from "./types";
 import { emptyMessage } from "./responseValue";
@@ -102,12 +102,12 @@ describe("readCallValue", () => {
     expect(readCallValue(pick, r, "$.v")).toEqual({ ok: false, reason: { kind: "no-row" } });
   });
 
-  it("keeps callJson reading the same for JSON, reads CSV and XML as data, and is undefined for the rest", () => {
-    expect(callJson(resultOf("a", 200, [], '{"a":1}'))).toEqual({ a: 1 });
-    expect(callJson(resultOf("a", 200, [], "<a>1</a>"))).toEqual({ a: "1" });
-    expect(callJson(resultOf("a", 200, [["content-type", "text/csv"]], "a\n1"))).toEqual([{ a: "1" }]);
-    expect(callJson(resultOf("a", 200, [], "plain text"))).toBeUndefined();
-    expect(callJson({ callId: "a", name: "A", state: "skipped" })).toBeUndefined();
+  it("keeps callBody reading the same for JSON, reads CSV and XML as data, and is undefined for the rest", () => {
+    expect(callBody(resultOf("a", 200, [], '{"a":1}'))).toEqual({ a: 1 });
+    expect(callBody(resultOf("a", 200, [], "<a>1</a>"))).toEqual({ a: "1" });
+    expect(callBody(resultOf("a", 200, [["content-type", "text/csv"]], "a\n1"))).toEqual([{ a: "1" }]);
+    expect(callBody(resultOf("a", 200, [], "plain text"))).toBeUndefined();
+    expect(callBody({ callId: "a", name: "A", state: "skipped" })).toBeUndefined();
   });
 });
 

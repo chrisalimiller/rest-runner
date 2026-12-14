@@ -4,7 +4,7 @@ import { prettyBody } from "../format";
 import { requestPlaceholders } from "../request";
 import { readPath } from "../testing/jsonPath";
 import type { RequestDef } from "../types";
-import { callData, callJson, eachFailed, listSource, pickRows, readCallField, readCallValue } from "./engine";
+import { callData, callBody, eachFailed, listSource, pickRows, readCallField, readCallValue } from "./engine";
 import { chooseItem, eachPlan, filtered, listItems, listNote, type ValueResolver } from "./lists";
 import type { SortKey } from "./tableState";
 import { readResponseValue, responseJson, type EmptyReason, type ValueResult } from "./responseValue";
@@ -105,7 +105,7 @@ export interface CallViewInput {
 }
 
 function hasGraphqlData(result: CallResult): boolean {
-  const json = callJson(result);
+  const json = callBody(result);
   return isRecord(json) && json.data !== undefined && json.data !== null;
 }
 
@@ -283,7 +283,7 @@ export function tableRows(call: ToolCall, result: CallResult | undefined, listId
   const picked = pickRows(call, result);
   if (picked) return picked;
   if (call.pickRow) return [];
-  return firstListIn(callJson(result)) ?? [];
+  return firstListIn(callBody(result)) ?? [];
 }
 
 export function firstListAt(value: unknown): { keys: string[]; list: unknown[] } | null {

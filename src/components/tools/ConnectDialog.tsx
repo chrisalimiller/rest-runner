@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { requestPlaceholders } from "../../lib/request";
-import { callJson } from "../../lib/tools/engine";
+import { callBody } from "../../lib/tools/engine";
 import { emptyMessage, responseDetailPaths, responseJson, responseText } from "../../lib/tools/responseValue";
 import {
   addCall,
@@ -726,11 +726,11 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
   const [addedTable, setAddedTable] = useState<{ blockId: string; title: string } | null>(null);
   const pickingRow = state.pending.some((p) => p.callId === call.id);
   const table = block.type === "table";
-  const lists = result?.state === "done" ? listPathOptions(callJson(result)) : [];
+  const lists = result?.state === "done" ? listPathOptions(callBody(result)) : [];
   const single = isSingleField(block.type);
 
   const toggleAskRow = (on: boolean) => {
-    const json = result?.state === "done" ? callJson(result) : undefined;
+    const json = result?.state === "done" ? callBody(result) : undefined;
     const list = lists[0] ?? "$";
     const row = Array.isArray(json) ? json[0] : (json as Record<string, unknown> | undefined)?.[list.replace(/^\$\./, "")];
     setWork(setPickRow(work, call.id, on ? { listPath: call.pickRow?.listPath ?? list, labelPath: call.pickRow?.labelPath ?? guessLabelPath(Array.isArray(row) ? row[0] : row) } : null));
@@ -903,7 +903,7 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
 /** A table block's list: which list of the call it shows, and which item that list hands on. */
 function TableList({ work, setWork, block, call, state }: WorkProps & { block: ToolBlock; call: ToolCall; state: SessionState }) {
   const result = state.results[call.id];
-  const json = result?.state === "done" ? callJson(result) : undefined;
+  const json = result?.state === "done" ? callBody(result) : undefined;
   const outline = listOutline(call, findLists(json));
   const list = block.listId !== undefined ? call.lists?.find((l) => l.id === block.listId) : undefined;
   const items = list ? sampleItemsOf(call, list.id, result, work, state) : [];

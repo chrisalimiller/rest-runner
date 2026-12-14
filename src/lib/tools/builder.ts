@@ -2,7 +2,7 @@ import type { RequestLookup } from "../flows/flows";
 import { requestPlaceholders } from "../request";
 import { parsePath } from "../testing/jsonPath";
 import type { HttpMethod, ResponseResult } from "../types";
-import { callJson, pickRows } from "./engine";
+import { callBody, pickRows } from "./engine";
 import { refBreadcrumb } from "./listText";
 import { metaLabel, parsedBody } from "./responseValue";
 import { callDependencies, orderCalls } from "./order";
@@ -759,7 +759,7 @@ export function moveField(block: ToolBlock, from: number, to: number): ToolBlock
 export function sampleFor(call: ToolCall, result: CallResult | undefined): unknown {
   if (!result || result.state !== "done") return undefined;
   if (call.pickRow) return pickRows(call, result)?.[0];
-  return callJson(result);
+  return callBody(result);
 }
 
 /** What the Connect dialog shows to click on: a table's first row (columns are paths inside a row), else the call's sample. */

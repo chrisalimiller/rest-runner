@@ -94,7 +94,7 @@ export function resolveInputs(tool: Tool, given: Record<string, string> = {}): R
 
 // ---- reading values out of finished calls ----
 
-export function callJson(result: CallResult): unknown {
+export function callBody(result: CallResult): unknown {
   const body = result.response ? parsedBody(result.response) : undefined;
   return body && "value" in body ? body.value : undefined;
 }
@@ -107,14 +107,14 @@ function listPathOf(call: ToolCall): string {
 /** The rows of a pick-a-row call's response, or null when the call is not one or the response has no list. */
 export function pickRows(call: ToolCall, result: CallResult): unknown[] | null {
   if (!call.pickRow) return null;
-  const list = readPath(callJson(result), listPathOf(call));
+  const list = readPath(callBody(result), listPathOf(call));
   return Array.isArray(list) ? list : null;
 }
 
 /** The part of the response a call's fields are read from: the picked row for a pick-a-row call, else the whole response. */
 export function callData(call: ToolCall, result: CallResult | undefined): unknown {
   if (!result || result.state !== "done") return undefined;
-  if (!call.pickRow) return callJson(result);
+  if (!call.pickRow) return callBody(result);
   if (!result.picked) return undefined;
   return pickRows(call, result)?.[result.picked.index];
 }
@@ -135,7 +135,7 @@ export const FIXED_ONLY: ValueResolver = (m) => (m.fixed !== undefined && m.fixe
 export function listSource(call: ToolCall, result: CallResult, resolve: ValueResolver = FIXED_ONLY): ListSource {
   // A pick-a-row call that was converted to one list keeps its old lookups readable: its saved `picked` is that list's pick.
   const picks = result.picks ?? (result.picked && call.lists?.length === 1 ? { [call.lists[0].id]: { index: result.picked.index } } : undefined);
-  return { call, json: callJson(result), picks, resolve };
+  return { call, json: callBody(result), picks, resolve };
 }
 
 /**

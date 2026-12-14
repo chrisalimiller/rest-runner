@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { addCall, callGives, callGroups, callNeeds, guessLabelPath, listPathOptions, removeCall, renameCall, setCallWrite, setPickRow } from "../../lib/tools/builder";
-import { callJson } from "../../lib/tools/engine";
+import { callBody } from "../../lib/tools/engine";
 import { convertPickRow, eachPlan, itemNoun, MAX_EACH_ITEMS } from "../../lib/tools/lists";
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
 import type { CallResult, Tool, ToolCall } from "../../lib/tools/types";
@@ -148,14 +148,14 @@ function CallCard({ stepOf, tool, call, findRequest, result, onChange, onFillIn,
   const hasLists = (call.lists?.length ?? 0) > 0;
   const nonDefault = !!call.pickRow || hasLists || (def ? call.write !== defaultIsWrite(def.method) : call.write);
   const showOptions = optionsOpen || nonDefault;
-  const rowList = result?.state === "done" ? listPathOptions(callJson(result)) : [];
+  const rowList = result?.state === "done" ? listPathOptions(callBody(result)) : [];
   const plan = eachPlan(call);
   const planList = plan ? tool.calls.find((c) => c.id === plan.sourceId)?.lists?.find((l) => l.id === plan.listId) : undefined;
   const perItem = plan && !call.write ? (planList ? itemNoun(planList) : "item") : null;
 
   const togglePick = (on: boolean) => {
     if (!on) return onChange(setPickRow(tool, call.id, null));
-    const json = result?.state === "done" ? callJson(result) : undefined;
+    const json = result?.state === "done" ? callBody(result) : undefined;
     const list = rowList[0] ?? "$";
     const rows = Array.isArray(json) ? json : (json as Record<string, unknown> | undefined)?.[list.replace(/^\$\./, "")];
     onChange(setPickRow(tool, call.id, { listPath: list, labelPath: guessLabelPath(Array.isArray(rows) ? rows[0] : undefined) }));

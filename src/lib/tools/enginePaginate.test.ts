@@ -3,7 +3,7 @@ import type { SendFn } from "../batch";
 import { newRequest } from "../defaults";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
 import type { PreparedRequest, RequestDef, SendOutcome } from "../types";
-import { callJson, readCallField, runLookup, runLookupCall, runWriteCall, type LookupContext } from "./engine";
+import { callBody, readCallField, runLookup, runLookupCall, runWriteCall, type LookupContext } from "./engine";
 import { newCall, newTool } from "./tools";
 import type { Paginate, Tool, ToolCall } from "./types";
 
@@ -46,7 +46,7 @@ describe("a paginated call: page numbers", () => {
     const result = run.results[0];
     expect(result.state).toBe("done");
     expect(result.pageRun).toEqual({ pages: 3 });
-    expect(callJson(result)).toEqual({ data: ids(5), total: 5 });
+    expect(callBody(result)).toEqual({ data: ids(5), total: 5 });
     expect(result.durationMs).toBe(30);
     expect(result.status).toBe(200);
     expect(result.request?.url).toBe("https://api.test/things?page=1");
@@ -83,7 +83,7 @@ describe("a paginated call: the other styles", () => {
     });
     const run = await runLookup(toolWith({ kind: "next-link", path: "@header.link", itemsPath: "$" }), {}, ctx(s.send));
     expect(s.urls()).toEqual(["https://api.test/things", "https://api.test/things?p=2", "https://api.test/things?p=3"]);
-    expect(callJson(run.results[0])).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }]);
+    expect(callBody(run.results[0])).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }]);
     expect(run.results[0].pageRun).toEqual({ pages: 3 });
   });
 
@@ -104,7 +104,7 @@ describe("a paginated call: the other styles", () => {
     });
     const run = await runLookup(toolWith({ kind: "offset", param: "offset", size: 2, sizeParam: "limit", itemsPath: "" }), {}, ctx(s.send));
     expect(s.urls().map((u) => `${queryOf(u, "offset")}/${queryOf(u, "limit")}`)).toEqual(["0/2", "2/2", "4/2"]);
-    expect(callJson(run.results[0])).toEqual(ids(5));
+    expect(callBody(run.results[0])).toEqual(ids(5));
   });
 });
 
@@ -119,14 +119,14 @@ describe("a paginated call: when it stops short", () => {
     expect(r.state).toBe("done");
     expect(r.status).toBe(200);
     expect(r.pageRun).toEqual({ pages: 2, stoppedReason: "Stopped after page 2: 500" });
-    expect(callJson(r)).toEqual({ data: ids(4) });
+    expect(callBody(r)).toEqual({ data: ids(4) });
   });
 
   it("says why when a page gets no response", async () => {
     const s = server((req) => (queryOf(req.url, "page") === "2" ? "error" : { body: page(0) }));
     const r = (await runLookup(toolWith(setting), {}, ctx(s.send))).results[0];
     expect(r.pageRun).toEqual({ pages: 1, stoppedReason: "Stopped after page 1: connection refused" });
-    expect(callJson(r)).toEqual(page(0));
+    expect(callBody(r)).toEqual(page(0));
   });
 
   it("answers as an ordinary failure when the first page fails", async () => {
@@ -163,7 +163,7 @@ describe("a paginated call: when it stops short", () => {
     const r = (await runLookup(toolWith(setting), {}, ctx(s.send))).results[0];
     expect(s.sent).toHaveLength(1);
     expect(r.pageRun).toEqual({ pages: 1, stoppedReason: "Stopped after page 1: no list at $.data" });
-    expect(callJson(r)).toEqual({ data: "nope" });
+    expect(callBody(r)).toEqual({ data: "nope" });
   });
 
   it("leaves out a later page that has no list", async () => {
@@ -212,7 +212,7 @@ describe("pagination and the other ways a call runs", () => {
     const s = server((req) => ({ body: { data: Number(queryOf(req.url, "page")) <= 2 ? ids(1) : [] } }));
     const r = await runLookupCall(toolWith(setting), "a", {}, ctx(s.send));
     expect(r.pageRun?.pages).toBe(3);
-    expect(callJson(r)).toEqual({ data: [{ id: 0 }, { id: 0 }] });
+    expect(callBody(r)).toEqual({ data: [{ id: 0 }, { id: 0 }] });
   });
 
   it("sends once when the setting is incomplete", async () => {
