@@ -430,6 +430,18 @@ mod tests {
     }
 
     #[test]
+    fn body_encoding_matches_the_shared_fixture() {
+        let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../src/lib/__fixtures__/bodyEncoding.json")).unwrap();
+        assert!(!cases.is_empty());
+        for case in cases {
+            let hex = case["hex"].as_str().unwrap();
+            let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+            let expected = if case["encoding"] == "base64" { BodyEncoding::Base64 } else { BodyEncoding::Utf8 };
+            assert_eq!(encode_body(case["contentType"].as_str(), bytes).1, expected, "{}", case["name"]);
+        }
+    }
+
+    #[test]
     fn lossy_text_the_web_view_must_match() {
         let cases: [(&[u8], &str); 5] = [
             (b"caf\xe9", "caf\u{FFFD}"),

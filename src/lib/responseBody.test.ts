@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { base64ToBytes, bytesToBase64, bytesUnlessText, fromNative, lossyText, sniffImageMime, textOnly, type NativeResponse } from "./responseBody";
 import type { Base64 } from "./types";
+import cases from "./__fixtures__/bodyEncoding.json";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff]);
 
@@ -83,5 +84,12 @@ describe("textOnly", () => {
     const image = { ...text, headers: [], bodyBase64: "iVBORw0KGgoA/w==" as Base64 };
     expect(textOnly(image, 100)).toEqual({ ...text, headers: [] });
     expect(image.bodyBase64).toBe("iVBORw0KGgoA/w==");
+  });
+});
+
+describe("body encoding shared with the desktop app", () => {
+  it.each(cases)("$name", ({ contentType, hex, encoding }) => {
+    const bytes = Uint8Array.from(hex.match(/../g) ?? [], (h) => parseInt(h, 16));
+    expect("bodyBase64" in bytesUnlessText(bytes, contentType)).toBe(encoding === "base64");
   });
 });
