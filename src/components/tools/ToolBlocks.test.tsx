@@ -517,3 +517,13 @@ describe("a GraphQL answer with errors and data", () => {
     expect(html).not.toContain("<dt>Name</dt>");
   });
 });
+
+describe("Use mode has no edit controls", () => {
+  it("shows no pencil and no title button on the board", () => {
+    const html = renderToStaticMarkup(<ToolBoard tool={tool} state={stateOf([subscriber])} findRequest={findRequest} actions={actions} />);
+    expect(html).toContain("<dd>Ada Lovelace</dd>");
+    expect(html).not.toContain("tool-edit-btn");
+    expect(html).not.toContain("tool-title-btn");
+    expect(html).toContain('<h3 class="tool-block-title">Subscriber</h3>');
+  });
+});

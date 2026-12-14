@@ -1763,3 +1763,133 @@ button.call-request:hover {
     transition: none;
   }
 }
+
+/* ---- Editing a block in place (Build mode only) ---- */
+
+/* The pencil beside a field, a column heading or a value. It shows when its row is hovered, when it has keyboard focus, and while its popover is open. */
+.tool-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(18px * var(--ui-scale));
+  height: calc(18px * var(--ui-scale));
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  vertical-align: middle;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 120ms var(--ease-out, ease-out);
+}
+
+.build-block-body :is(dt, th, .tool-number, .tool-status-line):hover > .tool-edit-btn,
+.tool-edit-btn:focus-visible,
+.tool-edit-btn[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.tool-edit-btn:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.tool-edit-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+@media (hover: none) {
+  .tool-edit-btn {
+    opacity: 0.7;
+  }
+}
+
+.block-edit-pop {
+  position: fixed;
+  z-index: 70;
+  width: 260px;
+  box-sizing: border-box;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: var(--bg-overlay);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: 0 10px 28px var(--shadow-lg);
+}
+
+.block-edit-row {
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.block-edit-row input,
+.block-edit-row select {
+  width: 100%;
+  box-sizing: border-box;
+  color: var(--text);
+}
+
+.block-edit-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.block-edit-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.block-edit-remove {
+  flex: none;
+  color: var(--bad);
+}
+
+/* The block title: text that turns into a box where it stands. */
+.tool-title-btn {
+  max-width: 100%;
+  margin: 0 -4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.tool-title-btn:hover {
+  background: var(--bg-hover);
+}
+
+.tool-title-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.tool-block-title.editing {
+  margin-left: -4px;
+}
+
+.tool-title-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 4px;
+  font: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-edit-btn {
+    transition: none;
+  }
+}

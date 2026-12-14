@@ -219,6 +219,51 @@ describe("block page", () => {
     t.blocks = [];
     expect(render(null, t)).toContain("This page is empty");
   });
+
+  describe("edit in place", () => {
+    const account = done("c-account", { status: "active", balance: 12.5 });
+    const invoices = done("c-invoices", [{ number: "I-1", amount: 5, paid: true }]);
+    const full = (t = sampleTool()) =>
+      renderToStaticMarkup(<BlockPage tool={t} state={stateOf([subscriber, account, invoices])} findRequest={find} actions={actions} selectedId={null} onSelect={noop} onConnect={noop} onBlocks={noop} onAdd={noop} onDuplicate={noop} onDelete={noop} />);
+    const count = (html: string, needle: string) => html.split(needle).length - 1;
+
+    it("puts a pencil on each field row, each table column heading and a number or status value", () => {
+      const html = full();
+      expect(html).toContain('aria-label="Edit Name"');
+      expect(html).toContain('aria-label="Edit Customer since"');
+      expect(html).toContain('aria-label="Edit Auto-pay"');
+      expect(html).toContain('aria-label="Edit column Invoice"');
+      expect(html).toContain('aria-label="Edit column Amount"');
+      expect(html).toContain('aria-label="Edit Balance"');
+      expect(html).toContain('aria-label="Edit Status"');
+      expect(html).toContain('aria-haspopup="dialog"');
+      // 3 fields + 3 columns + balance + status; the plan, devices and usage calls have no answer yet.
+      expect(count(html, 'class="tool-edit-btn"')).toBe(8);
+    });
+
+    it("lets the block title be edited in place", () => {
+      const html = full();
+      expect(html).toContain('aria-label="Rename block Subscriber"');
+      expect(html).toContain('class="tool-title-btn"');
+    });
+
+    it("leaves a block with no fields without a pencil", () => {
+      const t = sampleTool();
+      t.blocks = t.blocks.map((b) => (b.id === "b-subscriber" ? { ...b, fields: [] } : b));
+      const html = full(t);
+      expect(html).not.toContain('aria-label="Edit Name"');
+      expect(html).toContain("No fields picked.");
+    });
+
+    it("points a column's pencil at its own field when another column is hidden", () => {
+      const t = sampleTool();
+      t.blocks = t.blocks.map((b) => (b.id === "b-invoices" ? { ...b, fields: b.fields.map((f, i) => (i === 0 ? { ...f, hidden: true } : f)) } : b));
+      const html = full(t);
+      expect(html).not.toContain('aria-label="Edit column Invoice"');
+      expect(html).toContain('aria-label="Edit column Amount"');
+      expect(html).toContain('aria-label="Edit column Paid"');
+    });
+  });
 });
 
 describe("Connect dialog", () => {

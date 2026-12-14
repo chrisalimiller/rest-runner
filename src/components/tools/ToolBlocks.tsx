@@ -35,7 +35,9 @@ import { eachFailed } from "../../lib/tools/engine";
 import { BodyView } from "../BodyView";
 import { RainbowText } from "../RainbowText";
 import { OverflowMenu } from "../shell/OverflowMenu";
+import { BlockTitle, FieldEdit, type BlockEditing } from "./BlockEdit";
 import { InputControl } from "./InputControl";
+import { visibleFieldIndexes } from "../../lib/tools/builder";
 
 /** The blocks of a tool's page in Use mode. Each fills in by itself when its call finishes. */
 
@@ -97,11 +99,13 @@ interface CardProps {
   state: SessionState;
   findRequest: RequestLookup;
   actions: BoardActions;
+  /** Build mode only: puts small edit controls on the block's title, fields, columns and value. Use mode never passes it. */
+  edit?: BlockEditing;
 }
 
 const NEEDS_CALL: ToolBlock["type"][] = ["fields", "table", "number", "status", "json", "text", "image"];
 
-export function BlockCard({ block, tool, state, findRequest, actions }: CardProps) {
+export function BlockCard({ block, tool, state, findRequest, actions, edit }: CardProps) {
   const [raw, setRaw] = useState(false);
   // Sort, window and filter of a table live here, not in the table, so a new lookup keeps them.
   const [tableUi, setTableUi] = useState<TableUiState>(initialTableState);
@@ -113,11 +117,13 @@ export function BlockCard({ block, tool, state, findRequest, actions }: CardProp
   const def = call ? findRequest(call.requestId) : null;
   const line = requestLine(def);
   const title = block.title || call?.name || "";
+  // The block's title: plain text in Use, a button that edits it in place in Build.
+  const heading = edit ? <BlockTitle block={block} title={title} edit={edit} /> : title && <h3 className="tool-block-title">{title}</h3>;
 
   if (block.type === "note") {
     return (
       <section className="tool-block tool-note" data-block="note">
-        {title && <h3 className="tool-block-title">{title}</h3>}
+        {heading}
         {block.text && <p className="tool-note-text">{block.text}</p>}
       </section>
     );
@@ -126,7 +132,7 @@ export function BlockCard({ block, tool, state, findRequest, actions }: CardProp
     const input = tool.inputs.find((i) => i.name === block.inputName);
     return (
       <section className="tool-block tool-input-block" data-block="input">
-        {title && <h3 className="tool-block-title">{title}</h3>}
+        {heading}
         {input ? (
           <InputControl input={input} value={state.inputs[input.name] ?? ""} onChange={(v) => actions.onInput(input.name, v)} onEnter={actions.onRunKey} />
         ) : (
@@ -164,7 +170,7 @@ export function BlockCard({ block, tool, state, findRequest, actions }: CardProp
   return (
     <section className={`tool-block tool-data state-${view.kind}`} data-block={block.type} data-state={view.kind} aria-busy={view.kind === "running" || view.kind === "waiting"}>
       <header className="tool-block-head">
-        <h3 className="tool-block-title">{title}</h3>
+        {edit ? heading : <h3 className="tool-block-title">{title}</h3>}
         {head && (
           <span className={`tool-block-status tone-${head.tone}${head.loud ? " loud" : ""}`} title={sent}>
             {head.text}
@@ -178,7 +184,7 @@ export function BlockCard({ block, tool, state, findRequest, actions }: CardProp
         </p>
       )}
       <div className={`tool-block-body${view.kind === "idle" || view.kind === "waiting" || view.kind === "running" || view.kind === "stopped" ? "" : " tool-block-reveal"}`}>
-        <BlockBody block={block} tool={tool} call={call} result={result} view={view} state={state} actions={actions} hasRequest={!!def} findRequest={findRequest} tableUi={{ state: tableUi, set: setTableUi }} />
+        <BlockBody block={block} tool={tool} call={call} result={result} view={view} state={state} actions={actions} hasRequest={!!def} findRequest={findRequest} tableUi={{ state: tableUi, set: setTableUi }} edit={edit} />
         {raw && result && (
           <div className="tool-raw">
             <BodyView body={rawResponseText(result)} />
@@ -386,6 +392,7 @@ interface BodyProps {
   hasRequest: boolean;
   findRequest: RequestLookup;
   tableUi: TableUi;
+  edit?: BlockEditing;
 }
 
 /** A table block's sort, window and filter, kept by its card. */
@@ -394,7 +401,7 @@ interface TableUi {
   set: (s: TableUiState) => void;
 }
 
-function BlockBody({ block, tool, call, result, view, state, actions, hasRequest, findRequest, tableUi }: BodyProps) {
+function BlockBody({ block, tool, call, result, view, state, actions, hasRequest, findRequest, tableUi, edit }: BodyProps) {
   if (!call) return <p className="muted small">{NEEDS_CALL.includes(block.type) ? "No request chosen for this block." : ""}</p>;
   switch (view.kind) {
     case "idle":
@@ -451,7 +458,7 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
                 <RetryButton call={call} actions={actions} disabled={state.running} />
               </div>
             </div>
-            <OkBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} tableUi={tableUi} />
+            <OkBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} tableUi={tableUi} edit={edit} />
           </div>
         );
       }
@@ -476,7 +483,7 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
       );
     }
     case "ok":
-      return <OkBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} tableUi={tableUi} />;
+      return <OkBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} tableUi={tableUi} edit={edit} />;
     case "each":
       return result ? <EachBody tool={tool} call={call} result={result} actions={actions} state={state} /> : null;
   }
@@ -540,7 +547,7 @@ function FieldTableView({ table }: { table: FieldTable }) {
   );
 }
 
-function OkBody({ block, tool, call, result, state, actions, tableUi }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; state: SessionState; actions: BoardActions; tableUi: TableUi }) {
+function OkBody({ block, tool, call, result, state, actions, tableUi, edit }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; state: SessionState; actions: BoardActions; tableUi: TableUi; edit?: BlockEditing }) {
   // A value that reads an item you have not picked yet says so, instead of showing a dash.
   const waiting = block.type !== "table" ? fieldWaitsForPick(block, call, state) : null;
   if (waiting) return <PickWait name={pickName(tool, waiting)} callId={waiting.callId} listId={waiting.listId} />;
@@ -552,7 +559,10 @@ function OkBody({ block, tool, call, result, state, actions, tableUi }: { block:
         <dl className="tool-fields">
           {rows.map((r, i) => (
             <div key={i} className={r.table ? "tool-field tool-field-table" : "tool-field"}>
-              <dt>{r.label}</dt>
+              <dt>
+                {r.label}
+                {edit && <FieldEdit block={block} index={i} kind="field" edit={edit} />}
+              </dt>
               <dd>{r.table ? <FieldTableView table={r.table} /> : r.empty ? <EmptyNote reason={r.empty} /> : r.value}</dd>
             </div>
           ))}
@@ -565,14 +575,16 @@ function OkBody({ block, tool, call, result, state, actions, tableUi }: { block:
         <p className="tool-number">
           {n.empty ? <EmptyNote reason={n.empty} /> : <span className="tool-number-value">{n.value}</span>}
           {n.unit && !n.empty && <span className="tool-number-unit">{n.unit}</span>}
+          {edit && block.fields[0] && <FieldEdit block={block} index={0} kind="field" edit={edit} />}
         </p>
       );
     }
     case "status": {
       const s = statusBadgeView(block, call, result);
       return (
-        <p>
+        <p className="tool-status-line">
           {s.empty ? <EmptyNote reason={s.empty} /> : <span className={`tool-badge badge-${s.colour}`}>{s.text}</span>}
+          {edit && block.fields[0] && <FieldEdit block={block} index={0} kind="field" edit={edit} />}
         </p>
       );
     }
@@ -595,13 +607,13 @@ function OkBody({ block, tool, call, result, state, actions, tableUi }: { block:
       return img.ok ? <img className="tool-image" src={String(img.value)} alt={block.title || call.name} /> : <p><EmptyNote reason={img.reason} /></p>;
     }
     case "table":
-      return <TableBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} ui={tableUi} />;
+      return <TableBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} ui={tableUi} edit={edit} />;
     default:
       return null;
   }
 }
 
-function TableBody({ block, tool, call, result, state, actions, ui }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; state: SessionState; actions: BoardActions; ui: TableUi }) {
+function TableBody({ block, tool, call, result, state, actions, ui, edit }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; state: SessionState; actions: BoardActions; ui: TableUi; edit?: BlockEditing }) {
   const t = tableView(block, call, result, undefined, state.results);
   const { state: tableState, set: setTableState } = ui;
   // A table on a list the lookup asks about is its radio group; a pick-a-row call's table is one as before.
@@ -626,6 +638,7 @@ function TableBody({ block, tool, call, result, state, actions, ui }: { block: T
   // Filter and sort take every row; only then the first rows are drawn. Row numbers stay those of the whole list, so picking a row of a filtered or sorted table picks the right one.
   const order = orderRows(t.rows, tableState.sort ? tableSortKeys(block, call, result, undefined, state.results) : [], tableState);
   const { ids: visible, left } = windowRows(order, tableState.shown, t.pickedIndex);
+  if (block.fields.length === 0) return <p className="muted small">No columns picked.</p>;
   if (t.rows.length === 0) return <p className="muted small">{t.empty ? emptyMessage(t.empty) : (t.note ?? "No rows.")}</p>;
   const choose = (ri: number) => {
     if (picking) actions.onPick(call.id, ri, listId);
@@ -648,6 +661,8 @@ function TableBody({ block, tool, call, result, state, actions, ui }: { block: T
     rowRefs.current[visible[to]]?.focus();
   };
   const label = block.title || call.name;
+  // Column i of the table is this field of the block (hidden fields have no column).
+  const columnFields = visibleFieldIndexes(block);
   return (
     <div className="tool-table-wrap" data-pick-call={isPick ? call.id : undefined} data-pick-list={listId}>
       {picking && <p className="small tool-pick-note">Pick a row. The calls that need it are waiting.</p>}
@@ -673,6 +688,7 @@ function TableBody({ block, tool, call, result, state, actions, ui }: { block: T
                       {tableState.sort?.column === i ? (tableState.sort.dir === "asc" ? "▲" : "▼") : ""}
                     </span>
                   </button>
+                  {edit && <FieldEdit block={block} index={columnFields[i]} kind="column" edit={edit} />}
                 </th>
               ))}
             </tr>
