@@ -40,6 +40,7 @@ import {
   usesFields,
   type SourceKind,
 } from "../../lib/tools/builder";
+import { chartStarted, setChartList } from "../../lib/tools/chartSpec";
 import { blockTakesRules } from "../../lib/tools/formatRules";
 import { listSource, resolveInputs, valueResolver } from "../../lib/tools/engine";
 import { cleanPaginate } from "../../lib/tools/paginate";
@@ -53,6 +54,7 @@ import { listPickableRequests } from "../../lib/testing/requestSources";
 import { Modal } from "../shell/Modal";
 import { JsonTree } from "./JsonTree";
 import { FormatRulesEditor } from "./FormatRulesEditor";
+import { StepChartFields, StepChartLabels } from "./ChartConnect";
 import { ListEntryControls, hasShowAs } from "./ListEntryControls";
 import { ChoiceEditor, RuleEditor, TransformEditor } from "./ListControls";
 import { RefBreadcrumb, RefSample, sampleOfRef } from "./ListValue";
@@ -123,7 +125,7 @@ export function ConnectDialog({ tool, target, findRequest, state, onRunSample, o
   };
   const done = () => finish(work);
   const [byHand, setByHand] = useState(false);
-  const fresh = block ? block.fields.length === 0 && block.title === "" && block.type !== "action" : !work.blocks.some((b) => b.callId === callId);
+  const fresh = block ? block.fields.length === 0 && block.title === "" && block.type !== "action" && !chartStarted(block) : !work.blocks.some((b) => b.callId === callId);
   const suggestions = call && fresh && !byHand ? suggestionsForCall(call, state.results[call.id], block?.type) : [];
   const useSuggestion = (s: Suggestion) => {
     if (call) finish(connectSuggestion(work, call.id, s, block?.id).tool);
@@ -165,7 +167,8 @@ export function ConnectDialog({ tool, target, findRequest, state, onRunSample, o
         {suggestions.length > 0 && (step === "fill" || step === "fields") && <SuggestionCards suggestions={suggestions} onChoose={useSuggestion} onByHand={() => setByHand(true)} />}
         {step === "request" && block && <StepRequest work={work} setWork={setWork} block={block} setBlock={setBlock} findRequest={findRequest} />}
         {step === "fill" && call && <StepFill work={work} setWork={setWork} call={call} findRequest={findRequest} state={state} onRunSample={() => onRunSample(work)} />}
-        {step === "fields" && block && call && <StepFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
+        {step === "fields" && block?.type === "chart" && call && <ChartFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
+        {step === "fields" && block && block.type !== "chart" && call && <StepFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
         {step === "format" && block && <StepFormat work={work} block={block} setBlock={setBlock} call={call} state={state} />}
         {step === "input" && block && <StepInput work={work} setWork={setWork} block={block} setBlock={setBlock} />}
         {step === "note" && block && <StepNote block={block} setBlock={setBlock} />}
@@ -216,7 +219,7 @@ function SuggestionCards({ suggestions, onChoose, onByHand }: { suggestions: Sug
             <button type="button" className="cd-suggest-card" onClick={() => onChoose(s)}>
               <span className="cd-suggest-type">{blockLabel(s.type)}</span>
               <span className="cd-suggest-why">{s.why}</span>
-              {s.fields.length > 0 && <span className="cd-suggest-fields muted small">{s.fields.map((f) => f.label).join(", ")}</span>}
+              {(s.chart ?? s.fields.length > 0) && <span className="cd-suggest-fields muted small">{(s.chart ? [s.chart.source.x, ...s.chart.source.y] : s.fields).map((f) => f.label).join(", ")}</span>}
             </button>
           </li>
         ))}
@@ -903,15 +906,52 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
   );
 }
 
+/** The Fields step of a Chart block: the sample item to click, and the list the chart reads. */
+function ChartFields({ work, setWork, block, setBlock, call, state, onRunSample, onStop }: WorkProps & { block: ToolBlock; setBlock: (b: ToolBlock) => void; call: ToolCall; state: SessionState; onRunSample: () => void; onStop: () => void }) {
+  const result = state.results[call.id];
+  const sample = blockSample(block, call, result, valueResolver(work, resolveInputs(work, state.inputs), state.results));
+  const help =
+    result && result.state !== "done" ? (
+      <div className="cd-sample-help">
+        <p className="small tone-warn">{result.message ?? result.error ?? "No response."}</p>
+        <button className="secondary" onClick={onRunSample} disabled={state.running}>
+          Run with sample again
+        </button>
+      </div>
+    ) : state.running ? (
+      <div className="cd-sample-help">
+        <p className="small muted" role="status">
+          Running with sample values…
+        </p>
+        <button className="secondary" onClick={onStop}>
+          Stop
+        </button>
+      </div>
+    ) : result?.state === "done" ? (
+      <p className="small muted">The response has no list to read items from. A chart needs a JSON list.</p>
+    ) : (
+      <div className="cd-sample-help">
+        <p className="small muted">No sample response yet. Run with sample, then click the values you want.</p>
+        <button className="secondary" onClick={onRunSample}>
+          Run with sample
+        </button>
+      </div>
+    );
+  return <StepChartFields block={block} setBlock={setBlock} sample={sample} sampleHelp={help} lists={!call.pickRow ? <TableList work={work} setWork={setWork} block={block} call={call} state={state} /> : null} />;
+}
+
 /** A table block's list: which list of the call it shows, and which item that list hands on. */
 function TableList({ work, setWork, block, call, state }: WorkProps & { block: ToolBlock; call: ToolCall; state: SessionState }) {
   const result = state.results[call.id];
   const json = result?.state === "done" ? callBody(result) : undefined;
   const outline = listOutline(call, findLists(json));
-  const list = block.listId !== undefined ? call.lists?.find((l) => l.id === block.listId) : undefined;
+  const chart = block.type === "chart";
+  const listId = chart ? block.chart?.source.listId : block.listId;
+  const list = listId !== undefined ? call.lists?.find((l) => l.id === listId) : undefined;
   const items = list ? sampleItemsOf(call, list.id, result, work, state) : [];
-  const setBlockList = (listId: string | undefined) =>
-    setWork((w) => ({ ...w, blocks: w.blocks.map((b) => (b.id === block.id ? withListId(b, listId) : b)) }));
+  const withList = (b: ToolBlock, id: string | undefined) => (chart ? setChartList(b, id) : withListId(b, id));
+  const setBlockList = (id: string | undefined) =>
+    setWork((w) => ({ ...w, blocks: w.blocks.map((b) => (b.id === block.id ? withList(b, id) : b)) }));
   const choose = (value: string) => {
     if (value === "") return setBlockList(undefined);
     if (value.startsWith("found:")) {
@@ -919,7 +959,7 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
       if (!f) return;
       setWork((w) => {
         const r = addFoundList(w, call.id, f);
-        return r.list ? { ...r.tool, blocks: r.tool.blocks.map((b) => (b.id === block.id ? withListId(b, r.list!.id) : b)) } : w;
+        return r.list ? { ...r.tool, blocks: r.tool.blocks.map((b) => (b.id === block.id ? withList(b, r.list!.id) : b)) } : w;
       });
       return;
     }
@@ -930,7 +970,7 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
     <div className="cd-table-list">
       <label className="field small">
         List
-        <select value={block.listId !== undefined && list ? block.listId : ""} aria-label="List this table shows" onChange={(e) => choose(e.target.value)}>
+        <select value={listId !== undefined && list ? listId : ""} aria-label={`List this ${chart ? "chart" : "table"} shows`} onChange={(e) => choose(e.target.value)}>
           <option value="">First list in the response (as before)</option>
           {(call.lists ?? []).map((l) => (
             <option key={l.id} value={l.id}>
@@ -944,7 +984,7 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
           ))}
         </select>
       </label>
-      {block.listId !== undefined && !list && <p className="small tone-bad">The list this table showed was removed. Choose another.</p>}
+      {listId !== undefined && !list && <p className="small tone-bad">The list this {chart ? "chart" : "table"} showed was removed. Choose another.</p>}
       {list && (
         <div className="cd-list-rule">
           <span className="small muted">Item to use</span>
@@ -1082,6 +1122,7 @@ function StepFormat({ work, block, setBlock, call, state }: { work: Tool; block:
         </>
       )}
       {block.type === "status" && <ColourMapEditor block={block} setBlock={setBlock} sample={sample} />}
+      {block.type === "chart" && <StepChartLabels block={block} setBlock={setBlock} sample={sample} />}
     </div>
   );
 }

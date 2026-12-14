@@ -98,8 +98,35 @@ export function updateChartSeries(block: ToolBlock, index: number, patch: Partia
   return withChart(block, { ...c, source: { ...c.source, y: c.source.y.map((s, i) => (i === index ? { ...s, ...patch } : s)) } });
 }
 
+/** Gives a series a colour slot, or, with no slot, lets its place in the order choose. */
+export function setSeriesSlot(block: ToolBlock, index: number, slot: number | undefined): ToolBlock {
+  const c = block.chart;
+  const s = c?.source.y[index];
+  if (!c || !s) return block;
+  const { slot: _was, ...rest } = s;
+  const next = slot === undefined ? rest : { ...rest, slot };
+  return withChart(block, { ...c, source: { ...c.source, y: c.source.y.map((v, i) => (i === index ? next : v)) } });
+}
+
 export function removeChartSeries(block: ToolBlock, index: number): ToolBlock {
   const c = block.chart;
   if (!c || !c.source.y[index]) return block;
   return withChart(block, { ...c, source: { ...c.source, y: c.source.y.filter((_, i) => i !== index) } });
+}
+
+/**
+ * A click on a value in the sample row. The first value clicked becomes the x axis, the next ones become series, and a value
+ * that is already used is taken off again. `field` is what Connect worked out for the path (label and format).
+ */
+export function pickChartPath(block: ToolBlock, field: ChartAxis): ToolBlock {
+  const c = block.chart ?? blankChart();
+  if (c.source.x.path === field.path) return setChartX(block, { path: "", label: "", format: "text" });
+  if (c.source.y.some((s) => s.path === field.path)) return toggleChartSeries(block, field);
+  return c.source.x.path.trim() === "" ? setChartX(block, field) : toggleChartSeries(block, field);
+}
+
+/** Whether the person has started setting the chart up (so Connect stops offering ready-made views). */
+export function chartStarted(block: ToolBlock): boolean {
+  const c = block.chart;
+  return !!c && (c.source.x.path.trim() !== "" || c.source.y.length > 0);
 }

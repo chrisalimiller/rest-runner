@@ -323,7 +323,8 @@ function unknownListProblems(tool: Tool): ToolProblem[] {
   }
   for (const b of tool.blocks) {
     if (!b.callId || !calls.has(b.callId)) continue;
-    const bad = (b.listId !== undefined && !has(b.callId, b.listId)) || b.fields.some((f) => f.list && !has(b.callId, f.list.listId));
+    const listId = b.type === "chart" ? b.chart?.source.listId : b.listId;
+    const bad = (listId !== undefined && !has(b.callId, listId)) || b.fields.some((f) => f.list && !has(b.callId, f.list.listId));
     if (bad) out.push({ level: "warning", code: "unknown-list", message: `${b.title || "A block"} shows a list that was removed.`, blockId: b.id });
   }
   return out;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blankChart, chartIsReady, cleanChart, removeChartSeries, seriesSlot, setChartKind, setChartList, setChartStacked, setChartX, toggleChartSeries, updateChartSeries } from "./chartSpec";
+import { blankChart, chartIsReady, chartStarted, cleanChart, pickChartPath, removeChartSeries, seriesSlot, setChartKind, setChartList, setChartStacked, setChartX, setSeriesSlot, toggleChartSeries, updateChartSeries } from "./chartSpec";
 import { importToolsFile, toToolsFile, toolsVersionNeeded } from "./toolsFile";
 import { cleanTools, newBlock, newCall, newTool } from "./tools";
 import type { ChartSpec } from "./types";
@@ -66,6 +66,33 @@ describe("chart edits", () => {
     expect(seriesSlot({ path: "a", label: "", format: "number", slot: 4 }, 0)).toBe(4);
     expect(seriesSlot({ path: "a", label: "", format: "number" }, 1)).toBe(2);
     expect(seriesSlot({ path: "a", label: "", format: "number" }, 6)).toBe(1);
+  });
+});
+
+describe("picking values in the sample", () => {
+  const f = (path: string) => ({ path, label: path, format: "number" as const });
+  it("the first click is the x axis, later clicks are series, and clicking a chosen value takes it off", () => {
+    let b = newBlock("chart", 0);
+    expect(chartStarted(b)).toBe(false);
+    b = pickChartPath(b, f("$.day"));
+    expect(b.chart?.source.x.path).toBe("$.day");
+    expect(chartStarted(b)).toBe(true);
+    b = pickChartPath(pickChartPath(b, f("$.a")), f("$.b"));
+    expect(b.chart?.source.y.map((s) => s.path)).toEqual(["$.a", "$.b"]);
+    b = pickChartPath(b, f("$.a"));
+    expect(b.chart?.source.y.map((s) => s.path)).toEqual(["$.b"]);
+    b = pickChartPath(b, f("$.day"));
+    expect(b.chart?.source.x.path).toBe("");
+    expect(chartIsReady(b.chart)).toBe(false);
+    // With the x gone, the next click is the x again.
+    expect(pickChartPath(b, f("$.other")).chart?.source.x.path).toBe("$.other");
+  });
+  it("sets and clears a series' colour slot", () => {
+    const b = pickChartPath(pickChartPath(newBlock("chart", 0), f("$.day")), f("$.a"));
+    const coloured = setSeriesSlot(b, 0, 4);
+    expect(coloured.chart?.source.y[0].slot).toBe(4);
+    expect(setSeriesSlot(coloured, 0, undefined).chart?.source.y[0]).not.toHaveProperty("slot");
+    expect(setSeriesSlot(b, 5, 2)).toBe(b);
   });
 });
 

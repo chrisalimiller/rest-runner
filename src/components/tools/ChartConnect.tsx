@@ -1,0 +1,160 @@
+import { useState, type ReactNode } from "react";
+import { fieldFor, sampleValue } from "../../lib/tools/builder";
+import { blankChart, pickChartPath, removeChartSeries, setChartKind, setChartStacked, setChartX, setSeriesSlot, updateChartSeries } from "../../lib/tools/chartSpec";
+import { CHART_KINDS, CHART_SLOTS, FIELD_FORMATS, type ChartAxis, type ChartKind, type FieldFormat, type ToolBlock } from "../../lib/tools/types";
+import { FORMAT_LABELS, formatFieldValue } from "../../lib/tools/view";
+import { JsonTree } from "./JsonTree";
+
+/** The two Connect steps that are special to a Chart block: what to plot (click values in a sample item), and how each is named and formatted. */
+
+const KIND_LABELS: Record<ChartKind, string> = { line: "Line", bar: "Bar", area: "Area", sparkline: "Sparkline (small, no axes)" };
+
+interface Props {
+  block: ToolBlock;
+  setBlock: (b: ToolBlock) => void;
+  /** The first item of the chart's list, whose values can be clicked. Undefined before the sample has run. */
+  sample: unknown;
+}
+
+export function StepChartFields({ block, setBlock, sample, lists, sampleHelp }: Props & { lists: ReactNode; sampleHelp: ReactNode }) {
+  // A chart block whose settings could not be read starts over from a blank chart.
+  const chart = block.chart ?? blankChart();
+  const [path, setPath] = useState("");
+  const { x, y } = chart.source;
+  const picked = (p: string) => x.path === p || y.some((s) => s.path === p);
+  const pick = (p: string) => setBlock(pickChartPath(block, fieldFor(p, sample)));
+  const canStack = (chart.kind === "bar" || chart.kind === "area") && y.length > 1;
+  return (
+    <div className="cd-pane cd-fields">
+      <div className="cd-fields-tree">
+        <p className="cd-lead">Click the value for the x axis, then each number to plot</p>
+        <p className="small muted">Values are read from each item of the list. This is the first item. Click a chosen value again to take it off.</p>
+        {sample !== undefined ? <JsonTree sample={sample} label="Sample item" rootLabel="Item" isPicked={picked} onPick={pick} /> : sampleHelp}
+      </div>
+      <div className="cd-fields-picked">
+        <label className="field small">
+          Chart type
+          <select value={chart.kind} aria-label="Chart type" onChange={(e) => setBlock(setChartKind(block, e.target.value as ChartKind))}>
+            {CHART_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {KIND_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {canStack && (
+          <label className="check small">
+            <input type="checkbox" checked={chart.stacked === true} onChange={(e) => setBlock(setChartStacked(block, e.target.checked))} />
+            Stack the series
+          </label>
+        )}
+        <p className="cd-lead">X axis</p>
+        {x.path.trim() === "" ? (
+          <p className="small muted">Nothing yet. A date, a time, a number or a name, one for each point.</p>
+        ) : (
+          <ul className="cd-picked">
+            <li>
+              <code className="mono">{x.path}</code>
+              {sample !== undefined && <span className="muted small cd-picked-val">{formatFieldValue(sampleValue(sample, x.path), x.format)}</span>}
+              <button type="button" className="icon-btn" aria-label={`Remove ${x.path} from the x axis`} onClick={() => setBlock(setChartX(block, { path: "", label: "", format: "text" }))}>
+                ×
+              </button>
+            </li>
+          </ul>
+        )}
+        <p className="cd-lead">{y.length === 0 ? "Series: nothing yet" : y.length === 1 ? "Series: 1 number" : `Series: ${y.length} numbers`}</p>
+        <ul className="cd-picked">
+          {y.map((s, i) => (
+            <li key={s.path}>
+              <code className="mono">{s.path}</code>
+              {sample !== undefined && <span className="muted small cd-picked-val">{formatFieldValue(sampleValue(sample, s.path), s.format)}</span>}
+              <button type="button" className="icon-btn" aria-label={`Remove ${s.path}`} onClick={() => setBlock(removeChartSeries(block, i))}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+        <form
+          className="cd-add-path"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (path.trim()) setBlock(pickChartPath(block, fieldFor(path.trim(), sample)));
+            setPath("");
+          }}
+        >
+          <input type="text" className="mono" placeholder="Or type a path, e.g. $.requests" value={path} onChange={(e) => setPath(e.target.value)} aria-label="Type a path" spellCheck={false} />
+          <button type="submit" className="secondary" disabled={!path.trim()}>
+            Add
+          </button>
+        </form>
+        {lists}
+      </div>
+    </div>
+  );
+}
+
+function FormatSelect({ value, label, onChange }: { value: FieldFormat; label: string; onChange: (f: FieldFormat) => void }) {
+  return (
+    <select value={value} aria-label={label} onChange={(e) => onChange(e.target.value as FieldFormat)}>
+      {FIELD_FORMATS.map((fm) => (
+        <option key={fm} value={fm}>
+          {FORMAT_LABELS[fm]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function AxisHint({ axis, sample }: { axis: ChartAxis; sample: unknown }) {
+  return (
+    <div className="cd-format-hint small muted">
+      <code className="mono">{axis.path}</code>
+      {sample !== undefined && <span> shows {formatFieldValue(sampleValue(sample, axis.path), axis.format)}</span>}
+    </div>
+  );
+}
+
+/** Label and format of the x axis and of every series, and which of the chart's colours a series takes. */
+export function StepChartLabels({ block, setBlock, sample }: Props) {
+  const chart = block.chart ?? blankChart();
+  const { x, y } = chart.source;
+  const none = x.path.trim() === "" && y.length === 0;
+  return (
+    <>
+      {none && <p className="muted">Nothing to plot yet. Go back to Fields and click the values to chart.</p>}
+      <ul className="cd-format">
+        {x.path.trim() !== "" && (
+          <li className="cd-format-row">
+            <div className="cd-format-main">
+              <input type="text" value={x.label} aria-label={`Label for the x axis ${x.path}`} placeholder={x.path} onChange={(e) => setBlock(setChartX(block, { ...x, label: e.target.value }))} />
+              <FormatSelect value={x.format} label={`Format of the x axis ${x.path}`} onChange={(format) => setBlock(setChartX(block, { ...x, format }))} />
+            </div>
+            <AxisHint axis={x} sample={sample} />
+            <p className="small muted">X axis. A date or number format puts points in order along the axis; text puts them one after another.</p>
+          </li>
+        )}
+        {y.map((s, i) => (
+          <li key={s.path} className="cd-format-row">
+            <div className="cd-format-main">
+              <input type="text" value={s.label} aria-label={`Label for ${s.path}`} placeholder={s.path} onChange={(e) => setBlock(updateChartSeries(block, i, { label: e.target.value }))} />
+              <FormatSelect value={s.format} label={`Format of ${s.path}`} onChange={(format) => setBlock(updateChartSeries(block, i, { format }))} />
+              <select
+                value={s.slot ?? 0}
+                aria-label={`Colour of ${s.label || s.path}`}
+                onChange={(e) => setBlock(setSeriesSlot(block, i, Number(e.target.value) || undefined))}
+              >
+                <option value={0}>Colour by order</option>
+                {Array.from({ length: CHART_SLOTS }, (_, k) => (
+                  <option key={k} value={k + 1}>
+                    Colour {k + 1}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <AxisHint axis={s} sample={sample} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

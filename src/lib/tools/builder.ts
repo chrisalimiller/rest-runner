@@ -418,6 +418,7 @@ export function callGives(tool: Tool, call: ToolCall): string[] {
     // A column from a per-item call is that call's, not this block's call's.
     for (const f of b.fields) if (f.callId === undefined && f.path.trim() && f.path !== "$") out.push(f.label || labelForPath(f.path));
     for (const f of b.fields) if (f.callId === undefined && f.list && (!f.path.trim() || f.path === "$")) out.push(f.label || "item");
+    if (b.type === "chart" && b.chart) for (const a of [b.chart.source.x, ...b.chart.source.y]) if (a.path.trim()) out.push(a.label || labelForPath(a.path));
     if (b.type === "json" && b.fields.length === 0) out.push("whole response");
     if (b.type === "text" || b.type === "image") out.push(b.type === "text" ? "response text" : "image");
   }
@@ -704,7 +705,8 @@ function readSample(sample: unknown, path: string): unknown {
   return cur;
 }
 
-function fieldFor(path: string, sample: unknown): BlockField {
+/** A field for a path clicked in a sample: the path, a label made from it, and the format its value suggests. */
+export function fieldFor(path: string, sample: unknown): BlockField {
   return { path, label: labelForPath(path), format: guessFormat(readSample(sample, path), path) };
 }
 
@@ -770,6 +772,8 @@ export function sampleFor(call: ToolCall, result: CallResult | undefined): unkno
 export function blockSample(block: ToolBlock, call: ToolCall | undefined, result: CallResult | undefined, resolve?: ValueResolver): unknown {
   if (!call || !result || result.state !== "done") return undefined;
   if (block.type === "table") return tableRows(call, result, block.listId, resolve)[0];
+  // A chart reads an item of its list the way a table reads a row: its x and series are paths inside one item.
+  if (block.type === "chart") return tableRows(call, result, block.chart?.source.listId, resolve)[0];
   return sampleFor(call, result);
 }
 
