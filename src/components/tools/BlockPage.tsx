@@ -7,6 +7,8 @@ import type { SessionState } from "../../lib/tools/session";
 import type { BlockType, Tool, ToolBlock } from "../../lib/tools/types";
 import { TrashIcon } from "../shell/Icons";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
+import type { PickableRequest } from "../../lib/testing/requestSources";
+import { StartFromRequest } from "./StartFromRequest";
 import { BlockCard, type BoardActions } from "./ToolBlocks";
 import { playFlip, snapshotRects, type Rects } from "../../lib/flip";
 
@@ -26,6 +28,8 @@ interface Props {
   onAdd: (type: BlockType) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
+  /** On a page with no request and no block yet: "Start from a request" makes the tool from the request picked. */
+  onStartFromRequest?: (r: PickableRequest) => void;
 }
 
 interface Drag {
@@ -34,7 +38,7 @@ interface Drag {
 }
 
 /** The block page in Build mode: rows of up to three blocks. Blocks move by their handle (drag), or with Alt + arrow keys. */
-export function BlockPage({ tool, state, findRequest, actions, selectedId, onSelect, onConnect, onBlocks, onAdd, onDuplicate, onDelete }: Props) {
+export function BlockPage({ tool, state, findRequest, actions, selectedId, onSelect, onConnect, onBlocks, onAdd, onDuplicate, onDelete, onStartFromRequest }: Props) {
   const rows = groupRows(tool.blocks);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [announce, setAnnounce] = useState("");
@@ -105,6 +109,11 @@ export function BlockPage({ tool, state, findRequest, actions, selectedId, onSel
         {rows.length === 0 && !drag && (
           <p className="muted build-empty">
             This page is empty. Type <kbd>/</kbd> below or press Add block to put the first block on it.
+          </p>
+        )}
+        {rows.length === 0 && !drag && tool.calls.length === 0 && onStartFromRequest && (
+          <p className="build-empty-start">
+            <StartFromRequest onPick={onStartFromRequest} />
           </p>
         )}
         {gap(0)}

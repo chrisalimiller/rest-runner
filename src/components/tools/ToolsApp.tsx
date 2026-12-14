@@ -11,12 +11,14 @@ import { omitIds, reinsert, removeById } from "../../lib/listUndo";
 import { isString, load, save } from "../../lib/storage";
 import { setLeaveGuard } from "../../lib/unsavedWork";
 import { useScriptRunner } from "../../lib/testing/useScriptRunner";
-import { listPickableRequests } from "../../lib/testing/requestSources";
-import { isDirty, saveBlockers, tidyTool } from "../../lib/tools/builder";
+import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
+import { connectSuggestion, isDirty, saveBlockers, tidyTool, uniqueName } from "../../lib/tools/builder";
 import { canRetryAlone } from "../../lib/tools/engine";
+import { applyTopSuggestion, fillBlankTool, isBlankTool, toolFromRequest, viewStillShown } from "../../lib/tools/fromRequest";
 import { clearLookups, deleteLookups, listLookups } from "../../lib/tools/lookupStore";
 import { sampleCollection, sampleTool, SAMPLE_COLLECTION_NAME } from "../../lib/tools/sample";
 import { SessionRegistry, type ToolSession } from "../../lib/tools/session";
+import type { Suggestion } from "../../lib/tools/suggest";
 import { snapshotFileName, toToolSnapshot } from "../../lib/tools/snapshot";
 import { loadTools, newTool, saveTools, validateTool } from "../../lib/tools/tools";
 import { describeToolsImport, importToolsFile, toToolsFile } from "../../lib/tools/toolsFile";
@@ -32,7 +34,8 @@ import { TitleSwitcher } from "../shell/TitleSwitcher";
 import { useCollapsed } from "../shell/useCollapsed";
 import { navHandleProps, useNavWidth } from "../useNavWidth";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
-import { ToolBuild } from "./ToolBuild";
+import { StartFromRequest } from "./StartFromRequest";
+import { ToolBuild, type StarterHints } from "./ToolBuild";
 import { UnsavedDialog } from "./UnsavedDialog";
 import { ToolsSidebar } from "./ToolsSidebar";
 import { ToolUse } from "./ToolUse";
@@ -42,6 +45,19 @@ import "../panelsSidebarMotion.css";
 
 const OPEN_TOOL_KEY = "rest-runner.tool-open";
 const MODE_KEY = "rest-runner.tools-mode";
+/** The environment Requests has on (the same key App keeps it under). */
+const ACTIVE_ENV_KEY = "rest-runner.active-environment";
+
+/** A tool just made from a request: waiting for its sample to answer, then showing the views that fit it. */
+interface Starter {
+  toolId: string;
+  callId: string;
+  focusKey: number;
+  /** Labels of the inputs to type before the sample can run. */
+  askFor: string[];
+  /** Set once the top view was put on the page. */
+  applied: { blockId: string; views: Suggestion[]; shown: number } | null;
+}
 
 export type ToolsMode = "use" | "build";
 
@@ -84,6 +100,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   const buildRegistry = useMemo(() => new SessionRegistry(), []);
   // Edits made in Build mode, by tool id. They are kept (and the tool saved) only by Save.
   const [drafts, setDrafts] = useState<Record<string, Tool>>({});
+  const [starter, setStarter] = useState<Starter | null>(null);
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   // The confirm step of an Action button: the dialog on screen, and the answer it will give.
   const [asking, setAsking] = useState<{ action: string; request: string; guard: { name: string; cssColor: string } | null; text?: string; answer: (ok: boolean) => void } | null>(null);
@@ -326,6 +343,33 @@ export function ToolsApp({ active, shell, command }: Props) {
     };
   }, [toolId, registry, runOnOpen]);
 
+  // Once the sample of a tool made from a request has answered, the best view that fits it goes on the page.
+  useEffect(() => {
+    if (!starter || starter.applied || !tool || starter.toolId !== tool.id) return;
+    const applied = applyTopSuggestion(drafts[tool.id] ?? tool, starter.callId, buildState.results[starter.callId]);
+    if (!applied) return;
+    editDraft(applied.tool);
+    setStarter({ ...starter, applied: { blockId: applied.blockId, views: applied.views, shown: 0 } });
+  }, [starter, tool, drafts, buildState.results, editDraft]);
+  // The offer belongs to the tool it was made for.
+  useEffect(() => {
+    if (starter && starter.toolId !== openToolId) setStarter(null);
+  }, [starter, openToolId]);
+  const chooseStarterView = (index: number) => {
+    if (!starter?.applied || !tool) return;
+    const view = starter.applied.views[index];
+    const cur = drafts[tool.id] ?? tool;
+    if (!view || !cur.blocks.some((b) => b.id === starter.applied!.blockId)) return;
+    editDraft(connectSuggestion(cur, starter.callId, view, starter.applied.blockId).tool);
+    setStarter({ ...starter, applied: { ...starter.applied, shown: index } });
+  };
+  const starterHints: StarterHints | null = (() => {
+    if (!starter || !tool || starter.toolId !== tool.id) return null;
+    const a = starter.applied;
+    const block = a ? (draft ?? tool).blocks.find((b) => b.id === a.blockId) : undefined;
+    return { focusKey: starter.focusKey, askFor: starter.askFor, views: a && viewStillShown(block, a.views[a.shown]) ? { list: a.views, shown: a.shown } : null };
+  })();
+
   const openTool = (id: string) => {
     if (id !== openToolId) guarded(() => setOpenToolId(id));
   };
@@ -344,6 +388,36 @@ export function ToolsApp({ active, shell, command }: Props) {
       // A new tool has nothing to show yet; Build is where it starts.
       setMode("build");
     });
+
+  /**
+   * Makes a tool from a saved request and opens it in Build: the tool is named after the request, the request is its
+   * call and each value the environment lacks is a text input. The tool is a draft until Save (what is saved is the blank
+   * tool, like "New tool"). Nothing to type: the sample runs at once. Otherwise the cursor is in the first input.
+   * With `into`, the blank tool already open is filled instead of a new one made.
+   */
+  const makeFromRequest = (pick: PickableRequest, into?: Tool) => {
+    const go = () => {
+      const requests = readRequests();
+      const envs = loadEnvironments();
+      const envId = into ? into.settings.environmentId : load<string | null>(ACTIVE_ENV_KEY, null, isString);
+      let made = toolFromRequest(pick.request, envs.find((e) => e.id === envId) ?? null, pick.id);
+      if (into) made = fillBlankTool(into, made);
+      else made = { ...made, tool: { ...made.tool, name: uniqueName(made.tool.name, toolsRef.current.map((t) => t.name)) } };
+      const draftTool = made.tool;
+      setFindRequest(() => requests);
+      setEnvironments(envs);
+      if (!into) setTools((list) => [...list, { ...draftTool, inputs: [], calls: [], blocks: [] }]);
+      setDrafts((d) => ({ ...d, [draftTool.id]: draftTool }));
+      setOpenToolId(draftTool.id);
+      setMode("build");
+      setBuildSelect(null);
+      setStarter({ toolId: draftTool.id, callId: made.callId, focusKey: Date.now(), askFor: made.tool.inputs.map((i) => i.label || i.name), applied: null });
+      if (made.runsAtOnce) void runSample(draftTool);
+    };
+    // Filling the open blank tool keeps its own unsaved edits; a new tool asks first about unsaved ones.
+    if (into) go();
+    else guarded(go);
+  };
 
   const deleteTool = (target: Tool) => {
     const taken = removeById(tools, target.id);
@@ -472,6 +546,8 @@ export function ToolsApp({ active, shell, command }: Props) {
   toolsRef.current = tools;
   const createToolRef = useRef(createTool);
   createToolRef.current = createTool;
+  const makeFromRequestRef = useRef(makeFromRequest);
+  makeFromRequestRef.current = makeFromRequest;
   const guardedRef = useRef(guarded);
   guardedRef.current = guarded;
   const lastCommand = useRef<number | null>(null);
@@ -480,6 +556,12 @@ export function ToolsApp({ active, shell, command }: Props) {
     lastCommand.current = command.nonce;
     if (command.type === "new-tool") {
       createToolRef.current();
+      return;
+    }
+    if (command.type === "tool-from-request") {
+      const pick = listPickableRequests().find((r) => r.id === command.requestId);
+      if (pick) makeFromRequestRef.current(pick);
+      else setNotice("That request is not saved any more.");
       return;
     }
     if (command.type === "open" && command.item.kind === "tool") {
@@ -579,6 +661,10 @@ export function ToolsApp({ active, shell, command }: Props) {
                 onDiscard={() => dropDraft(tool.id)}
                 onRunSample={(t) => void runSample(t)}
                 onStop={() => buildSession.stop()}
+                starter={starterHints}
+                onStarterView={chooseStarterView}
+                onStarterDismiss={() => setStarter(null)}
+                onStartFromRequest={isBlankTool(draft ?? tool) ? (r) => makeFromRequest(r, draft ?? tool) : undefined}
                 actions={{
                   onInput: (name, value) => buildSession.setInput(name, value),
                   onOpenRequest: (id) => guarded(() => shell.onOpenRequest(id)),
@@ -631,7 +717,8 @@ export function ToolsApp({ active, shell, command }: Props) {
               {notice && <p className="small notice">{notice}</p>}
               <button className="secondary" onClick={createTool}>
                 Create a tool
-              </button>
+              </button>{" "}
+              <StartFromRequest onPick={(r) => makeFromRequest(r)} />
               {import.meta.env.DEV && (
                 <p className="small muted tools-dev">
                   <button className="link-btn" onClick={loadExample} title="Development builds only: adds the Subscriber 360 example requests (to a collection) and tool">
