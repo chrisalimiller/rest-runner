@@ -42,7 +42,8 @@ const fieldUsesV6 = (f: BlockField) =>
   V6_FORMATS.includes(f.format) ||
   (f.list?.item?.kind === "rows" && f.list.item.columns.some((c) => V6_FORMATS.includes(c.format)));
 
-const usesV6 = (t: Tool) => t.refresh !== undefined || t.blocks.some((b) => b.fields.some(fieldUsesV6));
+/** A Chart block is new in version 6, whatever it shows. */
+const usesV6 = (t: Tool) => t.refresh !== undefined || t.blocks.some((b) => b.type === "chart" || b.fields.some(fieldUsesV6));
 
 export function toolsVersionNeeded(tools: Tool[]): ToolsVersion {
   return tools.some(usesV6) ? 6 : tools.some(usesV5) ? 5 : tools.some(toolUsesRows) ? 3 : tools.some(toolUsesLists) ? 2 : 1;

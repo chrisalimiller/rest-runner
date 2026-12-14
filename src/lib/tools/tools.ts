@@ -3,6 +3,7 @@ import { newId } from "../ids";
 import { requestPlaceholders } from "../request";
 import { isArray, load, save } from "../storage";
 import type { HttpMethod } from "../types";
+import { cleanChart } from "./chartSpec";
 import { blockTakesRules, cleanRules } from "./formatRules";
 import { eachPlaceholders, eachPlan, findList, itemNoun, mappingsIn } from "./lists";
 import { orderCalls } from "./order";
@@ -226,6 +227,7 @@ function cleanBlock(v: unknown, index: number): ToolBlock | null {
   if (!isObject(v) || typeof v.id !== "string" || !BLOCK_TYPES.includes(v.type as never)) return null;
   const row = typeof v.row === "number" && Number.isFinite(v.row) ? Math.max(0, Math.floor(v.row)) : index;
   const fields = (Array.isArray(v.fields) ? v.fields : []).map((f) => cleanField(f, v.type as BlockType)).filter((f): f is BlockField => f !== null);
+  const chart = v.type === "chart" ? cleanChart(v.chart) : undefined;
   return {
     id: v.id,
     type: v.type as BlockType,
@@ -237,6 +239,7 @@ function cleanBlock(v: unknown, index: number): ToolBlock | null {
     ...(v.type === "text" && typeof v.pattern === "string" && v.pattern !== "" ? { pattern: v.pattern } : {}),
     ...(typeof v.listId === "string" && v.listId !== "" ? { listId: v.listId } : {}),
     ...(v.expandable === true && v.type === "table" ? { expandable: true } : {}),
+    ...(chart ? { chart } : {}),
     row,
   };
 }
@@ -361,7 +364,7 @@ function perItemProblems(tool: Tool): ToolProblem[] {
         out.push({ level: "warning", code: "per-item-column", message: `${b.title || "A table"} shows a column from ${col.name}, which does not run once per item of this table's list.`, blockId: b.id });
       }
     }
-    if (call && eachPlan(call) && ["fields", "number", "status", "json", "text", "image"].includes(b.type)) {
+    if (call && eachPlan(call) && ["fields", "number", "status", "json", "text", "image", "chart"].includes(b.type)) {
       out.push({ level: "warning", code: "per-item-block", message: `${call.name} runs once per ${perItemNoun(tool, call)}, so this block has no single answer to show. Add its answers as columns to a table of that list instead.`, blockId: b.id });
     }
   }

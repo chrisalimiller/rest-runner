@@ -176,7 +176,7 @@ export interface ToolCall {
   paginate?: Paginate;
 }
 
-export const BLOCK_TYPES = ["input", "fields", "table", "number", "status", "json", "text", "image", "note", "action"] as const;
+export const BLOCK_TYPES = ["input", "fields", "table", "number", "status", "json", "text", "image", "chart", "note", "action"] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
 export const FIELD_FORMATS = ["text", "number", "date", "money", "yes-no", "percent", "bytes", "duration", "relative", "link"] as const;
@@ -217,6 +217,38 @@ export interface BlockField {
   hidden?: true;
 }
 
+/** The drawings a Chart block can make. A sparkline is a small line with no axes, for a tile. */
+export const CHART_KINDS = ["line", "bar", "area", "sparkline"] as const;
+export type ChartKind = (typeof CHART_KINDS)[number];
+
+/** Colours a chart has: a series takes the slot of its place, or the one it chose. Slots are 1 to CHART_SLOTS. */
+export const CHART_SLOTS = 6;
+
+/** A path inside one item of the list, with the label and format its values are shown in. */
+export interface ChartAxis {
+  path: string;
+  label: string;
+  format: FieldFormat;
+}
+
+/** One line, area or set of bars: a numeric path with its own label and an optional colour slot. */
+export interface ChartSeries extends ChartAxis {
+  slot?: number;
+}
+
+/**
+ * Where a chart's points come from. A union so another source can be added without reshaping the block:
+ * - list: the items of a list of the block's call, read the same way a table reads them. One point per item.
+ */
+export type ChartSource = { kind: "list"; listId?: string; x: ChartAxis; y: ChartSeries[] };
+
+export interface ChartSpec {
+  kind: ChartKind;
+  /** Bars (and areas) of several series sit on top of each other. */
+  stacked?: true;
+  source: ChartSource;
+}
+
 export const MAX_BLOCKS_PER_ROW = 3;
 
 export interface ToolBlock {
@@ -235,6 +267,8 @@ export interface ToolBlock {
   listId?: string;
   /** For a table block: each row opens to show the item's other fields and the lists inside it. Off when missing. */
   expandable?: boolean;
+  /** For a chart block: what it draws and where its points come from. The block's `fields` are not used. */
+  chart?: ChartSpec;
   /** Row of the page, counted from 0. Up to MAX_BLOCKS_PER_ROW blocks share a row, in array order. */
   row: number;
 }
