@@ -100,7 +100,17 @@ export type EmptyReason =
   /** The request was sent and got no usable answer. */
   | { kind: "call-failed"; error?: string }
   /** The request has not run: not yet, skipped, or stopped. */
-  | { kind: "not-run"; state: "not-sent" | "skipped" | "stopped"; message?: string };
+  | { kind: "not-run"; state: "not-sent" | "skipped" | "stopped"; message?: string }
+  /** A Text block on a body that is not text. */
+  | { kind: "not-text"; body: "binary" | "empty" }
+  /** A Text block whose pattern finds nothing in the body. */
+  | { kind: "no-match"; pattern: string }
+  /** A Text block whose pattern is not a valid regular expression. */
+  | { kind: "bad-pattern"; message: string }
+  /** An Image block on a response whose Content-Type is not an image. */
+  | { kind: "not-image"; contentType: string }
+  /** An Image block on an image whose bytes were not kept (a lookup too large to save in full). */
+  | { kind: "no-image-bytes" };
 
 export type ValueResult = { ok: true; value: unknown } | { ok: false; reason: EmptyReason };
 
@@ -129,6 +139,11 @@ const MESSAGES: Messages = {
   "no-list": () => "No list in the response to show as rows",
   "call-failed": (r) => (r.error ? `Request failed: ${r.error}` : "Request got no response"),
   "not-run": (r) => (r.state === "not-sent" ? "Not looked up yet" : r.message || (r.state === "stopped" ? "Stopped before this ran" : "Request was skipped")),
+  "not-text": (r) => (r.body === "empty" ? "Response body is empty" : "Response is binary data, not text"),
+  "no-match": (r) => `Nothing in the response matches ${r.pattern}`,
+  "bad-pattern": (r) => `The pattern cannot be used: ${r.message}`,
+  "not-image": (r) => `Response is ${r.contentType || "of no stated type"}, not an image`,
+  "no-image-bytes": () => "The image was not kept with this lookup",
 };
 
 /** The short, user-facing text for an empty value. */
@@ -232,6 +247,43 @@ export function readResponseValue(source: ResponseSource | undefined, path: stri
   if (isMetaPath(path)) return readMeta(source, path);
   const body = responseJson(source);
   return body.ok ? readJsonValue(body.value, path) : body;
+}
+
+// ---- Text and Image blocks ----
+
+/**
+ * What a Text block shows: the body as text (JSON, HTML and XML as their source), or with `pattern` the first match of
+ * that regular expression, its first capture group when it has one. The value is text for the screen to escape, never markup.
+ */
+export function responseText(source: ResponseSource | undefined, pattern = ""): ValueResult {
+  const gone = noResponse(source);
+  if (gone) return fail(gone);
+  const response = source!.response!;
+  const kind = parsedBody(response).kind;
+  if (kind === "binary" || kind === "empty") return fail({ kind: "not-text", body: kind });
+  if (pattern === "") return { ok: true, value: response.body };
+  let match: RegExpExecArray | null;
+  try {
+    match = new RegExp(pattern).exec(response.body);
+  } catch (e) {
+    return fail({ kind: "bad-pattern", message: e instanceof Error ? e.message : String(e) });
+  }
+  if (!match) return fail({ kind: "no-match", pattern });
+  return { ok: true, value: match.length > 1 ? (match[1] ?? "") : match[0] };
+}
+
+/** What an Image block shows: the image as a `data:` URL for an <img>, or why there is none. */
+export function responseImage(source: ResponseSource | undefined): ValueResult {
+  const gone = noResponse(source);
+  if (gone) return fail(gone);
+  const response = source!.response!;
+  const mime = (headerValue(response.headers, "content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (!/^image\/[\w.+-]+$/.test(mime)) return fail({ kind: "not-image", contentType: mime });
+  if (response.body === "") return fail({ kind: "not-text", body: "empty" });
+  if (response.bodyBase64 !== undefined) return { ok: true, value: `data:${mime};base64,${response.bodyBase64}` };
+  // SVG is text, so its bytes were UTF-8 and came as the body itself. Shown in an <img>, its scripts never run.
+  if (mime === "image/svg+xml") return { ok: true, value: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(response.body)}` };
+  return fail({ kind: "no-image-bytes" });
 }
 
 /** The response-level paths a picker can offer for a finished call: status, time, and each header the response came with. */

@@ -4,7 +4,7 @@ import { requestPlaceholders } from "../../lib/request";
 import { formatMs } from "../../lib/earlierSends";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { callNeeds, findList, listsToAsk } from "../../lib/tools/lists";
-import { emptyMessage, type EmptyReason } from "../../lib/tools/responseValue";
+import { emptyMessage, responseImage, responseText, type EmptyReason } from "../../lib/tools/responseValue";
 import { pendingRows, type PendingPick, type SessionState } from "../../lib/tools/session";
 import type { CallResult, Tool, ToolBlock, ToolCall } from "../../lib/tools/types";
 import {
@@ -96,7 +96,7 @@ interface CardProps {
   actions: BoardActions;
 }
 
-const NEEDS_CALL: ToolBlock["type"][] = ["fields", "table", "number", "status", "json"];
+const NEEDS_CALL: ToolBlock["type"][] = ["fields", "table", "number", "status", "json", "text", "image"];
 
 export function BlockCard({ block, tool, state, findRequest, actions }: CardProps) {
   const [raw, setRaw] = useState(false);
@@ -552,6 +552,15 @@ function OkBody({ block, tool, call, result, state, actions }: { block: ToolBloc
           <pre className="code-view">{text ? <RainbowText text={text} /> : "(nothing at that path)"}</pre>
         </details>
       );
+    }
+    case "text": {
+      // Text, never markup: an HTML body shows as its source.
+      const t = responseText(result, block.text);
+      return t.ok ? <pre className="code-view tool-text">{String(t.value)}</pre> : <p><EmptyNote reason={t.reason} /></p>;
+    }
+    case "image": {
+      const img = responseImage(result);
+      return img.ok ? <img className="tool-image" src={String(img.value)} alt={block.title || call.name} /> : <p><EmptyNote reason={img.reason} /></p>;
     }
     case "table":
       return <TableBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} />;

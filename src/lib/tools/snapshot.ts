@@ -1,7 +1,7 @@
 import type { RequestLookup } from "../flows/flows";
 import { redactReport } from "../secrets";
 import { prettyBody } from "../format";
-import { emptyMessage, type EmptyReason } from "./responseValue";
+import { emptyMessage, responseImage, responseText, type EmptyReason } from "./responseValue";
 import { type FieldTable, type RowDetail, callView, eachCapNote, eachLabel, eachStatusText, fieldRows, inputsSummary, jsonText, numberView, perItemListName, rawResponseText, requestLine, statusBadgeView, statusLabel, tableView } from "./view";
 import type { CallResult, Tool, ToolBlock, ToolCall } from "./types";
 
@@ -77,6 +77,16 @@ function blockHtml(block: ToolBlock, input: SnapshotInput): string {
       case "json":
         body = `<pre>${esc(jsonText(block, call, result) || "(nothing at that path)")}</pre>`;
         break;
+      case "text": {
+        const t = responseText(result, block.text);
+        body = t.ok ? `<pre>${esc(String(t.value))}</pre>` : `<p>${valueHtml("", t.reason)}</p>`;
+        break;
+      }
+      case "image": {
+        const img = responseImage(result);
+        body = img.ok ? `<img src="${esc(String(img.value))}" alt="${esc(block.title || call.name)}">` : `<p>${valueHtml("", img.reason)}</p>`;
+        break;
+      }
       case "table": {
         const t = tableView(block, call, result, undefined, results);
         body = t.rows.length
@@ -141,6 +151,7 @@ h1 { font-size: 22px; margin: 0 0 4px; } h3 { font-size: 14px; margin: 0; }
 dl { margin: 0; } dl div { display: flex; gap: 12px; padding: 3px 0; border-bottom: 1px solid var(--border); } dt { width: 40%; color: var(--muted); } dd { margin: 0; word-break: break-word; }
 table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border); } th { color: var(--muted); font-weight: 600; } tr.picked td { background: var(--soft); font-weight: 600; }
 pre { background: var(--soft); padding: 10px; border-radius: 4px; white-space: pre-wrap; word-break: break-word; max-height: 480px; overflow: auto; margin: 0; }
+img { max-width: 100%; height: auto; }
 ul.each { list-style: none; margin: 0; padding: 0; } ul.each li { padding: 3px 0; border-bottom: 1px solid var(--border); } summary { cursor: pointer; }
 .number { font-size: 24px; font-weight: 700; margin: 0; }
 .badge { padding: 2px 8px; border-radius: 10px; font-weight: 600; background: var(--soft); } .badge.green { color: var(--ok); } .badge.red { color: var(--bad); } .badge.amber { color: var(--accent); } .badge.blue { color: #2563eb; }

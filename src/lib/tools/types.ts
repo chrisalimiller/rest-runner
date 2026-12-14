@@ -127,7 +127,7 @@ export interface ToolCall {
   lists?: ToolList[];
 }
 
-export const BLOCK_TYPES = ["input", "fields", "table", "number", "status", "json", "note", "action"] as const;
+export const BLOCK_TYPES = ["input", "fields", "table", "number", "status", "json", "text", "image", "note", "action"] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
 export const FIELD_FORMATS = ["text", "number", "date", "money", "yes-no"] as const;
@@ -157,7 +157,7 @@ export interface ToolBlock {
   /** For an input block, the input it shows. */
   inputName?: string;
   fields: BlockField[];
-  /** Heading or note text. */
+  /** A note's text, a Number block's unit, an Action's confirm text, a Text block's pattern (a regular expression). */
   text?: string;
   /** For a table block, which list of the call it shows. Without it: the pick-a-row list, else the response if it is a list, else its first list. */
   listId?: string;
