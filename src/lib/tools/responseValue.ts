@@ -265,7 +265,7 @@ export function responseText(source: ResponseSource | undefined, pattern = ""): 
   if (pattern === "") return { ok: true, value: response.body };
   let match: RegExpExecArray | null;
   try {
-    match = new RegExp(pattern).exec(response.body);
+    match = new RegExp(pattern, "m").exec(response.body);
   } catch (e) {
     return fail({ kind: "bad-pattern", message: e instanceof Error ? e.message : String(e) });
   }

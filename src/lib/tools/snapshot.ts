@@ -78,7 +78,7 @@ function blockHtml(block: ToolBlock, input: SnapshotInput): string {
         body = `<pre>${esc(jsonText(block, call, result) || "(nothing at that path)")}</pre>`;
         break;
       case "text": {
-        const t = responseText(result, block.text);
+        const t = responseText(result, block.pattern);
         body = t.ok ? `<pre>${esc(String(t.value))}</pre>` : `<p>${valueHtml("", t.reason)}</p>`;
         break;
       }

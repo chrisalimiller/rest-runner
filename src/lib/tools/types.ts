@@ -157,8 +157,10 @@ export interface ToolBlock {
   /** For an input block, the input it shows. */
   inputName?: string;
   fields: BlockField[];
-  /** A note's text, a Number block's unit, an Action's confirm text, a Text block's pattern (a regular expression). */
+  /** A note's text, a Number block's unit, an Action's confirm text. */
   text?: string;
+  /** For a Text block: a regular expression, matched per line (^ and $ mark a line). The block shows its first match, or its first capture group; without it, the whole body. Kept exactly as typed. */
+  pattern?: string;
   /** For a table block, which list of the call it shows. Without it: the pick-a-row list, else the response if it is a list, else its first list. */
   listId?: string;
   /** For a table block: each row opens to show the item's other fields and the lists inside it. Off when missing. */

@@ -555,7 +555,7 @@ function OkBody({ block, tool, call, result, state, actions }: { block: ToolBloc
     }
     case "text": {
       // Text, never markup: an HTML body shows as its source.
-      const t = responseText(result, block.text);
+      const t = responseText(result, block.pattern);
       return t.ok ? <pre className="code-view tool-text">{String(t.value)}</pre> : <p><EmptyNote reason={t.reason} /></p>;
     }
     case "image": {

@@ -37,6 +37,13 @@ describe("Text block value", () => {
     expect(responseText(page, "Order (x)?\\d+")).toEqual({ ok: true, value: "" });
   });
 
+  it("matches ^ and $ at each line of the body", () => {
+    const lines = done("Name: Ada\nTotal: 42\nPaid: yes\n", "text/plain");
+    expect(responseText(lines, "^Total: (\\d+)$")).toEqual({ ok: true, value: "42" });
+    expect(responseText(lines, "^Paid: (.+)$")).toEqual({ ok: true, value: "yes" });
+    expect(responseText(lines, "^Ada")).toMatchObject({ ok: false });
+  });
+
   it("says why there is nothing to show", () => {
     expect(reason(responseText(page, "Refund (\\d+)"))).toBe("Nothing in the response matches Refund (\\d+)");
     expect(reason(responseText(page, "Order (\\d+"))).toMatch(/^The pattern cannot be used: /);
@@ -104,8 +111,15 @@ describe("Text and Image blocks on the page", () => {
   });
 
   it("survive cleanTools with the pattern", () => {
-    const [t] = cleanTools([withBlocks({ ...text, text: "Order (\\d+)" }, image)]);
-    expect(t.blocks.map((b) => [b.type, b.text])).toEqual([["text", "Order (\\d+)"], ["image", undefined]]);
+    const [t] = cleanTools([withBlocks({ ...text, pattern: "Order (\\d+)" }, image)]);
+    expect(t.blocks.map((b) => [b.type, b.pattern, b.text])).toEqual([["text", "Order (\\d+)", undefined], ["image", undefined, undefined]]);
+  });
+
+  it("keep the pattern as typed, spaces included, and only on a Text block", () => {
+    const [t] = cleanTools([withBlocks({ ...text, pattern: " Total: (.+) " }, { ...image, pattern: "x" }, { ...text, id: "t2", pattern: "" })]);
+    expect(t.blocks.map((b) => b.pattern)).toEqual([" Total: (.+) ", undefined, undefined]);
+    // The block's own `text` is no longer where a pattern lives.
+    expect(cleanTools([withBlocks({ ...text, text: "Order (\\d+)" })])[0].blocks[0].pattern).toBeUndefined();
   });
 });
 

@@ -223,6 +223,7 @@ function cleanBlock(v: unknown, index: number): ToolBlock | null {
     ...(typeof v.inputName === "string" && v.inputName !== "" ? { inputName: v.inputName } : {}),
     fields,
     ...(typeof v.text === "string" ? { text: v.text } : {}),
+    ...(v.type === "text" && typeof v.pattern === "string" && v.pattern !== "" ? { pattern: v.pattern } : {}),
     ...(typeof v.listId === "string" && v.listId !== "" ? { listId: v.listId } : {}),
     ...(v.expandable === true && v.type === "table" ? { expandable: true } : {}),
     row,

@@ -898,12 +898,12 @@ function StepFormat({ work, block, setBlock, call, state }: { work: Tool; block:
 
 /** The optional pattern of a Text block, with what it finds in the sample response. */
 function TextPattern({ block, setBlock, result }: { block: ToolBlock; setBlock: (b: ToolBlock) => void; result: CallResult | undefined }) {
-  const shown = result ? responseText(result, block.text) : null;
+  const shown = result ? responseText(result, block.pattern) : null;
   return (
     <label className="field">
       Pattern (optional)
-      <input type="text" className="mono" value={block.text ?? ""} placeholder="Order (\d+) shipped" onChange={(e) => setBlock({ ...block, text: e.target.value })} spellCheck={false} />
-      <span className="small muted">A regular expression. The block shows its first match, or the part in its first ( ) when it has one. Empty shows the whole response.</span>
+      <input type="text" className="mono" value={block.pattern ?? ""} placeholder="Order (\d+) shipped" onChange={(e) => setBlock({ ...block, pattern: e.target.value })} spellCheck={false} />
+      <span className="small muted">A regular expression; ^ and $ match at each line. The block shows its first match, or the part in its first ( ) when it has one. Empty shows the whole response.</span>
       {shown && (
         <span className={`small ${shown.ok ? "" : "tone-warn"}`} role="status">
           {shown.ok ? `Shows: ${String(shown.value).slice(0, 200)}` : emptyMessage(shown.reason)}
