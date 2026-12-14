@@ -292,6 +292,16 @@
   user-select: none;
 }
 
+/* Why a value is empty (not JSON, no such field, ...), in the place of the dash. */
+.tool-empty {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.tool-partial > .tool-problem {
+  margin-bottom: 10px;
+}
+
 .tool-waiting-pick {
   color: var(--muted);
 }

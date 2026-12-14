@@ -413,3 +413,78 @@ describe("InputControl", () => {
     expect(html).toContain("selected");
   });
 });
+
+function raw(callId: string, body: string, headers: [string, string][] = [], status = 200): CallResult {
+  return { callId, name: callId, state: "done", status, durationMs: 80, response: { status, statusText: "OK", headers, body, sizeBytes: body.length, durationMs: 80 } };
+}
+
+describe("an empty value says why", () => {
+  it("Fields: names the kind of a response that is not JSON, and the first missing step of a path", () => {
+    const xml = card("b-subscriber", stateOf([raw("c-subscriber", "<a><b/></a>", [["content-type", "application/xml"]])]));
+    expect(xml).toContain("Response is XML, not JSON");
+    expect(xml).toContain('data-empty="not-json"');
+    expect(xml).not.toContain("<dd>—</dd>");
+    const miss = card("b-subscriber", stateOf([done("c-subscriber", { other: 1 })]));
+    expect(miss).toContain("No field &quot;name&quot; in the response");
+    expect(miss).toContain('data-empty="path-missing"');
+  });
+
+  it("Fields: a value that was found and is empty keeps the dash", () => {
+    const html = card("b-subscriber", stateOf([done("c-subscriber", { name: null, joined: "2021-03-14", autoPay: false })]));
+    expect(html).toContain("<dt>Name</dt><dd>—</dd>");
+    expect(html).not.toContain("tool-empty");
+  });
+
+  it("Number and Status: the reason replaces the big dash and the badge", () => {
+    const num = card("b-balance", stateOf([raw("c-account", "all fine", [["content-type", "text/plain"]])]));
+    expect(num).toContain("Response is text, not JSON");
+    expect(num).not.toContain("tool-number-value");
+    const status = card("b-status", stateOf([done("c-account", { nothing: true })]));
+    expect(status).toContain("No field &quot;status&quot; in the response");
+    expect(status).not.toContain("tool-badge");
+  });
+
+  it("Table: not JSON, or no list, instead of \"No rows.\"", () => {
+    const html = card("b-invoices", stateOf([raw("c-invoices", "<html></html>", [["content-type", "text/html"]])]));
+    expect(html).toContain("Response is HTML, not JSON");
+    expect(html).not.toContain("No rows.");
+    expect(card("b-invoices", stateOf([done("c-invoices", { total: 3 })]))).toContain("No list in the response to show as rows");
+    expect(card("b-invoices", stateOf([done("c-invoices", { invoices: [] })]))).toContain("No rows.");
+  });
+
+  it("shows the status, time and a header of any response, JSON or not", () => {
+    const t: Tool = {
+      ...tool,
+      blocks: tool.blocks.map((b) => (b.id === "b-subscriber" ? { ...b, fields: ["@status", "@duration", "@header.x-total-count"].map((path) => ({ path, label: path, format: "text" as const })) } : b)),
+    };
+    const html = card("b-subscriber", stateOf([raw("c-subscriber", "<a/>", [["X-Total-Count", "42"]], 206)]), t);
+    expect(html).toContain("<dt>@status</dt><dd>206</dd>");
+    expect(html).toContain("<dt>@duration</dt><dd>80</dd>");
+    expect(html).toContain("<dt>@header.x-total-count</dt><dd>42</dd>");
+  });
+});
+
+describe("a GraphQL answer with errors and data", () => {
+  const t: Tool = {
+    ...tool,
+    blocks: tool.blocks.map((b) => (b.id === "b-subscriber" ? { ...b, fields: [{ path: "$.data.name", label: "Name", format: "text" as const }] } : b)),
+  };
+
+  it("shows the errors and still fills the blocks from the data", () => {
+    const body = JSON.stringify({ data: { name: "Ada" }, errors: [{ message: "Field x is not allowed" }] });
+    const result: CallResult = { ...raw("c-subscriber", body), graphqlErrors: ["Field x is not allowed"] };
+    const html = card("b-subscriber", stateOf([result]), t);
+    expect(html).toContain("GraphQL errors");
+    expect(html).toContain("Field x is not allowed");
+    expect(html).toContain("<dt>Name</dt><dd>Ada</dd>");
+    expect(html).toContain('data-state="http-error"');
+  });
+
+  it("shows only the errors when there is no data", () => {
+    const body = JSON.stringify({ data: null, errors: [{ message: "boom" }] });
+    const result: CallResult = { ...raw("c-subscriber", body), graphqlErrors: ["boom"] };
+    const html = card("b-subscriber", stateOf([result]), t);
+    expect(html).toContain("boom");
+    expect(html).not.toContain("<dt>Name</dt>");
+  });
+});
