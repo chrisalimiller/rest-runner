@@ -7,6 +7,7 @@ import type { Environment } from "../environments";
 import { dependentCalls, listSource, resolveInputs, runEachItem, runLookup, runLookupCall, runWriteCall, ToolNotRunnableError, valueResolver, withEachResult, withPicks, writeCallGuard } from "./engine";
 import { callNeeds, descendantListIds, findList, pickOf, readList, rememberedIndex } from "./lists";
 import { saveLookup } from "./lookupStore";
+import type { RecordMetrics } from "./metrics";
 import { orderCalls } from "./order";
 import { mergeRefresh, refreshPickItem, refreshPickRow } from "./refresh";
 import type { CallResult, LookupRecord, Tool } from "./types";
@@ -79,6 +80,11 @@ export interface LookupDeps {
   scripts: ScriptRunner;
   /** Replaced in tests. Default: saveLookup, which also trims old lookups. */
   save?: (record: LookupRecord, keepHistory: boolean) => Promise<unknown>;
+  /**
+   * Stores the readings of the fields that keep a history, after each whole lookup or refresh that was not stopped. Without it nothing
+   * is stored (Build mode's sample runs pass none). A failure here is ignored: it never touches the lookup.
+   */
+  record?: RecordMetrics;
 }
 
 const START: SessionState = {
@@ -329,11 +335,24 @@ export class ToolSession {
       }
       const merged = mergeRefresh(this.state.results, run.results);
       this.set({ results: merged.results, refreshing: false, ranAt: Date.now(), startedAt: run.startedAt, recordId: null, refreshFailed: merged.failed });
+      // The new answers only: an old answer kept for a call that failed this time is not a reading of now.
+      await this.record(tool, Object.fromEntries(run.results.map((r) => [r.callId, r])), run.startedAt, deps);
     } catch {
       if (this.refreshAbort !== controller) return;
       this.set({ refreshing: false, ranAt: Date.now(), refreshFailed: tool.calls.filter((c) => !c.write).map((c) => c.id) });
     } finally {
       if (this.refreshAbort === controller) this.refreshAbort = null;
+    }
+  }
+
+  /** Hands the answers of a finished run to the metrics store, with the time the run started. Never throws: history is a convenience. */
+  private async record(tool: Tool, results: Record<string, CallResult>, startedAt: string, deps: Pick<LookupDeps, "record">): Promise<void> {
+    if (!deps.record) return;
+    const at = Date.parse(startedAt);
+    try {
+      await deps.record(tool, results, Number.isNaN(at) ? Date.now() : at);
+    } catch {
+      // The readings could not be stored; the answers on screen are still good.
     }
   }
 
@@ -430,6 +449,7 @@ export class ToolSession {
       for (const r of run.results) results[r.callId] = r;
       const record: LookupRecord = { ...run, inputs, toolName: tool.name, environmentName: deps.environmentName };
       this.set({ results, sending: [], running: false, startedAt: run.startedAt, recordId: tool.settings.keepHistory ? run.id : null, pending: [], stopped: run.stopped, ranAt: Date.now() });
+      if (!run.stopped) await this.record(tool, results, run.startedAt, deps);
       try {
         await (deps.save ?? saveLookup)(record, tool.settings.keepHistory);
       } catch {

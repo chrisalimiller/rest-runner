@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { removeField, renameBlock, renameField, setFieldFormat, setFieldRules } from "../../lib/tools/builder";
 import { blockTakesRules, cleanRules } from "../../lib/tools/formatRules";
+import { canAlert, fieldCanTrack, setFieldHistory } from "../../lib/tools/trackable";
 import { FIELD_FORMATS, type FieldFormat, type FormatRule, type ToolBlock } from "../../lib/tools/types";
 import { FORMAT_LABELS } from "../../lib/tools/view";
 import { ExitDiv } from "../ExitDiv";
@@ -84,6 +85,8 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
   const [label, setLabel] = useState(f?.label ?? "");
   const [format, setFormat] = useState<FieldFormat>(f?.format ?? "text");
   const [rules, setRules] = useState<FormatRule[]>(f?.rules ?? []);
+  const [track, setTrack] = useState(f?.track === true);
+  const [alert, setAlert] = useState(f?.alert === true);
   const [pos] = useState(() => placeNear(anchor.getBoundingClientRect()));
   const box = useRef<HTMLDivElement>(null);
   const settled = useRef(false);
@@ -97,7 +100,7 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
   const apply = (focus: FocusAfter) => {
     if (!settle()) return;
     // Only finished rules are kept; one still waiting for its value is dropped.
-    const next = setFieldRules(setFieldFormat(renameField(block, index, label), index, format), index, cleanRules(rules));
+    const next = setFieldHistory(setFieldRules(setFieldFormat(renameField(block, index, label), index, format), index, cleanRules(rules)), index, { track, alert });
     if (next !== block) edit.onBlock(next);
     onClose(focus);
   };
@@ -155,6 +158,28 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
         </label>
       )}
       {hasRules && <FormatRulesEditor rules={rules} onChange={setRules} name={name} />}
+      {fieldCanTrack(block.type, { ...f, format }) && (
+        <fieldset className="block-edit-history">
+          <label className="check small" title="Store this value after every lookup and refresh, so the page can show how it changes">
+            <input
+              type="checkbox"
+              checked={track}
+              onChange={(e) => {
+                setTrack(e.target.checked);
+                if (!e.target.checked) setAlert(false);
+              }}
+            />
+            Keep history
+          </label>
+          {track && (
+            <label className="check small" title="Show a notice when a Critical or Warning colour rule starts to match this value">
+              <input type="checkbox" checked={alert} onChange={(e) => setAlert(e.target.checked)} />
+              Alert when a rule starts to match
+            </label>
+          )}
+          {track && alert && !canAlert(cleanRules(rules)) && <p className="small muted">Add a Critical or Warning colour rule, then the alert has something to watch.</p>}
+        </fieldset>
+      )}
       <div className="block-edit-foot">
         <code className="mono small muted block-edit-path" title={f.path}>
           {f.path}

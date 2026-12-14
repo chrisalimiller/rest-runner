@@ -204,6 +204,20 @@ describe("colour rules and the newer formats in a tools file", () => {
     expect(toolsVersionNeeded([withField({ rules: [] }).tool])).toBe(1);
   });
 
+  it("needs version 6 for history or an alert, and a field that does not keep one does not", () => {
+    expect(toolsVersionNeeded([withField({ track: true }, "number").tool])).toBe(6);
+    expect(toolsVersionNeeded([withField({ track: true, alert: true }, "table").tool])).toBe(6);
+    expect(toolsVersionNeeded([withField({ alert: true }).tool])).toBe(6);
+    expect(toolsVersionNeeded([withField({ format: "number" }, "number").tool])).toBe(1);
+  });
+
+  it("history and alerts survive a write and read of the file", () => {
+    const { collections, tool } = withField({ format: "number", track: true, alert: true, rules: [{ when: { op: "gt", value: "9" }, tone: "critical" }] }, "number");
+    const file = JSON.parse(toToolsFile([tool], collections));
+    expect(file.version).toBe(6);
+    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].blocks[0].fields[0]).toMatchObject({ track: true, alert: true });
+  });
+
   it("a newer format inside a Fields block's own table counts", () => {
     const rows = { listId: "l", item: { kind: "rows" as const, columns: [{ path: "size", label: "Size", format: "bytes" as const }] } };
     expect(toolsVersionNeeded([withField({ list: rows }).tool])).toBe(6);

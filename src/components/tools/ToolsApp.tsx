@@ -16,6 +16,8 @@ import { connectSuggestion, isDirty, saveBlockers, tidyTool, uniqueName } from "
 import { canRetryAlone } from "../../lib/tools/engine";
 import { applyTopSuggestion, fillBlankTool, isBlankTool, toolFromRequest, viewStillShown } from "../../lib/tools/fromRequest";
 import { clearLookups, deleteLookups, listLookups } from "../../lib/tools/lookupStore";
+import { alertMessage, metricsRecorder } from "../../lib/tools/metrics";
+import { deleteMetrics, metricsSink, notifyMetrics } from "../../lib/tools/metricsStore";
 import { refreshBlocker, runInFlight, withRefresh } from "../../lib/tools/refresh";
 import { sampleCollection, sampleTool, SAMPLE_COLLECTION_NAME } from "../../lib/tools/sample";
 import { SessionRegistry, type ToolSession } from "../../lib/tools/session";
@@ -104,6 +106,9 @@ export function ToolsApp({ active, shell, command }: Props) {
   activeRef.current = active;
   const scripts = useScriptRunner();
   const toast = useToast();
+  // Stores the readings of fields with Keep history after a lookup or refresh in Use mode (Build's sample runs store none).
+  // The app has no system notifications, so an alert (a Critical or Warning colour rule that just started to match) is a toast.
+  const recordMetrics = useMemo(() => metricsRecorder(metricsSink, (t, alerts) => toast.show({ message: alertMessage(t.name, alerts) }), notifyMetrics), [toast]);
 
   useEffect(() => {
     if (!saveTools(tools)) setNotice("Could not save tools: local storage is full.");
@@ -234,7 +239,7 @@ export function ToolsApp({ active, shell, command }: Props) {
       const envs = loadEnvironments();
       const env = envs.find((e) => e.id === t.settings.environmentId) ?? null;
       const s = registry.get(t.id);
-      const record = await s.lookup(t, { findRequest: requests, envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run });
+      const record = await s.lookup(t, { findRequest: requests, envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, record: recordMetrics });
       if (record) {
         refreshRecents(t.id);
         // The status bar marks a lookup with problems that finished while another section was on screen.
@@ -245,7 +250,7 @@ export function ToolsApp({ active, shell, command }: Props) {
         setSectionStatus("tools", { failed, unseen: failed > 0 && !activeRef.current });
       }
     },
-    [registry, scripts, refreshRecents],
+    [registry, scripts, refreshRecents, recordMetrics],
   );
   /** Run with sample: the same lookup, on the draft, answering to Build mode's own session. Nothing is saved to history. */
   const runSample = useCallback(
@@ -311,7 +316,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   /** What a quiet refresh (the whole page, or one block) needs to send. */
   const refreshDeps = (t: Tool) => {
     const env = loadEnvironments().find((e) => e.id === t.settings.environmentId) ?? null;
-    return { findRequest: readRequests(), envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run };
+    return { findRequest: readRequests(), envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, record: recordMetrics };
   };
   /** The refresh button of a block: that block's call and what reads from it, without blanking the page. */
   const refreshBlock = (s: ToolSession, t: Tool, callId: string) => s.refreshCall(t, callId, refreshDeps(t));
@@ -445,8 +450,11 @@ export function ToolsApp({ active, shell, command }: Props) {
         setTools((list) => reinsert(list, taken.item, taken.index));
         setOpenToolId(taken.item.id);
       },
-      // Its saved lookups go when the Undo time has passed.
-      onExpire: () => void clearLookups(target.id),
+      // Its saved lookups and kept readings go when the Undo time has passed.
+      onExpire: () => {
+        void clearLookups(target.id);
+        void deleteMetrics(target.id).catch(() => {});
+      },
     });
   };
 

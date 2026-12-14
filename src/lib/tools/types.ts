@@ -215,6 +215,23 @@ export interface BlockField {
   callId?: string;
   /** For a column of a table: kept in the tool but not shown. An expanded row shows its value with the item's other fields. */
   hidden?: true;
+  /**
+   * "Keep history": after each completed lookup or refresh, the value (every row, for a table column) is stored as a
+   * MetricPoint, so the page can show how it changed. Only numbers are stored. See trackable.ts for where it may be set.
+   */
+  track?: true;
+  /** With `track`: a notice when this value's critical or warning colour rule starts to match (see newAlerts in metrics.ts). */
+  alert?: true;
+}
+
+/** One reading of one tracked value. `metricKey` names the value (see metricKey in metrics.ts); `at` is when the lookup that read it started. */
+export interface MetricPoint {
+  toolId: string;
+  metricKey: string;
+  /** Epoch milliseconds. */
+  at: number;
+  /** Always a finite number. */
+  value: number;
 }
 
 export const MAX_BLOCKS_PER_ROW = 3;

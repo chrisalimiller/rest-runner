@@ -272,3 +272,43 @@ describe("colour rules and formats when loading", () => {
     expect(loadTools()).toEqual([tool]);
   });
 });
+
+describe("history and alerts when loading", () => {
+  const withField = (type: string, field: Record<string, unknown>) => [{ id: "t", blocks: [{ id: "b", type, fields: [{ path: "$.a", label: "A", format: "number", ...field }] }] }];
+  const fieldOf = (input: unknown) => cleanTools(input)[0].blocks[0].fields[0];
+
+  it("keeps track and alert on a Number, Fields and Table field", () => {
+    for (const type of ["number", "fields", "table"]) expect(fieldOf(withField(type, { track: true, alert: true }))).toMatchObject({ track: true, alert: true });
+  });
+
+  it("leaves no key behind for off, for anything but true, or for a block that has no history", () => {
+    expect(fieldOf(withField("number", { track: false, alert: true }))).not.toHaveProperty("track");
+    expect(fieldOf(withField("number", { track: "yes" }))).not.toHaveProperty("track");
+    expect(fieldOf(withField("number", {}))).not.toHaveProperty("track");
+    expect(fieldOf(withField("number", { track: true }))).not.toHaveProperty("alert");
+    for (const type of ["status", "json", "input"]) expect(fieldOf(withField(type, { track: true, alert: true }))).not.toHaveProperty("track");
+  });
+
+  it("an alert without a history is dropped: there is nothing to compare with", () => {
+    expect(fieldOf(withField("number", { alert: true }))).not.toHaveProperty("alert");
+  });
+
+  it("drops track where the value is not a quantity or several values at once", () => {
+    for (const format of ["date", "relative", "yes-no", "link"]) expect(fieldOf(withField("fields", { format, track: true }))).not.toHaveProperty("track");
+    for (const format of ["text", "number", "money", "percent", "bytes", "duration"]) expect(fieldOf(withField("fields", { format, track: true }))).toHaveProperty("track", true);
+    const list = (kind: string) => ({ list: { listId: "l", item: kind === "rows" ? { kind, columns: [{ path: "a", label: "A", format: "text" }] } : { kind, join: ", " } }, track: true });
+    expect(fieldOf(withField("fields", list("rows")))).not.toHaveProperty("track");
+    expect(fieldOf(withField("fields", list("all")))).not.toHaveProperty("track");
+    expect(fieldOf(withField("fields", { list: { listId: "l", item: { kind: "count" } }, track: true }))).toHaveProperty("track", true);
+  });
+
+  it("drops track on a column that reads another call once per item", () => {
+    expect(fieldOf(withField("table", { callId: "c2", track: true }))).not.toHaveProperty("track");
+  });
+
+  it("round-trips through storage", () => {
+    const tool = cleanTools(withField("number", { track: true, alert: true }))[0];
+    expect(saveTools([tool])).toBe(true);
+    expect(loadTools()).toEqual([tool]);
+  });
+});
