@@ -26,6 +26,29 @@ function card(blockId: string, state: SessionState, t = tool, a: Partial<BoardAc
 
 const subscriber = done("c-subscriber", { name: "Ada Lovelace", joined: "2021-03-14", autoPay: true, account: { id: "A-77", planId: "P-5" } });
 
+describe("the refresh button of a block", () => {
+  const live = stateOf([subscriber], { ranAt: Date.now() });
+  const withRefresh: Partial<BoardActions> = { onRefreshBlock: () => {} };
+  const button = (html: string) => html.match(/<button[^>]*tool-block-refresh[^>]*>/)?.[0];
+
+  it("is in a data block's header when the page can refresh blocks", () => {
+    expect(button(card("b-subscriber", live, tool, withRefresh))).toContain('aria-label="Refresh Subscriber"');
+    expect(button(card("b-subscriber", live, tool, withRefresh))).not.toContain("disabled");
+    expect(card("b-invoices", stateOf([]), tool, withRefresh)).toContain("tool-block-refresh");
+  });
+  it("is not there without a handler (Build mode), for a saved lookup, or for blocks that show no call", () => {
+    expect(card("b-subscriber", live)).not.toContain("tool-block-refresh");
+    expect(card("b-subscriber", { ...live, viewing: {} as never }, tool, withRefresh)).not.toContain("tool-block-refresh");
+    for (const id of ["b-note", "b-input", "b-suspend"]) expect(card(id, live, tool, withRefresh)).not.toContain("tool-block-refresh");
+  });
+  it("waits while a lookup, a refresh or its own call is running, and until there is something to refresh", () => {
+    expect(button(card("b-subscriber", { ...live, running: true }, tool, withRefresh))).toContain("disabled");
+    expect(button(card("b-subscriber", { ...live, refreshing: true }, tool, withRefresh))).toContain("disabled");
+    expect(button(card("b-subscriber", { ...live, sending: ["c-subscriber"] }, tool, withRefresh))).toContain("disabled");
+    expect(button(card("b-subscriber", stateOf([]), tool, withRefresh))).toContain("disabled");
+  });
+});
+
 describe("block types", () => {
   it("fields: label and value pairs, with only the time in the header and no request line", () => {
     const html = card("b-subscriber", stateOf([subscriber]));

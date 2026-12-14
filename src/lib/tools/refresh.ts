@@ -20,6 +20,12 @@ export function refreshFromValue(value: string): ToolRefresh | undefined {
   return value === "" ? undefined : { everySeconds: Number(value) as RefreshSeconds };
 }
 
+/** The tool with its refresh setting changed; `undefined` turns it off and leaves no key behind. */
+export function withRefresh(tool: Tool, refresh: ToolRefresh | undefined): Tool {
+  const { refresh: _old, ...rest } = tool;
+  return refresh ? { ...rest, refresh } : rest;
+}
+
 // ---- when the next run is due ----
 
 export type RefreshPlan =

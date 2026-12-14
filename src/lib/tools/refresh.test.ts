@@ -14,6 +14,7 @@ import {
   refreshPlan,
   RefreshTimer,
   runInFlight,
+  withRefresh,
   type RefreshClock,
   type RefreshInput,
   type RefreshView,
@@ -31,6 +32,17 @@ describe("labels and choices", () => {
   it("reads the select's value, with empty as off", () => {
     expect(refreshFromValue("")).toBeUndefined();
     expect(refreshFromValue("300")).toEqual({ everySeconds: 300 });
+  });
+});
+
+describe("withRefresh", () => {
+  it("sets the choice, and removes the key when turned off", () => {
+    const t = newTool("T");
+    const on = withRefresh(t, { everySeconds: 30 });
+    expect(on.refresh).toEqual({ everySeconds: 30 });
+    expect(withRefresh(on, { everySeconds: 900 }).refresh).toEqual({ everySeconds: 900 });
+    expect("refresh" in withRefresh(on, undefined)).toBe(false);
+    expect(withRefresh(withRefresh(on, undefined), undefined)).toEqual(t);
   });
 });
 

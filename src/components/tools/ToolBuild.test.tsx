@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { addFoundList, findLists, pickMappingPath } from "../../lib/tools/listBuilder";
 import { sampleFindRequest, sampleTool } from "../../lib/tools/sample";
 import type { SessionState } from "../../lib/tools/session";
-import type { CallResult } from "../../lib/tools/types";
+import type { CallResult, Tool } from "../../lib/tools/types";
 import { BlockPage } from "./BlockPage";
 import { CallsColumn } from "./CallsColumn";
 import { ConnectDialog, stepsFor } from "./ConnectDialog";
@@ -315,6 +315,15 @@ describe("tree and settings", () => {
     expect(html).toContain("Add input");
     expect(html).toContain("Look up when the tool is opened");
     expect(html).toContain("Staging");
+  });
+
+  it("the settings dialog offers the refresh choices, with the tool's own selected", () => {
+    const render = (t: Tool) => renderToStaticMarkup(<ToolSettingsDialog tool={t} environments={[]} onChange={noop} onClose={noop} />);
+    const html = render({ ...sampleTool(), refresh: { everySeconds: 900 } });
+    expect(html).toContain("Refresh by itself");
+    for (const label of ["Off", "Every 30 s", "Every 1 min", "Every 5 min", "Every 15 min"]) expect(html).toContain(`>${label}<`);
+    expect(html).toMatch(/<option value="900" selected="">Every 15 min</);
+    expect(render(sampleTool())).toMatch(/<option value="" selected="">Off</);
   });
 
   it("the unsaved dialog offers Save, Discard and Keep editing, and explains why Save is not possible", () => {
