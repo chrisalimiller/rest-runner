@@ -10,9 +10,9 @@ import { RULE_OPS, RULE_TONES, type FormatRule, type RuleOp, type RuleTone } fro
 export function FormatRulesEditor({ rules, onChange, name }: { rules: readonly FormatRule[]; onChange: (next: FormatRule[]) => void; name: string }) {
   const add = useRef<HTMLButtonElement>(null);
   return (
-    <fieldset className="rule-editor">
+    // With no rules the box and its legend are gone and only the Add button shows; the button stays the same element, so focus stays on it.
+    <fieldset className={rules.length === 0 ? "rule-editor rule-editor-empty" : "rule-editor"}>
       <legend>Colour rules</legend>
-      {rules.length === 0 && <p className="small muted rule-hint">Colour {name} when it matches. The first rule that matches wins.</p>}
       {rules.map((r, i) => (
         <div key={i} className="rule-row">
           <select className="rule-op" value={r.when.op} aria-label={`Rule ${i + 1}: when ${name}`} onChange={(e) => onChange(changeRule(rules, i, { op: e.target.value as RuleOp }))}>
@@ -45,8 +45,9 @@ export function FormatRulesEditor({ rules, onChange, name }: { rules: readonly F
           </button>
         </div>
       ))}
-      <button ref={add} type="button" className="link-btn small rule-add" onClick={() => onChange([...rules, newRule()])}>
-        Add a rule
+      {rules.length > 1 && <p className="small muted rule-hint">The first rule that matches wins.</p>}
+      <button ref={add} type="button" className="link-btn small rule-add" aria-label={rules.length === 0 ? `Add a colour rule for ${name}` : undefined} title={`Colour ${name} when its value matches`} onClick={() => onChange([...rules, newRule()])}>
+        {rules.length === 0 ? "Add a colour rule" : "Add a rule"}
       </button>
     </fieldset>
   );

@@ -1262,6 +1262,20 @@ button.call-request:hover {
   font-weight: 600;
 }
 
+.rule-editor-empty {
+  border: 0;
+  padding: 0;
+}
+
+.rule-editor-empty legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .rule-hint {
   margin: 0;
 }
@@ -1274,12 +1288,12 @@ button.call-request:hover {
 }
 
 .rule-row .rule-op {
-  flex: 1 1 140px;
+  flex: 1 1 110px;
   min-width: 0;
 }
 
 .rule-row .rule-value {
-  flex: 1 1 60px;
+  flex: 1 1 80px;
   min-width: 0;
   box-sizing: border-box;
 }
@@ -1951,6 +1965,7 @@ button.call-request:hover {
   position: fixed;
   z-index: 70;
   width: 260px;
+  overflow-y: auto;
   box-sizing: border-box;
   display: grid;
   gap: 10px;

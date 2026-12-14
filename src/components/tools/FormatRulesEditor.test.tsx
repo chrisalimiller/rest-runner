@@ -6,11 +6,19 @@ import { FormatRulesEditor } from "./FormatRulesEditor";
 const render = (rules: FormatRule[]) => renderToStaticMarkup(<FormatRulesEditor rules={rules} onChange={() => {}} name="CPU" />);
 
 describe("FormatRulesEditor", () => {
-  it("with no rules explains them and offers to add one", () => {
+  it("with no rules is only a button to add one, with no box around it", () => {
     const html = render([]);
-    expect(html).toContain("Colour CPU when it matches. The first rule that matches wins.");
-    expect(html).toContain("Add a rule");
+    expect(html).toContain("rule-editor-empty");
+    expect(html).toContain('aria-label="Add a colour rule for CPU"');
     expect(html).not.toContain("rule-row");
+    expect(html).not.toContain("The first rule that matches wins");
+  });
+
+  it("says the first match wins once there is more than one rule", () => {
+    const two: FormatRule[] = [{ when: { op: "gt", value: "90" }, tone: "critical" }, { when: { op: "gt", value: "70" }, tone: "warning" }];
+    expect(render(two)).toContain("The first rule that matches wins.");
+    expect(render(two.slice(0, 1))).not.toContain("The first rule that matches wins.");
+    expect(render(two)).not.toContain("rule-editor-empty");
   });
 
   it("a comparison has an op, a value and a colour, and can be removed", () => {
