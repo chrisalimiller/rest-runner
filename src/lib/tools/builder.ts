@@ -832,3 +832,10 @@ export function renameBlock(block: ToolBlock, title: string): ToolBlock {
   const next = title.trim();
   return block.title === next ? block : { ...block, title: next };
 }
+
+/** The index in `block.fields` of each column a table shows, in order: hidden fields are skipped, and when every one is hidden all show (the rule of `visibleColumns`). */
+export function visibleFieldIndexes(block: ToolBlock): number[] {
+  const all = block.fields.map((_, i) => i);
+  const shown = all.filter((i) => block.fields[i].hidden !== true);
+  return shown.length > 0 ? shown : all;
+}

@@ -643,7 +643,7 @@ describe("setPaginate", () => {
 });
 
 // ---- inline edits in Build mode ----
-import { renameBlock, renameField, setFieldFormat, updateBlock } from "./builder";
+import { renameBlock, renameField, setFieldFormat, updateBlock, visibleFieldIndexes } from "./builder";
 
 describe("inline edits", () => {
   const fields = () =>
@@ -712,5 +712,16 @@ describe("inline edits", () => {
     expect(next.blocks.filter((b) => b.id !== "b-subscriber")).toEqual(tool.blocks.filter((b) => b.id !== "b-subscriber"));
     expect(isDirty(tool, next)).toBe(true);
     expect(isDirty(tool, updateBlock(tool, before.id, renameField(before, 0, before.fields[0].label)))).toBe(false);
+  });
+});
+
+describe("visibleFieldIndexes", () => {
+  const field = (path: string, hidden?: boolean) => ({ path, label: path, format: "text" as const, ...(hidden ? { hidden } : {}) });
+  it("maps each shown column to its field, skipping hidden ones", () => {
+    expect(visibleFieldIndexes(newBlock("table", 0, { fields: [field("a"), field("b", true), field("c")] }))).toEqual([0, 2]);
+  });
+  it("shows every field when all are hidden, and none for a block with no fields", () => {
+    expect(visibleFieldIndexes(newBlock("table", 0, { fields: [field("a", true), field("b", true)] }))).toEqual([0, 1]);
+    expect(visibleFieldIndexes(newBlock("table", 0, { fields: [] }))).toEqual([]);
   });
 });
