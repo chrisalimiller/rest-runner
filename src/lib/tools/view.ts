@@ -8,6 +8,7 @@ import { callData, callBody, eachFailed, listSource, pickRows, readCallField, re
 import { chooseItem, eachPlan, filtered, listItems, listNote, type ValueResolver } from "./lists";
 import type { SortKey } from "./tableState";
 import { readResponseValue, responseJson, type EmptyReason, type ValueResult } from "./responseValue";
+import { bytesText, durationText, percentText, relativeText } from "./valueFormats";
 import { DEFAULT_ROWS_MAX, type BlockField, type CallResult, type EachResult, type FieldFormat, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "./types";
 
 /** What Use mode shows for tool blocks, worked out as plain data so it can be tested without a screen. */
@@ -41,14 +42,49 @@ function asDate(v: unknown): Date | null {
   return null;
 }
 
-/** A value as text in the chosen format. Anything that does not fit the format is shown as it is. */
-export function formatFieldValue(value: unknown, format: FieldFormat): string {
+/** How each format is named where it is picked. */
+export const FORMAT_LABELS: Record<FieldFormat, string> = {
+  text: "Text",
+  number: "Number",
+  money: "Money",
+  date: "Date",
+  "yes-no": "Yes / no",
+  percent: "Percent",
+  bytes: "File size",
+  duration: "Duration",
+  relative: "Time ago",
+  link: "Link",
+};
+
+/** A number a value reads as, for the formats that work on one. */
+function numberOf(v: unknown): number | null {
+  return isNumeric(v) ? Number(v) : null;
+}
+
+/** A value as text in the chosen format. Anything that does not fit the format is shown as it is. `now` is the moment "Time ago" counts from. */
+export function formatFieldValue(value: unknown, format: FieldFormat, now: number = Date.now()): string {
   if (value === undefined || value === null || value === "") return NO_VALUE;
   switch (format) {
     case "number":
       return isNumeric(value) ? Number(value).toLocaleString(undefined, { maximumFractionDigits: 6 }) : plain(value);
     case "money":
       return isNumeric(value) ? Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : plain(value);
+    case "percent": {
+      const n = numberOf(value);
+      return n === null ? plain(value) : percentText(n);
+    }
+    case "bytes": {
+      const n = numberOf(value);
+      return n === null ? plain(value) : bytesText(n);
+    }
+    case "duration": {
+      const n = numberOf(value);
+      return n === null ? plain(value) : durationText(n);
+    }
+    case "relative": {
+      const d = asDate(value);
+      return d ? relativeText(d.getTime(), now) : plain(value);
+    }
     case "date": {
       const d = asDate(value);
       if (!d) return plain(value);
@@ -440,7 +476,7 @@ export function visibleColumns(block: ToolBlock): BlockField[] {
 
 export function sortKey(v: unknown, format: FieldFormat = "text"): SortKey {
   if (v === undefined || v === null || v === "") return null;
-  if (format === "date") {
+  if (format === "date" || format === "relative") {
     const d = asDate(v);
     if (d) return d.getTime();
   }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { removeField, renameBlock, renameField, setFieldFormat } from "../../lib/tools/builder";
 import { FIELD_FORMATS, type FieldFormat, type ToolBlock } from "../../lib/tools/types";
+import { FORMAT_LABELS } from "../../lib/tools/view";
 import { ExitDiv } from "../ExitDiv";
 import { PencilIcon } from "../shell/Icons";
 import { useFocusTrap } from "../useFocusTrap";
@@ -9,8 +10,6 @@ import { useFocusTrap } from "../useFocusTrap";
 export interface BlockEditing {
   onBlock: (next: ToolBlock) => void;
 }
-
-const FORMAT_LABELS: Record<FieldFormat, string> = { text: "Text", number: "Number", money: "Money", date: "Date", "yes-no": "Yes / no" };
 
 export type FieldKind = "column" | "field";
 

@@ -11,12 +11,14 @@ import {
   inputsSummary,
   jsonText,
   lookupAsText,
+  NO_VALUE,
   numberView,
   parseColourMap,
   progressCounts,
   requestLine,
   rowDetail,
   runsOnEnter,
+  sortKey,
   statusBadgeView,
   statusLabel,
   statusTone,
@@ -305,5 +307,43 @@ describe("a table with hidden columns", () => {
     expect(keys[0]).toHaveLength(tableView(b, call, r).columns.length);
     const money = tableSortKeys(block("table", { fields: [cols[1]].map((c) => ({ ...c, hidden: undefined })) }), call, r);
     expect(money).toEqual([[1200], [5]]);
+  });
+});
+
+describe("formatFieldValue: percent, bytes, duration, time ago and link", () => {
+  const now = Date.UTC(2026, 11, 14, 12, 0, 0);
+
+  it("formats a number or numeric text, and shows anything else as it is", () => {
+    expect(formatFieldValue(0.42, "percent")).toBe("42%");
+    expect(formatFieldValue("42", "percent")).toBe("42%");
+    expect(formatFieldValue(1536, "bytes")).toBe("1.5 KB");
+    expect(formatFieldValue(1234, "duration")).toBe("1.2 s");
+    expect(formatFieldValue("n/a", "percent")).toBe("n/a");
+    expect(formatFieldValue("n/a", "bytes")).toBe("n/a");
+    expect(formatFieldValue(true, "duration")).toBe("true");
+  });
+
+  it("shows a dash for nothing, whatever the format", () => {
+    for (const f of ["percent", "bytes", "duration", "relative", "link"] as const) {
+      expect(formatFieldValue(undefined, f)).toBe(NO_VALUE);
+      expect(formatFieldValue(null, f)).toBe(NO_VALUE);
+      expect(formatFieldValue("", f)).toBe(NO_VALUE);
+    }
+  });
+
+  it("counts a date from the moment it is given", () => {
+    expect(formatFieldValue("2026-12-14T09:00:00Z", "relative", now)).toBe("3 h ago");
+    expect(formatFieldValue(new Date(now + 2 * 86_400_000).toISOString(), "relative", now)).toBe("in 2 days");
+    expect(formatFieldValue(Math.floor(now / 1000) - 600, "relative", now)).toBe("10 min ago");
+    expect(formatFieldValue("last week", "relative", now)).toBe("last week");
+  });
+
+  it("shows a link as its address", () => {
+    expect(formatFieldValue("https://example.com/x", "link")).toBe("https://example.com/x");
+    expect(formatFieldValue("javascript:alert(1)", "link")).toBe("javascript:alert(1)");
+  });
+
+  it("sorts time ago by the moment, not the words", () => {
+    expect(sortKey("2026-12-14T09:00:00Z", "relative")).toBe(Date.parse("2026-12-14T09:00:00Z"));
   });
 });
