@@ -149,6 +149,24 @@
   border: 1px solid var(--btn-border);
 }
 
+.tool-refresh {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+}
+
+.tool-refresh select {
+  height: calc(28px * var(--ui-scale));
+  padding: 0 8px;
+  font-size: var(--fs-sm);
+}
+
+.tool-use-head .tool-refresh-note {
+  margin: 0;
+  padding: 8px 0 0;
+}
+
 .tool-use-bar {
   display: flex;
   align-items: flex-end;
@@ -281,6 +299,28 @@
 .tool-block-status.loud {
   font-size: var(--fs-sm);
   font-weight: 600;
+}
+
+/* Quiet until looked at: the block's own refresh. Hover is not the "delete red" of a plain icon button. */
+.tool-block-refresh {
+  flex: none;
+  font-size: var(--fs-md);
+  opacity: 0.55;
+}
+
+.tool-block-refresh:disabled {
+  opacity: 0.3;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tool-block-refresh:hover:not(:disabled) {
+    color: var(--text);
+    opacity: 1;
+  }
+}
+
+.tool-block-refresh:focus-visible {
+  opacity: 1;
 }
 
 .tool-block-body {

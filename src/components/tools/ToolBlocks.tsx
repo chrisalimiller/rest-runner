@@ -45,6 +45,8 @@ export interface BoardActions {
   onInput: (name: string, value: string) => void;
   onRunKey: () => void;
   onRetry: (callId: string) => void;
+  /** The refresh button in a data block's header: run that block's call again, and the calls that read from it. Without this there is no button. */
+  onRefreshBlock?: (callId: string) => void;
   /** Send one item of a call that runs once per item again (Retry in a table cell). */
   onRetryItem?: (callId: string, index: number) => void;
   onOpenRequest: (requestId: string) => void;
@@ -172,6 +174,18 @@ export function BlockCard({ block, tool, state, findRequest, actions, edit }: Ca
           <span className={`tool-block-status tone-${head.tone}${head.loud ? " loud" : ""}`} title={sent}>
             {head.text}
           </span>
+        )}
+        {actions.onRefreshBlock && !edit && call && !state.viewing && (
+          <button
+            type="button"
+            className="icon-btn tool-block-refresh"
+            aria-label={`Refresh ${title || "block"}`}
+            title="Look this block up again"
+            disabled={!result || state.running || state.refreshing || state.sending.includes(call.id)}
+            onClick={() => actions.onRefreshBlock?.(call.id)}
+          >
+            ↻
+          </button>
         )}
         {menu}
       </header>

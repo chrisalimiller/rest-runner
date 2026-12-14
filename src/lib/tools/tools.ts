@@ -11,6 +11,7 @@ import {
   BLOCK_TYPES,
   FIELD_FORMATS,
   MAX_BLOCKS_PER_ROW,
+  REFRESH_SECONDS,
   type BlockField,
   type BlockType,
   type FieldFormat,
@@ -19,6 +20,7 @@ import {
   type ListRef,
   type PickRowSetting,
   type PlaceholderMapping,
+  type RefreshSeconds,
   type RowsColumn,
   type Tool,
   type ToolBlock,
@@ -235,6 +237,11 @@ function cleanBlock(v: unknown, index: number): ToolBlock | null {
   };
 }
 
+function cleanRefresh(v: unknown): Tool["refresh"] {
+  const seconds = isObject(v) ? v.everySeconds : undefined;
+  return REFRESH_SECONDS.find((n) => n === seconds) !== undefined ? { everySeconds: seconds as RefreshSeconds } : undefined;
+}
+
 /** Fills in anything missing from tools loaded from storage or an import, and drops what cannot be used. */
 export function cleanTools(input: unknown): Tool[] {
   if (!Array.isArray(input)) return [];
@@ -244,6 +251,7 @@ export function cleanTools(input: unknown): Tool[] {
     if (!isObject(t) || typeof t.id !== "string" || seen.has(t.id)) continue;
     seen.add(t.id);
     const s = isObject(t.settings) ? t.settings : {};
+    const refresh = cleanRefresh(t.refresh);
     const callIds = new Set<string>();
     const calls = (Array.isArray(t.calls) ? t.calls : []).map(cleanCall).filter((c): c is ToolCall => {
       if (!c || callIds.has(c.id)) return false;
@@ -262,6 +270,7 @@ export function cleanTools(input: unknown): Tool[] {
         runOnOpen: s.runOnOpen === true,
         keepHistory: s.keepHistory !== false,
       },
+      ...(refresh ? { refresh } : {}),
     });
   }
   return out;

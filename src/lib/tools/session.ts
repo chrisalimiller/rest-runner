@@ -8,6 +8,7 @@ import { dependentCalls, listSource, resolveInputs, runEachItem, runLookup, runL
 import { callNeeds, descendantListIds, findList, pickOf, readList, rememberedIndex } from "./lists";
 import { saveLookup } from "./lookupStore";
 import { orderCalls } from "./order";
+import { mergeRefresh, refreshPickItem, refreshPickRow } from "./refresh";
 import type { CallResult, LookupRecord, Tool } from "./types";
 
 /**
@@ -61,6 +62,12 @@ export interface SessionState {
   stopped: boolean;
   /** The saved lookups were read from storage (so opening the tool shows the latest one only once). */
   loaded: boolean;
+  /** A refresh of the whole lookup is running. The answers on screen stay until it ends. */
+  refreshing: boolean;
+  /** When the last lookup or refresh ended (ms). Null before a lookup made now, and while a saved one is shown. */
+  ranAt: number | null;
+  /** Calls whose last refresh failed, so the answer on screen is an earlier one. */
+  refreshFailed: string[];
 }
 
 export interface LookupDeps {
@@ -88,6 +95,9 @@ const START: SessionState = {
   error: null,
   stopped: false,
   loaded: false,
+  refreshing: false,
+  ranAt: null,
+  refreshFailed: [],
 };
 
 export interface ActionDeps extends Omit<LookupDeps, "save"> {
@@ -104,6 +114,7 @@ export class ToolSession {
   private state: SessionState = START;
   private listeners = new Set<() => void>();
   private abort: AbortController | null = null;
+  private refreshAbort: AbortController | null = null;
   private picks = new Map<string, (index: number | null) => void>();
   /** The inputs the answers on screen were made with (a lookup made now, or a saved one being viewed). */
   private shownInputs: Record<string, string> | null = null;
@@ -139,12 +150,18 @@ export class ToolSession {
     const results: Record<string, CallResult> = {};
     for (const r of record.results) results[r.callId] = r;
     this.shownInputs = { ...record.inputs };
-    this.set({ inputs: { ...record.inputs }, results, sending: [], writes: {}, writing: [], startedAt: record.startedAt, viewing: record, recordId: record.id, pending: [], error: null, stopped: record.stopped });
+    this.set({ inputs: { ...record.inputs }, results, sending: [], writes: {}, writing: [], startedAt: record.startedAt, viewing: record, recordId: record.id, pending: [], error: null, stopped: record.stopped, ranAt: null, refreshFailed: [] });
   }
 
-  /** Stops a running lookup: calls not yet started end as Stopped, sent ones are cancelled. */
+  /** A lookup or a refresh is running: answers on screen are not changed by anything else meanwhile. */
+  private get busy(): boolean {
+    return this.state.running || this.state.refreshing;
+  }
+
+  /** Stops a running lookup: calls not yet started end as Stopped, sent ones are cancelled. A running refresh is dropped and the answers on screen stay. */
   stop() {
     this.abort?.abort();
+    this.refreshAbort?.abort();
   }
 
   /** The user chose a row for a pick-a-row call, or (with `listId`) an item of one of a call's lists. Null for none. */
@@ -190,7 +207,7 @@ export class ToolSession {
    */
   async changePick(tool: Tool, callId: string, index: number | null, deps: Omit<LookupDeps, "save">): Promise<void> {
     const prev = this.state.results[callId];
-    if (this.state.running || !prev || prev.state !== "done") return;
+    if (this.busy || !prev || prev.state !== "done") return;
     const { picked: _old, ...rest } = prev;
     const next: CallResult = index === null ? rest : { ...rest, picked: { index } };
     const seeds = dependentCalls(tool, callId, deps.findRequest).filter((c) => !c.write).map((c) => c.id);
@@ -207,7 +224,7 @@ export class ToolSession {
     const prev = this.state.results[callId];
     const call = tool.calls.find((c) => c.id === callId);
     const list = call ? findList(call, listId) : undefined;
-    if (this.state.running || !prev || prev.state !== "done" || !call || !list) return;
+    if (this.busy || !prev || prev.state !== "done" || !call || !list) return;
     const resolve = valueResolver(tool, resolveInputs(tool, this.state.inputs), this.state.results);
     const read = readList(listSource(call, prev, resolve), listId);
     if (!read.ok) return;
@@ -228,8 +245,8 @@ export class ToolSession {
     await this.refresh(tool, callId, withPicks(prev, picks), seeds, deps);
   }
 
-  /** Puts `next` in place of a call's answer, clears the answers of `seeds` and of the calls that read from them, and runs those again in order. */
-  private async refresh(tool: Tool, callId: string, next: CallResult, seeds: string[], deps: Omit<LookupDeps, "save">): Promise<void> {
+  /** `seeds` and the calls that read from them, directly or through other calls. `callId` is never added by a dependency. */
+  private affectedBy(tool: Tool, callId: string, seeds: string[], deps: Pick<LookupDeps, "findRequest">): Set<string> {
     const affected = new Set<string>(seeds);
     const queue = [...seeds];
     while (queue.length > 0) {
@@ -241,6 +258,12 @@ export class ToolSession {
         }
       }
     }
+    return affected;
+  }
+
+  /** Puts `next` in place of a call's answer, clears the answers of `seeds` and of the calls that read from them, and runs those again in order. */
+  private async refresh(tool: Tool, callId: string, next: CallResult, seeds: string[], deps: Omit<LookupDeps, "save">): Promise<void> {
+    const affected = this.affectedBy(tool, callId, seeds, deps);
     const order = orderCalls(tool.calls, (c) => {
       const def = deps.findRequest(c.requestId);
       return def ? requestPlaceholders(def) : null;
@@ -248,7 +271,7 @@ export class ToolSession {
     const sequence = order.ok ? order.order.filter((c) => affected.has(c.id)).map((c) => c.id) : [...affected];
     const results = { ...this.state.results, [callId]: next };
     for (const id of sequence) delete results[id];
-    this.set({ results, sending: [...this.state.sending, ...sequence] });
+    this.set({ results, sending: [...this.state.sending, ...sequence], refreshFailed: this.state.refreshFailed.filter((x) => !affected.has(x)) });
     for (const id of sequence) {
       try {
         const r = await runLookupCall(tool, id, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, prior: this.state.results });
@@ -259,13 +282,68 @@ export class ToolSession {
     }
   }
 
+  /**
+   * The refresh button of a block: runs that block's call again, and the calls that read from it, and leaves the rest of the
+   * page as it is. A call that picks a row or has lists, or a call such a call reads from, is refreshed with the whole lookup
+   * (refreshAll), since its picks are not carried by a single call. Not while a lookup or refresh runs, nor for a saved lookup.
+   */
+  async refreshCall(tool: Tool, callId: string, deps: Omit<LookupDeps, "save">): Promise<void> {
+    const call = tool.calls.find((c) => c.id === callId);
+    const prev = this.state.results[callId];
+    if (!call || call.write || !prev || this.busy || this.state.viewing) return;
+    const affected = this.affectedBy(tool, callId, [callId], deps);
+    if (tool.calls.some((c) => affected.has(c.id) && (c.pickRow || c.lists?.length))) return this.refreshAll(tool, deps);
+    if (affected.size === 1) await this.retryCall(tool, callId, deps);
+    else await this.refresh(tool, callId, prev, [callId], deps);
+  }
+
+  /**
+   * Looks up again without blanking the page: the answers on screen stay until the new ones are in, then replace the ones that
+   * came back good (see mergeRefresh). A call that failed keeps its earlier answer and is listed in `refreshFailed`. Rows and
+   * items picked before are picked again without asking. Nothing is saved to history. Only lookup calls run, never an Action's.
+   * Not while a lookup or refresh runs, for a saved lookup, or before a first lookup. A new lookup replaces a refresh under way;
+   * Stop drops it.
+   */
+  async refreshAll(tool: Tool, deps: Omit<LookupDeps, "save">): Promise<void> {
+    const before = this.state;
+    if (this.busy || before.viewing || before.ranAt === null) return;
+    const controller = new AbortController();
+    this.refreshAbort = controller;
+    this.set({ refreshing: true });
+    const prior = before.results;
+    try {
+      const run = await runLookup(tool, before.inputs, {
+        findRequest: deps.findRequest,
+        envVars: deps.envVars,
+        send: deps.send,
+        scripts: deps.scripts,
+        signal: controller.signal,
+        pickRow: ({ call, rows }) => Promise.resolve(refreshPickRow(prior[call.id], rows)),
+        pickItem: ({ call, list, items }) => Promise.resolve(refreshPickItem(list, items, prior[call.id]?.picks?.[list.id])),
+      });
+      // A lookup started meanwhile has taken over the page.
+      if (this.refreshAbort !== controller) return;
+      if (controller.signal.aborted) {
+        this.set({ refreshing: false, stopped: true });
+        return;
+      }
+      const merged = mergeRefresh(this.state.results, run.results);
+      this.set({ results: merged.results, refreshing: false, ranAt: Date.now(), startedAt: run.startedAt, recordId: null, refreshFailed: merged.failed });
+    } catch {
+      if (this.refreshAbort !== controller) return;
+      this.set({ refreshing: false, ranAt: Date.now(), refreshFailed: tool.calls.filter((c) => !c.write).map((c) => c.id) });
+    } finally {
+      if (this.refreshAbort === controller) this.refreshAbort = null;
+    }
+  }
+
   /** Runs one lookup call again and puts its answer in place. The saved lookup is not changed. */
   async retryCall(tool: Tool, callId: string, deps: Omit<LookupDeps, "save">): Promise<CallResult | null> {
-    if (this.state.running || this.state.sending.includes(callId)) return null;
+    if (this.busy || this.state.sending.includes(callId)) return null;
     this.set({ sending: [...this.state.sending, callId] });
     try {
       const r = await runLookupCall(tool, callId, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, prior: this.state.results });
-      this.set({ results: { ...this.state.results, [callId]: r }, sending: this.state.sending.filter((id) => id !== callId) });
+      this.set({ results: { ...this.state.results, [callId]: r }, sending: this.state.sending.filter((id) => id !== callId), refreshFailed: this.state.refreshFailed.filter((id) => id !== callId) });
       return r;
     } catch {
       this.set({ sending: this.state.sending.filter((id) => id !== callId) });
@@ -280,7 +358,7 @@ export class ToolSession {
   async retryItem(tool: Tool, callId: string, index: number, deps: Omit<LookupDeps, "save">): Promise<void> {
     const prev = this.state.results[callId];
     const old = prev?.each?.find((e) => e.index === index);
-    if (this.state.running || !prev || !old || old.state === "pending") return;
+    if (this.busy || !prev || !old || old.state === "pending") return;
     const waiting = { index, ...(old.key ? { key: old.key } : {}), state: "pending" as const };
     this.set({ results: { ...this.state.results, [callId]: withEachResult(prev, waiting) } });
     let entry;
@@ -302,12 +380,15 @@ export class ToolSession {
     if (this.state.running) return null;
     const controller = new AbortController();
     this.abort = controller;
+    // A refresh under way is dropped: this lookup replaces what is on screen.
+    this.refreshAbort?.abort();
+    this.refreshAbort = null;
     const inputs = resolveInputs(tool, rawInputs);
     // Looking up again with the same inputs: an item picked before is picked again when a row with the same label comes back.
     const earlier = sameInputs(this.shownInputs, inputs) ? this.state.results : {};
     this.shownInputs = inputs;
     this.picks.clear();
-    this.set({ results: {}, sending: [], writes: {}, running: true, startedAt: new Date().toISOString(), viewing: null, recordId: null, pending: [], error: null, stopped: false });
+    this.set({ results: {}, sending: [], writes: {}, running: true, startedAt: new Date().toISOString(), viewing: null, recordId: null, pending: [], error: null, stopped: false, refreshing: false, refreshFailed: [] });
     try {
       const run = await runLookup(tool, rawInputs, {
         findRequest: deps.findRequest,
@@ -348,7 +429,7 @@ export class ToolSession {
       const results: Record<string, CallResult> = {};
       for (const r of run.results) results[r.callId] = r;
       const record: LookupRecord = { ...run, inputs, toolName: tool.name, environmentName: deps.environmentName };
-      this.set({ results, sending: [], running: false, startedAt: run.startedAt, recordId: tool.settings.keepHistory ? run.id : null, pending: [], stopped: run.stopped });
+      this.set({ results, sending: [], running: false, startedAt: run.startedAt, recordId: tool.settings.keepHistory ? run.id : null, pending: [], stopped: run.stopped, ranAt: Date.now() });
       try {
         await (deps.save ?? saveLookup)(record, tool.settings.keepHistory);
       } catch {

@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { whenLabel } from "../../lib/earlierSends";
+import { agoLabel, agoTickMs, refreshFromValue, refreshLabel, refreshNote } from "../../lib/tools/refresh";
 import type { SessionState } from "../../lib/tools/session";
-import type { Tool, ToolProblem } from "../../lib/tools/types";
+import { REFRESH_SECONDS, type Tool, type ToolProblem, type ToolRefresh } from "../../lib/tools/types";
 import { inputsSummary, progressCounts } from "../../lib/tools/view";
 import { guardFor, type Environment } from "../../lib/environments";
 import { ToolBoard, type BoardActions } from "./ToolBlocks";
@@ -16,6 +17,9 @@ interface Props {
   problems: ToolProblem[];
   /** False while the Tools section is hidden; focus-on-open waits for it. */
   active?: boolean;
+  /** Why the tool's auto-refresh cannot go on right now, when it is set to refresh. */
+  refreshPaused?: string | null;
+  onRefreshChange: (refresh: ToolRefresh | undefined) => void;
   onLookup: () => void;
   onStop: () => void;
   onCopyAll: () => void;
@@ -33,8 +37,18 @@ export function mayTakeFocus(active: { tagName: string; isContentEditable?: bool
   return !active.isContentEditable;
 }
 
+/** "Updated 40 s ago", counting on its own so the blocks below do not render again every second. */
+function UpdatedAgo({ at }: { at: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setTimeout(() => setNow(Date.now()), agoTickMs(Date.now() - at));
+    return () => window.clearTimeout(id);
+  }, [at, now]);
+  return <span title={new Date(at).toLocaleString()}>Updated {agoLabel(now - at)}</span>;
+}
+
 /** Use mode: the inputs and a Look up button in one header row, then the blocks. Nothing is sent until Look up (or Enter) is pressed. */
-export function ToolUse({ tool, state, findRequest, environment, problems, active = true, onLookup, onStop, onCopyAll, onSaveHtml, actions }: Props) {
+export function ToolUse({ tool, state, findRequest, environment, problems, active = true, refreshPaused = null, onRefreshChange, onLookup, onStop, onCopyAll, onSaveHtml, actions }: Props) {
   // Inputs live in the header row beside Look up; Input blocks would only repeat them, so the board leaves them out.
   const boardTool = tool.blocks.some((b) => b.type === "input") ? { ...tool, blocks: tool.blocks.filter((b) => b.type !== "input") } : tool;
   const onlyInputs = tool.blocks.length > 0 && boardTool.blocks.length === 0;
@@ -45,6 +59,7 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
     ? `Saved lookup · ${whenLabel(state.viewing.startedAt)}${state.viewing.environmentName ? ` · ${state.viewing.environmentName}` : ""}${inputsSummary(state.viewing.inputs) ? ` · ${inputsSummary(state.viewing.inputs)}` : ""} · Nothing was sent`
     : "";
   const hasAny = Object.keys(state.results).length > 0 || state.running;
+  const failedNote = refreshNote(tool, state.refreshFailed);
   const boardActions: BoardActions = { ...actions, onRunKey: onLookup };
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -66,6 +81,17 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
             {tool.description && <p className="muted small">{tool.description}</p>}
           </div>
           <div className="tool-head-actions">
+            <label className="tool-refresh" title="Look up again by itself while this tool is on screen. Action buttons never run by themselves.">
+              <span className="muted">Refresh</span>
+              <select value={tool.refresh?.everySeconds ?? ""} onChange={(e) => onRefreshChange(refreshFromValue(e.target.value))} aria-label="Refresh">
+                <option value="">{refreshLabel(undefined)}</option>
+                {REFRESH_SECONDS.map((n) => (
+                  <option key={n} value={n}>
+                    {refreshLabel(n)}
+                  </option>
+                ))}
+              </select>
+            </label>
             {state.running && (
               <button type="button" className="send cancel" onClick={onStop}>
                 Stop
@@ -109,7 +135,7 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
             )}
             {!state.viewing && state.startedAt && (
               <span className="muted">
-                {state.running ? "Looking up…" : `Looked up ${whenLabel(state.startedAt)}`}
+                {state.running ? "Looking up…" : state.refreshing ? "Refreshing…" : state.ranAt !== null ? <UpdatedAgo at={state.ranAt} /> : `Looked up ${whenLabel(state.startedAt)}`}
                 {state.stopped ? " · stopped" : ""}
               </span>
             )}
@@ -121,6 +147,16 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
             )}
           </div>
         </form>
+        {failedNote && (
+          <p className="tool-refresh-note small tone-warn" role="status">
+            {failedNote}
+          </p>
+        )}
+        {tool.refresh && refreshPaused && !state.error && (
+          <p className="tool-refresh-note small muted" role="status">
+            Refresh paused. {refreshPaused}
+          </p>
+        )}
         {state.error && (
           <p className="tool-error tone-bad" role="alert">
             {state.error}

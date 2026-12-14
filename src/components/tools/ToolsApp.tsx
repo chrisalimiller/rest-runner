@@ -16,13 +16,14 @@ import { connectSuggestion, isDirty, saveBlockers, tidyTool, uniqueName } from "
 import { canRetryAlone } from "../../lib/tools/engine";
 import { applyTopSuggestion, fillBlankTool, isBlankTool, toolFromRequest, viewStillShown } from "../../lib/tools/fromRequest";
 import { clearLookups, deleteLookups, listLookups } from "../../lib/tools/lookupStore";
+import { refreshBlocker, runInFlight, withRefresh } from "../../lib/tools/refresh";
 import { sampleCollection, sampleTool, SAMPLE_COLLECTION_NAME } from "../../lib/tools/sample";
 import { SessionRegistry, type ToolSession } from "../../lib/tools/session";
 import type { Suggestion } from "../../lib/tools/suggest";
 import { snapshotFileName, toToolSnapshot } from "../../lib/tools/snapshot";
 import { loadTools, newTool, saveTools, validateTool } from "../../lib/tools/tools";
 import { describeToolsImport, importToolsFile, toToolsFile } from "../../lib/tools/toolsFile";
-import type { LookupRecord, Tool } from "../../lib/tools/types";
+import type { LookupRecord, Tool, ToolRefresh } from "../../lib/tools/types";
 import { callView, environmentNames, lookupAsText, requestLine } from "../../lib/tools/view";
 import type { ShellCommand, ShellProps } from "../../Root";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
@@ -39,7 +40,7 @@ import { ToolBuild, type StarterHints } from "./ToolBuild";
 import { UnsavedDialog } from "./UnsavedDialog";
 import { ToolsSidebar } from "./ToolsSidebar";
 import { ToolUse } from "./ToolUse";
-import { useToolSession } from "./useToolSession";
+import { useAutoRefresh, useDocumentVisible, useToolSession } from "./useToolSession";
 import "./tools.css";
 import "../panelsSidebarMotion.css";
 
@@ -307,6 +308,30 @@ export function ToolsApp({ active, shell, command }: Props) {
   const lookUpRef = useRef(lookUp);
   lookUpRef.current = lookUp;
 
+  /** What a quiet refresh (the whole page, or one block) needs to send. */
+  const refreshDeps = (t: Tool) => {
+    const env = loadEnvironments().find((e) => e.id === t.settings.environmentId) ?? null;
+    return { findRequest: readRequests(), envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run };
+  };
+  /** The refresh button of a block: that block's call and what reads from it, without blanking the page. */
+  const refreshBlock = (s: ToolSession, t: Tool, callId: string) => s.refreshCall(t, callId, refreshDeps(t));
+  // Use mode with the tool on screen: looks up again by itself when the tool's Refresh setting says so.
+  const visible = useDocumentVisible() && active && mode === "use" && !!tool;
+  const refreshPaused = tool?.refresh
+    ? refreshBlocker(tool, { inputs: state.inputs, viewing: !!state.viewing, running: state.running, stopped: state.stopped, ranAt: state.ranAt }, problems.find((p) => p.level === "error")?.message ?? null)
+    : null;
+  useAutoRefresh({
+    refresh: tool?.refresh,
+    pausedReason: refreshPaused,
+    ranAt: state.ranAt,
+    inFlight: runInFlight(state),
+    visible,
+    run: () => {
+      const t = toolRef.current;
+      if (t) void registry.get(t.id).refreshAll(t, refreshDeps(t));
+    },
+  });
+
   // Opening a tool shows its latest saved lookup without sending anything (unless the tool asks to run on open).
   const toolId = tool?.id ?? null;
   const runOnOpen = tool?.settings.runOnOpen ?? false;
@@ -432,6 +457,12 @@ export function ToolsApp({ active, shell, command }: Props) {
     if (draft) editDraft({ ...draft, settings: { ...draft.settings, ...patch } });
   };
   const changeEnvironment = (id: string | null) => patchSettings({ environmentId: id });
+  /** The Refresh choice in the Use header. Like the settings above, it applies to the draft too, so Save does not undo it. */
+  const changeRefresh = (refresh: ToolRefresh | undefined) => {
+    if (!tool) return;
+    updateTool(withRefresh(tool, refresh));
+    if (draft) editDraft(withRefresh(draft, refresh));
+  };
 
   /** Edits made in the Variables panel go straight to storage, where Requests and the other sections read them. */
   const editEnvironments = useCallback((envs: Environment[]) => {
@@ -672,6 +703,8 @@ export function ToolsApp({ active, shell, command }: Props) {
                 environment={environment}
                 problems={problems}
                 active={active}
+                refreshPaused={refreshPaused}
+                onRefreshChange={changeRefresh}
                 onLookup={() => void lookUp(tool)}
                 onStop={() => session.stop()}
                 onCopyAll={() => copy(lookupAsText(tool, state.results, findRequest))}
@@ -681,6 +714,7 @@ export function ToolsApp({ active, shell, command }: Props) {
                   // Retry sends just that call when nothing reads its answer; otherwise it runs the whole lookup again.
                   onRetry: (callId) => void retry(session, tool, callId, () => void lookUp(tool)),
                   onRetryItem: (callId, index) => void retryItem(session, tool, callId, index),
+                  onRefreshBlock: (callId) => void refreshBlock(session, tool, callId),
                   onRunAction: (callId) => void runAction(session, tool, callId),
                   guard,
                   retryAlone: (callId) => canRetryAlone(tool, callId, findRequest),

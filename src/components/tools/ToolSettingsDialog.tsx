@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { Environment } from "../../lib/environments";
 import { addInput, parseOptions, removeInput, updateInput } from "../../lib/tools/builder";
-import type { Tool, ToolInput } from "../../lib/tools/types";
+import { refreshFromValue, refreshLabel, withRefresh } from "../../lib/tools/refresh";
+import { REFRESH_SECONDS, type Tool, type ToolInput } from "../../lib/tools/types";
 import { TrashIcon } from "../shell/Icons";
 import { Modal } from "../shell/Modal";
 
@@ -67,6 +68,18 @@ export function ToolSettingsDialog({ tool, environments, onChange, onClose, focu
             <input type="checkbox" checked={tool.settings.runOnOpen} onChange={(e) => onChange({ ...tool, settings: { ...tool.settings, runOnOpen: e.target.checked } })} />
             <span>Look up when the tool is opened</span>
           </label>
+          <label className="field">
+            Refresh by itself
+            <select value={tool.refresh?.everySeconds ?? ""} onChange={(e) => onChange(withRefresh(tool, refreshFromValue(e.target.value)))}>
+              <option value="">{refreshLabel(undefined)}</option>
+              {REFRESH_SECONDS.map((n) => (
+                <option key={n} value={n}>
+                  Every {refreshLabel(n)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="small muted">Looks up again while the tool is open in Use mode, and keeps the answers on screen if a call fails. It never presses an Action button. It starts after the first Look up; turn on "Look up when the tool is opened" to start with the tool.</p>
           <label className="check">
             <input type="checkbox" checked={tool.settings.keepHistory} onChange={(e) => onChange({ ...tool, settings: { ...tool.settings, keepHistory: e.target.checked } })} />
             <span>Keep recent lookups. Turning this off and saving removes the ones kept.</span>

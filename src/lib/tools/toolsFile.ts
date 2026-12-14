@@ -6,9 +6,9 @@ import { toolUsesLists, toolUsesRows } from "./lists";
 import { cleanTools } from "./tools";
 import type { Tool } from "./types";
 
-export const TOOLS_FILE_VERSION = 5;
+export const TOOLS_FILE_VERSION = 6;
 
-export type ToolsVersion = 1 | 2 | 3 | 5;
+export type ToolsVersion = 1 | 2 | 3 | 5 | 6;
 
 /** File format for exporting tools together with the saved requests they use. Same shape and rules as the flows file. */
 export interface ToolsFile {
@@ -36,8 +36,10 @@ export function requestsUsedBy(tools: Tool[], collections: Collection[]): Export
 const usesV5 = (t: Tool) =>
   t.blocks.some((b) => b.type === "text" || b.type === "image" || b.fields.some((f) => f.hidden)) || t.calls.some((c) => c.paginate !== undefined || c.lists?.some((l) => (l.transforms?.length ?? 0) > 0));
 
+const usesV6 = (t: Tool) => t.refresh !== undefined;
+
 export function toolsVersionNeeded(tools: Tool[]): ToolsVersion {
-  return tools.some(usesV5) ? 5 : tools.some(toolUsesRows) ? 3 : tools.some(toolUsesLists) ? 2 : 1;
+  return tools.some(usesV6) ? 6 : tools.some(usesV5) ? 5 : tools.some(toolUsesRows) ? 3 : tools.some(toolUsesLists) ? 2 : 1;
 }
 
 export function toolsFileVersionNeeded(tools: Tool[], requests: ExportedRequest[]): ToolsFile["version"] {
