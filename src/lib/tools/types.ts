@@ -179,13 +179,33 @@ export interface ToolCall {
 export const BLOCK_TYPES = ["input", "fields", "table", "number", "status", "json", "text", "image", "note", "action"] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
-export const FIELD_FORMATS = ["text", "number", "date", "money", "yes-no"] as const;
+export const FIELD_FORMATS = ["text", "number", "date", "money", "yes-no", "percent", "bytes", "duration", "relative", "link"] as const;
 export type FieldFormat = (typeof FIELD_FORMATS)[number];
+
+/** The formats added in tools file version 6. A field that uses one cannot be read by an older app. */
+export const V6_FORMATS: readonly FieldFormat[] = ["percent", "bytes", "duration", "relative", "link"];
+
+export const RULE_OPS = ["gt", "gte", "lt", "lte", "eq", "ne", "contains", "empty", "not-empty"] as const;
+export type RuleOp = (typeof RULE_OPS)[number];
+
+export const RULE_TONES = ["good", "warning", "critical", "info", "muted"] as const;
+export type RuleTone = (typeof RULE_TONES)[number];
+
+/**
+ * Colours a value when it matches. `value` is what the value is compared with; `empty` and `not-empty` take none.
+ * A field's rules are tried in order and the first match wins (see toneFor in formatRules.ts).
+ */
+export interface FormatRule {
+  when: { op: RuleOp; value?: string };
+  tone: RuleTone;
+}
 
 export interface BlockField {
   path: string;
   label: string;
   format: FieldFormat;
+  /** Colours the value by what it is: the first matching rule's tone. Used by a Fields value, a Table cell and a Number value. */
+  rules?: FormatRule[];
   /** Reads the path from an item of a list of the block's call. Without it the path is read as before. */
   list?: ListRef;
   /**
