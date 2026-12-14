@@ -17,6 +17,7 @@ import {
   rawResponseText,
   requestLine,
   statusBadgeView,
+  pagesLabel,
   statusLabel,
   statusTone,
   tableView,
@@ -158,6 +159,11 @@ export function BlockCard({ block, tool, state, findRequest, actions }: CardProp
         )}
         {menu}
       </header>
+      {result?.pageRun?.stoppedReason && (
+        <p className="small tone-warn tool-page-note" role="status">
+          {result.pageRun.stoppedReason}
+        </p>
+      )}
       <div className={`tool-block-body${view.kind === "idle" || view.kind === "waiting" || view.kind === "running" || view.kind === "stopped" ? "" : " tool-block-reveal"}`}>
         <BlockBody block={block} tool={tool} call={call} result={result} view={view} state={state} actions={actions} hasRequest={!!def} findRequest={findRequest} />
         {raw && result && (
@@ -177,7 +183,8 @@ export function BlockCard({ block, tool, state, findRequest, actions }: CardProp
  */
 export function headerStatus(view: CallView): { text: string; tone: string; loud: boolean } | null {
   if ((view.kind === "ok" || view.kind === "http-error") && view.status >= 200 && view.status < 300 && !(view.kind === "http-error" && view.graphqlErrors)) {
-    return view.ms === undefined ? null : { text: formatMs(view.ms), tone: "faint", loud: false };
+    const text = [...(view.pages !== undefined ? [pagesLabel(view.pages)] : []), ...(view.ms !== undefined ? [formatMs(view.ms)] : [])].join(" · ");
+    return text === "" ? null : { text, tone: "faint", loud: false };
   }
   const text = statusLabel(view);
   return text ? { text, tone: statusTone(view), loud: view.kind === "http-error" || view.kind === "network-error" } : null;

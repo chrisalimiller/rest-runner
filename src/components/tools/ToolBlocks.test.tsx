@@ -190,6 +190,22 @@ describe("block states", () => {
     expect(headerStatus({ kind: "idle" })).toBeNull();
   });
 
+  it("a paginated call shows its page count next to the time", () => {
+    expect(headerStatus({ kind: "ok", status: 200, ms: 80, pages: 4 })).toMatchObject({ text: "4 pages · 80 ms", tone: "faint" });
+    expect(headerStatus({ kind: "ok", status: 200, ms: 80, pages: 1 })?.text).toBe("1 page · 80 ms");
+    expect(headerStatus({ kind: "http-error", status: 500, ms: 80, pages: 2 })?.text).toBe("500 · 2 pages · 80 ms");
+    const paged = { ...subscriber, pageRun: { pages: 4 } };
+    const html = card("b-subscriber", stateOf([paged]));
+    expect(html).toContain(">4 pages · 80 ms<");
+    expect(html).not.toContain("tool-page-note");
+  });
+
+  it("a paginated call that stopped short says why, in view", () => {
+    const html = card("b-subscriber", stateOf([{ ...subscriber, pageRun: { pages: 3, stoppedReason: "Stopped after page 3: 500" } }]));
+    expect(html).toContain(">3 pages · 80 ms<");
+    expect(html).toContain("Stopped after page 3: 500");
+  });
+
   it("a skipped call shows the engine's message", () => {
     const html = card("b-balance", stateOf([{ callId: "c-account", name: "Account", state: "skipped", reason: "needs-value", message: "Needs accountId from Subscriber" }]));
     expect(html).toContain("Needs accountId from Subscriber");
