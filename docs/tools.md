@@ -10,6 +10,16 @@ Open it with the **Tools** tab in the status bar along the bottom of the window 
 - **Calls:** saved requests (or examples) the tool runs. A call has its own name, so the same saved request can appear twice, filled in differently. Calls are not copies: edit the request in Requests and the tool uses the new version.
 - **Blocks:** the answers laid out on the page. Block types are **Input**, **Fields** (label and value pairs), **Table**, **Number**, **Status** (a coloured badge), **JSON**, **Text**, **Image**, **Note** and **Action** (a button). Up to three blocks share a row.
 
+## Make a tool from a request
+
+The quickest way to a working page: start from one saved request instead of an empty tool.
+
+- **Make a tool from this request** is in the row menu of a saved request in the Requests sidebar (right-click, or the row's ⋯ button). **Start from a request** is on an empty tool page (a tool with no request and no block, in Build, and the Tools page when no tool is open); it opens the same request picker as **Add request**.
+- The new tool is named after the request, and the request is its one call. Each `{{placeholder}}` in the request that no variable of the active environment answers becomes a text input of the same name (**orderId** is labelled "Order id"), mapped to that placeholder. A placeholder the environment answers stays an environment value, and the tool keeps that environment. A request that is a write request (POST, PUT, PATCH, DELETE) gets an **Action** button instead, which is never sent from Build.
+- If the request needs no inputs, **Run with sample** runs at once. Otherwise the tool opens in Build with the cursor in the first input and a line that says what to type and to press **Run with sample**.
+- When the sample answers, the best view that fits it (the first of the [suggested views](#build-mode)) is put on the page, already connected. A strip under the sample bar lists it with the other views that fit; click one to swap the block in place. The strip goes away once you edit the block or press **Dismiss**, and a call with no block still shows **Suggest views…** in the Calls column.
+- Like **New tool**, the tool opens in Build and is a draft: it shows **Unsaved changes** until you press **Save**, and **Discard** leaves the blank tool. On an empty page the open tool is filled in, so no extra blank tool is left behind.
+
 ## Use mode
 
 Use mode is the default when you open a tool.

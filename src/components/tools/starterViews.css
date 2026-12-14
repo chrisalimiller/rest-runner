@@ -1,0 +1,32 @@
+/* The views offered after a tool made from a request ran its sample. Reuses Connect's suggestion cards. */
+.starter-views {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-muted);
+  border-radius: var(--r-md);
+}
+
+.starter-views-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.starter-views-head p {
+  margin: 0;
+}
+
+.starter-views .cd-suggest-card[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+  cursor: default;
+}
+
+.starter-views-wrap {
+  padding: 8px 20px 0;
+}
+
+.start-from-request {
+  margin-top: 8px;
+}

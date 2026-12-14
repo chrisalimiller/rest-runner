@@ -35,6 +35,8 @@ interface Props {
   onOpenRequest: (node: RequestNode, permanent?: boolean) => void;
   onOpenExample: (node: RequestNode, example: RequestExample, permanent?: boolean) => void;
   onAction: (action: TreeAction) => void;
+  /** "Make a tool from this request": opens Tools with a new tool built from the saved request. */
+  onMakeTool?: (requestId: string) => void;
   /** Names of the tools that use any of these saved request or example ids. Requests used by tools say so in their menu. */
   toolsUsing?: (requestIds: string[]) => string[];
 }
@@ -160,6 +162,7 @@ export function CollectionTree(props: Props) {
     const menuItems: MenuItem[] = [
       ...(usedBy.length > 0 ? [{ label: usedByLabel(usedBy.length), note: usedBy.join(", "), run: () => {} }] : []),
       { label: "Open in new tab", run: run(() => props.onOpenRequest(node, true)) },
+      ...(props.onMakeTool ? [{ label: "Make a tool from this request", run: run(() => props.onMakeTool?.(node.id)) }] : []),
       { label: "Add example", run: run(() => onAction({ type: "add-example", requestId: node.id })) },
       { label: "Duplicate", run: run(() => onAction({ type: "duplicate", id: node.id })) },
       { label: "Rename", run: run(() => onRenamingChange(node.id)) },

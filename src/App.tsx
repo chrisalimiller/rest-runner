@@ -1209,6 +1209,7 @@ export default function App({ active = true, shell, command }: Props) {
         afterOpen();
       }}
       onAction={onTreeAction}
+      onMakeTool={shell.onMakeTool}
       toolsUsing={(ids) => toolsUsingRequests(loadTools(), ids).map((t) => t.name || "(unnamed)")}
     />
   );
