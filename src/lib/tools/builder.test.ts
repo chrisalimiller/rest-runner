@@ -200,7 +200,9 @@ describe("new blocks", () => {
   });
 
   it("the slash menu filters by name and hint", () => {
-    expect(filterBlockTypes("/").map((x) => x.type)).toHaveLength(10);
+    expect(filterBlockTypes("/").map((x) => x.type)).toHaveLength(11);
+    expect(filterBlockTypes("/ch").map((x) => x.type)).toEqual(["chart"]);
+    expect(filterBlockTypes("/line").map((x) => x.type)).toEqual(["chart"]);
     expect(filterBlockTypes("/ta").map((x) => x.type)).toEqual(["table"]);
     expect(filterBlockTypes("/num").map((x) => x.type)).toEqual(["number"]);
     expect(filterBlockTypes("/button").map((x) => x.type)).toEqual(["action"]);

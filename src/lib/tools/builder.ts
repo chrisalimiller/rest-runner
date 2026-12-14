@@ -3,6 +3,7 @@ import { requestPlaceholders } from "../request";
 import { parsePath } from "../testing/jsonPath";
 import type { HttpMethod, ResponseResult } from "../types";
 import { callBody, pickRows } from "./engine";
+import { blankChart } from "./chartSpec";
 import { cleanRules } from "./formatRules";
 import { refBreadcrumb } from "./listText";
 import { metaLabel, parsedBody } from "./responseValue";
@@ -51,6 +52,7 @@ export const BLOCK_INFO: readonly BlockInfo[] = [
   { type: "json", label: "JSON", hint: "The response, or part of it, as it came" },
   { type: "text", label: "Text", hint: "A text or HTML response, or the part a pattern finds" },
   { type: "image", label: "Image", hint: "An image the request returns" },
+  { type: "chart", label: "Chart", hint: "A line, bar or area of a list over time" },
   { type: "note", label: "Note", hint: "Text you write, such as a tip" },
   { type: "action", label: "Action", hint: "A button that runs a write request" },
 ];
@@ -166,7 +168,7 @@ export function blankBlock(tool: Tool, type: BlockType): ToolBlock {
   }
   if (type === "note") return newBlock(type, 0, { text: "" });
   const call = type === "action" ? tool.calls.find((c) => c.write) : tool.calls.length === 1 ? tool.calls[0] : undefined;
-  return newBlock(type, 0, call ? { callId: call.id } : {});
+  return newBlock(type, 0, { ...(call ? { callId: call.id } : {}), ...(type === "chart" ? { chart: blankChart() } : {}) });
 }
 
 /** Adds a block as a row of its own, last unless `atRow` says where. */
@@ -182,7 +184,7 @@ export function addBlock(blocks: readonly ToolBlock[], block: ToolBlock, atRow?:
  * block (a blank one the person just added) becomes the suggestion and keeps its place; without, a new block goes last.
  */
 export function connectSuggestion(tool: Tool, callId: string, s: Suggestion, blockId?: string): { tool: Tool; block: ToolBlock } {
-  const filled = { type: s.type, title: s.title, callId, fields: s.fields.map((f) => ({ ...f })) };
+  const filled = { type: s.type, title: s.title, callId, fields: s.fields.map((f) => ({ ...f })), ...(s.chart ? { chart: s.chart } : {}) };
   const old = blockId ? tool.blocks.find((b) => b.id === blockId) : undefined;
   if (old) {
     const block: ToolBlock = { id: old.id, row: old.row, ...filled };

@@ -29,7 +29,7 @@ export function StarterViews({ views, shownIndex, onChoose, onDismiss }: Props) 
                 {i === shownIndex ? " · on the page" : ""}
               </span>
               <span className="cd-suggest-why">{s.why}</span>
-              {s.fields.length > 0 && <span className="cd-suggest-fields muted small">{s.fields.map((f) => f.label).join(", ")}</span>}
+              {(s.chart ?? s.fields.length > 0) && <span className="cd-suggest-fields muted small">{(s.chart ? [s.chart.source.x, ...s.chart.source.y] : s.fields).map((f) => f.label).join(", ")}</span>}
             </button>
           </li>
         ))}
