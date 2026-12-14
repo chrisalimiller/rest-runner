@@ -1606,6 +1606,102 @@ button.call-request:hover {
   gap: 4px;
 }
 
+.cd-transform {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: var(--r-sm);
+  background: var(--bg-subtle, rgba(127, 127, 127, 0.08));
+}
+
+.cd-transform > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.cd-transform > p {
+  margin: 6px 0 0;
+}
+
+.cd-transform-steps {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.cd-transform-step {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  background: var(--bg-inset);
+  border: 1px solid var(--border-muted);
+}
+
+.cd-transform-head,
+.cd-transform-body,
+.cd-transform-aggregate,
+.cd-transform-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.cd-transform-add {
+  margin-top: 6px;
+}
+
+.cd-transform-num {
+  min-width: 1.4em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.cd-transform-tools {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.cd-flip {
+  display: inline-flex;
+  transform: rotate(180deg);
+}
+
+.cd-transform-group {
+  display: grid;
+  gap: 4px;
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.cd-transform-body input[type="text"],
+.cd-transform-aggregate input[type="text"] {
+  min-width: 0;
+  width: 150px;
+}
+
+.cd-transform-body input[type="number"] {
+  width: 80px;
+}
+
+.cd-transform-body .lc-compute-expr {
+  flex: 1 1 200px;
+  width: auto;
+}
+
+.cd-transform-note,
+.cd-transform-error {
+  margin: 0;
+}
+
 .cd-list-entry {
   flex-basis: 100%;
   min-width: 0;

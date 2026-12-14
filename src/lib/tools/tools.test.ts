@@ -186,3 +186,36 @@ describe("validateTool", () => {
     expect(hasToolErrors(validateTool(tool, find(req("r1"), req("r2"), req("r3"))))).toBe(true);
   });
 });
+
+describe("cleanTools: list transforms", () => {
+  const list = (extra: object) => ({ id: "l", name: "Orders", path: "$.orders", labelPath: "", choose: { kind: "none" }, ...extra });
+  const lists = (transforms: unknown) => cleanTools([{ id: "t", calls: [{ id: "c", lists: [list({ transforms })] }] }])[0].calls[0].lists![0];
+
+  it("keeps valid steps in order and drops the ones that cannot run", () => {
+    const kept = lists([
+      { kind: "where", path: "$.status", op: "eq", value: "failed" },
+      { kind: "where", path: "$.status", op: "like", value: "x" },
+      { kind: "sort", path: "$.amount", dir: "sideways" },
+      { kind: "compute", name: "x", expr: "(1" },
+      { kind: "sort", path: "$.amount", dir: "desc" },
+      { kind: "limit", count: 5 },
+    ]);
+    expect(kept.transforms).toEqual([
+      { kind: "where", path: "$.status", op: "eq", value: "failed" },
+      { kind: "sort", path: "$.amount", dir: "desc" },
+      { kind: "limit", count: 5 },
+    ]);
+  });
+
+  it("leaves the list without the field when no step is valid or none is given", () => {
+    expect("transforms" in lists([{ kind: "pivot" }])).toBe(false);
+    expect("transforms" in lists("nope")).toBe(false);
+    expect("transforms" in lists(undefined)).toBe(false);
+  });
+
+  it("does not turn an unknown comparison into eq (a rule's `where` still does, as before)", () => {
+    expect(lists([{ kind: "where", path: "$.a", op: "bogus", value: "1" }]).transforms).toBeUndefined();
+    const rule = cleanTools([{ id: "t", calls: [{ id: "c", lists: [list({ choose: { kind: "where", field: "$.a", op: "bogus", value: { fixed: "1" } } })] }] }])[0].calls[0].lists![0];
+    expect(rule.choose).toMatchObject({ kind: "where", op: "eq" });
+  });
+});

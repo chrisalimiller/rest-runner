@@ -1,5 +1,8 @@
 import { newId } from "../ids";
 import { readPath } from "../testing/jsonPath";
+import { applyTransforms } from "./transforms";
+import { valueText } from "./valueText";
+import { emptyMessage } from "./responseValue";
 import type { BlockField, ItemRule, ListItemChoice, ListPick, ListRef, PlaceholderMapping, Tool, ToolCall, ToolList, Where } from "./types";
 
 /**
@@ -11,13 +14,7 @@ import type { BlockField, ItemRule, ListItemChoice, ListPick, ListRef, Placehold
 /** Longest chain of parent lists, and deepest chain of "where" values reading other lists. Stops a rule that loops back on itself. */
 const MAX_DEPTH = 8;
 
-/** A value as the text that goes into a request. Null for nothing there (missing, null, empty text). */
-export function valueText(v: unknown): string | null {
-  if (v === undefined || v === null || v === "") return null;
-  if (typeof v === "string") return v;
-  if (typeof v === "number" || typeof v === "boolean" || typeof v === "bigint") return String(v);
-  return JSON.stringify(v);
-}
+export { valueText };
 
 /** The text a "where" rule compares with, or null when it is not known (yet). */
 export type ValueResolver = (m: PlaceholderMapping) => string | null;
@@ -32,7 +29,7 @@ export interface ListSource {
   resolve: ValueResolver;
 }
 
-export type ListFailureKind = "unknown-list" | "not-a-list" | "empty" | "no-item" | "not-picked" | "no-value" | "no-match" | "out-of-range";
+export type ListFailureKind = "unknown-list" | "not-a-list" | "empty" | "no-item" | "not-picked" | "no-value" | "no-match" | "out-of-range" | "bad-transform";
 
 /** Why a list could not give what was asked. `message` is ready to show. */
 export interface ListFailure {
@@ -80,7 +77,7 @@ function whereText(list: ToolList, field: string, op: "eq" | "ne", value: string
   return `No ${singular(list.name)} where ${field.replace(/^\$\.?/, "")} ${op === "eq" ? "=" : "≠"} ${value} in ${callName}`;
 }
 
-/** The items of a list. A list inside another list reads its path from the parent's chosen item. */
+/** The items of a list, after its Transform steps. A list inside another list reads its path from the parent's chosen item. */
 export function readList(src: ListSource, listId: string, depth = 0): ItemsRead {
   const list = findList(src.call, listId);
   if (!list) return fail("unknown-list", `${src.call.name}: a list that was removed is still used`);
@@ -92,7 +89,21 @@ export function readList(src: ListSource, listId: string, depth = 0): ItemsRead 
     base = parent.item;
   }
   const items = readPath(base, normPath(list.path));
-  return Array.isArray(items) ? { ok: true, items } : fail("not-a-list", `${list.name} is not a list in this response`);
+  if (!Array.isArray(items)) return fail("not-a-list", `${list.name} is not a list in this response`);
+  // The one place a list's items are read, so every table, field, value, pick and per-item call sees the transformed list.
+  if (!list.transforms?.length) return { ok: true, items };
+  const shaped = applyTransforms(items, list.transforms);
+  return shaped.ok ? { ok: true, items: shaped.items } : fail("bad-transform", `${list.name}: ${emptyMessage(shaped.reason)}`);
+}
+
+/** The items of a list as the response has them, before its Transform steps (what the Transform section of the Connect dialog starts from). */
+export function listItemsBeforeTransforms(src: ListSource, listId: string): unknown[] {
+  const bare = (l: ToolList): ToolList => {
+    const { transforms: _steps, ...rest } = l;
+    void _steps;
+    return rest;
+  };
+  return listItems({ ...src, call: { ...src.call, lists: src.call.lists?.map((l) => (l.id === listId ? bare(l) : l)) } }, listId);
 }
 
 /** The items of a list, empty when it cannot be read. */

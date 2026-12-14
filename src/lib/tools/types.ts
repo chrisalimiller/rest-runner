@@ -87,6 +87,32 @@ export interface ListRef {
   item?: ListItemChoice;
 }
 
+export const TRANSFORM_OPS = ["eq", "ne", "gt", "gte", "lt", "lte", "contains", "exists"] as const;
+/** How a "where" step compares an item's value with the step's value. `exists` ignores the value and keeps items that have one. */
+export type TransformOp = (typeof TRANSFORM_OPS)[number];
+
+export const AGGREGATE_FNS = ["count", "sum", "avg", "min", "max"] as const;
+export type AggregateFn = (typeof AGGREGATE_FNS)[number];
+
+/** One number a group step works out for each group. `count` counts the group's items (or, with a path, the ones that have a value there). */
+export type Aggregate = { name: string; fn: "count"; path?: string } | { name: string; fn: Exclude<AggregateFn, "count">; path: string };
+
+/**
+ * One step that reshapes a list before anything reads it. Paths are read inside an item, like a table column's path.
+ * - where: keeps the items whose value at `path` compares true with `value` (text, or numbers when both read as numbers)
+ * - sort: orders the items by the value at `path`; items with no value there go last
+ * - limit: keeps the first `count` items
+ * - group: one item per distinct value at `by` (an empty `by` makes one group of every item, which is how a number block reads a count or a sum).
+ *   Each group item is `{ key, <one field per aggregate> }`; a group of every item has no `key`.
+ * - compute: adds the field `name` to every item, worked out by `expr` (see transforms.ts)
+ */
+export type Transform =
+  | { kind: "where"; path: string; op: TransformOp; value: string }
+  | { kind: "sort"; path: string; dir: "asc" | "desc" }
+  | { kind: "limit"; count: number }
+  | { kind: "group"; by: string; aggregates: Aggregate[] }
+  | { kind: "compute"; name: string; expr: string };
+
 /** A named list inside one call's response, for example the services or devices of a customer. */
 export interface ToolList {
   /** Unique within the call. */
@@ -102,6 +128,8 @@ export interface ToolList {
   choose: ItemRule;
   /** With "ask", a list of one item is picked without asking. Default true. */
   autoPickSingle?: boolean;
+  /** Steps that filter, order, cut, group or add to the items, in this order, before any block, value or pick sees the list. Needs tools file version 5. */
+  transforms?: Transform[];
 }
 
 export interface PickRowSetting {

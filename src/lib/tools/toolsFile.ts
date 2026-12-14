@@ -9,7 +9,7 @@ import type { Tool } from "./types";
 /**
  * The newest tools file this version of the app reads. Version 2 is a file with a tool that uses lists, version 3 one
  * with a Fields block that shows a list as a table, version 4 one with a GraphQL request, version 5 one with a Text or
- * Image block, a call that fetches every page or a table with a hidden column.
+ * Image block, a call that fetches every page, a table with a hidden column or a list with Transform steps.
  */
 export const TOOLS_FILE_VERSION = 5;
 
@@ -38,9 +38,10 @@ export function requestsUsedBy(tools: Tool[], collections: Collection[]): Export
   return [...out.values()];
 }
 
-const usesV5 = (t: Tool) => t.blocks.some((b) => b.type === "text" || b.type === "image" || b.fields.some((f) => f.hidden)) || t.calls.some((c) => c.paginate !== undefined);
+const usesV5 = (t: Tool) =>
+  t.blocks.some((b) => b.type === "text" || b.type === "image" || b.fields.some((f) => f.hidden)) || t.calls.some((c) => c.paginate !== undefined || c.lists?.some((l) => (l.transforms?.length ?? 0) > 0));
 
-/** The oldest tools file version that can hold these tools: 1 unless a tool uses lists (2), a list as a table (3), a Text or Image block (5), a call that fetches every page (5), or a table with a hidden column (5). */
+/** The oldest tools file version that can hold these tools: 1 unless a tool uses lists (2), a list as a table (3), a Text or Image block (5), a call that fetches every page (5), a table with a hidden column (5), or a list with Transform steps (5). */
 export function toolsVersionNeeded(tools: Tool[]): ToolsVersion {
   return tools.some(usesV5) ? 5 : tools.some(toolUsesRows) ? 3 : tools.some(toolUsesLists) ? 2 : 1;
 }

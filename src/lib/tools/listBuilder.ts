@@ -4,7 +4,7 @@ import { addBlock, childPath, groupRows, guessFormat, guessLabelPath, isSingleFi
 import { eachPlan, findList, listsToAsk, nameFromPath, readList, type ListSource } from "./lists";
 import { responseJson } from "./responseValue";
 import { newBlock } from "./tools";
-import { MAX_BLOCKS_PER_ROW, type BlockField, type CallResult, type ItemRule, type ListItemChoice, type ListRef, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall, type ToolList } from "./types";
+import { MAX_BLOCKS_PER_ROW, type BlockField, type CallResult, type ItemRule, type ListItemChoice, type ListRef, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall, type ToolList, type Transform } from "./types";
 
 /**
  * The logic of setting up lists in Build mode, as plain functions over a tool: finding the lists in a sample response,
@@ -136,6 +136,18 @@ export function addListByPath(tool: Tool, callId: string, path: string, parentLi
 
 export function updateList(tool: Tool, callId: string, listId: string, patch: Partial<ToolList>): Tool {
   return updateCallLists(tool, callId, (ls) => ls.map((l) => (l.id === listId ? { ...l, ...patch } : l)));
+}
+
+/** Sets the Transform steps of a list. No steps leaves the list without the field. */
+export function setListTransforms(tool: Tool, callId: string, listId: string, transforms: Transform[]): Tool {
+  return updateCallLists(tool, callId, (ls) =>
+    ls.map((l) => {
+      if (l.id !== listId) return l;
+      const { transforms: _old, ...rest } = l;
+      void _old;
+      return transforms.length > 0 ? { ...rest, transforms } : rest;
+    }),
+  );
 }
 
 /** Removes a list and the lists inside it. What still reads them shows as a problem (unknown-list), and the lookup skips it with a reason. */

@@ -94,6 +94,8 @@ export type EmptyReason =
   | { kind: "bad-path"; message: string }
   /** A list could not give its item ("Customer has no devices", "No row picked in Devices"). `message` is ready to show. */
   | { kind: "list"; message: string }
+  /** A list whose Transform steps cannot run (a path with a typo, an expression that does not parse). `message` names the step. */
+  | { kind: "bad-transform"; message: string }
   /** A pick-a-row call whose row has not been picked. */
   | { kind: "no-row" }
   /** A table with no list to read rows from. */
@@ -136,6 +138,7 @@ const MESSAGES: Messages = {
   "no-header": (r) => `No "${r.name}" header in the response`,
   "bad-path": (r) => r.message,
   list: (r) => r.message,
+  "bad-transform": (r) => r.message,
   "no-row": () => "No row picked",
   "no-list": () => "No list in the response to show as rows",
   "call-failed": (r) => (r.error ? `Request failed: ${r.error}` : "Request got no response"),
