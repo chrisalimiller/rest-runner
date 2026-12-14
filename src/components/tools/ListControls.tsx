@@ -2,7 +2,7 @@ import { useId } from "react";
 import { CHOICE_KINDS, CHOICE_LABELS, RULE_KINDS, RULE_LABELS, choiceKind, choiceOfKind, itemFieldOptions, rowColumnOptions, ruleKind, ruleOfKind, type ChoiceKind, type RuleKind } from "../../lib/tools/listBuilder";
 import { choiceText } from "../../lib/tools/listText";
 import { AGGREGATE_LABELS, OP_LABELS, TRANSFORM_KINDS, TRANSFORM_LABELS, changeAggregateFn, changeKind, moveStep, newAggregate, newTransform, removeStep, replaceStep } from "../../lib/tools/transformEdit";
-import { traceTransforms, type StepTrace } from "../../lib/tools/transforms";
+import { countAfter, traceTransforms, type StepTrace } from "../../lib/tools/transforms";
 import { AGGREGATE_FNS, TRANSFORM_OPS, type Aggregate, type AggregateFn, type ItemRule, type ListItemChoice, type ListRef, type PlaceholderMapping, type Tool, type Transform, type TransformOp, type Where } from "../../lib/tools/types";
 import { ArrowDownIcon, TrashIcon } from "../shell/Icons";
 
@@ -200,14 +200,14 @@ const itemsText = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
 
 export function transformSummary(before: number, trace: readonly StepTrace[]): string | null {
   if (trace.length === 0) return null;
-  const after = trace[trace.length - 1].after;
+  const after = countAfter(trace[trace.length - 1]);
   return after === null ? null : `${before} → ${itemsText(after)}`;
 }
 
 export function TransformEditor({ steps, items, onChange, label }: { steps: readonly Transform[]; items: readonly unknown[]; onChange: (steps: Transform[]) => void; label: string }) {
   const trace = traceTransforms(items, steps);
   const summary = transformSummary(items.length, trace);
-  const failing = trace.some((t) => t.error !== null);
+  const failing = trace.some((t) => t.status === "failed");
   return (
     <details className="cd-transform" open={steps.length > 0 ? true : undefined}>
       <summary>
@@ -235,7 +235,7 @@ export function TransformEditor({ steps, items, onChange, label }: { steps: read
               count={steps.length}
               step={step}
               before={i === 0 ? items : trace[i - 1].items}
-              beforeCount={i === 0 ? items.length : trace[i - 1].after}
+              beforeCount={i === 0 ? items.length : countAfter(trace[i - 1])}
               trace={trace[i]}
               onChange={(next) => onChange(replaceStep(steps, i, next))}
               onMove={(to) => onChange(moveStep(steps, i, to))}
@@ -284,7 +284,7 @@ function TransformStep({ index, count, step, before, beforeCount, trace, onChang
             </option>
           ))}
         </select>
-        {trace.after !== null && beforeCount !== null && (
+        {trace.status === "ok" && beforeCount !== null && (
           <span className="muted small cd-transform-count">
             {beforeCount} → {trace.after}
           </span>
@@ -341,9 +341,9 @@ function TransformStep({ index, count, step, before, beforeCount, trace, onChang
           </>
         )}
       </div>
-      {step.kind === "compute" && !trace.error && <p className="small muted cd-transform-note">Numbers, "text", field paths, + - * / and brackets. + joins text. An item that has no value for a field gets no new field.</p>}
-      {step.kind === "group" && !trace.error && <p className="small muted cd-transform-note">{step.by.trim() === "" ? "One item for the whole list. A Number block can read each number from it." : "One item per value, with the value in key."}</p>}
-      {trace.error && (
+      {step.kind === "compute" && trace.status !== "failed" && <p className="small muted cd-transform-note">Numbers, "text", field paths, + - * / and brackets. + joins text. An item that has no value for a field gets no new field.</p>}
+      {step.kind === "group" && trace.status !== "failed" && <p className="small muted cd-transform-note">{step.by.trim() === "" ? "One item for the whole list. A Number block can read each number from it." : "One item per value, with the value in key."}</p>}
+      {trace.status === "failed" && (
         <p className="small tone-bad cd-transform-error" role="alert">
           {trace.error}
         </p>

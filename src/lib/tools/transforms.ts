@@ -359,10 +359,12 @@ export function applyTransforms(items: readonly unknown[], transforms: readonly 
   return { ok: true, items: steps.reduce<unknown[]>((current, run) => run(current), [...items]) };
 }
 
-export interface StepTrace {
-  after: number | null;
-  error: string | null;
-  items: unknown[];
+/** What one step did. `items` is what the next step reads; "after-failed" ran but has no count, because an earlier step could not run. */
+export type StepTrace = { items: unknown[] } & ({ status: "ok"; after: number } | { status: "failed"; error: string } | { status: "after-failed" });
+
+/** How many items the step left, or null when an earlier or its own failure makes that unknown. */
+export function countAfter(t: StepTrace): number | null {
+  return t.status === "ok" ? t.after : null;
 }
 
 export function traceTransforms(items: readonly unknown[], transforms: readonly Transform[]): StepTrace[] {
@@ -372,10 +374,10 @@ export function traceTransforms(items: readonly unknown[], transforms: readonly 
     const c = compile(t);
     if (typeof c === "string") {
       broken = true;
-      return { after: null, error: c, items: current };
+      return { status: "failed", error: c, items: current };
     }
     current = c(current);
-    return { after: broken ? null : current.length, error: null, items: current };
+    return broken ? { status: "after-failed", items: current } : { status: "ok", after: current.length, items: current };
   });
 }
 

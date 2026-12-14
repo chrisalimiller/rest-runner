@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { setListTransforms } from "./listBuilder";
 import { listItems, listItemsBeforeTransforms, type ListSource } from "./lists";
 import { newAggregate, changeAggregateFn, changeKind, moveStep, newTransform, removeStep, replaceStep } from "./transformEdit";
-import { applyTransforms, traceTransforms } from "./transforms";
+import { applyTransforms, countAfter, traceTransforms, type StepTrace } from "./transforms";
 import { newCall, newTool } from "./tools";
 import type { Tool, ToolList, Transform } from "./types";
 
@@ -16,11 +16,13 @@ const failed: Transform = { kind: "where", path: "$.status", op: "eq", value: "f
 const limit1: Transform = { kind: "limit", count: 1 };
 const sortDesc: Transform = { kind: "sort", path: "$.amount", dir: "desc" };
 
+const errorOf = (t: StepTrace) => (t.status === "failed" ? t.error : null);
+
 describe("traceTransforms", () => {
   it("says how many items each step leaves, and the items the next step reads", () => {
     const t = traceTransforms(items, [failed, sortDesc, limit1]);
-    expect(t.map((x) => x.after)).toEqual([2, 2, 1]);
-    expect(t.map((x) => x.error)).toEqual([null, null, null]);
+    expect(t.map(countAfter)).toEqual([2, 2, 1]);
+    expect(t.map(errorOf)).toEqual([null, null, null]);
     expect(t[1].items).toEqual([items[2], items[0]]);
     expect(t[2].items).toEqual([items[2]]);
   });
@@ -33,10 +35,10 @@ describe("traceTransforms", () => {
 
   it("a step that cannot run says why; later steps show no count but the ones after still get checked", () => {
     const t = traceTransforms(items, [failed, { kind: "compute", name: "x", expr: "(1" }, limit1, { kind: "limit", count: -1 }]);
-    expect(t.map((x) => x.after)).toEqual([2, null, null, null]);
-    expect(t[1].error).toMatch(/Missing \)/);
-    expect(t[2].error).toBeNull();
-    expect(t[3].error).toMatch(/whole number/);
+    expect(t.map(countAfter)).toEqual([2, null, null, null]);
+    expect(errorOf(t[1])).toMatch(/Missing \)/);
+    expect(errorOf(t[2])).toBeNull();
+    expect(errorOf(t[3])).toMatch(/whole number/);
     expect(t[1].items).toEqual(t[0].items);
   });
 
@@ -49,7 +51,7 @@ describe("editing steps", () => {
   it("a new step of each kind can run on the sample, without being filled in", () => {
     for (const kind of ["where", "sort", "limit", "group", "compute"] as const) {
       const t = traceTransforms(items, [newTransform(kind, items)]);
-      expect(t[0].error).toBeNull();
+      expect(errorOf(t[0])).toBeNull();
     }
     expect(newTransform("where", items)).toEqual({ kind: "where", path: "$.id", op: "eq", value: "" });
     expect(newTransform("sort", [1, 2])).toEqual({ kind: "sort", path: "$", dir: "asc" });
