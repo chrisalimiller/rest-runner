@@ -282,13 +282,21 @@ export function tableRows(call: ToolCall, result: CallResult | undefined, listId
   const picked = pickRows(call, result);
   if (picked) return picked;
   if (call.pickRow) return [];
-  const json = callJson(result);
-  if (Array.isArray(json)) return json;
-  if (json && typeof json === "object") {
-    const list = Object.values(json).find((v) => Array.isArray(v));
-    if (Array.isArray(list)) return list;
+  return firstListIn(callJson(result)) ?? [];
+}
+
+/** The response itself when it is a list, else its first list one key down (JSON `{ items: [...] }`) or two (XML `<orders><order/>…</orders>`, GraphQL `{ data: { items: [...] } }`). */
+function firstListIn(value: unknown): unknown[] | null {
+  if (Array.isArray(value)) return value;
+  if (!isRecord(value)) return null;
+  const inner = Object.values(value);
+  const direct = inner.find((v) => Array.isArray(v));
+  if (Array.isArray(direct)) return direct;
+  for (const v of inner) {
+    const nested = isRecord(v) ? Object.values(v).find((x) => Array.isArray(x)) : undefined;
+    if (Array.isArray(nested)) return nested;
   }
-  return [];
+  return null;
 }
 
 /** What a cell from a per-item call is waiting on or shows instead of a value. Null cells show their value. */
@@ -420,9 +428,7 @@ function tableEmpty(call: ToolCall, result: CallResult | undefined, listId: stri
   const body = responseJson(result);
   if (!body.ok) return body.reason;
   if (listId !== undefined || call.pickRow) return undefined;
-  const json = body.value;
-  const hasList = Array.isArray(json) || (isRecord(json) && Object.values(json).some((v) => Array.isArray(v)));
-  return hasList ? undefined : { kind: "no-list" };
+  return firstListIn(body.value) ? undefined : { kind: "no-list" };
 }
 
 export function tableView(block: ToolBlock, call: ToolCall, result: CallResult | undefined, resolve?: ValueResolver, results?: Record<string, CallResult>): TableView {

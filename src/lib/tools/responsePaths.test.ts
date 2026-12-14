@@ -199,6 +199,20 @@ describe("CSV and XML responses feed blocks and mappings like JSON", () => {
     expect(statusBadgeView({ ...block("status", ["$.account.state"]), text: "open = green" }, call, xml)).toEqual({ text: "open", colour: "green" });
   });
 
+  it("a Table with no list configured fills from the first list two keys down, as XML repeats nest", () => {
+    const orders = resultOf("a", 200, [["content-type", "application/xml"]], '<orders count="2"><order><id>7</id></order><order><id>9</id></order></orders>');
+    const view = tableView(block("table", ["$.id"]), call, orders);
+    expect(view.rows).toEqual([["7"], ["9"]]);
+    expect(view.empty).toBeUndefined();
+    // One order is not a list, so there is still none to show, and the table says so.
+    const one = tableView(block("table", ["$.id"]), call, resultOf("a", 200, [["content-type", "application/xml"]], "<orders><order><id>7</id></order></orders>"));
+    expect(one.rows).toEqual([]);
+    expect(one.empty).toEqual({ kind: "no-list" });
+    // Still the first list one key down for JSON, and now two for a GraphQL-shaped body.
+    const graphql = resultOf("a", 200, [["content-type", "application/json"]], '{"data":{"orders":[{"id":1},{"id":2}]}}');
+    expect(tableView(block("table", ["$.id"]), call, graphql).rows).toEqual([["1"], ["2"]]);
+  });
+
   it("fills a {{placeholder}} from a CSV cell", async () => {
     const find = setup({ r1: "https://x/people.csv", r2: "https://x/people/{{id}}" });
     const sent: string[] = [];
