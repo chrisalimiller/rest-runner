@@ -5,7 +5,6 @@ import { callBody } from "../../lib/tools/engine";
 import { emptyMessage, responseDetailPaths, responseJson, responseText } from "../../lib/tools/responseValue";
 import {
   addCall,
-  addFieldByPath,
   connectSuggestion,
   deleteBlock,
   blockSample,
@@ -43,7 +42,7 @@ import { listSource, resolveInputs, valueResolver } from "../../lib/tools/engine
 import { cleanPaginate } from "../../lib/tools/paginate";
 import { suggestionsForCall, type Suggestion } from "../../lib/tools/suggest";
 import { convertPickRow, eachPlaceholders, itemNoun, listItems, listItemsBeforeTransforms, MAX_EACH_ITEMS } from "../../lib/tools/lists";
-import { addFoundList, fieldIsPicked, findLists, listOutline, mappingIsPicked, perItemCallsFor, perItemColumnPicked, perItemSample, pickMappingPath, setListTransforms, toggleListEntry, toggleListField, togglePerItemColumn, updateList } from "../../lib/tools/listBuilder";
+import { addFoundList, addTypedField, fieldIsPicked, findLists, listOutline, mappingIsPicked, perItemCallsFor, perItemColumnPicked, perItemSample, pickMappingPath, reshapedKeyIsPicked, reshapedLists, setListTransforms, toggleListEntry, toggleListField, togglePerItemColumn, toggleReshapedKey, updateList } from "../../lib/tools/listBuilder";
 import type { SessionState } from "../../lib/tools/session";
 import { DEFAULT_MAX_PAGES, FIELD_FORMATS, MAX_PAGES_CAP, type BlockField, type CallResult, type FieldFormat, type ListItemChoice, type Paginate, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "../../lib/tools/types";
 import { BADGE_COLOURS, requestLine, formatFieldValue, pagesLabel, type BadgeColour } from "../../lib/tools/view";
@@ -716,7 +715,7 @@ function rawSampleItemsOf(source: ToolCall, listId: string, result: CallResult |
 
 // ---- 3. the fields ----
 
-function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, onStop }: WorkProps & { block: ToolBlock; setBlock: (b: ToolBlock) => void; call: ToolCall; state: SessionState; onRunSample: () => void; onStop: () => void }) {
+export function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, onStop }: WorkProps & { block: ToolBlock; setBlock: (b: ToolBlock) => void; call: ToolCall; state: SessionState; onRunSample: () => void; onStop: () => void }) {
   const result = state.results[call.id];
   const resolve = valueResolver(work, resolveInputs(work, state.inputs), state.results);
   const sample = blockSample(block, call, result, resolve);
@@ -728,6 +727,9 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
   const table = block.type === "table";
   const lists = result?.state === "done" ? listPathOptions(callBody(result)) : [];
   const single = isSingleField(block.type);
+  const src = result?.state === "done" ? listSource(call, result, resolve) : null;
+  // A list with steps hands on items the response does not hold (`count`, `key`), so they are offered as their own tree.
+  const reshaped = src && !table && block.type !== "json" ? reshapedLists(call, src) : [];
 
   const toggleAskRow = (on: boolean) => {
     const json = result?.state === "done" ? callBody(result) : undefined;
@@ -784,6 +786,13 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
             </button>
           </div>
         )}
+        {reshaped.map(({ list, item }) => (
+          <div key={list.id} className="cd-reshaped">
+            <p className="cd-lead">{list.name}, after its steps</p>
+            <p className="small muted">Its first item. A value picked here is read from an item of {list.name}, as its rule says.</p>
+            <JsonTree sample={item} label={`${list.name} after its steps`} rootLabel="First item" isPicked={(p) => reshapedKeyIsPicked(block, list.id, p)} onPick={(p) => setWork(toggleReshapedKey(work, block.id, list.id, p, item))} />
+          </div>
+        ))}
         {!table && result?.state === "done" && <ResponseDetails result={result} label="Response details" isPicked={(p) => isPicked(block, p)} onPick={(p) => setBlock(togglePath(block, p, sample))} />}
       </div>
       <div className="cd-fields-picked">
@@ -836,7 +845,7 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
             className="cd-add-path"
             onSubmit={(e) => {
               e.preventDefault();
-              setBlock(addFieldByPath(block, path, sample));
+              setWork(addTypedField(work, block.id, src, sample, path));
               setPath("");
             }}
           >

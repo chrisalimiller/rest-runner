@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { isPicked, togglePath } from "../../lib/tools/builder";
 import { pickMappingPath } from "../../lib/tools/listBuilder";
 import { sampleFindRequest, sampleTool } from "../../lib/tools/sample";
-import { newBlock } from "../../lib/tools/tools";
+import { newBlock, newCall, newTool } from "../../lib/tools/tools";
 import type { CallResult } from "../../lib/tools/types";
 import type { SessionState } from "../../lib/tools/session";
-import type { Paginate, Tool, ToolCall } from "../../lib/tools/types";
-import { ConnectDialog, PaginateEditor, ResponseDetails } from "./ConnectDialog";
+import type { Paginate, Tool, ToolCall, Transform } from "../../lib/tools/types";
+import { ConnectDialog, PaginateEditor, ResponseDetails, StepFields } from "./ConnectDialog";
 
 const sample: CallResult = {
   callId: "c-subscriber",
@@ -124,5 +124,32 @@ describe("suggested views in the Connect dialog (static markup)", () => {
   it("offers nothing for a call a block already shows", () => {
     const shown = { ...bare, blocks: [newBlock("table", 0, { callId: "c-subscriber" })] };
     expect(render(shown, [result])).not.toContain("Suggested views");
+  });
+});
+
+describe("the Fields step for a list that has steps (static markup)", () => {
+  const orders = [{ id: "o1", status: "failed" }, { id: "o2", status: "paid" }, { id: "o3", status: "failed" }];
+  const body = JSON.stringify({ orders });
+  const result: CallResult = { callId: "c", name: "Orders", state: "done", status: 200, durationMs: 5, response: { status: 200, statusText: "OK", headers: [["Content-Type", "application/json"]], body, sizeBytes: body.length, durationMs: 5 } };
+  const state: SessionState = { inputs: {}, results: { c: result }, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true };
+  const steps: Transform[] = [{ kind: "where", path: "$.status", op: "eq", value: "failed" }, { kind: "group", by: "", aggregates: [{ name: "count", fn: "count" }] }];
+  const render = (transforms?: Transform[], type: "number" | "table" = "number") => {
+    const list = { id: "l", name: "Orders", path: "$.orders", labelPath: "$.id", choose: { kind: "index" as const, index: 0 }, ...(transforms ? { transforms } : {}) };
+    const call: ToolCall = { ...newCall("r", "Orders"), id: "c", lists: [list] };
+    const block = newBlock(type, 0, { id: "b", callId: "c", ...(type === "table" ? { listId: "l" } : {}) });
+    const tool: Tool = { ...newTool("T"), calls: [call], blocks: [block] };
+    return renderToStaticMarkup(<StepFields work={tool} setWork={() => {}} block={block} setBlock={() => {}} call={call} state={state} onRunSample={() => {}} onStop={() => {}} />);
+  };
+
+  it("lists the keys of the items after the steps, next to the response's own", () => {
+    const html = render(steps);
+    expect(html).toContain("Orders, after its steps");
+    expect(html.match(/data-path="\$\.count"/g)).toHaveLength(1);
+    expect(html).toContain('data-path="$.orders"');
+  });
+
+  it("has no such list for a list without steps, or for a table, which already reads the reshaped rows", () => {
+    expect(render()).not.toContain("after its steps");
+    expect(render(steps, "table")).not.toContain("after its steps");
   });
 });
