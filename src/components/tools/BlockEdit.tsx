@@ -19,7 +19,7 @@ type FocusAfter = "pencil" | "block" | "none";
 const POP_WIDTH = 260;
 const POP_HEIGHT = 190;
 
-function placeBelow(r: DOMRect): { left: number; top: number } {
+function placeNear(r: DOMRect): { left: number; top: number } {
   const left = Math.max(8, Math.min(r.left, window.innerWidth - POP_WIDTH - 8));
   const room = window.innerHeight - r.bottom - 8;
   const top = room >= POP_HEIGHT || r.top < POP_HEIGHT ? r.bottom + 4 : r.top - POP_HEIGHT - 4;
@@ -82,7 +82,7 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
   const f = block.fields[index];
   const [label, setLabel] = useState(f?.label ?? "");
   const [format, setFormat] = useState<FieldFormat>(f?.format ?? "text");
-  const [pos] = useState(() => placeBelow(anchor.getBoundingClientRect()));
+  const [pos] = useState(() => placeNear(anchor.getBoundingClientRect()));
   const box = useRef<HTMLDivElement>(null);
   const settled = useRef(false);
   useFocusTrap(box);
