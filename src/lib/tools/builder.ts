@@ -720,6 +720,15 @@ export function updateField(block: ToolBlock, index: number, patch: Partial<Bloc
   return { ...block, fields: block.fields.map((f, i) => (i === index ? { ...f, ...patch } : f)) };
 }
 
+/** Hides a column of a table, or shows it again. The last shown column cannot be hidden: a table always has one. */
+export function setFieldHidden(block: ToolBlock, index: number, hidden: boolean): ToolBlock {
+  const f = block.fields[index];
+  if (!f || (f.hidden === true) === hidden) return block;
+  if (hidden && block.fields.filter((x) => x.hidden !== true).length <= 1) return block;
+  const { hidden: _was, ...rest } = f;
+  return { ...block, fields: block.fields.map((x, i) => (i === index ? (hidden ? { ...rest, hidden: true as const } : rest) : x)) };
+}
+
 export function removeField(block: ToolBlock, index: number): ToolBlock {
   return { ...block, fields: block.fields.filter((_, i) => i !== index) };
 }
