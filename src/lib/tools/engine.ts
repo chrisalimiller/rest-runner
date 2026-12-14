@@ -284,12 +284,15 @@ async function sendOnce(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRu
   }
 }
 
-function pageFailure(r: CallResult): string | null {
-  if (r.state === "stopped") return "";
-  if (r.state === "network-error") return r.error ?? "no response";
-  if (r.state !== "done" || !r.response) return r.message ?? "no response";
-  if (r.graphqlErrors?.length) return "GraphQL errors";
-  return (r.status ?? r.response.status) >= 400 ? String(r.status ?? r.response.status) : null;
+type PageCheck = { kind: "ok" } | { kind: "stopped" } | { kind: "failed"; reason: string };
+
+function checkPage(r: CallResult): PageCheck {
+  if (r.state === "stopped") return { kind: "stopped" };
+  if (r.state === "network-error") return { kind: "failed", reason: r.error ?? "no response" };
+  if (r.state !== "done" || !r.response) return { kind: "failed", reason: r.message ?? "no response" };
+  if (r.graphqlErrors?.length) return { kind: "failed", reason: "GraphQL errors" };
+  const status = r.status ?? r.response.status;
+  return status >= 400 ? { kind: "failed", reason: String(status) } : { kind: "ok" };
 }
 
 async function sendPages(call: ToolCall, setting: Paginate, def: RequestDef, data: Vars, ctx: ToolRunContext): Promise<CallResult> {
@@ -303,10 +306,10 @@ async function sendPages(call: ToolCall, setting: Paginate, def: RequestDef, dat
       break;
     }
     const r = await sendOnce(call, change ? applyPageChange(def, change) : def, data, ctx);
-    const failure = pageFailure(r);
-    if (failure !== null) {
+    const check = checkPage(r);
+    if (check.kind !== "ok") {
       if (pages.length === 0) return r;
-      reason = `Stopped after page ${pages.length}${failure === "" ? "" : `: ${failure}`}`;
+      reason = `Stopped after page ${pages.length}${check.kind === "failed" ? `: ${check.reason}` : ""}`;
       break;
     }
     const response = r.response!;
