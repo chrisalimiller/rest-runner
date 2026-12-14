@@ -7,11 +7,11 @@ export interface CsvData {
 
 const DELIMITERS = [",", ";", "\t", "|"];
 
-/** Picks the delimiter that appears most often in the first line, ignoring quoted text. */
+/** Picks the delimiter that appears most often in the first line (blank lines before it do not count), ignoring quoted text. */
 function detectDelimiter(text: string): string {
   const firstLine: string[] = [];
   let inQuotes = false;
-  for (const ch of text) {
+  for (const ch of text.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, "")) {
     if (ch === '"') inQuotes = !inQuotes;
     else if (!inQuotes && (ch === "\n" || ch === "\r")) break;
     else if (!inQuotes) firstLine.push(ch);
@@ -30,6 +30,11 @@ function detectDelimiter(text: string): string {
 
 /** Splits CSV text into records of fields (RFC 4180: quoted fields, "" escapes, newlines inside quotes). */
 export function parseRecords(text: string, delimiter: string): string[][] {
+  return scanRecords(text, delimiter).records;
+}
+
+/** The records of `text`, and whether it ends inside a quote that was never closed (the rest was then read as one value). */
+function scanRecords(text: string, delimiter: string): { records: string[][]; unclosed: boolean } {
   const records: string[][] = [];
   let record: string[] = [];
   let field = "";
@@ -77,27 +82,58 @@ export function parseRecords(text: string, delimiter: string): string[][] {
     i += 1;
   }
   if (field !== "" || record.length > 0) endRecord();
-  return records;
+  return { records, unclosed: inQuotes };
 }
 
-/** Parses CSV text with a header row. Blank lines are skipped; header names are trimmed and made unique. */
-export function parseCsv(input: string): CsvData {
+const isBlank = (record: string[]) => record.length === 1 && record[0].trim() === "";
+
+/** A quote opened and never closed. Said as a reason a response cannot be read, and as a warning for a file. */
+export const UNCLOSED_QUOTE = "a quoted value is never closed";
+
+export interface CsvRecords {
+  /** Every record that is not a blank line. The first is the header unless `header` is false. */
+  records: string[][];
+  delimiter: string;
+  /** False when the Content-Type says `header=absent` (RFC 4180): every record is data. */
+  header: boolean;
+  /** Set when the text is not well-formed CSV. `records` is then what could be read. */
+  error?: string;
+}
+
+/**
+ * Reads CSV text into records: BOM dropped, blank lines skipped. A `contentType` can make it a response's reading:
+ * `text/tab-separated-values` forces tab, and `header=absent` says there is no header row.
+ */
+export function readCsv(input: string, contentType = ""): CsvRecords {
   const text = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
-  const delimiter = detectDelimiter(text);
-  const records = parseRecords(text, delimiter).filter((r) => !(r.length === 1 && r[0].trim() === ""));
+  const tsv = contentType.split(";")[0].trim().toLowerCase() === "text/tab-separated-values";
+  const delimiter = tsv ? "\t" : detectDelimiter(text);
+  const { records, unclosed } = scanRecords(text, delimiter);
+  return {
+    records: records.filter((r) => !isBlank(r)),
+    delimiter,
+    header: !/;\s*header\s*=\s*"?absent/i.test(contentType),
+    ...(unclosed ? { error: UNCLOSED_QUOTE } : {}),
+  };
+}
+
+/** Sets a key as an own property, so a header such as `__proto__` is a column and not the row's prototype. */
+function put(row: Record<string, string>, key: string, value: string): void {
+  Object.defineProperty(row, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
+/** Rows keyed by the first record's header names (trimmed, an empty one named by its column, a repeated one numbered). Short rows are padded. */
+export function csvTable(records: string[][]): Pick<CsvData, "headers" | "rows" | "warnings"> {
   const warnings: string[] = [];
+  if (records.length === 0) return { headers: [], rows: [], warnings: ["The file is empty."] };
 
-  if (records.length === 0) return { headers: [], rows: [], delimiter, warnings: ["The file is empty."] };
-
-  const seen = new Map<string, number>();
+  const seen = new Set<string>();
   const headers = records[0].map((raw, i) => {
-    let name = raw.trim() || `column${i + 1}`;
-    const n = seen.get(name) ?? 0;
-    seen.set(name, n + 1);
-    if (n > 0) {
-      warnings.push(`Column "${name}" appears more than once; the copy is named "${name}_${n + 1}".`);
-      name = `${name}_${n + 1}`;
-    }
+    const base = raw.trim() || `column${i + 1}`;
+    let name = base;
+    for (let n = 2; seen.has(name); n++) name = `${base}_${n}`;
+    if (name !== base) warnings.push(`Column "${base}" appears more than once; the copy is named "${name}".`);
+    seen.add(name);
     return name;
   });
 
@@ -105,14 +141,21 @@ export function parseCsv(input: string): CsvData {
   const rows = records.slice(1).map((rec) => {
     if (rec.length !== headers.length) ragged += 1;
     const row: Record<string, string> = {};
-    headers.forEach((h, i) => (row[h] = rec[i] ?? ""));
+    headers.forEach((h, i) => put(row, h, rec[i] ?? ""));
     return row;
   });
   if (ragged > 0) {
     warnings.push(`${ragged} row(s) have a different number of values than the header. Missing values are left empty and extra values are ignored.`);
   }
+  return { headers, rows, warnings };
+}
 
-  return { headers, rows, delimiter, warnings };
+/** Parses CSV text with a header row. Blank lines are skipped; header names are trimmed and made unique. */
+export function parseCsv(input: string): CsvData {
+  const { records, delimiter, error } = readCsv(input);
+  const table = csvTable(records);
+  if (error) table.warnings.push(`${error[0].toUpperCase()}${error.slice(1)}; everything after the opening quote was read as one value.`);
+  return { ...table, delimiter };
 }
 
 const CSV_EXTENSIONS = [".csv", ".tsv", ".txt"];
@@ -152,7 +195,7 @@ export function checkCsvFile(name: string, input: string): string | null {
   if (start.startsWith("<")) {
     return `${name} looks like XML or HTML, not CSV. Choose a .csv, .tsv or .txt file with a header row.`;
   }
-  const records = parseRecords(text, detectDelimiter(text)).filter((r) => !(r.length === 1 && r[0].trim() === ""));
+  const { records } = readCsv(text);
   if (records.length > 1 && records[0].length >= 2) {
     const width = records[0].length;
     const data = records.slice(1);

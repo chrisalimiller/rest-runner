@@ -1,12 +1,15 @@
 import { parsePath, readPath } from "../testing/jsonPath";
-import type { ResponseResult } from "../types";
+import { base64ToBytes, sniffImageMime } from "../responseBody";
+import type { Base64, ResponseResult } from "../types";
+import { csvData, parseXml } from "./bodyData";
 import type { EachResult } from "./types";
 
 /**
  * Reading one value out of a finished call, and saying why there is none.
  *
  * Every place a Tools block or mapping reads a call's value goes through here, so a path means the same thing everywhere:
- * `$.a.b[0]` is read from the JSON body, `@status`, `@duration` and `@header.<name>` from the response itself.
+ * `$.a.b[0]` is read from the body's data (JSON, or CSV and XML read as data by bodyData.ts), `@status`, `@duration`
+ * and `@header.<name>` from the response itself.
  * A value that cannot be read comes back as an `EmptyReason` (data), and `emptyMessage` turns that into the short text people see.
  */
 
@@ -14,9 +17,13 @@ import type { EachResult } from "./types";
 
 export type ResponseKind = "json" | "text" | "html" | "xml" | "csv" | "binary" | "empty";
 export type NonJsonKind = Exclude<ResponseKind, "json">;
+/** Kinds whose body is data a `$.path` reads. */
+export type DataKind = "json" | "csv" | "xml";
+/** Kinds with nothing for a `$.path` to read. */
+export type NonDataKind = Exclude<ResponseKind, DataKind>;
 
-/** The body, parsed once: the JSON value, or what else it turned out to be. */
-export type ParsedBody = { kind: "json"; value: unknown } | { kind: NonJsonKind };
+/** The body, parsed once: its data, why a CSV or XML body cannot be read, or what else it turned out to be. */
+export type ParsedBody = { kind: DataKind; value: unknown } | { kind: "csv" | "xml"; error: string } | { kind: NonDataKind };
 
 function headerValue(headers: readonly [string, string][], name: string): string | undefined {
   const wanted = name.toLowerCase();
@@ -60,7 +67,12 @@ export function parsedBody(response: ResponseResult): ParsedBody {
     try {
       parsed = { kind: "json", value: JSON.parse(response.body) };
     } catch {
-      parsed = { kind: sniffKind(headerValue(response.headers, "content-type") ?? "", response.body) };
+      const contentType = headerValue(response.headers, "content-type") ?? "";
+      const kind = sniffKind(contentType, response.body);
+      if (kind === "csv" || kind === "xml") {
+        const read = kind === "csv" ? csvData(response.body, contentType) : parseXml(response.body);
+        parsed = read.ok ? { kind, value: read.value } : { kind, error: read.message };
+      } else parsed = { kind };
     }
   }
   parsedBodies.set(response, parsed);
@@ -71,8 +83,10 @@ export function parsedBody(response: ResponseResult): ParsedBody {
 
 /** Why a block value is empty. `kind` says which; the rest is what the message needs. */
 export type EmptyReason =
-  /** The response is not JSON, so a `$.path` has nothing to read. */
-  | { kind: "not-json"; body: NonJsonKind }
+  /** The response is not data (JSON, CSV or XML), so a `$.path` has nothing to read. */
+  | { kind: "not-json"; body: NonDataKind }
+  /** A CSV or XML body that cannot be read as data. `message` says where it goes wrong. */
+  | { kind: "unreadable"; body: "csv" | "xml"; message: string }
   /** The path stops at `step`: there is no such field (or item) under `at`. */
   | { kind: "path-missing"; step: string | number; at: string }
   | { kind: "no-header"; name: string }
@@ -87,7 +101,17 @@ export type EmptyReason =
   /** The request was sent and got no usable answer. */
   | { kind: "call-failed"; error?: string }
   /** The request has not run: not yet, skipped, or stopped. */
-  | { kind: "not-run"; state: "not-sent" | "skipped" | "stopped"; message?: string };
+  | { kind: "not-run"; state: "not-sent" | "skipped" | "stopped"; message?: string }
+  /** A Text block on a body that is not text. */
+  | { kind: "not-text"; body: "binary" | "empty" }
+  /** A Text block whose pattern finds nothing in the body. */
+  | { kind: "no-match"; pattern: string }
+  /** A Text block whose pattern is not a valid regular expression. */
+  | { kind: "bad-pattern"; message: string }
+  /** An Image block on a response whose Content-Type is not an image. */
+  | { kind: "not-image"; contentType: string }
+  /** An Image block on an image whose bytes were not kept (a lookup too large to save in full). */
+  | { kind: "no-image-bytes" };
 
 export type ValueResult = { ok: true; value: unknown } | { ok: false; reason: EmptyReason };
 
@@ -104,6 +128,7 @@ type Messages = { [K in EmptyReason["kind"]]: (r: Extract<EmptyReason, { kind: K
 
 const MESSAGES: Messages = {
   "not-json": (r) => (r.body === "empty" ? "Response body is empty" : `Response is ${KIND_NAME[r.body]}, not JSON`),
+  unreadable: (r) => `Response is ${KIND_NAME[r.body]} that cannot be read (${r.message})`,
   "path-missing": (r) => {
     const where = r.at === "$" ? "the response" : r.at;
     return typeof r.step === "number" ? `No item [${r.step}] in ${where}` : `No field "${r.step}" in ${where}`;
@@ -115,6 +140,11 @@ const MESSAGES: Messages = {
   "no-list": () => "No list in the response to show as rows",
   "call-failed": (r) => (r.error ? `Request failed: ${r.error}` : "Request got no response"),
   "not-run": (r) => (r.state === "not-sent" ? "Not looked up yet" : r.message || (r.state === "stopped" ? "Stopped before this ran" : "Request was skipped")),
+  "not-text": (r) => (r.body === "empty" ? "Response body is empty" : "Response is binary data, not text"),
+  "no-match": (r) => `Nothing in the response matches ${r.pattern}`,
+  "bad-pattern": (r) => `The pattern cannot be used: ${r.message}`,
+  "not-image": (r) => `Response is ${r.contentType || "of no stated type"}, not an image`,
+  "no-image-bytes": () => "The image was not kept with this lookup",
 };
 
 /** The short, user-facing text for an empty value. */
@@ -144,12 +174,13 @@ function noResponse(source: ResponseSource | undefined): EmptyReason | null {
   }
 }
 
-/** The whole body as JSON, or why there is none. */
+/** The whole body as data (JSON, or CSV and XML read as data), or why there is none. */
 export function responseJson(source: ResponseSource | undefined): ValueResult {
   const gone = noResponse(source);
   if (gone) return fail(gone);
   const body = parsedBody(source!.response!);
-  return body.kind === "json" ? { ok: true, value: body.value } : fail({ kind: "not-json", body: body.kind });
+  if ("value" in body) return { ok: true, value: body.value };
+  return fail("error" in body ? { kind: "unreadable", body: body.kind, message: body.error } : { kind: "not-json", body: body.kind });
 }
 
 /** The first step of `path` that `value` has nothing at. Only called once the path is known to read nothing. */
@@ -210,13 +241,54 @@ function readMeta(source: ResponseSource | undefined, path: string): ValueResult
 }
 
 /**
- * A path read from a call's answer: `@…` from the response itself, anything else from the JSON body.
+ * A path read from a call's answer: `@…` from the response itself, anything else from the body's data.
  * (A call with lists or a picked row reads the body through them; see readCallValue in engine.ts.)
  */
 export function readResponseValue(source: ResponseSource | undefined, path: string): ValueResult {
   if (isMetaPath(path)) return readMeta(source, path);
   const body = responseJson(source);
   return body.ok ? readJsonValue(body.value, path) : body;
+}
+
+// ---- Text and Image blocks ----
+
+/**
+ * What a Text block shows: the body as text (JSON, HTML and XML as their source), or with `pattern` the first match of
+ * that regular expression, its first capture group when it has one. The value is text for the screen to escape, never markup.
+ */
+export function responseText(source: ResponseSource | undefined, pattern = ""): ValueResult {
+  const gone = noResponse(source);
+  if (gone) return fail(gone);
+  const response = source!.response!;
+  const kind = parsedBody(response).kind;
+  if (kind === "binary" || kind === "empty") return fail({ kind: "not-text", body: kind });
+  if (pattern === "") return { ok: true, value: response.body };
+  let match: RegExpExecArray | null;
+  try {
+    match = new RegExp(pattern, "m").exec(response.body);
+  } catch (e) {
+    return fail({ kind: "bad-pattern", message: e instanceof Error ? e.message : String(e) });
+  }
+  if (!match) return fail({ kind: "no-match", pattern });
+  return { ok: true, value: match.length > 1 ? (match[1] ?? "") : match[0] };
+}
+
+/** What an Image block shows: the image as a `data:` URL for an <img>, or why there is none. */
+export function responseImage(source: ResponseSource | undefined): ValueResult {
+  const gone = noResponse(source);
+  if (gone) return fail(gone);
+  const response = source!.response!;
+  let mime = (headerValue(response.headers, "content-type") ?? "").split(";")[0].trim().toLowerCase();
+  // A server that sends pictures as application/octet-stream still sends a picture: its first bytes say which.
+  if (mime === "application/octet-stream" && response.bodyBase64 !== undefined) {
+    mime = sniffImageMime(base64ToBytes(response.bodyBase64.slice(0, 24) as Base64)) ?? mime;
+  }
+  if (!/^image\/[\w.+-]+$/.test(mime)) return fail({ kind: "not-image", contentType: mime });
+  if (response.body === "") return fail({ kind: "not-text", body: "empty" });
+  if (response.bodyBase64 !== undefined) return { ok: true, value: `data:${mime};base64,${response.bodyBase64}` };
+  // SVG is text, so its bytes were UTF-8 and came as the body itself. Shown in an <img>, its scripts never run.
+  if (mime === "image/svg+xml") return { ok: true, value: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(response.body)}` };
+  return fail({ kind: "no-image-bytes" });
 }
 
 /** The response-level paths a picker can offer for a finished call: status, time, and each header the response came with. */

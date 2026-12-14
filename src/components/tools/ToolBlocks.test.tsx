@@ -420,10 +420,10 @@ function raw(callId: string, body: string, headers: [string, string][] = [], sta
 
 describe("an empty value says why", () => {
   it("Fields: names the kind of a response that is not JSON, and the first missing step of a path", () => {
-    const xml = card("b-subscriber", stateOf([raw("c-subscriber", "<a><b/></a>", [["content-type", "application/xml"]])]));
-    expect(xml).toContain("Response is XML, not JSON");
-    expect(xml).toContain('data-empty="not-json"');
-    expect(xml).not.toContain("<dd>—</dd>");
+    const page = card("b-subscriber", stateOf([raw("c-subscriber", "<html><body>hi</body></html>", [["content-type", "text/html"]])]));
+    expect(page).toContain("Response is HTML, not JSON");
+    expect(page).toContain('data-empty="not-json"');
+    expect(page).not.toContain("<dd>—</dd>");
     const miss = card("b-subscriber", stateOf([done("c-subscriber", { other: 1 })]));
     expect(miss).toContain("No field &quot;name&quot; in the response");
     expect(miss).toContain('data-empty="path-missing"');

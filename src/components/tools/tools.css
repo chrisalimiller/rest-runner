@@ -446,6 +446,7 @@
 }
 
 .tool-json .code-view,
+.tool-text,
 .tool-raw,
 .tool-error-body {
   max-height: 280px;
@@ -456,6 +457,18 @@
 
 .tool-raw {
   margin-top: 8px;
+}
+
+.tool-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tool-image {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  object-fit: contain;
 }
 
 /* The highlighted JSON view sits inside the scrolling box, so its own frame draws no second border. */

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { requestPlaceholders } from "../../lib/request";
 import { callJson } from "../../lib/tools/engine";
-import { emptyMessage, responseDetailPaths, responseJson } from "../../lib/tools/responseValue";
+import { emptyMessage, responseDetailPaths, responseJson, responseText } from "../../lib/tools/responseValue";
 import {
   addCall,
   addFieldByPath,
@@ -73,6 +73,8 @@ export function stepsFor(block: ToolBlock | undefined): StepKey[] {
     case "note":
       return ["note"];
     case "action":
+    case "text":
+    case "image":
       return ["request", "fill", "format"];
     default:
       return ["request", "fill", "fields", "format"];
@@ -871,6 +873,8 @@ function StepFormat({ work, block, setBlock, call, state }: { work: Tool; block:
         </label>
       )}
       {block.type === "json" && <p className="small muted">A JSON block shows the response as it came. There is nothing to format.</p>}
+      {block.type === "image" && <p className="small muted">An Image block shows the image the request returns (a response whose Content-Type is image/…).</p>}
+      {block.type === "text" && <TextPattern block={block} setBlock={setBlock} result={call ? state.results[call.id] : undefined} />}
       {block.type === "number" && (
         <label className="field">
           Unit
@@ -889,6 +893,23 @@ function StepFormat({ work, block, setBlock, call, state }: { work: Tool; block:
       )}
       {block.type === "status" && <ColourMapEditor block={block} setBlock={setBlock} sample={sample} />}
     </div>
+  );
+}
+
+/** The optional pattern of a Text block, with what it finds in the sample response. */
+function TextPattern({ block, setBlock, result }: { block: ToolBlock; setBlock: (b: ToolBlock) => void; result: CallResult | undefined }) {
+  const shown = result ? responseText(result, block.pattern) : null;
+  return (
+    <label className="field">
+      Pattern (optional)
+      <input type="text" className="mono" value={block.pattern ?? ""} placeholder="Order (\d+) shipped" onChange={(e) => setBlock({ ...block, pattern: e.target.value })} spellCheck={false} />
+      <span className="small muted">A regular expression; ^ and $ match at each line. The block shows its first match, or the part in its first ( ) when it has one. Empty shows the whole response.</span>
+      {shown && (
+        <span className={`small ${shown.ok ? "" : "tone-warn"}`} role="status">
+          {shown.ok ? `Shows: ${String(shown.value).slice(0, 200)}` : emptyMessage(shown.reason)}
+        </span>
+      )}
+    </label>
   );
 }
 

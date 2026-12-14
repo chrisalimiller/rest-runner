@@ -2,6 +2,7 @@ import { durationOf, MAX_SAVED_BODY, type RunLogLine } from "../run";
 import type { SendOutcome } from "../types";
 import { describeMode } from "./describe";
 import { plannedCases, splitCases } from "./plan";
+import { textOnly } from "../responseBody";
 import type { CaseResult, SuiteRunEnd, SuiteRunOptions, TestSuite } from "./types";
 
 /** Where a saved test run came from, when it was not started from the Testing section. */
@@ -66,8 +67,9 @@ export interface CaseStats {
 }
 
 function trimOutcome(outcome: SendOutcome | undefined): SendOutcome | undefined {
-  if (!outcome || !outcome.ok || outcome.response.body.length <= MAX_SAVED_BODY) return outcome;
-  return { ...outcome, response: { ...outcome.response, body: outcome.response.body.slice(0, MAX_SAVED_BODY) } };
+  if (!outcome || !outcome.ok) return outcome;
+  const response = textOnly(outcome.response, MAX_SAVED_BODY);
+  return response === outcome.response ? outcome : { ...outcome, response };
 }
 
 /** "3", or "1 of 3" when the run stopped before every planned iteration had a result. */

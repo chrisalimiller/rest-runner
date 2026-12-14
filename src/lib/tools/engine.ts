@@ -93,10 +93,10 @@ export function resolveInputs(tool: Tool, given: Record<string, string> = {}): R
 
 // ---- reading values out of finished calls ----
 
-/** The response body as JSON, or undefined when the call has no response or the body is not JSON. */
+/** The response body as data (JSON, CSV or XML), or undefined when the call has no response or the body is not data. */
 export function callJson(result: CallResult): unknown {
   const body = result.response ? parsedBody(result.response) : undefined;
-  return body?.kind === "json" ? body.value : undefined;
+  return body && "value" in body ? body.value : undefined;
 }
 
 function listPathOf(call: ToolCall): string {

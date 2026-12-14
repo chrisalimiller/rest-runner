@@ -85,8 +85,8 @@ describe("readCallValue", () => {
     expect(readCallValue(call, ok, "$.total")).toEqual({ ok: true, value: 5 });
     const miss = readCallValue(call, ok, "$.count");
     expect(miss.ok ? "" : emptyMessage(miss.reason)).toBe('No field "count" in the response');
-    const xml = readCallValue(call, resultOf("a", 200, [["content-type", "application/xml"]], "<a/>"), "$.total");
-    expect(xml.ok ? "" : emptyMessage(xml.reason)).toBe("Response is XML, not JSON");
+    const html = readCallValue(call, resultOf("a", 200, [["content-type", "text/html"]], "<html></html>"), "$.total");
+    expect(html.ok ? "" : emptyMessage(html.reason)).toBe("Response is HTML, not JSON");
   });
 
   it("says a call that did not answer has no value", () => {
@@ -104,9 +104,11 @@ describe("readCallValue", () => {
     expect(readCallValue(pick, r, "$.v")).toEqual({ ok: false, reason: { kind: "no-row" } });
   });
 
-  it("keeps callJson reading the same for JSON and undefined for the rest", () => {
+  it("keeps callJson reading the same for JSON, reads CSV and XML as data, and is undefined for the rest", () => {
     expect(callJson(resultOf("a", 200, [], '{"a":1}'))).toEqual({ a: 1 });
-    expect(callJson(resultOf("a", 200, [], "<a/>"))).toBeUndefined();
+    expect(callJson(resultOf("a", 200, [], "<a>1</a>"))).toEqual({ a: "1" });
+    expect(callJson(resultOf("a", 200, [["content-type", "text/csv"]], "a\n1"))).toEqual([{ a: "1" }]);
+    expect(callJson(resultOf("a", 200, [], "plain text"))).toBeUndefined();
     expect(callJson({ callId: "a", name: "A", state: "skipped" })).toBeUndefined();
   });
 });
@@ -177,8 +179,49 @@ describe("a GraphQL 200 with errors and data", () => {
   it("Save as HTML says why a value is empty", () => {
     const tool = sampleTool();
     tool.blocks = [newBlock("fields", 0, { callId: "c-subscriber", title: "Who", fields: [{ path: "$.name", label: "Name", format: "text" }] })];
-    const xml = resultOf("c-subscriber", 200, [["content-type", "text/xml"]], "<a/>");
-    const html = toToolSnapshot({ tool, results: { "c-subscriber": xml }, inputs: {}, findRequest: sampleFindRequest() });
-    expect(html).toContain("Response is XML, not JSON");
+    const page = resultOf("c-subscriber", 200, [["content-type", "text/html"]], "<html></html>");
+    const html = toToolSnapshot({ tool, results: { "c-subscriber": page }, inputs: {}, findRequest: sampleFindRequest() });
+    expect(html).toContain("Response is HTML, not JSON");
+  });
+});
+
+describe("CSV and XML responses feed blocks and mappings like JSON", () => {
+  const call = mk("a", "r1");
+  const csv = resultOf("a", 200, [["content-type", "text/csv"]], "id,name\n7,Ada\n9,Grace\n");
+  const xml = resultOf("a", 200, [["content-type", "application/xml"]], '<account id="A1"><balance>12.5</balance><state>open</state></account>');
+  const block = (type: "fields" | "number" | "status" | "table", paths: string[]) => ({ id: "b", type, callId: "a", title: "", row: 0, fields: paths.map((path) => ({ path, label: path, format: "text" as const })) });
+
+  it("a Table shows CSV rows, and Fields, Number and Status read CSV and XML paths", () => {
+    expect(tableView(block("table", ["$.id", "$.name"]), call, csv).rows).toEqual([["7", "Ada"], ["9", "Grace"]]);
+    expect(fieldRows(block("fields", ["$[1].name"]), call, csv).map((r) => r.value)).toEqual(["Grace"]);
+    expect(fieldRows(block("fields", ["$.account.@id"]), call, xml).map((r) => r.value)).toEqual(["A1"]);
+    expect(numberView({ ...block("number", ["$.account.balance"]), fields: [{ path: "$.account.balance", label: "", format: "number" }] }, call, xml).value).toBe("12.5");
+    expect(statusBadgeView({ ...block("status", ["$.account.state"]), text: "open = green" }, call, xml)).toEqual({ text: "open", colour: "green" });
+  });
+
+  it("a Table with no list configured fills from the first list two keys down, as XML repeats nest", () => {
+    const orders = resultOf("a", 200, [["content-type", "application/xml"]], '<orders count="2"><order><id>7</id></order><order><id>9</id></order></orders>');
+    const view = tableView(block("table", ["$.id"]), call, orders);
+    expect(view.rows).toEqual([["7"], ["9"]]);
+    expect(view.empty).toBeUndefined();
+    // One order is not a list, so there is still none to show, and the table says so.
+    const one = tableView(block("table", ["$.id"]), call, resultOf("a", 200, [["content-type", "application/xml"]], "<orders><order><id>7</id></order></orders>"));
+    expect(one.rows).toEqual([]);
+    expect(one.empty).toEqual({ kind: "no-list" });
+    // Still the first list one key down for JSON, and now two for a GraphQL-shaped body.
+    const graphql = resultOf("a", 200, [["content-type", "application/json"]], '{"data":{"orders":[{"id":1},{"id":2}]}}');
+    expect(tableView(block("table", ["$.id"]), call, graphql).rows).toEqual([["1"], ["2"]]);
+  });
+
+  it("fills a {{placeholder}} from a CSV cell", async () => {
+    const find = setup({ r1: "https://x/people.csv", r2: "https://x/people/{{id}}" });
+    const sent: string[] = [];
+    const send: SendFn = (req) => {
+      sent.push(req.url);
+      return fixedServer(200, [["Content-Type", "text/csv"]], "id,name\n7,Ada\n9,Grace\n")(req);
+    };
+    const tool = { ...newTool("T"), calls: [mk("a", "r1"), mk("b", "r2", { id: { call: { callId: "a", path: "$[1].id" } } })] };
+    await runLookup(tool, {}, { findRequest: find, envVars: {}, send, scripts: inlineScriptRunner });
+    expect(sent[1]).toBe("https://x/people/9");
   });
 });

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { explainTlsError, loadCertificates, tlsFor, type CertificateUse, type TlsSpec } from "./certificates";
 import { MAX_REDIRECTS, nextHop } from "./redirects";
+import { bytesUnlessText, fromNative, type NativeResponse } from "./responseBody";
 import type { PreparedRequest, ResponseResult, SendOutcome } from "./types";
 import { load, save } from "./storage";
 
@@ -71,7 +72,7 @@ async function nativeSend(req: PreparedRequest, tls: TlsSpec | undefined, limit:
   const cancel = () => void invoke("http_cancel", { id }).catch(() => {});
   signal?.addEventListener("abort", cancel, { once: true });
   try {
-    return await invoke<ResponseResult>("http_send", {
+    const wire = await invoke<NativeResponse>("http_send", {
       request: {
         id,
         method: req.method,
@@ -82,6 +83,7 @@ async function nativeSend(req: PreparedRequest, tls: TlsSpec | undefined, limit:
         tls: tls ?? { caIds: [], caOnly: false },
       },
     });
+    return fromNative(wire);
   } finally {
     signal?.removeEventListener("abort", cancel);
   }
@@ -122,7 +124,8 @@ async function browserSend(req: PreparedRequest, limit: number, signal?: AbortSi
       reader.releaseLock();
     }
   }
-  const body = new TextDecoder().decode(buffer.subarray(0, size));
+  const bytes = buffer.subarray(0, size);
+  const body = new TextDecoder().decode(bytes);
   const headers: [string, string][] = [];
   res.headers.forEach((value, key) => headers.push([key, value]));
   return {
@@ -130,6 +133,7 @@ async function browserSend(req: PreparedRequest, limit: number, signal?: AbortSi
     statusText: res.statusText,
     headers,
     body,
+    ...bytesUnlessText(bytes, res.headers.get("content-type")),
     sizeBytes: size,
     durationMs: Math.round(performance.now() - start),
   };

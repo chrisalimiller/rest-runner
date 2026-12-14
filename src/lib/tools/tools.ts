@@ -223,6 +223,7 @@ function cleanBlock(v: unknown, index: number): ToolBlock | null {
     ...(typeof v.inputName === "string" && v.inputName !== "" ? { inputName: v.inputName } : {}),
     fields,
     ...(typeof v.text === "string" ? { text: v.text } : {}),
+    ...(v.type === "text" && typeof v.pattern === "string" && v.pattern !== "" ? { pattern: v.pattern } : {}),
     ...(typeof v.listId === "string" && v.listId !== "" ? { listId: v.listId } : {}),
     ...(v.expandable === true && v.type === "table" ? { expandable: true } : {}),
     row,
@@ -342,7 +343,7 @@ function perItemProblems(tool: Tool): ToolProblem[] {
         out.push({ level: "warning", code: "per-item-column", message: `${b.title || "A table"} shows a column from ${col.name}, which does not run once per item of this table's list.`, blockId: b.id });
       }
     }
-    if (call && eachPlan(call) && ["fields", "number", "status", "json"].includes(b.type)) {
+    if (call && eachPlan(call) && ["fields", "number", "status", "json", "text", "image"].includes(b.type)) {
       out.push({ level: "warning", code: "per-item-block", message: `${call.name} runs once per ${perItemNoun(tool, call)}, so this block has no single answer to show. Add its answers as columns to a table of that list instead.`, blockId: b.id });
     }
   }

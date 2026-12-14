@@ -45,6 +45,8 @@ export const BLOCK_INFO: readonly BlockInfo[] = [
   { type: "number", label: "Number", hint: "One big number, such as a balance" },
   { type: "status", label: "Status", hint: "A coloured badge for a status value" },
   { type: "json", label: "JSON", hint: "The response, or part of it, as it came" },
+  { type: "text", label: "Text", hint: "A text or HTML response, or the part a pattern finds" },
+  { type: "image", label: "Image", hint: "An image the request returns" },
   { type: "note", label: "Note", hint: "Text you write, such as a tip" },
   { type: "action", label: "Action", hint: "A button that runs a write request" },
 ];
@@ -395,6 +397,7 @@ export function callGives(tool: Tool, call: ToolCall): string[] {
     for (const f of b.fields) if (f.callId === undefined && f.path.trim() && f.path !== "$") out.push(f.label || labelForPath(f.path));
     for (const f of b.fields) if (f.callId === undefined && f.list && (!f.path.trim() || f.path === "$")) out.push(f.label || "item");
     if (b.type === "json" && b.fields.length === 0) out.push("whole response");
+    if (b.type === "text" || b.type === "image") out.push(b.type === "text" ? "response text" : "image");
   }
   // Columns of a table that show this call's answer for each item.
   for (const b of tool.blocks) for (const f of b.fields) if (f.callId === call.id) out.push(f.label || labelForPath(f.path));
