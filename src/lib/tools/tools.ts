@@ -222,7 +222,7 @@ function cleanField(v: unknown, type: BlockType): BlockField | null {
   const rules = blockTakesRules(type) ? cleanRules(v.rules) : [];
   const callId = typeof v.callId === "string" && v.callId !== "" ? v.callId : undefined;
   // An alert needs the history to compare with, so it is kept only on a field that keeps one.
-  const track = v.track === true && fieldCanTrack(type, { format, list, callId });
+  const track = v.track === true && fieldCanTrack(type, { format, list: list ?? undefined, callId });
   return {
     path: str(v.path),
     label: str(v.label),
