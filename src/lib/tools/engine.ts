@@ -305,7 +305,8 @@ async function sendPages(call: ToolCall, setting: Paginate, def: RequestDef, dat
       reason = `Stopped after page ${pages.length}`;
       break;
     }
-    const r = await sendOnce(call, change ? applyPageChange(def, change) : def, data, ctx);
+    const page = change ? applyPageChange(def, change) : { def, data: {} };
+    const r = await sendOnce(call, page.def, { ...data, ...page.data }, ctx);
     const check = checkPage(r);
     if (check.kind !== "ok") {
       if (pages.length === 0) return r;

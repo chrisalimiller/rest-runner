@@ -1,4 +1,5 @@
 import { parsePath, readPath } from "../testing/jsonPath";
+import type { Vars } from "../template";
 import type { RequestDef, ResponseResult } from "../types";
 import { parsedBody, readResponseValue } from "./responseValue";
 import { DEFAULT_MAX_PAGES, MAX_PAGES_CAP, type Paginate } from "./types";
@@ -112,6 +113,8 @@ export function nextPage(setting: Paginate, prev: PageSeen): PageStep {
   return step;
 }
 
+const pageVar = (i: number) => `__page_${i}`;
+
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
@@ -157,15 +160,23 @@ function withoutQueryName(url: string, name: string): string {
   return `${base.slice(0, q)}${kept.length > 0 ? `?${kept.join("&")}` : ""}${tail}`;
 }
 
-export function applyPageChange(def: RequestDef, change: PageChange): RequestDef {
-  if (change.kind === "url") return { ...def, url: change.url, params: [] };
+/**
+ * The request for one page, and the data it needs. A value the server sent (a cursor, a next link) is text to send,
+ * never a template: the request names it as {{__page_N}} and the value travels in `data`, which the template fills in one
+ * pass and never reads again. Writing the value into the request itself would let a "{{name}}" in a response be filled
+ * from the environment and sent back.
+ */
+export function applyPageChange(def: RequestDef, change: PageChange): { def: RequestDef; data: Vars } {
+  if (change.kind === "url") return { def: { ...def, url: `{{${pageVar(0)}}}`, params: [] }, data: { [pageVar(0)]: change.url } };
   let url = def.url;
   let params = def.params;
-  for (const [name, value] of change.set) {
+  const data: Vars = {};
+  change.set.forEach(([name, value], i) => {
     url = withoutQueryName(url, name);
-    params = [...params.filter((p) => p.key !== name), { id: `page-${name}`, key: name, value, enabled: true }];
-  }
-  return { ...def, url, params };
+    params = [...params.filter((p) => p.key !== name), { id: `page-${name}`, key: name, value: `{{${pageVar(i)}}}`, enabled: true }];
+    data[pageVar(i)] = value;
+  });
+  return { def: { ...def, url, params }, data };
 }
 
 function setAt(root: unknown, steps: (string | number)[], value: unknown): unknown {
