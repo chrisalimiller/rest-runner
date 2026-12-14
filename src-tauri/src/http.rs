@@ -10,6 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use reqwest::{redirect::Policy, Client, Identity, Method};
 use serde::{Deserialize, Serialize};
 use tokio::task::AbortHandle;
@@ -61,11 +62,30 @@ pub struct HttpResponse {
     pub status: u16,
     pub status_text: String,
     pub headers: Vec<(String, String)>,
+    /// The body as `body_encoding` says: the text itself, or base64 of bytes that are not UTF-8 (an image, a zip).
     pub body: String,
+    pub body_encoding: BodyEncoding,
     pub size_bytes: usize,
     pub duration_ms: u64,
     /// Headers this app added because the request had none of its own (User-Agent, Accept), so reports can list what was really sent.
     pub added_headers: Vec<(String, String)>,
+}
+
+/// How `HttpResponse::body` carries the bytes. Valid UTF-8 goes as text, so a text response crosses exactly as before;
+/// anything else goes as base64, so no byte is lost on the way to the web view (src/lib/responseBody.ts reads both).
+#[derive(Serialize, Debug, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum BodyEncoding {
+    Utf8,
+    Base64,
+}
+
+/// The body for the web view: the text when the bytes are UTF-8, else base64 of the bytes.
+fn encode_body(bytes: Vec<u8>) -> (String, BodyEncoding) {
+    match String::from_utf8(bytes) {
+        Ok(text) => (text, BodyEncoding::Utf8),
+        Err(e) => (BASE64.encode(e.as_bytes()), BodyEncoding::Base64),
+    }
 }
 
 pub const CANCELLED: &str = "Request cancelled";
@@ -203,12 +223,15 @@ async fn perform(client: Client, req: HttpRequest) -> Result<HttpResponse, Strin
         }
         bytes.extend_from_slice(&chunk);
     }
+    let size_bytes = bytes.len();
+    let (body, body_encoding) = encode_body(bytes);
     Ok(HttpResponse {
         status: status.as_u16(),
         status_text: status.canonical_reason().unwrap_or("").to_string(),
         headers,
-        body: String::from_utf8_lossy(&bytes).into_owned(),
-        size_bytes: bytes.len(),
+        body,
+        body_encoding,
+        size_bytes,
         duration_ms: start.elapsed().as_millis() as u64,
         added_headers: added.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect(),
     })
@@ -324,7 +347,54 @@ mod tests {
         assert_eq!(res.status_text, "Created");
         assert!(res.headers.contains(&("x-test".to_string(), "yes".to_string())));
         assert_eq!(res.body, "héll"); // Content-Length 5 counts the two bytes of é
+        assert_eq!(res.body_encoding, BodyEncoding::Utf8);
         assert_eq!(res.size_bytes, 5);
+    }
+
+    #[tokio::test]
+    async fn binary_body_arrives_as_base64_byte_for_byte() {
+        // A PNG signature, a NUL and 0xFF: lossy decoding turned 0x89 and 0xFF into U+FFFD, so the image was lost.
+        let bytes: &'static [u8] = &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff];
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0; 1024]).await;
+            let header = format!("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", bytes.len());
+            let _ = socket.write_all(header.as_bytes()).await;
+            let _ = socket.write_all(bytes).await;
+        });
+        let res = plain_state().send(request(&format!("http://{addr}/"))).await.unwrap();
+        assert_eq!(res.body_encoding, BodyEncoding::Base64);
+        assert_eq!(BASE64.decode(&res.body).unwrap(), bytes);
+        assert_eq!(res.size_bytes, bytes.len());
+    }
+
+    #[test]
+    fn body_goes_as_text_when_utf8_and_as_base64_otherwise() {
+        assert_eq!(encode_body(b"a,b\n1,2".to_vec()), ("a,b\n1,2".to_string(), BodyEncoding::Utf8));
+        assert_eq!(encode_body(Vec::new()), (String::new(), BodyEncoding::Utf8));
+        // One byte that is not UTF-8 (Latin-1 "café") sends the bytes, so the web view decodes them itself.
+        assert_eq!(encode_body(b"caf\xe9".to_vec()), ("Y2Fm6Q==".to_string(), BodyEncoding::Base64));
+        let wire = serde_json::to_value(HttpResponse { status: 200, status_text: String::new(), headers: vec![], body: String::new(), body_encoding: BodyEncoding::Base64, size_bytes: 0, duration_ms: 0, added_headers: vec![] }).unwrap();
+        assert_eq!(wire["bodyEncoding"], "base64");
+        assert_eq!(serde_json::to_value(BodyEncoding::Utf8).unwrap(), "utf8");
+    }
+
+    /// What `from_utf8_lossy` made of bytes that are not UTF-8, which is what `body` used to be. The web view now
+    /// decodes base64 bodies itself and must produce the same text: the same cases are in src/lib/responseBody.test.ts.
+    #[test]
+    fn lossy_text_the_web_view_must_match() {
+        let cases: [(&[u8], &str); 5] = [
+            (b"caf\xe9", "caf\u{FFFD}"),
+            (b"\xf0\x9f\x98", "\u{FFFD}"),
+            (b"a\xc0\xafb", "a\u{FFFD}\u{FFFD}b"),
+            (b"\xed\xa0\x80x", "\u{FFFD}\u{FFFD}\u{FFFD}x"),
+            (b"\xef\xbb\xbfhi\xff", "\u{FEFF}hi\u{FFFD}"),
+        ];
+        for (bytes, text) in cases {
+            assert_eq!(String::from_utf8_lossy(bytes), text, "{bytes:?}");
+        }
     }
 
     /// Answers with the request it received, so a test can read the headers that were sent.

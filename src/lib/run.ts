@@ -3,6 +3,7 @@ import { graphqlErrorsOf, summarizeGraphqlErrors } from "./graphqlErrors";
 import { scriptNotes } from "./requestScripts";
 import { findPlaceholders, type Vars } from "./template";
 import type { ScriptOutput } from "./testing/types";
+import { textOnly } from "./responseBody";
 import type { RequestDef, SendOutcome } from "./types";
 
 /** Response bodies above this size are cut short when a run is saved. */
@@ -171,8 +172,9 @@ export function entryNotes(result: BatchItemResult, options: BatchOptions, def?:
 }
 
 function trimBody(outcome: SendOutcome): SendOutcome {
-  if (!outcome.ok || outcome.response.body.length <= MAX_SAVED_BODY) return outcome;
-  return { ...outcome, response: { ...outcome.response, body: outcome.response.body.slice(0, MAX_SAVED_BODY) } };
+  if (!outcome.ok) return outcome;
+  const response = textOnly(outcome.response, MAX_SAVED_BODY);
+  return response === outcome.response ? outcome : { ...outcome, response };
 }
 
 export interface RunInput {

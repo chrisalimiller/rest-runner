@@ -1,5 +1,6 @@
 import { redactRunForStorage } from "../redactStorage";
 import { done, openDb, result, TOOL_LOOKUPS } from "../testing/testRunStore";
+import { textOnly } from "../responseBody";
 import type { ResponseResult } from "../types";
 import type { LookupRecord } from "./types";
 
@@ -15,8 +16,18 @@ export const MAX_LOOKUP_BODIES = 8 * 1024 * 1024;
 /** What an oldest body is replaced with when a lookup holds too much. */
 export const BODY_DROPPED = "(body not kept: this lookup was too large to keep every response)";
 
+/** Characters a response keeps: its text and, for a body that is not text (an image), its bytes. */
+function bodySize(res: ResponseResult): number {
+  return res.body.length + (res.bodyBase64?.length ?? 0);
+}
+
+/** A body over the limit is cut, and its bytes go: part of an image is not an image. */
 function cutBodies<T extends { response?: ResponseResult }>(item: T, maxBody: number): T {
-  return item.response && item.response.body.length > maxBody ? { ...item, response: { ...item.response, body: item.response.body.slice(0, maxBody) } } : item;
+  return item.response && bodySize(item.response) > maxBody ? { ...item, response: textOnly(item.response, maxBody) } : item;
+}
+
+function dropped(res: ResponseResult): ResponseResult {
+  return { ...textOnly(res, 0), body: BODY_DROPPED };
 }
 
 /**
@@ -33,11 +44,11 @@ export function trimLookup(record: LookupRecord, maxBody = MAX_LOOKUP_BODY, maxT
     const copy = { ...r, ...(r.each ? { each: r.each.map((e) => ({ ...e })) } : {}) };
     if (copy.response) {
       const res = copy.response;
-      refs.push({ at: copy.sentAt ?? record.startedAt, size: res.body.length, drop: () => (copy.response = { ...res, body: BODY_DROPPED }) });
+      refs.push({ at: copy.sentAt ?? record.startedAt, size: bodySize(res), drop: () => (copy.response = dropped(res)) });
     }
     copy.each?.forEach((e) => {
       const res = e.response;
-      if (res) refs.push({ at: e.sentAt ?? copy.sentAt ?? record.startedAt, size: res.body.length, drop: () => (e.response = { ...res, body: BODY_DROPPED }) });
+      if (res) refs.push({ at: e.sentAt ?? copy.sentAt ?? record.startedAt, size: bodySize(res), drop: () => (e.response = dropped(res)) });
     });
     return copy;
   });

@@ -71,6 +71,7 @@ import { setRequestStatus, setSectionStatus } from "./lib/sectionStatus";
 import { resolvedUrl } from "./lib/requestSummary";
 import { certificatesForExport } from "./lib/certificatesFile";
 import { isTauri, sendRequest } from "./lib/http";
+import { textOnly } from "./lib/responseBody";
 import { newId } from "./lib/ids";
 import { prepareRequest, requestPlaceholders, unresolvedPlaceholders } from "./lib/request";
 import { secretValues } from "./lib/secrets";
@@ -740,7 +741,7 @@ export default function App({ active = true, shell, command }: Props) {
           environmentName: activeEnv?.name ?? "",
           durationMs: result.ok ? result.response.durationMs : result.durationMs,
           ...(result.ok
-            ? { response: { ...result.response, body: result.response.body.slice(0, MAX_HISTORY_BODY) } }
+            ? { response: textOnly(result.response, MAX_HISTORY_BODY) }
             : { error: result.error }),
           ...(scripts ? { preScript: scripts.pre, postScript: scripts.post } : {}),
         },
