@@ -202,4 +202,10 @@ describe("Copy as CSV and TSV", () => {
   it("is only the headings for no rows", () => {
     expect(tableText({ columns: ["a", "b"], rows: [], sortKeys: [] }, ui(), ",")).toBe("a,b");
   });
+
+  it("guards a cell or heading a spreadsheet would run as a formula, as saved reports do", () => {
+    const cells = ["=1+1", "+1", "-1", "@SUM(A1)", "\t=1", "plain", "a=b"];
+    const text = tableText({ columns: ["@status", "ok"], rows: cells.map((c) => [c, "—"]), sortKeys: cells.map(() => [null]) }, ui(), ",");
+    expect(parseRecords(text, ",").map((r) => r[0])).toEqual(["'@status", "'=1+1", "'+1", "'-1", "'@SUM(A1)", "'\t=1", "plain", "a=b"]);
+  });
 });
