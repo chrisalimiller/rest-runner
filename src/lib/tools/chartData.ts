@@ -2,7 +2,7 @@ import { readPath } from "../testing/jsonPath";
 import { listSource } from "./engine";
 import { chartIsReady, seriesSlot } from "./chartSpec";
 import { readList, type ValueResolver } from "./lists";
-import { responseJson, type EmptyReason } from "./responseValue";
+import { emptyMessage, responseJson, type EmptyReason } from "./responseValue";
 import type { CallResult, ChartAxis, ChartKind, ChartSpec, FieldFormat, ToolBlock, ToolCall } from "./types";
 import { formatFieldValue, sortKey, tableRows } from "./view";
 
@@ -120,7 +120,31 @@ export function chartView(block: ToolBlock, call: ToolCall, result: CallResult |
   return read.ok ? { ok: true, data: chartData(spec, read.items) } : read;
 }
 
-/** What the text version of a chart says, in one sentence: "Line chart of Latency by Day, 12 points from Dec 1 to Dec 12." */
+const FALLBACK_FORMAT: FieldFormat = "number";
+
+/** What the empty chart says when there is nothing to draw. */
+export function chartEmptyMessage(reason: Extract<ChartView, { ok: false }>["reason"]): string {
+  if (reason.kind === "chart-unready") return "Choose what to plot: a value for the x axis and at least one number to draw.";
+  return reason.kind === "no-list" ? "No list in the response to draw a chart from" : emptyMessage(reason);
+}
+
+/** One series in words: where it starts and ends, and its lowest and highest value, in the series' format. */
+function seriesText(data: ChartData, s: number): string {
+  const info = data.series[s];
+  const format = info.format === "text" ? FALLBACK_FORMAT : info.format;
+  const values = data.points.map((p) => p.y[s]).filter((v): v is number => v !== null);
+  if (values.length === 0) return `${info.label}: no numbers`;
+  let lo = values[0];
+  let hi = values[0];
+  for (const v of values) {
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  const f = (v: number) => formatFieldValue(v, format);
+  return `${info.label}: first ${f(values[0])}, last ${f(values[values.length - 1])}, lowest ${f(lo)}, highest ${f(hi)}`;
+}
+
+/** What the text version of a chart says: "Line chart “Daily” of Latency by Day: 12 points from Dec 1 to Dec 12. Latency: first 120 ms, last 90 ms, lowest 80 ms, highest 130 ms." */
 export function chartSummary(data: ChartData, title: string): string {
   const kindText = data.kind === "sparkline" ? "Sparkline" : `${data.kind[0].toUpperCase()}${data.kind.slice(1)} chart`;
   const names = data.series.map((s) => s.label);
@@ -130,5 +154,6 @@ export function chartSummary(data: ChartData, title: string): string {
   if (n === 0) return `${head}: no points.`;
   const first = data.points[0].xText;
   const last = data.points[n - 1].xText;
-  return `${head}: ${n} ${n === 1 ? "point" : "points"}${n > 1 ? ` from ${first} to ${last}` : ` at ${first}`}.`;
+  const range = `${n} ${n === 1 ? "point" : "points"}${n > 1 ? ` from ${first} to ${last}` : ` at ${first}`}.`;
+  return `${head}: ${range} ${data.series.map((_, i) => `${seriesText(data, i)}.`).join(" ")}`.trim();
 }

@@ -37,6 +37,8 @@ import { BodyView } from "../BodyView";
 import { RainbowText } from "../RainbowText";
 import { OverflowMenu } from "../shell/OverflowMenu";
 import { BlockTitle, FieldEdit, type BlockEditing } from "./BlockEdit";
+import { ChartBody } from "./ToolChart";
+import { ChartEdit } from "./ChartEdit";
 import { InputControl } from "./InputControl";
 import { visibleFieldIndexes } from "../../lib/tools/builder";
 
@@ -105,7 +107,7 @@ interface CardProps {
   edit?: BlockEditing;
 }
 
-const NEEDS_CALL: ToolBlock["type"][] = ["fields", "table", "number", "status", "json", "text", "image"];
+const NEEDS_CALL: ToolBlock["type"][] = ["fields", "table", "number", "status", "json", "text", "image", "chart"];
 
 export function BlockCard({ block, tool, state, findRequest, actions, edit }: CardProps) {
   const [raw, setRaw] = useState(false);
@@ -638,6 +640,13 @@ function OkBody({ block, tool, call, result, state, actions, tableUi, edit }: { 
     }
     case "table":
       return <TableBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} ui={tableUi} edit={edit} />;
+    case "chart":
+      return (
+        <>
+          {edit && <ChartEdit block={block} edit={edit} />}
+          <ChartBody block={block} call={call} result={result} title={block.title || call.name} />
+        </>
+      );
     default:
       return null;
   }

@@ -79,12 +79,16 @@ describe("chartView", () => {
 });
 
 describe("chartSummary", () => {
-  const d = chartData(spec({ y: [{ path: "$.a", label: "Latency", format: "number" }, { path: "$.b", label: "Errors", format: "number" }] }), [{ t: "2026-12-01", a: 1, b: 2 }, { t: "2026-12-12", a: 2, b: 3 }]);
-  it("names the kind, series, x and the range of points", () => {
-    expect(chartSummary(d, "Daily")).toBe(`Line chart “Daily” of Latency and Errors by Time: 2 points from ${d.points[0].xText} to ${d.points[1].xText}.`);
+  const d = chartData(spec({ y: [{ path: "$.a", label: "Latency", format: "duration" }, { path: "$.b", label: "Errors", format: "number" }] }), [{ t: "2026-12-01", a: 120, b: 2 }, { t: "2026-12-05", a: 80, b: 9 }, { t: "2026-12-12", a: 90, b: null }]);
+  it("names the kind, series and x, the range of points, and each series' first, last, lowest and highest", () => {
+    const text = chartSummary(d, "Daily");
+    expect(text).toContain(`Line chart “Daily” of Latency and Errors by Time: 3 points from ${d.points[0].xText} to ${d.points[2].xText}.`);
+    expect(text).toContain("Latency: first 120 ms, last 90 ms, lowest 80 ms, highest 120 ms.");
+    expect(text).toContain("Errors: first 2, last 9, lowest 2, highest 9.");
   });
-  it("says so when there are no points, and for one point", () => {
+  it("says so when there are no points, for one point, and for a series with no numbers", () => {
     expect(chartSummary(chartData(spec(), []), "")).toBe("Line chart of Value by Time: no points.");
-    expect(chartSummary(chartData(spec(), [{ t: 1, v: 1 }]), "")).toBe("Line chart of Value by Time: 1 point at 1.");
+    expect(chartSummary(chartData(spec(), [{ t: 1, v: 1 }]), "")).toBe("Line chart of Value by Time: 1 point at 1. Value: first 1, last 1, lowest 1, highest 1.");
+    expect(chartSummary(chartData(spec(), [{ t: 1 }]), "")).toContain("Value: no numbers.");
   });
 });
