@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ResponseResult } from "../types";
-import { newCall } from "./tools";
+import { connectSuggestion } from "./builder";
+import { newBlock, newCall, newTool } from "./tools";
 import { RULES, suggestViews, suggestionsForCall, TOP_SUGGESTIONS, type Suggestion } from "./suggest";
 import type { CallResult } from "./types";
 
@@ -206,5 +207,33 @@ describe("suggestionsForCall (the top few for one call's sample)", () => {
     expect(suggestionsForCall(call, { callId: call.id, name: "x", state: "network-error", error: "no" })).toEqual([]);
     expect(suggestionsForCall({ ...call, write: true }, done(rich))).toEqual([]);
     expect(suggestionsForCall({ ...call, pickRow: { listPath: "$.items", labelPath: "" } }, done(rich))).toEqual([]);
+  });
+});
+
+describe("connectSuggestion (a block made from a suggestion)", () => {
+  const call = newCall("r1", "Orders", "GET");
+  const tool = { ...newTool("t"), calls: [call] };
+  const table = of(suggestViews(json({ orders })), "table");
+
+  it("adds a block, last, connected to the call with the suggested title and fields", () => {
+    const first = newBlock("note", 0, { text: "hi" });
+    const { tool: next, block } = connectSuggestion({ ...tool, blocks: [first] }, call.id, table);
+    expect(next.blocks.map((b) => b.id)).toEqual([first.id, block.id]);
+    expect(block).toMatchObject({ type: "table", title: "Orders", callId: call.id, row: 1 });
+    expect(block.fields).toEqual(table.fields);
+    expect(block.fields[0]).not.toBe(table.fields[0]);
+  });
+
+  it("turns a blank block into the suggestion, keeping its id and place and dropping settings of its old type", () => {
+    const blank = newBlock("text", 0, { pattern: "x", text: "unit" });
+    const other = newBlock("note", 1, { text: "n" });
+    const { tool: next, block } = connectSuggestion({ ...tool, blocks: [blank, other] }, call.id, table, blank.id);
+    expect(next.blocks.map((b) => b.id)).toEqual([blank.id, other.id]);
+    expect(block).toEqual({ id: blank.id, row: 0, type: "table", title: "Orders", callId: call.id, fields: table.fields });
+  });
+
+  it("adds a new block when the block asked for is gone", () => {
+    const { tool: next } = connectSuggestion(tool, call.id, table, "missing");
+    expect(next.blocks).toHaveLength(1);
   });
 });
