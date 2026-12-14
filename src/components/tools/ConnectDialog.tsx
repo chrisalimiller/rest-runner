@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { requestPlaceholders } from "../../lib/request";
 import { callJson } from "../../lib/tools/engine";
+import { emptyMessage, responseDetailPaths, responseJson } from "../../lib/tools/responseValue";
 import {
   addCall,
   addFieldByPath,
@@ -416,6 +417,15 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
                   ) : (
                     <SampleStatus call={srcCall} state={state} onRunSample={onRunSample} />
                   )}
+                  <ResponseDetails
+                    result={state.results[srcCall.id]}
+                    label={`Response details of ${srcCall.name}`}
+                    isPicked={(p) => m!.call?.path === p && !m!.call.list}
+                    onPick={(p) => {
+                      setWork((w) => pickMappingPath(w, call.id, placeholder, srcCall.id, srcSample, p));
+                      setPicking(false);
+                    }}
+                  />
                 </div>
               )}
               {m!.call!.list && srcCall && (
@@ -437,6 +447,37 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The status, time and headers of a sample response, as values to click like any field of the body
+ * (`@status`, `@duration`, `@header.<name>`). They are there for any response, JSON or not.
+ */
+export function ResponseDetails({ result, label, isPicked, onPick }: { result: CallResult | undefined; label: string; isPicked: (path: string) => boolean; onPick: (path: string) => void }) {
+  const details = responseDetailPaths(result);
+  if (details.length === 0) return null;
+  return (
+    <div className="json-tree cd-response-details" role="group" aria-label={label}>
+      <p className="cd-lead small">Response details</p>
+      {details.map((d) => {
+        const picked = isPicked(d.path);
+        return (
+          <div key={d.path} className={`json-line ${picked ? "picked" : ""}`}>
+            <span className="json-twisty" aria-hidden="true" />
+            <button type="button" className="json-pick" onClick={() => onPick(d.path)} title={`${picked ? "Remove" : "Use"} ${d.path}`} data-path={d.path} aria-pressed={picked}>
+              <span className="json-key">{d.path}</span>
+              <span className="json-val kind-string">{d.preview}</span>
+              {picked && (
+                <span className="json-check" aria-hidden="true">
+                  ✓
+                </span>
+              )}
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -490,6 +531,7 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
   const result = state.results[call.id];
   const resolve = valueResolver(work, resolveInputs(work, state.inputs), state.results);
   const sample = blockSample(block, call, result, resolve);
+  const body = responseJson(result);
   const [path, setPath] = useState("");
   const [reveal, setReveal] = useState<{ path: string } | undefined>();
   const [addedTable, setAddedTable] = useState<{ blockId: string; title: string } | null>(null);
@@ -541,6 +583,8 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
               Stop
             </button>
           </div>
+        ) : result?.state === "done" && !body.ok ? (
+          <p className="small muted">{emptyMessage(body.reason)}. {table ? "A table needs a JSON list to read rows from." : "Only the response details below can be used."}</p>
         ) : result?.state === "done" && table ? (
           <p className="small muted">The response has no list to read rows from.</p>
         ) : (
@@ -551,6 +595,7 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
             </button>
           </div>
         )}
+        {!table && result?.state === "done" && <ResponseDetails result={result} label="Response details" isPicked={(p) => isPicked(block, p)} onPick={(p) => setBlock(togglePath(block, p, sample))} />}
       </div>
       <div className="cd-fields-picked">
         <p className="cd-lead">{single ? "Showing" : `Showing ${block.fields.length === 0 ? "nothing yet" : block.fields.length === 1 ? "1 field" : `${block.fields.length} fields`}`}</p>
