@@ -53,7 +53,7 @@ describe("clicking a response detail", () => {
 
 describe("PaginateEditor (the Pages setting of a call)", () => {
   const call = sampleTool().calls.find((c) => c.id === "c-subscriber")!;
-  const state = (result?: CallResult): SessionState => ({ inputs: {}, results: result ? { [call.id]: result } : {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true });
+  const state = (result?: CallResult): SessionState => ({ inputs: {}, results: result ? { [call.id]: result } : {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [] });
   const render = (c: ToolCall, result?: CallResult) => renderToStaticMarkup(<PaginateEditor setWork={() => {}} call={c} state={state(result)} onRunSample={() => {}} />);
   const json = (body: unknown, headers: [string, string][] = []): CallResult => {
     const text = JSON.stringify(body);
@@ -106,7 +106,7 @@ describe("suggested views in the Connect dialog (static markup)", () => {
   const bare: Tool = { ...sampleTool(), blocks: [] };
   const body = JSON.stringify({ orders: Array.from({ length: 42 }, (_, i) => ({ id: i, name: "n" })) });
   const result: CallResult = { callId: "c-subscriber", name: "Subscriber", state: "done", status: 200, durationMs: 5, response: { status: 200, statusText: "OK", headers: [["Content-Type", "application/json"]], body, sizeBytes: body.length, durationMs: 5 } };
-  const state = (results: CallResult[]): SessionState => ({ inputs: {}, results: Object.fromEntries(results.map((r) => [r.callId, r])), sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true });
+  const state = (results: CallResult[]): SessionState => ({ inputs: {}, results: Object.fromEntries(results.map((r) => [r.callId, r])), sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [] });
   const render = (tool: Tool, results: CallResult[]) =>
     renderToStaticMarkup(<ConnectDialog tool={tool} target={{ callId: "c-subscriber" }} findRequest={find} state={state(results)} onRunSample={noop} onStop={noop} onCancel={noop} onDone={noop} />);
 
