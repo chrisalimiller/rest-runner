@@ -42,8 +42,8 @@ import {
 import { listSource, resolveInputs, valueResolver } from "../../lib/tools/engine";
 import { cleanPaginate } from "../../lib/tools/paginate";
 import { suggestionsForCall, type Suggestion } from "../../lib/tools/suggest";
-import { convertPickRow, eachPlaceholders, itemNoun, listItems, MAX_EACH_ITEMS } from "../../lib/tools/lists";
-import { addFoundList, fieldIsPicked, findLists, listOutline, mappingIsPicked, perItemCallsFor, perItemColumnPicked, perItemSample, pickMappingPath, toggleListEntry, toggleListField, togglePerItemColumn, updateList } from "../../lib/tools/listBuilder";
+import { convertPickRow, eachPlaceholders, itemNoun, listItems, listItemsBeforeTransforms, MAX_EACH_ITEMS } from "../../lib/tools/lists";
+import { addFoundList, fieldIsPicked, findLists, listOutline, mappingIsPicked, perItemCallsFor, perItemColumnPicked, perItemSample, pickMappingPath, setListTransforms, toggleListEntry, toggleListField, togglePerItemColumn, updateList } from "../../lib/tools/listBuilder";
 import type { SessionState } from "../../lib/tools/session";
 import { DEFAULT_MAX_PAGES, FIELD_FORMATS, MAX_PAGES_CAP, type BlockField, type CallResult, type FieldFormat, type ListItemChoice, type Paginate, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "../../lib/tools/types";
 import { BADGE_COLOURS, requestLine, formatFieldValue, pagesLabel, type BadgeColour } from "../../lib/tools/view";
@@ -51,7 +51,7 @@ import { listPickableRequests } from "../../lib/testing/requestSources";
 import { Modal } from "../shell/Modal";
 import { JsonTree } from "./JsonTree";
 import { ListEntryControls, hasShowAs } from "./ListEntryControls";
-import { ChoiceEditor, RuleEditor } from "./ListControls";
+import { ChoiceEditor, RuleEditor, TransformEditor } from "./ListControls";
 import { RefBreadcrumb, RefSample, sampleOfRef } from "./ListValue";
 
 /**
@@ -723,6 +723,13 @@ function sampleItemsOf(source: ToolCall, listId: string, result: CallResult | un
   return listItems(listSource(source, result, resolve), listId);
 }
 
+/** The items of a list as the sample response has them, before the list's Transform steps. */
+function rawSampleItemsOf(source: ToolCall, listId: string, result: CallResult | undefined, work: Tool, state: SessionState): unknown[] {
+  if (!result || result.state !== "done") return [];
+  const resolve = valueResolver(work, resolveInputs(work, state.inputs), state.results);
+  return listItemsBeforeTransforms(listSource(source, result, resolve), listId);
+}
+
 // ---- 3. the fields ----
 
 function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, onStop }: WorkProps & { block: ToolBlock; setBlock: (b: ToolBlock) => void; call: ToolCall; state: SessionState; onRunSample: () => void; onStop: () => void }) {
@@ -958,6 +965,7 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
           <p className="small muted">Other values can read from the item this picks. Ask me to pick shows a radio button on each row in Use mode.</p>
         </div>
       )}
+      {list && <TransformEditor steps={list.transforms ?? []} items={rawSampleItemsOf(call, list.id, result, work, state)} label={list.name} onChange={(steps) => setWork((w) => setListTransforms(w, call.id, list.id, steps))} />}
     </div>
   );
 }
@@ -1034,6 +1042,7 @@ function FieldListChoice({ work, setWork, block, index, call, state }: WorkProps
       ) : (
         <p className="small tone-bad">This list was removed. Pick the field again.</p>
       )}
+      {list && <TransformEditor steps={list.transforms ?? []} items={rawSampleItemsOf(call, list.id, result, work, state)} label={list.name} onChange={(steps) => setWork((w) => setListTransforms(w, call.id, list.id, steps))} />}
       <p className="cd-crumb">
         <RefBreadcrumb tool={work} call={call} list={ref} path={f.path} />
       </p>

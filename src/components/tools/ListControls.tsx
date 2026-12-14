@@ -1,7 +1,10 @@
 import { useId } from "react";
-import { CHOICE_KINDS, CHOICE_LABELS, RULE_KINDS, RULE_LABELS, choiceKind, choiceOfKind, itemFieldOptions, ruleKind, ruleOfKind, type ChoiceKind, type RuleKind } from "../../lib/tools/listBuilder";
+import { CHOICE_KINDS, CHOICE_LABELS, RULE_KINDS, RULE_LABELS, choiceKind, choiceOfKind, itemFieldOptions, rowColumnOptions, ruleKind, ruleOfKind, type ChoiceKind, type RuleKind } from "../../lib/tools/listBuilder";
 import { choiceText } from "../../lib/tools/listText";
-import type { ItemRule, ListItemChoice, ListRef, PlaceholderMapping, Tool, Where } from "../../lib/tools/types";
+import { AGGREGATE_LABELS, OP_LABELS, TRANSFORM_KINDS, TRANSFORM_LABELS, changeAggregateFn, changeKind, moveStep, newAggregate, newTransform, removeStep, replaceStep } from "../../lib/tools/transformEdit";
+import { traceTransforms, type StepTrace } from "../../lib/tools/transforms";
+import { AGGREGATE_FNS, TRANSFORM_OPS, type Aggregate, type AggregateFn, type ItemRule, type ListItemChoice, type ListRef, type PlaceholderMapping, type Tool, type Transform, type TransformOp, type Where } from "../../lib/tools/types";
+import { ArrowDownIcon, TrashIcon } from "../shell/Icons";
 
 /**
  * The controls that say which item of a list a value comes from, shared by the Calls column (a list's own rule)
@@ -191,4 +194,200 @@ export function ChoiceEditor({ ctx, listRule, choice, onChange, label, depth = 0
 function withoutWhere(c: Extract<ListItemChoice, { kind: "all" | "count" }>): ListItemChoice {
   if (c.kind === "all") return { kind: "all", join: c.join };
   return { kind: "count" };
+}
+
+// ---- Transform: the steps that reshape a list before anything reads it ----
+
+const itemsText = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
+
+/** "42 → 7 items": the sample before the steps and after them. Null while a step cannot run. */
+export function transformSummary(before: number, trace: readonly StepTrace[]): string | null {
+  if (trace.length === 0) return null;
+  const after = trace[trace.length - 1].after;
+  return after === null ? null : `${before} → ${itemsText(after)}`;
+}
+
+/**
+ * The Transform section of a list: filter, sort, limit, group and add-a-field steps, run in order before any block, value or pick reads the list.
+ * `items` is the sample list as the response has it; each step's paths are suggested from what the step before it leaves.
+ */
+export function TransformEditor({ steps, items, onChange, label }: { steps: readonly Transform[]; items: readonly unknown[]; onChange: (steps: Transform[]) => void; label: string }) {
+  const trace = traceTransforms(items, steps);
+  const summary = transformSummary(items.length, trace);
+  const failing = trace.some((t) => t.error !== null);
+  return (
+    <details className="cd-transform" open={steps.length > 0 ? true : undefined}>
+      <summary>
+        Transform
+        {steps.length > 0 && (
+          <span className="muted small cd-transform-count">
+            {" "}
+            · {steps.length} {steps.length === 1 ? "step" : "steps"}
+            {summary ? ` · ${summary}` : ""}
+          </span>
+        )}
+      </summary>
+      <p className="small muted">Filter, sort, cut, group or add fields to {label} before anything reads it. Steps run in the order shown.</p>
+      {steps.length > 0 && (
+        <p className={failing ? "small tone-bad cd-transform-result" : "small cd-transform-result"} role="status" aria-label={`Sample of ${label} after the steps`}>
+          {failing ? "A step below cannot run, so this list reads as empty until it is fixed." : items.length === 0 ? "Run with sample to see how many items are left." : summary}
+        </p>
+      )}
+      {steps.length > 0 && (
+        <ol className="cd-transform-steps" aria-label={`Transform steps of ${label}`}>
+          {steps.map((step, i) => (
+            <TransformStep
+              key={i}
+              index={i}
+              count={steps.length}
+              step={step}
+              before={i === 0 ? items : trace[i - 1].items}
+              beforeCount={i === 0 ? items.length : trace[i - 1].after}
+              trace={trace[i]}
+              onChange={(next) => onChange(replaceStep(steps, i, next))}
+              onMove={(to) => onChange(moveStep(steps, i, to))}
+              onRemove={() => onChange(removeStep(steps, i))}
+            />
+          ))}
+        </ol>
+      )}
+      <div className="cd-transform-add" role="group" aria-label={`Add a step to ${label}`}>
+        {TRANSFORM_KINDS.map((k) => (
+          <button key={k} type="button" className="secondary" onClick={() => onChange([...steps, newTransform(k, trace.length > 0 ? trace[trace.length - 1].items : items)])}>
+            + {TRANSFORM_LABELS[k]}
+          </button>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function StepPath({ value, options, onChange, label, placeholder = "$.status" }: { value: string; options: readonly string[]; onChange: (v: string) => void; label: string; placeholder?: string }) {
+  const id = useId();
+  return (
+    <>
+      <input type="text" className="mono" list={id} value={value} placeholder={placeholder} aria-label={label} spellCheck={false} onChange={(e) => onChange(e.target.value)} />
+      <datalist id={id}>
+        {options.map((o) => (
+          <option key={o} value={o} />
+        ))}
+      </datalist>
+    </>
+  );
+}
+
+function TransformStep({ index, count, step, before, beforeCount, trace, onChange, onMove, onRemove }: { index: number; count: number; step: Transform; before: readonly unknown[]; beforeCount: number | null; trace: StepTrace; onChange: (s: Transform) => void; onMove: (to: number) => void; onRemove: () => void }) {
+  const n = index + 1;
+  const options = rowColumnOptions(before);
+  const name = `Step ${n}`;
+  return (
+    <li className="cd-transform-step">
+      <div className="cd-transform-head">
+        <span className="cd-transform-num">{n}</span>
+        <select value={step.kind} aria-label={`${name}: kind`} onChange={(e) => onChange(changeKind(step, e.target.value as Transform["kind"], before))}>
+          {TRANSFORM_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {TRANSFORM_LABELS[k]}
+            </option>
+          ))}
+        </select>
+        {trace.after !== null && beforeCount !== null && (
+          <span className="muted small cd-transform-count">
+            {beforeCount} → {trace.after}
+          </span>
+        )}
+        <span className="cd-transform-tools">
+          <button type="button" className="icon-btn" aria-label={`Move ${name} up`} title="Run this step earlier" disabled={index === 0} onClick={() => onMove(index - 1)}>
+            <span className="cd-flip">
+              <ArrowDownIcon />
+            </span>
+          </button>
+          <button type="button" className="icon-btn" aria-label={`Move ${name} down`} title="Run this step later" disabled={index === count - 1} onClick={() => onMove(index + 1)}>
+            <ArrowDownIcon />
+          </button>
+          <button type="button" className="icon-btn" aria-label={`Remove ${name}`} title="Remove this step" onClick={onRemove}>
+            <TrashIcon />
+          </button>
+        </span>
+      </div>
+      <div className="cd-transform-body">
+        {step.kind === "where" && (
+          <>
+            <StepPath value={step.path} options={options} label={`${name}: field`} onChange={(path) => onChange({ ...step, path })} />
+            <select value={step.op} aria-label={`${name}: comparison`} onChange={(e) => onChange({ ...step, op: e.target.value as TransformOp })}>
+              {TRANSFORM_OPS.map((op) => (
+                <option key={op} value={op}>
+                  {OP_LABELS[op]}
+                </option>
+              ))}
+            </select>
+            {step.op !== "exists" && <input type="text" value={step.value} placeholder="value" aria-label={`${name}: value`} spellCheck={false} onChange={(e) => onChange({ ...step, value: e.target.value })} />}
+          </>
+        )}
+        {step.kind === "sort" && (
+          <>
+            <StepPath value={step.path} options={options} label={`${name}: field`} onChange={(path) => onChange({ ...step, path })} />
+            <select value={step.dir} aria-label={`${name}: direction`} onChange={(e) => onChange({ ...step, dir: e.target.value === "desc" ? "desc" : "asc" })}>
+              <option value="asc">Smallest first</option>
+              <option value="desc">Largest first</option>
+            </select>
+          </>
+        )}
+        {step.kind === "limit" && (
+          <label className="small">
+            Keep the first
+            <input type="number" min={0} step={1} value={Number.isFinite(step.count) ? step.count : 0} aria-label={`${name}: how many`} onChange={(e) => onChange({ ...step, count: Math.max(0, Math.floor(Number(e.target.value)) || 0) })} />
+          </label>
+        )}
+        {step.kind === "group" && <GroupStep name={name} step={step} options={options} before={before} onChange={onChange} />}
+        {step.kind === "compute" && (
+          <>
+            <input type="text" className="lc-compute-name" value={step.name} placeholder="new field" aria-label={`${name}: name of the new field`} spellCheck={false} onChange={(e) => onChange({ ...step, name: e.target.value })} />
+            <span className="muted">=</span>
+            <input type="text" className="mono lc-compute-expr" value={step.expr} placeholder="$.price * $.qty" aria-label={`${name}: expression`} spellCheck={false} onChange={(e) => onChange({ ...step, expr: e.target.value })} />
+          </>
+        )}
+      </div>
+      {step.kind === "compute" && !trace.error && <p className="small muted cd-transform-note">Numbers, "text", field paths, + - * / and brackets. + joins text. An item that has no value for a field gets no new field.</p>}
+      {step.kind === "group" && !trace.error && <p className="small muted cd-transform-note">{step.by.trim() === "" ? "One item for the whole list. A Number block can read each number from it." : "One item per value, with the value in key."}</p>}
+      {trace.error && (
+        <p className="small tone-bad cd-transform-error" role="alert">
+          {trace.error}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function GroupStep({ name, step, options, before, onChange }: { name: string; step: Extract<Transform, { kind: "group" }>; options: readonly string[]; before: readonly unknown[]; onChange: (s: Transform) => void }) {
+  const setAggregate = (i: number, a: Aggregate) => onChange({ ...step, aggregates: step.aggregates.map((x, j) => (j === i ? a : x)) });
+  return (
+    <div className="cd-transform-group">
+      <label className="small">
+        Group by
+        <StepPath value={step.by} options={options} label={`${name}: group by`} placeholder="(the whole list)" onChange={(by) => onChange({ ...step, by })} />
+      </label>
+      {step.aggregates.map((a, i) => (
+        <div key={i} className="cd-transform-aggregate">
+          <input type="text" value={a.name} placeholder="name" aria-label={`${name}: number ${i + 1} name`} spellCheck={false} onChange={(e) => setAggregate(i, { ...a, name: e.target.value })} />
+          <select value={a.fn} aria-label={`${name}: number ${i + 1} adds up by`} onChange={(e) => setAggregate(i, changeAggregateFn(a, e.target.value as AggregateFn, before))}>
+            {AGGREGATE_FNS.map((fn) => (
+              <option key={fn} value={fn}>
+                {AGGREGATE_LABELS[fn]}
+              </option>
+            ))}
+          </select>
+          {(a.fn !== "count" || a.path !== undefined) && (
+            <StepPath value={a.path ?? ""} options={options} label={`${name}: number ${i + 1} field`} onChange={(path) => setAggregate(i, a.fn === "count" ? (path === "" ? { name: a.name, fn: "count" } : { ...a, path }) : { ...a, path })} />
+          )}
+          <button type="button" className="icon-btn" aria-label={`Remove number ${i + 1} from ${name}`} title="Remove this number" onClick={() => onChange({ ...step, aggregates: step.aggregates.filter((_, j) => j !== i) })}>
+            <TrashIcon />
+          </button>
+        </div>
+      ))}
+      <button type="button" className="link-btn small" onClick={() => onChange({ ...step, aggregates: [...step.aggregates, newAggregate(step.aggregates, before)] })}>
+        + Add a number
+      </button>
+    </div>
+  );
 }
