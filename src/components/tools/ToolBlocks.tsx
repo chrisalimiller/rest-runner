@@ -6,6 +6,7 @@ import type { RequestLookup } from "../../lib/flows/flows";
 import { callNeeds, findList, listsToAsk } from "../../lib/tools/lists";
 import { emptyMessage, responseImage, responseText, type EmptyReason } from "../../lib/tools/responseValue";
 import { pendingRows, type PendingPick, type SessionState } from "../../lib/tools/session";
+import { ariaSort, cycleSort, hasFilter, initialTableState, moreLabel, orderRows, setQuery, showMore, tableText, windowRows, type TableUiState } from "../../lib/tools/tableState";
 import type { CallResult, Tool, ToolBlock, ToolCall } from "../../lib/tools/types";
 import {
   callView,
@@ -20,6 +21,7 @@ import {
   pagesLabel,
   statusLabel,
   statusTone,
+  tableSortKeys,
   tableView,
   eachCapNote,
   eachLabel,
@@ -101,6 +103,8 @@ const NEEDS_CALL: ToolBlock["type"][] = ["fields", "table", "number", "status", 
 
 export function BlockCard({ block, tool, state, findRequest, actions }: CardProps) {
   const [raw, setRaw] = useState(false);
+  // Sort, window and filter of a table live here, not in the table, so a new lookup keeps them.
+  const [tableUi, setTableUi] = useState<TableUiState>(initialTableState);
   const call = block.callId ? tool.calls.find((c) => c.id === block.callId) : undefined;
   const result = call ? state.results[call.id] : undefined;
   const view = call
@@ -135,12 +139,21 @@ export function BlockCard({ block, tool, state, findRequest, actions }: CardProp
     return <ActionBody block={block} call={call} title={title} hasRequest={!!def} state={state} actions={actions} />;
   }
 
+  const copyTable = (delimiter: "," | "\t") => {
+    if (call) actions.onCopy(tableText({ ...tableView(block, call, result, undefined, state.results), sortKeys: tableSortKeys(block, call, result, undefined, state.results) }, tableUi, delimiter));
+  };
   const menu = (
     <OverflowMenu
       label={`${title || "Block"} actions`}
       items={[
         { label: raw ? "Hide raw response" : "Show raw response", onSelect: () => setRaw((r) => !r), disabled: !result },
         { label: "Copy", onSelect: () => actions.onCopy(rawResponseText(result)), disabled: !result },
+        ...(block.type === "table"
+          ? [
+              { label: "Copy as CSV", onSelect: () => copyTable(","), disabled: !result, title: "Every row that matches the filter, in the order shown" },
+              { label: "Copy as TSV", onSelect: () => copyTable("\t"), disabled: !result, title: "Every row that matches the filter, in the order shown" },
+            ]
+          : []),
         { label: "Open request", onSelect: () => call && actions.onOpenRequest(call.requestId), disabled: !def },
       ]}
     />
@@ -165,7 +178,7 @@ export function BlockCard({ block, tool, state, findRequest, actions }: CardProp
         </p>
       )}
       <div className={`tool-block-body${view.kind === "idle" || view.kind === "waiting" || view.kind === "running" || view.kind === "stopped" ? "" : " tool-block-reveal"}`}>
-        <BlockBody block={block} tool={tool} call={call} result={result} view={view} state={state} actions={actions} hasRequest={!!def} findRequest={findRequest} />
+        <BlockBody block={block} tool={tool} call={call} result={result} view={view} state={state} actions={actions} hasRequest={!!def} findRequest={findRequest} tableUi={{ state: tableUi, set: setTableUi }} />
         {raw && result && (
           <div className="tool-raw">
             <BodyView body={rawResponseText(result)} />
@@ -372,9 +385,16 @@ interface BodyProps {
   actions: BoardActions;
   hasRequest: boolean;
   findRequest: RequestLookup;
+  tableUi: TableUi;
 }
 
-function BlockBody({ block, tool, call, result, view, state, actions, hasRequest, findRequest }: BodyProps) {
+/** A table block's sort, window and filter, kept by its card. */
+interface TableUi {
+  state: TableUiState;
+  set: (s: TableUiState) => void;
+}
+
+function BlockBody({ block, tool, call, result, view, state, actions, hasRequest, findRequest, tableUi }: BodyProps) {
   if (!call) return <p className="muted small">{NEEDS_CALL.includes(block.type) ? "No request chosen for this block." : ""}</p>;
   switch (view.kind) {
     case "idle":
@@ -431,7 +451,7 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
                 <RetryButton call={call} actions={actions} disabled={state.running} />
               </div>
             </div>
-            <OkBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} />
+            <OkBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} tableUi={tableUi} />
           </div>
         );
       }
@@ -456,7 +476,7 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
       );
     }
     case "ok":
-      return <OkBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} />;
+      return <OkBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} tableUi={tableUi} />;
     case "each":
       return result ? <EachBody tool={tool} call={call} result={result} actions={actions} state={state} /> : null;
   }
@@ -486,10 +506,11 @@ function EmptyNote({ reason }: { reason: EmptyReason }) {
   );
 }
 
-/** A list in a Fields block: the first rows, then "and N more". Read-only. */
+/** A list in a Fields block: the first rows, then a button that shows more. Read-only. */
 function FieldTableView({ table }: { table: FieldTable }) {
-  const shown = table.rows.slice(0, table.max);
-  const more = table.rows.length - shown.length;
+  const [count, setCount] = useState(table.max);
+  const { ids, left } = windowRows(table.rows.map((_, i) => i), count);
+  const shown = ids.map((i) => table.rows[i]);
   return (
     <div className="tool-field-rows">
       <table>
@@ -510,12 +531,16 @@ function FieldTableView({ table }: { table: FieldTable }) {
           ))}
         </tbody>
       </table>
-      {more > 0 && <p className="muted small">and {more} more</p>}
+      {left > 0 && (
+        <button type="button" className="link-btn small tool-show-more" onClick={() => setCount(showMore(count))}>
+          {moreLabel(left)}
+        </button>
+      )}
     </div>
   );
 }
 
-function OkBody({ block, tool, call, result, state, actions }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; state: SessionState; actions: BoardActions }) {
+function OkBody({ block, tool, call, result, state, actions, tableUi }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; state: SessionState; actions: BoardActions; tableUi: TableUi }) {
   // A value that reads an item you have not picked yet says so, instead of showing a dash.
   const waiting = block.type !== "table" ? fieldWaitsForPick(block, call, state) : null;
   if (waiting) return <PickWait name={pickName(tool, waiting)} callId={waiting.callId} listId={waiting.listId} />;
@@ -570,17 +595,15 @@ function OkBody({ block, tool, call, result, state, actions }: { block: ToolBloc
       return img.ok ? <img className="tool-image" src={String(img.value)} alt={block.title || call.name} /> : <p><EmptyNote reason={img.reason} /></p>;
     }
     case "table":
-      return <TableBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} />;
+      return <TableBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} ui={tableUi} />;
     default:
       return null;
   }
 }
 
-/** Tables on a list with more rows than this get a filter box. */
-export const FILTER_ROWS_ABOVE = 50;
-
-function TableBody({ block, tool, call, result, state, actions }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; state: SessionState; actions: BoardActions }) {
+function TableBody({ block, tool, call, result, state, actions, ui }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; state: SessionState; actions: BoardActions; ui: TableUi }) {
   const t = tableView(block, call, result, undefined, state.results);
+  const { state: tableState, set: setTableState } = ui;
   // A table on a list the lookup asks about is its radio group; a pick-a-row call's table is one as before.
   const listId = block.listId !== undefined && listsToAsk(tool, call).includes(block.listId) ? block.listId : undefined;
   const isPick = !!call.pickRow || listId !== undefined;
@@ -589,7 +612,6 @@ function TableBody({ block, tool, call, result, state, actions }: { block: ToolB
   const selectable = isPick && (picking || canChange);
   const rowRefs = useRef<(HTMLTableRowElement | null)[]>([]);
   const [focusAt, setFocusAt] = useState<number | null>(null);
-  const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Set<number>>(new Set());
   const toggle = (ri: number, to?: boolean) =>
     setOpen((prev) => {
@@ -599,10 +621,11 @@ function TableBody({ block, tool, call, result, state, actions }: { block: ToolB
       return next;
     });
   const expandable = block.expandable === true && t.details !== undefined;
-  const filterable = block.listId !== undefined && t.rows.length > FILTER_ROWS_ABOVE;
-  const q = filterable ? query.trim().toLowerCase() : "";
-  // Row numbers stay those of the whole list, so picking a row of a filtered table picks the right one.
-  const visible = t.rows.map((_, i) => i).filter((i) => q === "" || t.rows[i].some((cell) => cell.toLowerCase().includes(q)));
+  const filterable = hasFilter(t.rows.length);
+  const q = filterable ? tableState.query.trim() : "";
+  // Filter and sort take every row; only then the first rows are drawn. Row numbers stay those of the whole list, so picking a row of a filtered or sorted table picks the right one.
+  const order = orderRows(t.rows, tableState.sort ? tableSortKeys(block, call, result, undefined, state.results) : [], tableState);
+  const { ids: visible, left } = windowRows(order, tableState.shown);
   if (t.rows.length === 0) return <p className="muted small">{t.empty ? emptyMessage(t.empty) : (t.note ?? "No rows.")}</p>;
   const choose = (ri: number) => {
     if (picking) actions.onPick(call.id, ri, listId);
@@ -630,92 +653,104 @@ function TableBody({ block, tool, call, result, state, actions }: { block: ToolB
       {picking && <p className="small tool-pick-note">Pick a row. The calls that need it are waiting.</p>}
       {filterable && (
         <div className="tool-table-filter">
-          <input className="search" type="search" placeholder="Filter rows" aria-label={`Filter ${label} rows`} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="search" type="search" placeholder="Filter rows" aria-label={`Filter ${label} rows`} value={tableState.query} onChange={(e) => setTableState(setQuery(tableState, e.target.value))} />
           {q !== "" && (
             <span className="muted small" role="status">
-              {visible.length} of {t.rows.length}
+              {order.length} of {t.rows.length}
             </span>
           )}
         </div>
       )}
-      <table className={`tool-table${selectable ? " selectable" : ""}`} role={isPick ? "radiogroup" : undefined} aria-label={isPick ? `${label}: choose a row` : undefined}>
-        <thead>
-          <tr role={isPick ? "presentation" : undefined}>
-            {t.columns.map((c, i) => (
-              <th key={i} scope="col">
-                {c}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {visible.map((ri) => {
-            const detail = expandable ? t.details![ri] : undefined;
-            const hasDetail = !!detail && (detail.pairs.length > 0 || detail.tables.length > 0);
-            const isOpen = hasDetail && open.has(ri);
-            return (
-              <Fragment key={ri}>
-                <tr
-                  ref={(el) => {
-                    rowRefs.current[ri] = el;
-                  }}
-                  className={t.pickedIndex === ri ? "picked" : undefined}
-                  role={isPick ? "radio" : undefined}
-                  aria-checked={isPick ? t.pickedIndex === ri : undefined}
-                  aria-disabled={isPick && !selectable ? true : undefined}
-                  tabIndex={selectable ? (ri === tabStop ? 0 : -1) : undefined}
-                  onClick={selectable ? () => choose(ri) : undefined}
-                  onFocus={selectable ? () => setFocusAt(ri) : undefined}
-                  onKeyDown={selectable ? (e) => onKeyDown(e, ri) : undefined}
-                >
-                  {t.rows[ri].map((cell, ci) => (
-                    <td key={ci} className={t.cellStatus?.[ri]?.[ci] ? `tool-item-cell item-${t.cellStatus[ri][ci]!.kind}` : undefined}>
-                      {ci === 0 && expandable ? (
-                        <span className="tool-row-first">
-                          {hasDetail ? (
-                            <button
-                              type="button"
-                              className="tool-row-toggle"
-                              aria-expanded={isOpen}
-                              aria-label={`${isOpen ? "Hide" : "Show"} details of ${cell}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggle(ri);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-                                  e.preventDefault();
+      <div className="tool-table-scroll">
+        <table className={`tool-table${selectable ? " selectable" : ""}`} role={isPick ? "radiogroup" : undefined} aria-label={isPick ? `${label}: choose a row` : undefined}>
+          <thead>
+            <tr role={isPick ? "presentation" : undefined}>
+              {t.columns.map((c, i) => (
+                <th key={i} scope="col" aria-sort={ariaSort(tableState, i)}>
+                  <button type="button" className="tool-th-sort" onClick={() => setTableState(cycleSort(tableState, i))}>
+                    {c}
+                    <span className="tool-sort-mark" aria-hidden="true">
+                      {tableState.sort?.column === i ? (tableState.sort.dir === "asc" ? "▲" : "▼") : ""}
+                    </span>
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((ri) => {
+              const detail = expandable ? t.details![ri] : undefined;
+              const hasDetail = !!detail && (detail.pairs.length > 0 || detail.tables.length > 0);
+              const isOpen = hasDetail && open.has(ri);
+              return (
+                <Fragment key={ri}>
+                  <tr
+                    ref={(el) => {
+                      rowRefs.current[ri] = el;
+                    }}
+                    className={t.pickedIndex === ri ? "picked" : undefined}
+                    role={isPick ? "radio" : undefined}
+                    aria-checked={isPick ? t.pickedIndex === ri : undefined}
+                    aria-disabled={isPick && !selectable ? true : undefined}
+                    tabIndex={selectable ? (ri === tabStop ? 0 : -1) : undefined}
+                    onClick={selectable ? () => choose(ri) : undefined}
+                    onFocus={selectable ? () => setFocusAt(ri) : undefined}
+                    onKeyDown={selectable ? (e) => onKeyDown(e, ri) : undefined}
+                  >
+                    {t.rows[ri].map((cell, ci) => (
+                      <td key={ci} className={t.cellStatus?.[ri]?.[ci] ? `tool-item-cell item-${t.cellStatus[ri][ci]!.kind}` : undefined}>
+                        {ci === 0 && expandable ? (
+                          <span className="tool-row-first">
+                            {hasDetail ? (
+                              <button
+                                type="button"
+                                className="tool-row-toggle"
+                                aria-expanded={isOpen}
+                                aria-label={`${isOpen ? "Hide" : "Show"} details of ${cell}`}
+                                onClick={(e) => {
                                   e.stopPropagation();
-                                  toggle(ri, e.key === "ArrowRight");
-                                } else if (e.key === "Enter" || e.key === " ") e.stopPropagation();
-                              }}
-                            >
-                              <span aria-hidden="true">{isOpen ? "▾" : "▸"}</span>
-                            </button>
-                          ) : (
-                            <span className="tool-row-toggle-gap" aria-hidden="true" />
-                          )}
-                          {cellContent(cell, t.cellStatus?.[ri]?.[ci] ?? null, actions, state.running)}
-                        </span>
-                      ) : (
-                        cellContent(cell, t.cellStatus?.[ri]?.[ci] ?? null, actions, state.running)
-                      )}
-                    </td>
-                  ))}
-                </tr>
-                {isOpen && detail && (
-                  <tr className="tool-row-detail" role={isPick ? "presentation" : undefined}>
-                    <td colSpan={Math.max(1, t.columns.length)} role={isPick ? "presentation" : undefined}>
-                      <RowDetails detail={detail} />
-                    </td>
+                                  toggle(ri);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    toggle(ri, e.key === "ArrowRight");
+                                  } else if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+                                }}
+                              >
+                                <span aria-hidden="true">{isOpen ? "▾" : "▸"}</span>
+                              </button>
+                            ) : (
+                              <span className="tool-row-toggle-gap" aria-hidden="true" />
+                            )}
+                            {cellContent(cell, t.cellStatus?.[ri]?.[ci] ?? null, actions, state.running)}
+                          </span>
+                        ) : (
+                          cellContent(cell, t.cellStatus?.[ri]?.[ci] ?? null, actions, state.running)
+                        )}
+                      </td>
+                    ))}
                   </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-      {visible.length === 0 && <p className="muted small">No rows match "{query.trim()}".</p>}
+                  {isOpen && detail && (
+                    <tr className="tool-row-detail" role={isPick ? "presentation" : undefined}>
+                      <td colSpan={Math.max(1, t.columns.length)} role={isPick ? "presentation" : undefined}>
+                        <RowDetails detail={detail} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {left > 0 && (
+        <button type="button" className="secondary tool-show-more" onClick={() => setTableState({ ...tableState, shown: showMore(tableState.shown) })}>
+          {moreLabel(left)}
+        </button>
+      )}
+      {order.length === 0 && <p className="muted small">No rows match "{q}".</p>}
       {t.notes?.map((n) => (
         <p key={n} className="small muted tool-each-note">
           {n}

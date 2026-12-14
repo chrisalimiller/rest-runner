@@ -505,6 +505,55 @@
   border-bottom: 1px solid var(--border-muted);
 }
 
+/* The rows scroll inside the block, so the headings stay in view. */
+.tool-table-scroll {
+  max-height: min(70vh, 640px);
+  overflow: auto;
+}
+
+.tool-table-scroll .tool-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-soft);
+  /* A border does not stay with a sticky cell in a collapsed table, so the rule under the headings is a shadow. */
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--border-muted);
+}
+
+.tool-th-sort {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tool-th-sort:hover,
+.tool-table th[aria-sort="ascending"] .tool-th-sort,
+.tool-table th[aria-sort="descending"] .tool-th-sort {
+  color: var(--text);
+}
+
+.tool-th-sort:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--r-sm);
+}
+
+.tool-sort-mark {
+  font-size: 0.7em;
+}
+
+.tool-show-more {
+  margin-top: 8px;
+}
+
 .tool-table td {
   padding: 4px 8px 4px 0;
   border-bottom: 1px solid var(--border-muted);

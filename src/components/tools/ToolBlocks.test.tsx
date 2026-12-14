@@ -44,7 +44,7 @@ describe("block types", () => {
 
   it("table: a row per list item", () => {
     const html = card("b-invoices", stateOf([done("c-invoices", { invoices: [{ number: "INV-1", amount: 40, paid: true }, { number: "INV-2", amount: 40, paid: false }] })]));
-    expect(html).toContain("<th scope=\"col\">Invoice</th>");
+    expect(html).toContain('<th scope="col" aria-sort="none"><button type="button" class="tool-th-sort">Invoice<');
     expect(html.match(/<tr/g)).toHaveLength(3);
     expect(html).toContain("INV-2");
     expect(html).toContain("<td>No</td>");
@@ -61,7 +61,8 @@ describe("block types", () => {
     expect(html).toContain("<th>Name</th>");
     expect(html).toContain("<td>b</td>");
     expect(html).not.toContain("<td>c</td>");
-    expect(html).toContain("and 2 more");
+    expect(html).toContain("Show 2 more (2 left)");
+    expect(html).not.toContain("and 2 more");
   });
 
   it("number: the big number with its unit", () => {
@@ -376,16 +377,28 @@ describe("tables on lists you pick in", () => {
     expect(html).toContain("No devices");
   });
 
-  it("tables of more than 50 rows on a list get a filter box; shorter ones and pick-a-row tables do not", () => {
-    const many = { devices: Array.from({ length: 51 }, (_, i) => ({ model: `Phone ${i}`, imei: String(i) })), services: [] };
-    const html = card("b-devices", stateOf([done("c-devices", many)]), listTool());
+  it("tables of more than 10 rows get a filter box, on a list or a pick-a-row call; shorter ones do not", () => {
+    const rows = (n: number) => ({ devices: Array.from({ length: n }, (_, i) => ({ model: `Phone ${i}`, imei: String(i) })), services: [] });
+    const html = card("b-devices", stateOf([done("c-devices", rows(11))]), listTool());
     expect(html).toContain('type="search"');
     expect(html).toContain("Filter Devices rows");
     expect(card("b-devices", stateOf([answer()]), listTool())).not.toContain('type="search"');
-    const fifty = { devices: many.devices.slice(0, 50), services: [] };
-    expect(card("b-devices", stateOf([done("c-devices", fifty)]), listTool())).not.toContain('type="search"');
+    expect(card("b-devices", stateOf([done("c-devices", rows(10))]), listTool())).not.toContain('type="search"');
     const legacy = { ...tool, calls: tool.calls.map((c) => (c.id === "c-devices" ? { ...c, pickRow: { listPath: "$.devices", labelPath: "$.model" } } : c)) };
-    expect(card("b-devices", stateOf([done("c-devices", many)]), legacy)).not.toContain('type="search"');
+    expect(card("b-devices", stateOf([done("c-devices", rows(11))]), legacy)).toContain('type="search"');
+    expect(card("b-devices", stateOf([done("c-devices", rows(10))]), legacy)).not.toContain('type="search"');
+  });
+
+  it("a table draws 100 rows and a button for the rest; every column heading sorts", () => {
+    const many = { devices: Array.from({ length: 250 }, (_, i) => ({ model: `Phone ${i}`, imei: String(i) })), services: [] };
+    const html = card("b-devices", stateOf([done("c-devices", many)]), listTool());
+    expect(html.match(/<tr role="radio"/g)).toHaveLength(100);
+    expect(html).toContain("Show 100 more (150 left)");
+    expect(html).toContain("Phone 99<");
+    expect(html).not.toContain("Phone 100<");
+    expect(html).toContain('class="tool-th-sort"');
+    const few = card("b-devices", stateOf([done("c-devices", { devices: many.devices.slice(0, 100), services: [] })]), listTool());
+    expect(few).not.toContain("tool-show-more");
   });
 
   const expandBody = { devices: [{ model: "iPhone", imei: "1", colour: "black", features: [{ name: "5G", on: true }] }, { model: "Pixel" }], services: [] };
