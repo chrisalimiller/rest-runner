@@ -27,7 +27,8 @@ Use mode is the default when you open a tool.
 - **The header** holds the tool's name, its inputs in one row with **Look up** (like the URL bar and Send), and the status beside it. An Input block is not repeated on the Use page (it stays in Build). When a tool is opened, the first input is focused (or **Look up** when there are none), unless you are typing in another field.
 - **Look up** (or Enter in an input) sends the tool's lookup calls. Independent calls start together, at most 6 at a time. A call that needs a value from another call starts as soon as that call finishes. Opening a tool does not send anything: it shows its latest saved lookup, marked in an amber band "Saved lookup · 3 h ago · … · Nothing was sent", with **Look up** beside it to refresh (A tool can be set to look up when opened, see [Tool settings](#tool-settings).)
 - The status beside Look up counts the calls done. The top right of the header offers **Stop** while running, **Copy all** (each call's request and answer as text) and **Save as HTML**.
-- Each data block has a ⋯ menu: **Show raw response**, **Copy**, **Open request** (switches to Requests with the saved request open). The cards do not print the method and URL; hover the time or status in a block's header to see the request that was sent.
+- **Refresh** in the top right of the header looks up again by itself: Off, 30 s, 1 min, 5 min or 15 min (see [Refresh by itself](#refresh-by-itself)). The status beside Look up says **Updated 40 s ago** (it counts up on its own).
+- Each data block has a ↻ button in its header that looks only that block up again, and a ⋯ menu: **Show raw response**, **Copy**, **Open request** (switches to Requests with the saved request open). The cards do not print the method and URL; hover the time or status in a block's header to see the request that was sent.
 - **The environment** is the one chosen in the top bar. Each tool keeps its own choice. Environments are edited in Requests mode. If it is marked with a colour (a production-style environment), **Look up** says **Look up on Prod** and the button gets the environment's outline.
 
 ### How a call ends (states)
@@ -163,7 +164,7 @@ A call with lists finishes as soon as its response is in. Only the calls that re
 
 Fields and mappings with no list keep reading the whole response, as before. A call with **Ask me to pick a row** keeps working as it did; a call has either that or lists.
 
-**Export files.** A tools file with a Text or Image block, a call that fetches every page, a table with a hidden column, or a list with Transform steps, is written as `version: 5`, and one with a saved GraphQL request (and neither block) as `version: 4`; older versions refuse them.  A tools file that uses lists, or a request that runs once per item, is written as `version: 2`; a file without them stays `version: 1`. This version refuses a file with a newer version ("This file needs a newer REST Runner"). A file whose tools show a list as a table (**Table in this block**) is written as `version: 3`; this version and later read it, and 0.3.4 and earlier refuse it. Earlier versions ignore `version` and would drop the list fields on import, so update before importing a file that uses lists.
+**Export files.** A tools file with a Refresh setting is written as `version: 6`. A tools file with a Text or Image block, a call that fetches every page, a table with a hidden column, or a list with Transform steps, is written as `version: 5`, and one with a saved GraphQL request (and neither block) as `version: 4`; older versions refuse them.  A tools file that uses lists, or a request that runs once per item, is written as `version: 2`; a file without them stays `version: 1`. This version refuses a file with a newer version ("This file needs a newer REST Runner"). A file whose tools show a list as a table (**Table in this block**) is written as `version: 3`; this version and later read it, and 0.3.4 and earlier refuse it. Earlier versions ignore `version` and would drop the list fields on import, so update before importing a file that uses lists.
 
 ### Transforms: reshape a list without a script
 
@@ -203,6 +204,18 @@ Some APIs take one id per request, so "the warranty of every device" needs one r
 - **History and copies.** A saved lookup keeps each item's answer. In a saved lookup, each item's body is cut at 1 MB (history in Requests cuts at 32 KB), and the bodies of one lookup together are kept under 8 MB, oldest dropped first, so 25 items cannot fill the history. **Copy all** and **Save as HTML** list one entry per item (in the page each is a closed section under the table).
 
 Tools without this setting, saved lookups and export files are not changed by it. A tools file that uses it is written as `version: 2`, like one that uses lists.
+
+### Refresh by itself
+
+A tool can look itself up again while it is open in Use mode, so it works as a small live dashboard. Choose the time in **Refresh** in the Use header, or in **Tool settings → Lookups → Refresh by itself**. It is saved with the tool (`refresh: { everySeconds: 30 | 60 | 300 | 900 }`) and is off when missing.
+
+- **When it runs.** The next run is due one interval after the last run **ended**, so runs never overlap: while a lookup, a refresh or a block's own refresh is going, nothing new starts. A tool that is not on screen (another tool, another section or Build mode is shown, or the window is minimised or in a background tab) does not refresh; when it is shown again it refreshes at once if it is overdue. A window that is visible but not focused, such as a dashboard on a second screen, keeps refreshing.
+- **It only reads.** A refresh sends the tool's lookup calls, never a write call: Action buttons wait for a click. It sends the typed inputs as they are. It is not saved to Recent lookups (it would push the real ones out), and rows and list items you picked are picked again without asking (the same row for a pick-a-row call, the same label for a list).
+- **It keeps the page.** The answers on screen stay while a refresh runs (blocks do not go back to loading) and are replaced together when it ends. A call that fails (no response, an error status, GraphQL errors, or a call it needs failed) keeps its earlier answer, and the header says "Could not refresh Plan. Showing the earlier values." in plain text, not as an alert. The note clears when that call refreshes. A call that was already failing shows its new answer.
+- **When it pauses.** Refresh starts after the first Look up made now, so a tool that shows a saved lookup waits; turn on **Look up when the tool is opened** to start with the tool. The header says "Refresh paused" and why when: a saved lookup is on screen, nothing has been looked up yet, the run was stopped, the tool has an error that stops Look up, or an input that a lookup call needs is empty ("Fill in Account ID to keep refreshing"). Look up (or filling in the input) starts it again. Press **Look up** while a refresh runs and the lookup replaces it.
+- **A block's ↻ button** runs that block's call and the calls that read from it, and leaves the rest of the page as it is, using the same single-call run as Retry. For a call that picks a row or has lists, or one that such a call reads from, it refreshes the whole lookup the quiet way described above. The button is off while something runs, and it is not shown for a saved lookup.
+
+A tools file with a Refresh setting is written as `version: 6`; older versions refuse it. A setting that is not one of the four times is dropped on load or import.
 
 ### Action buttons and the production confirm
 
@@ -268,7 +281,7 @@ Switch with **Build** next to the tool name. Build edits a draft; nothing is kep
 
 - **About:** name and description.
 - **Inputs:** name, label, kind (text or drop-down with its choices) and default.
-- **Lookups:** the environment, **Look up when the tool is opened**, and **Keep recent lookups**.
+- **Lookups:** the environment, **Look up when the tool is opened**, **Refresh by itself** (Off, or every 30 s, 1 min, 5 min or 15 min) and **Keep recent lookups**.
 
 ## History and privacy
 
