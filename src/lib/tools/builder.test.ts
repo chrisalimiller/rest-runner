@@ -5,6 +5,7 @@ import {
   defaultPaginate,
   paginatePathOptions,
   setPaginate,
+  switchPaginateKind,
   addCall,
   addFieldByPath,
   addInput,
@@ -611,6 +612,11 @@ describe("setPaginate", () => {
     expect(on.calls[0].paginate).toEqual(setting);
     expect(setPaginate(on, tool.calls[0].id, null).calls[0]).not.toHaveProperty("paginate");
     expect(setPaginate(tool, tool.calls[1].id, setting).calls[1]).not.toHaveProperty("paginate");
+  });
+  it("keeps the list path and page limit when the style changes", () => {
+    const next = switchPaginateKind({ ...defaultPaginate("page", "$.data"), maxPages: 4 }, "cursor");
+    expect(next).toEqual({ ...defaultPaginate("cursor", "$.data"), maxPages: 4 });
+    expect(switchPaginateKind(defaultPaginate("offset", "$.x"), "next-link")).not.toHaveProperty("maxPages");
   });
   it("starts every style with something usable", () => {
     expect(defaultPaginate("cursor", "$.data")).toMatchObject({ kind: "cursor", itemsPath: "$.data", param: "cursor" });

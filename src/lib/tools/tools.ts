@@ -5,18 +5,17 @@ import { isArray, load, save } from "../storage";
 import type { HttpMethod } from "../types";
 import { eachPlaceholders, eachPlan, findList, itemNoun, mappingsIn } from "./lists";
 import { orderCalls } from "./order";
+import { cleanPaginate } from "./paginate";
 import {
   BLOCK_TYPES,
   FIELD_FORMATS,
   MAX_BLOCKS_PER_ROW,
-  MAX_PAGES_CAP,
   type BlockField,
   type BlockType,
   type FieldFormat,
   type ItemRule,
   type ListItemChoice,
   type ListRef,
-  type Paginate,
   type PickRowSetting,
   type PlaceholderMapping,
   type RowsColumn,
@@ -188,32 +187,6 @@ function cleanLists(v: unknown): ToolList[] {
 function cleanPickRow(v: unknown): PickRowSetting | undefined {
   if (!isObject(v)) return undefined;
   return { listPath: str(v.listPath), labelPath: str(v.labelPath) };
-}
-
-const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
-const wholeNumber = (v: unknown, min: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min;
-
-/** A pagination setting with everything its style needs, or undefined for anything else (the call then sends once). */
-function cleanPaginate(v: unknown): Paginate | undefined {
-  if (!isObject(v) || typeof v.itemsPath !== "string") return undefined;
-  const common = {
-    itemsPath: v.itemsPath,
-    ...(typeof v.maxPages === "number" && Number.isFinite(v.maxPages) && v.maxPages >= 1 ? { maxPages: Math.min(MAX_PAGES_CAP, Math.floor(v.maxPages)) } : {}),
-  };
-  switch (v.kind) {
-    case "next-link":
-      return nonEmpty(v.path) ? { kind: "next-link", path: v.path, ...common } : undefined;
-    case "cursor":
-      return nonEmpty(v.cursorPath) && nonEmpty(v.param) ? { kind: "cursor", cursorPath: v.cursorPath, param: v.param, ...common } : undefined;
-    case "page":
-      if (!nonEmpty(v.param) || !wholeNumber(v.start, 0) || (v.size !== undefined && !wholeNumber(v.size, 1))) return undefined;
-      return { kind: "page", param: v.param, start: v.start, ...(v.size !== undefined ? { size: v.size } : {}), ...common };
-    case "offset":
-      if (!nonEmpty(v.param) || !wholeNumber(v.size, 1) || (v.sizeParam !== undefined && !nonEmpty(v.sizeParam))) return undefined;
-      return { kind: "offset", param: v.param, size: v.size, ...(v.sizeParam !== undefined ? { sizeParam: v.sizeParam } : {}), ...common };
-    default:
-      return undefined;
-  }
 }
 
 function cleanCall(v: unknown): ToolCall | null {

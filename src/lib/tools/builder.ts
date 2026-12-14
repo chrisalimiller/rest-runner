@@ -598,6 +598,11 @@ export function defaultPaginate(kind: Paginate["kind"], itemsPath = "$"): Pagina
   }
 }
 
+/** The same setting in another style: the list path and page limit stay, the style's own fields start from their defaults. */
+export function switchPaginateKind(p: Paginate, kind: Paginate["kind"]): Paginate {
+  return { ...defaultPaginate(kind, p.itemsPath), ...(p.maxPages !== undefined ? { maxPages: p.maxPages } : {}) };
+}
+
 /** Turns pagination on (with a setting) or off (null) for one call. Not for a write call. */
 export function setPaginate(tool: Tool, callId: string, paginate: Paginate | null): Tool {
   return { ...tool, calls: tool.calls.map((c) => (c.id !== callId ? c : paginate && !c.write ? { ...c, paginate } : without(c, "paginate"))) };

@@ -216,6 +216,14 @@ describe("pagination and the other ways a call runs", () => {
     expect(callJson(r)).toEqual({ data: [{ id: 0 }, { id: 0 }] });
   });
 
+  it("sends once when the setting is incomplete", async () => {
+    const s = server(() => ({ body: { data: ids(1) } }));
+    const broken = { kind: "page", param: "", start: 1, itemsPath: "$.data" } as Paginate;
+    const r = (await runLookup(toolWith(broken), {}, ctx(s.send))).results[0];
+    expect(s.sent).toHaveLength(1);
+    expect(r).not.toHaveProperty("pageRun");
+  });
+
   it("never pages a write call", async () => {
     const s = server(() => ({ body: { data: ids(1) } }));
     const tool = toolWith(setting, { write: true });

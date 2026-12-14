@@ -11,7 +11,7 @@ import type { ScriptRunner } from "../testing/scriptRunner";
 import type { RequestDef } from "../types";
 import { callNeeds, eachPlan, findList, isEachMapping, itemLabel, itemNoun, listAskNeeds, listsToAsk, MAX_EACH_ITEMS, pickOf, readEachItems, readList, readListValue, valueText, type EachPlan, type ListSource, type Need, type ValueResolver } from "./lists";
 import { orderCalls } from "./order";
-import { applyPageChange, firstPageChange, mergePages, nextPage, pageItems } from "./paginate";
+import { applyPageChange, cleanPaginate, firstPageChange, mergePages, nextPage, pageItems } from "./paginate";
 import { parsedBody, readJsonValue, readResponseValue, responseJson, isMetaPath, type ValueResult } from "./responseValue";
 import type { CallResult, EachResult, ListPick, ListRef, LookupRun, PageRun, Paginate, PlaceholderMapping, Tool, ToolCall, ToolList } from "./types";
 
@@ -350,7 +350,9 @@ async function sendPages(call: ToolCall, setting: Paginate, def: RequestDef, dat
  */
 async function sendCall(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRunContext, announce = true): Promise<CallResult> {
   if (announce) ctx.onCallStart?.(call.id);
-  return call.paginate && !call.write ? sendPages(call, call.paginate, def, data, ctx) : sendOnce(call, def, data, ctx);
+  // A setting that is not complete (a field was cleared in Build) sends once, as the call did before.
+  const paginate = call.write ? undefined : cleanPaginate(call.paginate);
+  return paginate ? sendPages(call, paginate, def, data, ctx) : sendOnce(call, def, data, ctx);
 }
 
 // ---- a call that runs once per item ----
