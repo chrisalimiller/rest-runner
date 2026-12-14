@@ -1,6 +1,6 @@
 import { redactRunForStorage } from "../redactStorage";
 import { done, openDb, result, TOOL_LOOKUPS } from "../testing/testRunStore";
-import { textOnly } from "../responseBody";
+import { base64ToBytes, lossyText, textOnly } from "../responseBody";
 import type { ResponseResult } from "../types";
 import type { LookupRecord } from "./types";
 
@@ -16,9 +16,33 @@ export const MAX_LOOKUP_BODIES = 8 * 1024 * 1024;
 /** What an oldest body is replaced with when a lookup holds too much. */
 export const BODY_DROPPED = "(body not kept: this lookup was too large to keep every response)";
 
-/** Characters a response keeps: its text and, for a body that is not text (an image), its bytes. */
+/**
+ * Characters a response takes to keep. With bytes (an image) that is the bytes alone: the text is made from them again
+ * when the lookup is loaded, so it is not stored, and an image of about 750 KB fits the 1 MB limit.
+ */
 function bodySize(res: ResponseResult): number {
-  return res.body.length + (res.bodyBase64?.length ?? 0);
+  return res.bodyBase64?.length ?? res.body.length;
+}
+
+/** The response as stored: a body with bytes keeps no text of its own. */
+function withoutDerivedText(res: ResponseResult): ResponseResult {
+  return res.bodyBase64 === undefined ? res : { ...res, body: "" };
+}
+
+/** The response as it was before storing: the text of a body with bytes is made from them (bytes that cannot be read are dropped). */
+function withDerivedText(res: ResponseResult): ResponseResult {
+  if (res.bodyBase64 === undefined || res.body !== "") return res;
+  try {
+    return { ...res, body: lossyText(base64ToBytes(res.bodyBase64)) };
+  } catch {
+    return dropped(res);
+  }
+}
+
+/** A saved lookup as the page shows it: see withDerivedText. */
+export function restoreBodies(record: LookupRecord): LookupRecord {
+  const restore = <T extends { response?: ResponseResult }>(item: T): T => (item.response ? { ...item, response: withDerivedText(item.response) } : item);
+  return { ...record, results: record.results.map((r) => ({ ...restore(r), ...(r.each ? { each: r.each.map(restore) } : {}) })) };
 }
 
 /** A body over the limit is cut, and its bytes go: part of an image is not an image. */
@@ -43,11 +67,11 @@ export function trimLookup(record: LookupRecord, maxBody = MAX_LOOKUP_BODY, maxT
   const out = results.map((r) => {
     const copy = { ...r, ...(r.each ? { each: r.each.map((e) => ({ ...e })) } : {}) };
     if (copy.response) {
-      const res = copy.response;
+      const res = (copy.response = withoutDerivedText(copy.response));
       refs.push({ at: copy.sentAt ?? record.startedAt, size: bodySize(res), drop: () => (copy.response = dropped(res)) });
     }
     copy.each?.forEach((e) => {
-      const res = e.response;
+      const res = e.response && (e.response = withoutDerivedText(e.response));
       if (res) refs.push({ at: e.sentAt ?? copy.sentAt ?? record.startedAt, size: bodySize(res), drop: () => (e.response = dropped(res)) });
     });
     return copy;
@@ -80,7 +104,7 @@ export function expiredLookupIds(records: readonly Pick<LookupRecord, "id" | "st
 export async function listLookups(toolId: string): Promise<LookupRecord[]> {
   const db = await openDb();
   const all = await result(db.transaction(TOOL_LOOKUPS).objectStore(TOOL_LOOKUPS).getAll() as IDBRequest<LookupRecord[]>);
-  return all.filter((r) => r.toolId === toolId).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  return all.filter((r) => r.toolId === toolId).map(restoreBodies).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
 
 /**

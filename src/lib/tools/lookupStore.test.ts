@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BODY_DROPPED, expiredLookupIds, lookupForStorage, MAX_LOOKUP_BODIES, MAX_LOOKUP_BODY, MAX_LOOKUPS_PER_TOOL, trimLookup } from "./lookupStore";
+import { bytesToBase64, lossyText } from "../responseBody";
+import { BODY_DROPPED, expiredLookupIds, lookupForStorage, MAX_LOOKUP_BODIES, MAX_LOOKUP_BODY, MAX_LOOKUPS_PER_TOOL, restoreBodies, trimLookup } from "./lookupStore";
 import type { Base64 } from "../types";
 import type { LookupRecord } from "./types";
 
@@ -42,12 +43,43 @@ describe("lookup history limits", () => {
   it("keeps an image's bytes when they fit, and drops them with a cut body", () => {
     const image = (bytes: string) => record({ results: [{ callId: "a", name: "A", state: "done", status: 200, response: { status: 200, statusText: "OK", headers: [["content-type", "image/png"]], body: "�PNG", bodyBase64: bytes as Base64, sizeBytes: 4, durationMs: 3 } }] });
     expect(trimLookup(image("iVBORw==")).results[0].response!.bodyBase64).toBe("iVBORw==");
-    const cut = trimLookup(image("A".repeat(MAX_LOOKUP_BODY)), MAX_LOOKUP_BODY).results[0].response!;
+    const cut = trimLookup(image("A".repeat(MAX_LOOKUP_BODY + 1)), MAX_LOOKUP_BODY).results[0].response!;
     expect(cut.bodyBase64).toBeUndefined();
     expect(cut.body).toBe("�PNG");
     const gone = trimLookup(image("A".repeat(100)), MAX_LOOKUP_BODY, 50).results[0].response!;
     expect(gone).toMatchObject({ body: BODY_DROPPED });
     expect(gone.bodyBase64).toBeUndefined();
+  });
+
+  it("stores an image as its bytes alone, and makes its text from them when it is loaded", () => {
+    const bytes = new Uint8Array(700_000).map((_, i) => (i * 31) % 256);
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const live = record({ results: [{ callId: "a", name: "A", state: "done", status: 200, response: { status: 200, statusText: "OK", headers: [["content-type", "image/png"]], body: lossyText(bytes), bodyBase64: bytesToBase64(bytes), sizeBytes: bytes.length, durationMs: 3 } }] });
+    // Before, text and bytes together (about 1.6 MB here) went over the 1 MB limit and the image was dropped.
+    const stored = trimLookup(live);
+    const res = stored.results[0].response!;
+    expect(res.bodyBase64).toBe(live.results[0].response!.bodyBase64);
+    expect(res.body).toBe("");
+    expect(restoreBodies(stored)).toEqual(live);
+    // The live record keeps its text.
+    expect(live.results[0].response!.body).not.toBe("");
+  });
+
+  it("restores the text of every item of a per-item call, and leaves text bodies alone", () => {
+    const gif = bytesToBase64(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0, 0, 0x3b]));
+    const item = { index: 0, callId: "a", name: "A", state: "done" as const, status: 200, response: { status: 200, statusText: "OK", headers: [] as [string, string][], body: "GIF89a\u0001\u0000\u0001\u0000\u0000\u0000\u0000;", bodyBase64: gif, sizeBytes: 14, durationMs: 1 } };
+    const live = record({ results: [{ ...item, each: [item, { ...item, index: 1, response: { ...item.response, body: "plain", bodyBase64: undefined } }] }] });
+    const stored = trimLookup(live);
+    expect(stored.results[0].each![0].response!.body).toBe("");
+    expect(stored.results[0].each![1].response!.body).toBe("plain");
+    expect(restoreBodies(stored).results[0].each).toEqual(live.results[0].each);
+  });
+
+  it("drops bytes that cannot be read when loading, instead of failing", () => {
+    const bad = record({ results: [{ callId: "a", name: "A", state: "done", status: 200, response: { status: 200, statusText: "OK", headers: [], body: "", bodyBase64: "***" as Base64, sizeBytes: 3, durationMs: 1 } }] });
+    const res = restoreBodies(bad).results[0].response!;
+    expect(res.body).toBe(BODY_DROPPED);
+    expect(res.bodyBase64).toBeUndefined();
   });
 
   it("does not change the live record", () => {
