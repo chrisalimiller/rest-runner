@@ -399,7 +399,7 @@ export function ToolsApp({ active, shell, command }: Props) {
     const go = () => {
       const requests = readRequests();
       const envs = loadEnvironments();
-      const envId = into ? into.settings.environmentId : load<string | null>(ACTIVE_ENV_KEY, null, isString);
+      const envId = into?.settings.environmentId ?? load<string | null>(ACTIVE_ENV_KEY, null, isString);
       let made = toolFromRequest(pick.request, envs.find((e) => e.id === envId) ?? null, pick.id);
       if (into) made = fillBlankTool(into, made);
       else made = { ...made, tool: { ...made.tool, name: uniqueName(made.tool.name, toolsRef.current.map((t) => t.name)) } };
@@ -407,6 +407,8 @@ export function ToolsApp({ active, shell, command }: Props) {
       setFindRequest(() => requests);
       setEnvironments(envs);
       if (!into) setTools((list) => [...list, { ...draftTool, inputs: [], calls: [], blocks: [] }]);
+      // The top bar shows the saved tool's environment: a blank tool that had none shows the one its inputs were read against.
+      else setTools((list) => list.map((t) => (t.id === into.id && t.settings.environmentId === null ? { ...t, settings: { ...t.settings, environmentId: draftTool.settings.environmentId } } : t)));
       setDrafts((d) => ({ ...d, [draftTool.id]: draftTool }));
       setOpenToolId(draftTool.id);
       setMode("build");

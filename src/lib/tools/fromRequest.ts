@@ -45,7 +45,7 @@ export function isBlankTool(tool: Tool): boolean {
 
 /**
  * Puts what `toolFromRequest` made into a blank tool that is already open, instead of beside it: the tool keeps its id,
- * description, settings and inputs, and takes the request's name unless it was named already.
+ * description, settings (an environment it has not chosen yet is the one used) and inputs, and takes the request's name unless it was named already.
  */
 export function fillBlankTool(blank: Tool, made: ToolFromRequest, defaultName = "New tool"): ToolFromRequest {
   const kept = blank.inputs.filter((i) => !made.inputs.includes(i.name));
@@ -55,7 +55,8 @@ export function fillBlankTool(blank: Tool, made: ToolFromRequest, defaultName = 
     name: blank.name.trim() === "" || blank.name === defaultName ? made.tool.name : blank.name,
     description: blank.description,
     inputs: [...made.tool.inputs, ...kept],
-    settings: blank.settings,
+    // A tool with no environment of its own takes the one the request was read against.
+    settings: { ...blank.settings, environmentId: blank.settings.environmentId ?? made.tool.settings.environmentId },
   };
   return { ...made, tool };
 }

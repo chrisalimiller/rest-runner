@@ -114,6 +114,13 @@ describe("fillBlankTool", () => {
     expect(made.tool.calls).toHaveLength(1);
   });
 
+  it("gives a tool with no environment the one the request was read against", () => {
+    const dev = env({ baseUrl: "https://api.test" });
+    const made = fillBlankTool(newTool(), toolFromRequest(request(), dev));
+    expect(made.tool.settings.environmentId).toBe(dev.id);
+    expect(made.inputs).toEqual(["orderId"]);
+  });
+
   it("keeps a name the person already gave", () => {
     expect(fillBlankTool({ ...newTool("Orders lookup") }, toolFromRequest(request(), null)).tool.name).toBe("Orders lookup");
   });
