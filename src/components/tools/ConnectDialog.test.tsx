@@ -5,7 +5,9 @@ import { pickMappingPath } from "../../lib/tools/listBuilder";
 import { sampleTool } from "../../lib/tools/sample";
 import { newBlock } from "../../lib/tools/tools";
 import type { CallResult } from "../../lib/tools/types";
-import { ResponseDetails } from "./ConnectDialog";
+import type { SessionState } from "../../lib/tools/session";
+import type { Paginate, ToolCall } from "../../lib/tools/types";
+import { PaginateEditor, ResponseDetails } from "./ConnectDialog";
 
 // The field picker in the Connect dialog (StepFields, and "Pick from sample" in StepFill) renders <ResponseDetails> under the
 // sample response tree for any finished call, JSON or not. These tests cover that component and what a click does.
@@ -49,5 +51,54 @@ describe("clicking a response detail", () => {
   it("fills a placeholder of another request from it", () => {
     const t = pickMappingPath(sampleTool(), "c-account", "accountId", "c-subscriber", undefined, "@header.x-total-count");
     expect(t.calls.find((c) => c.id === "c-account")!.mappings.accountId.call).toEqual({ callId: "c-subscriber", path: "@header.x-total-count" });
+  });
+});
+
+describe("PaginateEditor (the Pages setting of a call)", () => {
+  const call = sampleTool().calls.find((c) => c.id === "c-subscriber")!;
+  const state = (result?: CallResult): SessionState => ({ inputs: {}, results: result ? { [call.id]: result } : {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true });
+  const render = (c: ToolCall, result?: CallResult) => renderToStaticMarkup(<PaginateEditor setWork={() => {}} call={c} state={state(result)} onRunSample={() => {}} />);
+  const json = (body: unknown, headers: [string, string][] = []): CallResult => {
+    const text = JSON.stringify(body);
+    return { callId: call.id, name: "S", state: "done", status: 200, durationMs: 5, response: { status: 200, statusText: "OK", headers, body: text, sizeBytes: text.length, durationMs: 5 } };
+  };
+
+  it("is off by default, with just the switch", () => {
+    const html = render(call);
+    expect(html).toContain("Fetch every page");
+    expect(html).not.toContain("checked");
+    expect(html).not.toContain("The next page is asked for with");
+  });
+
+  it("shows the style and its fields once on, with the paths of the sample to pick", () => {
+    const setting: Paginate = { kind: "cursor", cursorPath: "$.meta.cursor", param: "after", itemsPath: "$.data" };
+    const html = render({ ...call, paginate: setting }, json({ data: [{ id: 1 }], meta: { cursor: "abc" } }));
+    expect(html).toContain("checked");
+    expect(html).toContain("A cursor to send back");
+    expect(html).toContain("Where the cursor is");
+    expect(html).toContain("Send it as the query parameter");
+    expect(html).toContain("Where the list is on each page");
+    for (const path of ["$.meta.cursor", "$.data"]) expect(html).toContain(`>${path}</button>`);
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).not.toContain("Fill in every field");
+  });
+
+  it("shows the fields of each style", () => {
+    expect(render({ ...call, paginate: { kind: "page", param: "page", start: 1, itemsPath: "$" } })).toContain("First page is");
+    const offset = render({ ...call, paginate: { kind: "offset", param: "offset", size: 25, sizeParam: "limit", itemsPath: "$" } });
+    expect(offset).toContain("Items on a full page");
+    expect(offset).toContain("Page size parameter");
+    expect(render({ ...call, paginate: { kind: "next-link", path: "@header.link", itemsPath: "$" } }, json([], [["Link", '<x>; rel="next"']]))).toContain(">@header.link</button>");
+  });
+
+  it("says when a field is missing and offers a sample run when there is none", () => {
+    const html = render({ ...call, paginate: { kind: "page", param: "", start: 1, itemsPath: "$" } });
+    expect(html).toContain("Fill in every field above");
+    expect(html).toContain("Run with sample");
+  });
+
+  it("reports what the sample run fetched", () => {
+    const withRun = { ...json({ data: [] }), pageRun: { pages: 3, stoppedReason: "Stopped after page 3: 500" } };
+    expect(render({ ...call, paginate: { kind: "page", param: "page", start: 1, itemsPath: "$.data" } }, withRun)).toContain("The sample fetched 3 pages. Stopped after page 3: 500.");
   });
 });

@@ -1670,3 +1670,27 @@ button.call-request:hover {
   border-left: 2px solid var(--border, rgba(127, 127, 127, 0.25));
   flex-basis: 100%;
 }
+
+.cd-paginate {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.cd-path-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-top: 2px;
+}
+
+.cd-path-chips .on {
+  font-weight: 600;
+}
+
+.cd-number {
+  width: 120px;
+}
