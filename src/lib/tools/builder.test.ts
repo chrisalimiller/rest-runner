@@ -40,6 +40,7 @@ import {
   removeCall,
   removeField,
   setFieldHidden,
+  setFieldRules,
   removeInput,
   rowHasRoom,
   saveBlockers,
@@ -47,6 +48,7 @@ import {
   setPickRow,
   sourceCalls,
   stepBlock,
+  tidyRules,
   tidyTool,
   togglePath,
   uniqueName,
@@ -722,5 +724,45 @@ describe("visibleFieldIndexes", () => {
   it("shows every field when all are hidden, and none for a block with no fields", () => {
     expect(visibleFieldIndexes(newBlock("table", 0, { fields: [field("a", true), field("b", true)] }))).toEqual([0, 1]);
     expect(visibleFieldIndexes(newBlock("table", 0, { fields: [] }))).toEqual([]);
+  });
+});
+
+describe("colour rules of a field", () => {
+  const rule = { when: { op: "gt" as const, value: "90" }, tone: "critical" as const };
+  const blockOf = () => newBlock("table", 0, { callId: "c-1", fields: [{ path: "$.a", label: "A", format: "percent" }, { path: "$.b", label: "B", format: "text" }] });
+
+  it("setFieldRules sets the rules of one field and leaves the others and the original alone", () => {
+    const blk = blockOf();
+    const next = setFieldRules(blk, 0, [rule]);
+    expect(next.fields[0].rules).toEqual([rule]);
+    expect(next.fields[1]).not.toHaveProperty("rules");
+    expect(blk.fields[0]).not.toHaveProperty("rules");
+  });
+
+  it("an empty list removes the key, so the tool does not need version 6 for it", () => {
+    const next = setFieldRules(setFieldRules(blockOf(), 0, [rule]), 0, []);
+    expect(next.fields[0]).not.toHaveProperty("rules");
+    expect(next.fields[0]).toEqual({ path: "$.a", label: "A", format: "percent" });
+  });
+
+  it("an unknown field changes nothing", () => {
+    const blk = blockOf();
+    expect(setFieldRules(blk, 5, [rule])).toBe(blk);
+  });
+
+  it("tidyRules drops a rule still waiting for its value and the key of a field left with none", () => {
+    const waiting = { when: { op: "eq" as const, value: "" }, tone: "good" as const };
+    const blk = setFieldRules(setFieldRules(blockOf(), 0, [waiting, rule]), 1, [waiting]);
+    const tidy = tidyRules(blk);
+    expect(tidy.fields[0].rules).toEqual([rule]);
+    expect(tidy.fields[1]).not.toHaveProperty("rules");
+  });
+
+  it("tidyRules returns a block without rules as it is, and tidyTool applies it on Save", () => {
+    const blk = blockOf();
+    expect(tidyRules(blk)).toBe(blk);
+    const waiting = { when: { op: "gt" as const, value: "" }, tone: "good" as const };
+    const tool = { ...newTool("T"), blocks: [setFieldRules(blk, 0, [waiting])] };
+    expect(tidyTool(tool, find).blocks[0].fields[0]).not.toHaveProperty("rules");
   });
 });

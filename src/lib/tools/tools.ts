@@ -3,7 +3,7 @@ import { newId } from "../ids";
 import { requestPlaceholders } from "../request";
 import { isArray, load, save } from "../storage";
 import type { HttpMethod } from "../types";
-import { cleanRules } from "./formatRules";
+import { blockTakesRules, cleanRules } from "./formatRules";
 import { eachPlaceholders, eachPlan, findList, itemNoun, mappingsIn } from "./lists";
 import { orderCalls } from "./order";
 import { cleanPaginate } from "./paginate";
@@ -210,16 +210,13 @@ function cleanCall(v: unknown): ToolCall | null {
   return { id: v.id, name: str(v.name, "Call"), requestId: str(v.requestId), mappings, write, ...(pickRow ? { pickRow } : {}), ...(lists.length > 0 ? { lists } : {}), ...(paginate ? { paginate } : {}) };
 }
 
-/** The block types whose values can be coloured by rules. */
-const RULED_BLOCKS: readonly BlockType[] = ["fields", "table", "number"];
-
 function cleanField(v: unknown, type: BlockType): BlockField | null {
   if (!isObject(v)) return null;
   const inFieldsBlock = type === "fields";
   const inTableBlock = type === "table";
   const format = FIELD_FORMATS.includes(v.format as never) ? (v.format as BlockField["format"]) : "text";
   const list = cleanListRef(v.list, false, inFieldsBlock);
-  const rules = RULED_BLOCKS.includes(type) ? cleanRules(v.rules) : [];
+  const rules = blockTakesRules(type) ? cleanRules(v.rules) : [];
   return { path: str(v.path), label: str(v.label), format, ...(rules.length > 0 ? { rules } : {}), ...(list ? { list } : {}), ...(typeof v.callId === "string" && v.callId !== "" ? { callId: v.callId } : {}), ...(inTableBlock && v.hidden === true ? { hidden: true as const } : {}) };
 }
 

@@ -1,10 +1,15 @@
-import { RULE_OPS, RULE_TONES, type FormatRule, type RuleOp, type RuleTone } from "./types";
+import { RULE_OPS, RULE_TONES, type BlockType, type FormatRule, type RuleOp, type RuleTone } from "./types";
 import { valueText } from "./valueText";
 
 /**
  * Conditional formatting: the tone a value gets from a field's rules. Rules read the value as it came from the
  * response, not as it is shown, so a percent field holding 0.95 is compared as 0.95.
  */
+
+/** The block types whose values can be coloured by rules. */
+export function blockTakesRules(type: BlockType): boolean {
+  return type === "fields" || type === "table" || type === "number";
+}
 
 /** Ops that compare with a typed value. `empty` and `not-empty` compare with nothing. */
 export const VALUE_OPS: readonly RuleOp[] = ["gt", "gte", "lt", "lte", "eq", "ne", "contains"];
