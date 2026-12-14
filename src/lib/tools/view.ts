@@ -292,18 +292,26 @@ export function tableRows(call: ToolCall, result: CallResult | undefined, listId
   return firstListIn(callJson(result)) ?? [];
 }
 
-/** The response itself when it is a list, else its first list one key down (JSON `{ items: [...] }`) or two (XML `<orders><order/>…</orders>`, GraphQL `{ data: { items: [...] } }`). */
-function firstListIn(value: unknown): unknown[] | null {
-  if (Array.isArray(value)) return value;
+/**
+ * Where a table with no list chosen finds its rows: the response itself when it is a list, else its first list one key
+ * down (JSON `{ items: [...] }`) or two (XML `<orders><order/>…</orders>`, GraphQL `{ data: { items: [...] } }`).
+ * `keys` are the object keys from the response to the list, none when the response is the list.
+ */
+export function firstListAt(value: unknown): { keys: string[]; list: unknown[] } | null {
+  if (Array.isArray(value)) return { keys: [], list: value };
   if (!isRecord(value)) return null;
-  const inner = Object.values(value);
-  const direct = inner.find((v) => Array.isArray(v));
-  if (Array.isArray(direct)) return direct;
-  for (const v of inner) {
-    const nested = isRecord(v) ? Object.values(v).find((x) => Array.isArray(x)) : undefined;
-    if (Array.isArray(nested)) return nested;
+  const inner = Object.entries(value);
+  const direct = inner.find(([, v]) => Array.isArray(v));
+  if (direct) return { keys: [direct[0]], list: direct[1] as unknown[] };
+  for (const [k, v] of inner) {
+    const nested = isRecord(v) ? Object.entries(v).find(([, x]) => Array.isArray(x)) : undefined;
+    if (nested) return { keys: [k, nested[0]], list: nested[1] as unknown[] };
   }
   return null;
+}
+
+function firstListIn(value: unknown): unknown[] | null {
+  return firstListAt(value)?.list ?? null;
 }
 
 /** What a cell from a per-item call is waiting on or shows instead of a value. Null cells show their value. */
