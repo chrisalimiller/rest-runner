@@ -189,7 +189,7 @@ A call with lists finishes as soon as its response is in. Only the calls that re
 
 Fields and mappings with no list keep reading the whole response, as before. A call with **Ask me to pick a row** keeps working as it did; a call has either that or lists.
 
-**Export files.** A tools file with a Refresh setting is written as `version: 6`. A tools file with a Text or Image block, a call that fetches every page, a table with a hidden column, or a list with Transform steps, is written as `version: 5`, and one with a saved GraphQL request (and neither block) as `version: 4`; older versions refuse them.  A tools file that uses lists, or a request that runs once per item, is written as `version: 2`; a file without them stays `version: 1`. This version refuses a file with a newer version ("This file needs a newer REST Runner"). A file whose tools show a list as a table (**Table in this block**) is written as `version: 3`; this version and later read it, and 0.3.4 and earlier refuse it. Earlier versions ignore `version` and would drop the list fields on import, so update before importing a file that uses lists.
+**Export files.** A tools file with a Refresh setting, or a field that keeps history or has an alert, is written as `version: 6`. A tools file with a Text or Image block, a call that fetches every page, a table with a hidden column, or a list with Transform steps, is written as `version: 5`, and one with a saved GraphQL request (and neither block) as `version: 4`; older versions refuse them.  A tools file that uses lists, or a request that runs once per item, is written as `version: 2`; a file without them stays `version: 1`. This version refuses a file with a newer version ("This file needs a newer REST Runner"). A file whose tools show a list as a table (**Table in this block**) is written as `version: 3`; this version and later read it, and 0.3.4 and earlier refuse it. Earlier versions ignore `version` and would drop the list fields on import, so update before importing a file that uses lists.
 
 ### Transforms: reshape a list without a script
 
@@ -241,6 +241,25 @@ A tool can look itself up again while it is open in Use mode, so it works as a s
 - **A block's ↻ button** runs that block's call and the calls that read from it, and leaves the rest of the page as it is, using the same single-call run as Retry. For a call that picks a row or has lists, or one that such a call reads from, it refreshes the whole lookup the quiet way described above. The button is off while something runs, and it is not shown for a saved lookup.
 
 A tools file with a Refresh setting is written as `version: 6`; older versions refuse it. A setting that is not one of the four times is dropped on load or import.
+
+### Trends and alerts
+
+A number can keep a short history, so the page shows how it moves, and can tell you when it crosses a line. Both are off until you turn them on for a field.
+
+**Keep history.** In Build mode, click the pencil on a Number block, a Fields field or a Table column and tick **Keep history** (saved as `track: true` on the field). After every whole lookup and every refresh, the value is stored with the time the lookup started; a table column stores one value per row, for its first 50 rows. Only numbers are kept (`12.5` and `"12.5"` both count; text, a missing value, null, `NaN` and flags are skipped). It is not offered for a date, Time ago, Yes / no or Link field, for a Fields field shown as a table or as joined text, or for a column from a per-item request. The response time (`@duration`) and the number of items in a list can be kept too.
+
+- **What is stored, and what is not.** The new answers of a lookup or refresh only. A call that failed (an error status, no response, GraphQL errors, skipped) stores nothing, and a refresh that keeps an earlier answer on screen for a failed call does not store that old value again. A lookup you stopped stores nothing. A block's own ↻ button, Retry, picking another row and an Action button do not store anything. **Keep recent lookups** being off does not stop it: the field's own switch decides.
+- **What names a value.** The block, the field's path, the list it reads and, when there is one, the item: a Table row (by the list's label path, else its place, `#2`), the item a list field reads, or the row a pick-a-row call has picked. A different row is a different history. Changing a field's path starts a new history.
+- **How long.** At most 1,000 readings of a value and nothing older than 90 days. Older and surplus readings are removed every time readings are written, so the limits hold without a clean-up step, and doing it twice changes nothing. Deleting a tool removes its readings when its Undo toast goes away (**Undo** keeps them).
+- **A Number block with history** shows, under the value, the change since the reading before it (`+12 (+8%) since 10:42`; `-3 since Dec 13, 09:15`; `No change since 10:42`) and a small line of its last 30 readings. The change is in the field's format (`+1.5 KB`, `+12.50`); the percent is left out when the old value was 0, and a Percent field changes in points (`+2 pts`). A saved lookup you are viewing is compared with the reading before *that* lookup. Nothing shows until there is an earlier reading, and not in Build mode. Fields and Table values keep their history for the chart block that comes next; they show no trend yet.
+- **If storing fails** (the database is blocked or full) the lookup is unaffected and the page just shows no trend. A chart reads a value's series through `seriesFor(toolId, metricKey, range)` in `src/lib/tools/metricsStore.ts`; `metricKey` comes from `metricKey(blockId, field, item)` in `metrics.ts`.
+
+**Alert.** With history on, tick **Alert when a rule starts to match**. A **Critical** or **Warning** colour rule of that field that starts to match raises one notice. REST Runner has no system notifications, so the notice is a toast at the bottom right ("Sales: Error rate is now critical (12)"); it waits while the window is hidden, and several values in one run are one toast.
+
+- **Starts to match** means the stored reading before this run did not match that tone, and this one does (or only matched a milder one: Warning to Critical alerts, Critical to Warning does not). A value that stays Critical does not alert again; one that goes back and crosses again does. The first reading of a value has nothing to compare with and does not alert, and a run is only reported once it has been stored. This holds for a lookup and a refresh alike. Rules are tested on the stored number.
+- An alert needs the colour rule and the history; the popover says so when the field has no Critical or Warning rule.
+
+A tools file with a field that keeps history or has an alert is written as `version: 6`; older versions refuse it. On load or import, `track` is dropped where it does not apply and `alert` is dropped without `track`.
 
 ### Action buttons and the production confirm
 
@@ -314,13 +333,13 @@ Each tool keeps its **last 20 lookups**, listed under **Recent lookups** on the 
 
 - **Clear history** removes all of the open tool's saved lookups. A toast says "Removed N saved lookups" with **Undo**; the lookups are deleted for good when it goes away.
 - **Keep recent lookups** off is the keep-nothing switch (the sidebar says "Off: lookups aren't kept" under it): the tool stores no lookups, and the ones it has are removed once the Undo toast goes away. **Undo** restores them and turns the switch back on. The answers on screen are still there until you leave the tool.
-- Deleting a tool removes its lookups when the Undo toast goes away.
+- Deleting a tool removes its lookups, and the readings kept by [Keep history](#trends-and-alerts), when the Undo toast goes away. **Clear history** and **Keep recent lookups** off leave those readings alone.
 
 ## Export and import
 
 - **Export** (in the Tools sidebar for all tools, or **Export tool** in the tool's ⋯ menu) writes a `.json` file with the saved tools **and the saved requests they use**, together with the collection and folder they sat in. Unsaved Build changes are not in the file.
 - **Import** reads such a file. A tool or saved request with the same id **replaces** the one you have; everything else is added, and requests go back into a collection and folder with the same names (made if missing). A toast stays up for a minute (or until dismissed) and says what changed, such as "Added 2 tools and 5 requests; updated 1 tool (Billing)"; replaced tools are named when there are three or fewer. Import is a button in the Tools, Flows and Testing sidebars, so the keyboard reaches it. Unsaved Build edits of a tool that was replaced are discarded, since they were made against the old version. Imports are checked, and anything that cannot be read as a tool is skipped.
-- **Export workspace…** includes tools (a workspace whose tools use lists is marked `toolsVersion` 2 or 3, one with a Text or Image block, a paginated call, a hidden table column or a list with Transform steps `toolsVersion` 5, one with a colour rule or a newer format `toolsVersion` 6, and an older REST Runner refuses it with "This file needs a newer REST Runner" instead of dropping the list fields), and importing a workspace file in the Import dialog lists its tools, and you choose which to bring in and what to do when a name already exists. Older workspace files without tools leave your tools alone.
+- **Export workspace…** includes tools (a workspace whose tools use lists is marked `toolsVersion` 2 or 3, one with a Text or Image block, a paginated call, a hidden table column or a list with Transform steps `toolsVersion` 5, one with a colour rule, a newer format, a Refresh setting, or a field that keeps history or has an alert `toolsVersion` 6, and an older REST Runner refuses it with "This file needs a newer REST Runner" instead of dropping the list fields), and importing a workspace file in the Import dialog lists its tools, and you choose which to bring in and what to do when a name already exists. Older workspace files without tools leave your tools alone.
 
 ## Used by tools
 
