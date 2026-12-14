@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCsvFile, parseCsv, readCsv } from "./csv";
+import { checkCsvFile, parseCsv, parseRecords, readCsv, writeRecords } from "./csv";
 
 describe("parseCsv", () => {
   it("parses a simple file", () => {
@@ -110,5 +110,27 @@ describe("checkCsvFile", () => {
   it("rejects mostly ragged rows but allows a few", () => {
     expect(checkCsvFile("a.csv", "a,b,c\n1\n2\n3,4,5\n")).toMatch(/Most rows don't match the header's 3 columns/);
     expect(checkCsvFile("a.csv", "a,b,c\n1,2,3\n4,5,6\n7\n")).toBeNull();
+  });
+});
+
+describe("writeRecords", () => {
+  it("writes plain values as they are, one record per line", () => {
+    expect(writeRecords([["id", "name"], ["1", "Ann"]], ",")).toBe("id,name\n1,Ann");
+    expect(writeRecords([["id", "name"], ["1", "Ann"]], "\t")).toBe("id\tname\n1\tAnn");
+  });
+
+  it("quotes only what needs it: the delimiter, a quote or a line break", () => {
+    expect(writeRecords([["a, b", 'say "hi"', "x\ny", "plain"]], ",")).toBe('"a, b","say ""hi""","x\ny",plain');
+    // A comma is no problem in a tab-separated file; a tab is.
+    expect(writeRecords([["a, b", "c\td"]], "\t")).toBe('a, b\t"c\td"');
+  });
+
+  it("reads back to the same records", () => {
+    const records = [["Name", "Note"], ["Ann", "a, b"], ["Bob", 'say "hi"'], ["Cy", "two\nlines"], ["", "x"]];
+    for (const d of [",", "\t"]) expect(parseRecords(writeRecords(records, d), d)).toEqual(records);
+  });
+
+  it("writes nothing for no records", () => {
+    expect(writeRecords([], ",")).toBe("");
   });
 });

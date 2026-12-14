@@ -6,6 +6,7 @@ import { readPath } from "../testing/jsonPath";
 import type { RequestDef } from "../types";
 import { callData, callJson, eachFailed, listSource, pickRows, readCallField, readCallValue } from "./engine";
 import { chooseItem, eachPlan, filtered, listItems, listNote, type ValueResolver } from "./lists";
+import type { SortKey } from "./tableState";
 import { readResponseValue, responseJson, type EmptyReason, type ValueResult } from "./responseValue";
 import { DEFAULT_ROWS_MAX, type BlockField, type CallResult, type EachResult, type FieldFormat, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "./types";
 
@@ -437,8 +438,36 @@ function tableEmpty(call: ToolCall, result: CallResult | undefined, listId: stri
   return firstListIn(body.value) ? undefined : { kind: "no-list" };
 }
 
+/** The columns a table shows: its fields without the hidden ones (all of them when every one is hidden, so a table never has no columns). */
+export function visibleColumns(block: ToolBlock): BlockField[] {
+  const shownCols = block.fields.filter((f) => f.hidden !== true);
+  return shownCols.length > 0 ? shownCols : block.fields;
+}
+
+/** What a cell sorts by: numbers (and text that reads as one) by value, dates (ISO text, or a date column) by time, anything else as text. Empty is null. */
+export function sortKey(v: unknown, format: FieldFormat = "text"): SortKey {
+  if (v === undefined || v === null || v === "") return null;
+  if (format === "date") {
+    const d = asDate(v);
+    if (d) return d.getTime();
+  }
+  if (typeof v === "number") return Number.isFinite(v) ? v : String(v);
+  if (typeof v === "string") {
+    if (/^\s*[+-]?(\d+\.?\d*|\.\d+)\s*$/.test(v)) return Number(v);
+    const d = /^\d{4}-\d{2}-\d{2}/.test(v) ? asDate(v) : null;
+    return d ? d.getTime() : v;
+  }
+  return typeof v === "object" ? JSON.stringify(v) : String(v);
+}
+
+/** What each cell of the table sorts by (same shape as its `rows`). Kept apart from `tableView` because only a sort needs it. */
+export function tableSortKeys(block: ToolBlock, call: ToolCall, result: CallResult | undefined, resolve?: ValueResolver, results?: Record<string, CallResult>): SortKey[][] {
+  const cols = visibleColumns(block);
+  return tableRows(call, result, block.listId, resolve).map((row, ri) => cols.map((c) => (c.callId !== undefined ? sortKey(eachCell(c, ri, results).text) : sortKey(readPath(row, c.path), c.format))));
+}
+
 export function tableView(block: ToolBlock, call: ToolCall, result: CallResult | undefined, resolve?: ValueResolver, results?: Record<string, CallResult>): TableView {
-  const cols: BlockField[] = block.fields;
+  const cols = visibleColumns(block);
   const perItem = cols.some((c) => c.callId !== undefined);
   const cells = tableRows(call, result, block.listId, resolve).map((row, ri) => cols.map((c) => (c.callId !== undefined ? eachCell(c, ri, results) : { text: formatFieldValue(readPath(row, c.path), c.format), status: null })));
   const rows = cells.map((r) => r.map((c) => c.text));

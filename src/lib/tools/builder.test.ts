@@ -39,6 +39,7 @@ import {
   pruneToolMappings,
   removeCall,
   removeField,
+  setFieldHidden,
   removeInput,
   rowHasRoom,
   saveBlockers,
@@ -516,6 +517,23 @@ describe("picking fields by clicking", () => {
     expect(moveField(blk, 0, 99).fields.map((f) => f.path)).toEqual(["$.b", "$.c", "$.a"]);
     expect(moveField(blk, 1, 1)).toBe(blk);
     expect(removeField(blk, 0).fields.map((f) => f.path)).toEqual(["$.b", "$.c"]);
+  });
+
+  it("hides and shows a column, keeping its place, and keeps one column shown", () => {
+    let blk = newBlock("table", 0, {
+      fields: [
+        { path: "$.a", label: "A", format: "text" },
+        { path: "$.b", label: "B", format: "text" },
+      ],
+    });
+    blk = setFieldHidden(blk, 0, true);
+    expect(blk.fields).toEqual([{ path: "$.a", label: "A", format: "text", hidden: true }, { path: "$.b", label: "B", format: "text" }]);
+    expect(setFieldHidden(blk, 1, true)).toBe(blk);
+    expect(setFieldHidden(blk, 0, true)).toBe(blk);
+    const back = setFieldHidden(blk, 0, false);
+    expect(back.fields[0]).toEqual({ path: "$.a", label: "A", format: "text" });
+    expect("hidden" in back.fields[0]).toBe(false);
+    expect(moveField(blk, 0, 1).fields.map((f) => [f.path, f.hidden === true])).toEqual([["$.b", false], ["$.a", true]]);
   });
 
   it("reads table columns from a row, other blocks from the response", () => {

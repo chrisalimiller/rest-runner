@@ -22,6 +22,7 @@ import {
   moveField,
   pruneMappings,
   removeField,
+  setFieldHidden,
   saveBlockers,
   sampleFor,
   sampleValue,
@@ -1101,6 +1102,13 @@ function FieldRow({ f, i, count, sample, value, block, setBlock, from }: { f: Bl
         <code className="mono">{f.path}</code>
         {sample !== undefined && <span> shows {value}</span>}
       </div>
+      {column && (
+        <label className="check small cd-column-show">
+          <input type="checkbox" checked={f.hidden !== true} disabled={f.hidden !== true && block.fields.filter((x) => x.hidden !== true).length <= 1} onChange={(e) => setBlock(setFieldHidden(block, i, !e.target.checked))} />
+          Show this column
+          <span className="muted"> Hidden columns stay here and are left out of the table. An expanded row still shows the value.</span>
+        </label>
+      )}
       {f.list?.item?.kind === "rows" && <RowsColumnFormat f={f} i={i} block={block} setBlock={setBlock} />}
     </li>
   );
