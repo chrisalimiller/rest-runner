@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { RequestLookup } from "../../lib/flows/flows";
+import { isBlockDeleteKey } from "../../lib/tools/blockUndo";
 import { blockLabel, filterBlockTypes, groupRows, moveBlock, rowHasRoom, stepBlock, type BlockStep, type DropTarget } from "../../lib/tools/builder";
 import type { SessionState } from "../../lib/tools/session";
 import type { BlockType, Tool, ToolBlock } from "../../lib/tools/types";
@@ -211,6 +212,7 @@ function BuildBlock(p: BuildBlockProps) {
         p.onConnect();
       }}
       onKeyDown={(e) => {
+        // Keys typed in a field inside the block belong to the field: Backspace there never deletes the block.
         if (e.target !== e.currentTarget) return;
         if (e.key === "Enter") {
           e.preventDefault();
@@ -219,7 +221,7 @@ function BuildBlock(p: BuildBlockProps) {
         } else if (e.altKey && STEP_KEYS[e.key]) {
           e.preventDefault();
           if (p.canStep[STEP_KEYS[e.key]]) p.onStep(STEP_KEYS[e.key]);
-        } else if (e.key === "Delete" || e.key === "Backspace") {
+        } else if (isBlockDeleteKey(e)) {
           e.preventDefault();
           p.onDelete();
         }
