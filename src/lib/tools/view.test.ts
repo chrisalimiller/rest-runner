@@ -20,7 +20,9 @@ import {
   statusBadgeView,
   statusLabel,
   statusTone,
+  tableSortKeys,
   tableView,
+  visibleColumns,
 } from "./view";
 
 function done(callId: string, body: unknown, status = 200, extra: Partial<CallResult> = {}): CallResult {
@@ -256,5 +258,52 @@ describe("callView with GraphQL errors", () => {
     const v = callView({ result: done("c1", {}, 200, { graphqlErrors: ["Nope"] }), sending: false, lookingUp: false });
     expect(v).toMatchObject({ kind: "http-error", status: 200, graphqlErrors: ["Nope"] });
     expect(statusLabel(v)).toBe("GraphQL errors · 120 ms");
+  });
+});
+
+describe("a table with hidden columns", () => {
+  const cols = [
+    { path: "$.name", label: "Name", format: "text" as const },
+    { path: "$.amt", label: "Amount", format: "money" as const, hidden: true as const },
+    { path: "$.when", label: "When", format: "date" as const },
+  ];
+  const r = done("c1", [
+    { name: "a", amt: "1200", when: "2024-03-05" },
+    { name: "b", amt: 5, when: "2024-01-02" },
+  ]);
+
+  it("leaves out the hidden column, in its place in the order", () => {
+    const t = tableView(block("table", { fields: cols }), call, r);
+    expect(t.columns).toEqual(["Name", "When"]);
+    expect(t.rows.every((row) => row.length === 2)).toBe(true);
+  });
+
+  it("shows every column when all are hidden, so a table never has none", () => {
+    const allHidden = cols.map((c) => ({ ...c, hidden: true as const }));
+    expect(visibleColumns(block("table", { fields: allHidden }))).toHaveLength(3);
+    expect(tableView(block("table", { fields: allHidden }), call, r).columns).toEqual(["Name", "Amount", "When"]);
+  });
+
+  it("follows the order of the fields", () => {
+    const t = tableView(block("table", { fields: [cols[2], cols[0]] }), call, r);
+    expect(t.columns).toEqual(["When", "Name"]);
+    expect(t.rows[0][1]).toBe("a");
+  });
+
+  it("gives an expanded row the value of a hidden column", () => {
+    const t = tableView(block("table", { fields: cols, expandable: true }), call, r);
+    expect(t.details?.[0].pairs.map((p) => p.label)).toEqual(["amt"]);
+  });
+
+  it("gives sort keys for the visible columns only, from the values and not the shown text", () => {
+    const b = block("table", { fields: cols });
+    const keys = tableSortKeys(b, call, r);
+    expect(keys).toEqual([
+      ["a", new Date(2024, 2, 5).getTime()],
+      ["b", new Date(2024, 0, 2).getTime()],
+    ]);
+    expect(keys[0]).toHaveLength(tableView(b, call, r).columns.length);
+    const money = tableSortKeys(block("table", { fields: [cols[1]].map((c) => ({ ...c, hidden: undefined })) }), call, r);
+    expect(money).toEqual([[1200], [5]]);
   });
 });

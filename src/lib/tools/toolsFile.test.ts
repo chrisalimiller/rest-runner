@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { newCollection, newFolder, requestNode, type Collection, type RequestNode } from "../collections";
 import { newRequest } from "../defaults";
 import { describeToolsImport, importToolsFile, requestsUsedBy, toolsVersionNeeded, toToolsFile } from "./toolsFile";
-import { newCall, newTool } from "./tools";
+import { newBlock, newCall, newTool } from "./tools";
 
 function setup() {
   const req = { ...newRequest(), id: "req-1", name: "Subscriber" };
@@ -81,6 +81,31 @@ describe("expandable rows in a tools file", () => {
     expect(JSON.parse(file).version).toBe(2);
     const r = importToolsFile(file, { tools: [], collections: [] });
     expect(r.tools[0].blocks.find((b) => b.id === table.id)?.expandable).toBe(true);
+  });
+});
+
+describe("hidden table columns in a tools file", () => {
+  const withHidden = () => {
+    const { collections, tool } = setup();
+    const table = newBlock("table", 0, { callId: tool.calls[0].id, fields: [{ path: "$.a", label: "A", format: "text" }, { path: "$.b", label: "B", format: "text", hidden: true }] });
+    return { collections, tool: { ...tool, blocks: [table] } };
+  };
+
+  it("needs version 5, and only a tool with a hidden column does", () => {
+    const { collections, tool } = withHidden();
+    const plain = { ...tool, blocks: tool.blocks.map((b) => ({ ...b, fields: b.fields.map(({ hidden: _hidden, ...f }) => f) })) };
+    expect(toolsVersionNeeded([plain])).toBe(1);
+    expect(toolsVersionNeeded([tool])).toBe(5);
+    expect(JSON.parse(toToolsFile([plain], collections)).version).toBe(1);
+    expect(JSON.parse(toToolsFile([tool], collections)).version).toBe(5);
+  });
+
+  it("round-trips, and ignores the flag outside a table", () => {
+    const { collections, tool } = withHidden();
+    const file = JSON.parse(toToolsFile([tool], collections));
+    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].blocks[0].fields.map((f) => f.hidden)).toEqual([undefined, true]);
+    file.tools[0].blocks[0].type = "fields";
+    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].blocks[0].fields.map((f) => f.hidden)).toEqual([undefined, undefined]);
   });
 });
 

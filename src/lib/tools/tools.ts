@@ -206,18 +206,18 @@ function cleanCall(v: unknown): ToolCall | null {
   return { id: v.id, name: str(v.name, "Call"), requestId: str(v.requestId), mappings, write, ...(pickRow ? { pickRow } : {}), ...(lists.length > 0 ? { lists } : {}), ...(paginate ? { paginate } : {}) };
 }
 
-/** `inFieldsBlock`: only a field of a Fields block may show a list as rows. */
-function cleanField(v: unknown, inFieldsBlock = false): BlockField | null {
+/** `inFieldsBlock`: only a field of a Fields block may show a list as rows. `inTableBlock`: only a column of a table may be hidden. */
+function cleanField(v: unknown, inFieldsBlock = false, inTableBlock = false): BlockField | null {
   if (!isObject(v)) return null;
   const format = FIELD_FORMATS.includes(v.format as never) ? (v.format as BlockField["format"]) : "text";
   const list = cleanListRef(v.list, false, inFieldsBlock);
-  return { path: str(v.path), label: str(v.label), format, ...(list ? { list } : {}), ...(typeof v.callId === "string" && v.callId !== "" ? { callId: v.callId } : {}) };
+  return { path: str(v.path), label: str(v.label), format, ...(list ? { list } : {}), ...(typeof v.callId === "string" && v.callId !== "" ? { callId: v.callId } : {}), ...(inTableBlock && v.hidden === true ? { hidden: true as const } : {}) };
 }
 
 function cleanBlock(v: unknown, index: number): ToolBlock | null {
   if (!isObject(v) || typeof v.id !== "string" || !BLOCK_TYPES.includes(v.type as never)) return null;
   const row = typeof v.row === "number" && Number.isFinite(v.row) ? Math.max(0, Math.floor(v.row)) : index;
-  const fields = (Array.isArray(v.fields) ? v.fields : []).map((f) => cleanField(f, v.type === "fields")).filter((f): f is BlockField => f !== null);
+  const fields = (Array.isArray(v.fields) ? v.fields : []).map((f) => cleanField(f, v.type === "fields", v.type === "table")).filter((f): f is BlockField => f !== null);
   return {
     id: v.id,
     type: v.type as BlockType,

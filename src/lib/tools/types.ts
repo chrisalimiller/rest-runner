@@ -177,6 +177,8 @@ export interface BlockField {
    * answer, read at `path` of its response, or the item's error status.
    */
   callId?: string;
+  /** For a column of a table: kept in the tool but not shown. An expanded row shows its value with the item's other fields. */
+  hidden?: true;
 }
 
 export const MAX_BLOCKS_PER_ROW = 3;
