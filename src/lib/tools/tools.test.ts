@@ -110,6 +110,43 @@ describe("cleanTools", () => {
   });
 });
 
+describe("cleanTools: paginate", () => {
+  const clean = (paginate: unknown, extra: object = {}) => cleanTools([{ id: "t", calls: [{ id: "c", paginate, ...extra }] }])[0].calls[0].paginate;
+  it("keeps a valid setting of every style, as typed", () => {
+    for (const p of [
+      { kind: "next-link", path: "@header.link", itemsPath: "$.data" },
+      { kind: "cursor", cursorPath: "$.next", param: "after", itemsPath: "", maxPages: 3 },
+      { kind: "page", param: "page", start: 0, size: 20, itemsPath: "$.items" },
+      { kind: "offset", param: "offset", size: 25, sizeParam: "limit", itemsPath: "$" },
+      { kind: "page", param: "p", start: 1, itemsPath: "$" },
+    ]) expect(clean(p)).toEqual(p);
+  });
+  it("caps maxPages at 50 and drops one that is not a number of at least 1", () => {
+    expect(clean({ kind: "page", param: "p", start: 1, itemsPath: "$", maxPages: 500 })).toMatchObject({ maxPages: 50 });
+    expect(clean({ kind: "page", param: "p", start: 1, itemsPath: "$", maxPages: 7.9 })).toMatchObject({ maxPages: 7 });
+    for (const maxPages of [0, -2, "5", null]) expect(clean({ kind: "page", param: "p", start: 1, itemsPath: "$", maxPages })).not.toHaveProperty("maxPages");
+  });
+  it("drops a setting that is missing something its style needs, or is not one", () => {
+    for (const p of [
+      null,
+      "page",
+      { kind: "unknown", itemsPath: "$" },
+      { kind: "next-link", path: "", itemsPath: "$" },
+      { kind: "next-link", path: "$.next" },
+      { kind: "cursor", cursorPath: "$.c", itemsPath: "$" },
+      { kind: "page", param: "", start: 1, itemsPath: "$" },
+      { kind: "page", param: "p", start: -1, itemsPath: "$" },
+      { kind: "page", param: "p", start: 1.5, itemsPath: "$" },
+      { kind: "page", param: "p", start: 1, size: 0, itemsPath: "$" },
+      { kind: "offset", param: "o", size: 0, itemsPath: "$" },
+      { kind: "offset", param: "o", size: 10, sizeParam: "", itemsPath: "$" },
+    ]) expect(clean(p)).toBeUndefined();
+  });
+  it("leaves a write call sending once", () => {
+    expect(clean({ kind: "page", param: "p", start: 1, itemsPath: "$" }, { write: true })).toBeUndefined();
+  });
+});
+
 describe("defaultIsWrite", () => {
   it("flags POST, PUT, PATCH and DELETE as write calls", () => {
     expect(["GET", "HEAD", "OPTIONS"].map((m) => defaultIsWrite(m as never))).toEqual([false, false, false]);

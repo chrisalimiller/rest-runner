@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newCollection, newFolder, requestNode, type Collection, type RequestNode } from "../collections";
 import { newRequest } from "../defaults";
-import { describeToolsImport, importToolsFile, requestsUsedBy, toToolsFile } from "./toolsFile";
+import { describeToolsImport, importToolsFile, requestsUsedBy, toolsVersionNeeded, toToolsFile } from "./toolsFile";
 import { newCall, newTool } from "./tools";
 
 function setup() {
@@ -81,5 +81,26 @@ describe("expandable rows in a tools file", () => {
     expect(JSON.parse(file).version).toBe(2);
     const r = importToolsFile(file, { tools: [], collections: [] });
     expect(r.tools[0].blocks.find((b) => b.id === table.id)?.expandable).toBe(true);
+  });
+});
+
+describe("pagination in a tools file", () => {
+  const paged = { kind: "cursor", cursorPath: "$.next", param: "after", itemsPath: "$.data", maxPages: 5 } as const;
+  it("needs version 5, and only a tool that uses it does", () => {
+    const { collections, tool } = setup();
+    expect(toolsVersionNeeded([tool])).toBe(1);
+    const withPaging = { ...tool, calls: tool.calls.map((c, i) => (i === 0 ? { ...c, paginate: paged } : c)) };
+    expect(toolsVersionNeeded([withPaging])).toBe(5);
+    expect(JSON.parse(toToolsFile([tool], collections)).version).toBe(1);
+    expect(JSON.parse(toToolsFile([withPaging], collections)).version).toBe(5);
+  });
+  it("round-trips the setting, and drops a broken one on import", () => {
+    const { collections, tool } = setup();
+    const withPaging = { ...tool, calls: tool.calls.map((c, i) => (i === 0 ? { ...c, paginate: paged } : c)) };
+    const file = toToolsFile([withPaging], collections);
+    expect(importToolsFile(file, { tools: [], collections: [] }).tools[0].calls[0].paginate).toEqual(paged);
+    const broken = JSON.parse(file);
+    broken.tools[0].calls[0].paginate = { kind: "cursor", param: "after", itemsPath: "$.data" };
+    expect(importToolsFile(JSON.stringify(broken), { tools: [], collections: [] }).tools[0].calls[0].paginate).toBeUndefined();
   });
 });
