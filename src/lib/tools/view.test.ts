@@ -347,3 +347,70 @@ describe("formatFieldValue: percent, bytes, duration, time ago and link", () => 
     expect(sortKey("2026-12-14T09:00:00Z", "relative")).toBe(Date.parse("2026-12-14T09:00:00Z"));
   });
 });
+
+describe("colour rules and links in block content", () => {
+  const rules = [{ when: { op: "gt" as const, value: "90" }, tone: "critical" as const }, { when: { op: "gt" as const, value: "70" }, tone: "warning" as const }, { when: { op: "lte" as const, value: "70" }, tone: "good" as const }];
+
+  it("a Fields value takes the tone of the first matching rule, from the raw value", () => {
+    const b = block("fields", { fields: [{ path: "$.cpu", label: "CPU", format: "percent", rules }, { path: "$.plain", label: "Plain", format: "text" }] });
+    const [cpu, plain] = fieldRows(b, call, done("c1", { cpu: 95, plain: 95 }));
+    expect(cpu).toMatchObject({ value: "95%", mark: { tone: "critical" } });
+    expect(plain).not.toHaveProperty("mark");
+    expect(fieldRows(b, call, done("c1", { cpu: 0.5 }))[0].mark).toEqual({ tone: "good" });
+    expect(fieldRows(b, call, done("c1", { cpu: 80 }))[0].mark).toEqual({ tone: "warning" });
+  });
+
+  it("a value no rule matches has no mark", () => {
+    const b = block("fields", { fields: [{ path: "$.n", label: "N", format: "number", rules: [{ when: { op: "gt", value: "10" }, tone: "critical" }] }] });
+    expect(fieldRows(b, call, done("c1", { n: 3 }))[0]).not.toHaveProperty("mark");
+  });
+
+  it("a null value can match an empty rule, and still shows a dash", () => {
+    const b = block("fields", { fields: [{ path: "$.n", label: "N", format: "text", rules: [{ when: { op: "empty" }, tone: "muted" }] }] });
+    expect(fieldRows(b, call, done("c1", { n: null }))[0]).toMatchObject({ value: "—", mark: { tone: "muted" } });
+  });
+
+  it("a value that is not in the response gets no tone, only its reason", () => {
+    const b = block("fields", { fields: [{ path: "$.gone", label: "Gone", format: "text", rules: [{ when: { op: "empty" }, tone: "muted" }] }] });
+    const [row] = fieldRows(b, call, done("c1", { other: 1 }));
+    expect(row.empty).toBeDefined();
+    expect(row).not.toHaveProperty("mark");
+  });
+
+  it("a link value carries its address, and only an http or https one", () => {
+    const b = block("fields", { fields: [{ path: "$.a", label: "A", format: "link" }, { path: "$.b", label: "B", format: "link" }, { path: "$.c", label: "C", format: "text" }] });
+    const [a, bad, text] = fieldRows(b, call, done("c1", { a: "https://example.com/x", b: "javascript:alert(1)", c: "https://example.com" }));
+    expect(a).toMatchObject({ value: "https://example.com/x", mark: { href: "https://example.com/x" } });
+    expect(bad).toMatchObject({ value: "javascript:alert(1)" });
+    expect(bad).not.toHaveProperty("mark");
+    expect(text).not.toHaveProperty("mark");
+  });
+
+  it("a Table marks the cells it colours and leaves the rest null, and has no marks at all without rules", () => {
+    const fields = [{ path: "$.name", label: "Name", format: "text" as const }, { path: "$.used", label: "Used", format: "percent" as const, rules }];
+    const r = done("c1", [{ name: "a", used: 95 }, { name: "b", used: 50 }]);
+    const t = tableView(block("table", { fields }), call, r);
+    expect(t.rows).toEqual([["a", "95%"], ["b", "50%"]]);
+    expect(t.marks).toEqual([[null, { tone: "critical" }], [null, { tone: "good" }]]);
+    expect(tableView(block("table", { fields: fields.map(({ rules: _r, ...f }) => f) }), call, r)).not.toHaveProperty("marks");
+  });
+
+  it("a Table cell from a per-item call is marked too, and a failed one is not", () => {
+    const each = (index: number, body: unknown, status = 200) => ({ index, state: "done" as const, status, response: { status, statusText: "", headers: [], body: JSON.stringify(body), sizeBytes: 1, durationMs: 1 } });
+    const list = { id: "l", name: "Devices", path: "$.d", labelPath: "", choose: { kind: "none" as const } };
+    const src = { ...call, lists: [list] };
+    const b = block("table", { listId: "l", fields: [{ path: "$.id", label: "Id", format: "text" }, { path: "$.score", label: "Score", format: "number", callId: "c2", rules }] });
+    const results = { c1: done("c1", { d: [{ id: 1 }, { id: 2 }] }), c2: { ...done("c2", {}), each: [each(0, { score: 99 }), each(1, {}, 500)] } };
+    const t = tableView(b, src, results.c1, undefined, results);
+    expect(t.rows[0][1]).toBe("99");
+    expect(t.marks?.[0]).toEqual([null, { tone: "critical" }]);
+    expect(t.marks?.[1]).toEqual([null, null]);
+  });
+
+  it("a Number takes a tone from its value", () => {
+    const b = block("number", { fields: [{ path: "$.free", label: "Free", format: "bytes", rules: [{ when: { op: "lt", value: "1024" }, tone: "critical" }] }] });
+    expect(numberView(b, call, done("c1", { free: 512 }))).toMatchObject({ value: "512 B", tone: "critical" });
+    expect(numberView(b, call, done("c1", { free: 4096 }))).toMatchObject({ value: "4 KB" });
+    expect(numberView(b, call, done("c1", { free: 4096 }))).not.toHaveProperty("tone");
+  });
+});
