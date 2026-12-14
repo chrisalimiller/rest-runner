@@ -122,6 +122,11 @@ describe("blocks read @ paths", () => {
     expect(statusBadgeView({ ...block("status", ["@status"]), text: "201 = green" }, call, result)).toEqual({ text: "201", colour: "green" });
   });
 
+  it("reads any other @ path as the JSON key of that name, as a path always did (JSON-LD, XML attributes)", () => {
+    const ld = resultOf("a", 200, [], JSON.stringify({ "@id": "urn:7", "@type": "Person", "@status": "key", name: "Ada" }));
+    expect(fieldRows(block("fields", ["@id", "@type", "$[\"@id\"]", "@status"]), call, ld).map((r) => r.value)).toEqual(["urn:7", "Person", "urn:7", "200"]);
+  });
+
   it("says why a Fields value is empty instead of a bare dash, and keeps the dash for a value that is empty", () => {
     const json = resultOf("a", 200, [], JSON.stringify({ name: "Ada", nick: null }));
     const rows = fieldRows(block("fields", ["$.name", "$.total", "$.nick"]), call, json);
@@ -166,19 +171,19 @@ describe("a GraphQL 200 with errors and data", () => {
     expect(rows).toEqual([{ label: "Name", value: "Ada" }]);
   });
 
-  it("Save as HTML shows the errors and the data", () => {
+  it("Save as HTML shows the errors and the data", async () => {
     const tool = sampleTool();
     tool.blocks = [newBlock("fields", 0, { callId: "c-subscriber", title: "Who", fields: [{ path: "$.data.user.name", label: "Name", format: "text" }] })];
-    const html = toToolSnapshot({ tool, results: { "c-subscriber": { ...partial, callId: "c-subscriber" } }, inputs: {}, findRequest: sampleFindRequest() });
+    const html = await toToolSnapshot({ tool, results: { "c-subscriber": { ...partial, callId: "c-subscriber" } }, inputs: {}, findRequest: sampleFindRequest() });
     expect(html).toContain("Field x is not allowed");
     expect(html).toContain("<dd>Ada</dd>");
   });
 
-  it("Save as HTML says why a value is empty", () => {
+  it("Save as HTML says why a value is empty", async () => {
     const tool = sampleTool();
     tool.blocks = [newBlock("fields", 0, { callId: "c-subscriber", title: "Who", fields: [{ path: "$.name", label: "Name", format: "text" }] })];
     const page = resultOf("c-subscriber", 200, [["content-type", "text/html"]], "<html></html>");
-    const html = toToolSnapshot({ tool, results: { "c-subscriber": page }, inputs: {}, findRequest: sampleFindRequest() });
+    const html = await toToolSnapshot({ tool, results: { "c-subscriber": page }, inputs: {}, findRequest: sampleFindRequest() });
     expect(html).toContain("Response is HTML, not JSON");
   });
 });

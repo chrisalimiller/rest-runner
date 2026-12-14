@@ -74,7 +74,7 @@ Every place a tool reads a value from a call (Fields, Number, Status, JSON and T
 | `@duration` | How long the request took, in milliseconds (also for a request that failed) |
 | `@header.<name>` | A response header, name in any case: `@header.x-total-count`, `@header.ETag`. A header sent more than once is joined with `, ` |
 
-`@` paths read the response itself, so they work when the body is not JSON, and they ignore any list the field sits in. Only a path that *starts* with `@` is special; a JSON key such as `@id` is still reached with `$["@id"]`. Use them for "rate limit left", "ETag changed", a latency tile, or to pass a `Location` header or a cursor to the next call. If the header is not in the response, a placeholder mapped to it skips its call like any other missing value. In Build mode, the Fields step of the Connect dialog (and **Pick from sample** under a value) lists **Response details** under the sample: `@status`, `@duration` and every header of the sample response, to click like any other field.
+`@` paths read the response itself, so they work when the body is not JSON, and they ignore any list the field sits in. Only these three are special; any other path that starts with `@`, such as the JSON-LD key `@id`, reads the JSON key of that name (`$["@id"]` reaches it too). Use them for "rate limit left", "ETag changed", a latency tile, or to pass a `Location` header or a cursor to the next call. If the header is not in the response, a placeholder mapped to it skips its call like any other missing value. In Build mode, the Fields step of the Connect dialog (and **Pick from sample** under a value) lists **Response details** under the sample: `@status`, `@duration` and every header of the sample response, to click like any other field.
 
 When a block cannot read its value it says why instead of a bare dash. A dash alone now means the value was found and is empty (`null` or `""`).
 
@@ -82,13 +82,13 @@ When a block cannot read its value it says why instead of a bare dash. A dash al
 | --- | --- |
 | The body is not data | "Response is HTML, not JSON" (or text, binary data); "Response body is empty" for no body. The kind comes from Content-Type, else from the start of the body |
 | A CSV or XML body cannot be read | "Response is XML that cannot be read (line 3: expected &lt;/b&gt;, found &lt;/c&gt;)", "Response is CSV that cannot be read (a quoted value is never closed)" |
-| A Text or Image block has nothing to show | "Nothing in the response matches …", "The pattern cannot be used: …", "Response is binary data, not text", "Response is application/json, not an image", "The image was not kept with this lookup" |
+| A Text or Image block has nothing to show | "Nothing in the response matches …", "The pattern cannot be used: …", "Pattern took too long and was stopped", "Response is binary data, not text", "Response is application/json, not an image", "The image was not kept with this lookup" |
 | The path stops early | `No field "total" in the response`, or `No field "city" in $.customer`, or `No item [3] in $.customer.devices` (the first missing step) |
 | The header is not there | `No "etag" header in the response` |
 | A list cannot give its item | The list's own reason ("Customer has no devices", "No row picked in Devices") |
 | A table has no list to read rows from | "No list in the response to show as rows" (an empty list still reads "No rows.") |
 | The request did not answer | "Request failed: connection refused", "Request was skipped" (with its reason) or "Not looked up yet" |
-| A path cannot be read at all | The path error, such as an unknown `@name` |
+| A path cannot be read at all | The path error, such as a path that is not valid |
 
 Save as HTML shows the same reasons. Table cells that come from a per-item request still show a dash when they have no value; `@` paths work in them.
 
@@ -114,7 +114,7 @@ Text is trimmed. CDATA is kept as written; `&lt; &gt; &amp; &quot; &apos;` and c
 
 A body that cannot be read says why (see the table above), with the line for XML.
 
-**Text block.** Shows the call's body as text: JSON, XML and HTML as their source, always escaped, never as a live page. **Pattern** (optional, in the last step of Connect) is a regular expression, matched line by line (`^` and `$` mark a line): the block shows its first match, or the part in its first `( )` when it has one, for example `Order (\d+) shipped`. It is saved as typed, spaces included. The step shows what the pattern finds in the sample.
+**Text block.** Shows the call's body as text: JSON, XML and HTML as their source, always escaped, never as a live page. **Pattern** (optional, in the last step of Connect) is a regular expression, matched line by line (`^` and `$` mark a line): the block shows its first match, or the part in its first `( )` when it has one, for example `Order (\d+) shipped`. It is saved as typed, spaces included. The step shows what the pattern finds in the sample, a moment after you stop typing. The pattern runs in the background and is stopped after 1 second, so one that backtracks forever (such as `^(\w+\s?)+$` on a long line) cannot freeze the app: the block says "Pattern took too long and was stopped". A response over 4 MB is not searched ("The response or the pattern is too large to search"); with no pattern the whole text still shows. Save as HTML searches the same way.
 
 **Image block.** Shows a response whose Content-Type is `image/…` (PNG, JPEG, GIF, WebP, SVG and so on), or one sent as `application/octet-stream` whose first bytes are a PNG, JPEG, GIF or WebP, scaled to fit the block. An SVG is shown as an image, so its scripts never run. Save as HTML puts the image in the page.
 
@@ -189,7 +189,7 @@ A call with lists finishes as soon as its response is in. Only the calls that re
 
 Fields and mappings with no list keep reading the whole response, as before. A call with **Ask me to pick a row** keeps working as it did; a call has either that or lists.
 
-**Export files.** A tools file with a Refresh setting, or a field that keeps history or has an alert, is written as `version: 6`. A tools file with a Text or Image block, a call that fetches every page, a table with a hidden column, or a list with Transform steps, is written as `version: 5`, and one with a saved GraphQL request (and neither block) as `version: 4`; older versions refuse them.  A tools file that uses lists, or a request that runs once per item, is written as `version: 2`; a file without them stays `version: 1`. This version refuses a file with a newer version ("This file needs a newer REST Runner"). A file whose tools show a list as a table (**Table in this block**) is written as `version: 3`; this version and later read it, and 0.3.4 and earlier refuse it. Earlier versions ignore `version` and would drop the list fields on import, so update before importing a file that uses lists.
+**Export files.** A tools file with a Refresh setting, or a field that keeps history or has an alert, is written as `version: 6`. A tools file with a Text or Image block, a call that fetches every page, a table with a hidden column, a list with Transform steps, or a value that reads the response itself (`@status`, `@duration`, `@header.name`, in a field, a mapping, a list or a page setting), is written as `version: 5`, and one with a saved GraphQL request (and neither block) as `version: 4`; older versions refuse them.  A tools file that uses lists, or a request that runs once per item, is written as `version: 2`; a file without them stays `version: 1`. This version refuses a file with a newer version ("This file needs a newer REST Runner"). A file whose tools show a list as a table (**Table in this block**) is written as `version: 3`; this version and later read it, and 0.3.4 and earlier refuse it. Earlier versions ignore `version` and would drop the list fields on import, so update before importing a file that uses lists.
 
 ### Transforms: reshape a list without a script
 
@@ -205,7 +205,7 @@ Set them up in Build mode: **Connect** → the **Fields** step → **Transform**
 | **Group** (`group`) | One item per distinct value of a path (in the order they first appear), `{ key, … }`, with one field per number you add: `count`, `sum`, `avg`, `min`, `max` of a path. Items with no value there form one group with `key` null. Text that reads as a number is counted; anything else is left out of the number. A number with nothing to work from (`avg`, `min`, `max` of no values) is left out of the item. |
 | **Add a field** (`compute`) | Adds a field to every item, worked out from its other fields (see below). |
 
-**Counting or adding up a whole list.** A **Group** with **Group by** left empty (`by: ""`) makes **one item of the whole list**, even when the list is empty, holding only its numbers. Give the list the rule **First** and a Number block reads `count` or `sum` from it: filter to status `failed`, group with no `by` and a count named `failed`, and a Number block on `$.failed` shows "how many failed orders" (0 when none). A value that reads the list with **How many** also counts the filtered items without a Group.
+**Counting or adding up a whole list.** A **Group** with **Group by** left empty (`by: ""`) makes **one item of the whole list**, even when the list is empty, holding only its numbers. Give the list the rule **First** and a Number block reads `count` or `sum` from it: filter to status `failed`, group with no `by` and a count named `failed`, and a Number block on `failed` shows "how many failed orders" (0 when none). To connect it, open the Number block's **Fields** step: under the sample response there is **Orders, after its steps**, the first item the steps leave (`failed`, or `key` and the numbers of each group), not the keys of the response's own items. Click `failed` there and the block reads it from an item of the list, by the list's rule. A path typed in the Fields step does the same when the response has no such key and the items of exactly one list have it after their steps; any other typed path is a plain path, read from the whole response. A Table block on the list already shows the reshaped rows. A value that reads the list with **How many** also counts the filtered items without a Group.
 
 **Expressions.** An **Add a field** step has a name and an expression over the item's own fields:
 

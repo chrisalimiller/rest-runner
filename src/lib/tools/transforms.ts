@@ -248,6 +248,10 @@ function compareText(a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 }
 
+// Math.min(...nums) throws above about 125,000 values (the call stack), and a list can be longer than that.
+const lowest = (nums: readonly number[]) => nums.reduce((lo, n) => (n < lo ? n : lo));
+const highest = (nums: readonly number[]) => nums.reduce((hi, n) => (n > hi ? n : hi));
+
 function aggregateOf(a: Aggregate, items: readonly unknown[]): number | undefined {
   if (a.fn === "count") return a.path !== undefined && a.path !== "" ? items.filter((it) => valueText(safeRead(it, a.path!)) !== null).length : items.length;
   const nums = items.map((it) => numberAt(it, a.path)).filter((n): n is number => n !== undefined);
@@ -257,9 +261,9 @@ function aggregateOf(a: Aggregate, items: readonly unknown[]): number | undefine
     case "avg":
       return nums.length > 0 ? roundFloatNoise(nums.reduce((t, n) => t + n, 0) / nums.length) : undefined;
     case "min":
-      return nums.length > 0 ? Math.min(...nums) : undefined;
+      return nums.length > 0 ? lowest(nums) : undefined;
     case "max":
-      return nums.length > 0 ? Math.max(...nums) : undefined;
+      return nums.length > 0 ? highest(nums) : undefined;
   }
 }
 

@@ -116,6 +116,12 @@ describe("group", () => {
     expect(out).toEqual([{ key: 1, sum: 0 }]);
   });
 
+  it("finds the smallest and largest of more numbers than a call can spread", () => {
+    const items = Array.from({ length: 200_000 }, (_, i) => ({ v: (i * 7919) % 200_003 - 5 }));
+    const out = run([{ kind: "group", by: "", aggregates: [{ name: "lo", fn: "min", path: "v" }, { name: "hi", fn: "max", path: "v" }] }], items);
+    expect(out).toEqual([{ lo: -5, hi: 200_002 - 5 }]);
+  });
+
   it("groups items with no value together under a null key", () => {
     const out = run([{ kind: "group", by: "$.customer.name", aggregates: [{ name: "n", fn: "count" }] }], orders.slice(2));
     expect(out).toEqual([{ key: "Cy", n: 1 }, { key: null, n: 1 }, { key: "Eve", n: 1 }]);

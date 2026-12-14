@@ -483,7 +483,7 @@ export function ToolsApp({ active, shell, command }: Props) {
     const st = registry.get(t.id).getState();
     const inputs = st.viewing?.inputs ?? st.inputs;
     try {
-      const html = toToolSnapshot({
+      const html = await toToolSnapshot({
         tool: t,
         results: st.results,
         inputs,

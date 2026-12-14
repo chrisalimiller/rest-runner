@@ -1,4 +1,5 @@
 import { writeRecords } from "../csv";
+import { guardFormula } from "../reportCsv";
 import { NO_VALUE } from "./view";
 
 export interface TableUiState {
@@ -76,7 +77,10 @@ export function moreLabel(left: number): string {
   return `Show ${Math.min(ROW_WINDOW, left)} more (${left} left)`;
 }
 
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?([eE][-+]?\d+)?$/;
+
+/** Every filtered and sorted row as CSV or TSV. A cell a spreadsheet would run as a formula gets the leading ' that saved reports use. */
 export function tableText(table: { columns: readonly string[]; rows: readonly string[][]; sortKeys: readonly SortKey[][] }, ui: TableUiState, delimiter: "," | "\t"): string {
   const body = orderRows(table.rows, table.sortKeys, ui).map((i) => table.rows[i].map((c) => (c === NO_VALUE ? "" : c)));
-  return writeRecords([[...table.columns], ...body], delimiter);
+  return writeRecords([[...table.columns], ...body].map((cells) => cells.map((c) => (PLAIN_NUMBER.test(c) ? c : guardFormula(c)))), delimiter);
 }

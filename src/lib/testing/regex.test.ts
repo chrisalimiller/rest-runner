@@ -1,29 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Worker as NodeWorker } from "node:worker_threads";
-import { readFileSync } from "node:fs";
-import { matchRegex } from "./regex";
+import { matchRegex, runRegex } from "./regex";
+import { ThreadWorker } from "./regexTestHelper";
 import { evaluateCondition } from "../flows/conditions";
 import { evaluateAssertionAsync } from "./assertions";
 import { newAssertion } from "./suites";
 import { assertionResults } from "./caseStatus";
 import type { CaseResult } from "./types";
 
-// Execute the actual worker source in a real separate thread with a minimal Web Worker adapter.
-const source = readFileSync(new URL("./regexWorker.ts", import.meta.url), "utf8")
-  .replace(": MessageEvent<{ pattern: string; input: string }>", "");
-class ThreadWorker {
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onerror: (() => void) | null = null;
-  onmessageerror: (() => void) | null = null;
-  thread: NodeWorker;
-  constructor() {
-    this.thread = new NodeWorker(`const {parentPort} = require('node:worker_threads'); const self = {postMessage: v => parentPort.postMessage(v)}; ${source}; parentPort.on('message', data => self.onmessage({data}));`, { eval: true });
-    this.thread.on("message", data => this.onmessage?.({ data } as MessageEvent));
-    this.thread.on("error", () => this.onerror?.());
-  }
-  postMessage(value: unknown) { this.thread.postMessage(value); }
-  terminate() { void this.thread.terminate(); }
-}
 afterEach(() => vi.unstubAllGlobals());
 
 describe("isolated regex", () => {
@@ -60,3 +43,38 @@ describe("isolated regex", () => {
   });
 });
 
+describe("runRegex", () => {
+  it("gives the first match, its first capture group when it has one, and an empty text for a group that did not take part", async () => {
+    vi.stubGlobal("Worker", ThreadWorker);
+    expect(await runRegex("Order (\\d+) shipped", "Order 4417 shipped")).toEqual({ kind: "matched", text: "4417" });
+    expect(await runRegex("\\d{4}", "Order 4417 shipped")).toEqual({ kind: "matched", text: "4417" });
+    expect(await runRegex("Order (x)?\\d+", "Order 4417")).toEqual({ kind: "matched", text: "" });
+    expect(await runRegex("^Refund", "Order 4417")).toEqual({ kind: "none" });
+  });
+
+  it("takes flags, and says what is wrong with a pattern that is not one", async () => {
+    vi.stubGlobal("Worker", ThreadWorker);
+    expect(await runRegex("^Total: (\\d+)$", "Name: Ada\nTotal: 42\n")).toEqual({ kind: "none" });
+    expect(await runRegex("^Total: (\\d+)$", "Name: Ada\nTotal: 42\n", { flags: "m" })).toEqual({ kind: "matched", text: "42" });
+    expect(await runRegex("Order (\\d+", "x")).toMatchObject({ kind: "invalid", message: expect.stringMatching(/Unterminated group/) });
+  });
+
+  it("stops a pattern that backtracks past the time limit, without blocking the caller", async () => {
+    vi.stubGlobal("Worker", ThreadWorker);
+    let beats = 0;
+    const beat = setInterval(() => { beats += 1; }, 20);
+    const started = performance.now();
+    const line = "Order 12345 shipped to the customer today for sure!";
+    expect(await runRegex("^(\\w+\\s?)+$", line, { flags: "m", timeoutMs: 200 })).toEqual({ kind: "stopped", why: "timeout" });
+    clearInterval(beat);
+    expect(performance.now() - started).toBeLessThan(1500);
+    expect(beats).toBeGreaterThanOrEqual(5);
+  });
+
+  it("refuses a pattern or input over the cap without starting a worker", async () => {
+    vi.stubGlobal("Worker", class { constructor() { throw Error("started"); } });
+    expect(await runRegex("a", "x".repeat(4 * 1024 * 1024 + 1))).toEqual({ kind: "stopped", why: "too-large" });
+    expect(await runRegex("a".repeat(4097), "a")).toEqual({ kind: "stopped", why: "too-large" });
+    expect(await runRegex("a", "a")).toEqual({ kind: "stopped", why: "no-worker" });
+  });
+});

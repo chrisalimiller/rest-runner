@@ -387,7 +387,7 @@ describe("Save as HTML", () => {
     const many = Array.from({ length: 30 }, (_, i) => ({ serial: `S${i}`, model: `M${i}` }));
     const t: Tool = { ...warrantyTool(), blocks: [newBlock("table", 0, { id: "t", callId: "c", listId: "devices", fields: [{ path: "$.model", label: "Model", format: "text" }, { path: "$.expires", label: "Ends", format: "text", callId: "w" }] })] };
     const r = await run(t, server({ devices: many, status: (u) => (u.endsWith("S1") ? 500 : 200) }));
-    const html = toToolSnapshot({ tool: t, results: Object.fromEntries(r.results.map((x) => [x.callId, x])), inputs: {}, findRequest: find });
+    const html = await toToolSnapshot({ tool: t, results: Object.fromEntries(r.results.map((x) => [x.callId, x])), inputs: {}, findRequest: find });
     expect(html).toContain("<th>Ends</th>");
     expect(html).toContain("2027-01-01");
     expect(html).toContain("HTTP 500");
