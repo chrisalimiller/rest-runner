@@ -229,18 +229,22 @@ export function changeText(trend: Trend, format: FieldFormat, now: number): stri
   return `${amount} (${sign(delta)}${plain(Math.abs((delta / previous) * 100))}%) ${since}`;
 }
 
-/** The `d` of a sparkline: the values as a line that fills `width` by `height` (less `pad` on every side). A flat series is a line across the middle. Empty for fewer than two values. */
-export function sparklinePath(values: readonly number[], width: number, height: number, pad = 1): string {
-  if (values.length < 2) return "";
+/**
+ * Where each value of a sparkline sits in a box of `width` by `height`, less `pad` on every side: spread evenly across the width,
+ * the lowest at the bottom and the highest at the top. A flat series runs through the middle. Empty for fewer than two values.
+ */
+export function sparklinePoints(values: readonly number[], width: number, height: number, pad = 1): [x: number, y: number][] {
+  if (values.length < 2) return [];
   const min = Math.min(...values);
   const span = Math.max(...values) - min;
   const round = (n: number) => Math.round(n * 10) / 10;
-  return values
-    .map((v, i) => {
-      const x = pad + (i * (width - 2 * pad)) / (values.length - 1);
-      const y = span === 0 ? height / 2 : pad + (1 - (v - min) / span) * (height - 2 * pad);
-      return `${i === 0 ? "M" : "L"}${round(x)} ${round(y)}`;
-    })
+  return values.map((v, i) => [round(pad + (i * (width - 2 * pad)) / (values.length - 1)), round(span === 0 ? height / 2 : pad + (1 - (v - min) / span) * (height - 2 * pad))]);
+}
+
+/** The `d` of the line through sparklinePoints. */
+export function sparklinePath(values: readonly number[], width: number, height: number, pad = 1): string {
+  return sparklinePoints(values, width, height, pad)
+    .map(([x, y], i) => `${i === 0 ? "M" : "L"}${x} ${y}`)
     .join(" ");
 }
 

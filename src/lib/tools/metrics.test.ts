@@ -17,6 +17,7 @@ import {
   selectSeries,
   sinceLabel,
   sparklinePath,
+  sparklinePoints,
   SPARKLINE_POINTS,
   trendOf,
   type MetricsSink,
@@ -373,6 +374,11 @@ describe("sparklinePath", () => {
 
   it("is a flat line through the middle when nothing changes", () => {
     expect(sparklinePath([4, 4, 4], 12, 10, 1)).toBe("M1 5 L6 5 L11 5");
+  });
+
+  it("sparklinePoints gives the same places as the path, the last one being where the line ends", () => {
+    expect(sparklinePoints([0, 5, 10], 12, 10, 1)).toEqual([[1, 9], [6, 5], [11, 1]]);
+    expect(sparklinePoints([7], 12, 10)).toEqual([]);
   });
 
   it("stays inside its box", () => {

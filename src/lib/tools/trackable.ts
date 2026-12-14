@@ -1,4 +1,4 @@
-import type { BlockField, BlockType, FieldFormat } from "./types";
+import type { BlockField, BlockType, FieldFormat, ToolBlock } from "./types";
 
 /**
  * Which values may keep a history. A leaf module (types only) so the cleaning of stored tools, the Build editor and the
@@ -21,4 +21,23 @@ export function fieldCanTrack(type: BlockType, f: Pick<BlockField, "format" | "l
   if (!blockTakesTrack(type) || NOT_A_QUANTITY.includes(f.format) || f.callId !== undefined) return false;
   const kind = f.list?.item?.kind;
   return kind !== "rows" && kind !== "all" && kind !== "each";
+}
+
+/** Whether a rule can raise an alert: the tones that ask for attention. */
+export function canAlert(rules: readonly { tone: string }[] | undefined): boolean {
+  return rules?.some((r) => r.tone === "critical" || r.tone === "warning") ?? false;
+}
+
+/**
+ * A field's Keep history and Alert set in place. An alert goes with the history it compares against, so it is off whenever history is,
+ * and neither can be on where the field may not keep history. The same block comes back when nothing changes.
+ */
+export function setFieldHistory(block: ToolBlock, index: number, history: { track: boolean; alert: boolean }): ToolBlock {
+  const f = block.fields[index];
+  if (!f) return block;
+  const track = history.track && fieldCanTrack(block.type, f);
+  const alert = track && history.alert;
+  if ((f.track === true) === track && (f.alert === true) === alert) return block;
+  const { track: _t, alert: _a, ...rest } = f;
+  return { ...block, fields: block.fields.map((x, i) => (i === index ? { ...rest, ...(track ? { track: true as const } : {}), ...(alert ? { alert: true as const } : {}) } : x)) };
 }

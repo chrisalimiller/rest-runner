@@ -1990,6 +1990,20 @@ button.call-request:hover {
   color: var(--text);
 }
 
+/* Keep history and Alert: two plain checkboxes under the colour rules. */
+.block-edit-history {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.block-edit-history p {
+  margin: 0;
+}
+
 .block-edit-foot {
   display: flex;
   align-items: center;
