@@ -194,6 +194,7 @@ Set it up in Build mode: **Connect** (or **Fill in…**) → the **Values** step
 - The block's header shows the count next to the time: `4 pages · 1.2 s`. The time is all the pages together, the status and headers are the last page's.
 - Stop ends the call after the request in flight and keeps the pages already fetched.
 - A page that fails (an error status, no response, or no list at the path) ends the call; everything before it is kept and a note under the header says why: `Stopped after page 3: 500`. A first page that fails is the call's answer, exactly as without pagination.
+- A next link is followed only on the same site (scheme, host and port) as the page it came from, because the request's headers and sign-in go with every page. A link elsewhere ends the call with a note: `Stopped after page 2: the next link goes to another site (other.example)`.
 - A link or cursor that comes back round, or the page limit, ends the call with a note too (`Stopped at the limit of 10 pages`; said only when there was more to fetch).
 - Recent lookups keep the merged response and the page count, and the same 1 MB cut as any response body.
 

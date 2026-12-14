@@ -96,6 +96,8 @@ function nextLink(setting: Extract<Paginate, { kind: "next-link" }>, prev: PageS
     return stopped(prev, "the next link is not a web address");
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return stopped(prev, "the next link is not a web address");
+  // The request's headers and auth go with every page, so a link to another site would hand them over.
+  if (url.origin !== new URL(prev.url).origin) return stopped(prev, `the next link goes to another site (${url.host})`);
   if (url.href === prev.url || prev.used.has(url.href)) return stopped(prev, "the next link repeats");
   return { done: false, change: { kind: "url", url: url.href }, token: url.href };
 }

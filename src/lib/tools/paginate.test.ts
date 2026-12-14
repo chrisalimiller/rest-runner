@@ -74,6 +74,12 @@ describe("nextPage: next-link", () => {
     expect(nextPage(setting, seen(setting, r, { used: new Set(["https://api.test/things?page=2"]) }))).toEqual({ done: true, reason: "Stopped after page 1: the next link repeats" });
     expect(nextPage(setting, seen(setting, res({ data: items(2), links: { next: "javascript:alert(1)" } })))).toEqual({ done: true, reason: "Stopped after page 1: the next link is not a web address" });
   });
+  it("never follows a link to another site, so the request's auth stays with its own site", () => {
+    const other = res({ data: items(2), links: { next: "https://evil.test/things?page=2" } });
+    expect(nextPage(setting, seen(setting, other))).toEqual({ done: true, reason: "Stopped after page 1: the next link goes to another site (evil.test)" });
+    const downgrade = res({ data: items(2), links: { next: "http://api.test/things?page=2" } });
+    expect(nextPage(setting, seen(setting, downgrade))).toMatchObject({ done: true });
+  });
 });
 
 describe("parseNextLink", () => {
