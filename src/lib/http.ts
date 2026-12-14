@@ -133,7 +133,7 @@ async function browserSend(req: PreparedRequest, limit: number, signal?: AbortSi
     statusText: res.statusText,
     headers,
     body,
-    ...bytesUnlessText(bytes),
+    ...bytesUnlessText(bytes, res.headers.get("content-type")),
     sizeBytes: size,
     durationMs: Math.round(performance.now() - start),
   };

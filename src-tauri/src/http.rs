@@ -62,7 +62,7 @@ pub struct HttpResponse {
     pub status: u16,
     pub status_text: String,
     pub headers: Vec<(String, String)>,
-    /// The body as `body_encoding` says: the text itself, or base64 of bytes that are not UTF-8 (an image, a zip).
+    /// The body as `body_encoding` says: the text itself, or base64 of bytes that are not text (an image, a zip, anything not UTF-8).
     pub body: String,
     pub body_encoding: BodyEncoding,
     pub size_bytes: usize,
@@ -80,8 +80,47 @@ pub enum BodyEncoding {
     Base64,
 }
 
-/// The body for the web view: the text when the bytes are UTF-8, else base64 of the bytes.
-fn encode_body(bytes: Vec<u8>) -> (String, BodyEncoding) {
+/// Whether a Content-Type names bytes, not text. `+xml` and `+json` are text (an SVG is read as source), and an empty type says nothing.
+fn is_binary_mime(content_type: Option<&str>) -> bool {
+    let mime = content_type.unwrap_or("").split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    if mime.ends_with("+xml") || mime.ends_with("+json") {
+        return false;
+    }
+    ["image/", "audio/", "video/", "font/"].iter().any(|prefix| mime.starts_with(prefix))
+        || matches!(
+            mime.as_str(),
+            "application/octet-stream"
+                | "application/pdf"
+                | "application/zip"
+                | "application/gzip"
+                | "application/x-gzip"
+                | "application/x-tar"
+                | "application/x-7z-compressed"
+                | "application/x-protobuf"
+                | "application/protobuf"
+                | "application/msgpack"
+                | "application/wasm"
+        )
+}
+
+/// Whether the bytes open like a PNG, JPEG, GIF or WebP file. A GIF or a tiny PNG can be valid UTF-8, so UTF-8 alone does not say text.
+fn has_image_magic(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a])
+        || bytes.starts_with(&[0xff, 0xd8, 0xff])
+        || bytes.starts_with(b"GIF87a")
+        || bytes.starts_with(b"GIF89a")
+        || (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+}
+
+/// The body for the web view: base64 when the Content-Type is binary, the bytes open like an image or they are not UTF-8; else the text.
+/// The same rule is in `bytesUnlessText` (src/lib/responseBody.ts) for the browser fallback.
+fn encode_body(content_type: Option<&str>, bytes: Vec<u8>) -> (String, BodyEncoding) {
+    if bytes.is_empty() {
+        return (String::new(), BodyEncoding::Utf8);
+    }
+    if is_binary_mime(content_type) || has_image_magic(&bytes) {
+        return (BASE64.encode(&bytes), BodyEncoding::Base64);
+    }
     match String::from_utf8(bytes) {
         Ok(text) => (text, BodyEncoding::Utf8),
         Err(e) => (BASE64.encode(e.as_bytes()), BodyEncoding::Base64),
@@ -211,7 +250,7 @@ async fn perform(client: Client, req: HttpRequest) -> Result<HttpResponse, Strin
     }
     let mut res = builder.send().await.map_err(|e| describe(&e))?;
     let status = res.status();
-    let headers = res
+    let headers: Vec<(String, String)> = res
         .headers()
         .iter()
         .map(|(name, value)| (name.to_string(), String::from_utf8_lossy(value.as_bytes()).into_owned()))
@@ -224,7 +263,8 @@ async fn perform(client: Client, req: HttpRequest) -> Result<HttpResponse, Strin
         bytes.extend_from_slice(&chunk);
     }
     let size_bytes = bytes.len();
-    let (body, body_encoding) = encode_body(bytes);
+    let content_type = headers.iter().find(|(name, _)| name.eq_ignore_ascii_case("content-type")).map(|(_, value)| value.as_str());
+    let (body, body_encoding) = encode_body(content_type, bytes);
     Ok(HttpResponse {
         status: status.as_u16(),
         status_text: status.canonical_reason().unwrap_or("").to_string(),
@@ -372,13 +412,31 @@ mod tests {
 
     #[test]
     fn body_goes_as_text_when_utf8_and_as_base64_otherwise() {
-        assert_eq!(encode_body(b"a,b\n1,2".to_vec()), ("a,b\n1,2".to_string(), BodyEncoding::Utf8));
-        assert_eq!(encode_body(Vec::new()), (String::new(), BodyEncoding::Utf8));
+        assert_eq!(encode_body(None, b"a,b\n1,2".to_vec()), ("a,b\n1,2".to_string(), BodyEncoding::Utf8));
+        assert_eq!(encode_body(Some("text/csv"), Vec::new()), (String::new(), BodyEncoding::Utf8));
+        assert_eq!(encode_body(Some("image/png"), Vec::new()), (String::new(), BodyEncoding::Utf8));
         // One byte that is not UTF-8 (Latin-1 "café") sends the bytes, so the web view decodes them itself.
-        assert_eq!(encode_body(b"caf\xe9".to_vec()), ("Y2Fm6Q==".to_string(), BodyEncoding::Base64));
+        assert_eq!(encode_body(Some("text/csv"), b"caf\xe9".to_vec()), ("Y2Fm6Q==".to_string(), BodyEncoding::Base64));
         let wire = serde_json::to_value(HttpResponse { status: 200, status_text: String::new(), headers: vec![], body: String::new(), body_encoding: BodyEncoding::Base64, size_bytes: 0, duration_ms: 0, added_headers: vec![] }).unwrap();
         assert_eq!(wire["bodyEncoding"], "base64");
         assert_eq!(serde_json::to_value(BodyEncoding::Utf8).unwrap(), "utf8");
+    }
+
+    /// Bytes that are valid UTF-8 can still be a picture: a 1x1 GIF has no byte above 0x7F. The Content-Type or the
+    /// first bytes say so, and the same cases are in src/lib/responseBody.test.ts.
+    #[test]
+    fn utf8_bytes_of_an_image_or_a_binary_type_still_go_as_base64() {
+        let gif: &[u8] = b"GIF89a\x01\x00\x01\x00\x00\x00\x00;";
+        assert!(std::str::from_utf8(gif).is_ok());
+        assert_eq!(encode_body(None, gif.to_vec()), (BASE64.encode(gif), BodyEncoding::Base64));
+        assert_eq!(encode_body(Some("text/plain"), gif.to_vec()).1, BodyEncoding::Base64);
+        // A binary type alone is enough, whatever the bytes are.
+        assert_eq!(encode_body(Some("application/pdf; charset=binary"), b"%PDF-1.4".to_vec()).1, BodyEncoding::Base64);
+        assert_eq!(encode_body(Some("Audio/Mpeg"), b"ID3".to_vec()).1, BodyEncoding::Base64);
+        // Text stays text, an SVG included.
+        assert_eq!(encode_body(Some("image/svg+xml"), b"<svg/>".to_vec()), ("<svg/>".to_string(), BodyEncoding::Utf8));
+        assert_eq!(encode_body(Some("application/json"), b"{}".to_vec()).1, BodyEncoding::Utf8);
+        assert_eq!(encode_body(Some("application/atom+xml"), b"<a/>".to_vec()).1, BodyEncoding::Utf8);
     }
 
     /// What `from_utf8_lossy` made of bytes that are not UTF-8, which is what `body` used to be. The web view now

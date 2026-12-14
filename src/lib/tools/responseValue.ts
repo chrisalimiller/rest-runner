@@ -1,5 +1,6 @@
 import { parsePath, readPath } from "../testing/jsonPath";
-import type { ResponseResult } from "../types";
+import { base64ToBytes, sniffImageMime } from "../responseBody";
+import type { Base64, ResponseResult } from "../types";
 import { parseCsv, parseXml } from "./bodyData";
 import type { EachResult } from "./types";
 
@@ -277,7 +278,11 @@ export function responseImage(source: ResponseSource | undefined): ValueResult {
   const gone = noResponse(source);
   if (gone) return fail(gone);
   const response = source!.response!;
-  const mime = (headerValue(response.headers, "content-type") ?? "").split(";")[0].trim().toLowerCase();
+  let mime = (headerValue(response.headers, "content-type") ?? "").split(";")[0].trim().toLowerCase();
+  // A server that sends pictures as application/octet-stream still sends a picture: its first bytes say which.
+  if (mime === "application/octet-stream" && response.bodyBase64 !== undefined) {
+    mime = sniffImageMime(base64ToBytes(response.bodyBase64.slice(0, 24) as Base64)) ?? mime;
+  }
   if (!/^image\/[\w.+-]+$/.test(mime)) return fail({ kind: "not-image", contentType: mime });
   if (response.body === "") return fail({ kind: "not-text", body: "empty" });
   if (response.bodyBase64 !== undefined) return { ok: true, value: `data:${mime};base64,${response.bodyBase64}` };

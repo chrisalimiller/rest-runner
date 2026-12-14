@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { base64ToBytes, bytesToBase64, bytesUnlessText, fromNative, lossyText, textOnly, type NativeResponse } from "./responseBody";
+import { base64ToBytes, bytesToBase64, bytesUnlessText, fromNative, lossyText, sniffImageMime, textOnly, type NativeResponse } from "./responseBody";
 import type { Base64 } from "./types";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff]);
@@ -41,6 +41,35 @@ describe("response bodies from the desktop app", () => {
   it("gives the browser fallback bytes only when they are not text", () => {
     expect(bytesUnlessText(new TextEncoder().encode("a,b\n1,2"))).toEqual({});
     expect(bytesUnlessText(PNG)).toEqual({ bodyBase64: "iVBORw0KGgoA/w==" });
+  });
+
+  // The same cases as utf8_bytes_of_an_image_or_a_binary_type_still_go_as_base64 in src-tauri/src/http.rs.
+  it("keeps the bytes of a picture that is valid UTF-8, such as a 1x1 GIF", () => {
+    const gif = new Uint8Array([...new TextEncoder().encode("GIF89a"), 1, 0, 1, 0, 0, 0, 0, 0x3b]);
+    expect(lossyText(gif)).not.toContain("�");
+    expect(bytesUnlessText(gif)).toEqual({ bodyBase64: bytesToBase64(gif) });
+    expect(bytesUnlessText(gif, "text/plain")).toEqual({ bodyBase64: bytesToBase64(gif) });
+    expect(sniffImageMime(gif)).toBe("image/gif");
+  });
+
+  it("keeps the bytes of a binary Content-Type, and leaves text types and SVG as text", () => {
+    const text = new TextEncoder().encode("%PDF-1.4");
+    expect(bytesUnlessText(text, "application/pdf; charset=binary")).toEqual({ bodyBase64: bytesToBase64(text) });
+    expect(bytesUnlessText(text, "Audio/Mpeg")).toEqual({ bodyBase64: bytesToBase64(text) });
+    for (const type of ["image/svg+xml", "application/atom+xml", "application/json", "text/csv", null]) expect(bytesUnlessText(text, type)).toEqual({});
+    expect(bytesUnlessText(new Uint8Array(), "image/png")).toEqual({});
+    // Not UTF-8 stays bytes, whatever the type says.
+    expect(bytesUnlessText(new Uint8Array([0x63, 0xe9]), "text/csv")).toEqual({ bodyBase64: bytesToBase64(new Uint8Array([0x63, 0xe9])) });
+  });
+
+  it("names the image type from the first bytes", () => {
+    const head = (...bytes: number[]) => new Uint8Array([...bytes, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(sniffImageMime(PNG)).toBe("image/png");
+    expect(sniffImageMime(head(0xff, 0xd8, 0xff, 0xe0))).toBe("image/jpeg");
+    expect(sniffImageMime(new TextEncoder().encode("GIF87a....."))).toBe("image/gif");
+    expect(sniffImageMime(new TextEncoder().encode("RIFF\0\0\0\0WEBPVP8 "))).toBe("image/webp");
+    expect(sniffImageMime(new TextEncoder().encode("RIFF\0\0\0\0WAVEfmt "))).toBeUndefined();
+    expect(sniffImageMime(new TextEncoder().encode("a,b\n1,2"))).toBeUndefined();
   });
 });
 

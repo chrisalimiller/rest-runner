@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { newCollection } from "../../lib/collections";
 import { filterBlockTypes } from "../../lib/tools/builder";
 import { emptyMessage, responseImage, responseText, type ResponseSource } from "../../lib/tools/responseValue";
+import { bytesToBase64 } from "../../lib/responseBody";
 import { sampleFindRequest, sampleTool } from "../../lib/tools/sample";
 import type { SessionState } from "../../lib/tools/session";
 import { toToolSnapshot } from "../../lib/tools/snapshot";
@@ -49,6 +50,14 @@ describe("Image block value", () => {
   it("is a data: URL of the bytes, or of the text of an SVG", () => {
     expect(responseImage(done("\uFFFDPNG", "image/png", PNG))).toEqual({ ok: true, value: `data:image/png;base64,${PNG}` });
     expect(responseImage(done('<svg xmlns="http://www.w3.org/2000/svg"/>', "image/svg+xml; charset=utf-8"))).toEqual({ ok: true, value: "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E" });
+  });
+
+  it("names an image sent as application/octet-stream from its first bytes", () => {
+    expect(responseImage(done("�PNG", "application/octet-stream", PNG))).toEqual({ ok: true, value: `data:image/png;base64,${PNG}` });
+    // The 1x1 GIF the desktop app now sends as base64 although its bytes are valid UTF-8.
+    const gif = bytesToBase64(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0, 0, 0x3b]));
+    expect(responseImage(done("GIF89a", "application/octet-stream", gif))).toEqual({ ok: true, value: `data:image/gif;base64,${gif}` });
+    expect(reason(responseImage(done("PK", "application/octet-stream", "UEsDBA==" as Base64)))).toBe("Response is application/octet-stream, not an image");
   });
 
   it("says why there is no image", () => {
