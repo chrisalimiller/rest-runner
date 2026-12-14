@@ -96,6 +96,16 @@ export function readList(src: ListSource, listId: string, depth = 0): ItemsRead 
   return shaped.ok ? { ok: true, items: shaped.items } : fail("bad-transform", `${list.name}: ${emptyMessage(shaped.reason)}`);
 }
 
+/** The items of a list as the response has them, before its Transform steps (what the Transform section of the Connect dialog starts from). */
+export function listItemsBeforeTransforms(src: ListSource, listId: string): unknown[] {
+  const bare = (l: ToolList): ToolList => {
+    const { transforms: _steps, ...rest } = l;
+    void _steps;
+    return rest;
+  };
+  return listItems({ ...src, call: { ...src.call, lists: src.call.lists?.map((l) => (l.id === listId ? bare(l) : l)) } }, listId);
+}
+
 /** The items of a list, empty when it cannot be read. */
 export function listItems(src: ListSource, listId: string): unknown[] {
   const r = readList(src, listId);

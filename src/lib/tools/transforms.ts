@@ -388,6 +388,30 @@ export function applyTransforms(items: readonly unknown[], transforms: readonly 
   return { ok: true, items: steps.reduce<unknown[]>((current, run) => run(current), [...items]) };
 }
 
+/** What one step did to a sample: how many items it left, the items themselves (what the next step reads), and why it could not run. */
+export interface StepTrace {
+  /** Null when this step, or an earlier one, could not run. */
+  after: number | null;
+  error: string | null;
+  /** The items after this step. After a step that cannot run, the items it was given. */
+  items: unknown[];
+}
+
+/** Runs the steps one at a time over a sample, for the Connect dialog's per-step counts. A step that cannot run does not stop the later ones from being shown. */
+export function traceTransforms(items: readonly unknown[], transforms: readonly Transform[]): StepTrace[] {
+  let current: unknown[] = [...items];
+  let broken = false;
+  return transforms.map((t) => {
+    const c = compile(t);
+    if (typeof c === "string") {
+      broken = true;
+      return { after: null, error: c, items: current };
+    }
+    current = c(current);
+    return { after: broken ? null : current.length, error: null, items: current };
+  });
+}
+
 // ---- reading steps from stored data ----
 
 function isObject(v: unknown): v is Record<string, unknown> {
