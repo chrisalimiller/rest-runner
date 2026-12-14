@@ -641,3 +641,76 @@ describe("setPaginate", () => {
     expect(defaultPaginate("offset")).toMatchObject({ kind: "offset", size: 50 });
   });
 });
+
+// ---- inline edits in Build mode ----
+import { renameBlock, renameField, setFieldFormat, updateBlock } from "./builder";
+
+describe("inline edits", () => {
+  const fields = () =>
+    newBlock("fields", 0, {
+      title: "Subscriber",
+      callId: "c-1",
+      fields: [
+        { path: "$.a", label: "A", format: "text" },
+        { path: "$.b", label: "B", format: "date" },
+        { path: "$.c", label: "C", format: "money" },
+      ],
+    });
+
+  it("renameField changes only that field's label, trimmed, and leaves the original alone", () => {
+    const blk = fields();
+    const next = renameField(blk, 1, "  Joined on ");
+    expect(next.fields.map((f) => f.label)).toEqual(["A", "Joined on", "C"]);
+    expect(next.fields[1]).toEqual({ path: "$.b", label: "Joined on", format: "date" });
+    expect(blk.fields[1].label).toBe("B");
+  });
+
+  it("renameField allows an empty label (the path shows) and ignores no-ops and unknown fields", () => {
+    const blk = fields();
+    expect(renameField(blk, 0, "").fields[0].label).toBe("");
+    expect(renameField(blk, 0, " A ")).toBe(blk);
+    expect(renameField(blk, 5, "X")).toBe(blk);
+    expect(renameField(blk, -1, "X")).toBe(blk);
+  });
+
+  it("renameField keeps a table column's other settings (hidden, per-item call, list)", () => {
+    const blk = newBlock("table", 0, { fields: [{ path: "$.a", label: "A", format: "text", hidden: true, callId: "c-2" }] });
+    expect(renameField(blk, 0, "Alpha").fields[0]).toEqual({ path: "$.a", label: "Alpha", format: "text", hidden: true, callId: "c-2" });
+  });
+
+  it("setFieldFormat changes only that field's format and ignores no-ops and unknown fields", () => {
+    const blk = fields();
+    const next = setFieldFormat(blk, 0, "number");
+    expect(next.fields.map((f) => f.format)).toEqual(["number", "date", "money"]);
+    expect(blk.fields[0].format).toBe("text");
+    expect(setFieldFormat(blk, 1, "date")).toBe(blk);
+    expect(setFieldFormat(blk, 9, "yes-no")).toBe(blk);
+  });
+
+  it("removeField drops that field only, and the last one leaves a block with no fields but its request", () => {
+    const blk = fields();
+    expect(removeField(blk, 1).fields.map((f) => f.path)).toEqual(["$.a", "$.c"]);
+    const bare = removeField(removeField(removeField(blk, 0), 0), 0);
+    expect(bare.fields).toEqual([]);
+    expect(bare.callId).toBe("c-1");
+    expect(bare.title).toBe("Subscriber");
+  });
+
+  it("renameBlock trims the title, lets it be emptied (the call's name shows), and ignores no-ops", () => {
+    const blk = fields();
+    expect(renameBlock(blk, "  Customer ").title).toBe("Customer");
+    expect(renameBlock(blk, "").title).toBe("");
+    expect(renameBlock(blk, "Subscriber")).toBe(blk);
+    expect(blk.title).toBe("Subscriber");
+  });
+
+  it("an edit goes into the draft through updateBlock without touching other blocks", () => {
+    const tool = sampleTool();
+    const before = tool.blocks.find((b) => b.id === "b-subscriber")!;
+    const next = updateBlock(tool, before.id, renameField(before, 0, "Full name"));
+    expect(next.blocks.find((b) => b.id === "b-subscriber")!.fields[0].label).toBe("Full name");
+    expect(next.blocks.filter((b) => b.id !== "b-subscriber")).toEqual(tool.blocks.filter((b) => b.id !== "b-subscriber"));
+    expect(isDirty(tool, next)).toBe(true);
+    expect(isDirty(tool, updateBlock(tool, before.id, renameField(before, 0, before.fields[0].label)))).toBe(false);
+  });
+});

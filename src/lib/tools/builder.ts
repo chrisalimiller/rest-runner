@@ -809,3 +809,26 @@ export function tidyTool(tool: Tool, findRequest: RequestLookup): Tool {
 export function saveBlockers(tool: Tool, findRequest: RequestLookup): ToolProblem[] {
   return validateTool(tool, findRequest).filter((p) => p.level === "error");
 }
+
+// ---- inline edits in Build mode (rename, re-format, remove, rename the block) ----
+
+/** A field's label typed in place. Trimmed; empty is allowed (the path shows instead). The same block comes back when nothing changes. */
+export function renameField(block: ToolBlock, index: number, label: string): ToolBlock {
+  const f = block.fields[index];
+  const next = label.trim();
+  if (!f || f.label === next) return block;
+  return updateField(block, index, { label: next });
+}
+
+/** A field's format chosen in place. The same block comes back when nothing changes. */
+export function setFieldFormat(block: ToolBlock, index: number, format: FieldFormat): ToolBlock {
+  const f = block.fields[index];
+  if (!f || f.format === format) return block;
+  return updateField(block, index, { format });
+}
+
+/** A block's title typed in place. Trimmed; empty falls back to the call's name. The same block comes back when nothing changes. */
+export function renameBlock(block: ToolBlock, title: string): ToolBlock {
+  const next = title.trim();
+  return block.title === next ? block : { ...block, title: next };
+}
