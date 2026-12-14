@@ -116,9 +116,9 @@ export function readCsv(input: string, contentType = ""): CsvRecords {
   };
 }
 
-/** Sets a key as an own property, so a header such as `__proto__` is a column and not the row's prototype. */
-function put(row: Record<string, string>, key: string, value: string): void {
-  Object.defineProperty(row, key, { value, enumerable: true, writable: true, configurable: true });
+/** Sets a key as an own property, so a name such as `__proto__` is data and not the object's prototype. */
+export function put<V>(record: Record<string, V>, key: string, value: V): void {
+  Object.defineProperty(record, key, { value, enumerable: true, writable: true, configurable: true });
 }
 
 /** Rows keyed by the first record's header names (trimmed, an empty one named by its column, a repeated one numbered). Short rows are padded. */

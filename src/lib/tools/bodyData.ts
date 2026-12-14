@@ -1,12 +1,7 @@
 
-import { csvTable, readCsv } from "../csv";
+import { csvTable, put, readCsv } from "../csv";
 
 export type DataRead = { ok: true; value: unknown } | { ok: false; message: string };
-
-/** Sets a key as an own property, so a name such as `__proto__` is data and not the object's prototype. */
-function put(record: Record<string, unknown>, key: string, value: unknown): void {
-  Object.defineProperty(record, key, { value, enumerable: true, writable: true, configurable: true });
-}
 
 const has = (record: Record<string, unknown>, key: string) => Object.prototype.hasOwnProperty.call(record, key);
 
