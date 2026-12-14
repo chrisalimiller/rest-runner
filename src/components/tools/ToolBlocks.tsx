@@ -625,7 +625,7 @@ function TableBody({ block, tool, call, result, state, actions, ui }: { block: T
   const q = filterable ? tableState.query.trim() : "";
   // Filter and sort take every row; only then the first rows are drawn. Row numbers stay those of the whole list, so picking a row of a filtered or sorted table picks the right one.
   const order = orderRows(t.rows, tableState.sort ? tableSortKeys(block, call, result, undefined, state.results) : [], tableState);
-  const { ids: visible, left } = windowRows(order, tableState.shown);
+  const { ids: visible, left } = windowRows(order, tableState.shown, t.pickedIndex);
   if (t.rows.length === 0) return <p className="muted small">{t.empty ? emptyMessage(t.empty) : (t.note ?? "No rows.")}</p>;
   const choose = (ri: number) => {
     if (picking) actions.onPick(call.id, ri, listId);

@@ -144,6 +144,15 @@ describe("the window", () => {
     expect(moreLabel(w.left)).toBe("Show 100 more (150 left)");
   });
 
+  it("grows the window to the picked row, so a pick past the first 100 is still drawn", () => {
+    const w = windowRows(order, 100, 180);
+    expect(w.ids).toHaveLength(181);
+    expect(w.ids.at(-1)).toBe(180);
+    expect(w.left).toBe(69);
+    expect(windowRows(order, 100, 5).ids).toHaveLength(100);
+    expect(windowRows(order, 100, null).ids).toHaveLength(100);
+  });
+
   it("adds 100 at a time and ends with what is left", () => {
     const w2 = windowRows(order, showMore(showMore(initialTableState().shown)));
     expect(w2.ids).toHaveLength(250);

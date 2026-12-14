@@ -73,9 +73,11 @@ export function orderRows(rows: readonly string[][], keys: readonly SortKey[][],
   });
 }
 
-/** The first `shown` of `order`, and how many are left. */
-export function windowRows(order: readonly number[], shown: number): { ids: number[]; left: number } {
-  return { ids: order.slice(0, shown), left: Math.max(0, order.length - shown) };
+/** The first `shown` of `order`, and how many are left. The window grows to include `keep` (the picked row), so a pick is never hidden. */
+export function windowRows(order: readonly number[], shown: number, keep?: number | null): { ids: number[]; left: number } {
+  const at = keep === undefined || keep === null ? -1 : order.indexOf(keep);
+  const n = Math.max(shown, at + 1);
+  return { ids: order.slice(0, n), left: Math.max(0, order.length - n) };
 }
 
 /** How many rows to show after one more press of the button. */
