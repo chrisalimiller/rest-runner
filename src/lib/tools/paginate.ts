@@ -1,7 +1,7 @@
 import { parsePath, readPath } from "../testing/jsonPath";
 import type { Vars } from "../template";
 import type { RequestDef, ResponseResult } from "../types";
-import { parsedBody, readResponseValue } from "./responseValue";
+import { isMetaPath, parsedBody, readResponseValue } from "./responseValue";
 import { DEFAULT_MAX_PAGES, MAX_PAGES_CAP, type Paginate } from "./types";
 
 export type PageChange =
@@ -69,7 +69,7 @@ const stopped = (prev: PageSeen, why: string): PageStep => ({ done: true, reason
 function nextLink(setting: Extract<Paginate, { kind: "next-link" }>, prev: PageSeen): PageStep {
   const raw = readText(prev.response, setting.path);
   // A header such as Link names its links with rel=; any other header, or a body field, holds the address itself.
-  const link = raw !== undefined && setting.path.trim().startsWith("@") ? (parseNextLink(raw) ?? (/rel\s*=/i.test(raw) ? undefined : raw)) : raw;
+  const link = raw !== undefined && isMetaPath(setting.path) ? (parseNextLink(raw) ?? (/rel\s*=/i.test(raw) ? undefined : raw)) : raw;
   if (link === undefined || link === "") return { done: true };
   let url: URL;
   try {

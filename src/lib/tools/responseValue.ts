@@ -176,28 +176,37 @@ export function readJsonValue(json: unknown, path: string): ValueResult {
   return value === undefined ? fail(firstMissing(json, path)) : { ok: true, value };
 }
 
-export function isMetaPath(path: string): boolean {
-  return path.trim().startsWith("@");
+type MetaPath = { kind: "status" } | { kind: "duration" } | { kind: "header"; name: string };
+
+/** What an `@` path reads from the response itself. Any other path, `@id` and `@type` included, is a JSON key (null). */
+function parseMeta(path: string): MetaPath | null {
+  const p = path.trim();
+  if (p === "@status") return { kind: "status" };
+  if (p === "@duration") return { kind: "duration" };
+  const name = /^@header\.(.+)$/.exec(p)?.[1].trim();
+  return name ? { kind: "header", name } : null;
 }
 
-function readMeta(source: ResponseSource | undefined, path: string): ValueResult {
-  const p = path.trim();
-  if (p === "@duration") {
+export function isMetaPath(path: string): boolean {
+  return parseMeta(path) !== null;
+}
+
+function readMeta(source: ResponseSource | undefined, meta: MetaPath): ValueResult {
+  if (meta.kind === "duration") {
     const ms = source?.durationMs ?? source?.response?.durationMs;
     return ms !== undefined ? { ok: true, value: ms } : fail(noResponse(source) ?? { kind: "call-failed" });
   }
-  const header = /^@header\.(.+)$/.exec(p)?.[1].trim();
-  if (p !== "@status" && !header) return fail({ kind: "bad-path", message: `Unknown path "${p}". Use @status, @duration or @header.name` });
   const gone = noResponse(source);
   if (gone) return fail(gone);
   const response = source!.response!;
-  if (p === "@status") return { ok: true, value: source!.status ?? response.status };
-  const v = headerValue(response.headers, header!);
-  return v === undefined ? fail({ kind: "no-header", name: header! }) : { ok: true, value: v };
+  if (meta.kind === "status") return { ok: true, value: source!.status ?? response.status };
+  const v = headerValue(response.headers, meta.name);
+  return v === undefined ? fail({ kind: "no-header", name: meta.name }) : { ok: true, value: v };
 }
 
 export function readResponseValue(source: ResponseSource | undefined, path: string): ValueResult {
-  if (isMetaPath(path)) return readMeta(source, path);
+  const meta = parseMeta(path);
+  if (meta) return readMeta(source, meta);
   const body = responseJson(source);
   return body.ok ? readJsonValue(body.value, path) : body;
 }
@@ -272,9 +281,7 @@ export function responseDetailPaths(source: ResponseSource | undefined): DetailP
 }
 
 export function metaLabel(path: string): string | null {
-  const p = path.trim();
-  if (p === "@status") return "Status";
-  if (p === "@duration") return "Duration";
-  const name = /^@header\.(.+)$/.exec(p)?.[1];
-  return name ? `${name} header` : null;
+  const meta = parseMeta(path);
+  if (!meta) return null;
+  return meta.kind === "status" ? "Status" : meta.kind === "duration" ? "Duration" : `${meta.name} header`;
 }

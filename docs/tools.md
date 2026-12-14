@@ -73,7 +73,7 @@ Every place a tool reads a value from a call (Fields, Number, Status, JSON and T
 | `@duration` | How long the request took, in milliseconds (also for a request that failed) |
 | `@header.<name>` | A response header, name in any case: `@header.x-total-count`, `@header.ETag`. A header sent more than once is joined with `, ` |
 
-`@` paths read the response itself, so they work when the body is not JSON, and they ignore any list the field sits in. Only a path that *starts* with `@` is special; a JSON key such as `@id` is still reached with `$["@id"]`. Use them for "rate limit left", "ETag changed", a latency tile, or to pass a `Location` header or a cursor to the next call. If the header is not in the response, a placeholder mapped to it skips its call like any other missing value. In Build mode, the Fields step of the Connect dialog (and **Pick from sample** under a value) lists **Response details** under the sample: `@status`, `@duration` and every header of the sample response, to click like any other field.
+`@` paths read the response itself, so they work when the body is not JSON, and they ignore any list the field sits in. Only these three are special; any other path that starts with `@`, such as the JSON-LD key `@id`, reads the JSON key of that name (`$["@id"]` reaches it too). Use them for "rate limit left", "ETag changed", a latency tile, or to pass a `Location` header or a cursor to the next call. If the header is not in the response, a placeholder mapped to it skips its call like any other missing value. In Build mode, the Fields step of the Connect dialog (and **Pick from sample** under a value) lists **Response details** under the sample: `@status`, `@duration` and every header of the sample response, to click like any other field.
 
 When a block cannot read its value it says why instead of a bare dash. A dash alone now means the value was found and is empty (`null` or `""`).
 
@@ -87,7 +87,7 @@ When a block cannot read its value it says why instead of a bare dash. A dash al
 | A list cannot give its item | The list's own reason ("Customer has no devices", "No row picked in Devices") |
 | A table has no list to read rows from | "No list in the response to show as rows" (an empty list still reads "No rows.") |
 | The request did not answer | "Request failed: connection refused", "Request was skipped" (with its reason) or "Not looked up yet" |
-| A path cannot be read at all | The path error, such as an unknown `@name` |
+| A path cannot be read at all | The path error, such as a path that is not valid |
 
 Save as HTML shows the same reasons. Table cells that come from a per-item request still show a dash when they have no value; `@` paths work in them.
 

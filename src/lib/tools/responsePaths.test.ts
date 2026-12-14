@@ -122,6 +122,11 @@ describe("blocks read @ paths", () => {
     expect(statusBadgeView({ ...block("status", ["@status"]), text: "201 = green" }, call, result)).toEqual({ text: "201", colour: "green" });
   });
 
+  it("reads any other @ path as the JSON key of that name, as a path always did (JSON-LD, XML attributes)", () => {
+    const ld = resultOf("a", 200, [], JSON.stringify({ "@id": "urn:7", "@type": "Person", "@status": "key", name: "Ada" }));
+    expect(fieldRows(block("fields", ["@id", "@type", "$[\"@id\"]", "@status"]), call, ld).map((r) => r.value)).toEqual(["urn:7", "Person", "urn:7", "200"]);
+  });
+
   it("says why a Fields value is empty instead of a bare dash, and keeps the dash for a value that is empty", () => {
     const json = resultOf("a", 200, [], JSON.stringify({ name: "Ada", nick: null }));
     const rows = fieldRows(block("fields", ["$.name", "$.total", "$.nick"]), call, json);
