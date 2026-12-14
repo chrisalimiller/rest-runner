@@ -23,7 +23,7 @@ import {
   type ToolInput,
   type ToolProblem,
 } from "./types";
-import { BADGE_COLOURS, tableRows, type BadgeColour } from "./view";
+import { BADGE_COLOURS, tableRows, visibleColumns, type BadgeColour } from "./view";
 import type { ValueResolver } from "./lists";
 import type { Suggestion } from "./suggest";
 
@@ -845,7 +845,6 @@ export function renameBlock(block: ToolBlock, title: string): ToolBlock {
 }
 
 export function visibleFieldIndexes(block: ToolBlock): number[] {
-  const all = block.fields.map((_, i) => i);
-  const shown = all.filter((i) => block.fields[i].hidden !== true);
-  return shown.length > 0 ? shown : all;
+  const shown = new Set(visibleColumns(block));
+  return block.fields.flatMap((f, i) => (shown.has(f) ? [i] : []));
 }
