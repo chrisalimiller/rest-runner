@@ -10,6 +10,8 @@
  * Names drop their namespace prefix, and xmlns declarations are left out. Text is trimmed and stays text.
  */
 
+import { csvTable, readCsv } from "../csv";
+
 export type DataRead = { ok: true; value: unknown } | { ok: false; message: string };
 
 /** Sets a key as an own property, so a name such as `__proto__` is data and not the object's prototype. */
@@ -21,93 +23,11 @@ const has = (record: Record<string, unknown>, key: string) => Object.prototype.h
 
 // ---- CSV ----
 
-const DELIMITERS = [",", "\t", ";", "|"];
-
-/** The delimiter the first line uses most outside quotes; comma when it has none. */
-function detectDelimiter(text: string): string {
-  const counts = new Map(DELIMITERS.map((d) => [d, 0]));
-  let quoted = false;
-  for (const ch of text) {
-    if (ch === '"') quoted = !quoted;
-    else if (!quoted && (ch === "\n" || ch === "\r")) break;
-    else if (!quoted && counts.has(ch)) counts.set(ch, counts.get(ch)! + 1);
-  }
-  let best = ",";
-  for (const d of DELIMITERS) if (counts.get(d)! > counts.get(best)!) best = d;
-  return best;
-}
-
-/** RFC 4180 records: quotes around a cell allow the delimiter, line breaks and "" (one quote) inside it. Blank lines are skipped. */
-function csvRecords(text: string, delimiter: string): string[][] | string {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let quoted = false;
-  let cellStarted = false;
-  const endRow = () => {
-    row.push(cell);
-    if (row.length > 1 || row[0] !== "") rows.push(row);
-    row = [];
-    cell = "";
-    cellStarted = false;
-  };
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (quoted) {
-      if (ch !== '"') cell += ch;
-      else if (text[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else quoted = false;
-    } else if (ch === '"' && !cellStarted) {
-      quoted = true;
-      cellStarted = true;
-    } else if (ch === delimiter) {
-      row.push(cell);
-      cell = "";
-      cellStarted = false;
-    } else if (ch === "\r" || ch === "\n") {
-      if (ch === "\r" && text[i + 1] === "\n") i++;
-      endRow();
-    } else {
-      cell += ch;
-      cellStarted = true;
-    }
-  }
-  if (quoted) return "a quoted value is never closed";
-  if (cellStarted || row.length > 0) endRow();
-  return rows;
-}
-
-/** Header names made usable as keys: trimmed, an empty one named by its column, a repeated one numbered. */
-function headerKeys(header: string[]): string[] {
-  const seen = new Set<string>();
-  return header.map((h, i) => {
-    let key = h.trim() || `column${i + 1}`;
-    for (let n = 2; seen.has(key); n++) key = `${h.trim() || `column${i + 1}`}_${n}`;
-    seen.add(key);
-    return key;
-  });
-}
-
-/** A CSV or TSV body as data. `contentType` picks tab for TSV and says whether there is a header row (`header=absent`). */
-export function parseCsv(text: string, contentType = ""): DataRead {
-  const body = text.replace(/^﻿/, "");
-  const mime = contentType.split(";")[0].trim().toLowerCase();
-  const delimiter = mime === "text/tab-separated-values" ? "\t" : detectDelimiter(body);
-  const rows = csvRecords(body, delimiter);
-  if (typeof rows === "string") return { ok: false, message: rows };
-  if (/;\s*header\s*=\s*"?absent/i.test(contentType)) return { ok: true, value: rows };
-  const [header = [], ...data] = rows;
-  const keys = headerKeys(header);
-  const value = data.map((cells) => {
-    const record: Record<string, unknown> = {};
-    cells.forEach((cell, i) => put(record, keys[i] ?? `column${i + 1}`, cell));
-    // A short row still has every column, so a table lines up.
-    for (const k of keys) if (!has(record, k)) put(record, k, "");
-    return record;
-  });
-  return { ok: true, value };
+/** A CSV or TSV body as data: rows keyed by the header row, or lists of cells with `header=absent`. Reading is in src/lib/csv.ts. */
+export function csvData(text: string, contentType = ""): DataRead {
+  const { records, header, error } = readCsv(text, contentType);
+  if (error) return { ok: false, message: error };
+  return { ok: true, value: header ? csvTable(records).rows : records };
 }
 
 // ---- XML ----

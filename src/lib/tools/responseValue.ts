@@ -1,7 +1,7 @@
 import { parsePath, readPath } from "../testing/jsonPath";
 import { base64ToBytes, sniffImageMime } from "../responseBody";
 import type { Base64, ResponseResult } from "../types";
-import { parseCsv, parseXml } from "./bodyData";
+import { csvData, parseXml } from "./bodyData";
 import type { EachResult } from "./types";
 
 /**
@@ -70,7 +70,7 @@ export function parsedBody(response: ResponseResult): ParsedBody {
       const contentType = headerValue(response.headers, "content-type") ?? "";
       const kind = sniffKind(contentType, response.body);
       if (kind === "csv" || kind === "xml") {
-        const read = kind === "csv" ? parseCsv(response.body, contentType) : parseXml(response.body);
+        const read = kind === "csv" ? csvData(response.body, contentType) : parseXml(response.body);
         parsed = read.ok ? { kind, value: read.value } : { kind, error: read.message };
       } else parsed = { kind };
     }

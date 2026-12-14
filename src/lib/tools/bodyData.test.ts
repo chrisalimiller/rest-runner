@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCsv, parseXml, type DataRead } from "./bodyData";
+import { csvData, parseXml, type DataRead } from "./bodyData";
 
 const value = (r: DataRead) => {
   if (!r.ok) throw new Error(r.message);
@@ -9,7 +9,7 @@ const message = (r: DataRead) => (r.ok ? "" : r.message);
 
 describe("CSV as data", () => {
   it("is a list of records keyed by the header row, cells kept as text", () => {
-    expect(value(parseCsv("id,name,zip\r\n1,Ada,02134\r\n2,Grace,10001\r\n"))).toEqual([
+    expect(value(csvData("id,name,zip\r\n1,Ada,02134\r\n2,Grace,10001\r\n"))).toEqual([
       { id: "1", name: "Ada", zip: "02134" },
       { id: "2", name: "Grace", zip: "10001" },
     ]);
@@ -17,49 +17,57 @@ describe("CSV as data", () => {
 
   it("reads quoted cells: delimiters, line breaks and doubled quotes inside", () => {
     const text = 'name,note\n"Lovelace, Ada","said ""hi""\nthen left"\nGrace,""\n';
-    expect(value(parseCsv(text))).toEqual([
+    expect(value(csvData(text))).toEqual([
       { name: "Lovelace, Ada", note: 'said "hi"\nthen left' },
       { name: "Grace", note: "" },
     ]);
   });
 
   it("finds the delimiter from the header line", () => {
-    expect(value(parseCsv("a;b\n1;2,5"))).toEqual([{ a: "1", b: "2,5" }]);
-    expect(value(parseCsv("a|b\n1|2"))).toEqual([{ a: "1", b: "2" }]);
-    expect(value(parseCsv("a\tb\n1\t2"))).toEqual([{ a: "1", b: "2" }]);
+    expect(value(csvData("a;b\n1;2,5"))).toEqual([{ a: "1", b: "2,5" }]);
+    expect(value(csvData("a|b\n1|2"))).toEqual([{ a: "1", b: "2" }]);
+    expect(value(csvData("a\tb\n1\t2"))).toEqual([{ a: "1", b: "2" }]);
     // A delimiter inside a quoted header does not count.
-    expect(value(parseCsv('"a;b",c\n1,2'))).toEqual([{ "a;b": "1", c: "2" }]);
-    expect(value(parseCsv("total\n42"))).toEqual([{ total: "42" }]);
+    expect(value(csvData('"a;b",c\n1,2'))).toEqual([{ "a;b": "1", c: "2" }]);
+    expect(value(csvData("total\n42"))).toEqual([{ total: "42" }]);
   });
 
   it("uses tab for TSV whatever the header holds", () => {
-    expect(value(parseCsv("a,b\tc\n1,2\t3", "text/tab-separated-values"))).toEqual([{ "a,b": "1,2", c: "3" }]);
+    expect(value(csvData("a,b\tc\n1,2\t3", "text/tab-separated-values"))).toEqual([{ "a,b": "1,2", c: "3" }]);
   });
 
   it("gives rows as lists of cells when the Content-Type says there is no header row", () => {
-    expect(value(parseCsv("1,Ada\n2,Grace", "text/csv; header=absent"))).toEqual([["1", "Ada"], ["2", "Grace"]]);
+    expect(value(csvData("1,Ada\n2,Grace", "text/csv; header=absent"))).toEqual([["1", "Ada"], ["2", "Grace"]]);
   });
 
-  it("names empty and repeated headers, fills short rows and names extra cells", () => {
-    expect(value(parseCsv(" id ,,id\n1,2,3,4\n5"))).toEqual([
-      { id: "1", column2: "2", id_2: "3", column4: "4" },
+  it("names empty and repeated headers, fills short rows and ignores extra cells", () => {
+    expect(value(csvData(" id ,,id\n1,2,3,4\n5"))).toEqual([
+      { id: "1", column2: "2", id_2: "3" },
       { id: "5", column2: "", id_2: "" },
     ]);
   });
 
+  it("never gives two columns one name, even when a numbered copy is already a header", () => {
+    expect(value(csvData("id,id,id_2,id\n1,2,3,4"))).toEqual([{ id: "1", id_2: "2", id_2_2: "3", id_3: "4" }]);
+  });
+
+  it("finds the delimiter after blank lines at the top", () => {
+    expect(value(csvData("\n \r\nid;name\n1;Ada"))).toEqual([{ id: "1", name: "Ada" }]);
+  });
+
   it("skips blank lines and a byte order mark, and gives no rows for a header alone", () => {
-    expect(value(parseCsv("﻿a,b\n\n1,2\n\n"))).toEqual([{ a: "1", b: "2" }]);
-    expect(value(parseCsv("a,b\n"))).toEqual([]);
+    expect(value(csvData("﻿a,b\n\n1,2\n\n"))).toEqual([{ a: "1", b: "2" }]);
+    expect(value(csvData("a,b\n"))).toEqual([]);
   });
 
   it("keeps a header named __proto__ as a field", () => {
-    const [row] = value(parseCsv("__proto__,b\nx,y")) as Record<string, unknown>[];
+    const [row] = value(csvData("__proto__,b\nx,y")) as Record<string, unknown>[];
     expect(Object.keys(row)).toEqual(["__proto__", "b"]);
     expect(row.__proto__).toBe("x");
   });
 
   it("says a quote that never closes, instead of throwing", () => {
-    expect(message(parseCsv('a,b\n"1,2\n3,4'))).toBe("a quoted value is never closed");
+    expect(message(csvData('a,b\n"1,2\n3,4'))).toBe("a quoted value is never closed");
   });
 });
 
