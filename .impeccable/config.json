@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/components/tools/tools.css"
+        ],
+        "createdAt": "2026-12-14T04:16:40.106Z",
+        "reason": "orchestrator: sanctioned DESIGN.md:257 selected-row pattern (inset 2px accent stripe on first cell of a selected table row), not a card side border"
+      }
+    ]
+  }
+}
