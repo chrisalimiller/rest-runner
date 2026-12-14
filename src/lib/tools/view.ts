@@ -4,8 +4,9 @@ import { prettyBody } from "../format";
 import { requestPlaceholders } from "../request";
 import { readPath } from "../testing/jsonPath";
 import type { RequestDef } from "../types";
-import { callData, callJson, eachFailed, listSource, pickRows, readCallField } from "./engine";
+import { callData, callJson, eachFailed, listSource, pickRows, readCallField, readCallValue } from "./engine";
 import { chooseItem, eachPlan, filtered, listItems, listNote, type ValueResolver } from "./lists";
+import { readResponseValue, responseJson, type EmptyReason, type ValueResult } from "./responseValue";
 import { DEFAULT_ROWS_MAX, type BlockField, type CallResult, type EachResult, type FieldFormat, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "./types";
 
 /** What Use mode shows for tool blocks, worked out as plain data so it can be tested without a screen. */
@@ -87,8 +88,8 @@ export type CallView =
   | { kind: "waiting" }
   | { kind: "running" }
   | { kind: "ok"; status: number; ms?: number }
-  /** An error status, or (graphqlErrors set) a 200 whose GraphQL response held errors. */
-  | { kind: "http-error"; status: number; ms?: number; graphqlErrors?: string[] }
+  /** An error status, or (graphqlErrors set) a 200 whose GraphQL response held errors. `partialData`: such a response also has `data`, which blocks still show. */
+  | { kind: "http-error"; status: number; ms?: number; graphqlErrors?: string[]; partialData?: boolean }
   | { kind: "skipped"; message: string; missingRequest: boolean }
   | { kind: "network-error"; message: string }
   | { kind: "stopped" }
@@ -103,6 +104,12 @@ export interface CallViewInput {
   lookingUp: boolean;
 }
 
+/** Whether a GraphQL response has `data` next to its errors (a partial answer). */
+function hasGraphqlData(result: CallResult): boolean {
+  const json = callJson(result);
+  return isRecord(json) && json.data !== undefined && json.data !== null;
+}
+
 export function callView({ result, sending, lookingUp }: CallViewInput): CallView {
   if (!result) return sending ? { kind: "running" } : lookingUp ? { kind: "waiting" } : { kind: "idle" };
   if (result.each) {
@@ -114,7 +121,7 @@ export function callView({ result, sending, lookingUp }: CallViewInput): CallVie
     case "done": {
       const status = result.status ?? result.response?.status ?? 0;
       const ms = result.durationMs ?? result.response?.durationMs;
-      if (result.graphqlErrors?.length) return { kind: "http-error", status, ms, graphqlErrors: result.graphqlErrors };
+      if (result.graphqlErrors?.length) return { kind: "http-error", status, ms, graphqlErrors: result.graphqlErrors, ...(hasGraphqlData(result) ? { partialData: true } : {}) };
       return status >= 400 ? { kind: "http-error", status, ms } : { kind: "ok", status, ms };
     }
     case "skipped":
@@ -185,6 +192,13 @@ export interface FieldRow {
   value: string;
   /** A list shown as a small table (a Fields block entry set to rows, or a saved field that holds a list). The same text is in `value`. */
   table?: FieldTable;
+  /** Why `value` is a dash because nothing could be read (not when the value was found and is empty). */
+  empty?: EmptyReason;
+}
+
+/** A value as display text, with why there is none when it could not be read. */
+function shown(r: ValueResult, format: FieldFormat): { text: string; empty?: EmptyReason } {
+  return r.ok ? { text: formatFieldValue(r.value, format) } : { text: NO_VALUE, empty: r.reason };
 }
 
 export interface FieldTable {
@@ -231,14 +245,18 @@ function oneFieldRow(f: BlockField, call: ToolCall, result: CallResult | undefin
   const label = f.label || f.path;
   const choice = f.list?.item;
   if (choice?.kind === "rows") {
-    if (!result || result.state !== "done" || !f.list) return { label, value: NO_VALUE };
+    if (!f.list) return { label, value: NO_VALUE };
+    const body = responseJson(result);
+    if (!result || !body.ok) return { label, value: NO_VALUE, ...(body.ok ? {} : { empty: body.reason }) };
     const read = filtered(listSource(call, result, resolve), f.list.listId, choice.where);
     if (!read.ok) return { label, value: read.message };
     if (read.items.length === 0) return { label, value: "No items" };
     const table = tableOf(read.items, choice.columns, choice.max ?? DEFAULT_ROWS_MAX);
     return { label, value: itemCount(read.items.length), table };
   }
-  const raw = readCallField(call, result, f.path, f.list, resolve);
+  const read = readCallValue(call, result, f.path, f.list, resolve);
+  if (!read.ok) return { label, value: NO_VALUE, empty: read.reason };
+  const raw = read.value;
   if (Array.isArray(raw) && !f.list) {
     // A saved plain field on a list: shown better, never converted.
     if (raw.length === 0) return { label, value: "No items" };
@@ -294,6 +312,8 @@ export interface TableView {
   note?: string | null;
   /** Only for a table with expandable rows: what each row shows when opened (same order as `rows`). */
   details?: RowDetail[];
+  /** Why there are no rows when the response cannot give any (not JSON, no list in it). Absent for a list that is simply empty. */
+  empty?: EmptyReason;
 }
 
 export interface RowDetail {
@@ -357,20 +377,6 @@ export function rowDetail(item: unknown, columnPaths: string[], innerNames: Reco
   return { pairs, tables };
 }
 
-const eachJson = new WeakMap<EachResult, unknown>();
-
-function eachBody(e: EachResult): unknown {
-  if (eachJson.has(e)) return eachJson.get(e);
-  let v: unknown;
-  try {
-    v = e.response ? JSON.parse(e.response.body) : undefined;
-  } catch {
-    v = undefined;
-  }
-  eachJson.set(e, v);
-  return v;
-}
-
 /** One cell of a per-item column: the item's value, or what the item is doing (Running, HTTP 500, ...). */
 function eachCell(f: BlockField, index: number, results: Record<string, CallResult> | undefined): { text: string; status: CellStatus | null } {
   const callId = f.callId!;
@@ -391,7 +397,7 @@ function eachCell(f: BlockField, index: number, results: Record<string, CallResu
       const status = e.status ?? e.response?.status ?? 0;
       if (status >= 400) return { text: `HTTP ${status}`, status: { kind: "failed", callId, index } };
       if (e.graphqlErrors?.length) return { text: "GraphQL errors", status: { kind: "failed", callId, index } };
-      return { text: formatFieldValue(readPath(eachBody(e), f.path), f.format), status: null };
+      return { text: shown(readResponseValue(e, f.path), f.format).text, status: null };
     }
   }
 }
@@ -407,6 +413,16 @@ export function perItemListName(tool: Tool, call: ToolCall): string {
 export function eachCapNote(listName: string, result: CallResult | undefined): string | null {
   if (!result?.each || result.eachTotal === undefined || result.eachTotal <= result.each.length) return null;
   return `Ran for the first ${result.each.length} of ${result.eachTotal} ${listName.trim().toLowerCase()}`;
+}
+
+/** Why a table has no rows when the response cannot give any: it is not JSON, or has no list. Undefined for a list that is just empty. */
+function tableEmpty(call: ToolCall, result: CallResult | undefined, listId: string | undefined): EmptyReason | undefined {
+  const body = responseJson(result);
+  if (!body.ok) return body.reason;
+  if (listId !== undefined || call.pickRow) return undefined;
+  const json = body.value;
+  const hasList = Array.isArray(json) || (isRecord(json) && Object.values(json).some((v) => Array.isArray(v)));
+  return hasList ? undefined : { kind: "no-list" };
 }
 
 export function tableView(block: ToolBlock, call: ToolCall, result: CallResult | undefined, resolve?: ValueResolver, results?: Record<string, CallResult>): TableView {
@@ -431,6 +447,8 @@ export function tableView(block: ToolBlock, call: ToolCall, result: CallResult |
     const notes = [...new Set(cols.map((c) => c.callId).filter((id): id is string => id !== undefined))].map((id) => eachCapNote(listName, results?.[id])).filter((n): n is string => n !== null);
     if (notes.length > 0) view.notes = notes;
   }
+  const empty = rows.length === 0 ? tableEmpty(call, result, block.listId) : undefined;
+  if (empty) view.empty = empty;
   if (block.expandable === true) {
     // Inner lists the call defines under this table's list carry their own names.
     const innerNames: Record<string, string> = {};
@@ -443,12 +461,17 @@ export function tableView(block: ToolBlock, call: ToolCall, result: CallResult |
 export interface NumberView {
   value: string;
   unit: string;
+  /** Why `value` is a dash because nothing could be read. */
+  empty?: EmptyReason;
 }
 
 /** A number block: the first field, the unit typed in the block's text. */
 export function numberView(block: ToolBlock, call: ToolCall, result: CallResult | undefined, resolve?: ValueResolver): NumberView {
   const f = block.fields[0];
-  return { value: f ? formatFieldValue(readCallField(call, result, f.path, f.list, resolve), f.format === "text" ? "number" : f.format) : NO_VALUE, unit: block.text?.trim() ?? "" };
+  const unit = block.text?.trim() ?? "";
+  if (!f) return { value: NO_VALUE, unit };
+  const v = shown(readCallValue(call, result, f.path, f.list, resolve), f.format === "text" ? "number" : f.format);
+  return { value: v.text, unit, ...(v.empty ? { empty: v.empty } : {}) };
 }
 
 export type BadgeColour = "green" | "amber" | "red" | "blue" | "grey";
@@ -474,14 +497,15 @@ export function parseColourMap(text: string | undefined): Record<string, BadgeCo
 export interface StatusView {
   text: string;
   colour: BadgeColour;
+  /** Why `text` is a dash because nothing could be read. */
+  empty?: EmptyReason;
 }
 
 export function statusBadgeView(block: ToolBlock, call: ToolCall, result: CallResult | undefined, resolve?: ValueResolver): StatusView {
   const f = block.fields[0];
-  const raw = f ? readCallField(call, result, f.path, f.list, resolve) : undefined;
-  const text = formatFieldValue(raw, f?.format ?? "text");
-  const colour = parseColourMap(block.text)[text.toLowerCase()] ?? "grey";
-  return { text, colour };
+  const v = f ? shown(readCallValue(call, result, f.path, f.list, resolve), f.format) : { text: NO_VALUE };
+  const colour = parseColourMap(block.text)[v.text.toLowerCase()] ?? "grey";
+  return { text: v.text, colour, ...(v.empty ? { empty: v.empty } : {}) };
 }
 
 /** The JSON a json block shows: one path of the response, or the whole body (pretty-printed when it is JSON). */

@@ -4,6 +4,7 @@ import { requestPlaceholders } from "../../lib/request";
 import { formatMs } from "../../lib/earlierSends";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { callNeeds, findList, listsToAsk } from "../../lib/tools/lists";
+import { emptyMessage, type EmptyReason } from "../../lib/tools/responseValue";
 import { pendingRows, type PendingPick, type SessionState } from "../../lib/tools/session";
 import type { CallResult, Tool, ToolBlock, ToolCall } from "../../lib/tools/types";
 import {
@@ -410,6 +411,23 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
         </div>
       );
     case "http-error": {
+      // A GraphQL answer with errors that also has data: the errors, and the blocks as usual.
+      if (view.partialData && view.graphqlErrors) {
+        return (
+          <div className="tool-partial">
+            <div className="tool-problem">
+              <p className="tone-bad tool-problem-text">
+                <strong>GraphQL errors</strong>
+              </p>
+              <GraphqlErrorList messages={view.graphqlErrors} />
+              <div className="tool-problem-actions">
+                <RetryButton call={call} actions={actions} disabled={state.running} />
+              </div>
+            </div>
+            <OkBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} />
+          </div>
+        );
+      }
       const body = rawResponseText(result);
       return (
         <div className="tool-problem">
@@ -449,6 +467,15 @@ function RetryButton({ call, actions, disabled }: { call: ToolCall; actions: Boa
     >
       {alone ? "Retry" : "Run lookup again"}
     </button>
+  );
+}
+
+/** Why a value is empty, in place of a bare dash: "Response is XML, not JSON", "No field \"total\" in the response". */
+function EmptyNote({ reason }: { reason: EmptyReason }) {
+  return (
+    <span className="tool-empty" data-empty={reason.kind}>
+      {emptyMessage(reason)}
+    </span>
   );
 }
 
@@ -494,7 +521,7 @@ function OkBody({ block, tool, call, result, state, actions }: { block: ToolBloc
           {rows.map((r, i) => (
             <div key={i} className={r.table ? "tool-field tool-field-table" : "tool-field"}>
               <dt>{r.label}</dt>
-              <dd>{r.table ? <FieldTableView table={r.table} /> : r.value}</dd>
+              <dd>{r.table ? <FieldTableView table={r.table} /> : r.empty ? <EmptyNote reason={r.empty} /> : r.value}</dd>
             </div>
           ))}
         </dl>
@@ -504,8 +531,8 @@ function OkBody({ block, tool, call, result, state, actions }: { block: ToolBloc
       const n = numberView(block, call, result);
       return (
         <p className="tool-number">
-          <span className="tool-number-value">{n.value}</span>
-          {n.unit && <span className="tool-number-unit">{n.unit}</span>}
+          {n.empty ? <EmptyNote reason={n.empty} /> : <span className="tool-number-value">{n.value}</span>}
+          {n.unit && !n.empty && <span className="tool-number-unit">{n.unit}</span>}
         </p>
       );
     }
@@ -513,7 +540,7 @@ function OkBody({ block, tool, call, result, state, actions }: { block: ToolBloc
       const s = statusBadgeView(block, call, result);
       return (
         <p>
-          <span className={`tool-badge badge-${s.colour}`}>{s.text}</span>
+          {s.empty ? <EmptyNote reason={s.empty} /> : <span className={`tool-badge badge-${s.colour}`}>{s.text}</span>}
         </p>
       );
     }
@@ -560,7 +587,7 @@ function TableBody({ block, tool, call, result, state, actions }: { block: ToolB
   const q = filterable ? query.trim().toLowerCase() : "";
   // Row numbers stay those of the whole list, so picking a row of a filtered table picks the right one.
   const visible = t.rows.map((_, i) => i).filter((i) => q === "" || t.rows[i].some((cell) => cell.toLowerCase().includes(q)));
-  if (t.rows.length === 0) return <p className="muted small">{t.note ?? "No rows."}</p>;
+  if (t.rows.length === 0) return <p className="muted small">{t.empty ? emptyMessage(t.empty) : (t.note ?? "No rows.")}</p>;
   const choose = (ri: number) => {
     if (picking) actions.onPick(call.id, ri, listId);
     else if (canChange && ri !== t.pickedIndex) actions.onChangeRow?.(call.id, ri, listId);

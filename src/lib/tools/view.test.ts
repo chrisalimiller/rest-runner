@@ -130,7 +130,7 @@ describe("block views", () => {
     expect(fieldRows(b, call, result)).toEqual([
       { label: "Name", value: "Ada" },
       { label: "Active", value: "Yes" },
-      { label: "Gone", value: "—" },
+      { label: "Gone", value: "—", empty: { kind: "path-missing", step: "missing", at: "$" } },
     ]);
   });
 

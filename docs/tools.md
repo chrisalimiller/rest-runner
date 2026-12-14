@@ -30,7 +30,7 @@ There is no pass or fail; each block shows how its call ended.
 | Waiting | A grey placeholder: the call needs another call to finish first. When it needs a row you have not picked yet: "Waiting for a row in Devices" with **Go to the table** |
 | Running | A moving placeholder and "Running" |
 | Done, status 2xx | The block's content, with only the time in faint type in its header (`120 ms`) |
-| Done, GraphQL errors | For a [GraphQL](graphql.md) request, a 200 whose response holds `errors` shows **GraphQL errors** with the messages, like an error status (unless the request accepts them) |
+| Done, GraphQL errors | For a [GraphQL](graphql.md) request, a 200 whose response holds `errors` shows **GraphQL errors** with the messages, like an error status (unless the request accepts them). When the response also has `data`, the blocks of that call still show it (read it with paths such as `$.data.user.name`) under the messages; with `"data": null` only the messages show |
 | Done, any other status | The status with the time in its header (`404 · 120 ms`), plus for 400 and above the response body and **Retry** / **Open request** |
 | No response | The reason (for example "connection refused") and **Retry** |
 | Skipped | Why: "Needs accountId from Subscriber" (a value is missing) or "Request missing", which also offers **Choose another request** (opens Build with that block selected) |
@@ -51,6 +51,33 @@ A request's `{{placeholders}}` are filled in this order, for each placeholder:
 If a placeholder is mapped to a field of another call and that field has no value, the call is skipped ("Needs accountId from Subscriber") instead of sending with the environment's value of the same name.
 
 Calls that read from another call run after it; Build mode lists them as Input, Step 1, Step 2 and so on. If calls wait on each other in a loop, **Look up** stays off and the page says which calls; fix it in Build mode.
+
+### Response paths, and why a value is empty
+
+Every place a tool reads a value from a call (Fields, Number, Status, JSON and Table blocks, per-item columns, a `{{placeholder}}` filled from another call's field, and the value a "First where…" rule compares with) takes the same kind of path:
+
+| Path | Reads |
+| --- | --- |
+| `$.account.id`, `items[0].name`, `$.items.length` | The JSON body, as before |
+| `@status` | The HTTP status code of the response (`200`) |
+| `@duration` | How long the request took, in milliseconds (also for a request that failed) |
+| `@header.<name>` | A response header, name in any case: `@header.x-total-count`, `@header.ETag`. A header sent more than once is joined with `, ` |
+
+`@` paths read the response itself, so they work when the body is not JSON, and they ignore any list the field sits in. Only a path that *starts* with `@` is special; a JSON key such as `@id` is still reached with `$["@id"]`. Use them for "rate limit left", "ETag changed", a latency tile, or to pass a `Location` header or a cursor to the next call. If the header is not in the response, a placeholder mapped to it skips its call like any other missing value. In Build mode, the Fields step of the Connect dialog (and **Pick from sample** under a value) lists **Response details** under the sample: `@status`, `@duration` and every header of the sample response, to click like any other field.
+
+When a block cannot read its value it says why instead of a bare dash. A dash alone now means the value was found and is empty (`null` or `""`).
+
+| What happened | What the block says |
+| --- | --- |
+| The body is not JSON | "Response is XML, not JSON" (or HTML, CSV, text, binary data); "Response body is empty" for no body. The kind comes from Content-Type, else from the start of the body |
+| The path stops early | `No field "total" in the response`, or `No field "city" in $.customer`, or `No item [3] in $.customer.devices` (the first missing step) |
+| The header is not there | `No "etag" header in the response` |
+| A list cannot give its item | The list's own reason ("Customer has no devices", "No row picked in Devices") |
+| A table has no list to read rows from | "No list in the response to show as rows" (an empty list still reads "No rows.") |
+| The request did not answer | "Request failed: connection refused", "Request was skipped" (with its reason) or "Not looked up yet" |
+| A path cannot be read at all | The path error, such as an unknown `@name` |
+
+Save as HTML shows the same reasons. Table cells that come from a per-item request still show a dash when they have no value; `@` paths work in them.
 
 ### Pick a row
 

@@ -4,6 +4,7 @@ import { parsePath } from "../testing/jsonPath";
 import type { HttpMethod } from "../types";
 import { callJson, pickRows } from "./engine";
 import { refBreadcrumb } from "./listText";
+import { metaLabel } from "./responseValue";
 import { callDependencies, orderCalls } from "./order";
 import { newBlock, newCall, validateTool } from "./tools";
 import {
@@ -593,6 +594,8 @@ function nameSteps(path: string): string[] {
 
 /** A label for a path: the last name in it, turned into words. */
 export function labelForPath(path: string): string {
+  const meta = metaLabel(path);
+  if (meta) return meta;
   const names = nameSteps(path);
   return names.length ? humanize(names[names.length - 1]) : path.trim() || "Value";
 }
