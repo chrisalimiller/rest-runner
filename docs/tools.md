@@ -8,7 +8,7 @@ Open it with the **Tools** tab in the status bar along the bottom of the window 
 
 - **Inputs:** the boxes you type into, such as `subscriberId`. An input is a text box or a drop-down, and can have a default that is used when the box is left empty.
 - **Calls:** saved requests (or examples) the tool runs. A call has its own name, so the same saved request can appear twice, filled in differently. Calls are not copies: edit the request in Requests and the tool uses the new version.
-- **Blocks:** the answers laid out on the page. Block types are **Input**, **Fields** (label and value pairs), **Table**, **Number**, **Status** (a coloured badge), **JSON**, **Note** and **Action** (a button). Up to three blocks share a row.
+- **Blocks:** the answers laid out on the page. Block types are **Input**, **Fields** (label and value pairs), **Table**, **Number**, **Status** (a coloured badge), **JSON**, **Text**, **Image**, **Note** and **Action** (a button). Up to three blocks share a row.
 
 ## Use mode
 
@@ -58,7 +58,7 @@ Every place a tool reads a value from a call (Fields, Number, Status, JSON and T
 
 | Path | Reads |
 | --- | --- |
-| `$.account.id`, `items[0].name`, `$.items.length` | The JSON body, as before |
+| `$.account.id`, `items[0].name`, `$.items.length` | The body: JSON as before, and CSV and XML read as data (see [CSV, XML, text and images](#csv-xml-text-and-images)) |
 | `@status` | The HTTP status code of the response (`200`) |
 | `@duration` | How long the request took, in milliseconds (also for a request that failed) |
 | `@header.<name>` | A response header, name in any case: `@header.x-total-count`, `@header.ETag`. A header sent more than once is joined with `, ` |
@@ -69,7 +69,9 @@ When a block cannot read its value it says why instead of a bare dash. A dash al
 
 | What happened | What the block says |
 | --- | --- |
-| The body is not JSON | "Response is XML, not JSON" (or HTML, CSV, text, binary data); "Response body is empty" for no body. The kind comes from Content-Type, else from the start of the body |
+| The body is not data | "Response is HTML, not JSON" (or text, binary data); "Response body is empty" for no body. The kind comes from Content-Type, else from the start of the body |
+| A CSV or XML body cannot be read | "Response is XML that cannot be read (line 3: expected &lt;/b&gt;, found &lt;/c&gt;)", "Response is CSV that cannot be read (a quoted value is never closed)" |
+| A Text or Image block has nothing to show | "Nothing in the response matches …", "The pattern cannot be used: …", "Response is binary data, not text", "Response is application/json, not an image", "The image was not kept with this lookup" |
 | The path stops early | `No field "total" in the response`, or `No field "city" in $.customer`, or `No item [3] in $.customer.devices` (the first missing step) |
 | The header is not there | `No "etag" header in the response` |
 | A list cannot give its item | The list's own reason ("Customer has no devices", "No row picked in Devices") |
@@ -78,6 +80,34 @@ When a block cannot read its value it says why instead of a bare dash. A dash al
 | A path cannot be read at all | The path error, such as an unknown `@name` |
 
 Save as HTML shows the same reasons. Table cells that come from a per-item request still show a dash when they have no value; `@` paths work in them.
+
+### CSV, XML, text and images
+
+A body that is not JSON is still data when it is CSV or XML: every block, list, per-item column and `{{placeholder}}` reads it with the same paths, and the Connect dialog shows it as a sample to click. Cells, text and attribute values stay text (`"02134"` keeps its zero); a Number block formats them like any number.
+
+**CSV** (Content-Type `text/csv`, `application/csv` or `text/tab-separated-values`) is a list with one item per row, keyed by the header row: `$[0].name`, `$.length`, or a Table block on the whole response. Quoted cells may hold the delimiter, line breaks and `""` for a quote. The delimiter is tab for TSV, else whichever of `,` `;` tab `|` the header line uses most. Header names are trimmed; an empty one is named `column2` (its position), a repeated one `id_2`. A short row is filled with empty cells. With `header=absent` in the Content-Type, each row is a list of cells instead: `$[0][1]`.
+
+**XML** (an `…/xml` or `…+xml` Content-Type, or a body that starts like XML) maps to a value like this:
+
+| XML | Value | Path |
+| --- | --- | --- |
+| `<user><name>Ada</name></user>` | `{ "user": { "name": "Ada" } }` | `$.user.name` |
+| `<order id="7">…</order>` | attributes are `@` keys: `{ "@id": "7", … }` | `$.order.@id` |
+| `<total currency="EUR">9.50</total>` | text beside attributes or children is `#text` | `$.total.#text` |
+| two or more `<order>` in one parent | a list, in document order | `$.orders.order[1]` |
+| one `<order>` | the value itself, not a list of one | `$.orders.order` |
+| `<soap:Body>`, `xsi:type="x"` | the prefix is dropped; `xmlns` declarations are left out | `$.Envelope.Body`, `@type` |
+| `<a/>`, `<a></a>` | `""` | |
+
+Text is trimmed. CDATA is kept as written; `&lt; &gt; &amp; &quot; &apos;` and character references are decoded; an entity only a DTD defines stays as written (nothing is fetched or expanded). Comments, processing instructions and the DOCTYPE are skipped. An element that may repeat is a list only when it does, so a table on a list of orders says "Orders is not a list in this response" when the response holds one order. Dropping prefixes keeps paths the same whatever prefix a server picks; two elements with the same name in different namespaces under one parent share one key.
+
+A body that cannot be read says why (see the table above), with the line for XML.
+
+**Text block.** Shows the call's body as text: JSON, XML and HTML as their source, always escaped, never as a live page. **Pattern** (optional, in the last step of Connect) is a regular expression: the block shows its first match, or the part in its first `( )` when it has one, for example `Order (\d+) shipped`. The step shows what the pattern finds in the sample.
+
+**Image block.** Shows a response whose Content-Type is `image/…` (PNG, JPEG, GIF, WebP, SVG and so on), scaled to fit the block. An SVG is shown as an image, so its scripts never run. Save as HTML puts the image in the page.
+
+The desktop app now keeps the exact bytes of a body that is not UTF-8 text (an image, a zip, a Latin-1 page) beside its text, so images arrive intact. Everywhere else (Requests, batch, Testing, Flows, scripts, reports) still sees the same text as before. Requests history and saved runs keep text only; a saved tool lookup keeps an image's bytes when its text and bytes together fit the 1 MB body limit (an image up to about 400 KB); a larger one says "The image was not kept with this lookup" when the lookup is opened again.
 
 ### Pick a row
 
@@ -113,7 +143,7 @@ A call with lists finishes as soon as its response is in. Only the calls that re
 
 Fields and mappings with no list keep reading the whole response, as before. A call with **Ask me to pick a row** keeps working as it did; a call has either that or lists.
 
-**Export files.** A tools file with a saved GraphQL request is written as `version: 4`; older versions refuse it.  A tools file that uses lists, or a request that runs once per item, is written as `version: 2`; a file without them stays `version: 1`. This version refuses a file with a newer version ("This file needs a newer REST Runner"). A file whose tools show a list as a table (**Table in this block**) is written as `version: 3`; this version and later read it, and 0.3.4 and earlier refuse it. Earlier versions ignore `version` and would drop the list fields on import, so update before importing a file that uses lists.
+**Export files.** A tools file with a Text or Image block is written as `version: 5`, and one with a saved GraphQL request (and neither block) as `version: 4`; older versions refuse them.  A tools file that uses lists, or a request that runs once per item, is written as `version: 2`; a file without them stays `version: 1`. This version refuses a file with a newer version ("This file needs a newer REST Runner"). A file whose tools show a list as a table (**Table in this block**) is written as `version: 3`; this version and later read it, and 0.3.4 and earlier refuse it. Earlier versions ignore `version` and would drop the list fields on import, so update before importing a file that uses lists.
 
 ### Run a call for each item
 
@@ -178,7 +208,7 @@ Each tool keeps its **last 20 lookups**, listed under **Recent lookups** on the 
 
 - **Export** (in the Tools sidebar for all tools, or **Export tool** in the tool's ⋯ menu) writes a `.json` file with the saved tools **and the saved requests they use**, together with the collection and folder they sat in. Unsaved Build changes are not in the file.
 - **Import** reads such a file. A tool or saved request with the same id **replaces** the one you have; everything else is added, and requests go back into a collection and folder with the same names (made if missing). A toast stays up for a minute (or until dismissed) and says what changed, such as "Added 2 tools and 5 requests; updated 1 tool (Billing)"; replaced tools are named when there are three or fewer. Import is a button in the Tools, Flows and Testing sidebars, so the keyboard reaches it. Unsaved Build edits of a tool that was replaced are discarded, since they were made against the old version. Imports are checked, and anything that cannot be read as a tool is skipped.
-- **Export workspace…** includes tools (a workspace whose tools use lists is marked `toolsVersion` 2 or 3, and an older REST Runner refuses it with "This file needs a newer REST Runner" instead of dropping the list fields), and importing a workspace file in the Import dialog lists its tools, and you choose which to bring in and what to do when a name already exists. Older workspace files without tools leave your tools alone.
+- **Export workspace…** includes tools (a workspace whose tools use lists is marked `toolsVersion` 2 or 3, one with a Text or Image block `toolsVersion` 5, and an older REST Runner refuses it with "This file needs a newer REST Runner" instead of dropping the list fields), and importing a workspace file in the Import dialog lists its tools, and you choose which to bring in and what to do when a name already exists. Older workspace files without tools leave your tools alone.
 
 ## Used by tools
 
