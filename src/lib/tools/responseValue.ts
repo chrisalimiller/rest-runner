@@ -80,6 +80,8 @@ export type EmptyReason =
   | { kind: "bad-path"; message: string }
   /** A list could not give its item ("Customer has no devices", "No row picked in Devices"). `message` is ready to show. */
   | { kind: "list"; message: string }
+  /** A pick-a-row call whose row has not been picked. */
+  | { kind: "no-row" }
   /** A table with no list to read rows from. */
   | { kind: "no-list" }
   /** The request was sent and got no usable answer. */
@@ -109,6 +111,7 @@ const MESSAGES: Messages = {
   "no-header": (r) => `No "${r.name}" header in the response`,
   "bad-path": (r) => r.message,
   list: (r) => r.message,
+  "no-row": () => "No row picked",
   "no-list": () => "No list in the response to show as rows",
   "call-failed": (r) => (r.error ? `Request failed: ${r.error}` : "Request got no response"),
   "not-run": (r) => (r.state === "not-sent" ? "Not looked up yet" : r.message || (r.state === "stopped" ? "Stopped before this ran" : "Request was skipped")),

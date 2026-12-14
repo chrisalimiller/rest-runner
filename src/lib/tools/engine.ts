@@ -11,6 +11,7 @@ import type { ScriptRunner } from "../testing/scriptRunner";
 import type { RequestDef } from "../types";
 import { callNeeds, eachPlan, findList, isEachMapping, itemLabel, itemNoun, listAskNeeds, listsToAsk, MAX_EACH_ITEMS, pickOf, readEachItems, readList, readListValue, valueText, type EachPlan, type ListSource, type Need, type ValueResolver } from "./lists";
 import { orderCalls } from "./order";
+import { parsedBody, readJsonValue, readResponseValue, responseJson, isMetaPath, type ValueResult } from "./responseValue";
 import type { CallResult, EachResult, ListPick, ListRef, LookupRun, PlaceholderMapping, Tool, ToolCall, ToolList } from "./types";
 
 export { valueText };
@@ -92,21 +93,10 @@ export function resolveInputs(tool: Tool, given: Record<string, string> = {}): R
 
 // ---- reading values out of finished calls ----
 
-const jsonCache = new WeakMap<CallResult, unknown>();
-
 /** The response body as JSON, or undefined when the call has no response or the body is not JSON. */
 export function callJson(result: CallResult): unknown {
-  if (jsonCache.has(result)) return jsonCache.get(result);
-  let value: unknown;
-  if (result.response) {
-    try {
-      value = JSON.parse(result.response.body);
-    } catch {
-      value = undefined;
-    }
-  }
-  jsonCache.set(result, value);
-  return value;
+  const body = result.response ? parsedBody(result.response) : undefined;
+  return body?.kind === "json" ? body.value : undefined;
 }
 
 function listPathOf(call: ToolCall): string {
@@ -129,17 +119,15 @@ export function callData(call: ToolCall, result: CallResult | undefined): unknow
   return pickRows(call, result)?.[result.picked.index];
 }
 
-/** The same result with one more list pick. The parsed body is kept, so it is not parsed again. */
+/** The same result with one more list pick. The response object is kept, so its parsed body is too. */
 export function withPick(result: CallResult, listId: string, pick: ListPick): CallResult {
   return withPicks(result, { ...result.picks, [listId]: pick });
 }
 
-/** The same result with exactly these list picks (none removes the field). The parsed body is kept. */
+/** The same result with exactly these list picks (none removes the field). */
 export function withPicks(result: CallResult, picks: Record<string, ListPick>): CallResult {
   const { picks: _old, ...rest } = result;
-  const next: CallResult = Object.keys(picks).length > 0 ? { ...rest, picks } : rest;
-  if (jsonCache.has(result)) jsonCache.set(next, jsonCache.get(result));
-  return next;
+  return Object.keys(picks).length > 0 ? { ...rest, picks } : rest;
 }
 
 /** A "where" value that knows only fixed text. What a view uses when it has no inputs or other calls to look at. */
@@ -153,16 +141,29 @@ export function listSource(call: ToolCall, result: CallResult, resolve: ValueRes
 }
 
 /**
- * A field of a finished call, or undefined. Blocks read their fields with this.
- * With `list`, the path is read from an item of one of the call's lists (`resolve` supplies the value a "where" rule compares with).
+ * A value of a finished call, or why there is none. Every block and mapping reads through this.
+ * `@status`, `@duration` and `@header.<name>` read the response itself (also with `list`: they describe the whole response).
+ * With `list`, any other path is read from an item of one of the call's lists (`resolve` supplies the value a "where" rule compares with).
  */
-export function readCallField(call: ToolCall, result: CallResult | undefined, path: string, list?: ListRef, resolve?: ValueResolver): unknown {
+export function readCallValue(call: ToolCall, result: CallResult | undefined, path: string, list?: ListRef, resolve?: ValueResolver): ValueResult {
+  if (isMetaPath(path)) return readResponseValue(result, path);
+  const body = responseJson(result);
+  if (!body.ok) return body;
   if (list) {
-    if (!result || result.state !== "done") return undefined;
-    const r = readListValue(listSource(call, result, resolve), path, list);
-    return r.ok ? r.value : undefined;
+    const r = readListValue(listSource(call, result!, resolve), path, list);
+    return r.ok ? r : { ok: false, reason: { kind: "list", message: r.message } };
   }
-  return readPath(callData(call, result), path);
+  if (call.pickRow) {
+    const row = result!.picked ? pickRows(call, result!)?.[result!.picked.index] : undefined;
+    return row === undefined ? { ok: false, reason: { kind: "no-row" } } : readJsonValue(row, path);
+  }
+  return readJsonValue(body.value, path);
+}
+
+/** A field of a finished call, or undefined (also when there is no value; use readCallValue to know why). */
+export function readCallField(call: ToolCall, result: CallResult | undefined, path: string, list?: ListRef, resolve?: ValueResolver): unknown {
+  const r = readCallValue(call, result, path, list, resolve);
+  return r.ok ? r.value : undefined;
 }
 
 // ---- placeholders ----
@@ -197,19 +198,13 @@ function readMapping(m: PlaceholderMapping, env: MappingEnv, depth = 0): { value
   let reason: string | undefined;
   if (m.call) {
     const source = env.calls.get(m.call.callId);
-    const result = env.get(m.call.callId);
-    if (source && m.call.list) {
-      if (result && result.state === "done") {
-        const resolve: ValueResolver = (inner) => readMapping(inner, env, depth + 1).value;
-        const r = readListValue(listSource(source, result, resolve), m.call.path, m.call.list);
-        if (r.ok) {
-          const v = valueText(r.value);
-          if (v !== null) return { value: v };
-        } else reason = r.message;
-      }
-    } else if (source) {
-      const v = valueText(readCallField(source, result, m.call.path));
-      if (v !== null) return { value: v };
+    if (source) {
+      const resolve: ValueResolver = (inner) => readMapping(inner, env, depth + 1).value;
+      const r = readCallValue(source, env.get(m.call.callId), m.call.path, m.call.list, resolve);
+      if (r.ok) {
+        const v = valueText(r.value);
+        if (v !== null) return { value: v };
+      } else if (r.reason.kind === "list") reason = r.reason.message;
     }
   }
   if (m.fixed !== undefined && m.fixed !== "") return { value: m.fixed };
