@@ -125,6 +125,7 @@ export function BlockPage({ tool, state, findRequest, actions, selectedId, onSel
                   onSelect={() => onSelect(b.id)}
                   onConnect={() => onConnect(b.id)}
                   onDelete={() => onDelete(b.id)}
+                  onBlock={(next) => onBlocks(tool.blocks.map((x) => (x.id === next.id ? next : x)))}
                   onDuplicate={() => onDuplicate(b.id)}
                   onStep={(s) => step(b.id, s)}
                   onDragStart={() => setDrag({ id: b.id, target: null })}
@@ -176,6 +177,8 @@ interface BuildBlockProps {
   onSelect: () => void;
   onConnect: () => void;
   onDelete: () => void;
+  /** A small edit made on the block itself (rename a field, change its format, remove it, rename the block): the block as it should now be. */
+  onBlock: (next: ToolBlock) => void;
   onDuplicate: () => void;
   onStep: (s: BlockStep) => void;
   onDragStart: () => void;
@@ -275,7 +278,7 @@ function BuildBlock(p: BuildBlockProps) {
         </span>
       </div>
       <div className="build-block-body">
-        <BlockCard block={p.block} tool={p.tool} state={p.state} findRequest={p.findRequest} actions={p.actions} />
+        <BlockCard block={p.block} tool={p.tool} state={p.state} findRequest={p.findRequest} actions={p.actions} edit={{ onBlock: p.onBlock }} />
       </div>
     </div>
   );
