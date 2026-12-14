@@ -3,6 +3,7 @@ import { requestPlaceholders } from "../request";
 import { parsePath } from "../testing/jsonPath";
 import type { HttpMethod, ResponseResult } from "../types";
 import { callBody, pickRows } from "./engine";
+import { cleanRules } from "./formatRules";
 import { refBreadcrumb } from "./listText";
 import { metaLabel, parsedBody } from "./responseValue";
 import { callDependencies, orderCalls } from "./order";
@@ -13,6 +14,7 @@ import {
   type BlockType,
   type CallResult,
   type FieldFormat,
+  type FormatRule,
   type ListRef,
   type Paginate,
   type PickRowSetting,
@@ -813,9 +815,22 @@ export function isDirty(saved: Tool | undefined, draft: Tool | undefined): boole
   return !!draft && !!saved && !toolsEqual(saved, draft);
 }
 
-/** The tool as it is kept on Save: rows counted without gaps, mappings of unused placeholders dropped. */
+/** Rules still being typed (a comparison with no value yet) are dropped, and a field left with none has no `rules` at all. */
+export function tidyRules(block: ToolBlock): ToolBlock {
+  if (!block.fields.some((f) => f.rules !== undefined)) return block;
+  return {
+    ...block,
+    fields: block.fields.map((f) => {
+      const { rules, ...rest } = f;
+      const kept = cleanRules(rules);
+      return kept.length > 0 ? { ...rest, rules: kept } : rest;
+    }),
+  };
+}
+
+/** The tool as it is kept on Save: rows counted without gaps, mappings of unused placeholders dropped, unfinished colour rules dropped. */
 export function tidyTool(tool: Tool, findRequest: RequestLookup): Tool {
-  return { ...pruneToolMappings(tool, findRequest), blocks: normalizeBlocks(tool.blocks) };
+  return { ...pruneToolMappings(tool, findRequest), blocks: normalizeBlocks(tool.blocks).map(tidyRules) };
 }
 
 /** What stops a draft from being saved: errors such as a loop of calls. Warnings (a missing request) do not stop it. */
@@ -836,6 +851,14 @@ export function setFieldFormat(block: ToolBlock, index: number, format: FieldFor
   const f = block.fields[index];
   if (!f || f.format === format) return block;
   return updateField(block, index, { format });
+}
+
+/** A field's colour rules set in place. An empty list removes them. */
+export function setFieldRules(block: ToolBlock, index: number, rules: readonly FormatRule[]): ToolBlock {
+  const f = block.fields[index];
+  if (!f) return block;
+  const { rules: _was, ...rest } = f;
+  return { ...block, fields: block.fields.map((x, i) => (i === index ? (rules.length > 0 ? { ...rest, rules: [...rules] } : rest) : x)) };
 }
 
 /** A block's title typed in place. Trimmed; empty falls back to the call's name. The same block comes back when nothing changes. */

@@ -1244,6 +1244,68 @@ button.call-request:hover {
   gap: 16px;
 }
 
+/* Colour rules of a field: "[is greater than] [90] [Critical] [x]", wrapping when the room is narrow (the field popover). */
+.rule-editor {
+  border: 1px solid var(--border-muted);
+  border-radius: var(--r-md);
+  margin: 0;
+  padding: 6px 8px 8px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rule-editor legend {
+  padding: 0 4px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.rule-editor-empty {
+  border: 0;
+  padding: 0;
+}
+
+.rule-editor-empty legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rule-hint {
+  margin: 0;
+}
+
+.rule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.rule-row .rule-op {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+
+.rule-row .rule-value {
+  flex: 1 1 80px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.rule-row .rule-tone {
+  flex: 0 0 96px;
+}
+
+.rule-add {
+  align-self: flex-start;
+}
+
 /* ---- sample JSON tree ---- */
 
 .json-tree {
@@ -1903,6 +1965,7 @@ button.call-request:hover {
   position: fixed;
   z-index: 70;
   width: 260px;
+  overflow-y: auto;
   box-sizing: border-box;
   display: grid;
   gap: 10px;

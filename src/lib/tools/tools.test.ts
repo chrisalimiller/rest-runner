@@ -226,3 +226,49 @@ describe("cleanTools: list transforms", () => {
     expect(rule.choose).toMatchObject({ kind: "where", op: "eq" });
   });
 });
+
+describe("colour rules and formats when loading", () => {
+  const withField = (type: string, field: Record<string, unknown>) => [{ id: "t", blocks: [{ id: "b", type, fields: [{ path: "$.a", label: "A", format: "text", ...field }] }] }];
+  const fieldOf = (input: unknown) => cleanTools(input)[0].blocks[0].fields[0];
+
+  it("keeps valid rules in order on a Fields, Table and Number block", () => {
+    const rules = [{ when: { op: "gt", value: "90" }, tone: "critical" }, { when: { op: "empty" }, tone: "muted" }];
+    for (const type of ["fields", "table", "number"]) expect(fieldOf(withField(type, { rules })).rules).toEqual(rules);
+  });
+
+  it("drops the rules that cannot be used and keeps the rest", () => {
+    const rules = [{ when: { op: "gt", value: "90" }, tone: "critical" }, { when: { op: "between", value: "1" }, tone: "good" }, { when: { op: "gt" }, tone: "good" }, { when: { op: "eq", value: "x" }, tone: "pink" }, "junk"];
+    expect(fieldOf(withField("fields", { rules })).rules).toEqual([rules[0]]);
+  });
+
+  it("leaves no rules key when none are usable, or when the value is not a list", () => {
+    expect(fieldOf(withField("fields", { rules: [{ when: { op: "nope" }, tone: "good" }] }))).not.toHaveProperty("rules");
+    expect(fieldOf(withField("fields", { rules: "red" }))).not.toHaveProperty("rules");
+    expect(fieldOf(withField("fields", {}))).not.toHaveProperty("rules");
+  });
+
+  it("drops the rules of a block that does not colour values", () => {
+    for (const type of ["status", "json", "input"]) expect(fieldOf(withField(type, { rules: [{ when: { op: "empty" }, tone: "muted" }] }))).not.toHaveProperty("rules");
+  });
+
+  it("keeps the new formats and reads an unknown one as text", () => {
+    for (const format of ["percent", "bytes", "duration", "relative", "link"]) expect(fieldOf(withField("fields", { format })).format).toBe(format);
+    expect(fieldOf(withField("fields", { format: "hologram" })).format).toBe("text");
+  });
+
+  it("an unknown format of a column in a Fields block's table reads as text, a new one stays", () => {
+    const rows = (format: string) => ({ list: { listId: "l", item: { kind: "rows", columns: [{ path: "a", label: "A", format }] } } });
+    const columnFormat = (format: string) => {
+      const item = fieldOf(withField("fields", rows(format))).list?.item;
+      return item?.kind === "rows" ? item.columns[0].format : undefined;
+    };
+    expect(columnFormat("bytes")).toBe("bytes");
+    expect(columnFormat("hologram")).toBe("text");
+  });
+
+  it("round-trips through storage", () => {
+    const tool = cleanTools(withField("number", { format: "percent", rules: [{ when: { op: "lt", value: "0.5" }, tone: "warning" }] }))[0];
+    expect(saveTools([tool])).toBe(true);
+    expect(loadTools()).toEqual([tool]);
+  });
+});

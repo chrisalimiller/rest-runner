@@ -4,7 +4,7 @@ import { validateImportedMethods } from "../importMethods";
 import { containsGraphql } from "../graphql";
 import { toolUsesLists, toolUsesRows } from "./lists";
 import { cleanTools } from "./tools";
-import type { Tool } from "./types";
+import { V6_FORMATS, type BlockField, type Tool } from "./types";
 
 export const TOOLS_FILE_VERSION = 6;
 
@@ -36,7 +36,13 @@ export function requestsUsedBy(tools: Tool[], collections: Collection[]): Export
 const usesV5 = (t: Tool) =>
   t.blocks.some((b) => b.type === "text" || b.type === "image" || b.fields.some((f) => f.hidden)) || t.calls.some((c) => c.paginate !== undefined || c.lists?.some((l) => (l.transforms?.length ?? 0) > 0));
 
-const usesV6 = (t: Tool) => t.refresh !== undefined;
+/** Colour rules, and the formats a version 5 app does not know. A format inside a Fields block's own table counts too. */
+const fieldUsesV6 = (f: BlockField) =>
+  (f.rules?.length ?? 0) > 0 ||
+  V6_FORMATS.includes(f.format) ||
+  (f.list?.item?.kind === "rows" && f.list.item.columns.some((c) => V6_FORMATS.includes(c.format)));
+
+const usesV6 = (t: Tool) => t.refresh !== undefined || t.blocks.some((b) => b.fields.some(fieldUsesV6));
 
 export function toolsVersionNeeded(tools: Tool[]): ToolsVersion {
   return tools.some(usesV6) ? 6 : tools.some(usesV5) ? 5 : tools.some(toolUsesRows) ? 3 : tools.some(toolUsesLists) ? 2 : 1;

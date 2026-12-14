@@ -476,6 +476,30 @@
 .tool-badge.badge-blue { background: var(--group-blue-bg); color: var(--group-blue-fg); }
 .tool-badge.badge-grey { background: var(--group-neutral-bg); color: var(--group-neutral-fg); }
 
+/* A value coloured by a rule. Same tokens as the status badges: good green, warning amber, critical red, info blue, muted grey. */
+.tool-badge.tool-rule {
+  padding: 1px 8px;
+  font-size: inherit;
+}
+
+.tool-badge.rule-good { background: var(--group-green-bg); color: var(--group-green-fg); }
+.tool-badge.rule-warning { background: var(--group-amber-bg); color: var(--group-amber-fg); }
+.tool-badge.rule-critical { background: var(--bad-subtle); color: var(--danger-fg); }
+.tool-badge.rule-info { background: var(--group-blue-bg); color: var(--group-blue-fg); }
+.tool-badge.rule-muted { background: var(--group-neutral-bg); color: var(--group-neutral-fg); }
+
+.tool-number-value.rule-good { color: var(--ok); }
+.tool-number-value.rule-warning { color: var(--warn); }
+.tool-number-value.rule-critical { color: var(--bad); }
+.tool-number-value.rule-info { color: var(--accent-fg); }
+.tool-number-value.rule-muted { color: var(--muted); }
+
+.tool-link {
+  color: var(--accent-fg);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
 .tool-json summary {
   cursor: pointer;
   color: var(--muted);

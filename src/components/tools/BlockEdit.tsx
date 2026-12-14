@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { removeField, renameBlock, renameField, setFieldFormat } from "../../lib/tools/builder";
-import { FIELD_FORMATS, type FieldFormat, type ToolBlock } from "../../lib/tools/types";
+import { removeField, renameBlock, renameField, setFieldFormat, setFieldRules } from "../../lib/tools/builder";
+import { blockTakesRules, cleanRules } from "../../lib/tools/formatRules";
+import { FIELD_FORMATS, type FieldFormat, type FormatRule, type ToolBlock } from "../../lib/tools/types";
+import { FORMAT_LABELS } from "../../lib/tools/view";
 import { ExitDiv } from "../ExitDiv";
 import { PencilIcon } from "../shell/Icons";
 import { useFocusTrap } from "../useFocusTrap";
+import { FormatRulesEditor } from "./FormatRulesEditor";
 
 export interface BlockEditing {
   onBlock: (next: ToolBlock) => void;
 }
-
-const FORMAT_LABELS: Record<FieldFormat, string> = { text: "Text", number: "Number", money: "Money", date: "Date", "yes-no": "Yes / no" };
 
 export type FieldKind = "column" | "field";
 
@@ -82,6 +83,7 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
   const f = block.fields[index];
   const [label, setLabel] = useState(f?.label ?? "");
   const [format, setFormat] = useState<FieldFormat>(f?.format ?? "text");
+  const [rules, setRules] = useState<FormatRule[]>(f?.rules ?? []);
   const [pos] = useState(() => placeNear(anchor.getBoundingClientRect()));
   const box = useRef<HTMLDivElement>(null);
   const settled = useRef(false);
@@ -94,7 +96,8 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
   };
   const apply = (focus: FocusAfter) => {
     if (!settle()) return;
-    const next = setFieldFormat(renameField(block, index, label), index, format);
+    // Only finished rules are kept; one still waiting for its value is dropped.
+    const next = setFieldRules(setFieldFormat(renameField(block, index, label), index, format), index, cleanRules(rules));
     if (next !== block) edit.onBlock(next);
     onClose(focus);
   };
@@ -109,6 +112,7 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
 
   if (!f) return null;
   const hasFormat = f.list?.item?.kind !== "rows";
+  const hasRules = hasFormat && blockTakesRules(block.type);
   const name = f.label || f.path;
   const id = `block-edit-${block.id}-${index}`;
   return (
@@ -117,7 +121,7 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
       className="block-edit-pop rr-pop rr-pop-tl"
       role="dialog"
       aria-label={`Edit ${name}`}
-      style={pos}
+      style={{ ...pos, maxHeight: Math.max(160, window.innerHeight - pos.top - 8) }}
       // The popover sits in the document body but belongs to the block: its clicks must not select or Connect it.
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
@@ -150,6 +154,7 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
           </select>
         </label>
       )}
+      {hasRules && <FormatRulesEditor rules={rules} onChange={setRules} name={name} />}
       <div className="block-edit-foot">
         <code className="mono small muted block-edit-path" title={f.path}>
           {f.path}

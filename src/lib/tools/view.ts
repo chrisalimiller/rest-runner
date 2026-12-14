@@ -8,7 +8,9 @@ import { callData, callBody, eachFailed, listSource, pickRows, readCallField, re
 import { chooseItem, eachPlan, filtered, listItems, listNote, type ValueResolver } from "./lists";
 import type { SortKey } from "./tableState";
 import { readResponseValue, responseJson, type EmptyReason, type ValueResult } from "./responseValue";
-import { DEFAULT_ROWS_MAX, type BlockField, type CallResult, type EachResult, type FieldFormat, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "./types";
+import { toneFor } from "./formatRules";
+import { bytesText, durationText, linkHref, percentText, relativeText } from "./valueFormats";
+import { DEFAULT_ROWS_MAX, type BlockField, type CallResult, type EachResult, type FieldFormat, type RowsColumn, type RuleTone, type Tool, type ToolBlock, type ToolCall } from "./types";
 
 /** What Use mode shows for tool blocks, worked out as plain data so it can be tested without a screen. */
 
@@ -41,14 +43,49 @@ function asDate(v: unknown): Date | null {
   return null;
 }
 
-/** A value as text in the chosen format. Anything that does not fit the format is shown as it is. */
-export function formatFieldValue(value: unknown, format: FieldFormat): string {
+/** How each format is named where it is picked. */
+export const FORMAT_LABELS: Record<FieldFormat, string> = {
+  text: "Text",
+  number: "Number",
+  money: "Money",
+  date: "Date",
+  "yes-no": "Yes / no",
+  percent: "Percent",
+  bytes: "File size",
+  duration: "Duration",
+  relative: "Time ago",
+  link: "Link",
+};
+
+/** A number a value reads as, for the formats that work on one. */
+function numberOf(v: unknown): number | null {
+  return isNumeric(v) ? Number(v) : null;
+}
+
+/** A value as text in the chosen format. Anything that does not fit the format is shown as it is. `now` is the moment "Time ago" counts from. */
+export function formatFieldValue(value: unknown, format: FieldFormat, now: number = Date.now()): string {
   if (value === undefined || value === null || value === "") return NO_VALUE;
   switch (format) {
     case "number":
       return isNumeric(value) ? Number(value).toLocaleString(undefined, { maximumFractionDigits: 6 }) : plain(value);
     case "money":
       return isNumeric(value) ? Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : plain(value);
+    case "percent": {
+      const n = numberOf(value);
+      return n === null ? plain(value) : percentText(n);
+    }
+    case "bytes": {
+      const n = numberOf(value);
+      return n === null ? plain(value) : bytesText(n);
+    }
+    case "duration": {
+      const n = numberOf(value);
+      return n === null ? plain(value) : durationText(n);
+    }
+    case "relative": {
+      const d = asDate(value);
+      return d ? relativeText(d.getTime(), now) : plain(value);
+    }
     case "date": {
       const d = asDate(value);
       if (!d) return plain(value);
@@ -190,9 +227,24 @@ export function canRetry(v: CallView): boolean {
 
 // ---- block content ----
 
+/** How a value stands out from plain text: the tone its field's rules give it, and the address of a link value. */
+export interface CellMark {
+  tone?: RuleTone;
+  /** An http or https address: the value is drawn as a link. */
+  href?: string;
+}
+
+/** The mark of a value read from a response, or null when it is plain. */
+function markOf(raw: unknown, f: BlockField): CellMark | null {
+  const tone = toneFor(raw, f.rules);
+  const href = f.format === "link" ? linkHref(raw) : null;
+  return tone || href ? { ...(tone ? { tone } : {}), ...(href ? { href } : {}) } : null;
+}
+
 export interface FieldRow {
   label: string;
   value: string;
+  mark?: CellMark;
   /** A list shown as a small table (a Fields block entry set to rows, or a saved field that holds a list). The same text is in `value`. */
   table?: FieldTable;
   empty?: EmptyReason;
@@ -265,7 +317,8 @@ function oneFieldRow(f: BlockField, call: ToolCall, result: CallResult | undefin
     if (auto.joined !== undefined) return { label, value: auto.joined };
     return { label, value: itemCount(raw.length), table: tableOf(raw, auto.columns, DEFAULT_ROWS_MAX) };
   }
-  return { label, value: formatFieldValue(raw, f.format) };
+  const mark = markOf(raw, f);
+  return { label, value: formatFieldValue(raw, f.format), ...(mark ? { mark } : {}) };
 }
 
 /** Label and formatted value of each field of a "fields" block. */
@@ -316,6 +369,8 @@ export interface TableView {
   rows: string[][];
   /** Only for a table with columns from a per-item call: what each cell is doing when it shows no value (same shape as `rows`). */
   cellStatus?: (CellStatus | null)[][];
+  /** Only when some cell is coloured by a rule or is a link: how each cell stands out (same shape as `rows`). */
+  marks?: (CellMark | null)[][];
   /** Only for a table with columns from a per-item call that stopped at the item limit: "Ran for the first 25 of 40 devices". */
   notes?: string[];
   /** The row the lookup used: the picked row of a pick-a-row call, or the item the table's list hands on. */
@@ -389,7 +444,9 @@ export function rowDetail(item: unknown, columnPaths: string[], innerNames: Reco
 }
 
 /** One cell of a per-item column: the item's value, or what the item is doing (Running, HTTP 500, ...). */
-function eachCell(f: BlockField, index: number, results: Record<string, CallResult> | undefined): { text: string; status: CellStatus | null } {
+type Cell = { text: string; status: CellStatus | null; mark?: CellMark | null };
+
+function eachCell(f: BlockField, index: number, results: Record<string, CallResult> | undefined): Cell {
   const callId = f.callId!;
   const r = results?.[callId];
   if (!r?.each) return r && r.state !== "done" ? { text: r.state === "skipped" ? "Skipped" : r.state === "stopped" ? "Stopped" : "No response", status: { kind: r.state === "stopped" ? "stopped" : r.state === "skipped" ? "skipped" : "failed", callId, index } } : { text: "Waiting", status: { kind: "waiting", callId, index } };
@@ -408,7 +465,8 @@ function eachCell(f: BlockField, index: number, results: Record<string, CallResu
       const status = e.status ?? e.response?.status ?? 0;
       if (status >= 400) return { text: `HTTP ${status}`, status: { kind: "failed", callId, index } };
       if (e.graphqlErrors?.length) return { text: "GraphQL errors", status: { kind: "failed", callId, index } };
-      return { text: shown(readResponseValue(e, f.path), f.format).text, status: null };
+      const read = readResponseValue(e, f.path);
+      return { text: shown(read, f.format).text, status: null, mark: read.ok ? markOf(read.value, f) : null };
     }
   }
 }
@@ -440,7 +498,7 @@ export function visibleColumns(block: ToolBlock): BlockField[] {
 
 export function sortKey(v: unknown, format: FieldFormat = "text"): SortKey {
   if (v === undefined || v === null || v === "") return null;
-  if (format === "date") {
+  if (format === "date" || format === "relative") {
     const d = asDate(v);
     if (d) return d.getTime();
   }
@@ -461,7 +519,13 @@ export function tableSortKeys(block: ToolBlock, call: ToolCall, result: CallResu
 export function tableView(block: ToolBlock, call: ToolCall, result: CallResult | undefined, resolve?: ValueResolver, results?: Record<string, CallResult>): TableView {
   const cols = visibleColumns(block);
   const perItem = cols.some((c) => c.callId !== undefined);
-  const cells = tableRows(call, result, block.listId, resolve).map((row, ri) => cols.map((c) => (c.callId !== undefined ? eachCell(c, ri, results) : { text: formatFieldValue(readPath(row, c.path), c.format), status: null })));
+  const cells = tableRows(call, result, block.listId, resolve).map((row, ri) =>
+    cols.map((c): Cell => {
+      if (c.callId !== undefined) return eachCell(c, ri, results);
+      const raw = readPath(row, c.path);
+      return { text: formatFieldValue(raw, c.format), status: null, mark: markOf(raw, c) };
+    }),
+  );
   const rows = cells.map((r) => r.map((c) => c.text));
   let pickedIndex = result?.picked?.index ?? null;
   let note: string | null = null;
@@ -480,6 +544,7 @@ export function tableView(block: ToolBlock, call: ToolCall, result: CallResult |
     const notes = [...new Set(cols.map((c) => c.callId).filter((id): id is string => id !== undefined))].map((id) => eachCapNote(listName, results?.[id])).filter((n): n is string => n !== null);
     if (notes.length > 0) view.notes = notes;
   }
+  if (cells.some((r) => r.some((c) => c.mark))) view.marks = cells.map((r) => r.map((c) => c.mark ?? null));
   const empty = rows.length === 0 ? tableEmpty(call, result, block.listId) : undefined;
   if (empty) view.empty = empty;
   if (block.expandable === true) {
@@ -494,6 +559,7 @@ export function tableView(block: ToolBlock, call: ToolCall, result: CallResult |
 export interface NumberView {
   value: string;
   unit: string;
+  tone?: RuleTone;
   empty?: EmptyReason;
 }
 
@@ -502,8 +568,10 @@ export function numberView(block: ToolBlock, call: ToolCall, result: CallResult 
   const f = block.fields[0];
   const unit = block.text?.trim() ?? "";
   if (!f) return { value: NO_VALUE, unit };
-  const v = shown(readCallValue(call, result, f.path, f.list, resolve), f.format === "text" ? "number" : f.format);
-  return { value: v.text, unit, ...(v.empty ? { empty: v.empty } : {}) };
+  const read = readCallValue(call, result, f.path, f.list, resolve);
+  const v = shown(read, f.format === "text" ? "number" : f.format);
+  const tone = read.ok ? toneFor(read.value, f.rules) : undefined;
+  return { value: v.text, unit, ...(tone ? { tone } : {}), ...(v.empty ? { empty: v.empty } : {}) };
 }
 
 export type BadgeColour = "green" | "amber" | "red" | "blue" | "grey";
