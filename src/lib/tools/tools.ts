@@ -6,6 +6,7 @@ import type { HttpMethod } from "../types";
 import { eachPlaceholders, eachPlan, findList, itemNoun, mappingsIn } from "./lists";
 import { orderCalls } from "./order";
 import { cleanPaginate } from "./paginate";
+import { cleanTransforms } from "./transforms";
 import {
   BLOCK_TYPES,
   FIELD_FORMATS,
@@ -160,6 +161,7 @@ function cleanLists(v: unknown): ToolList[] {
   for (const l of Array.isArray(v) ? v : []) {
     if (!isObject(l) || typeof l.id !== "string" || l.id === "" || ids.has(l.id)) continue;
     ids.add(l.id);
+    const transforms = cleanTransforms(l.transforms);
     first.push({
       id: l.id,
       name: str(l.name, "List"),
@@ -168,6 +170,7 @@ function cleanLists(v: unknown): ToolList[] {
       labelPath: str(l.labelPath),
       choose: cleanRule(l.choose) ?? { kind: "none" },
       ...(typeof l.autoPickSingle === "boolean" ? { autoPickSingle: l.autoPickSingle } : {}),
+      ...(transforms.length > 0 ? { transforms } : {}),
     });
   }
   const byId = new Map(first.map((l) => [l.id, l]));

@@ -3,6 +3,7 @@ import { newCollection, newFolder, requestNode, type Collection, type RequestNod
 import { newRequest } from "../defaults";
 import { describeToolsImport, importToolsFile, requestsUsedBy, toolsVersionNeeded, toToolsFile } from "./toolsFile";
 import { newBlock, newCall, newTool } from "./tools";
+import type { Transform } from "./types";
 
 function setup() {
   const req = { ...newRequest(), id: "req-1", name: "Subscriber" };
@@ -127,5 +128,41 @@ describe("pagination in a tools file", () => {
     const broken = JSON.parse(file);
     broken.tools[0].calls[0].paginate = { kind: "cursor", param: "after", itemsPath: "$.data" };
     expect(importToolsFile(JSON.stringify(broken), { tools: [], collections: [] }).tools[0].calls[0].paginate).toBeUndefined();
+  });
+});
+
+describe("list transforms in a tools file", () => {
+  const steps: Transform[] = [
+    { kind: "where", path: "$.status", op: "gte", value: "2" },
+    { kind: "group", by: "$.region", aggregates: [{ name: "n", fn: "count" }] },
+  ];
+  const withTransforms = () => {
+    const { collections, tool } = setup();
+    const list = { id: "l", name: "Orders", path: "$.orders", labelPath: "", choose: { kind: "none" as const }, transforms: [...steps] };
+    return { collections, tool, withSteps: { ...tool, calls: tool.calls.map((c, i) => (i === 0 ? { ...c, lists: [list] } : c)) } };
+  };
+
+  it("needs version 5, and a list with no steps does not", () => {
+    const { collections, tool, withSteps } = withTransforms();
+    const plain = { ...withSteps, calls: withSteps.calls.map((c) => ({ ...c, lists: c.lists?.map(({ transforms: _t, ...l }) => l) })) };
+    const empty = { ...withSteps, calls: withSteps.calls.map((c) => ({ ...c, lists: c.lists?.map((l) => ({ ...l, transforms: [] })) })) };
+    expect(toolsVersionNeeded([tool])).toBe(1);
+    expect(toolsVersionNeeded([plain])).toBe(2);
+    expect(toolsVersionNeeded([empty])).toBe(2);
+    expect(toolsVersionNeeded([withSteps])).toBe(5);
+    expect(JSON.parse(toToolsFile([withSteps], collections)).version).toBe(5);
+  });
+
+  it("round-trips the steps, and drops a broken one on import", () => {
+    const { collections, withSteps } = withTransforms();
+    const file = toToolsFile([withSteps], collections);
+    expect(importToolsFile(file, { tools: [], collections: [] }).tools[0].calls[0].lists?.[0].transforms).toEqual(steps);
+    const broken = JSON.parse(file);
+    broken.tools[0].calls[0].lists[0].transforms[0].op = "bogus";
+    expect(importToolsFile(JSON.stringify(broken), { tools: [], collections: [] }).tools[0].calls[0].lists?.[0].transforms).toEqual([steps[1]]);
+  });
+
+  it("refuses a file from a newer version", () => {
+    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 6, tools: [], requests: [] }), { tools: [], collections: [] })).toThrow(/newer/);
   });
 });
