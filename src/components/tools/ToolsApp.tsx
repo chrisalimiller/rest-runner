@@ -8,7 +8,7 @@ import { saveTextFile } from "../../lib/saveFile";
 import { storedSecrets } from "../../lib/secrets";
 import { setSectionStatus } from "../../lib/sectionStatus";
 import { omitIds, reinsert, removeById } from "../../lib/listUndo";
-import { isString, load, save } from "../../lib/storage";
+import { ACTIVE_ENV_KEY, isString, load, save } from "../../lib/storage";
 import { setLeaveGuard } from "../../lib/unsavedWork";
 import { useScriptRunner } from "../../lib/testing/useScriptRunner";
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
@@ -45,7 +45,6 @@ import "../panelsSidebarMotion.css";
 
 const OPEN_TOOL_KEY = "rest-runner.tool-open";
 const MODE_KEY = "rest-runner.tools-mode";
-const ACTIVE_ENV_KEY = "rest-runner.active-environment";
 
 interface Starter {
   toolId: string;

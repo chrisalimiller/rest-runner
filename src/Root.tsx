@@ -34,7 +34,7 @@ import { StatusBar } from "./components/shell/StatusBar";
 import { FirstRun } from "./components/shell/FirstRun";
 import { modeForShortcut } from "./lib/topBar";
 import { markSectionSeen, useSectionStatus } from "./lib/sectionStatus";
-import { isString, load, save } from "./lib/storage";
+import { ACTIVE_ENV_KEY, isString, load, save } from "./lib/storage";
 import { isFirstRun } from "./lib/workspaceStore";
 
 const SECTION_KEY = "rest-runner.section";
@@ -221,7 +221,7 @@ export default function Root() {
   const paletteProps = () => {
     const base = {
       environments: loadEnvironments().map((e) => ({ id: e.id, name: e.name })),
-      activeEnvId: load<string | null>("rest-runner.active-environment", null, isString),
+      activeEnvId: load<string | null>(ACTIVE_ENV_KEY, null, isString),
       theme: getThemePref(),
       density: getDensityPref(),
     };

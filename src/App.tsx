@@ -118,7 +118,7 @@ import {
   type RequestTab,
   type TabsState,
 } from "./lib/requestTabs";
-import { isArray, isString, isStringArray, isStringRecord, load, save } from "./lib/storage";
+import { ACTIVE_ENV_KEY, isArray, isString, isStringArray, isStringRecord, load, save } from "./lib/storage";
 import { loadConfirmProduction, productionToConfirm } from "./lib/productionGuard";
 import { matchesShortcut } from "./lib/shortcuts";
 import { ExitDiv } from "./components/ExitDiv";
@@ -162,7 +162,6 @@ const MAX_HISTORY = 50;
 const SAVED_KEY = "rest-runner.saved";
 const COLLECTIONS_KEY = "rest-runner.collections";
 const EXPANDED_KEY = "rest-runner.expanded";
-const ACTIVE_ENV_KEY = "rest-runner.active-environment";
 const DETAILS_KEY = "rest-runner.request-details";
 const SPLIT_KEY = "rest-runner.split";
 /** Variables set by request scripts (rr.vars.set), kept between sends. */
