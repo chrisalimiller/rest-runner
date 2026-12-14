@@ -121,6 +121,16 @@ describe("callView", () => {
   });
 });
 
+describe("callView: pages", () => {
+  const response = { status: 200, statusText: "OK", headers: [], body: "{}", sizeBytes: 2, durationMs: 5 };
+  it("carries the page count of a paginated call into its status", () => {
+    const v = callView({ result: { callId: "a", name: "A", state: "done", status: 200, durationMs: 90, response, pageRun: { pages: 4 } }, sending: false, lookingUp: false });
+    expect(v).toEqual({ kind: "ok", status: 200, ms: 90, pages: 4 });
+    expect(statusLabel(v)).toBe("200 · 4 pages · 90 ms");
+    expect(callView({ result: { callId: "a", name: "A", state: "done", status: 200, response }, sending: false, lookingUp: false })).not.toHaveProperty("pages");
+  });
+});
+
 describe("block views", () => {
   const body = { name: "Ada", balance: 40, active: true, account: { id: "A-77" }, status: "suspended", items: [{ n: "INV-1", amt: 40 }, { n: "INV-2", amt: 5.5 }] };
   const result = done("c1", body);

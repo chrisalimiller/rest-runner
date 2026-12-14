@@ -11,8 +11,9 @@ import type { ScriptRunner } from "../testing/scriptRunner";
 import type { RequestDef } from "../types";
 import { callNeeds, eachPlan, findList, isEachMapping, itemLabel, itemNoun, listAskNeeds, listsToAsk, MAX_EACH_ITEMS, pickOf, readEachItems, readList, readListValue, valueText, type EachPlan, type ListSource, type Need, type ValueResolver } from "./lists";
 import { orderCalls } from "./order";
+import { applyPageChange, cleanPaginate, firstPageChange, mergePages, nextPage, pageItems } from "./paginate";
 import { parsedBody, readJsonValue, readResponseValue, responseJson, isMetaPath, type ValueResult } from "./responseValue";
-import type { CallResult, EachResult, ListPick, ListRef, LookupRun, PlaceholderMapping, Tool, ToolCall, ToolList } from "./types";
+import type { CallResult, EachResult, ListPick, ListRef, LookupRun, PageRun, Paginate, PlaceholderMapping, Tool, ToolCall, ToolList } from "./types";
 
 export { valueText };
 export { MAX_EACH_ITEMS };
@@ -260,9 +261,8 @@ function needsMessage(r: Resolution): string {
   return [...new Set(r.missing.map((m) => m.reason ?? `Needs ${m.placeholder} from ${m.callName}`))].join("; ");
 }
 
-/** Sends one call whose values are ready. Never throws. `announce` false: the caller reports the start itself (a call that runs once per item announces once). */
-async function sendCall(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRunContext, announce = true): Promise<CallResult> {
-  if (announce) ctx.onCallStart?.(call.id);
+/** Sends one request of a call. Never throws. */
+async function sendOnce(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRunContext): Promise<CallResult> {
   try {
     const sent = await sendWithScripts({ def, env: ctx.envVars, data, vars: {}, iteration: 0, send: ctx.send, scripts: ctx.scripts, signal: ctx.signal });
     if (sent === null || (ctx.signal?.aborted && !sent.outcome.ok)) return stopped(call);
@@ -287,6 +287,72 @@ async function sendCall(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRu
     if (ctx.signal?.aborted) return stopped(call);
     return { callId: call.id, name: call.name, state: "network-error", error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** Why a page did not arrive as an answer to merge (null when it did). An empty text means the user pressed Stop. */
+function pageFailure(r: CallResult): string | null {
+  if (r.state === "stopped") return "";
+  if (r.state === "network-error") return r.error ?? "no response";
+  if (r.state !== "done" || !r.response) return r.message ?? "no response";
+  if (r.graphqlErrors?.length) return "GraphQL errors";
+  return (r.status ?? r.response.status) >= 400 ? String(r.status ?? r.response.status) : null;
+}
+
+/**
+ * Fetches the pages of a paginated call one after another and returns them as one answer (see paginate.ts for the
+ * merge). Stop ends it after the page in flight. A page that fails, or has no list to merge, ends it too: what came
+ * before is returned with the reason in `pageRun`. A first page that fails is returned as it is.
+ */
+async function sendPages(call: ToolCall, setting: Paginate, def: RequestDef, data: Vars, ctx: ToolRunContext): Promise<CallResult> {
+  const pages: CallResult[] = [];
+  const used = new Set<string>();
+  let change = firstPageChange(setting);
+  let reason: string | undefined;
+  for (;;) {
+    if (pages.length > 0 && ctx.signal?.aborted) {
+      reason = `Stopped after page ${pages.length}`;
+      break;
+    }
+    const r = await sendOnce(call, change ? applyPageChange(def, change) : def, data, ctx);
+    const failure = pageFailure(r);
+    if (failure !== null) {
+      if (pages.length === 0) return r;
+      reason = `Stopped after page ${pages.length}${failure === "" ? "" : `: ${failure}`}`;
+      break;
+    }
+    const response = r.response!;
+    const read = pageItems(setting, response);
+    if (!read.ok) {
+      if (pages.length === 0) pages.push(r);
+      reason = `Stopped after page ${pages.length}: ${read.message}`;
+      break;
+    }
+    pages.push(r);
+    const step = nextPage(setting, { page: pages.length, response, url: r.request?.url ?? "", items: read.items, used });
+    if (step.done) {
+      reason = step.reason;
+      break;
+    }
+    used.add(step.token);
+    change = step.change;
+  }
+  const pageRun: PageRun = { pages: pages.length, ...(reason ? { stoppedReason: reason } : {}) };
+  const first = pages[0];
+  if (pages.length === 1) return { ...first, pageRun };
+  const last = pages[pages.length - 1];
+  const response = mergePages(setting, pages.map((p) => p.response!));
+  return { ...last, response, status: response.status, request: first.request, sentAt: first.sentAt, durationMs: response.durationMs, pageRun };
+}
+
+/**
+ * Sends one call whose values are ready: once, or page after page for a lookup call set to fetch every page. Never throws.
+ * `announce` false: the caller reports the start itself (a call that runs once per item announces once).
+ */
+async function sendCall(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRunContext, announce = true): Promise<CallResult> {
+  if (announce) ctx.onCallStart?.(call.id);
+  // A setting that is not complete (a field was cleared in Build) sends once, as the call did before.
+  const paginate = call.write ? undefined : cleanPaginate(call.paginate);
+  return paginate ? sendPages(call, paginate, def, data, ctx) : sendOnce(call, def, data, ctx);
 }
 
 // ---- a call that runs once per item ----

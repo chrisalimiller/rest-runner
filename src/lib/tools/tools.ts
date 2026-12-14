@@ -5,6 +5,7 @@ import { isArray, load, save } from "../storage";
 import type { HttpMethod } from "../types";
 import { eachPlaceholders, eachPlan, findList, itemNoun, mappingsIn } from "./lists";
 import { orderCalls } from "./order";
+import { cleanPaginate } from "./paginate";
 import {
   BLOCK_TYPES,
   FIELD_FORMATS,
@@ -200,7 +201,9 @@ function cleanCall(v: unknown): ToolCall | null {
   const pickRow = cleanPickRow(v.pickRow);
   // A call has either pickRow or lists, never both: pickRow keeps its meaning.
   const lists = pickRow ? [] : cleanLists(v.lists);
-  return { id: v.id, name: str(v.name, "Call"), requestId: str(v.requestId), mappings, write: v.write === true, ...(pickRow ? { pickRow } : {}), ...(lists.length > 0 ? { lists } : {}) };
+  const write = v.write === true;
+  const paginate = write ? undefined : cleanPaginate(v.paginate);
+  return { id: v.id, name: str(v.name, "Call"), requestId: str(v.requestId), mappings, write, ...(pickRow ? { pickRow } : {}), ...(lists.length > 0 ? { lists } : {}), ...(paginate ? { paginate } : {}) };
 }
 
 /** `inFieldsBlock`: only a field of a Fields block may show a list as rows. */

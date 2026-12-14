@@ -1,10 +1,10 @@
 import type { RequestLookup } from "../flows/flows";
 import { requestPlaceholders } from "../request";
 import { parsePath } from "../testing/jsonPath";
-import type { HttpMethod } from "../types";
+import type { HttpMethod, ResponseResult } from "../types";
 import { callJson, pickRows } from "./engine";
 import { refBreadcrumb } from "./listText";
-import { metaLabel } from "./responseValue";
+import { metaLabel, parsedBody } from "./responseValue";
 import { callDependencies, orderCalls } from "./order";
 import { newBlock, newCall, validateTool } from "./tools";
 import {
@@ -14,6 +14,7 @@ import {
   type CallResult,
   type FieldFormat,
   type ListRef,
+  type Paginate,
   type PickRowSetting,
   type PlaceholderMapping,
   type Tool,
@@ -563,6 +564,48 @@ export function listPathOptions(json: unknown): string[] {
     }
   }
   return out;
+}
+
+/** The paths a pagination setting can offer from a sample response: where the list is, and where the next page's link or cursor might be. */
+export function paginatePathOptions(response: ResponseResult | undefined): { items: string[]; next: string[] } {
+  const body = response ? parsedBody(response) : undefined;
+  const json = body?.kind === "json" ? body.value : undefined;
+  const text: string[] = [];
+  const strings = (value: unknown, path: string, depth: number) => {
+    if (!value || typeof value !== "object" || Array.isArray(value) || depth > 2) return;
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (!keyIsPathSafe(k)) continue;
+      if (typeof v === "string") text.push(childPath(path, k));
+      else strings(v, childPath(path, k), depth + 1);
+    }
+  };
+  strings(json, "$", 1);
+  const headers = [...new Set((response?.headers ?? []).map(([k]) => k.toLowerCase()))].map((k) => `@header.${k}`);
+  return { items: json === undefined ? [] : listPathOptions(json), next: [...headers.filter((h) => h === "@header.link"), ...text, ...headers.filter((h) => h !== "@header.link")] };
+}
+
+/** A pagination setting of this style with usable starting values; `itemsPath` is where the sample's first list is, if known. */
+export function defaultPaginate(kind: Paginate["kind"], itemsPath = "$"): Paginate {
+  switch (kind) {
+    case "next-link":
+      return { kind, path: "@header.link", itemsPath };
+    case "cursor":
+      return { kind, cursorPath: "$.next_cursor", param: "cursor", itemsPath };
+    case "page":
+      return { kind, param: "page", start: 1, itemsPath };
+    case "offset":
+      return { kind, param: "offset", size: 50, sizeParam: "limit", itemsPath };
+  }
+}
+
+/** The same setting in another style: the list path and page limit stay, the style's own fields start from their defaults. */
+export function switchPaginateKind(p: Paginate, kind: Paginate["kind"]): Paginate {
+  return { ...defaultPaginate(kind, p.itemsPath), ...(p.maxPages !== undefined ? { maxPages: p.maxPages } : {}) };
+}
+
+/** Turns pagination on (with a setting) or off (null) for one call. Not for a write call. */
+export function setPaginate(tool: Tool, callId: string, paginate: Paginate | null): Tool {
+  return { ...tool, calls: tool.calls.map((c) => (c.id !== callId ? c : paginate && !c.write ? { ...c, paginate } : without(c, "paginate"))) };
 }
 
 /** A good label to show when picking a row: the first of name, title, label, number, id, else the first text value. */

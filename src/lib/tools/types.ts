@@ -111,6 +111,37 @@ export interface PickRowSetting {
   labelPath: string;
 }
 
+/** How the next page of a paginated API is asked for. */
+export type PaginateStyle =
+  /** The next page's URL is in the response: a body path, or `@header.link` (a `rel="next"` Link header). */
+  | { kind: "next-link"; path: string }
+  /** The response holds a cursor (body path or `@header.<name>`) that goes back as the query parameter `param`. */
+  | { kind: "cursor"; cursorPath: string; param: string }
+  /** Page numbers: `param` counts up from `start`. With `size`, a page with fewer items is the last. */
+  | { kind: "page"; param: string; start: number; size?: number }
+  /** Offsets: `param` counts up by `size` (and `sizeParam`, when set, tells the server the size). A page with fewer than `size` items is the last. */
+  | { kind: "offset"; param: string; size: number; sizeParam?: string };
+
+/**
+ * Fetches every page of a call instead of one. The pages are merged into one response whose body is the first page's
+ * with `itemsPath` replaced by all the pages' items, so blocks, lists and mappings read it as they always did.
+ */
+export type Paginate = PaginateStyle & {
+  /** JSON path of the list on each page. Empty or "$" means the page itself is the list. */
+  itemsPath: string;
+  /** Default DEFAULT_MAX_PAGES, at most MAX_PAGES_CAP. */
+  maxPages?: number;
+};
+
+export const DEFAULT_MAX_PAGES = 10;
+export const MAX_PAGES_CAP = 50;
+
+/** What a paginated call did: how many pages it fetched, and why it stopped short ("Stopped after page 3: 500"). */
+export interface PageRun {
+  pages: number;
+  stoppedReason?: string;
+}
+
 export interface ToolCall {
   id: string;
   /** Own name, so the same saved request can appear twice, filled differently. */
@@ -125,6 +156,8 @@ export interface ToolCall {
   pickRow?: PickRowSetting;
   /** Named lists inside the response. Fields that name no list read the whole response, as before. */
   lists?: ToolList[];
+  /** Fetch every page of a paginated API. Lookup calls only: a write call always sends once. Needs tools file version 5. */
+  paginate?: Paginate;
 }
 
 export const BLOCK_TYPES = ["input", "fields", "table", "number", "status", "json", "text", "image", "note", "action"] as const;
@@ -212,10 +245,13 @@ export interface CallResult {
   graphqlErrors?: string[];
   /** Present when state is network-error. */
   error?: string;
-  /** What was sent (no headers, so no credentials end up in history). */
+  /** What was sent (no headers, so no credentials end up in history). For a paginated call: the first page's request. */
   request?: { method: string; url: string };
   sentAt?: string;
+  /** For a paginated call: the time of all its pages together. */
   durationMs?: number;
+  /** Present on a call that fetched pages. `response` is then the merged response. */
+  pageRun?: PageRun;
   /** For a pick-a-row call: how many rows the list had, and the row chosen. */
   rowCount?: number;
   picked?: { index: number };
@@ -244,6 +280,7 @@ export interface EachResult {
   request?: { method: string; url: string };
   sentAt?: string;
   durationMs?: number;
+  pageRun?: PageRun;
 }
 
 export interface ListPick {

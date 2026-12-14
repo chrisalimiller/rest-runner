@@ -143,7 +143,7 @@ A call with lists finishes as soon as its response is in. Only the calls that re
 
 Fields and mappings with no list keep reading the whole response, as before. A call with **Ask me to pick a row** keeps working as it did; a call has either that or lists.
 
-**Export files.** A tools file with a Text or Image block is written as `version: 5`, and one with a saved GraphQL request (and neither block) as `version: 4`; older versions refuse them.  A tools file that uses lists, or a request that runs once per item, is written as `version: 2`; a file without them stays `version: 1`. This version refuses a file with a newer version ("This file needs a newer REST Runner"). A file whose tools show a list as a table (**Table in this block**) is written as `version: 3`; this version and later read it, and 0.3.4 and earlier refuse it. Earlier versions ignore `version` and would drop the list fields on import, so update before importing a file that uses lists.
+**Export files.** A tools file with a Text or Image block, or a call that fetches every page, is written as `version: 5`, and one with a saved GraphQL request (and neither block) as `version: 4`; older versions refuse them.  A tools file that uses lists, or a request that runs once per item, is written as `version: 2`; a file without them stays `version: 1`. This version refuses a file with a newer version ("This file needs a newer REST Runner"). A file whose tools show a list as a table (**Table in this block**) is written as `version: 3`; this version and later read it, and 0.3.4 and earlier refuse it. Earlier versions ignore `version` and would drop the list fields on import, so update before importing a file that uses lists.
 
 ### Run a call for each item
 
@@ -174,6 +174,30 @@ An **Action** block is a button that runs a **write** call (a POST, PUT, PATCH o
 ### Variables panel
 
 The **{x}** Variables panel in Tools shows the tool's environment and the placeholders that the tool leaves to it. A tool's inputs are listed apart, as **Tool inputs**: they are typed on the page, not kept in an environment. Placeholders filled from an input, another call or a fixed value are not asked for.
+
+## Pagination
+
+Many APIs return a long list a page at a time. A lookup call sends one request, so blocks would see only page one. Turn on **Fetch every page** for the call and REST Runner asks for the pages one after another and puts them together as **one response**: the first page's body, with the list replaced by the items of every page. Blocks, lists, mappings, **Run a call for each item** and the raw response all read that one response as they always did.
+
+Set it up in Build mode: **Connect** (or **Fill in…**) → the **Values** step → **Pages** (not shown for write calls, which always send once). Run with sample first: the paths below are offered as buttons from the sample response, and the sample afterwards is the merged one. Pick how the next page is asked for:
+
+- **A link to the next page:** the response holds the next page's address. The path is a body field (`$.links.next`) or a header. `@header.link` reads a `Link` header's `rel="next"`; any other header, or a body field, holds the address itself. A relative link is read against the page it came from. When there is no link, that was the last page.
+- **A cursor to send back:** the response holds a cursor (a body field or `@header.<name>`) that goes back as a query parameter, for example `after=abc`. No cursor, null or empty means the last page.
+- **Page numbers:** a query parameter that counts up from **First page is** (the first request sends it too). With **Items on a full page**, a page with fewer items is the last; without it, an empty page is.
+- **Offsets:** a query parameter that counts up by the page size (`0`, `25`, `50`…). A page with fewer items than the size, or none, is the last. With **Page size parameter** (say `limit`) the size is sent on every page.
+
+**Where the list is on each page** is a JSON path (`$.data.items`); `$` means each page is itself the list. Pages must be JSON. A request that already has the page parameter in its URL or query rows has it replaced.
+
+**Most pages to fetch** is 10 unless you set it, and never more than 50.
+
+**What you see.**
+- The block's header shows the count next to the time: `4 pages · 1.2 s`. The time is all the pages together, the status and headers are the last page's.
+- Stop ends the call after the request in flight and keeps the pages already fetched.
+- A page that fails (an error status, no response, or no list at the path) ends the call; everything before it is kept and a note under the header says why: `Stopped after page 3: 500`. A first page that fails is the call's answer, exactly as without pagination.
+- A link or cursor that comes back round, or the page limit, ends the call with a note too (`Stopped at the limit of 10 pages`; said only when there was more to fetch).
+- Recent lookups keep the merged response and the page count, and the same 1 MB cut as any response body.
+
+An incomplete setting (a field left empty) sends the request once. A tools file with a call that fetches every page is written as `version: 5`.
 
 ## Build mode
 
@@ -208,7 +232,7 @@ Each tool keeps its **last 20 lookups**, listed under **Recent lookups** on the 
 
 - **Export** (in the Tools sidebar for all tools, or **Export tool** in the tool's ⋯ menu) writes a `.json` file with the saved tools **and the saved requests they use**, together with the collection and folder they sat in. Unsaved Build changes are not in the file.
 - **Import** reads such a file. A tool or saved request with the same id **replaces** the one you have; everything else is added, and requests go back into a collection and folder with the same names (made if missing). A toast stays up for a minute (or until dismissed) and says what changed, such as "Added 2 tools and 5 requests; updated 1 tool (Billing)"; replaced tools are named when there are three or fewer. Import is a button in the Tools, Flows and Testing sidebars, so the keyboard reaches it. Unsaved Build edits of a tool that was replaced are discarded, since they were made against the old version. Imports are checked, and anything that cannot be read as a tool is skipped.
-- **Export workspace…** includes tools (a workspace whose tools use lists is marked `toolsVersion` 2 or 3, one with a Text or Image block `toolsVersion` 5, and an older REST Runner refuses it with "This file needs a newer REST Runner" instead of dropping the list fields), and importing a workspace file in the Import dialog lists its tools, and you choose which to bring in and what to do when a name already exists. Older workspace files without tools leave your tools alone.
+- **Export workspace…** includes tools (a workspace whose tools use lists is marked `toolsVersion` 2 or 3, one with a Text or Image block or a paginated call `toolsVersion` 5, and an older REST Runner refuses it with "This file needs a newer REST Runner" instead of dropping the list fields), and importing a workspace file in the Import dialog lists its tools, and you choose which to bring in and what to do when a name already exists. Older workspace files without tools leave your tools alone.
 
 ## Used by tools
 

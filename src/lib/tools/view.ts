@@ -87,9 +87,9 @@ export type CallView =
   /** A lookup is running and this call has not started or finished. */
   | { kind: "waiting" }
   | { kind: "running" }
-  | { kind: "ok"; status: number; ms?: number }
+  | { kind: "ok"; status: number; ms?: number; pages?: number }
   /** An error status, or (graphqlErrors set) a 200 whose GraphQL response held errors. `partialData`: such a response also has `data`, which blocks still show. */
-  | { kind: "http-error"; status: number; ms?: number; graphqlErrors?: string[]; partialData?: boolean }
+  | { kind: "http-error"; status: number; ms?: number; graphqlErrors?: string[]; partialData?: boolean; pages?: number }
   | { kind: "skipped"; message: string; missingRequest: boolean }
   | { kind: "network-error"; message: string }
   | { kind: "stopped" }
@@ -121,8 +121,9 @@ export function callView({ result, sending, lookingUp }: CallViewInput): CallVie
     case "done": {
       const status = result.status ?? result.response?.status ?? 0;
       const ms = result.durationMs ?? result.response?.durationMs;
-      if (result.graphqlErrors?.length) return { kind: "http-error", status, ms, graphqlErrors: result.graphqlErrors, ...(hasGraphqlData(result) ? { partialData: true } : {}) };
-      return status >= 400 ? { kind: "http-error", status, ms } : { kind: "ok", status, ms };
+      const pages = result.pageRun ? { pages: result.pageRun.pages } : {};
+      if (result.graphqlErrors?.length) return { kind: "http-error", status, ms, graphqlErrors: result.graphqlErrors, ...(hasGraphqlData(result) ? { partialData: true } : {}), ...pages };
+      return status >= 400 ? { kind: "http-error", status, ms, ...pages } : { kind: "ok", status, ms, ...pages };
     }
     case "skipped":
       return { kind: "skipped", message: result.message ?? "Skipped", missingRequest: result.reason === "missing-request" };
@@ -133,13 +134,18 @@ export function callView({ result, sending, lookingUp }: CallViewInput): CallVie
   }
 }
 
-/** The short status in a block's header, e.g. "200 · 120 ms", "Skipped", "No response". Empty for idle. */
+/** "4 pages", "1 page": how many pages a paginated call fetched. */
+export function pagesLabel(pages: number): string {
+  return `${pages} ${pages === 1 ? "page" : "pages"}`;
+}
+
+/** The short status in a block's header, e.g. "200 · 120 ms", "200 · 4 pages · 1.2 s", "Skipped", "No response". Empty for idle. */
 export function statusLabel(v: CallView): string {
   switch (v.kind) {
     case "ok":
     case "http-error": {
       const what = v.kind === "http-error" && v.graphqlErrors ? "GraphQL errors" : String(v.status);
-      return v.ms === undefined ? what : `${what} · ${formatMs(v.ms)}`;
+      return [what, ...(v.pages !== undefined ? [pagesLabel(v.pages)] : []), ...(v.ms !== undefined ? [formatMs(v.ms)] : [])].join(" · ");
     }
     case "each": {
       const what = v.failed > 0 ? `${v.failed} of ${v.sent} failed` : `${v.sent} ${v.sent === 1 ? "request" : "requests"}`;

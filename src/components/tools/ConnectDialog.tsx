@@ -11,10 +11,12 @@ import {
   blockLabel,
   colourEntries,
   colourMapText,
+  defaultPaginate,
   humanize,
   isPicked,
   isSingleField,
   listPathOptions,
+  paginatePathOptions,
   guessLabelPath,
   mappingSources,
   moveField,
@@ -25,7 +27,9 @@ import {
   sampleValue,
   setCallWrite,
   setMappingSource,
+  setPaginate,
   setPickRow,
+  switchPaginateKind,
   sourceCalls,
   togglePath,
   uniqueName,
@@ -34,11 +38,12 @@ import {
   type SourceKind,
 } from "../../lib/tools/builder";
 import { listSource, resolveInputs, valueResolver } from "../../lib/tools/engine";
+import { cleanPaginate } from "../../lib/tools/paginate";
 import { convertPickRow, eachPlaceholders, itemNoun, listItems, MAX_EACH_ITEMS } from "../../lib/tools/lists";
 import { addFoundList, fieldIsPicked, findLists, listOutline, mappingIsPicked, perItemCallsFor, perItemColumnPicked, perItemSample, pickMappingPath, toggleListEntry, toggleListField, togglePerItemColumn, updateList } from "../../lib/tools/listBuilder";
 import type { SessionState } from "../../lib/tools/session";
-import { FIELD_FORMATS, type BlockField, type CallResult, type FieldFormat, type ListItemChoice, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "../../lib/tools/types";
-import { BADGE_COLOURS, requestLine, formatFieldValue, type BadgeColour } from "../../lib/tools/view";
+import { DEFAULT_MAX_PAGES, FIELD_FORMATS, MAX_PAGES_CAP, type BlockField, type CallResult, type FieldFormat, type ListItemChoice, type Paginate, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "../../lib/tools/types";
+import { BADGE_COLOURS, requestLine, formatFieldValue, pagesLabel, type BadgeColour } from "../../lib/tools/view";
 import { listPickableRequests } from "../../lib/testing/requestSources";
 import { Modal } from "../shell/Modal";
 import { JsonTree } from "./JsonTree";
@@ -318,7 +323,161 @@ function StepFill({ work, setWork, call, findRequest, state, onRunSample }: Work
           </li>
         ))}
       </ul>
+      {!call.write && <PaginateEditor setWork={setWork} call={call} state={state} onRunSample={onRunSample} />}
     </div>
+  );
+}
+
+// ---- pagination ----
+
+const PAGINATE_STYLES: Record<Paginate["kind"], string> = {
+  "next-link": "A link to the next page",
+  cursor: "A cursor to send back",
+  page: "Page numbers",
+  offset: "Offsets",
+};
+
+/** A path (or any text) with the paths of the sample response to pick from under it. */
+function PathField({ label, value, onChange, suggestions, placeholder }: { label: string; value: string; onChange: (v: string) => void; suggestions: string[]; placeholder?: string }) {
+  return (
+    <div className="cd-path-field">
+      <label className="field small">
+        {label}
+        <input type="text" className="mono" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
+      </label>
+      {suggestions.length > 0 && (
+        <div className="cd-path-chips" role="group" aria-label={`Paths from the sample for ${label}`}>
+          {suggestions.slice(0, 8).map((path) => (
+            <button key={path} type="button" className={`link-btn small mono${path === value.trim() ? " on" : ""}`} aria-pressed={path === value.trim()} onClick={() => onChange(path)}>
+              {path}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NumberField({ label, value, min, max, onChange, hint }: { label: string; value: number | undefined; min: number; max?: number; onChange: (n: number | undefined) => void; hint?: string }) {
+  return (
+    <label className="field small">
+      {label}
+      <input
+        type="number"
+        className="cd-number"
+        min={min}
+        max={max}
+        step={1}
+        value={value ?? ""}
+        placeholder={hint}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          if (e.target.value === "") onChange(undefined);
+          else if (Number.isInteger(n) && n >= min && (max === undefined || n <= max)) onChange(n);
+        }}
+      />
+    </label>
+  );
+}
+
+/**
+ * Call-level setting: fetch every page of a paginated API, so blocks see the whole list. The paths are picked from the
+ * sample response (run with sample first); the merged response is what the sample shows afterwards.
+ */
+export function PaginateEditor({ setWork, call, state, onRunSample }: { setWork: WorkProps["setWork"]; call: ToolCall; state: SessionState; onRunSample: () => void }) {
+  const p = call.paginate;
+  const result = state.results[call.id];
+  const sampled = result?.state === "done" ? result.response : undefined;
+  const options = paginatePathOptions(sampled);
+  const set = (next: Paginate | null) => setWork((w) => setPaginate(w, call.id, next));
+  const toggle = (on: boolean) => set(on ? defaultPaginate(options.next.includes("@header.link") ? "next-link" : "page", options.items[0] ?? "$") : null);
+  const run = result?.pageRun;
+  return (
+    <section className="cd-paginate" aria-label="Pages">
+      <label className="check">
+        <input type="checkbox" checked={!!p} onChange={(e) => toggle(e.target.checked)} />
+        <span>Fetch every page</span>
+      </label>
+      <p className="small muted">For an API that returns a long list a page at a time. The pages are put together as one response, so blocks, lists and values read it as before.</p>
+      {p && (
+        <div className="cd-pickrow">
+          <label className="field small">
+            The next page is asked for with
+            <select value={p.kind} onChange={(e) => set(switchPaginateKind(p, e.target.value as Paginate["kind"]))}>
+              {(Object.keys(PAGINATE_STYLES) as Paginate["kind"][]).map((k) => (
+                <option key={k} value={k}>
+                  {PAGINATE_STYLES[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {p.kind === "next-link" && <PathField label="Where the link is" value={p.path} onChange={(path) => set({ ...p, path })} suggestions={options.next} placeholder="@header.link or $.links.next" />}
+          {p.kind === "cursor" && (
+            <>
+              <PathField label="Where the cursor is" value={p.cursorPath} onChange={(cursorPath) => set({ ...p, cursorPath })} suggestions={options.next} placeholder="$.next_cursor" />
+              <label className="field small">
+                Send it as the query parameter
+                <input type="text" className="mono" value={p.param} placeholder="cursor" onChange={(e) => set({ ...p, param: e.target.value })} spellCheck={false} />
+              </label>
+            </>
+          )}
+          {p.kind === "page" && (
+            <>
+              <label className="field small">
+                Page number parameter
+                <input type="text" className="mono" value={p.param} placeholder="page" onChange={(e) => set({ ...p, param: e.target.value })} spellCheck={false} />
+              </label>
+              <NumberField label="First page is" value={p.start} min={0} onChange={(n) => n !== undefined && set({ ...p, start: n })} />
+              <NumberField
+                label="Items on a full page (optional)"
+                value={p.size}
+                min={1}
+                hint="Stops at an empty page"
+                onChange={(n) => {
+                  const { size: _drop, ...rest } = p;
+                  set(n === undefined ? rest : { ...rest, size: n });
+                }}
+              />
+            </>
+          )}
+          {p.kind === "offset" && (
+            <>
+              <label className="field small">
+                Offset parameter
+                <input type="text" className="mono" value={p.param} placeholder="offset" onChange={(e) => set({ ...p, param: e.target.value })} spellCheck={false} />
+              </label>
+              <NumberField label="Items on a full page" value={p.size} min={1} onChange={(n) => n !== undefined && set({ ...p, size: n })} />
+              <label className="field small">
+                Page size parameter (optional)
+                <input
+                  type="text"
+                  className="mono"
+                  value={p.sizeParam ?? ""}
+                  placeholder="limit"
+                  onChange={(e) => {
+                    const { sizeParam: _drop, ...rest } = p;
+                    set(e.target.value === "" ? rest : { ...rest, sizeParam: e.target.value });
+                  }}
+                  spellCheck={false}
+                />
+              </label>
+            </>
+          )}
+          <PathField label="Where the list is on each page" value={p.itemsPath} onChange={(itemsPath) => set({ ...p, itemsPath })} suggestions={options.items} placeholder="$.items, or $ when the page is the list" />
+          <NumberField label={`Most pages to fetch (up to ${MAX_PAGES_CAP})`} value={p.maxPages} min={1} max={MAX_PAGES_CAP} hint={`${DEFAULT_MAX_PAGES}`} onChange={(n) => set(n === undefined ? (({ maxPages: _drop, ...rest }) => rest)(p) : { ...p, maxPages: n })} />
+          {!cleanPaginate(p) && <p className="small tone-warn">Fill in every field above. Until then the request is sent once.</p>}
+          {!sampled && (
+            <div className="cd-sample-help">
+              <p className="small muted">Run with sample to pick the paths from a real response.</p>
+              <button type="button" className="secondary" onClick={onRunSample} disabled={state.running}>
+                Run with sample
+              </button>
+            </div>
+          )}
+          {run && <p className="small muted" role="status">The sample fetched {pagesLabel(run.pages)}{run.stoppedReason ? `. ${run.stoppedReason}` : ""}.</p>}
+        </div>
+      )}
+    </section>
   );
 }
 

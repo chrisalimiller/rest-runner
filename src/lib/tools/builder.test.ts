@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { readPath } from "../testing/jsonPath";
 import {
   addBlock,
+  defaultPaginate,
+  paginatePathOptions,
+  setPaginate,
+  switchPaginateKind,
   addCall,
   addFieldByPath,
   addInput,
@@ -51,6 +55,7 @@ import {
 } from "./builder";
 import { sampleFindRequest, sampleTool } from "./sample";
 import { newBlock, newCall, newTool } from "./tools";
+import type { ResponseResult } from "../types";
 import { MAX_BLOCKS_PER_ROW, type CallResult, type ToolBlock } from "./types";
 import { parseColourMap } from "./view";
 
@@ -576,5 +581,45 @@ describe("the draft", () => {
       { name: "a", label: "A2", kind: "text" },
     ];
     expect(saveBlockers(t, find).map((p) => p.code)).toEqual(["duplicate-input"]);
+  });
+});
+
+function res(body: unknown, headers: [string, string][] = []): ResponseResult {
+  const text = typeof body === "string" ? body : JSON.stringify(body);
+  return { status: 200, statusText: "OK", headers, body: text, sizeBytes: text.length, durationMs: 10 };
+}
+const items = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i }));
+
+describe("paginatePathOptions", () => {
+  it("offers list paths for the items, and text paths and the Link header for the next page", () => {
+    const body = { data: items(2), links: { next: "https://x/?p=2" }, meta: { cursor: "abc", total: 3 } };
+    const options = paginatePathOptions(res(body, [["Link", '<https://x/?p=2>; rel="next"'], ["X-Total", "3"]]));
+    expect(options.items).toEqual(["$.data"]);
+    expect(options.next).toEqual(["@header.link", "$.links.next", "$.meta.cursor", "@header.x-total"]);
+  });
+  it("offers $ when the body is a list, and nothing for a body that is not JSON", () => {
+    expect(paginatePathOptions(res(items(2))).items).toEqual(["$"]);
+    expect(paginatePathOptions(res("hello")).items).toEqual([]);
+    expect(paginatePathOptions(undefined)).toEqual({ items: [], next: [] });
+  });
+});
+
+describe("setPaginate", () => {
+  const tool = { ...newTool("T"), calls: [newCall("r1", "A", "GET"), newCall("r2", "B", "POST")] };
+  it("turns pagination on and off for one call, and never on a write call", () => {
+    const setting = defaultPaginate("page");
+    const on = setPaginate(tool, tool.calls[0].id, setting);
+    expect(on.calls[0].paginate).toEqual(setting);
+    expect(setPaginate(on, tool.calls[0].id, null).calls[0]).not.toHaveProperty("paginate");
+    expect(setPaginate(tool, tool.calls[1].id, setting).calls[1]).not.toHaveProperty("paginate");
+  });
+  it("keeps the list path and page limit when the style changes", () => {
+    const next = switchPaginateKind({ ...defaultPaginate("page", "$.data"), maxPages: 4 }, "cursor");
+    expect(next).toEqual({ ...defaultPaginate("cursor", "$.data"), maxPages: 4 });
+    expect(switchPaginateKind(defaultPaginate("offset", "$.x"), "next-link")).not.toHaveProperty("maxPages");
+  });
+  it("starts every style with something usable", () => {
+    expect(defaultPaginate("cursor", "$.data")).toMatchObject({ kind: "cursor", itemsPath: "$.data", param: "cursor" });
+    expect(defaultPaginate("offset")).toMatchObject({ kind: "offset", size: 50 });
   });
 });
