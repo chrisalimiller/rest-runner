@@ -1,5 +1,6 @@
 import { newId } from "../ids";
 import { readPath } from "../testing/jsonPath";
+import { valueText } from "./valueText";
 import type { BlockField, ItemRule, ListItemChoice, ListPick, ListRef, PlaceholderMapping, Tool, ToolCall, ToolList, Where } from "./types";
 
 /**
@@ -11,13 +12,7 @@ import type { BlockField, ItemRule, ListItemChoice, ListPick, ListRef, Placehold
 /** Longest chain of parent lists, and deepest chain of "where" values reading other lists. Stops a rule that loops back on itself. */
 const MAX_DEPTH = 8;
 
-/** A value as the text that goes into a request. Null for nothing there (missing, null, empty text). */
-export function valueText(v: unknown): string | null {
-  if (v === undefined || v === null || v === "") return null;
-  if (typeof v === "string") return v;
-  if (typeof v === "number" || typeof v === "boolean" || typeof v === "bigint") return String(v);
-  return JSON.stringify(v);
-}
+export { valueText };
 
 /** The text a "where" rule compares with, or null when it is not known (yet). */
 export type ValueResolver = (m: PlaceholderMapping) => string | null;
