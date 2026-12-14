@@ -82,6 +82,8 @@ function readText(response: ResponseResult, path: string): string | undefined {
   return text === "" ? undefined : text;
 }
 
+const stopped = (prev: PageSeen, why: string): PageStep => ({ done: true, reason: `Stopped after page ${prev.page}: ${why}` });
+
 function nextLink(setting: Extract<Paginate, { kind: "next-link" }>, prev: PageSeen): PageStep {
   const raw = readText(prev.response, setting.path);
   // A header such as Link names its links with rel=; any other header, or a body field, holds the address itself.
@@ -91,10 +93,10 @@ function nextLink(setting: Extract<Paginate, { kind: "next-link" }>, prev: PageS
   try {
     url = new URL(link, prev.url);
   } catch {
-    return { done: true, reason: "the next link is not a web address" };
+    return stopped(prev, "the next link is not a web address");
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return { done: true, reason: "the next link is not a web address" };
-  if (url.href === prev.url || prev.used.has(url.href)) return { done: true, reason: "the next link repeats" };
+  if (url.protocol !== "http:" && url.protocol !== "https:") return stopped(prev, "the next link is not a web address");
+  if (url.href === prev.url || prev.used.has(url.href)) return stopped(prev, "the next link repeats");
   return { done: false, change: { kind: "url", url: url.href }, token: url.href };
 }
 
@@ -105,7 +107,7 @@ function plan(setting: Paginate, prev: PageSeen): PageStep {
     case "cursor": {
       const cursor = readText(prev.response, setting.cursorPath);
       if (cursor === undefined) return { done: true };
-      if (prev.used.has(cursor)) return { done: true, reason: "the cursor repeats" };
+      if (prev.used.has(cursor)) return stopped(prev, "the cursor repeats");
       return { done: false, change: { kind: "query", set: [[setting.param, cursor]] }, token: cursor };
     }
     case "page": {

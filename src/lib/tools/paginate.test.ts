@@ -71,8 +71,8 @@ describe("nextPage: next-link", () => {
   });
   it("stops at a link it already followed, and at one that is not http", () => {
     const r = res({ data: items(2), links: { next: "https://api.test/things?page=2" } });
-    expect(nextPage(setting, seen(setting, r, { used: new Set(["https://api.test/things?page=2"]) }))).toEqual({ done: true, reason: "the next link repeats" });
-    expect(nextPage(setting, seen(setting, res({ data: items(2), links: { next: "javascript:alert(1)" } })))).toEqual({ done: true, reason: "the next link is not a web address" });
+    expect(nextPage(setting, seen(setting, r, { used: new Set(["https://api.test/things?page=2"]) }))).toEqual({ done: true, reason: "Stopped after page 1: the next link repeats" });
+    expect(nextPage(setting, seen(setting, res({ data: items(2), links: { next: "javascript:alert(1)" } })))).toEqual({ done: true, reason: "Stopped after page 1: the next link is not a web address" });
   });
 });
 
@@ -102,7 +102,7 @@ describe("nextPage: cursor", () => {
   });
   it("stops at a cursor it already sent", () => {
     const r = res({ data: items(2), meta: { cursor: "abc" } });
-    expect(nextPage(setting, seen(setting, r, { used: new Set(["abc"]) }))).toEqual({ done: true, reason: "the cursor repeats" });
+    expect(nextPage(setting, seen(setting, r, { used: new Set(["abc"]) }))).toEqual({ done: true, reason: "Stopped after page 1: the cursor repeats" });
   });
 });
 
