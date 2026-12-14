@@ -50,6 +50,19 @@ function decodeEntities(text: string): string {
   });
 }
 
+/** The first character reference in `text` that names no character at all: `&#0;` or half of a surrogate pair. */
+function badCharRef(text: string): string | undefined {
+  if (!text.includes("&#")) return undefined;
+  for (const [ref, digits] of text.matchAll(/&#(x[0-9a-fA-F]+|[0-9]+);/g)) {
+    const code = digits[0] === "x" ? parseInt(digits.slice(1), 16) : parseInt(digits, 10);
+    if (code === 0 || (code >= 0xd800 && code <= 0xdfff)) return ref;
+  }
+  return undefined;
+}
+
+/** Elements nested deeper than this are refused, so a hostile document cannot overflow the stack of whatever walks the value. */
+const MAX_DEPTH = 200;
+
 const localName = (qname: string) => qname.slice(qname.indexOf(":") + 1);
 
 const NAME = /[A-Za-z_:\u00C0-\uFFFF][\w.\-:\u00B7-\uFFFF]*/y;
@@ -94,6 +107,8 @@ export function parseXml(text: string): DataRead {
     if (src[i] !== "<") {
       const next = src.indexOf("<", i);
       const raw = src.slice(i, next < 0 ? src.length : next);
+      const bad = badCharRef(raw);
+      if (bad) return fail(`${bad} is not a character XML allows`);
       if (stack.length > 0) stack[stack.length - 1].text += decodeEntities(raw);
       else if (raw.trim() !== "") return fail(root ? "text after the root element" : "text before the root element");
       i = next < 0 ? src.length : next;
@@ -109,12 +124,21 @@ export function parseXml(text: string): DataRead {
     } else if (src.startsWith("<?", i)) {
       if (!skipPast("?>")) return fail("a processing instruction is never closed");
     } else if (src.startsWith("<!DOCTYPE", i)) {
-      // Skipped, internal subset and all. Nothing in it is fetched or expanded.
+      // Skipped, internal subset and all. Nothing in it is fetched or expanded. A quote or comment can hold a `>` or `]`.
       let depth = 0;
+      let quote = "";
       for (; i < src.length; i++) {
-        if (src[i] === "[") depth++;
-        else if (src[i] === "]") depth--;
-        else if (src[i] === ">" && depth <= 0) break;
+        const ch = src[i];
+        if (quote) {
+          if (ch === quote) quote = "";
+        } else if (ch === '"' || ch === "'") quote = ch;
+        else if (src.startsWith("<!--", i)) {
+          const end = src.indexOf("-->", i + 4);
+          if (end < 0) return fail("a comment is never closed");
+          i = end + 2;
+        } else if (ch === "[") depth++;
+        else if (ch === "]") depth--;
+        else if (ch === ">" && depth <= 0) break;
       }
       if (i >= src.length) return fail("the DOCTYPE is never closed");
       i++;
@@ -136,6 +160,7 @@ export function parseXml(text: string): DataRead {
       const el: XmlElement = { qname, record: {}, text: "", hasChildren: false };
       i += 1 + qname.length;
       let selfClosing = false;
+      const names = new Set<string>();
       for (;;) {
         while (/\s/.test(src[i] ?? "")) i++;
         if (i >= src.length) return fail(`<${qname}> is never finished`);
@@ -159,9 +184,16 @@ export function parseXml(text: string): DataRead {
         if (quote !== '"' && quote !== "'") return fail(`the value of ${attr} in <${qname}> is not in quotes`);
         const end = src.indexOf(quote, i + 1);
         if (end < 0) return fail(`the value of ${attr} in <${qname}> is never closed`);
-        if (attr !== "xmlns" && !attr.startsWith("xmlns:")) put(el.record, `@${localName(attr)}`, decodeEntities(src.slice(i + 1, end)));
+        const raw = src.slice(i + 1, end);
+        const bad = badCharRef(raw);
+        if (raw.includes("<")) return fail(`the value of ${attr} in <${qname}> contains a <`);
+        if (bad) return fail(`${bad} is not a character XML allows`);
+        if (names.has(attr)) return fail(`attribute ${attr} appears twice in <${qname}>`);
+        names.add(attr);
+        if (attr !== "xmlns" && !attr.startsWith("xmlns:")) put(el.record, `@${localName(attr)}`, decodeEntities(raw));
         i = end + 1;
       }
+      if (!selfClosing && stack.length >= MAX_DEPTH) return fail(`elements are nested more than ${MAX_DEPTH} deep`);
       if (!selfClosing) stack.push(el);
       else if (stack.length > 0) addChild(stack[stack.length - 1], localName(qname), elementValue(el));
       else root = { name: localName(qname), value: elementValue(el) };

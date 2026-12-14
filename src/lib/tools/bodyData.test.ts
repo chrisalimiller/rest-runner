@@ -120,6 +120,37 @@ describe("XML as data", () => {
     expect(value(parseXml("<!-- a --><!DOCTYPE r><r><!-- b --><?pi x?><c>1</c></r><!-- end -->"))).toEqual({ r: { c: "1" } });
   });
 
+  it("skips a DOCTYPE whose quotes or comments hold a > or ]", () => {
+    const quoted = `<!DOCTYPE r [<!ENTITY e "a > b ] c"><!ENTITY f 'it>s'>]><r>1</r>`;
+    expect(value(parseXml(quoted))).toEqual({ r: "1" });
+    expect(value(parseXml(`<!DOCTYPE r [<!-- don't > ] --><!ENTITY e "x">]><r>1</r>`))).toEqual({ r: "1" });
+    expect(value(parseXml(`<!DOCTYPE r SYSTEM "a>b.dtd"><r>1</r>`))).toEqual({ r: "1" });
+    expect(message(parseXml(`<!DOCTYPE r [<!ENTITY e "never closed>]><r/>`))).toBe("line 1: the DOCTYPE is never closed");
+  });
+
+  it("allows 200 levels of elements and refuses the 201st, without recursing", () => {
+    const nest = (n: number) => "<a>".repeat(n) + "x" + "</a>".repeat(n);
+    expect(parseXml(nest(200)).ok).toBe(true);
+    expect(message(parseXml(nest(201)))).toBe("line 1: elements are nested more than 200 deep");
+    expect(message(parseXml("<a>".repeat(100_000)))).toBe("line 1: elements are nested more than 200 deep");
+  });
+
+  it.each([
+    ['<a x="1" x="2"/>', "line 1: attribute x appears twice in <a>"],
+    ['<a p:x="1" p:x="2"/>', "line 1: attribute p:x appears twice in <a>"],
+    ['<a x="1 < 2"/>', "line 1: the value of x in <a> contains a <"],
+    ["<a>&#0;</a>", "line 1: &#0; is not a character XML allows"],
+    ["<a>x &#xD800; y</a>", "line 1: &#xD800; is not a character XML allows"],
+    ['<a x="&#55357;"/>', "line 1: &#55357; is not a character XML allows"],
+    ['<a x="&#x0;"/>', "line 1: &#x0; is not a character XML allows"],
+  ])("refuses %j with a message, never a throw", (xml, why) => {
+    expect(message(parseXml(xml))).toBe(why);
+  });
+
+  it("lets the last of two attributes with one local name win, and reads a character reference beyond the surrogates", () => {
+    expect(value(parseXml('<a x="1" y:x="2" z="&#x1F600;"/>'))).toEqual({ a: { "@x": "2", "@z": "😀" } });
+  });
+
   it.each([
     ["<a><b></a>", "line 1: expected </b>, found </a>"],
     ["<a>\n<b>", "line 2: the body ends before </b>"],
