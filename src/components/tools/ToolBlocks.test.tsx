@@ -527,3 +527,44 @@ describe("Use mode has no edit controls", () => {
     expect(html).toContain('<h3 class="tool-block-title">Subscriber</h3>');
   });
 });
+
+describe("colour rules and links in Use mode", () => {
+  /** The sample tool with the first field of one block changed. */
+  function withField(blockId: string, patch: Partial<Tool["blocks"][number]["fields"][number]>): Tool {
+    return { ...tool, blocks: tool.blocks.map((b) => (b.id === blockId ? { ...b, fields: b.fields.map((f, i) => (i === 0 ? { ...f, ...patch } : f)) } : b)) };
+  }
+  const critical = { when: { op: "eq" as const, value: "suspended" }, tone: "critical" as const };
+
+  it("a Fields value is a pill in its tone, and a value no rule matches stays plain text", () => {
+    const t = withField("b-subscriber", { path: "$.state", rules: [critical] });
+    expect(card("b-subscriber", stateOf([done("c-subscriber", { state: "suspended" })]), t)).toContain('<dd><span class="tool-badge tool-rule rule-critical">suspended</span></dd>');
+    expect(card("b-subscriber", stateOf([done("c-subscriber", { state: "active" })]), t)).toContain("<dd>active</dd>");
+  });
+
+  it("a Table cell is a pill in its tone", () => {
+    const t = withField("b-invoices", { rules: [{ when: { op: "contains" as const, value: "INV-2" }, tone: "warning" as const }] });
+    const html = card("b-invoices", stateOf([done("c-invoices", { invoices: [{ number: "INV-1", amount: 40, paid: true }, { number: "INV-2", amount: 40, paid: false }] })]), t);
+    expect(html).toContain('<span class="tool-badge tool-rule rule-warning">INV-2</span>');
+    expect(html).toContain("<td>INV-1</td>");
+  });
+
+  it("a Number value takes the tone as a colour of its text", () => {
+    const t = withField("b-balance", { rules: [{ when: { op: "gt" as const, value: "1000" }, tone: "good" as const }] });
+    expect(card("b-balance", stateOf([done("c-account", { balance: 1250 })]), t)).toContain('class="tool-number-value rule-good"');
+    expect(card("b-balance", stateOf([done("c-account", { balance: 5 })]), t)).toContain('class="tool-number-value"');
+  });
+
+  it("a link value is an anchor that opens outside the app, and only for http and https", () => {
+    const t = withField("b-subscriber", { path: "$.url", format: "link" });
+    const html = card("b-subscriber", stateOf([done("c-subscriber", { url: "https://example.com/a?b=1&c=2" })]), t);
+    expect(html).toContain('<a class="tool-link" href="https://example.com/a?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">https://example.com/a?b=1&amp;c=2</a>');
+    const bad = card("b-subscriber", stateOf([done("c-subscriber", { url: "javascript:alert(1)" })]), t);
+    expect(bad).toContain("<dd>javascript:alert(1)</dd>");
+    expect(bad).not.toContain("<a ");
+  });
+
+  it("a link that also has a rule is one pill link", () => {
+    const t = withField("b-subscriber", { path: "$.url", format: "link", rules: [{ when: { op: "not-empty" as const }, tone: "info" as const }] });
+    expect(card("b-subscriber", stateOf([done("c-subscriber", { url: "https://example.com" })]), t)).toContain('<a class="tool-badge tool-rule rule-info tool-link" href="https://example.com"');
+  });
+});

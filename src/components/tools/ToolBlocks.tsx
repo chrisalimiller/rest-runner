@@ -28,6 +28,7 @@ import {
   eachStatusText,
   perItemListName,
   type CallView,
+  type CellMark,
   type CellStatus,
   type RowDetail,
 } from "../../lib/tools/view";
@@ -507,6 +508,29 @@ function EmptyNote({ reason }: { reason: EmptyReason }) {
   );
 }
 
+/**
+ * A value that stands out: a pill in the tone its rules gave it, or a link. Only the address the view checked
+ * (http or https) is ever put in `href`, and it opens outside the app's window.
+ */
+function MarkedValue({ text, mark }: { text: string; mark?: CellMark | null }) {
+  if (!mark) return <>{text}</>;
+  const cls = [mark.tone ? `tool-badge tool-rule rule-${mark.tone}` : "", mark.href !== undefined ? "tool-link" : ""].filter(Boolean).join(" ");
+  if (mark.href === undefined) return <span className={cls}>{text}</span>;
+  return (
+    <a
+      className={cls}
+      href={mark.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      // A link in a row of a pick table opens; it does not also pick the row.
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {text}
+    </a>
+  );
+}
+
 function FieldTableView({ table }: { table: FieldTable }) {
   const [count, setCount] = useState(table.max);
   const { ids, left } = windowRows(table.rows.map((_, i) => i), count);
@@ -556,7 +580,7 @@ function OkBody({ block, tool, call, result, state, actions, tableUi, edit }: { 
                 {r.label}
                 {edit && <FieldEdit block={block} index={i} kind="field" edit={edit} />}
               </dt>
-              <dd>{r.table ? <FieldTableView table={r.table} /> : r.empty ? <EmptyNote reason={r.empty} /> : r.value}</dd>
+              <dd>{r.table ? <FieldTableView table={r.table} /> : r.empty ? <EmptyNote reason={r.empty} /> : <MarkedValue text={r.value} mark={r.mark} />}</dd>
             </div>
           ))}
         </dl>
@@ -566,7 +590,7 @@ function OkBody({ block, tool, call, result, state, actions, tableUi, edit }: { 
       const n = numberView(block, call, result);
       return (
         <p className="tool-number">
-          {n.empty ? <EmptyNote reason={n.empty} /> : <span className="tool-number-value">{n.value}</span>}
+          {n.empty ? <EmptyNote reason={n.empty} /> : <span className={n.tone ? `tool-number-value rule-${n.tone}` : "tool-number-value"}>{n.value}</span>}
           {n.unit && !n.empty && <span className="tool-number-unit">{n.unit}</span>}
           {edit && block.fields[0] && <FieldEdit block={block} index={0} kind="field" edit={edit} />}
         </p>
@@ -730,10 +754,10 @@ function TableBody({ block, tool, call, result, state, actions, ui, edit }: { bl
                             ) : (
                               <span className="tool-row-toggle-gap" aria-hidden="true" />
                             )}
-                            {cellContent(cell, t.cellStatus?.[ri]?.[ci] ?? null, actions, state.running)}
+                            {cellContent(cell, t.cellStatus?.[ri]?.[ci] ?? null, t.marks?.[ri]?.[ci] ?? null, actions, state.running)}
                           </span>
                         ) : (
-                          cellContent(cell, t.cellStatus?.[ri]?.[ci] ?? null, actions, state.running)
+                          cellContent(cell, t.cellStatus?.[ri]?.[ci] ?? null, t.marks?.[ri]?.[ci] ?? null, actions, state.running)
                         )}
                       </td>
                     ))}
@@ -772,8 +796,8 @@ function TableBody({ block, tool, call, result, state, actions, ui, edit }: { bl
 }
 
 /** A cell of a column from a per-item call: its value, or what the item is doing, with Retry when it failed. */
-function cellContent(cell: string, status: CellStatus | null, actions: BoardActions, lookupRunning: boolean) {
-  if (!status) return cell;
+function cellContent(cell: string, status: CellStatus | null, mark: CellMark | null, actions: BoardActions, lookupRunning: boolean) {
+  if (!status) return <MarkedValue text={cell} mark={mark} />;
   if (status.kind !== "failed") return cell;
   return (
     <span className="tool-item-failed">
