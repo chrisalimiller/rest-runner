@@ -59,6 +59,7 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
     ? `Saved lookup · ${whenLabel(state.viewing.startedAt)}${state.viewing.environmentName ? ` · ${state.viewing.environmentName}` : ""}${inputsSummary(state.viewing.inputs) ? ` · ${inputsSummary(state.viewing.inputs)}` : ""} · Nothing was sent`
     : "";
   const hasAny = Object.keys(state.results).length > 0 || state.running;
+  const failedNote = refreshNote(tool, state.refreshFailed);
   const boardActions: BoardActions = { ...actions, onRunKey: onLookup };
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -146,9 +147,9 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
             )}
           </div>
         </form>
-        {refreshNote(tool, state.refreshFailed) && (
+        {failedNote && (
           <p className="tool-refresh-note small tone-warn" role="status">
-            {refreshNote(tool, state.refreshFailed)}
+            {failedNote}
           </p>
         )}
         {tool.refresh && refreshPaused && !state.error && (
