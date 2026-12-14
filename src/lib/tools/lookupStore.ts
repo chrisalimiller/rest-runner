@@ -2,6 +2,7 @@ import { redactRunForStorage } from "../redactStorage";
 import { done, openDb, result, TOOL_LOOKUPS } from "../testing/testRunStore";
 import { base64ToBytes, lossyText, textOnly } from "../responseBody";
 import type { ResponseResult } from "../types";
+import { isImageResponse } from "./responseValue";
 import type { LookupRecord } from "./types";
 
 /** Recent lookups kept for each tool. Older ones are removed. */
@@ -38,8 +39,15 @@ export function restoreBodies(record: LookupRecord): LookupRecord {
   return { ...record, results: record.results.map((r) => ({ ...restore(r), ...(r.each ? { each: r.each.map(restore) } : {}) })) };
 }
 
+/**
+ * Bytes are kept only for an image, the one thing that reads them. Any other body is kept as the text it decodes to:
+ * redaction masks text, so a secret in bytes (Latin-1 text, say) would come back whole when the lookup is opened.
+ */
 function cutBodies<T extends { response?: ResponseResult }>(item: T, maxBody: number): T {
-  return item.response && bodySize(item.response) > maxBody ? { ...item, response: textOnly(item.response, maxBody) } : item;
+  const res = item.response;
+  if (!res) return item;
+  const keepsBytes = res.bodyBase64 !== undefined && isImageResponse(res) && bodySize(res) <= maxBody;
+  return keepsBytes ? item : { ...item, response: textOnly(res, maxBody) };
 }
 
 function dropped(res: ResponseResult): ResponseResult {
@@ -47,8 +55,8 @@ function dropped(res: ResponseResult): ResponseResult {
 }
 
 /**
- * Cuts response bodies to MAX_LOOKUP_BODY (1 MB), each item of a per-item call too. When the bodies of the whole
- * lookup are still more than `maxTotal`, the oldest bodies (by when they were sent) are dropped first.
+ * Cuts response bodies to MAX_LOOKUP_BODY (1 MB), each item of a per-item call too, and keeps bytes only for images.
+ * When the bodies of the whole lookup are still more than `maxTotal`, the oldest bodies (by when they were sent) are dropped first.
  */
 export function trimLookup(record: LookupRecord, maxBody = MAX_LOOKUP_BODY, maxTotal = MAX_LOOKUP_BODIES): LookupRecord {
   const results = record.results.map((r) => {

@@ -223,15 +223,26 @@ export function responseText(source: ResponseSource | undefined, pattern = ""): 
   return { ok: true, value: match.length > 1 ? (match[1] ?? "") : match[0] };
 }
 
+const IMAGE_MIME = /^image\/[\w.+-]+$/;
+
+/** The type the response is shown as: the stated one, or what image bytes say when the type is the catch-all octet-stream. */
+function shownMime(response: ResponseResult): string {
+  const mime = (headerValue(response.headers, "content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (mime === "application/octet-stream" && response.bodyBase64 !== undefined) return sniffImageMime(base64ToBytes(response.bodyBase64.slice(0, 24) as Base64)) ?? mime;
+  return mime;
+}
+
+/** Whether an Image block can show this response. Its bytes are the one thing that reads `bodyBase64`. */
+export function isImageResponse(response: ResponseResult): boolean {
+  return IMAGE_MIME.test(shownMime(response));
+}
+
 export function responseImage(source: ResponseSource | undefined): ValueResult {
   const gone = noResponse(source);
   if (gone) return fail(gone);
   const response = source!.response!;
-  let mime = (headerValue(response.headers, "content-type") ?? "").split(";")[0].trim().toLowerCase();
-  if (mime === "application/octet-stream" && response.bodyBase64 !== undefined) {
-    mime = sniffImageMime(base64ToBytes(response.bodyBase64.slice(0, 24) as Base64)) ?? mime;
-  }
-  if (!/^image\/[\w.+-]+$/.test(mime)) return fail({ kind: "not-image", contentType: mime });
+  const mime = shownMime(response);
+  if (!IMAGE_MIME.test(mime)) return fail({ kind: "not-image", contentType: mime });
   if (response.body === "") return fail({ kind: "not-text", body: "empty" });
   if (response.bodyBase64 !== undefined) return { ok: true, value: `data:${mime};base64,${response.bodyBase64}` };
   // SVG is text, so its bytes were UTF-8 and came as the body itself. Shown in an <img>, its scripts never run.
