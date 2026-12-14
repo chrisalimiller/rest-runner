@@ -227,6 +227,14 @@ export interface ToolSettings {
   keepHistory: boolean;
 }
 
+/** The choices for how often Use mode looks up again by itself. */
+export const REFRESH_SECONDS = [30, 60, 300, 900] as const;
+export type RefreshSeconds = (typeof REFRESH_SECONDS)[number];
+
+export interface ToolRefresh {
+  everySeconds: RefreshSeconds;
+}
+
 export interface Tool {
   id: string;
   name: string;
@@ -235,6 +243,8 @@ export interface Tool {
   calls: ToolCall[];
   blocks: ToolBlock[];
   settings: ToolSettings;
+  /** Use mode looks up again by itself this often while the tool is on screen. Off when missing. */
+  refresh?: ToolRefresh;
 }
 
 /**

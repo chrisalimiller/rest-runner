@@ -72,6 +72,13 @@ describe("cleanTools", () => {
     expect(t).toEqual({ id: "t1", name: "Tool", description: "", inputs: [], calls: [], blocks: [], settings: { environmentId: null, runOnOpen: false, keepHistory: true } });
   });
 
+  it("keeps a valid refresh setting and drops anything else", () => {
+    const refreshOf = (refresh: unknown) => cleanTools([{ id: "t", refresh }])[0].refresh;
+    for (const everySeconds of [30, 60, 300, 900]) expect(refreshOf({ everySeconds })).toEqual({ everySeconds });
+    for (const bad of [{ everySeconds: 45 }, { everySeconds: "30" }, { everySeconds: 0 }, {}, 30, "30", null, undefined, []]) expect(refreshOf(bad)).toBeUndefined();
+    expect("refresh" in cleanTools([{ id: "t", refresh: { everySeconds: 7 } }])[0]).toBe(false);
+  });
+
   it("drops entries that cannot be used and keeps ids unique", () => {
     const tools = cleanTools([null, 3, { name: "no id" }, { id: "a" }, { id: "a", name: "dup" }]);
     expect(tools.map((t) => t.id)).toEqual(["a"]);

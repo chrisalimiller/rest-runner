@@ -110,6 +110,25 @@ describe("hidden table columns in a tools file", () => {
   });
 });
 
+describe("auto-refresh in a tools file", () => {
+  it("needs version 6, and only a tool that refreshes does", () => {
+    const { collections, tool } = setup();
+    const refreshing = { ...tool, refresh: { everySeconds: 60 as const } };
+    expect(toolsVersionNeeded([tool])).toBe(1);
+    expect(toolsVersionNeeded([tool, refreshing])).toBe(6);
+    expect(JSON.parse(toToolsFile([tool], collections)).version).toBe(1);
+    expect(JSON.parse(toToolsFile([refreshing], collections)).version).toBe(6);
+  });
+  it("round-trips the setting, and drops a broken one on import", () => {
+    const { collections, tool } = setup();
+    const file = toToolsFile([{ ...tool, refresh: { everySeconds: 300 } }], collections);
+    expect(importToolsFile(file, { tools: [], collections: [] }).tools[0].refresh).toEqual({ everySeconds: 300 });
+    const broken = JSON.parse(file);
+    broken.tools[0].refresh = { everySeconds: 5 };
+    expect(importToolsFile(JSON.stringify(broken), { tools: [], collections: [] }).tools[0].refresh).toBeUndefined();
+  });
+});
+
 describe("pagination in a tools file", () => {
   const paged = { kind: "cursor", cursorPath: "$.next", param: "after", itemsPath: "$.data", maxPages: 5 } as const;
   it("needs version 5, and only a tool that uses it does", () => {
@@ -163,6 +182,6 @@ describe("list transforms in a tools file", () => {
   });
 
   it("refuses a file from a newer version", () => {
-    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 6, tools: [], requests: [] }), { tools: [], collections: [] })).toThrow(/newer/);
+    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 7, tools: [], requests: [] }), { tools: [], collections: [] })).toThrow(/newer/);
   });
 });
