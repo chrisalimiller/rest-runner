@@ -4,7 +4,7 @@ import { chartIsReady, seriesSlot } from "./chartSpec";
 import { readList, type ValueResolver } from "./lists";
 import { emptyMessage, responseJson, type EmptyReason } from "./responseValue";
 import type { CallResult, ChartAxis, ChartKind, ChartSpec, FieldFormat, ToolBlock, ToolCall } from "./types";
-import { formatFieldValue, sortKey, tableRows } from "./view";
+import { firstListAt, formatFieldValue, sortKey, tableRows } from "./view";
 
 /**
  * What a Chart block draws, as plain numbers. `chartView` reads the block's source (a list, through the same readList path a
@@ -106,7 +106,8 @@ function chartItems(spec: ChartSpec, call: ToolCall, result: CallResult | undefi
   const listId = spec.source.listId;
   if (listId === undefined) {
     const items = tableRows(call, result, undefined, resolve);
-    return items.length > 0 || call.pickRow ? { ok: true, items } : { ok: false, reason: { kind: "no-list" } };
+    // A response that holds a list with nothing in it is a chart with no points; one with no list at all is a problem to name.
+    return items.length > 0 || call.pickRow || firstListAt(body.value) ? { ok: true, items } : { ok: false, reason: { kind: "no-list" } };
   }
   const read = readList(listSource(call, result, resolve), listId);
   return read.ok ? read : { ok: false, reason: { kind: "list", message: read.message } };

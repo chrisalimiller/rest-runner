@@ -12,7 +12,7 @@ const actions: BoardActions = { onInput: () => {}, onRunKey: () => {}, onRetry: 
 
 const spec = (kind: ChartSpec["kind"], y = 2): ChartSpec => ({
   kind,
-  source: { kind: "list", x: { path: "$.day", label: "Day", format: "date" }, y: [{ path: "$.ok", label: "OK", format: "number" }, { path: "$.bad", label: "Bad", format: "number" }].slice(0, y) },
+  source: { kind: "list", x: { path: "$.day", label: "Day", format: "date" }, y: [{ path: "$.ok", label: "OK", format: "number" as const }, { path: "$.bad", label: "Bad", format: "number" as const }].slice(0, y) },
 });
 const rows = Array.from({ length: 6 }, (_, i) => ({ day: `2026-12-0${i + 1}`, ok: 10 + i * 3, bad: 5 - i }));
 
