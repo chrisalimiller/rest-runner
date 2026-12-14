@@ -15,7 +15,7 @@ function isNumeric(text: string): boolean {
   return text.trim() !== "" && Number.isFinite(Number(text));
 }
 
-function tidy(n: number): number | undefined {
+function roundFloatNoise(n: number): number | undefined {
   return Number.isFinite(n) ? Number(n.toPrecision(12)) : undefined;
 }
 
@@ -193,7 +193,7 @@ function evaluate(e: Expr, item: unknown): Val {
     }
     case "neg": {
       const n = asNumber(evaluate(e.e, item));
-      return n === undefined ? undefined : tidy(-n);
+      return n === undefined ? undefined : roundFloatNoise(-n);
     }
     case "bin": {
       const l = evaluate(e.l, item);
@@ -205,13 +205,13 @@ function evaluate(e: Expr, item: unknown): Val {
       if (a === undefined || b === undefined) return undefined;
       switch (e.op) {
         case "+":
-          return tidy(a + b);
+          return roundFloatNoise(a + b);
         case "-":
-          return tidy(a - b);
+          return roundFloatNoise(a - b);
         case "*":
-          return tidy(a * b);
+          return roundFloatNoise(a * b);
         case "/":
-          return b === 0 ? undefined : tidy(a / b);
+          return b === 0 ? undefined : roundFloatNoise(a / b);
       }
     }
   }
@@ -253,9 +253,9 @@ function aggregateOf(a: Aggregate, items: readonly unknown[]): number | undefine
   const nums = items.map((it) => numberAt(it, a.path)).filter((n): n is number => n !== undefined);
   switch (a.fn) {
     case "sum":
-      return tidy(nums.reduce((t, n) => t + n, 0));
+      return roundFloatNoise(nums.reduce((t, n) => t + n, 0));
     case "avg":
-      return nums.length > 0 ? tidy(nums.reduce((t, n) => t + n, 0) / nums.length) : undefined;
+      return nums.length > 0 ? roundFloatNoise(nums.reduce((t, n) => t + n, 0) / nums.length) : undefined;
     case "min":
       return nums.length > 0 ? Math.min(...nums) : undefined;
     case "max":
