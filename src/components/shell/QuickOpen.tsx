@@ -26,7 +26,6 @@ import { listFlowRuns } from "../../lib/flows/flowRunStore";
 import { loadFlows } from "../../lib/flows/flows";
 import { loadTools } from "../../lib/tools/tools";
 import { useEscape } from "../useEscape";
-import { useExitTransition } from "../useExitTransition";
 import { useFocusTrap } from "../useFocusTrap";
 import { SearchIcon } from "./Icons";
 import type { Mode } from "./TopBar";
@@ -88,8 +87,6 @@ export function QuickOpen({ mode, onClose, onPick, onClearHistory, commands, ctx
   }, [active]);
 
   const box = useRef<HTMLDivElement>(null);
-  const backdrop = useRef<HTMLDivElement>(null);
-  useExitTransition(backdrop);
   useEscape(onClose);
   useFocusTrap(box);
 
@@ -119,7 +116,7 @@ export function QuickOpen({ mode, onClose, onPick, onClearHistory, commands, ctx
 
   let index = -1;
   return (
-    <div ref={backdrop} data-state="open" className="modal-backdrop quick-open-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="modal-backdrop quick-open-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={box} className="quick-open" role="dialog" aria-modal="true" aria-label="Quick open" onKeyDown={onKeyDown}>
         <label className="quick-open-input">
           <SearchIcon />

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { earlierSendLabel, earlierSendTone, sendTooltip, whenLabel, type EarlierSend } from "../../lib/earlierSends";
 import { moveIndex } from "../../lib/listbox";
+import { ExitDiv } from "../ExitDiv";
 import type { HistoryEntry } from "../../lib/types";
 
 interface Props {
@@ -93,7 +94,7 @@ export function EarlierSendsSelect({ items, currentId, envName, history, onOpen 
         <span className="earlier-caret" aria-hidden />
       </button>
       {open && (
-        <div id={`${id}-list`} role="listbox" className="earlier-list-popup" aria-label="Earlier sends of this request">
+        <ExitDiv id={`${id}-list`} role="listbox" className="earlier-list-popup rr-pop rr-pop-tr" aria-label="Earlier sends of this request">
           <div className="earlier-list-head">Sends of this request</div>
           {items.map((item, i) => (
             <div
@@ -112,7 +113,7 @@ export function EarlierSendsSelect({ items, currentId, envName, history, onOpen 
               {i === 0 && <span className="earlier-option-tag">Latest</span>}
             </div>
           ))}
-        </div>
+        </ExitDiv>
       )}
     </div>
   );

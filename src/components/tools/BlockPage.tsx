@@ -7,6 +7,7 @@ import type { BlockType, Tool, ToolBlock } from "../../lib/tools/types";
 import { TrashIcon } from "../shell/Icons";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
 import { BlockCard, type BoardActions } from "./ToolBlocks";
+import { playFlip, snapshotRects, type Rects } from "../../lib/flip";
 
 /** What a dragged block carries. */
 export const BLOCK_DRAG_TYPE = "application/x-rest-runner-block";
@@ -36,12 +37,23 @@ export function BlockPage({ tool, state, findRequest, actions, selectedId, onSel
   const rows = groupRows(tool.blocks);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [announce, setAnnounce] = useState("");
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const rectsRef = useRef<Rects>(new Map());
+  const order = tool.blocks.map((b) => `${b.id}@${b.row}`).join(",");
+  // FLIP: blocks glide from where they were to their new slot after a drop or an Alt + arrow step.
+  useLayoutEffect(() => {
+    const before = rectsRef.current;
+    if (before.size === 0) return;
+    rectsRef.current = new Map();
+    playFlip(scrollRef.current, "data-block-id", before, 200, "xy");
+  }, [order]);
 
   const drop = (target: DropTarget) => {
     if (!drag) return;
     const next = moveBlock(tool.blocks, drag.id, target);
     setDrag(null);
     if (next !== tool.blocks) {
+      rectsRef.current = snapshotRects(scrollRef.current, "data-block-id");
       onBlocks(next);
       setAnnounce(`Moved ${blockName(tool.blocks.find((b) => b.id === drag.id))}.`);
     }
@@ -49,6 +61,7 @@ export function BlockPage({ tool, state, findRequest, actions, selectedId, onSel
   const step = (id: string, s: BlockStep) => {
     const next = stepBlock(tool.blocks, id, s);
     if (next === tool.blocks) return;
+    rectsRef.current = snapshotRects(scrollRef.current, "data-block-id");
     onBlocks(next);
     const moved = next.find((b) => b.id === id);
     const r = groupRows(next);
@@ -87,7 +100,7 @@ export function BlockPage({ tool, state, findRequest, actions, selectedId, onSel
         <h3>Page</h3>
         <span className="muted small">Up to 3 blocks per row. Drag a block by its handle, or press Alt + an arrow key on it.</span>
       </div>
-      <div className="build-page-scroll" onClick={(e) => e.target === e.currentTarget && onSelect(null)}>
+      <div className="build-page-scroll" ref={scrollRef} onClick={(e) => e.target === e.currentTarget && onSelect(null)}>
         {rows.length === 0 && !drag && (
           <p className="muted build-empty">
             This page is empty. Type <kbd>/</kbd> below or press Add block to put the first block on it.

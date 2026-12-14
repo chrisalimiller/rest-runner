@@ -1,0 +1,38 @@
+/*
+ * Trigger-anchored popovers and warm hover cards (plan 002).
+ * Popovers grow from the edge of their trigger (scale .96 -> 1, 150ms in / 100ms out). Exit plays on an inert
+ * ghost clone (see useExitTransition) so closing never blocks clicks underneath. The doubled `.rr-pop.rr-pop`
+ * selectors out-rank the older per-component pop-drop rules regardless of stylesheet order.
+ */
+@keyframes rr-pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.96); } }
+@keyframes rr-pop-out { to { opacity: 0; transform: translateY(-4px) scale(0.96); } }
+@keyframes rr-pop-flyout-in { from { opacity: 0; transform: translateX(-6px) scale(0.97); } }
+@keyframes rr-pop-flyout-out { to { opacity: 0; transform: translateX(-6px) scale(0.97); } }
+@keyframes rr-pop-card-in { from { opacity: 0; transform: scale(0.97); } }
+@keyframes rr-pop-card-out { to { opacity: 0; transform: scale(0.97); } }
+@keyframes rr-pop-fade-in { from { opacity: 0; } }
+@keyframes rr-pop-fade-out { to { opacity: 0; } }
+
+.rr-pop.rr-pop { animation: rr-pop-in 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; transform-origin: top left; }
+.rr-pop.rr-pop[data-state="closing"] { pointer-events: none; animation: rr-pop-out 100ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+.rr-pop.rr-pop.rr-pop-tl { transform-origin: top left; }
+.rr-pop.rr-pop.rr-pop-tr { transform-origin: top right; }
+
+.rr-pop-flyout.rr-pop-flyout { animation: rr-pop-flyout-in 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; transform-origin: left center; }
+.rr-pop-flyout.rr-pop-flyout[data-state="closing"] { pointer-events: none; animation: rr-pop-flyout-out 100ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+
+.rr-pop-card.rr-pop-card { animation: rr-pop-card-in 125ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; transform-origin: top center; }
+.rr-pop-card.rr-pop-card.above { transform-origin: bottom center; }
+.rr-pop-card.rr-pop-card[data-state="closing"] { pointer-events: none; animation: rr-pop-card-out 100ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+/* Sliding straight from one {{variable}} to the next: no re-entrance. */
+.rr-pop-card.rr-pop-card[data-instant="true"][data-state="open"] { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rr-pop.rr-pop,
+  .rr-pop-flyout.rr-pop-flyout,
+  .rr-pop-card.rr-pop-card { animation: rr-pop-fade-in 100ms linear both; }
+  .rr-pop.rr-pop[data-state="closing"],
+  .rr-pop-flyout.rr-pop-flyout[data-state="closing"],
+  .rr-pop-card.rr-pop-card[data-state="closing"] { animation: rr-pop-fade-out 100ms linear both; }
+  .rr-pop-card.rr-pop-card[data-instant="true"][data-state="open"] { animation: none; }
+}

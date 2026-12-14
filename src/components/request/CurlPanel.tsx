@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useExitTransition } from "../useExitTransition";
+import "../panelsSidebarMotion.css";
 import { CURL_SHELL_LABELS, requestToCurl, type CurlShell } from "../../lib/curl";
 import { Collapse } from "../Collapse";
 import { RainbowText } from "../RainbowText";
@@ -25,6 +27,8 @@ interface Props {
 
 /** The curl command Send would run, with variables filled in, ready to copy into a terminal. */
 export function CurlPanel({ def, vars, envName }: Props) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  useExitTransition(rootRef);
   const certificates = useCertificates();
   const [shell, setShell] = useState<CurlShell>(() => load<CurlShell>(SHELL_KEY, defaultShell(), (x) => x === "bash" || x === "cmd"));
   const [copied, setCopied] = useState(false);
@@ -51,7 +55,7 @@ export function CurlPanel({ def, vars, envName }: Props) {
   };
 
   return (
-    <div className={collapsed ? "curl-panel collapsed" : "curl-panel"} aria-label="cURL command">
+    <div ref={rootRef} data-state="open" className={collapsed ? "curl-panel rr-curl-reveal collapsed" : "curl-panel rr-curl-reveal"} aria-label="cURL command">
       <div className="curl-head">
         <div className="segmented" role="tablist" aria-label="Terminal">
           {SHELLS.map((s) => (

@@ -120,6 +120,8 @@ import {
 import { isArray, isString, isStringArray, isStringRecord, load, save } from "./lib/storage";
 import { loadConfirmProduction, productionToConfirm } from "./lib/productionGuard";
 import { matchesShortcut } from "./lib/shortcuts";
+import { ExitDiv } from "./components/ExitDiv";
+import "./components/panelsSidebarMotion.css";
 import { ConfirmProductionDialog } from "./components/shell/ConfirmProductionDialog";
 import type { HistoryEntry, RequestDef, SendOutcome } from "./lib/types";
 import { nextResponseHidden, tabRowNeededWidth, unfoldedRequestWidth } from "./lib/responseFold";
@@ -310,7 +312,7 @@ export default function App({ active = true, shell, command }: Props) {
   const [curlBanners, setCurlBanners] = useState<Record<string, CurlBannerState>>({});
   const [curlDialog, setCurlDialog] = useState<CurlDialogState | null>(null);
   // The collections sidebar: docked at the left when the window is wide, floating over the panes (with a scrim) when it is not.
-  const [sideCollapsed, toggleSideCollapsed] = useCollapsed("rest-runner.requests-sidebar-collapsed");
+  const [sideCollapsed, toggleSideCollapsed, sideAnimating] = useCollapsed("rest-runner.requests-sidebar-collapsed");
   const viewportWidth = useViewportWidth();
   const sideOverlay = viewportWidth < SIDEBAR_OVERLAY_BELOW;
   const [overlayOpen, setOverlayOpen] = useState(false);
@@ -319,7 +321,14 @@ export default function App({ active = true, shell, command }: Props) {
   const [sideTab, setSideTab] = useState<SidebarTab>("collections");
   const [sideQuery, setSideQuery] = useState("");
   const sideOpen = sideOverlay ? overlayOpen : !sideCollapsed;
-  const toggleSidebar = () => (sideOverlay ? setOverlayOpen((o) => !o) : toggleSideCollapsed());
+  const toggleSidebar = (instant = false) => {
+    if (instant) {
+      document.body.classList.add("sidebar-instant");
+      requestAnimationFrame(() => document.body.classList.remove("sidebar-instant"));
+    }
+    if (sideOverlay) setOverlayOpen((o) => !o);
+    else toggleSideCollapsed(instant);
+  };
   const toggleSidebarRef = useRef(toggleSidebar);
   toggleSidebarRef.current = toggleSidebar;
   const closeOverlay = () => setOverlayOpen(false);
@@ -1067,7 +1076,7 @@ export default function App({ active = true, shell, command }: Props) {
       }
       if (matchesShortcut("toggle-sidebar", e)) {
         e.preventDefault();
-        toggleSidebarRef.current();
+        toggleSidebarRef.current(true);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1258,7 +1267,7 @@ export default function App({ active = true, shell, command }: Props) {
   ) : null;
   // Docked, the sidebar sits in a slot whose width animates; it stays mounted until the close has finished.
   const sidebar = sideOverlay ? (
-    sidebarEl
+    sidebarEl && <ExitDiv className="side-overlay-wrap">{sidebarEl}</ExitDiv>
   ) : (
     <div className={`side-slot ${sideOpen ? "open" : ""}`} inert={!sideOpen}>
       {sidebarEl}
@@ -1289,10 +1298,10 @@ export default function App({ active = true, shell, command }: Props) {
         }}
       />
       <SecretStatusBanner variant="shell" hasSecrets={hasSecretVars(environments)} />
-      <div className="requests-body" ref={bodyRef} style={{ "--side-w": `${sideNav.width}px` } as React.CSSProperties}>
+      <div className="requests-body" ref={bodyRef} data-sidebar-animate={sideAnimating ? "true" : undefined} style={{ "--side-w": `${sideNav.width}px` } as React.CSSProperties}>
         {sidebar}
         {!sideOverlay && sideOpen && <div className="nav-resize requests-nav-resize" {...navHandleProps(sideNav)} />}
-        {sideOverlay && overlayOpen && <div className="side-scrim" onClick={closeOverlay} aria-hidden />}
+        {sideOverlay && overlayOpen && <ExitDiv className="side-scrim" onClick={closeOverlay} aria-hidden />}
         <div className="requests-main">
         {showTabBar(tabs.tabs) && (
           <RequestTabBar

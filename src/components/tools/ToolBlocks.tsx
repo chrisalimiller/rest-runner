@@ -1,4 +1,5 @@
 import { Fragment, useRef, useState } from "react";
+import "../revealsMotion.css";
 import { requestPlaceholders } from "../../lib/request";
 import { formatMs } from "../../lib/earlierSends";
 import type { RequestLookup } from "../../lib/flows/flows";
@@ -156,7 +157,7 @@ export function BlockCard({ block, tool, state, findRequest, actions }: CardProp
         )}
         {menu}
       </header>
-      <div className="tool-block-body">
+      <div className={`tool-block-body${view.kind === "idle" || view.kind === "waiting" || view.kind === "running" || view.kind === "stopped" ? "" : " tool-block-reveal"}`}>
         <BlockBody block={block} tool={tool} call={call} result={result} view={view} state={state} actions={actions} hasRequest={!!def} findRequest={findRequest} />
         {raw && result && (
           <div className="tool-raw">
@@ -331,7 +332,7 @@ function ActionResult({ result, view }: { result: CallResult; view: CallView }) 
   const body = rawResponseText(result);
   const bad = view.kind === "http-error";
   return (
-    <div className="tool-action-result" role="status">
+    <div className="tool-action-result rr-action-reveal" role="status">
       <p className={`small ${bad ? "tone-bad" : "tone-ok"}`}>
         <strong>{statusLabel(view)}</strong>
         {result.response?.statusText ? ` ${result.response.statusText}` : ""}

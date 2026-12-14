@@ -1,5 +1,5 @@
 import { guardStyle } from "../../lib/environments";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { parseCsv } from "../../lib/csv";
 import type { Vars } from "../../lib/template";
 import { checkCounts, failureLine, latestCaseResult } from "../../lib/testing/caseStatus";
@@ -21,6 +21,8 @@ import { sameRequest } from "../../lib/testing/requestSame";
 import { caseRuns, splitCases, type CaseSlot } from "../../lib/testing/plan";
 import { CaseEditor } from "./CaseEditor";
 import { RequestPicker } from "./RequestPicker";
+import { playFlip, prefersReducedMotion, snapshotRects, type Rects } from "../../lib/flip";
+import "../reorderMotion.css";
 
 const MODE_LABELS: Record<RunMode, string> = {
   sequential: "Sequential",
@@ -96,29 +98,84 @@ export function SuiteEditor(props: Props) {
     const g = splitCases(cases);
     return [g.before, g.each, g.after].find((list) => list.some((s) => s.testCase.id === id)) ?? [];
   };
+  const stepsRef = useRef<HTMLDivElement>(null);
+  // FLIP: rows' positions just before a reorder, played back from in the layout effect below.
+  const rectsRef = useRef<Rects>(new Map());
+  const flipHowRef = useRef<"pointer" | "keyboard">("pointer");
+  const captureRects = (how: "pointer" | "keyboard") => {
+    rectsRef.current = snapshotRects(stepsRef.current, "data-case-id");
+    flipHowRef.current = how;
+  };
   const move = (id: string, by: number) => {
     const group = groupOf(suite.cases, id);
     const at = group.findIndex((s) => s.testCase.id === id);
     const to = group[at + by];
-    if (at >= 0 && to) setCases(moveItem(suite.cases, group[at].caseIndex, to.caseIndex));
+    if (at >= 0 && to) {
+      captureRects("keyboard");
+      setCases(moveItem(suite.cases, group[at].caseIndex, to.caseIndex));
+    }
   };
 
   // Reordering by dragging a case's disc (pointer) or with Space and the arrow keys.
   const [lifted, setLifted] = useState<{ id: string; how: "pointer" | "keyboard"; original: TestCase[] } | null>(null);
   const [announcement, setAnnouncement] = useState("");
-  const stepsRef = useRef<HTMLDivElement>(null);
   const liftedId = lifted?.id;
   const liftedHow = lifted?.how;
   /** Moves a case to a position (0-based) inside its own group. */
-  const moveCaseTo = (id: string, to: number) => {
+  const moveCaseTo = (id: string, to: number, how: "pointer" | "keyboard" = "pointer") => {
     const cur = propsRef.current.suite;
     const group = groupOf(cur.cases, id);
     const from = group.findIndex((s) => s.testCase.id === id);
     const target = group[Math.max(0, Math.min(group.length - 1, to))];
     if (from < 0 || !target) return;
     const next = moveItem(cur.cases, group[from].caseIndex, target.caseIndex);
-    if (next !== cur.cases) propsRef.current.onChange({ ...cur, cases: next });
+    if (next !== cur.cases) {
+      captureRects(how);
+      propsRef.current.onChange({ ...cur, cases: next });
+    }
   };
+  const caseOrder = suite.cases.map((c) => c.id).join(",");
+  useLayoutEffect(() => {
+    const before = rectsRef.current;
+    if (before.size === 0) return;
+    rectsRef.current = new Map();
+    playFlip(stepsRef.current, "data-case-id", before, flipHowRef.current === "keyboard" ? 120 : 200);
+  }, [caseOrder]);
+
+  // Opening or closing a case glides the step's height instead of snapping.
+  const heightsRef = useRef<Map<string, number>>(new Map());
+  const prevOpenRef = useRef<string | null>(openCaseId);
+  useLayoutEffect(() => {
+    const root = stepsRef.current;
+    if (!root) return;
+    const bodies = [...root.querySelectorAll<HTMLElement>("[data-case-id] > .step-body")];
+    const prevOpen = prevOpenRef.current;
+    if (prevOpen !== openCaseId) {
+      prevOpenRef.current = openCaseId;
+      const reduce = prefersReducedMotion();
+      for (const el of bodies) {
+        const id = el.parentElement?.dataset.caseId ?? "";
+        if (id !== openCaseId && id !== prevOpen) continue;
+        const activeAnims = typeof el.getAnimations === "function" ? el.getAnimations() : [];
+        const liveHeight = activeAnims.length > 0 ? el.getBoundingClientRect().height : undefined;
+        activeAnims.forEach((a) => a.cancel());
+        const from = liveHeight ?? heightsRef.current.get(id);
+        const to = el.offsetHeight;
+        heightsRef.current.set(id, to);
+        if (reduce || from === undefined || Math.abs(from - to) < 2 || typeof el.animate !== "function") continue;
+        const opening = id === openCaseId;
+        el.animate(
+          [
+            { height: `${from}px`, opacity: opening ? 0.4 : 1, overflow: "hidden" },
+            { height: `${to}px`, opacity: 1, overflow: "hidden" },
+          ],
+          { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+        );
+      }
+    } else {
+      for (const el of bodies) heightsRef.current.set(el.parentElement?.dataset.caseId ?? "", el.offsetHeight);
+    }
+  }, [openCaseId, caseOrder]);
   const say = (id: string, phase: Parameters<typeof reorderAnnouncement>[1]) => {
     const group = groupOf(propsRef.current.suite.cases, id);
     const i = group.findIndex((s) => s.testCase.id === id);
@@ -169,11 +226,12 @@ export function SuiteEditor(props: Props) {
     } else if (lifted?.id === c.id && lifted.how === "keyboard") {
       if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         e.preventDefault();
-        moveCaseTo(c.id, i + (e.key === "ArrowUp" ? -1 : 1));
+        moveCaseTo(c.id, i + (e.key === "ArrowUp" ? -1 : 1), "keyboard");
         // Say it after the move has been applied.
         queueMicrotask(() => say(c.id, "move"));
       } else if (e.key === "Escape") {
         e.preventDefault();
+        captureRects("keyboard");
         propsRef.current.onChange({ ...propsRef.current.suite, cases: lifted.original });
         setLifted(null);
         setAnnouncement(reorderAnnouncement(c.name || `Case ${i + 1}`, "cancel", i + 1, group.length));

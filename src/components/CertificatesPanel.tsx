@@ -7,7 +7,9 @@ import { isTauri } from "../lib/http";
 import { useSectionStatus } from "../lib/sectionStatus";
 import { closeSidePanel, useSidePanels } from "../lib/sidePanels";
 import { ADDING, useCertificates } from "./CertificatesDialog";
+import { ExitAside } from "./ExitAside";
 import "./certificates.css";
+import "./panelsSidebarMotion.css";
 
 const DAY_MS = 86_400_000;
 
@@ -56,10 +58,10 @@ export function CertificatesPanel({ section }: Props) {
   const desktop = isTauri();
 
   return createPortal(
-    <aside
+    <ExitAside
       ref={ref}
       id="certificates-panel"
-      className="certs-panel docked"
+      className="certs-panel docked rr-overlay-panel"
       aria-label="Certificates"
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented) {
@@ -136,7 +138,7 @@ export function CertificatesPanel({ section }: Props) {
           + Add certificate or CA
         </button>
       </div>
-    </aside>,
+    </ExitAside>,
     slot,
   );
 }

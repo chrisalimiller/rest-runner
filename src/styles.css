@@ -85,8 +85,9 @@
   --dur-fast: 100ms;
   --dur-base: 160ms;
   --dur-slow: 280ms;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --r-pill: 999px;
   --ok-subtle: rgba(63, 185, 80, 0.15);
   --bad-subtle: rgba(248, 81, 73, 0.15);
@@ -687,8 +688,10 @@ button:disabled {
   line-height: 1;
 }
 
-.icon-btn:hover {
-  color: var(--bad);
+@media (hover: hover) and (pointer: fine) {
+  .icon-btn:hover {
+    color: var(--bad);
+  }
 }
 
 .link-btn {
@@ -1206,6 +1209,7 @@ table.results tr.selected {
 
 .mono {
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-cards {
@@ -1622,8 +1626,11 @@ input[type="checkbox"]::after {
   box-sizing: border-box;
   border: solid var(--accent-fg);
   border-width: 0 2px 2px 0;
-  transform: translate(-50%, -50%) rotate(45deg) scale(0);
-  transition: transform 0.12s ease-out;
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(45deg) scale(0.6);
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
 }
 
 input[type="checkbox"]:checked,
@@ -1633,10 +1640,12 @@ input[type="checkbox"]:indeterminate {
 }
 
 input[type="checkbox"]:checked::after {
+  opacity: 1;
   transform: translate(-50%, -50%) rotate(45deg) scale(1);
 }
 
 input[type="checkbox"]:indeterminate::after {
+  opacity: 1;
   left: 50%;
   top: 50%;
   width: 8px;
@@ -1682,10 +1691,12 @@ select {
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 
-.secondary:hover:not(:disabled),
-.primary-outline:hover {
-  background: var(--btn-hover);
-  border-color: var(--border-hover);
+@media (hover: hover) and (pointer: fine) {
+  .secondary:hover:not(:disabled),
+  .primary-outline:hover {
+    background: var(--btn-hover);
+    border-color: var(--border-hover);
+  }
 }
 
 .primary-outline {
@@ -1710,8 +1721,10 @@ select {
   transition: background-color var(--dur-fast) var(--ease-out);
 }
 
-.send:hover:not(:disabled) {
-  background: var(--primary-hover);
+@media (hover: hover) and (pointer: fine) {
+  .send:hover:not(:disabled) {
+    background: var(--primary-hover);
+  }
 }
 
 .send.cancel {
@@ -2213,7 +2226,7 @@ select {
 .chevron {
   color: var(--muted);
   flex: none;
-  transition: transform 0.1s;
+  transition: transform var(--dur-fast) var(--ease-out);
 }
 
 .chevron.open {
@@ -2463,10 +2476,10 @@ select {
 @keyframes overlay-fade-out { to { opacity: 0; } }
 @keyframes modal-rise-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes modal-rise-out { to { opacity: 0; transform: translateY(6px); } }
-.modal-backdrop { animation: overlay-fade-in var(--dur-base, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both; }
-.modal-backdrop .modal { animation: modal-rise-in var(--dur-base, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both; }
-.modal-backdrop[data-state="closing"] { pointer-events: none; animation: overlay-fade-out var(--dur-fast, 100ms) var(--ease-in, cubic-bezier(0.4, 0, 1, 1)) both; }
-.modal-backdrop[data-state="closing"] .modal { animation: modal-rise-out var(--dur-fast, 100ms) var(--ease-in, cubic-bezier(0.4, 0, 1, 1)) both; }
+.modal-backdrop { animation: overlay-fade-in var(--dur-base, 160ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+.modal-backdrop .modal { animation: modal-rise-in var(--dur-base, 160ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+.modal-backdrop[data-state="closing"] { pointer-events: none; animation: overlay-fade-out var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+.modal-backdrop[data-state="closing"] .modal { animation: modal-rise-out var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
 @media (prefers-reduced-motion: reduce) {
   .modal-backdrop,
   .modal-backdrop .modal { animation: overlay-fade-in var(--dur-fast, 100ms) linear both; }

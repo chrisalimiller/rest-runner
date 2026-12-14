@@ -218,9 +218,11 @@
   line-height: 1.4;
 }
 
-.first-run-choice:hover {
-  background: var(--bg-hover);
-  border-color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .first-run-choice:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent);
+  }
 }
 
 .first-run-error {
@@ -470,10 +472,10 @@
 /* Overlay motion: toasts and the overflow menu (transform + opacity only). */
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes toast-out { to { opacity: 0; } }
-.toast { animation: toast-in var(--dur-base, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both; }
-.toast[data-state="closing"] { pointer-events: none; animation: toast-out var(--dur-fast, 100ms) var(--ease-in, cubic-bezier(0.4, 0, 1, 1)) both; }
-.overflow-popover { animation: pop-drop-in var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both; }
-.overflow-popover[data-state="closing"] { pointer-events: none; animation: pop-drop-out var(--dur-fast, 100ms) var(--ease-in, cubic-bezier(0.4, 0, 1, 1)) both; }
+.toast { animation: toast-in var(--dur-base, 160ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+.toast[data-state="closing"] { pointer-events: none; animation: toast-out var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+.overflow-popover { animation: pop-drop-in var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+.overflow-popover[data-state="closing"] { pointer-events: none; animation: pop-drop-out var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
 @media (prefers-reduced-motion: reduce) {
   .toast,
   .overflow-popover { animation: overlay-fade-in var(--dur-fast, 100ms) linear both; }

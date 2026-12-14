@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { buildCopyOptions, primaryCopyResult, writeClipboard, type CopyOption, type CopyPayload, type CopyResult } from "../lib/copyFormats";
 import { ExitDiv } from "./ExitDiv";
 import { CheckIcon, ChevronDownIcon, CopyIcon } from "./shell/Icons";
-import { useToast } from "./shell/Toast";
 import { useEscape } from "./useEscape";
 
 interface Props {
@@ -17,7 +16,6 @@ interface Props {
  * in one click; the right chevron opens a portaled menu of all copy formats.
  */
 export function CopyMenu({ payload, disabled = false, label = "Copy body" }: Props) {
-  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
@@ -77,7 +75,6 @@ export function CopyMenu({ payload, disabled = false, label = "Copy body" }: Pro
     setCopied(true);
     clearTimeout(copyTimer.current);
     copyTimer.current = setTimeout(() => setCopied(false), 1500);
-    toast.show({ message: result.toastMessage });
   };
 
   const onPrimaryClick = () => {
@@ -118,7 +115,14 @@ export function CopyMenu({ payload, disabled = false, label = "Copy body" }: Pro
         aria-label={label}
         title={`${label} (formatted when valid)`}
       >
-        {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
+        <span className="icon-swap" data-active={copied ? "b" : "a"} aria-hidden="true">
+          <span className="icon-swap-item a">
+            <CopyIcon size={12} />
+          </span>
+          <span className="icon-swap-item b">
+            <CheckIcon size={12} />
+          </span>
+        </span>
         <span>{copied ? "Copied" : "Copy"}</span>
       </button>
       <button
@@ -139,7 +143,7 @@ export function CopyMenu({ payload, disabled = false, label = "Copy body" }: Pro
         createPortal(
           <ExitDiv
             ref={menuRef}
-            className="overflow-popover copy-popover"
+            className="overflow-popover copy-popover rr-pop rr-pop-tr"
             role="menu"
             aria-label="Copy options"
             onKeyDown={onMenuKeyDown}

@@ -37,6 +37,8 @@ interface Props {
   onOpenReport?: () => void;
   /** Re-runs the flow with one Loop limited to its failed rows. */
   onRerunFailed?: (loopNodeId: string, rows: number[]) => void;
+  /** True while an overlay panel covers this panel, removing hidden controls from tab order. */
+  inert?: boolean;
 }
 
 
@@ -104,7 +106,7 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
 }
 
 /** The right-hand panel when no step is selected: what blocks a run, then live progress or the shown run. */
-export function FlowRunPanel({ problems, run, labelFor, onFocusNode, onOpenReport, onRerunFailed }: Props) {
+export function FlowRunPanel({ problems, run, labelFor, onFocusNode, onOpenReport, onRerunFailed, inert = false }: Props) {
   const [now, setNow] = useState(Date.now());
   const [view, setView] = useState<"steps" | "rows">("steps");
   useEffect(() => {
@@ -117,7 +119,7 @@ export function FlowRunPanel({ problems, run, labelFor, onFocusNode, onOpenRepor
   const warnings = problems.filter((p) => p.level === "warning");
 
   return (
-    <aside className="flow-panel" aria-label="Flow run">
+    <aside className="flow-panel" aria-label="Flow run" inert={inert || undefined} aria-hidden={inert || undefined}>
       {(errors.length > 0 || warnings.length > 0) && (
         <section className="flow-problems">
           <span className="section-title">{errors.length ? "Fix before running" : "Check"}</span>

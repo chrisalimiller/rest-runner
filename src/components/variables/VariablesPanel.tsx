@@ -10,7 +10,9 @@ import { load, save } from "../../lib/storage";
 import { variableIndex, type SidebarEnvGroup, type SidebarEnvRow } from "../../lib/variables";
 import { closeSidePanel, useSidePanels } from "../../lib/sidePanels";
 import { useVariables, type PanelVariablesApi } from "./VariablesContext";
+import { ExitAside } from "../ExitAside";
 import "./variables.css";
+import "../panelsSidebarMotion.css";
 
 const PANEL_KEY = "rest-runner.variables-panel";
 
@@ -277,9 +279,9 @@ export function VariablesPanel({ used, inputs, scope, showScript = true, api: gi
   const nothing = missing.length === 0 && script.length === 0 && !active?.rows.length && others.length === 0;
 
   return createPortal(
-    <aside
+    <ExitAside
       ref={ref}
-      className="variables-panel docked"
+      className="variables-panel docked rr-overlay-panel"
       aria-label="Variables"
       id="variables-panel"
       onKeyDown={(e) => {
@@ -421,7 +423,7 @@ export function VariablesPanel({ used, inputs, scope, showScript = true, api: gi
           Edit environments…
         </button>
       </div>
-    </aside>,
+    </ExitAside>,
     slot,
   );
 }

@@ -1,6 +1,8 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import sample from "../../assets/sample-workspace.json";
 import { useFocusTrap } from "../useFocusTrap";
+import { useExitTransition } from "../useExitTransition";
+import "../revealsMotion.css";
 import { importWorkspace } from "../../lib/workspace";
 import { markOnboarded, readWorkspace, selectEnvironmentEverywhere, writeWorkspace } from "../../lib/workspaceStore";
 
@@ -9,12 +11,16 @@ interface Props {
   onDone: (changed: boolean) => void;
 }
 
+const delay = (ms: number) => ({ "--delay": `${ms}ms` }) as CSSProperties;
+
 /** Shown once on a fresh install: bring in a teammate's workspace file, try the sample, or start empty. */
 export function FirstRun({ onDone }: Props) {
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const card = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   useFocusTrap(card);
+  useExitTransition(root);
 
   const bringIn = (text: string, name: string, selectEnv?: string) => {
     try {
@@ -29,21 +35,22 @@ export function FirstRun({ onDone }: Props) {
   };
 
   return (
-    <div className="first-run" role="dialog" aria-modal="true" aria-labelledby="first-run-title">
+    <div className="first-run rr-first-run" data-state="open" ref={root} role="dialog" aria-modal="true" aria-labelledby="first-run-title">
       <div className="first-run-card" ref={card}>
-        <h1 id="first-run-title">Welcome to REST Runner</h1>
-        <p className="muted">Send requests, run them against a CSV, check the responses, and chain it all into flows. How do you want to start?</p>
+        <h1 id="first-run-title" className="rr-stagger-item rr-lead" style={delay(0)}>Welcome to REST Runner</h1>
+        <p className="muted rr-stagger-item rr-support" style={delay(50)}>Send requests, run them against a CSV, check the responses, and chain it all into flows. How do you want to start?</p>
         <div className="first-run-choices">
-          <button className="first-run-choice" onClick={() => fileInput.current?.click()}>
+          <button className="first-run-choice rr-stagger-item" style={delay(90)} onClick={() => fileInput.current?.click()}>
             <strong>Import a shared workspace</strong>
             <span>Pick a file a teammate exported: collections, environments, test suites and flows. Secret values are never in the file.</span>
           </button>
-          <button className="first-run-choice" onClick={() => bringIn(JSON.stringify(sample), "the sample workspace", sample.environments[0].id)}>
+          <button className="first-run-choice rr-stagger-item" style={delay(130)} onClick={() => bringIn(JSON.stringify(sample), "the sample workspace", sample.environments[0].id)}>
             <strong>Open the sample workspace</strong>
             <span>A few requests, a test suite and a flow against a public echo API. Nothing to set up.</span>
           </button>
           <button
-            className="first-run-choice"
+            className="first-run-choice rr-stagger-item"
+            style={delay(160)}
             onClick={() => {
               markOnboarded();
               onDone(false);

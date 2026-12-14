@@ -1694,18 +1694,18 @@ button.unfilled-dot:hover {
   padding: 0 10px;
   border-radius: var(--r-md);
   background: color-mix(in srgb, var(--other) 10%, transparent);
-  transition: background-color var(--dur-base, 160ms) ease, color var(--dur-base, 160ms) ease, border-color var(--dur-base, 160ms) ease;
+  transition: background-color var(--dur-base, 160ms) var(--ease-out), color var(--dur-base, 160ms) var(--ease-out), border-color var(--dur-base, 160ms) var(--ease-out);
 }
 
 .hero-code {
-  transition: color var(--dur-base, 160ms) ease;
+  transition: color var(--dur-base, 160ms) var(--ease-out);
 }
 
 /* One-shot cue per new response. The element alternates between two identical keyframes (data-arrive a/b)
    so the animation restarts without remounting; tab switches and re-renders keep the same value and do not replay. */
 .status-tile[data-arrive] {
   animation-duration: var(--dur-base, 160ms);
-  animation-timing-function: var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+  animation-timing-function: var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
 }
 .status-tile[data-arrive="a"] { animation-name: response-arrive-a; }
 .status-tile[data-arrive="b"] { animation-name: response-arrive-b; }
@@ -3591,26 +3591,24 @@ select:focus-visible,
   inset: -3px;
 }
 
-/* Overlay motion: side sheet, switcher popovers, quick open (transform + opacity only). */
+/* Overlay motion: side sheet, switcher popovers (transform + opacity only). */
 @keyframes sheet-slide-in { from { transform: translateX(32px); opacity: 0; } }
 @keyframes sheet-slide-out { to { transform: translateX(32px); opacity: 0; } }
 @keyframes pop-drop-in { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes pop-drop-out { to { opacity: 0; transform: translateY(-4px); } }
-.sheet-backdrop { animation: overlay-fade-in var(--dur-base, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both; }
-.sheet-backdrop .sheet { animation: sheet-slide-in var(--dur-base, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both; }
-.sheet-backdrop[data-state="closing"] { pointer-events: none; animation: overlay-fade-out var(--dur-fast, 100ms) var(--ease-in, cubic-bezier(0.4, 0, 1, 1)) both; }
-.sheet-backdrop[data-state="closing"] .sheet { animation: sheet-slide-out var(--dur-fast, 100ms) var(--ease-in, cubic-bezier(0.4, 0, 1, 1)) both; }
-.switcher-popover { animation: pop-drop-in var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both; }
-.switcher-popover[data-state="closing"] { pointer-events: none; animation: pop-drop-out var(--dur-fast, 100ms) var(--ease-in, cubic-bezier(0.4, 0, 1, 1)) both; }
-.quick-open-backdrop .quick-open { animation: pop-drop-in var(--dur-base, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both; }
-.quick-open-backdrop[data-state="closing"] .quick-open { animation: pop-drop-out var(--dur-fast, 100ms) var(--ease-in, cubic-bezier(0.4, 0, 1, 1)) both; }
+.sheet-backdrop { animation: overlay-fade-in var(--dur-base, 160ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+.sheet-backdrop .sheet { animation: sheet-slide-in var(--dur-base, 160ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+.sheet-backdrop[data-state="closing"] { pointer-events: none; animation: overlay-fade-out var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+.sheet-backdrop[data-state="closing"] .sheet { animation: sheet-slide-out var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+.switcher-popover { animation: pop-drop-in var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+.switcher-popover[data-state="closing"] { pointer-events: none; animation: pop-drop-out var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
+/* Ctrl+K is keyboard-summoned and used constantly, so it opens and closes instantly. */
+.modal-backdrop.quick-open-backdrop { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .sheet-backdrop .sheet,
-  .switcher-popover,
-  .quick-open-backdrop .quick-open { animation: overlay-fade-in var(--dur-fast, 100ms) linear both; }
+  .switcher-popover { animation: overlay-fade-in var(--dur-fast, 100ms) linear both; }
   .sheet-backdrop[data-state="closing"] .sheet,
-  .switcher-popover[data-state="closing"],
-  .quick-open-backdrop[data-state="closing"] .quick-open { animation: overlay-fade-out var(--dur-fast, 100ms) linear both; }
+  .switcher-popover[data-state="closing"] { animation: overlay-fade-out var(--dur-fast, 100ms) linear both; }
 }
 
 /* Environment picker: fixed-width trigger, searchable popover. */

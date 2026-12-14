@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useExitTransition } from "../useExitTransition";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { createToastTimer, type ToastTimer } from "./toastTimer";
 import "./shell.css";
+import "./toastMotion.css";
 
 export const TOAST_MS = 8000;
 
@@ -27,15 +29,64 @@ export function useToast(): ToastApi {
   return useContext(ToastContext);
 }
 
-function ToastView({ item, onDone }: { item: Item; onDone: (id: number, undone: boolean) => void }) {
-  const el = useRef<HTMLDivElement>(null);
-  useExitTransition(el);
+const EASE = [0.23, 1, 0.32, 1] as const;
+
+function ToastView({
+  item,
+  paused,
+  onDone,
+}: {
+  item: Item;
+  paused: boolean;
+  onDone: (id: number, undone: boolean) => void;
+}) {
+  const reduce = useReducedMotion();
+  const timer = useRef<ToastTimer | null>(null);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+
   useEffect(() => {
-    const t = setTimeout(() => onDone(item.id, false), item.ms ?? TOAST_MS);
-    return () => clearTimeout(t);
+    const t = createToastTimer(item.ms ?? TOAST_MS, () => onDone(item.id, false));
+    timer.current = t;
+    if (!pausedRef.current) t.start();
+    return () => {
+      t.stop();
+      timer.current = null;
+    };
   }, [item, onDone]);
+
+  useEffect(() => {
+    if (paused) timer.current?.pause();
+    else timer.current?.start();
+  }, [paused]);
+
   return (
-    <div ref={el} data-state="open" className="toast" role="status">
+    <motion.div
+      layout="position"
+      className="toast"
+      role="status"
+      initial={{ opacity: 0, y: reduce ? 0 : 12, scale: reduce ? 1 : 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{
+        opacity: 0,
+        y: reduce ? 0 : 8,
+        scale: reduce ? 1 : 0.97,
+        pointerEvents: "none",
+        transition: { duration: reduce ? 0.1 : 0.15, ease: EASE },
+      }}
+      transition={{
+        duration: reduce ? 0.12 : 0.22,
+        ease: EASE,
+        layout: { duration: reduce ? 0 : 0.2, ease: EASE },
+      }}
+      drag={reduce ? false : "x"}
+      dragConstraints={{ left: 0, right: 0 }}
+      dragElastic={{ left: 0.08, right: 0.6 }}
+      dragSnapToOrigin
+      onDragEnd={(_, info) => {
+        if (info.offset.x > 80 || info.velocity.x > 110) onDone(item.id, false);
+      }}
+    >
       <span className="toast-text">{item.message}</span>
       {item.onUndo && (
         <button className="toast-undo" onClick={() => onDone(item.id, true)}>
@@ -45,7 +96,7 @@ function ToastView({ item, onDone }: { item: Item; onDone: (id: number, undone: 
       <button className="icon-btn toast-close" onClick={() => onDone(item.id, false)} aria-label="Dismiss" title="Dismiss">
         ×
       </button>
-    </div>
+    </motion.div>
   );
 }
 
@@ -54,6 +105,16 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<Item[]>([]);
   const next = useRef(1);
   const live = useRef(new Map<number, Item>());
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [hidden, setHidden] = useState(() => typeof document !== "undefined" && document.visibilityState === "hidden");
+  const paused = hovered || focused || hidden;
+
+  useEffect(() => {
+    const onVis = () => setHidden(document.visibilityState === "hidden");
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
 
   const done = useCallback((id: number, undone: boolean) => {
     const item = live.current.get(id);
@@ -88,10 +149,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="toast-region" aria-live="polite">
-        {items.map((i) => (
-          <ToastView key={i.id} item={i} onDone={done} />
-        ))}
+      <div
+        className="toast-region"
+        aria-live="polite"
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+        }}
+      >
+        <AnimatePresence mode="popLayout" initial={false}>
+          {items.map((i) => (
+            <ToastView key={i.id} item={i} paused={paused} onDone={done} />
+          ))}
+        </AnimatePresence>
       </div>
     </ToastContext.Provider>
   );

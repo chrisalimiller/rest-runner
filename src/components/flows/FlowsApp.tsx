@@ -45,6 +45,7 @@ import { NodeSettings } from "./NodeSettings";
 import { navHandleProps, useNavWidth } from "../useNavWidth";
 import { useFlowPanelWidth } from "./useFlowPanelWidth";
 import "./flows.css";
+import "../panelsSidebarMotion.css";
 
 const OPEN_FLOW_KEY = "rest-runner.flow-open";
 const FLOW_ENV_KEY = "rest-runner.flow-environment";
@@ -104,7 +105,7 @@ function timeLabel(iso: string): string {
 
 /** Flows mode: chain test cases, suites and saved requests on a canvas and run them as one. */
 export function FlowsApp({ active, shell, command }: Props) {
-  const [navCollapsed, toggleNav] = useCollapsed("rest-runner.flows-nav-collapsed");
+  const [navCollapsed, toggleNav, navAnimating] = useCollapsed("rest-runner.flows-nav-collapsed");
   const layoutRef = useRef<HTMLDivElement>(null);
   const panel = useFlowPanelWidth(layoutRef);
   const nav = useNavWidth("rest-runner.flows-nav-width", layoutRef, 240, panel.width);
@@ -593,13 +594,14 @@ export function FlowsApp({ active, shell, command }: Props) {
       />
       <div
         ref={layoutRef}
+        data-sidebar-animate={navAnimating ? "true" : undefined}
         className={`flows-layout ${reportId ? "with-report" : ""} ${navCollapsed ? "nav-collapsed" : ""}`}
         style={{ "--panel-w": `${panel.width}px`, "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}
       >
         {!navCollapsed && <div className="nav-resize" {...navHandleProps(nav)} />}
         <FlowsSidebar
           collapsed={navCollapsed}
-          onToggleCollapsed={toggleNav}
+          onToggleCollapsed={() => toggleNav()}
           flows={flows}
           activeFlowId={openFlowId}
           onOpenFlow={openFlow}
@@ -754,7 +756,6 @@ export function FlowsApp({ active, shell, command }: Props) {
             )}
             {selected && !readOnly ? (
               <NodeSettings
-                key={selected.id}
                 node={selected}
                 flow={flow}
                 envVars={environmentVars(environments.find((e) => e.id === envId))}
@@ -771,16 +772,17 @@ export function FlowsApp({ active, shell, command }: Props) {
                 onOpenRequest={shell.onOpenRequest}
                 locked={flowRunning}
               />
-            ) : (
-              <FlowRunPanel
-                problems={problems}
-                run={shownRun}
-                labelFor={labelFor}
-                onFocusNode={focusNode}
-                onOpenReport={shownRun?.runId ? () => openRunReport(shownRun.runId!) : undefined}
-                onRerunFailed={flow && !readOnly ? (loopId, rows) => rerunFailed(flow.id, loopId, rows) : undefined}
-              />
-            )}
+            ) : null}
+            {/* Stays mounted under the NodeSettings overlay, so the right column never goes empty or moves. */}
+            <FlowRunPanel
+              problems={problems}
+              run={shownRun}
+              labelFor={labelFor}
+              onFocusNode={focusNode}
+              onOpenReport={shownRun?.runId ? () => openRunReport(shownRun.runId!) : undefined}
+              onRerunFailed={flow && !readOnly ? (loopId, rows) => rerunFailed(flow.id, loopId, rows) : undefined}
+              inert={Boolean(selected && !readOnly)}
+            />
           </>
         ) : (
           <main className="suite-doc testing-empty">
