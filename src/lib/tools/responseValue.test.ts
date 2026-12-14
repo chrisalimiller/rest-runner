@@ -84,9 +84,7 @@ describe("reading a path", () => {
   });
 
   it.each([
-    ["<a><b/></a>", "application/xml", "Response is XML, not JSON"],
     ["<html></html>", "text/html", "Response is HTML, not JSON"],
-    ["a,b\n1,2", "text/csv", "Response is CSV, not JSON"],
     ["hello", "text/plain", "Response is text, not JSON"],
     ["\u0000\u0001", "application/octet-stream", "Response is binary data, not JSON"],
     ["", "application/json", "Response body is empty"],
@@ -107,7 +105,26 @@ describe("reading a path", () => {
 
   it("responseJson gives the parsed body or the reason", () => {
     expect(responseJson(json)).toMatchObject({ ok: true });
-    expect(reasonOf(responseJson(done("<a/>", [["content-type", "text/xml"]])))).toEqual({ kind: "not-json", body: "xml" });
+    expect(responseJson(done("<a/>", [["content-type", "text/xml"]]))).toEqual({ ok: true, value: { a: "" } });
+    expect(reasonOf(responseJson(done("hello", [["content-type", "text/plain"]])))).toEqual({ kind: "not-json", body: "text" });
+  });
+
+  it("reads CSV and XML with the same paths as JSON", () => {
+    const csv = done("id,name\n1,Ada\n2,Grace\n", [["content-type", "text/csv; charset=utf-8"]]);
+    expect(readResponseValue(csv, "$[1].name")).toEqual({ ok: true, value: "Grace" });
+    expect(readResponseValue(csv, "$.length")).toEqual({ ok: true, value: 2 });
+    expect(emptyMessage(reasonOf(readResponseValue(csv, "$[0].email")))).toBe('No field "email" in $[0]');
+    const xml = done('<orders><order id="7"><total>9.50</total></order><order id="8"><total>3</total></order></orders>', [["content-type", "application/xml"]]);
+    expect(readResponseValue(xml, "$.orders.order[1].@id")).toEqual({ ok: true, value: "8" });
+    expect(readResponseValue(xml, "$.orders.order[0].total")).toEqual({ ok: true, value: "9.50" });
+  });
+
+  it("says why a CSV or XML body cannot be read, instead of throwing", () => {
+    const xml = reasonOf(readResponseValue(done("<a><b></a>", [["content-type", "text/xml"]]), "$.a"));
+    expect(xml).toEqual({ kind: "unreadable", body: "xml", message: "line 1: expected </b>, found </a>" });
+    expect(emptyMessage(xml)).toBe("Response is XML that cannot be read (line 1: expected </b>, found </a>)");
+    const csv = reasonOf(readResponseValue(done('a,b\n"1,2', [["content-type", "text/csv"]]), "$[0].a"));
+    expect(emptyMessage(csv)).toBe("Response is CSV that cannot be read (a quoted value is never closed)");
   });
 });
 

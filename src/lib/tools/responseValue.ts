@@ -1,12 +1,14 @@
 import { parsePath, readPath } from "../testing/jsonPath";
 import type { ResponseResult } from "../types";
+import { parseCsv, parseXml } from "./bodyData";
 import type { EachResult } from "./types";
 
 /**
  * Reading one value out of a finished call, and saying why there is none.
  *
  * Every place a Tools block or mapping reads a call's value goes through here, so a path means the same thing everywhere:
- * `$.a.b[0]` is read from the JSON body, `@status`, `@duration` and `@header.<name>` from the response itself.
+ * `$.a.b[0]` is read from the body's data (JSON, or CSV and XML read as data by bodyData.ts), `@status`, `@duration`
+ * and `@header.<name>` from the response itself.
  * A value that cannot be read comes back as an `EmptyReason` (data), and `emptyMessage` turns that into the short text people see.
  */
 
@@ -14,9 +16,13 @@ import type { EachResult } from "./types";
 
 export type ResponseKind = "json" | "text" | "html" | "xml" | "csv" | "binary" | "empty";
 export type NonJsonKind = Exclude<ResponseKind, "json">;
+/** Kinds whose body is data a `$.path` reads. */
+export type DataKind = "json" | "csv" | "xml";
+/** Kinds with nothing for a `$.path` to read. */
+export type NonDataKind = Exclude<ResponseKind, DataKind>;
 
-/** The body, parsed once: the JSON value, or what else it turned out to be. */
-export type ParsedBody = { kind: "json"; value: unknown } | { kind: NonJsonKind };
+/** The body, parsed once: its data, why a CSV or XML body cannot be read, or what else it turned out to be. */
+export type ParsedBody = { kind: DataKind; value: unknown } | { kind: "csv" | "xml"; error: string } | { kind: NonDataKind };
 
 function headerValue(headers: readonly [string, string][], name: string): string | undefined {
   const wanted = name.toLowerCase();
@@ -60,7 +66,12 @@ export function parsedBody(response: ResponseResult): ParsedBody {
     try {
       parsed = { kind: "json", value: JSON.parse(response.body) };
     } catch {
-      parsed = { kind: sniffKind(headerValue(response.headers, "content-type") ?? "", response.body) };
+      const contentType = headerValue(response.headers, "content-type") ?? "";
+      const kind = sniffKind(contentType, response.body);
+      if (kind === "csv" || kind === "xml") {
+        const read = kind === "csv" ? parseCsv(response.body, contentType) : parseXml(response.body);
+        parsed = read.ok ? { kind, value: read.value } : { kind, error: read.message };
+      } else parsed = { kind };
     }
   }
   parsedBodies.set(response, parsed);
@@ -71,8 +82,10 @@ export function parsedBody(response: ResponseResult): ParsedBody {
 
 /** Why a block value is empty. `kind` says which; the rest is what the message needs. */
 export type EmptyReason =
-  /** The response is not JSON, so a `$.path` has nothing to read. */
-  | { kind: "not-json"; body: NonJsonKind }
+  /** The response is not data (JSON, CSV or XML), so a `$.path` has nothing to read. */
+  | { kind: "not-json"; body: NonDataKind }
+  /** A CSV or XML body that cannot be read as data. `message` says where it goes wrong. */
+  | { kind: "unreadable"; body: "csv" | "xml"; message: string }
   /** The path stops at `step`: there is no such field (or item) under `at`. */
   | { kind: "path-missing"; step: string | number; at: string }
   | { kind: "no-header"; name: string }
@@ -104,6 +117,7 @@ type Messages = { [K in EmptyReason["kind"]]: (r: Extract<EmptyReason, { kind: K
 
 const MESSAGES: Messages = {
   "not-json": (r) => (r.body === "empty" ? "Response body is empty" : `Response is ${KIND_NAME[r.body]}, not JSON`),
+  unreadable: (r) => `Response is ${KIND_NAME[r.body]} that cannot be read (${r.message})`,
   "path-missing": (r) => {
     const where = r.at === "$" ? "the response" : r.at;
     return typeof r.step === "number" ? `No item [${r.step}] in ${where}` : `No field "${r.step}" in ${where}`;
@@ -144,12 +158,13 @@ function noResponse(source: ResponseSource | undefined): EmptyReason | null {
   }
 }
 
-/** The whole body as JSON, or why there is none. */
+/** The whole body as data (JSON, or CSV and XML read as data), or why there is none. */
 export function responseJson(source: ResponseSource | undefined): ValueResult {
   const gone = noResponse(source);
   if (gone) return fail(gone);
   const body = parsedBody(source!.response!);
-  return body.kind === "json" ? { ok: true, value: body.value } : fail({ kind: "not-json", body: body.kind });
+  if ("value" in body) return { ok: true, value: body.value };
+  return fail("error" in body ? { kind: "unreadable", body: body.kind, message: body.error } : { kind: "not-json", body: body.kind });
 }
 
 /** The first step of `path` that `value` has nothing at. Only called once the path is known to read nothing. */
@@ -210,7 +225,7 @@ function readMeta(source: ResponseSource | undefined, path: string): ValueResult
 }
 
 /**
- * A path read from a call's answer: `@…` from the response itself, anything else from the JSON body.
+ * A path read from a call's answer: `@…` from the response itself, anything else from the body's data.
  * (A call with lists or a picked row reads the body through them; see readCallValue in engine.ts.)
  */
 export function readResponseValue(source: ResponseSource | undefined, path: string): ValueResult {

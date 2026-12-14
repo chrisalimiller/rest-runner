@@ -2,6 +2,7 @@ import { newId } from "../ids";
 import { parsePath, readPath } from "../testing/jsonPath";
 import { addBlock, childPath, groupRows, guessFormat, guessLabelPath, isSingleField, keyIsPathSafe, labelForPath, normalizeBlocks, sampleValue, uniqueName } from "./builder";
 import { eachPlan, findList, listsToAsk, nameFromPath, readList, type ListSource } from "./lists";
+import { responseJson } from "./responseValue";
 import { newBlock } from "./tools";
 import { MAX_BLOCKS_PER_ROW, type BlockField, type CallResult, type ItemRule, type ListItemChoice, type ListRef, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall, type ToolList } from "./types";
 
@@ -451,15 +452,11 @@ export function perItemCallsFor(tool: Tool, callId: string, listId: string | und
   });
 }
 
-/** What to click on to add a column: the first item of a per-item call whose response is JSON. */
+/** What to click on to add a column: the first item of a per-item call whose response is data (JSON, CSV or XML). */
 export function perItemSample(result: CallResult | undefined): unknown {
   for (const e of result?.each ?? []) {
-    if (e.state !== "done" || !e.response) continue;
-    try {
-      return JSON.parse(e.response.body);
-    } catch {
-      // Not JSON: try the next item.
-    }
+    const body = responseJson(e);
+    if (body.ok) return body.value;
   }
   return undefined;
 }
