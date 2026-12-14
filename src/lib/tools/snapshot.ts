@@ -1,7 +1,8 @@
 import type { RequestLookup } from "../flows/flows";
 import { redactReport } from "../secrets";
 import { prettyBody } from "../format";
-import { emptyMessage, responseImage, responseText, type EmptyReason } from "./responseValue";
+import { searchPattern } from "./patternSearch";
+import { emptyMessage, responseImage, responseText, type EmptyReason, type PatternSearch } from "./responseValue";
 import { type FieldTable, type RowDetail, callView, eachCapNote, eachLabel, eachStatusText, fieldRows, inputsSummary, jsonText, numberView, perItemListName, rawResponseText, requestLine, statusBadgeView, statusLabel, tableView } from "./view";
 import type { CallResult, Tool, ToolBlock, ToolCall } from "./types";
 
@@ -30,9 +31,11 @@ export interface SnapshotInput {
   at?: string;
   /** Secret values to mask, as for history and the other reports. */
   secrets?: readonly string[];
+  /** How a Text block's pattern is searched: in a worker, stopped at a time limit. Tests give their own. */
+  search?: PatternSearch;
 }
 
-function blockHtml(block: ToolBlock, input: SnapshotInput): string {
+async function blockHtml(block: ToolBlock, input: SnapshotInput): Promise<string> {
   const { tool, results, findRequest } = input;
   const call = block.callId ? tool.calls.find((c) => c.id === block.callId) : undefined;
   const result = call ? results[call.id] : undefined;
@@ -76,7 +79,7 @@ function blockHtml(block: ToolBlock, input: SnapshotInput): string {
         body = `<pre>${esc(jsonText(block, call, result) || "(nothing at that path)")}</pre>`;
         break;
       case "text": {
-        const t = responseText(result, block.pattern);
+        const t = await responseText(result, block.pattern ?? "", input.search ?? searchPattern);
         body = t.ok ? `<pre>${esc(String(t.value))}</pre>` : `<p>${valueHtml("", t.reason)}</p>`;
         break;
       }
@@ -125,13 +128,15 @@ function eachHtml(tool: Tool, call: ToolCall, result: CallResult): string {
 }
 
 /** The blocks of a row side by side, rows in order. */
-function boardHtml(input: SnapshotInput): string {
+async function boardHtml(input: SnapshotInput): Promise<string> {
   const rows = new Map<number, ToolBlock[]>();
   for (const b of input.tool.blocks) rows.set(b.row, [...(rows.get(b.row) ?? []), b]);
-  return [...rows.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([, list]) => `<div class="row" style="grid-template-columns:repeat(${list.length},minmax(0,1fr))">${list.map((b) => blockHtml(b, input)).join("")}</div>`)
-    .join("\n");
+  const html = await Promise.all(
+    [...rows.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(async ([, list]) => `<div class="row" style="grid-template-columns:repeat(${list.length},minmax(0,1fr))">${(await Promise.all(list.map((b) => blockHtml(b, input)))).join("")}</div>`),
+  );
+  return html.join("\n");
 }
 
 const STYLE = `:root { --bg:#fff; --soft:#f6f7f9; --border:#e1e4e8; --text:#1f2328; --muted:#6b7280; --ok:#16a34a; --bad:#dc2626; --accent:#ff6c37; color-scheme: light dark; }
@@ -156,10 +161,10 @@ ul.each { list-style: none; margin: 0; padding: 0; } ul.each li { padding: 3px 0
 @media print { .block { break-inside: avoid; } }`;
 
 /** The page. Secrets are masked in everything shown (values, errors and response text) with the rules history and reports use. */
-export function toToolSnapshot(input: SnapshotInput): string {
+export async function toToolSnapshot(input: SnapshotInput): Promise<string> {
   const safe = redactReport(input, input.secrets ?? []) as SnapshotInput;
-  // redactReport copies plain data; the lookup function is kept as given.
-  const data: SnapshotInput = { ...safe, findRequest: input.findRequest };
+  // redactReport copies plain data; the functions are kept as given.
+  const data: SnapshotInput = { ...safe, findRequest: input.findRequest, search: input.search };
   const summary = inputsSummary(data.inputs);
   const title = `${data.tool.name || "Tool"}${summary ? ` · ${summary}` : ""}`;
   return `<!doctype html>
@@ -177,7 +182,7 @@ ${STYLE}
 <h1>${esc(data.tool.name || "(unnamed)")}</h1>
 <p class="muted">REST Runner lookup${data.at ? ` · ${esc(formatTime(data.at))}` : ""}${data.environmentName ? ` · ${esc(data.environmentName)}` : ""}${summary ? ` · ${esc(summary)}` : ""}</p>
 ${data.tool.description ? `<p>${esc(data.tool.description)}</p>` : ""}
-${boardHtml(data)}
+${await boardHtml(data)}
 </main>
 </body>
 </html>

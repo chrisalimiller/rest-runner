@@ -81,7 +81,7 @@ When a block cannot read its value it says why instead of a bare dash. A dash al
 | --- | --- |
 | The body is not data | "Response is HTML, not JSON" (or text, binary data); "Response body is empty" for no body. The kind comes from Content-Type, else from the start of the body |
 | A CSV or XML body cannot be read | "Response is XML that cannot be read (line 3: expected &lt;/b&gt;, found &lt;/c&gt;)", "Response is CSV that cannot be read (a quoted value is never closed)" |
-| A Text or Image block has nothing to show | "Nothing in the response matches …", "The pattern cannot be used: …", "Response is binary data, not text", "Response is application/json, not an image", "The image was not kept with this lookup" |
+| A Text or Image block has nothing to show | "Nothing in the response matches …", "The pattern cannot be used: …", "Pattern took too long and was stopped", "Response is binary data, not text", "Response is application/json, not an image", "The image was not kept with this lookup" |
 | The path stops early | `No field "total" in the response`, or `No field "city" in $.customer`, or `No item [3] in $.customer.devices` (the first missing step) |
 | The header is not there | `No "etag" header in the response` |
 | A list cannot give its item | The list's own reason ("Customer has no devices", "No row picked in Devices") |
@@ -113,7 +113,7 @@ Text is trimmed. CDATA is kept as written; `&lt; &gt; &amp; &quot; &apos;` and c
 
 A body that cannot be read says why (see the table above), with the line for XML.
 
-**Text block.** Shows the call's body as text: JSON, XML and HTML as their source, always escaped, never as a live page. **Pattern** (optional, in the last step of Connect) is a regular expression, matched line by line (`^` and `$` mark a line): the block shows its first match, or the part in its first `( )` when it has one, for example `Order (\d+) shipped`. It is saved as typed, spaces included. The step shows what the pattern finds in the sample.
+**Text block.** Shows the call's body as text: JSON, XML and HTML as their source, always escaped, never as a live page. **Pattern** (optional, in the last step of Connect) is a regular expression, matched line by line (`^` and `$` mark a line): the block shows its first match, or the part in its first `( )` when it has one, for example `Order (\d+) shipped`. It is saved as typed, spaces included. The step shows what the pattern finds in the sample, a moment after you stop typing. The pattern runs in the background and is stopped after 1 second, so one that backtracks forever (such as `^(\w+\s?)+$` on a long line) cannot freeze the app: the block says "Pattern took too long and was stopped". A response over 4 MB is not searched ("The response or the pattern is too large to search"); with no pattern the whole text still shows. Save as HTML searches the same way.
 
 **Image block.** Shows a response whose Content-Type is `image/…` (PNG, JPEG, GIF, WebP, SVG and so on), or one sent as `application/octet-stream` whose first bytes are a PNG, JPEG, GIF or WebP, scaled to fit the block. An SVG is shown as an image, so its scripts never run. Save as HTML puts the image in the page.
 

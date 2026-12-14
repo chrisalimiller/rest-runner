@@ -1,15 +1,17 @@
 // Reviewer repros for package A (feat/tools-any-response at 28972f4). Each test states the behavior a user should get;
 // a failing test is a finding. See the review report for severity and suggested fixes.
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SendFn } from "../batch";
 import { parseRecords } from "../csv";
 import { newRequest } from "../defaults";
 import { bytesToBase64, lossyText } from "../responseBody";
 import { readPath } from "../testing/jsonPath";
+import { ThreadWorker } from "../testing/regexTestHelper";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
 import type { PreparedRequest, RequestDef, ResponseResult, SendOutcome } from "../types";
 import { readCallField, runLookup, type LookupContext } from "./engine";
 import { lookupForStorage, restoreBodies } from "./lookupStore";
+import { searchPattern } from "./patternSearch";
 import { responseText } from "./responseValue";
 import { tableText, initialTableState } from "./tableState";
 import { cleanTools, newCall, newTool } from "./tools";
@@ -50,15 +52,25 @@ describe("R1 pagination: a value from the server is data, never a template", () 
 });
 
 describe("R2 Text block pattern: a user's regular expression cannot freeze the app", () => {
-  // One 36-character line. On 28972f4 this took 287 ms in plain Node and seconds under Vitest; the same pattern on a
-  // 44-character line took 4.7 s (Node) and 62 s (Vitest). Each extra word multiplies the time by about 16.
-  it("a line-of-words pattern on one short line answers within 250 ms", () => {
-    const response: ResponseResult = { status: 200, statusText: "OK", headers: [["content-type", "text/plain"]], body: "status: ok\nOrder 12345 shipped to the customer!\n", sizeBytes: 50, durationMs: 1 };
-    const t = performance.now();
-    responseText({ state: "done", status: 200, response }, "^(\\w+\\s?)+$");
-    const ms = Math.round(performance.now() - t);
-    expect(ms).toBeLessThan(250);
-  }, 60_000);
+  // At 28972f4 the match ran on the main thread: a 36-character line took 287 ms in plain Node, a 44-character one 4.7 s
+  // (62 s under Vitest), and each extra word multiplied that by about 16. Now it runs in a worker and is stopped at the limit.
+  beforeEach(() => vi.stubGlobal("Worker", ThreadWorker));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("a line-of-words pattern on one short line never holds the main thread, and is stopped with a reason", async () => {
+    const response: ResponseResult = { status: 200, statusText: "OK", headers: [["content-type", "text/plain"]], body: "status: ok\nOrder 12345 shipped to the customer today for sure!\n", sizeBytes: 64, durationMs: 1 };
+    let last = performance.now();
+    let longestStall = 0;
+    const beat = setInterval(() => {
+      const now = performance.now();
+      longestStall = Math.max(longestStall, now - last);
+      last = now;
+    }, 10);
+    const shown = await responseText({ state: "done", status: 200, response }, "^(\\w+\\s?)+$", searchPattern);
+    clearInterval(beat);
+    expect(shown).toEqual({ ok: false, reason: { kind: "pattern-stopped", why: "timeout" } });
+    expect(longestStall).toBeLessThan(250);
+  }, 10_000);
 });
 
 describe("R3 transforms: min and max on a long list", () => {

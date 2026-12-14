@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { requestPlaceholders } from "../../lib/request";
 import { callBody } from "../../lib/tools/engine";
-import { emptyMessage, responseDetailPaths, responseJson, responseText } from "../../lib/tools/responseValue";
+import { emptyMessage, responseDetailPaths, responseJson } from "../../lib/tools/responseValue";
 import {
   addCall,
   connectSuggestion,
@@ -52,6 +52,7 @@ import { JsonTree } from "./JsonTree";
 import { ListEntryControls, hasShowAs } from "./ListEntryControls";
 import { ChoiceEditor, RuleEditor, TransformEditor } from "./ListControls";
 import { RefBreadcrumb, RefSample, sampleOfRef } from "./ListValue";
+import { useResponseText } from "./useResponseText";
 
 /**
  * The Connect dialog: where a block gets its data, in four steps. 1. the saved request (a call), 2. where each
@@ -1094,13 +1095,22 @@ function StepFormat({ work, block, setBlock, call, state }: { work: Tool; block:
   );
 }
 
+/** How long typing in the pattern has to pause before it is tried on the sample. */
+const PATTERN_PREVIEW_DELAY_MS = 300;
+
 function TextPattern({ block, setBlock, result }: { block: ToolBlock; setBlock: (b: ToolBlock) => void; result: CallResult | undefined }) {
-  const shown = result ? responseText(result, block.pattern) : null;
+  const found = useResponseText(result, block.pattern, PATTERN_PREVIEW_DELAY_MS);
+  const shown = result ? found : undefined;
   return (
     <label className="field">
       Pattern (optional)
       <input type="text" className="mono" value={block.pattern ?? ""} placeholder="Order (\d+) shipped" onChange={(e) => setBlock({ ...block, pattern: e.target.value })} spellCheck={false} />
       <span className="small muted">A regular expression; ^ and $ match at each line. The block shows its first match, or the part in its first ( ) when it has one. Empty shows the whole response.</span>
+      {shown === null && (
+        <span className="small muted" role="status">
+          Trying the pattern…
+        </span>
+      )}
       {shown && (
         <span className={`small ${shown.ok ? "" : "tone-warn"}`} role="status">
           {shown.ok ? `Shows: ${String(shown.value).slice(0, 200)}` : emptyMessage(shown.reason)}

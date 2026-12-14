@@ -4,7 +4,7 @@ import { requestPlaceholders } from "../../lib/request";
 import { formatMs } from "../../lib/earlierSends";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { callNeeds, findList, listsToAsk } from "../../lib/tools/lists";
-import { emptyMessage, responseImage, responseText, type EmptyReason } from "../../lib/tools/responseValue";
+import { emptyMessage, responseImage, type EmptyReason } from "../../lib/tools/responseValue";
 import { pendingRows, type PendingPick, type SessionState } from "../../lib/tools/session";
 import { ariaSort, cycleSort, hasFilter, initialTableState, moreLabel, orderRows, setQuery, showMore, tableText, windowRows, type TableUiState } from "../../lib/tools/tableState";
 import type { CallResult, Tool, ToolBlock, ToolCall } from "../../lib/tools/types";
@@ -37,6 +37,7 @@ import { RainbowText } from "../RainbowText";
 import { OverflowMenu } from "../shell/OverflowMenu";
 import { BlockTitle, FieldEdit, type BlockEditing } from "./BlockEdit";
 import { InputControl } from "./InputControl";
+import { useResponseText } from "./useResponseText";
 import { visibleFieldIndexes } from "../../lib/tools/builder";
 
 /** The blocks of a tool's page in Use mode. Each fills in by itself when its call finishes. */
@@ -590,10 +591,8 @@ function OkBody({ block, tool, call, result, state, actions, tableUi, edit }: { 
         </details>
       );
     }
-    case "text": {
-      const t = responseText(result, block.pattern);
-      return t.ok ? <pre className="code-view tool-text">{String(t.value)}</pre> : <p><EmptyNote reason={t.reason} /></p>;
-    }
+    case "text":
+      return <TextBody block={block} result={result} />;
     case "image": {
       const img = responseImage(result);
       return img.ok ? <img className="tool-image" src={String(img.value)} alt={block.title || call.name} /> : <p><EmptyNote reason={img.reason} /></p>;
@@ -603,6 +602,13 @@ function OkBody({ block, tool, call, result, state, actions, tableUi, edit }: { 
     default:
       return null;
   }
+}
+
+/** A Text block. A pattern is searched in a worker, so the block says so until the search answers. */
+function TextBody({ block, result }: { block: ToolBlock; result: CallResult | undefined }) {
+  const t = useResponseText(result, block.pattern);
+  if (t === null) return <p className="muted small" role="status">Searching the response…</p>;
+  return t.ok ? <pre className="code-view tool-text">{String(t.value)}</pre> : <p><EmptyNote reason={t.reason} /></p>;
 }
 
 function TableBody({ block, tool, call, result, state, actions, ui, edit }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; state: SessionState; actions: BoardActions; ui: TableUi; edit?: BlockEditing }) {

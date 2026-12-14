@@ -171,19 +171,19 @@ describe("a GraphQL 200 with errors and data", () => {
     expect(rows).toEqual([{ label: "Name", value: "Ada" }]);
   });
 
-  it("Save as HTML shows the errors and the data", () => {
+  it("Save as HTML shows the errors and the data", async () => {
     const tool = sampleTool();
     tool.blocks = [newBlock("fields", 0, { callId: "c-subscriber", title: "Who", fields: [{ path: "$.data.user.name", label: "Name", format: "text" }] })];
-    const html = toToolSnapshot({ tool, results: { "c-subscriber": { ...partial, callId: "c-subscriber" } }, inputs: {}, findRequest: sampleFindRequest() });
+    const html = await toToolSnapshot({ tool, results: { "c-subscriber": { ...partial, callId: "c-subscriber" } }, inputs: {}, findRequest: sampleFindRequest() });
     expect(html).toContain("Field x is not allowed");
     expect(html).toContain("<dd>Ada</dd>");
   });
 
-  it("Save as HTML says why a value is empty", () => {
+  it("Save as HTML says why a value is empty", async () => {
     const tool = sampleTool();
     tool.blocks = [newBlock("fields", 0, { callId: "c-subscriber", title: "Who", fields: [{ path: "$.name", label: "Name", format: "text" }] })];
     const page = resultOf("c-subscriber", 200, [["content-type", "text/html"]], "<html></html>");
-    const html = toToolSnapshot({ tool, results: { "c-subscriber": page }, inputs: {}, findRequest: sampleFindRequest() });
+    const html = await toToolSnapshot({ tool, results: { "c-subscriber": page }, inputs: {}, findRequest: sampleFindRequest() });
     expect(html).toContain("Response is HTML, not JSON");
   });
 });
