@@ -6,6 +6,7 @@ import { emptyMessage, responseDetailPaths, responseJson, responseText } from ".
 import {
   addCall,
   addFieldByPath,
+  connectSuggestion,
   deleteBlock,
   blockSample,
   blockLabel,
@@ -40,6 +41,7 @@ import {
 } from "../../lib/tools/builder";
 import { listSource, resolveInputs, valueResolver } from "../../lib/tools/engine";
 import { cleanPaginate } from "../../lib/tools/paginate";
+import { suggestionsForCall, type Suggestion } from "../../lib/tools/suggest";
 import { convertPickRow, eachPlaceholders, itemNoun, listItems, MAX_EACH_ITEMS } from "../../lib/tools/lists";
 import { addFoundList, fieldIsPicked, findLists, listOutline, mappingIsPicked, perItemCallsFor, perItemColumnPicked, perItemSample, pickMappingPath, toggleListEntry, toggleListField, togglePerItemColumn, updateList } from "../../lib/tools/listBuilder";
 import type { SessionState } from "../../lib/tools/session";
@@ -110,11 +112,19 @@ export function ConnectDialog({ tool, target, findRequest, state, onRunSample, o
   const blockers = saveBlockers(work, findRequest);
 
   const setBlock = (b: ToolBlock) => setWork((w) => ({ ...w, blocks: w.blocks.map((x) => (x.id === b.id ? b : x)) }));
-  const done = () => {
-    let next = work;
+  const finish = (from: Tool) => {
+    let next = from;
     const def = call ? findRequest(call.requestId) : null;
     if (call && def) next = { ...next, calls: next.calls.map((c) => (c.id === call.id ? pruneMappings(c, requestPlaceholders(def)) : c)) };
     onDone(next);
+  };
+  const done = () => finish(work);
+  // Views that fit the sample, offered while a block is still blank (or none exists yet) and until "Set up by hand".
+  const [byHand, setByHand] = useState(false);
+  const fresh = block ? block.fields.length === 0 && block.title === "" && block.type !== "action" : !work.blocks.some((b) => b.callId === callId);
+  const suggestions = call && fresh && !byHand ? suggestionsForCall(call, state.results[call.id], block?.type) : [];
+  const useSuggestion = (s: Suggestion) => {
+    if (call) finish(connectSuggestion(work, call.id, s, block?.id).tool);
   };
 
   const title = block ? `Connect ${blockLabel(block.type).toLowerCase()} block` : `Fill in ${call?.name ?? "call"}`;
@@ -150,6 +160,7 @@ export function ConnectDialog({ tool, target, findRequest, state, onRunSample, o
         </div>
       )}
       <div className="cd-body">
+        {suggestions.length > 0 && (step === "fill" || step === "fields") && <SuggestionCards suggestions={suggestions} onChoose={useSuggestion} onByHand={() => setByHand(true)} />}
         {step === "request" && block && <StepRequest work={work} setWork={setWork} block={block} setBlock={setBlock} findRequest={findRequest} />}
         {step === "fill" && call && <StepFill work={work} setWork={setWork} call={call} findRequest={findRequest} state={state} onRunSample={() => onRunSample(work)} />}
         {step === "fields" && block && call && <StepFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
@@ -190,6 +201,31 @@ export function ConnectDialog({ tool, target, findRequest, state, onRunSample, o
         )}
       </div>
     </Modal>
+  );
+}
+
+// ---- views that fit the sample ----
+
+/** The top few views for the sample response, one click each. "Set up by hand" leaves them and goes on with the steps. */
+function SuggestionCards({ suggestions, onChoose, onByHand }: { suggestions: Suggestion[]; onChoose: (s: Suggestion) => void; onByHand: () => void }) {
+  return (
+    <section className="cd-suggest" aria-label="Suggested views">
+      <p className="cd-lead">This response fits these views</p>
+      <ul className="cd-suggest-list">
+        {suggestions.map((s) => (
+          <li key={s.type}>
+            <button type="button" className="cd-suggest-card" onClick={() => onChoose(s)}>
+              <span className="cd-suggest-type">{blockLabel(s.type)}</span>
+              <span className="cd-suggest-why">{s.why}</span>
+              {s.fields.length > 0 && <span className="cd-suggest-fields muted small">{s.fields.map((f) => f.label).join(", ")}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="link-btn small" onClick={onByHand}>
+        Set up by hand
+      </button>
+    </section>
   );
 }
 

@@ -2,12 +2,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { isPicked, togglePath } from "../../lib/tools/builder";
 import { pickMappingPath } from "../../lib/tools/listBuilder";
-import { sampleTool } from "../../lib/tools/sample";
+import { sampleFindRequest, sampleTool } from "../../lib/tools/sample";
 import { newBlock } from "../../lib/tools/tools";
 import type { CallResult } from "../../lib/tools/types";
 import type { SessionState } from "../../lib/tools/session";
-import type { Paginate, ToolCall } from "../../lib/tools/types";
-import { PaginateEditor, ResponseDetails } from "./ConnectDialog";
+import type { Paginate, Tool, ToolCall } from "../../lib/tools/types";
+import { ConnectDialog, PaginateEditor, ResponseDetails } from "./ConnectDialog";
 
 // The field picker in the Connect dialog (StepFields, and "Pick from sample" in StepFill) renders <ResponseDetails> under the
 // sample response tree for any finished call, JSON or not. These tests cover that component and what a click does.
@@ -100,5 +100,32 @@ describe("PaginateEditor (the Pages setting of a call)", () => {
   it("reports what the sample run fetched", () => {
     const withRun = { ...json({ data: [] }), pageRun: { pages: 3, stoppedReason: "Stopped after page 3: 500" } };
     expect(render({ ...call, paginate: { kind: "page", param: "page", start: 1, itemsPath: "$.data" } }, withRun)).toContain("The sample fetched 3 pages. Stopped after page 3: 500.");
+  });
+});
+
+describe("suggested views in the Connect dialog (static markup)", () => {
+  const find = sampleFindRequest();
+  const noop = () => {};
+  const bare: Tool = { ...sampleTool(), blocks: [] };
+  const body = JSON.stringify({ orders: Array.from({ length: 42 }, (_, i) => ({ id: i, name: "n" })) });
+  const result: CallResult = { callId: "c-subscriber", name: "Subscriber", state: "done", status: 200, durationMs: 5, response: { status: 200, statusText: "OK", headers: [["Content-Type", "application/json"]], body, sizeBytes: body.length, durationMs: 5 } };
+  const state = (results: CallResult[]): SessionState => ({ inputs: {}, results: Object.fromEntries(results.map((r) => [r.callId, r])), sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true });
+  const render = (tool: Tool, results: CallResult[]) =>
+    renderToStaticMarkup(<ConnectDialog tool={tool} target={{ callId: "c-subscriber" }} findRequest={find} state={state(results)} onRunSample={noop} onStop={noop} onCancel={noop} onDone={noop} />);
+
+  it("offers cards with a short why once the sample has run, and a way to set up by hand", () => {
+    const html = render(bare, [result]);
+    expect(html).toContain('aria-label="Suggested views"');
+    expect(html).toContain("List of 42 orders");
+    expect(html).toContain("Set up by hand");
+  });
+
+  it("offers nothing before the sample has run", () => {
+    expect(render(bare, [])).not.toContain("Suggested views");
+  });
+
+  it("offers nothing for a call a block already shows", () => {
+    const shown = { ...bare, blocks: [newBlock("table", 0, { callId: "c-subscriber" })] };
+    expect(render(shown, [result])).not.toContain("Suggested views");
   });
 });

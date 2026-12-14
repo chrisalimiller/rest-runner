@@ -6,6 +6,7 @@ import { convertPickRow, eachPlan, itemNoun, MAX_EACH_ITEMS } from "../../lib/to
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
 import type { CallResult, Tool, ToolCall } from "../../lib/tools/types";
 import { requestLine } from "../../lib/tools/view";
+import { suggestionsForCall } from "../../lib/tools/suggest";
 import { defaultIsWrite } from "../../lib/tools/tools";
 import { Collapse } from "../Collapse";
 import { ChevronDownIcon, TrashIcon } from "../shell/Icons";
@@ -229,6 +230,11 @@ function CallCard({ stepOf, tool, call, findRequest, result, onChange, onFillIn,
         {def && (
           <button type="button" className="link-btn small" onClick={onFillIn}>
             Fill in…
+          </button>
+        )}
+        {def && usedBy === 0 && suggestionsForCall(call, result).length > 0 && (
+          <button type="button" className="link-btn small" onClick={onFillIn} title="Offers the views that fit this response">
+            Suggest views…
           </button>
         )}
       </div>

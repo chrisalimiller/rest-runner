@@ -25,6 +25,7 @@ import {
 } from "./types";
 import { BADGE_COLOURS, tableRows, type BadgeColour } from "./view";
 import type { ValueResolver } from "./lists";
+import type { Suggestion } from "./suggest";
 
 /**
  * The logic of Build mode as plain functions: every edit takes a tool (or its blocks) and returns a new one,
@@ -172,6 +173,22 @@ export function addBlock(blocks: readonly ToolBlock[], block: ToolBlock, atRow?:
   const at = atRow === undefined ? rows.length : Math.max(0, Math.min(rows.length, atRow));
   rows.splice(at, 0, [{ ...block, row: at }]);
   return flatten(rows);
+}
+
+/**
+ * A suggested view as a block of `callId`, with its fields already chosen, labelled and formatted. With `blockId`, that
+ * block (a blank one the person just added) becomes the suggestion and keeps its place; without, a new block goes last.
+ */
+export function connectSuggestion(tool: Tool, callId: string, s: Suggestion, blockId?: string): { tool: Tool; block: ToolBlock } {
+  const filled = { type: s.type, title: s.title, callId, fields: s.fields.map((f) => ({ ...f })) };
+  const old = blockId ? tool.blocks.find((b) => b.id === blockId) : undefined;
+  if (old) {
+    const block: ToolBlock = { id: old.id, row: old.row, ...filled };
+    return { tool: { ...tool, blocks: tool.blocks.map((b) => (b.id === old.id ? block : b)) }, block };
+  }
+  const made = newBlock(s.type, 0, filled);
+  const blocks = addBlock(tool.blocks, made);
+  return { tool: { ...tool, blocks }, block: blocks.find((b) => b.id === made.id) ?? made };
 }
 
 export function deleteBlock(blocks: readonly ToolBlock[], id: string): ToolBlock[] {
