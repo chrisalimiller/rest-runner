@@ -85,6 +85,12 @@ function scanRecords(text: string, delimiter: string): { records: string[][]; un
   return { records, unclosed: inQuotes };
 }
 
+/** Records as text, one per line: a value holding the delimiter, a quote or a line break is quoted, with `"` doubled (RFC 4180). The reverse of `parseRecords`. */
+export function writeRecords(records: string[][], delimiter: string): string {
+  const cell = (v: string) => (v.includes(delimiter) || /["\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  return records.map((r) => r.map(cell).join(delimiter)).join("\n");
+}
+
 const isBlank = (record: string[]) => record.length === 1 && record[0].trim() === "";
 
 /** A quote opened and never closed. Said as a reason a response cannot be read, and as a warning for a file. */
