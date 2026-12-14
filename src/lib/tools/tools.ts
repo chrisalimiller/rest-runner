@@ -7,6 +7,7 @@ import { blockTakesRules, cleanRules } from "./formatRules";
 import { eachPlaceholders, eachPlan, findList, itemNoun, mappingsIn } from "./lists";
 import { orderCalls } from "./order";
 import { cleanPaginate } from "./paginate";
+import { fieldCanTrack } from "./trackable";
 import { cleanTransforms } from "./transforms";
 import {
   BLOCK_TYPES,
@@ -219,7 +220,20 @@ function cleanField(v: unknown, type: BlockType): BlockField | null {
   const format = FIELD_FORMATS.includes(v.format as never) ? (v.format as BlockField["format"]) : "text";
   const list = cleanListRef(v.list, false, inFieldsBlock);
   const rules = blockTakesRules(type) ? cleanRules(v.rules) : [];
-  return { path: str(v.path), label: str(v.label), format, ...(rules.length > 0 ? { rules } : {}), ...(list ? { list } : {}), ...(typeof v.callId === "string" && v.callId !== "" ? { callId: v.callId } : {}), ...(inTableBlock && v.hidden === true ? { hidden: true as const } : {}) };
+  const callId = typeof v.callId === "string" && v.callId !== "" ? v.callId : undefined;
+  // An alert needs the history to compare with, so it is kept only on a field that keeps one.
+  const track = v.track === true && fieldCanTrack(type, { format, list, callId });
+  return {
+    path: str(v.path),
+    label: str(v.label),
+    format,
+    ...(rules.length > 0 ? { rules } : {}),
+    ...(list ? { list } : {}),
+    ...(callId ? { callId } : {}),
+    ...(inTableBlock && v.hidden === true ? { hidden: true as const } : {}),
+    ...(track ? { track: true as const } : {}),
+    ...(track && v.alert === true ? { alert: true as const } : {}),
+  };
 }
 
 function cleanBlock(v: unknown, index: number): ToolBlock | null {

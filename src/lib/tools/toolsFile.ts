@@ -36,9 +36,11 @@ export function requestsUsedBy(tools: Tool[], collections: Collection[]): Export
 const usesV5 = (t: Tool) =>
   t.blocks.some((b) => b.type === "text" || b.type === "image" || b.fields.some((f) => f.hidden)) || t.calls.some((c) => c.paginate !== undefined || c.lists?.some((l) => (l.transforms?.length ?? 0) > 0));
 
-/** Colour rules, and the formats a version 5 app does not know. A format inside a Fields block's own table counts too. */
+/** Colour rules, history (`track`, `alert`), and the formats a version 5 app does not know. A format inside a Fields block's own table counts too. */
 const fieldUsesV6 = (f: BlockField) =>
   (f.rules?.length ?? 0) > 0 ||
+  f.track === true ||
+  f.alert === true ||
   V6_FORMATS.includes(f.format) ||
   (f.list?.item?.kind === "rows" && f.list.item.columns.some((c) => V6_FORMATS.includes(c.format)));
 
