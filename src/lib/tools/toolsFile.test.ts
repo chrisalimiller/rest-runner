@@ -166,3 +166,34 @@ describe("list transforms in a tools file", () => {
     expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 6, tools: [], requests: [] }), { tools: [], collections: [] })).toThrow(/newer/);
   });
 });
+
+describe("response paths (@status, @duration, @header.x) in a tools file", () => {
+  const first = (tool: ReturnType<typeof setup>["tool"], change: (c: ReturnType<typeof newCall>) => Partial<ReturnType<typeof newCall>>) => ({ ...tool, calls: tool.calls.map((c, i) => (i === 0 ? { ...c, ...change(c) } : c)) });
+  const list = (labelPath: string) => ({ id: "l", name: "Orders", path: "$.orders", labelPath, choose: { kind: "none" as const } });
+
+  it("need version 5 wherever the tool holds one: a field, a mapping, a label path or a pagination path", () => {
+    const { tool } = setup();
+    const field = { ...tool, blocks: [newBlock("fields", 0, { callId: tool.calls[0].id, fields: [{ path: "@duration", label: "", format: "number" as const }] })] };
+    const mapping = first(tool, () => ({ mappings: { id: { call: { callId: "x", path: "@header.x-request-id" } } } }));
+    const label = first(tool, () => ({ lists: [list("@status")] }));
+    const pick = first(tool, () => ({ pickRow: { listPath: "$.rows", labelPath: "@status" } }));
+    const nextLink = first(tool, () => ({ paginate: { kind: "next-link", path: "@header.link", itemsPath: "$" } }));
+    const cursor = first(tool, () => ({ paginate: { kind: "cursor", cursorPath: "@header.x-next", param: "after", itemsPath: "$.data" } }));
+    for (const t of [field, mapping, label, pick, nextLink, cursor]) expect(toolsVersionNeeded([t])).toBe(5);
+  });
+
+  it("are the only paths that do: a JSON key such as @id or $.a.@status does not", () => {
+    const { tool } = setup();
+    const field = (path: string) => ({ ...tool, blocks: [newBlock("fields", 0, { callId: tool.calls[0].id, fields: [{ path, label: "", format: "text" as const }] })] });
+    expect(toolsVersionNeeded([field("$.name")])).toBe(1);
+    expect(toolsVersionNeeded([field("@id")])).toBe(1);
+    expect(toolsVersionNeeded([field("$.a.@status")])).toBe(1);
+    expect(toolsVersionNeeded([field("@status")])).toBe(5);
+  });
+
+  it("are written to the file as version 5", () => {
+    const { collections, tool } = setup();
+    const gated = first(tool, () => ({ mappings: { id: { call: { callId: "x", path: "@status" } } } }));
+    expect(JSON.parse(toToolsFile([gated], collections)).version).toBe(5);
+  });
+});

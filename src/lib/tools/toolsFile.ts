@@ -3,8 +3,9 @@ import { addByPath, mergeById, replaceNode, type ExportedRequest } from "../flow
 import { validateImportedMethods } from "../importMethods";
 import { containsGraphql } from "../graphql";
 import { toolUsesLists, toolUsesRows } from "./lists";
+import { isMetaPath } from "./responseValue";
 import { cleanTools } from "./tools";
-import type { Tool } from "./types";
+import type { Paginate, Tool } from "./types";
 
 export const TOOLS_FILE_VERSION = 5;
 
@@ -33,8 +34,25 @@ export function requestsUsedBy(tools: Tool[], collections: Collection[]): Export
   return [...out.values()];
 }
 
+const pagePaths = (p: Paginate): string[] => [p.itemsPath, ...(p.kind === "next-link" ? [p.path] : p.kind === "cursor" ? [p.cursorPath] : [])];
+
+/** Every response path a tool holds. One that starts with @status, @duration or @header. reads the response itself; an app that predates that reads it as a JSON key and shows a blank. */
+function toolPaths(t: Tool): string[] {
+  return [
+    ...t.blocks.flatMap((b) => b.fields.map((f) => f.path)),
+    ...t.calls.flatMap((c) => [
+      ...Object.values(c.mappings).flatMap((m) => (m.call ? [m.call.path] : [])),
+      ...(c.lists ?? []).flatMap((l) => [l.path, l.labelPath]),
+      ...(c.pickRow ? [c.pickRow.listPath, c.pickRow.labelPath] : []),
+      ...(c.paginate ? pagePaths(c.paginate) : []),
+    ]),
+  ];
+}
+
 const usesV5 = (t: Tool) =>
-  t.blocks.some((b) => b.type === "text" || b.type === "image" || b.fields.some((f) => f.hidden)) || t.calls.some((c) => c.paginate !== undefined || c.lists?.some((l) => (l.transforms?.length ?? 0) > 0));
+  t.blocks.some((b) => b.type === "text" || b.type === "image" || b.fields.some((f) => f.hidden)) ||
+  t.calls.some((c) => c.paginate !== undefined || c.lists?.some((l) => (l.transforms?.length ?? 0) > 0)) ||
+  toolPaths(t).some(isMetaPath);
 
 export function toolsVersionNeeded(tools: Tool[]): ToolsVersion {
   return tools.some(usesV5) ? 5 : tools.some(toolUsesRows) ? 3 : tools.some(toolUsesLists) ? 2 : 1;
