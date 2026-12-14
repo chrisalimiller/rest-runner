@@ -1,6 +1,7 @@
 import type { RequestLookup } from "../flows/flows";
 import { redactReport } from "../secrets";
 import { prettyBody } from "../format";
+import { emptyMessage, type EmptyReason } from "./responseValue";
 import { type FieldTable, type RowDetail, callView, eachCapNote, eachLabel, eachStatusText, fieldRows, inputsSummary, jsonText, numberView, perItemListName, rawResponseText, requestLine, statusBadgeView, statusLabel, tableView } from "./view";
 import type { CallResult, Tool, ToolBlock, ToolCall } from "./types";
 
@@ -8,6 +9,11 @@ import type { CallResult, Tool, ToolBlock, ToolCall } from "./types";
 
 function esc(value: string | number): string {
   return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+/** A value, or the reason it is empty (a dash would not say). */
+function valueHtml(text: string, empty: EmptyReason | undefined): string {
+  return empty ? `<span class="muted">${esc(emptyMessage(empty))}</span>` : esc(text);
 }
 
 function formatTime(iso: string): string {
@@ -44,26 +50,28 @@ function blockHtml(block: ToolBlock, input: SnapshotInput): string {
   const status = statusLabel(view);
   const tone = view.kind === "ok" || (view.kind === "each" && view.failed === 0) ? "ok" : view.kind === "http-error" || view.kind === "network-error" || view.kind === "each" ? "bad" : "muted";
   const header = `<header>${head}${line ? `<span class="req mono">${esc(line.method)} ${esc(line.path)}</span>` : ""}${status ? `<span class="status ${tone}">${esc(status)}</span>` : ""}</header>`;
+  // A GraphQL answer with errors and data: the errors first, then the blocks read the data as usual.
+  const errors = view.kind === "http-error" && view.partialData && view.graphqlErrors ? `<ul class="bad">${view.graphqlErrors.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : "";
   let body: string;
   if (!result) body = `<p class="muted">Not looked up.</p>`;
   else if (view.kind === "skipped") body = `<p class="warn">${esc(view.message)}</p>`;
   else if (view.kind === "network-error") body = `<p class="bad">${esc(view.message)}</p>`;
   else if (view.kind === "stopped") body = `<p class="muted">Stopped.</p>`;
   else if (view.kind === "each") body = eachHtml(tool, call, result);
-  else if (view.kind === "http-error") body = `<pre>${esc(rawResponseText(result) || "(empty)")}</pre>`;
+  else if (view.kind === "http-error" && !view.partialData) body = `<pre>${esc(rawResponseText(result) || "(empty)")}</pre>`;
   else {
     switch (block.type) {
       case "fields":
-        body = `<dl>${fieldRows(block, call, result).map((r) => `<div><dt>${esc(r.label)}</dt><dd>${r.table ? fieldTableHtml(r.table) : esc(r.value)}</dd></div>`).join("")}</dl>`;
+        body = `<dl>${fieldRows(block, call, result).map((r) => `<div><dt>${esc(r.label)}</dt><dd>${r.table ? fieldTableHtml(r.table) : valueHtml(r.value, r.empty)}</dd></div>`).join("")}</dl>`;
         break;
       case "number": {
         const n = numberView(block, call, result);
-        body = `<p class="number">${esc(n.value)}${n.unit ? ` <span class="muted">${esc(n.unit)}</span>` : ""}</p>`;
+        body = `<p class="number">${valueHtml(n.value, n.empty)}${n.unit ? ` <span class="muted">${esc(n.unit)}</span>` : ""}</p>`;
         break;
       }
       case "status": {
         const s = statusBadgeView(block, call, result);
-        body = `<p><span class="badge ${s.colour}">${esc(s.text)}</span></p>`;
+        body = `<p><span class="badge ${s.colour}">${valueHtml(s.text, s.empty)}</span></p>`;
         break;
       }
       case "json":
@@ -73,7 +81,7 @@ function blockHtml(block: ToolBlock, input: SnapshotInput): string {
         const t = tableView(block, call, result, undefined, results);
         body = t.rows.length
           ? `<table><thead><tr>${t.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${t.rows.map((r, i) => `<tr${t.pickedIndex === i ? ' class="picked"' : ""}>${r.map((c, ci) => `<td>${ci === 0 && t.details?.[i] ? detailsHtml(t.details[i], c) : esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
-          : `<p class="muted">No rows.</p>`;
+          : `<p class="muted">${esc(t.empty ? emptyMessage(t.empty) : "No rows.")}</p>`;
         if (t.notes?.length) body += t.notes.map((n) => `<p class="muted">${esc(n)}</p>`).join("");
         // The answers behind a per-item column, one entry per item, closed.
         for (const id of new Set(block.fields.map((f) => f.callId).filter((x): x is string => x !== undefined))) {
@@ -87,7 +95,7 @@ function blockHtml(block: ToolBlock, input: SnapshotInput): string {
         body = "";
     }
   }
-  return `<section class="block">${header}${body}</section>`;
+  return `<section class="block">${header}${errors}${body}</section>`;
 }
 
 /** A list in a Fields block as a table. The saved page keeps every row, not only the first few shown on screen. */
