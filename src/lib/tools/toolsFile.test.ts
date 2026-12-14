@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { newCollection, newFolder, requestNode, type Collection, type RequestNode } from "../collections";
 import { newRequest } from "../defaults";
-import { describeToolsImport, importToolsFile, requestsUsedBy, toolsVersionNeeded, toToolsFile } from "./toolsFile";
+import { assertToolsVersionReadable, describeToolsImport, importToolsFile, requestsUsedBy, toolsFileVersionNeeded, toolsVersionNeeded, toToolsFile } from "./toolsFile";
 import { newBlock, newCall, newTool } from "./tools";
-import type { Transform } from "./types";
+import type { BlockField, Transform } from "./types";
 
 function setup() {
   const req = { ...newRequest(), id: "req-1", name: "Subscriber" };
@@ -163,6 +163,48 @@ describe("list transforms in a tools file", () => {
   });
 
   it("refuses a file from a newer version", () => {
-    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 6, tools: [], requests: [] }), { tools: [], collections: [] })).toThrow(/newer/);
+    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 7, tools: [], requests: [] }), { tools: [], collections: [] })).toThrow(/newer/);
+  });
+});
+
+describe("colour rules and the newer formats in a tools file", () => {
+  const withField = (field: Partial<BlockField>, type: "fields" | "table" | "number" = "fields") => {
+    const { collections, tool } = setup();
+    const block = newBlock(type, 0, { callId: tool.calls[0].id, fields: [{ path: "$.a", label: "A", format: "text", ...field }] });
+    return { collections, tool: { ...tool, blocks: [block] } };
+  };
+
+  it("needs version 6 for a rule or a newer format, and a plain tool does not", () => {
+    expect(toolsVersionNeeded([withField({}).tool])).toBe(1);
+    expect(toolsVersionNeeded([withField({ rules: [{ when: { op: "empty" }, tone: "muted" }] }).tool])).toBe(6);
+    for (const format of ["percent", "bytes", "duration", "relative", "link"] as const) expect(toolsVersionNeeded([withField({ format }).tool])).toBe(6);
+    expect(toolsVersionNeeded([withField({ format: "money" }).tool])).toBe(1);
+  });
+
+  it("an empty list of rules is not a use of them", () => {
+    expect(toolsVersionNeeded([withField({ rules: [] }).tool])).toBe(1);
+  });
+
+  it("a newer format inside a Fields block's own table counts", () => {
+    const rows = { listId: "l", item: { kind: "rows" as const, columns: [{ path: "size", label: "Size", format: "bytes" as const }] } };
+    expect(toolsVersionNeeded([withField({ list: rows }).tool])).toBe(6);
+  });
+
+  it("wins over the other versions and over GraphQL's 4", () => {
+    const { collections, tool } = withField({ format: "percent" });
+    const paged = { ...tool, calls: tool.calls.map((c, i) => (i === 0 ? { ...c, paginate: { kind: "cursor" as const, cursorPath: "$.n", param: "after", itemsPath: "$.d" } } : c)) };
+    expect(toolsVersionNeeded([paged])).toBe(6);
+    const graphql = [{ collectionName: "API", folderPath: [], node: { kind: "request", id: "g", bodyMode: "graphql" } }] as never;
+    expect(toolsFileVersionNeeded([tool], graphql)).toBe(6);
+    expect(JSON.parse(toToolsFile([tool], collections)).version).toBe(6);
+  });
+
+  it("is written to the file, read back by this app, and refused by an older one", () => {
+    const { collections, tool } = withField({ format: "bytes", rules: [{ when: { op: "gt", value: "5" }, tone: "critical" }] });
+    const file = JSON.parse(toToolsFile([tool], collections));
+    expect(file.version).toBe(6);
+    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].blocks[0].fields[0]).toMatchObject({ format: "bytes", rules: [{ when: { op: "gt", value: "5" }, tone: "critical" }] });
+    expect(() => assertToolsVersionReadable(6)).not.toThrow();
+    expect(() => assertToolsVersionReadable(7)).toThrow("This file needs a newer REST Runner.");
   });
 });
