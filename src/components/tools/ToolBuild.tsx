@@ -22,7 +22,7 @@ import "./toolBuild.css";
 export interface StarterHints {
   focusKey: number;
   askFor: string[];
-  views: { list: Suggestion[]; shown: number } | null;
+  views: { list: Suggestion[]; shownIndex: number } | null;
 }
 
 interface Props {
@@ -200,7 +200,7 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
       )}
       {starter?.views && onStarterView && onStarterDismiss && (
         <div className="starter-views-wrap">
-          <StarterViews views={starter.views.list} shown={starter.views.shown} onChoose={onStarterView} onDismiss={onStarterDismiss} />
+          <StarterViews views={starter.views.list} shownIndex={starter.views.shownIndex} onChoose={onStarterView} onDismiss={onStarterDismiss} />
         </div>
       )}
       <div className="build-body">

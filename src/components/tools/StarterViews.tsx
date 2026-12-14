@@ -4,17 +4,17 @@ import "./starterViews.css";
 
 interface Props {
   views: Suggestion[];
-  shown: number;
+  shownIndex: number;
   onChoose: (index: number) => void;
   onDismiss: () => void;
 }
 
-export function StarterViews({ views, shown, onChoose, onDismiss }: Props) {
+export function StarterViews({ views, shownIndex, onChoose, onDismiss }: Props) {
   return (
     <section className="cd-suggest starter-views" aria-label="Views that fit this answer">
       <div className="starter-views-head">
         <p className="small">
-          <strong>{blockLabel(views[shown].type)}</strong> is on the page, picked from the answer. Other views that fit:
+          <strong>{blockLabel(views[shownIndex].type)}</strong> is on the page, picked from the answer. Other views that fit:
         </p>
         <button type="button" className="link-btn small" onClick={onDismiss}>
           Dismiss
@@ -23,10 +23,10 @@ export function StarterViews({ views, shown, onChoose, onDismiss }: Props) {
       <ul className="cd-suggest-list">
         {views.map((s, i) => (
           <li key={`${s.type}-${i}`}>
-            <button type="button" className="cd-suggest-card" aria-pressed={i === shown} onClick={() => i !== shown && onChoose(i)}>
+            <button type="button" className="cd-suggest-card" aria-pressed={i === shownIndex} onClick={() => i !== shownIndex && onChoose(i)}>
               <span className="cd-suggest-type">
                 {blockLabel(s.type)}
-                {i === shown ? " · on the page" : ""}
+                {i === shownIndex ? " · on the page" : ""}
               </span>
               <span className="cd-suggest-why">{s.why}</span>
               {s.fields.length > 0 && <span className="cd-suggest-fields muted small">{s.fields.map((f) => f.label).join(", ")}</span>}

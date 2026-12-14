@@ -42,7 +42,7 @@ describe("Start from a request", () => {
 
 describe("views offered after the sample", () => {
   it("shows the one on the page and the others that fit", () => {
-    const html = renderToStaticMarkup(<StarterViews views={[view("table", "List of 3 orders"), view("json", "The response")]} shown={0} onChoose={noop} onDismiss={noop} />);
+    const html = renderToStaticMarkup(<StarterViews views={[view("table", "List of 3 orders"), view("json", "The response")]} shownIndex={0} onChoose={noop} onDismiss={noop} />);
     expect(html).toContain("List of 3 orders");
     expect(html).toContain("The response");
     expect(html).toContain("on the page");
@@ -71,7 +71,7 @@ describe("Build, for a tool made from a request", () => {
   });
 
   it("lists the views that fit once the sample answered", () => {
-    const html = build({ focusKey: 1, askFor: [], views: { list: [view("fields", "One record with 3 fields"), view("json", "The response")], shown: 0 } });
+    const html = build({ focusKey: 1, askFor: [], views: { list: [view("fields", "One record with 3 fields"), view("json", "The response")], shownIndex: 0 } });
     expect(html).toContain("Views that fit this answer");
     expect(html).toContain("One record with 3 fields");
   });

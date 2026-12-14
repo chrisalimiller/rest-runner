@@ -52,7 +52,7 @@ interface Starter {
   callId: string;
   focusKey: number;
   askFor: string[];
-  applied: { blockId: string; views: Suggestion[]; shown: number } | null;
+  applied: { blockId: string; views: Suggestion[]; shownIndex: number } | null;
 }
 
 export type ToolsMode = "use" | "build";
@@ -344,7 +344,7 @@ export function ToolsApp({ active, shell, command }: Props) {
     const applied = applyTopSuggestion(drafts[tool.id] ?? tool, starter.callId, buildState.results[starter.callId]);
     if (!applied) return;
     editDraft(applied.tool);
-    setStarter({ ...starter, applied: { blockId: applied.blockId, views: applied.views, shown: 0 } });
+    setStarter({ ...starter, applied: { blockId: applied.blockId, views: applied.views, shownIndex: 0 } });
   }, [starter, tool, drafts, buildState.results, editDraft]);
   useEffect(() => {
     if (starter && starter.toolId !== openToolId) setStarter(null);
@@ -355,13 +355,13 @@ export function ToolsApp({ active, shell, command }: Props) {
     const cur = drafts[tool.id] ?? tool;
     if (!view || !cur.blocks.some((b) => b.id === starter.applied!.blockId)) return;
     editDraft(connectSuggestion(cur, starter.callId, view, starter.applied.blockId).tool);
-    setStarter({ ...starter, applied: { ...starter.applied, shown: index } });
+    setStarter({ ...starter, applied: { ...starter.applied, shownIndex: index } });
   };
   const starterHints: StarterHints | null = (() => {
     if (!starter || !tool || starter.toolId !== tool.id) return null;
     const a = starter.applied;
     const block = a ? (draft ?? tool).blocks.find((b) => b.id === a.blockId) : undefined;
-    return { focusKey: starter.focusKey, askFor: starter.askFor, views: a && viewStillShown(block, a.views[a.shown]) ? { list: a.views, shown: a.shown } : null };
+    return { focusKey: starter.focusKey, askFor: starter.askFor, views: a && viewStillShown(block, a.views[a.shownIndex]) ? { list: a.views, shownIndex: a.shownIndex } : null };
   })();
 
   const openTool = (id: string) => {
