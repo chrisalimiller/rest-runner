@@ -196,21 +196,14 @@ function withoutWhere(c: Extract<ListItemChoice, { kind: "all" | "count" }>): Li
   return { kind: "count" };
 }
 
-// ---- Transform: the steps that reshape a list before anything reads it ----
-
 const itemsText = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
 
-/** "42 → 7 items": the sample before the steps and after them. Null while a step cannot run. */
 export function transformSummary(before: number, trace: readonly StepTrace[]): string | null {
   if (trace.length === 0) return null;
   const after = trace[trace.length - 1].after;
   return after === null ? null : `${before} → ${itemsText(after)}`;
 }
 
-/**
- * The Transform section of a list: filter, sort, limit, group and add-a-field steps, run in order before any block, value or pick reads the list.
- * `items` is the sample list as the response has it; each step's paths are suggested from what the step before it leaves.
- */
 export function TransformEditor({ steps, items, onChange, label }: { steps: readonly Transform[]; items: readonly unknown[]; onChange: (steps: Transform[]) => void; label: string }) {
   const trace = traceTransforms(items, steps);
   const summary = transformSummary(items.length, trace);

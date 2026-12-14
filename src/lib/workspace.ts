@@ -48,7 +48,6 @@ export interface WorkspaceFile {
   flows: Flow[];
   /** Tools. Files from before Tools existed have none. */
   tools?: Tool[];
-  /** The tools format the tools need (2 for lists, 3 for lists shown as tables, 5 for Text or Image blocks). Missing when they need nothing newer than the first one. */
   toolsVersion?: Exclude<ToolsVersion, 1>;
   /** Certificate rules, without key material unless the export included the files. Version 4 and later. */
   certificates?: ExportedCertificate[];

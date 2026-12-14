@@ -5,7 +5,6 @@ import "./starterViews.css";
 
 const NONE = new Map<string, number>();
 
-/** "Start from a request": the saved-request picker that makes a tool out of the request chosen. For an empty tool page. */
 export function StartFromRequest({ onPick }: { onPick: (r: PickableRequest) => void }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);

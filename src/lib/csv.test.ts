@@ -121,7 +121,6 @@ describe("writeRecords", () => {
 
   it("quotes only what needs it: the delimiter, a quote or a line break", () => {
     expect(writeRecords([["a, b", 'say "hi"', "x\ny", "plain"]], ",")).toBe('"a, b","say ""hi""","x\ny",plain');
-    // A comma is no problem in a tab-separated file; a tab is.
     expect(writeRecords([["a, b", "c\td"]], "\t")).toBe('a, b\t"c\td"');
   });
 

@@ -237,7 +237,6 @@ describe("block page", () => {
       expect(html).toContain('aria-label="Edit Balance"');
       expect(html).toContain('aria-label="Edit Status"');
       expect(html).toContain('aria-haspopup="dialog"');
-      // 3 fields + 3 columns + balance + status; the plan, devices and usage calls have no answer yet.
       expect(count(html, 'class="tool-edit-btn"')).toBe(8);
     });
 

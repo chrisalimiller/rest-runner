@@ -94,7 +94,6 @@ export function resolveInputs(tool: Tool, given: Record<string, string> = {}): R
 
 // ---- reading values out of finished calls ----
 
-/** The response body as data (JSON, CSV or XML), or undefined when the call has no response or the body is not data. */
 export function callJson(result: CallResult): unknown {
   const body = result.response ? parsedBody(result.response) : undefined;
   return body && "value" in body ? body.value : undefined;
@@ -120,12 +119,10 @@ export function callData(call: ToolCall, result: CallResult | undefined): unknow
   return pickRows(call, result)?.[result.picked.index];
 }
 
-/** The same result with one more list pick. The response object is kept, so its parsed body is too. */
 export function withPick(result: CallResult, listId: string, pick: ListPick): CallResult {
   return withPicks(result, { ...result.picks, [listId]: pick });
 }
 
-/** The same result with exactly these list picks (none removes the field). */
 export function withPicks(result: CallResult, picks: Record<string, ListPick>): CallResult {
   const { picks: _old, ...rest } = result;
   return Object.keys(picks).length > 0 ? { ...rest, picks } : rest;
@@ -161,7 +158,6 @@ export function readCallValue(call: ToolCall, result: CallResult | undefined, pa
   return readJsonValue(body.value, path);
 }
 
-/** A field of a finished call, or undefined (also when there is no value; use readCallValue to know why). */
 export function readCallField(call: ToolCall, result: CallResult | undefined, path: string, list?: ListRef, resolve?: ValueResolver): unknown {
   const r = readCallValue(call, result, path, list, resolve);
   return r.ok ? r.value : undefined;
@@ -261,7 +257,6 @@ function needsMessage(r: Resolution): string {
   return [...new Set(r.missing.map((m) => m.reason ?? `Needs ${m.placeholder} from ${m.callName}`))].join("; ");
 }
 
-/** Sends one request of a call. Never throws. */
 async function sendOnce(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRunContext): Promise<CallResult> {
   try {
     const sent = await sendWithScripts({ def, env: ctx.envVars, data, vars: {}, iteration: 0, send: ctx.send, scripts: ctx.scripts, signal: ctx.signal });
@@ -289,7 +284,6 @@ async function sendOnce(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRu
   }
 }
 
-/** Why a page did not arrive as an answer to merge (null when it did). An empty text means the user pressed Stop. */
 function pageFailure(r: CallResult): string | null {
   if (r.state === "stopped") return "";
   if (r.state === "network-error") return r.error ?? "no response";
@@ -298,11 +292,6 @@ function pageFailure(r: CallResult): string | null {
   return (r.status ?? r.response.status) >= 400 ? String(r.status ?? r.response.status) : null;
 }
 
-/**
- * Fetches the pages of a paginated call one after another and returns them as one answer (see paginate.ts for the
- * merge). Stop ends it after the page in flight. A page that fails, or has no list to merge, ends it too: what came
- * before is returned with the reason in `pageRun`. A first page that fails is returned as it is.
- */
 async function sendPages(call: ToolCall, setting: Paginate, def: RequestDef, data: Vars, ctx: ToolRunContext): Promise<CallResult> {
   const pages: CallResult[] = [];
   const used = new Set<string>();
@@ -344,13 +333,8 @@ async function sendPages(call: ToolCall, setting: Paginate, def: RequestDef, dat
   return { ...last, response, status: response.status, request: first.request, sentAt: first.sentAt, durationMs: response.durationMs, pageRun };
 }
 
-/**
- * Sends one call whose values are ready: once, or page after page for a lookup call set to fetch every page. Never throws.
- * `announce` false: the caller reports the start itself (a call that runs once per item announces once).
- */
 async function sendCall(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRunContext, announce = true): Promise<CallResult> {
   if (announce) ctx.onCallStart?.(call.id);
-  // A setting that is not complete (a field was cleared in Build) sends once, as the call did before.
   const paginate = call.write ? undefined : cleanPaginate(call.paginate);
   return paginate ? sendPages(call, paginate, def, data, ctx) : sendOnce(call, def, data, ctx);
 }

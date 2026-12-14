@@ -119,7 +119,6 @@ export function ConnectDialog({ tool, target, findRequest, state, onRunSample, o
     onDone(next);
   };
   const done = () => finish(work);
-  // Views that fit the sample, offered while a block is still blank (or none exists yet) and until "Set up by hand".
   const [byHand, setByHand] = useState(false);
   const fresh = block ? block.fields.length === 0 && block.title === "" && block.type !== "action" : !work.blocks.some((b) => b.callId === callId);
   const suggestions = call && fresh && !byHand ? suggestionsForCall(call, state.results[call.id], block?.type) : [];
@@ -204,9 +203,6 @@ export function ConnectDialog({ tool, target, findRequest, state, onRunSample, o
   );
 }
 
-// ---- views that fit the sample ----
-
-/** The top few views for the sample response, one click each. "Set up by hand" leaves them and goes on with the steps. */
 function SuggestionCards({ suggestions, onChoose, onByHand }: { suggestions: Suggestion[]; onChoose: (s: Suggestion) => void; onByHand: () => void }) {
   return (
     <section className="cd-suggest" aria-label="Suggested views">
@@ -365,8 +361,6 @@ function StepFill({ work, setWork, call, findRequest, state, onRunSample }: Work
   );
 }
 
-// ---- pagination ----
-
 const PAGINATE_STYLES: Record<Paginate["kind"], string> = {
   "next-link": "A link to the next page",
   cursor: "A cursor to send back",
@@ -374,7 +368,6 @@ const PAGINATE_STYLES: Record<Paginate["kind"], string> = {
   offset: "Offsets",
 };
 
-/** A path (or any text) with the paths of the sample response to pick from under it. */
 function PathField({ label, value, onChange, suggestions, placeholder }: { label: string; value: string; onChange: (v: string) => void; suggestions: string[]; placeholder?: string }) {
   return (
     <div className="cd-path-field">
@@ -417,10 +410,6 @@ function NumberField({ label, value, min, max, onChange, hint }: { label: string
   );
 }
 
-/**
- * Call-level setting: fetch every page of a paginated API, so blocks see the whole list. The paths are picked from the
- * sample response (run with sample first); the merged response is what the sample shows afterwards.
- */
 export function PaginateEditor({ setWork, call, state, onRunSample }: { setWork: WorkProps["setWork"]; call: ToolCall; state: SessionState; onRunSample: () => void }) {
   const p = call.paginate;
   const result = state.results[call.id];
@@ -649,10 +638,6 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
   );
 }
 
-/**
- * The status, time and headers of a sample response, as values to click like any field of the body
- * (`@status`, `@duration`, `@header.<name>`). They are there for any response, JSON or not.
- */
 export function ResponseDetails({ result, label, isPicked, onPick }: { result: CallResult | undefined; label: string; isPicked: (path: string) => boolean; onPick: (path: string) => void }) {
   const details = responseDetailPaths(result);
   if (details.length === 0) return null;
@@ -723,7 +708,6 @@ function sampleItemsOf(source: ToolCall, listId: string, result: CallResult | un
   return listItems(listSource(source, result, resolve), listId);
 }
 
-/** The items of a list as the sample response has them, before the list's Transform steps. */
 function rawSampleItemsOf(source: ToolCall, listId: string, result: CallResult | undefined, work: Tool, state: SessionState): unknown[] {
   if (!result || result.state !== "done") return [];
   const resolve = valueResolver(work, resolveInputs(work, state.inputs), state.results);
@@ -1101,7 +1085,6 @@ function StepFormat({ work, block, setBlock, call, state }: { work: Tool; block:
   );
 }
 
-/** The optional pattern of a Text block, with what it finds in the sample response. */
 function TextPattern({ block, setBlock, result }: { block: ToolBlock; setBlock: (b: ToolBlock) => void; result: CallResult | undefined }) {
   const shown = result ? responseText(result, block.pattern) : null;
   return (

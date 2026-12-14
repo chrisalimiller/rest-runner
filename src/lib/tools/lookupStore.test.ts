@@ -55,13 +55,11 @@ describe("lookup history limits", () => {
     const bytes = new Uint8Array(700_000).map((_, i) => (i * 31) % 256);
     bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const live = record({ results: [{ callId: "a", name: "A", state: "done", status: 200, response: { status: 200, statusText: "OK", headers: [["content-type", "image/png"]], body: lossyText(bytes), bodyBase64: bytesToBase64(bytes), sizeBytes: bytes.length, durationMs: 3 } }] });
-    // Before, text and bytes together (about 1.6 MB here) went over the 1 MB limit and the image was dropped.
     const stored = trimLookup(live);
     const res = stored.results[0].response!;
     expect(res.bodyBase64).toBe(live.results[0].response!.bodyBase64);
     expect(res.body).toBe("");
     expect(restoreBodies(stored)).toEqual(live);
-    // The live record keeps its text.
     expect(live.results[0].response!.body).not.toBe("");
   });
 

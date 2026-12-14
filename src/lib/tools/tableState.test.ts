@@ -5,7 +5,6 @@ import { sortKey } from "./view";
 
 const ui = (over: Partial<TableUiState> = {}): TableUiState => ({ ...initialTableState(), ...over });
 
-/** One column of cells, shown as text, with the keys the table would give them. */
 function column(values: unknown[], format: Parameters<typeof sortKey>[1] = "text") {
   return { rows: values.map((v) => [v === null || v === undefined || v === "" ? "—" : String(v)]), keys: values.map((v): SortKey[] => [sortKey(v, format)]) };
 }
@@ -61,7 +60,6 @@ describe("how cells compare", () => {
   });
 
   it("sorts a date column that holds epoch seconds and milliseconds by time", () => {
-    // 2021-01-01 in seconds, 2020-01-01 in milliseconds.
     expect(sorted([1609459200, 1577836800000], "asc", "date")).toEqual(["1577836800000", "1609459200"]);
   });
 

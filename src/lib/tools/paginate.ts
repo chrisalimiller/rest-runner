@@ -3,41 +3,25 @@ import type { RequestDef, ResponseResult } from "../types";
 import { parsedBody, readResponseValue } from "./responseValue";
 import { DEFAULT_MAX_PAGES, MAX_PAGES_CAP, type Paginate } from "./types";
 
-/**
- * Pure page planning and merging for a paginated call. The engine does the sending; everything that decides what to
- * ask for next, when to stop, and how the pages become one response is here, so it can be tested without a server.
- */
-
-/** What to change in the call's request to ask for one page. */
 export type PageChange =
-  /** The whole address (a next link). The request's own query rows are dropped: the link carries its own. */
   | { kind: "url"; url: string }
-  /** Query parameters to set, each replacing one of the same name. */
   | { kind: "query"; set: [name: string, value: string][] };
 
-/** The page just fetched, as the planner needs to see it. */
 export interface PageSeen {
-  /** 1 for the first page. */
   page: number;
   response: ResponseResult;
-  /** The URL it was fetched from (links are resolved against it). */
   url: string;
-  /** Its items, from `pageItems`. */
   items: unknown[];
-  /** The `token` of every step taken so far, so a link or cursor that comes back round stops the run. */
   used: ReadonlySet<string>;
 }
 
-/** Either there is no next page (with `reason` when that is worth saying), or the change that asks for it. `token` goes into `used`. */
 export type PageStep = { done: true; reason?: string } | { done: false; change: PageChange; token: string };
 
-/** The page limit that applies: `maxPages` when it is a number of at least 1, else the default, never above the hard cap. */
 export function maxPagesOf(setting: Paginate): number {
   const m = setting.maxPages;
   return typeof m === "number" && Number.isFinite(m) && m >= 1 ? Math.min(Math.floor(m), MAX_PAGES_CAP) : DEFAULT_MAX_PAGES;
 }
 
-/** The items of a page: the list at `itemsPath` of a JSON body, or why there is none. */
 export function pageItems(setting: Paginate, response: ResponseResult): { ok: true; items: unknown[] } | { ok: false; message: string } {
   const body = parsedBody(response);
   if (body.kind !== "json") return { ok: false, message: "the response is not JSON" };
@@ -51,7 +35,6 @@ export function pageItems(setting: Paginate, response: ResponseResult): { ok: tr
   return Array.isArray(found) ? { ok: true, items: found } : { ok: false, message: `no list at ${path}` };
 }
 
-/** The change for the first page, which the request does not carry itself: a start page or offset. Null when the request goes out as saved. */
 export function firstPageChange(setting: Paginate): PageChange | null {
   switch (setting.kind) {
     case "page":
@@ -63,7 +46,6 @@ export function firstPageChange(setting: Paginate): PageChange | null {
   }
 }
 
-/** The URL a `Link` header names as `rel="next"`, or undefined. */
 export function parseNextLink(header: string): string | undefined {
   for (const part of header.split(/,\s*(?=<)/)) {
     const m = /^\s*<([^>]*)>(.*)$/.exec(part);
@@ -74,7 +56,6 @@ export function parseNextLink(header: string): string | undefined {
   return undefined;
 }
 
-/** A value of the page's response: a body path, or `@header.<name>`. Only text and numbers count; null and "" are no value. */
 function readText(response: ResponseResult, path: string): string | undefined {
   const r = readResponseValue({ state: "done", status: response.status, response }, path);
   if (!r.ok || (typeof r.value !== "string" && typeof r.value !== "number")) return undefined;
@@ -96,7 +77,6 @@ function nextLink(setting: Extract<Paginate, { kind: "next-link" }>, prev: PageS
     return stopped(prev, "the next link is not a web address");
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return stopped(prev, "the next link is not a web address");
-  // The request's headers and auth go with every page, so a link to another site would hand them over.
   if (url.origin !== new URL(prev.url).origin) return stopped(prev, `the next link goes to another site (${url.host})`);
   if (url.href === prev.url || prev.used.has(url.href)) return stopped(prev, "the next link repeats");
   return { done: false, change: { kind: "url", url: url.href }, token: url.href };
@@ -125,7 +105,6 @@ function plan(setting: Paginate, prev: PageSeen): PageStep {
   }
 }
 
-/** What to ask for after `prev`: the next page, or done. Reaching the page limit with more to fetch is done, with the limit as the reason. */
 export function nextPage(setting: Paginate, prev: PageSeen): PageStep {
   const step = plan(setting, prev);
   const limit = maxPagesOf(setting);
@@ -133,14 +112,11 @@ export function nextPage(setting: Paginate, prev: PageSeen): PageStep {
   return step;
 }
 
-// ---- checking a setting ----
-
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 const wholeNumber = (v: unknown, min: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min;
 
-/** A pagination setting with everything its style needs, or undefined for anything else (the call then sends once). */
 export function cleanPaginate(v: unknown): Paginate | undefined {
   if (!isRecord(v) || typeof v.itemsPath !== "string") return undefined;
   const common = {
@@ -163,9 +139,6 @@ export function cleanPaginate(v: unknown): Paginate | undefined {
   }
 }
 
-// ---- applying a change to a request ----
-
-/** The address without any literal `name=…` in its query (a request may carry its first page in the URL itself). */
 function withoutQueryName(url: string, name: string): string {
   const hash = url.indexOf("#");
   const base = hash === -1 ? url : url.slice(0, hash);
@@ -184,7 +157,6 @@ function withoutQueryName(url: string, name: string): string {
   return `${base.slice(0, q)}${kept.length > 0 ? `?${kept.join("&")}` : ""}${tail}`;
 }
 
-/** The request with one page's change applied. The given request is not changed. */
 export function applyPageChange(def: RequestDef, change: PageChange): RequestDef {
   if (change.kind === "url") return { ...def, url: change.url, params: [] };
   let url = def.url;
@@ -195,8 +167,6 @@ export function applyPageChange(def: RequestDef, change: PageChange): RequestDef
   }
   return { ...def, url, params };
 }
-
-// ---- merging ----
 
 function setAt(root: unknown, steps: (string | number)[], value: unknown): unknown {
   if (steps.length === 0) return value;

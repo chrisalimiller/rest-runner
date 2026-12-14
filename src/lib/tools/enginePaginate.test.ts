@@ -9,7 +9,6 @@ import type { Paginate, Tool, ToolCall } from "./types";
 
 type Reply = { status?: number; body?: unknown; headers?: [string, string][]; ms?: number } | "error";
 
-/** A fake server: `reply` sees each request and says what comes back. */
 function server(reply: (req: PreparedRequest, n: number) => Reply) {
   const sent: PreparedRequest[] = [];
   const send: SendFn = async (req, signal) => {

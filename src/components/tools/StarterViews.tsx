@@ -3,18 +3,12 @@ import type { Suggestion } from "../../lib/tools/suggest";
 import "./starterViews.css";
 
 interface Props {
-  /** What fits the answer, best first. */
   views: Suggestion[];
-  /** The one on the page now. */
   shown: number;
   onChoose: (index: number) => void;
   onDismiss: () => void;
 }
 
-/**
- * After a tool made from a request ran its sample, the best view is already on the page. This lists it with the others
- * that fit (the same cards as Connect's suggested views); choosing one swaps the block in place.
- */
 export function StarterViews({ views, shown, onChoose, onDismiss }: Props) {
   return (
     <section className="cd-suggest starter-views" aria-label="Views that fit this answer">

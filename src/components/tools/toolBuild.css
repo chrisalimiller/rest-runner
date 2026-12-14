@@ -1791,7 +1791,6 @@ button.call-request:hover {
   width: 120px;
 }
 
-/* Views suggested from the sample, at the top of the Connect dialog. */
 .cd-suggest {
   display: flex;
   flex-direction: column;
@@ -1860,9 +1859,6 @@ button.call-request:hover {
   }
 }
 
-/* ---- Editing a block in place (Build mode only) ---- */
-
-/* The pencil beside a field, a column heading or a value. It shows when its row is hovered, when it has keyboard focus, and while its popover is open. */
 .tool-edit-btn {
   display: inline-flex;
   align-items: center;
@@ -1950,7 +1946,6 @@ button.call-request:hover {
   color: var(--bad);
 }
 
-/* The block title: text that turns into a box where it stands. */
 .tool-title-btn {
   max-width: 100%;
   margin: 0 -4px;

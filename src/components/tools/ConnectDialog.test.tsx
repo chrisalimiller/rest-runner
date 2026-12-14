@@ -9,9 +9,6 @@ import type { SessionState } from "../../lib/tools/session";
 import type { Paginate, Tool, ToolCall } from "../../lib/tools/types";
 import { ConnectDialog, PaginateEditor, ResponseDetails } from "./ConnectDialog";
 
-// The field picker in the Connect dialog (StepFields, and "Pick from sample" in StepFill) renders <ResponseDetails> under the
-// sample response tree for any finished call, JSON or not. These tests cover that component and what a click does.
-
 const sample: CallResult = {
   callId: "c-subscriber",
   name: "Subscriber",

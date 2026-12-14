@@ -35,7 +35,6 @@ interface Props {
   onOpenRequest: (node: RequestNode, permanent?: boolean) => void;
   onOpenExample: (node: RequestNode, example: RequestExample, permanent?: boolean) => void;
   onAction: (action: TreeAction) => void;
-  /** "Make a tool from this request": opens Tools with a new tool built from the saved request. */
   onMakeTool?: (requestId: string) => void;
   /** Names of the tools that use any of these saved request or example ids. Requests used by tools say so in their menu. */
   toolsUsing?: (requestIds: string[]) => string[];

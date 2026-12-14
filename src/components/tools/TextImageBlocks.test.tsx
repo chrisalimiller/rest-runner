@@ -61,7 +61,6 @@ describe("Image block value", () => {
 
   it("names an image sent as application/octet-stream from its first bytes", () => {
     expect(responseImage(done("�PNG", "application/octet-stream", PNG))).toEqual({ ok: true, value: `data:image/png;base64,${PNG}` });
-    // The 1x1 GIF the desktop app now sends as base64 although its bytes are valid UTF-8.
     const gif = bytesToBase64(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0, 0, 0x3b]));
     expect(responseImage(done("GIF89a", "application/octet-stream", gif))).toEqual({ ok: true, value: `data:image/gif;base64,${gif}` });
     expect(reason(responseImage(done("PK", "application/octet-stream", "UEsDBA==" as Base64)))).toBe("Response is application/octet-stream, not an image");
@@ -118,7 +117,6 @@ describe("Text and Image blocks on the page", () => {
   it("keep the pattern as typed, spaces included, and only on a Text block", () => {
     const [t] = cleanTools([withBlocks({ ...text, pattern: " Total: (.+) " }, { ...image, pattern: "x" }, { ...text, id: "t2", pattern: "" })]);
     expect(t.blocks.map((b) => b.pattern)).toEqual([" Total: (.+) ", undefined, undefined]);
-    // The block's own `text` is no longer where a pattern lives.
     expect(cleanTools([withBlocks({ ...text, text: "Order (\\d+)" })])[0].blocks[0].pattern).toBeUndefined();
   });
 });

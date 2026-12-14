@@ -4,9 +4,6 @@ import { traceTransforms } from "../../lib/tools/transforms";
 import type { Transform } from "../../lib/tools/types";
 import { TransformEditor, transformSummary } from "./ListControls";
 
-// Clicks cannot be driven here (no DOM), so what a click does is tested as pure functions in transformEdit.test.ts.
-// These tests cover what the section shows for a list's steps and its sample.
-
 const items = [
   { id: "a", status: "failed", amount: 10 },
   { id: "b", status: "paid", amount: 20 },
@@ -44,7 +41,6 @@ describe("the Transform section", () => {
 
   it("offers the sample's fields as paths, and later steps the fields of what earlier steps leave", () => {
     const html = render([failed, { kind: "group", by: "$.status", aggregates: [{ name: "total", fn: "sum", path: "$.amount" }] }, { kind: "sort", path: "$.total", dir: "asc" }]);
-    // Step 1 reads the response's items, step 3 the group's items (key, total).
     const lists = html.match(/<datalist[^>]*>.*?<\/datalist>/g) ?? [];
     expect(lists[0]).toContain('value="$.amount"');
     expect(lists[lists.length - 1]).toContain('value="$.key"');

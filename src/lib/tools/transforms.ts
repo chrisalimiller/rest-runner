@@ -3,39 +3,22 @@ import type { EmptyReason } from "./responseValue";
 import { AGGREGATE_FNS, TRANSFORM_OPS, type Aggregate, type Transform, type TransformOp } from "./types";
 import { valueText } from "./valueText";
 
-/**
- * Reshaping a list before anything reads it: filter, sort, limit, group with numbers worked out per group, and fields
- * worked out from other fields. Everything here is a pure function of the items and the steps, and none of it throws: a
- * step that cannot run (a path with a typo, an expression that does not parse) comes back as an `EmptyReason`.
- *
- * Paths are read inside an item, as a table column's path is. A step that reads a value an item does not have treats
- * the item as having nothing there: it is left out of a sum, sorted last, and never matches `>`, `<` or `contains`.
- */
-
-/** At most this many steps on one list. */
 export const MAX_TRANSFORMS = 20;
-/** The longest expression a compute step may hold. */
 export const MAX_EXPR_LENGTH = 500;
-/** How deep brackets may nest in an expression. */
 const MAX_EXPR_DEPTH = 32;
 
-/** The name of the field a group step puts each group's value in. */
 export const GROUP_KEY = "key";
 
 export type TransformResult = { ok: true; items: unknown[] } | { ok: false; reason: EmptyReason };
-
-// ---- numbers and text ----
 
 function isNumeric(text: string): boolean {
   return text.trim() !== "" && Number.isFinite(Number(text));
 }
 
-/** Rounds away binary noise (0.1 + 0.2), keeping 12 significant digits. */
 function tidy(n: number): number | undefined {
   return Number.isFinite(n) ? Number(n.toPrecision(12)) : undefined;
 }
 
-/** The number at `path` of an item: a number, or text that reads as one. */
 function numberAt(item: unknown, path: string): number | undefined {
   return asNumber(safeRead(item, path));
 }
@@ -45,7 +28,6 @@ function asNumber(v: unknown): number | undefined {
   return typeof v === "string" && isNumeric(v) ? Number(v) : undefined;
 }
 
-/** `readPath`, with a path that cannot be read giving nothing instead of throwing. */
 function safeRead(item: unknown, path: string): unknown {
   try {
     return readPath(item, path);
@@ -54,7 +36,6 @@ function safeRead(item: unknown, path: string): unknown {
   }
 }
 
-/** Why a path cannot be used, or null. An empty path is the item itself. */
 function pathError(path: string): string | null {
   try {
     parsePath(path);
@@ -63,8 +44,6 @@ function pathError(path: string): string | null {
     return e instanceof Error ? e.message : "The path cannot be read";
   }
 }
-
-// ---- expressions ----
 
 type Expr =
   | { t: "num"; v: number }
@@ -184,7 +163,6 @@ function parseTokens(tokens: Token[]): Expr {
   return expr;
 }
 
-/** Reads an expression: numbers, 'text' or "text", field paths, + - * / and brackets. The message says what is wrong with one that does not read. */
 export function parseExpression(src: string): { ok: true; expr: Expr } | { ok: false; message: string } {
   if (src.trim() === "") return { ok: false, message: "The expression is empty" };
   if (src.length > MAX_EXPR_LENGTH) return { ok: false, message: `The expression is longer than ${MAX_EXPR_LENGTH} characters` };
@@ -195,7 +173,6 @@ export function parseExpression(src: string): { ok: true; expr: Expr } | { ok: f
   }
 }
 
-/** Why an expression cannot be used, or null when it can. */
 export function expressionError(src: string): string | null {
   const r = parseExpression(src);
   return r.ok ? null : r.message;
@@ -239,8 +216,6 @@ function evaluate(e: Expr, item: unknown): Val {
     }
   }
 }
-
-// ---- steps ----
 
 type Step = (items: unknown[]) => unknown[];
 
@@ -301,7 +276,6 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
 
-/** Turns a step into the function that runs it, or says why it cannot run. */
 function compile(step: Transform): Step | string {
   switch (step.kind) {
     case "where": {
@@ -359,7 +333,6 @@ function compile(step: Transform): Step | string {
       if (!parsed.ok) return parsed.message;
       return (items) =>
         items.map((it) => {
-          // Only an object has fields to add to; anything else is left as it is.
           if (!isRecord(it)) return it;
           const { [name]: _replaced, ...rest } = it;
           void _replaced;
@@ -370,13 +343,11 @@ function compile(step: Transform): Step | string {
   }
 }
 
-/** Why a step cannot run, or null when it can. */
 export function transformError(step: Transform): string | null {
   const c = compile(step);
   return typeof c === "string" ? c : null;
 }
 
-/** The steps one after the other. A step that cannot run stops the list with a reason that names it ("Step 2 (compute): Missing )…"). Never throws. */
 export function applyTransforms(items: readonly unknown[], transforms: readonly Transform[] | undefined): TransformResult {
   if (!transforms || transforms.length === 0) return { ok: true, items: [...items] };
   const steps: Step[] = [];
@@ -388,16 +359,12 @@ export function applyTransforms(items: readonly unknown[], transforms: readonly 
   return { ok: true, items: steps.reduce<unknown[]>((current, run) => run(current), [...items]) };
 }
 
-/** What one step did to a sample: how many items it left, the items themselves (what the next step reads), and why it could not run. */
 export interface StepTrace {
-  /** Null when this step, or an earlier one, could not run. */
   after: number | null;
   error: string | null;
-  /** The items after this step. After a step that cannot run, the items it was given. */
   items: unknown[];
 }
 
-/** Runs the steps one at a time over a sample, for the Connect dialog's per-step counts. A step that cannot run does not stop the later ones from being shown. */
 export function traceTransforms(items: readonly unknown[], transforms: readonly Transform[]): StepTrace[] {
   let current: unknown[] = [...items];
   let broken = false;
@@ -411,8 +378,6 @@ export function traceTransforms(items: readonly unknown[], transforms: readonly 
     return { after: broken ? null : current.length, error: null, items: current };
   });
 }
-
-// ---- reading steps from stored data ----
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
@@ -454,7 +419,6 @@ export function parseTransform(v: unknown): Transform | null {
   return step && transformError(step) === null ? step : null;
 }
 
-/** The steps that can run, in order; the rest are dropped. */
 export function cleanTransforms(v: unknown): Transform[] {
   return (Array.isArray(v) ? v : []).map(parseTransform).filter((t): t is Transform => t !== null).slice(0, MAX_TRANSFORMS);
 }

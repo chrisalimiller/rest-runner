@@ -38,7 +38,6 @@ describe("a list reads its items through its transforms", () => {
   it("applies the steps in order", () => {
     const l = list([failed, { kind: "sort", path: "$.amount", dir: "desc" }, { kind: "limit", count: 2 }]);
     expect(ids(listItems(source(l), "orders"))).toEqual(["o5", "o1"]);
-    // Order matters: limiting first keeps only the first two orders.
     const other = list([{ kind: "limit", count: 2 }, failed]);
     expect(ids(listItems(source(other), "orders"))).toEqual(["o1"]);
   });

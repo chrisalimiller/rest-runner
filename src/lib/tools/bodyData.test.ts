@@ -27,7 +27,6 @@ describe("CSV as data", () => {
     expect(value(csvData("a;b\n1;2,5"))).toEqual([{ a: "1", b: "2,5" }]);
     expect(value(csvData("a|b\n1|2"))).toEqual([{ a: "1", b: "2" }]);
     expect(value(csvData("a\tb\n1\t2"))).toEqual([{ a: "1", b: "2" }]);
-    // A delimiter inside a quoted header does not count.
     expect(value(csvData('"a;b",c\n1,2'))).toEqual([{ "a;b": "1", c: "2" }]);
     expect(value(csvData("total\n42"))).toEqual([{ total: "42" }]);
   });
@@ -104,7 +103,6 @@ describe("XML as data", () => {
 
   it("reads CDATA as it is and decodes entities and character references", () => {
     expect(value(parseXml('<a t="x &amp; y &#x41;"><![CDATA[<not> & a tag]]> &lt;&gt;&quot;&apos;&#169;</a>'))).toEqual({ a: { "@t": "x & y A", "#text": "<not> & a tag <>\"'©" } });
-    // An entity only a DTD knows stays as written; nothing is expanded or fetched.
     expect(value(parseXml('<!DOCTYPE a [<!ENTITY e SYSTEM "file:///etc/passwd">]><a>&e;</a>'))).toEqual({ a: "&e;" });
   });
 

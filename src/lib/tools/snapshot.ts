@@ -11,7 +11,6 @@ function esc(value: string | number): string {
   return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-/** A value, or the reason it is empty (a dash would not say). */
 function valueHtml(text: string, empty: EmptyReason | undefined): string {
   return empty ? `<span class="muted">${esc(emptyMessage(empty))}</span>` : esc(text);
 }
@@ -50,7 +49,6 @@ function blockHtml(block: ToolBlock, input: SnapshotInput): string {
   const status = statusLabel(view);
   const tone = view.kind === "ok" || (view.kind === "each" && view.failed === 0) ? "ok" : view.kind === "http-error" || view.kind === "network-error" || view.kind === "each" ? "bad" : "muted";
   const header = `<header>${head}${line ? `<span class="req mono">${esc(line.method)} ${esc(line.path)}</span>` : ""}${status ? `<span class="status ${tone}">${esc(status)}</span>` : ""}</header>`;
-  // A GraphQL answer with errors and data: the errors first, then the blocks read the data as usual.
   const errors = view.kind === "http-error" && view.partialData && view.graphqlErrors ? `<ul class="bad">${view.graphqlErrors.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : "";
   let body: string;
   if (!result) body = `<p class="muted">Not looked up.</p>`;

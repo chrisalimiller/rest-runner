@@ -642,7 +642,6 @@ describe("setPaginate", () => {
   });
 });
 
-// ---- inline edits in Build mode ----
 import { renameBlock, renameField, setFieldFormat, updateBlock, visibleFieldIndexes } from "./builder";
 
 describe("inline edits", () => {

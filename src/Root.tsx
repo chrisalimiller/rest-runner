@@ -45,7 +45,6 @@ export type ShellCommand =
   | { type: "clear-history"; nonce: number }
   /** The palette's "New tool" command. */
   | { type: "new-tool"; nonce: number }
-  /** Tools: make a tool from a saved request (or example) and open it in Build. */
   | { type: "tool-from-request"; nonce: number; requestId: string }
   /** Another mode changed saved data this mode keeps in memory: read it again from storage. */
   | { type: "reload"; nonce: number }
@@ -327,7 +326,6 @@ export interface ShellProps {
   onQuickOpen: () => void;
   /** Switches to Requests with this saved request open (Tools: "Open request"). */
   onOpenRequest: (id: string) => void;
-  /** Switches to Tools and makes a tool from this saved request: named after it, with an input for each value the environment lacks. */
   onMakeTool: (requestId: string) => void;
   /** Switches to Flows, reads flows from storage, opens one and selects a step. */
   onOpenFlow: (flowId: string, nodeId?: string) => void;

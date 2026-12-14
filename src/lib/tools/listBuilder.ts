@@ -138,7 +138,6 @@ export function updateList(tool: Tool, callId: string, listId: string, patch: Pa
   return updateCallLists(tool, callId, (ls) => ls.map((l) => (l.id === listId ? { ...l, ...patch } : l)));
 }
 
-/** Sets the Transform steps of a list. No steps leaves the list without the field. */
 export function setListTransforms(tool: Tool, callId: string, listId: string, transforms: Transform[]): Tool {
   return updateCallLists(tool, callId, (ls) =>
     ls.map((l) => {
@@ -464,7 +463,6 @@ export function perItemCallsFor(tool: Tool, callId: string, listId: string | und
   });
 }
 
-/** What to click on to add a column: the first item of a per-item call whose response is data (JSON, CSV or XML). */
 export function perItemSample(result: CallResult | undefined): unknown {
   for (const e of result?.each ?? []) {
     const body = responseJson(e);

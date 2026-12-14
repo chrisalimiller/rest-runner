@@ -19,13 +19,9 @@ import { ToolSettingsDialog } from "./ToolSettingsDialog";
 import type { BoardActions } from "./ToolBlocks";
 import "./toolBuild.css";
 
-/** A tool just made from a request: where to put the cursor, what to ask for, and the views offered once the sample ran. */
 export interface StarterHints {
-  /** Changes each time a tool is made, so the first input is focused once per tool. */
   focusKey: number;
-  /** Labels of the inputs to type before the sample can run; empty when it ran by itself. */
   askFor: string[];
-  /** The views that fit the answer, with the one on the page; null until the sample has answered or after the block was edited. */
   views: { list: Suggestion[]; shown: number } | null;
 }
 
@@ -48,11 +44,9 @@ interface Props {
   starter?: StarterHints | null;
   onStarterView?: (index: number) => void;
   onStarterDismiss?: () => void;
-  /** An empty page's "Start from a request". */
   onStartFromRequest?: (r: PickableRequest) => void;
 }
 
-/** How long the Undo toast stays after a block is deleted. */
 const UNDO_MS = 6000;
 
 /**
@@ -75,14 +69,12 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
   const noCalls = tool.calls.filter((c) => !c.write).length === 0;
   const sampleForm = useRef<HTMLFormElement>(null);
   const focusKey = starter?.focusKey;
-  // A tool made from a request opens with the cursor in its first input, ready for a sample value.
   useEffect(() => {
     if (focusKey === undefined) return;
     sampleForm.current?.querySelector<HTMLElement>("input, select")?.focus();
   }, [focusKey]);
   const asking = !!starter && starter.askFor.length > 0 && !hasAny;
 
-  // Deleting a block keeps one Undo slot (the last delete), in memory only. The toast's Undo button and Ctrl/Cmd+Z both use it.
   const toast = useToast();
   const undoRef = useRef<DeleteUndo | null>(null);
   const toolRef = useRef(tool);
@@ -91,7 +83,6 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
   toolRef.current = tool;
   onChangeRef.current = onChange;
   dialogOpenRef.current = connect !== null || settings !== null;
-  // A pending Undo belongs to one tool: another tool's blocks must never get it.
   useEffect(() => {
     undoRef.current = null;
   }, [tool.id]);

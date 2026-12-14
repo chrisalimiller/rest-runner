@@ -209,7 +209,6 @@ function cleanCall(v: unknown): ToolCall | null {
   return { id: v.id, name: str(v.name, "Call"), requestId: str(v.requestId), mappings, write, ...(pickRow ? { pickRow } : {}), ...(lists.length > 0 ? { lists } : {}), ...(paginate ? { paginate } : {}) };
 }
 
-/** `inFieldsBlock`: only a field of a Fields block may show a list as rows. `inTableBlock`: only a column of a table may be hidden. */
 function cleanField(v: unknown, inFieldsBlock = false, inTableBlock = false): BlockField | null {
   if (!isObject(v)) return null;
   const format = FIELD_FORMATS.includes(v.format as never) ? (v.format as BlockField["format"]) : "text";

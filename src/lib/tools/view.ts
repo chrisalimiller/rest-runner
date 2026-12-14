@@ -89,7 +89,6 @@ export type CallView =
   | { kind: "waiting" }
   | { kind: "running" }
   | { kind: "ok"; status: number; ms?: number; pages?: number }
-  /** An error status, or (graphqlErrors set) a 200 whose GraphQL response held errors. `partialData`: such a response also has `data`, which blocks still show. */
   | { kind: "http-error"; status: number; ms?: number; graphqlErrors?: string[]; partialData?: boolean; pages?: number }
   | { kind: "skipped"; message: string; missingRequest: boolean }
   | { kind: "network-error"; message: string }
@@ -105,7 +104,6 @@ export interface CallViewInput {
   lookingUp: boolean;
 }
 
-/** Whether a GraphQL response has `data` next to its errors (a partial answer). */
 function hasGraphqlData(result: CallResult): boolean {
   const json = callJson(result);
   return isRecord(json) && json.data !== undefined && json.data !== null;
@@ -135,12 +133,10 @@ export function callView({ result, sending, lookingUp }: CallViewInput): CallVie
   }
 }
 
-/** "4 pages", "1 page": how many pages a paginated call fetched. */
 export function pagesLabel(pages: number): string {
   return `${pages} ${pages === 1 ? "page" : "pages"}`;
 }
 
-/** The short status in a block's header, e.g. "200 · 120 ms", "200 · 4 pages · 1.2 s", "Skipped", "No response". Empty for idle. */
 export function statusLabel(v: CallView): string {
   switch (v.kind) {
     case "ok":
@@ -199,11 +195,9 @@ export interface FieldRow {
   value: string;
   /** A list shown as a small table (a Fields block entry set to rows, or a saved field that holds a list). The same text is in `value`. */
   table?: FieldTable;
-  /** Why `value` is a dash because nothing could be read (not when the value was found and is empty). */
   empty?: EmptyReason;
 }
 
-/** A value as display text, with why there is none when it could not be read. */
 function shown(r: ValueResult, format: FieldFormat): { text: string; empty?: EmptyReason } {
   return r.ok ? { text: formatFieldValue(r.value, format) } : { text: NO_VALUE, empty: r.reason };
 }
@@ -292,11 +286,6 @@ export function tableRows(call: ToolCall, result: CallResult | undefined, listId
   return firstListIn(callJson(result)) ?? [];
 }
 
-/**
- * Where a table with no list chosen finds its rows: the response itself when it is a list, else its first list one key
- * down (JSON `{ items: [...] }`) or two (XML `<orders><order/>…</orders>`, GraphQL `{ data: { items: [...] } }`).
- * `keys` are the object keys from the response to the list, none when the response is the list.
- */
 export function firstListAt(value: unknown): { keys: string[]; list: unknown[] } | null {
   if (Array.isArray(value)) return { keys: [], list: value };
   if (!isRecord(value)) return null;
@@ -335,7 +324,6 @@ export interface TableView {
   note?: string | null;
   /** Only for a table with expandable rows: what each row shows when opened (same order as `rows`). */
   details?: RowDetail[];
-  /** Why there are no rows when the response cannot give any (not JSON, no list in it). Absent for a list that is simply empty. */
   empty?: EmptyReason;
 }
 
@@ -438,7 +426,6 @@ export function eachCapNote(listName: string, result: CallResult | undefined): s
   return `Ran for the first ${result.each.length} of ${result.eachTotal} ${listName.trim().toLowerCase()}`;
 }
 
-/** Why a table has no rows when the response cannot give any: it is not JSON, or has no list. Undefined for a list that is just empty. */
 function tableEmpty(call: ToolCall, result: CallResult | undefined, listId: string | undefined): EmptyReason | undefined {
   const body = responseJson(result);
   if (!body.ok) return body.reason;
@@ -446,13 +433,11 @@ function tableEmpty(call: ToolCall, result: CallResult | undefined, listId: stri
   return firstListIn(body.value) ? undefined : { kind: "no-list" };
 }
 
-/** The columns a table shows: its fields without the hidden ones (all of them when every one is hidden, so a table never has no columns). */
 export function visibleColumns(block: ToolBlock): BlockField[] {
   const shownCols = block.fields.filter((f) => f.hidden !== true);
   return shownCols.length > 0 ? shownCols : block.fields;
 }
 
-/** What a cell sorts by: numbers (and text that reads as one) by value, dates (ISO text, or a date column) by time, anything else as text. Empty is null. */
 export function sortKey(v: unknown, format: FieldFormat = "text"): SortKey {
   if (v === undefined || v === null || v === "") return null;
   if (format === "date") {
@@ -468,7 +453,6 @@ export function sortKey(v: unknown, format: FieldFormat = "text"): SortKey {
   return typeof v === "object" ? JSON.stringify(v) : String(v);
 }
 
-/** What each cell of the table sorts by (same shape as its `rows`). Kept apart from `tableView` because only a sort needs it. */
 export function tableSortKeys(block: ToolBlock, call: ToolCall, result: CallResult | undefined, resolve?: ValueResolver, results?: Record<string, CallResult>): SortKey[][] {
   const cols = visibleColumns(block);
   return tableRows(call, result, block.listId, resolve).map((row, ri) => cols.map((c) => (c.callId !== undefined ? sortKey(eachCell(c, ri, results).text) : sortKey(readPath(row, c.path), c.format))));
@@ -510,7 +494,6 @@ export function tableView(block: ToolBlock, call: ToolCall, result: CallResult |
 export interface NumberView {
   value: string;
   unit: string;
-  /** Why `value` is a dash because nothing could be read. */
   empty?: EmptyReason;
 }
 
@@ -546,7 +529,6 @@ export function parseColourMap(text: string | undefined): Record<string, BadgeCo
 export interface StatusView {
   text: string;
   colour: BadgeColour;
-  /** Why `text` is a dash because nothing could be read. */
   empty?: EmptyReason;
 }
 

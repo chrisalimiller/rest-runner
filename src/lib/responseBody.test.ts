@@ -21,7 +21,6 @@ describe("response bodies from the desktop app", () => {
     expect(res).not.toHaveProperty("bodyEncoding");
   });
 
-  // The same cases as lossy_text_the_web_view_must_match in src-tauri/src/http.rs: what from_utf8_lossy gave before.
   it.each([
     [[0x63, 0x61, 0x66, 0xe9], "caf�"],
     [[0xf0, 0x9f, 0x98], "�"],
@@ -43,7 +42,6 @@ describe("response bodies from the desktop app", () => {
     expect(bytesUnlessText(PNG)).toEqual({ bodyBase64: "iVBORw0KGgoA/w==" });
   });
 
-  // The same cases as utf8_bytes_of_an_image_or_a_binary_type_still_go_as_base64 in src-tauri/src/http.rs.
   it("keeps the bytes of a picture that is valid UTF-8, such as a 1x1 GIF", () => {
     const gif = new Uint8Array([...new TextEncoder().encode("GIF89a"), 1, 0, 1, 0, 0, 0, 0, 0x3b]);
     expect(lossyText(gif)).not.toContain("�");
@@ -58,7 +56,6 @@ describe("response bodies from the desktop app", () => {
     expect(bytesUnlessText(text, "Audio/Mpeg")).toEqual({ bodyBase64: bytesToBase64(text) });
     for (const type of ["image/svg+xml", "application/atom+xml", "application/json", "text/csv", null]) expect(bytesUnlessText(text, type)).toEqual({});
     expect(bytesUnlessText(new Uint8Array(), "image/png")).toEqual({});
-    // Not UTF-8 stays bytes, whatever the type says.
     expect(bytesUnlessText(new Uint8Array([0x63, 0xe9]), "text/csv")).toEqual({ bodyBase64: bytesToBase64(new Uint8Array([0x63, 0xe9])) });
   });
 

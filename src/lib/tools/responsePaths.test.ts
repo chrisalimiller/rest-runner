@@ -12,7 +12,6 @@ import { toToolSnapshot } from "./snapshot";
 import { newBlock } from "./tools";
 import { callView, fieldRows, numberView, statusBadgeView, tableView } from "./view";
 
-/** Answers every request with the same status, headers and body. */
 function fixedServer(status: number, headers: [string, string][], body: string, delay = 7): SendFn {
   return async (req) =>
     ({ ok: true, request: req, sentAt: "2026-01-01T00:00:00Z", response: { status, statusText: "", headers, body, sizeBytes: body.length, durationMs: delay } }) satisfies SendOutcome;
@@ -47,7 +46,6 @@ describe("@status, @duration and @header in mappings", () => {
     };
     const ctx: LookupContext = { findRequest: find, envVars: {}, send, scripts: inlineScriptRunner };
     const run = await runLookup(tool, {}, ctx);
-    // The first answer is XML, so only the response-level paths can feed the second call.
     expect(run.results.map((r) => r.state)).toEqual(["done", "done"]);
     expect(sent[1]).toBe("https://x/next/abc123/202/7");
   });
@@ -204,11 +202,9 @@ describe("CSV and XML responses feed blocks and mappings like JSON", () => {
     const view = tableView(block("table", ["$.id"]), call, orders);
     expect(view.rows).toEqual([["7"], ["9"]]);
     expect(view.empty).toBeUndefined();
-    // One order is not a list, so there is still none to show, and the table says so.
     const one = tableView(block("table", ["$.id"]), call, resultOf("a", 200, [["content-type", "application/xml"]], "<orders><order><id>7</id></order></orders>"));
     expect(one.rows).toEqual([]);
     expect(one.empty).toEqual({ kind: "no-list" });
-    // Still the first list one key down for JSON, and now two for a GraphQL-shaped body.
     const graphql = resultOf("a", 200, [["content-type", "application/json"]], '{"data":{"orders":[{"id":1},{"id":2}]}}');
     expect(tableView(block("table", ["$.id"]), call, graphql).rows).toEqual([["1"], ["2"]]);
   });

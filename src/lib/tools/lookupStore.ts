@@ -16,20 +16,14 @@ export const MAX_LOOKUP_BODIES = 8 * 1024 * 1024;
 /** What an oldest body is replaced with when a lookup holds too much. */
 export const BODY_DROPPED = "(body not kept: this lookup was too large to keep every response)";
 
-/**
- * Characters a response takes to keep. With bytes (an image) that is the bytes alone: the text is made from them again
- * when the lookup is loaded, so it is not stored, and an image of about 750 KB fits the 1 MB limit.
- */
 function bodySize(res: ResponseResult): number {
   return res.bodyBase64?.length ?? res.body.length;
 }
 
-/** The response as stored: a body with bytes keeps no text of its own. */
 function withoutDerivedText(res: ResponseResult): ResponseResult {
   return res.bodyBase64 === undefined ? res : { ...res, body: "" };
 }
 
-/** The response as it was before storing: the text of a body with bytes is made from them (bytes that cannot be read are dropped). */
 function withDerivedText(res: ResponseResult): ResponseResult {
   if (res.bodyBase64 === undefined || res.body !== "") return res;
   try {
@@ -39,13 +33,11 @@ function withDerivedText(res: ResponseResult): ResponseResult {
   }
 }
 
-/** A saved lookup as the page shows it: see withDerivedText. */
 export function restoreBodies(record: LookupRecord): LookupRecord {
   const restore = <T extends { response?: ResponseResult }>(item: T): T => (item.response ? { ...item, response: withDerivedText(item.response) } : item);
   return { ...record, results: record.results.map((r) => ({ ...restore(r), ...(r.each ? { each: r.each.map(restore) } : {}) })) };
 }
 
-/** A body over the limit is cut, and its bytes go: part of an image is not an image. */
 function cutBodies<T extends { response?: ResponseResult }>(item: T, maxBody: number): T {
   return item.response && bodySize(item.response) > maxBody ? { ...item, response: textOnly(item.response, maxBody) } : item;
 }

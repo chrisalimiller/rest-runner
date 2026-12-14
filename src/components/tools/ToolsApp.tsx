@@ -45,17 +45,13 @@ import "../panelsSidebarMotion.css";
 
 const OPEN_TOOL_KEY = "rest-runner.tool-open";
 const MODE_KEY = "rest-runner.tools-mode";
-/** The environment Requests has on (the same key App keeps it under). */
 const ACTIVE_ENV_KEY = "rest-runner.active-environment";
 
-/** A tool just made from a request: waiting for its sample to answer, then showing the views that fit it. */
 interface Starter {
   toolId: string;
   callId: string;
   focusKey: number;
-  /** Labels of the inputs to type before the sample can run. */
   askFor: string[];
-  /** Set once the top view was put on the page. */
   applied: { blockId: string; views: Suggestion[]; shown: number } | null;
 }
 
@@ -343,7 +339,6 @@ export function ToolsApp({ active, shell, command }: Props) {
     };
   }, [toolId, registry, runOnOpen]);
 
-  // Once the sample of a tool made from a request has answered, the best view that fits it goes on the page.
   useEffect(() => {
     if (!starter || starter.applied || !tool || starter.toolId !== tool.id) return;
     const applied = applyTopSuggestion(drafts[tool.id] ?? tool, starter.callId, buildState.results[starter.callId]);
@@ -351,7 +346,6 @@ export function ToolsApp({ active, shell, command }: Props) {
     editDraft(applied.tool);
     setStarter({ ...starter, applied: { blockId: applied.blockId, views: applied.views, shown: 0 } });
   }, [starter, tool, drafts, buildState.results, editDraft]);
-  // The offer belongs to the tool it was made for.
   useEffect(() => {
     if (starter && starter.toolId !== openToolId) setStarter(null);
   }, [starter, openToolId]);
@@ -389,12 +383,6 @@ export function ToolsApp({ active, shell, command }: Props) {
       setMode("build");
     });
 
-  /**
-   * Makes a tool from a saved request and opens it in Build: the tool is named after the request, the request is its
-   * call and each value the environment lacks is a text input. The tool is a draft until Save (what is saved is the blank
-   * tool, like "New tool"). Nothing to type: the sample runs at once. Otherwise the cursor is in the first input.
-   * With `into`, the blank tool already open is filled instead of a new one made.
-   */
   const makeFromRequest = (pick: PickableRequest, into?: Tool) => {
     const go = () => {
       const requests = readRequests();
@@ -407,7 +395,6 @@ export function ToolsApp({ active, shell, command }: Props) {
       setFindRequest(() => requests);
       setEnvironments(envs);
       if (!into) setTools((list) => [...list, { ...draftTool, inputs: [], calls: [], blocks: [] }]);
-      // The top bar shows the saved tool's environment: a blank tool that had none shows the one its inputs were read against.
       else setTools((list) => list.map((t) => (t.id === into.id && t.settings.environmentId === null ? { ...t, settings: { ...t.settings, environmentId: draftTool.settings.environmentId } } : t)));
       setDrafts((d) => ({ ...d, [draftTool.id]: draftTool }));
       setOpenToolId(draftTool.id);
@@ -416,7 +403,6 @@ export function ToolsApp({ active, shell, command }: Props) {
       setStarter({ toolId: draftTool.id, callId: made.callId, focusKey: Date.now(), askFor: made.tool.inputs.map((i) => i.label || i.name), applied: null });
       if (made.runsAtOnce) void runSample(draftTool);
     };
-    // Filling the open blank tool keeps its own unsaved edits; a new tool asks first about unsaved ones.
     if (into) go();
     else guarded(go);
   };

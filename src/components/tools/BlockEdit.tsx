@@ -6,28 +6,19 @@ import { ExitDiv } from "../ExitDiv";
 import { PencilIcon } from "../shell/Icons";
 import { useFocusTrap } from "../useFocusTrap";
 
-/**
- * Small edits of a connected block, made on the block itself in Build mode: a field's label and format, removing it,
- * and the block's title. The Connect dialog stays for rewiring calls and adding fields. Every edit is one new block
- * handed to `onBlock`, which puts it in the draft like any other Build edit (so Save, Discard and the unsaved-changes
- * guard see it). Use mode never passes `edit`, so none of this renders there.
- */
 export interface BlockEditing {
   onBlock: (next: ToolBlock) => void;
 }
 
 const FORMAT_LABELS: Record<FieldFormat, string> = { text: "Text", number: "Number", money: "Money", date: "Date", "yes-no": "Yes / no" };
 
-/** What a field is called in the popover: a table's column, or a field / value of another block. */
 export type FieldKind = "column" | "field";
 
-/** Where focus goes when the popover closes: back to its pencil, to the block (the field is gone), or nowhere (the user clicked elsewhere). */
 type FocusAfter = "pencil" | "block" | "none";
 
 const POP_WIDTH = 260;
 const POP_HEIGHT = 190;
 
-/** The popover's place: under the pencil, kept inside the window, above it when there is no room below. */
 function placeBelow(r: DOMRect): { left: number; top: number } {
   const left = Math.max(8, Math.min(r.left, window.innerWidth - POP_WIDTH - 8));
   const room = window.innerHeight - r.bottom - 8;
@@ -39,12 +30,10 @@ function focusSoon(el: HTMLElement | null | undefined) {
   requestAnimationFrame(() => el?.focus({ preventScroll: true }));
 }
 
-/** A pencil next to one field of a block. It shows on hover and on keyboard focus, and opens the edit popover. */
 export function FieldEdit({ block, index, kind, edit }: { block: ToolBlock; index: number; kind: FieldKind; edit: BlockEditing }) {
   const f = block.fields[index];
   const [open, setOpen] = useState(false);
   const pencil = useRef<HTMLButtonElement>(null);
-  // A press on the pencil while the popover is open first blurs the popover (which applies and closes it); the click that follows must not open it again.
   const wasOpen = useRef(false);
   if (!f) return null;
   const name = f.label || f.path;
@@ -89,14 +78,12 @@ interface PopoverProps {
   onClose: (focus: FocusAfter) => void;
 }
 
-/** Label, Format and Remove for one field. Enter applies, Escape cancels, and leaving the popover applies. Tab stays inside. */
 function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProps) {
   const f = block.fields[index];
   const [label, setLabel] = useState(f?.label ?? "");
   const [format, setFormat] = useState<FieldFormat>(f?.format ?? "text");
   const [pos] = useState(() => placeBelow(anchor.getBoundingClientRect()));
   const box = useRef<HTMLDivElement>(null);
-  // One outcome only: Enter, Escape, Remove and the blur that follows them must not apply twice.
   const settled = useRef(false);
   useFocusTrap(box);
 
@@ -121,7 +108,6 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
   };
 
   if (!f) return null;
-  // A list shown as a small table has a format per column of its own (in Connect); this field's format is not used.
   const hasFormat = f.list?.item?.kind !== "rows";
   const name = f.label || f.path;
   const id = `block-edit-${block.id}-${index}`;
@@ -168,7 +154,6 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
         <code className="mono small muted block-edit-path" title={f.path}>
           {f.path}
         </code>
-        {/* Pressing it must not move focus off the popover first: that would apply and close it before the click lands. */}
         <button type="button" className="link-btn small block-edit-remove" onMouseDown={(e) => e.preventDefault()} onClick={remove}>
           Remove
         </button>
@@ -177,7 +162,6 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
   );
 }
 
-/** A block's title, as a button that turns into a text box in place (click, or Enter on it). Enter or leaving applies, Escape cancels. */
 export function BlockTitle({ block, title, edit }: { block: ToolBlock; title: string; edit: BlockEditing }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(title);
@@ -201,7 +185,6 @@ export function BlockTitle({ block, title, edit }: { block: ToolBlock; title: st
     if (settled.current) return;
     settled.current = true;
     refocus.current = focusBack;
-    // The shown title may be the call's name; typing it back changes nothing.
     if (apply && text.trim() !== title) {
       const next = renameBlock(block, text);
       if (next !== block) edit.onBlock(next);

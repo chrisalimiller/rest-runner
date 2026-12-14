@@ -7,7 +7,6 @@ export interface CsvData {
 
 const DELIMITERS = [",", ";", "\t", "|"];
 
-/** Picks the delimiter that appears most often in the first line (blank lines before it do not count), ignoring quoted text. */
 function detectDelimiter(text: string): string {
   const firstLine: string[] = [];
   let inQuotes = false;
@@ -33,7 +32,6 @@ export function parseRecords(text: string, delimiter: string): string[][] {
   return scanRecords(text, delimiter).records;
 }
 
-/** The records of `text`, and whether it ends inside a quote that was never closed (the rest was then read as one value). */
 function scanRecords(text: string, delimiter: string): { records: string[][]; unclosed: boolean } {
   const records: string[][] = [];
   let record: string[] = [];
@@ -85,7 +83,6 @@ function scanRecords(text: string, delimiter: string): { records: string[][]; un
   return { records, unclosed: inQuotes };
 }
 
-/** Records as text, one per line: a value holding the delimiter, a quote or a line break is quoted, with `"` doubled (RFC 4180). The reverse of `parseRecords`. */
 export function writeRecords(records: string[][], delimiter: string): string {
   const cell = (v: string) => (v.includes(delimiter) || /["\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   return records.map((r) => r.map(cell).join(delimiter)).join("\n");
@@ -93,16 +90,12 @@ export function writeRecords(records: string[][], delimiter: string): string {
 
 const isBlank = (record: string[]) => record.length === 1 && record[0].trim() === "";
 
-/** A quote opened and never closed. Said as a reason a response cannot be read, and as a warning for a file. */
 export const UNCLOSED_QUOTE = "a quoted value is never closed";
 
 export interface CsvRecords {
-  /** Every record that is not a blank line. The first is the header unless `header` is false. */
   records: string[][];
   delimiter: string;
-  /** False when the Content-Type says `header=absent` (RFC 4180): every record is data. */
   header: boolean;
-  /** Set when the text is not well-formed CSV. `records` is then what could be read. */
   error?: string;
 }
 
@@ -156,7 +149,6 @@ export function csvTable(records: string[][]): Pick<CsvData, "headers" | "rows" 
   return { headers, rows, warnings };
 }
 
-/** Parses CSV text with a header row. Blank lines are skipped; header names are trimmed and made unique. */
 export function parseCsv(input: string): CsvData {
   const { records, delimiter, error } = readCsv(input);
   const table = csvTable(records);

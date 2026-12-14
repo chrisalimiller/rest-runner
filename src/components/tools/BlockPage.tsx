@@ -28,7 +28,6 @@ interface Props {
   onAdd: (type: BlockType) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
-  /** On a page with no request and no block yet: "Start from a request" makes the tool from the request picked. */
   onStartFromRequest?: (r: PickableRequest) => void;
 }
 
@@ -186,7 +185,6 @@ interface BuildBlockProps {
   onSelect: () => void;
   onConnect: () => void;
   onDelete: () => void;
-  /** A small edit made on the block itself (rename a field, change its format, remove it, rename the block): the block as it should now be. */
   onBlock: (next: ToolBlock) => void;
   onDuplicate: () => void;
   onStep: (s: BlockStep) => void;
@@ -224,7 +222,6 @@ function BuildBlock(p: BuildBlockProps) {
         p.onConnect();
       }}
       onKeyDown={(e) => {
-        // Keys typed in a field inside the block belong to the field: Backspace there never deletes the block.
         if (e.target !== e.currentTarget) return;
         if (e.key === "Enter") {
           e.preventDefault();

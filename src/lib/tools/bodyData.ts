@@ -1,14 +1,3 @@
-/**
- * CSV and XML bodies read as data, so `$.path` reads them the same way it reads JSON. Pure: no DOMParser.
- * The mapping is documented in docs/tools.md ("CSV and XML responses"); keep the two in step.
- *
- * CSV: a list with one record per row, keyed by the header row (`$[0].name`). With `header=absent` in the
- * Content-Type, each row is a list of cells (`$[0][1]`). Cells stay text.
- *
- * XML: `{ <root>: value }`. An element with only text is that text; any other element is a record of
- * `@attribute`s, child elements by name (a name that repeats becomes a list, in document order) and `#text`.
- * Names drop their namespace prefix, and xmlns declarations are left out. Text is trimmed and stays text.
- */
 
 import { csvTable, readCsv } from "../csv";
 
@@ -21,16 +10,11 @@ function put(record: Record<string, unknown>, key: string, value: unknown): void
 
 const has = (record: Record<string, unknown>, key: string) => Object.prototype.hasOwnProperty.call(record, key);
 
-// ---- CSV ----
-
-/** A CSV or TSV body as data: rows keyed by the header row, or lists of cells with `header=absent`. Reading is in src/lib/csv.ts. */
 export function csvData(text: string, contentType = ""): DataRead {
   const { records, header, error } = readCsv(text, contentType);
   if (error) return { ok: false, message: error };
   return { ok: true, value: header ? csvTable(records).rows : records };
 }
-
-// ---- XML ----
 
 interface XmlElement {
   qname: string;
@@ -41,7 +25,6 @@ interface XmlElement {
 
 const ENTITIES: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
 
-/** The five XML entities and character references decoded. Anything else (an entity from a DTD) stays as written. */
 function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[A-Za-z]+);/g, (whole, name: string) => {
     if (name[0] !== "#") return ENTITIES[name] ?? whole;
@@ -50,7 +33,6 @@ function decodeEntities(text: string): string {
   });
 }
 
-/** The first character reference in `text` that names no character at all: `&#0;` or half of a surrogate pair. */
 function badCharRef(text: string): string | undefined {
   if (!text.includes("&#")) return undefined;
   for (const [ref, digits] of text.matchAll(/&#(x[0-9a-fA-F]+|[0-9]+);/g)) {
@@ -60,14 +42,12 @@ function badCharRef(text: string): string | undefined {
   return undefined;
 }
 
-/** Elements nested deeper than this are refused, so a hostile document cannot overflow the stack of whatever walks the value. */
 const MAX_DEPTH = 200;
 
 const localName = (qname: string) => qname.slice(qname.indexOf(":") + 1);
 
 const NAME = /[A-Za-z_:\u00C0-\uFFFF][\w.\-:\u00B7-\uFFFF]*/y;
 
-/** The value an element stands for once it closes: its text, or a record of attributes, children and text. */
 function elementValue(el: XmlElement): unknown {
   const text = el.text.trim();
   if (!el.hasChildren && Object.keys(el.record).length === 0) return text;
@@ -75,7 +55,6 @@ function elementValue(el: XmlElement): unknown {
   return el.record;
 }
 
-/** Adds a child to its parent's record; the second child of a name turns that key into a list. */
 function addChild(parent: XmlElement, name: string, value: unknown): void {
   parent.hasChildren = true;
   if (!has(parent.record, name)) return put(parent.record, name, value);
@@ -84,7 +63,6 @@ function addChild(parent: XmlElement, name: string, value: unknown): void {
   else put(parent.record, name, [current, value]);
 }
 
-/** An XML body as data (see the top of this file). A body that is not well-formed XML gives a message, never a throw. */
 export function parseXml(text: string): DataRead {
   const src = text.replace(/^﻿/, "");
   const stack: XmlElement[] = [];
@@ -95,7 +73,6 @@ export function parseXml(text: string): DataRead {
     NAME.lastIndex = at;
     return NAME.exec(src)?.[0];
   };
-  /** Moves past `end`, or returns false when it never comes. */
   const skipPast = (end: string): boolean => {
     const at = src.indexOf(end, i);
     if (at < 0) return false;

@@ -67,19 +67,13 @@ export interface PreparedRequest {
   error?: string;
 }
 
-/** Base64 text of bytes. Made only by src/lib/responseBody.ts, so a plain string cannot be mistaken for one. */
 export type Base64 = string & { readonly __brand: "base64" };
 
 export interface ResponseResult {
   status: number;
   statusText: string;
   headers: [string, string][];
-  /** The body as text. Bytes that are not UTF-8 show as U+FFFD, as they always have. */
   body: string;
-  /**
-   * The exact bytes of the body, only when they are not UTF-8 text (an image, a zip, a Latin-1 page). Read it through
-   * responseBody.ts. Features that keep only text (history, saved runs) drop it with `textOnly`.
-   */
   bodyBase64?: Base64;
   sizeBytes: number;
   durationMs: number;

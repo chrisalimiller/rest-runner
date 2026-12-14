@@ -4,25 +4,11 @@ import type { Base64, ResponseResult } from "../types";
 import { csvData, parseXml } from "./bodyData";
 import type { EachResult } from "./types";
 
-/**
- * Reading one value out of a finished call, and saying why there is none.
- *
- * Every place a Tools block or mapping reads a call's value goes through here, so a path means the same thing everywhere:
- * `$.a.b[0]` is read from the body's data (JSON, or CSV and XML read as data by bodyData.ts), `@status`, `@duration`
- * and `@header.<name>` from the response itself.
- * A value that cannot be read comes back as an `EmptyReason` (data), and `emptyMessage` turns that into the short text people see.
- */
-
-// ---- what kind of response it is ----
-
 export type ResponseKind = "json" | "text" | "html" | "xml" | "csv" | "binary" | "empty";
 export type NonJsonKind = Exclude<ResponseKind, "json">;
-/** Kinds whose body is data a `$.path` reads. */
 export type DataKind = "json" | "csv" | "xml";
-/** Kinds with nothing for a `$.path` to read. */
 export type NonDataKind = Exclude<ResponseKind, DataKind>;
 
-/** The body, parsed once: its data, why a CSV or XML body cannot be read, or what else it turned out to be. */
 export type ParsedBody = { kind: DataKind; value: unknown } | { kind: "csv" | "xml"; error: string } | { kind: NonDataKind };
 
 function headerValue(headers: readonly [string, string][], name: string): string | undefined {
@@ -33,7 +19,6 @@ function headerValue(headers: readonly [string, string][], name: string): string
 
 const BINARY_MIME = /^(image|audio|video|font)\/|^application\/(octet-stream|pdf|zip|gzip|x-gzip|x-tar|x-7z-compressed|x-protobuf|protobuf|msgpack|wasm)$/;
 
-/** Whether the text came from bytes that are not text: a NUL, or many replacement characters (the app decodes bytes as lossy UTF-8). */
 function looksBinary(body: string): boolean {
   const head = body.slice(0, 1024);
   if (head.includes("\u0000")) return true;
@@ -42,7 +27,6 @@ function looksBinary(body: string): boolean {
   return bad * 20 > head.length;
 }
 
-/** The kind of a body that is not JSON: what Content-Type says when it is specific, else what the text looks like. */
 function sniffKind(contentType: string, body: string): NonJsonKind {
   const mime = contentType.split(";")[0].trim().toLowerCase();
   if (mime === "text/html" || mime === "application/xhtml+xml") return "html";
@@ -57,7 +41,6 @@ function sniffKind(contentType: string, body: string): NonJsonKind {
 
 const parsedBodies = new WeakMap<ResponseResult, ParsedBody>();
 
-/** The response body as JSON, or its kind when it is not JSON. Cached per response, so a result copied with `...` is not parsed again. */
 export function parsedBody(response: ResponseResult): ParsedBody {
   const known = parsedBodies.get(response);
   if (known) return known;
@@ -79,47 +62,28 @@ export function parsedBody(response: ResponseResult): ParsedBody {
   return parsed;
 }
 
-// ---- why there is no value ----
-
-/** Why a block value is empty. `kind` says which; the rest is what the message needs. */
 export type EmptyReason =
-  /** The response is not data (JSON, CSV or XML), so a `$.path` has nothing to read. */
   | { kind: "not-json"; body: NonDataKind }
-  /** A CSV or XML body that cannot be read as data. `message` says where it goes wrong. */
   | { kind: "unreadable"; body: "csv" | "xml"; message: string }
-  /** The path stops at `step`: there is no such field (or item) under `at`. */
   | { kind: "path-missing"; step: string | number; at: string }
   | { kind: "no-header"; name: string }
-  /** The path cannot be read at all (a typo such as a missing `]`, or an unknown `@name`). */
   | { kind: "bad-path"; message: string }
-  /** A list could not give its item ("Customer has no devices", "No row picked in Devices"). `message` is ready to show. */
   | { kind: "list"; message: string }
-  /** A list whose Transform steps cannot run (a path with a typo, an expression that does not parse). `message` names the step. */
   | { kind: "bad-transform"; message: string }
-  /** A pick-a-row call whose row has not been picked. */
   | { kind: "no-row" }
-  /** A table with no list to read rows from. */
   | { kind: "no-list" }
-  /** The request was sent and got no usable answer. */
   | { kind: "call-failed"; error?: string }
-  /** The request has not run: not yet, skipped, or stopped. */
   | { kind: "not-run"; state: "not-sent" | "skipped" | "stopped"; message?: string }
-  /** A Text block on a body that is not text. */
   | { kind: "not-text"; body: "binary" | "empty" }
-  /** A Text block whose pattern finds nothing in the body. */
   | { kind: "no-match"; pattern: string }
-  /** A Text block whose pattern is not a valid regular expression. */
   | { kind: "bad-pattern"; message: string }
-  /** An Image block on a response whose Content-Type is not an image. */
   | { kind: "not-image"; contentType: string }
-  /** An Image block on an image whose bytes were not kept (a lookup too large to save in full). */
   | { kind: "no-image-bytes" };
 
 export type ValueResult = { ok: true; value: unknown } | { ok: false; reason: EmptyReason };
 
 const KIND_NAME: Record<NonJsonKind, string> = { text: "text", html: "HTML", xml: "XML", csv: "CSV", binary: "binary data", empty: "empty" };
 
-/** Where a step sits, as a path: `$.customer.devices[0]`. */
 function stepPath(parent: string, step: string | number): string {
   if (typeof step === "number") return `${parent}[${step}]`;
   if (/^[A-Za-z_][\w-]*$/.test(step)) return `${parent}.${step}`;
@@ -150,19 +114,14 @@ const MESSAGES: Messages = {
   "no-image-bytes": () => "The image was not kept with this lookup",
 };
 
-/** The short, user-facing text for an empty value. */
 export function emptyMessage(reason: EmptyReason): string {
   return (MESSAGES[reason.kind] as (r: EmptyReason) => string)(reason);
 }
 
-// ---- reading ----
-
-/** What a value can be read from: a call's answer, or one item's answer of a call that runs once per item. */
 export type ResponseSource = Pick<EachResult, "state" | "status" | "response" | "durationMs" | "error" | "message">;
 
 const fail = (reason: EmptyReason): ValueResult => ({ ok: false, reason });
 
-/** Why a source has no response, or null when it has one. */
 function noResponse(source: ResponseSource | undefined): EmptyReason | null {
   if (!source || source.state === "pending") return { kind: "not-run", state: "not-sent" };
   switch (source.state) {
@@ -177,7 +136,6 @@ function noResponse(source: ResponseSource | undefined): EmptyReason | null {
   }
 }
 
-/** The whole body as data (JSON, or CSV and XML read as data), or why there is none. */
 export function responseJson(source: ResponseSource | undefined): ValueResult {
   const gone = noResponse(source);
   if (gone) return fail(gone);
@@ -186,7 +144,6 @@ export function responseJson(source: ResponseSource | undefined): ValueResult {
   return fail("error" in body ? { kind: "unreadable", body: body.kind, message: body.error } : { kind: "not-json", body: body.kind });
 }
 
-/** The first step of `path` that `value` has nothing at. Only called once the path is known to read nothing. */
 function firstMissing(value: unknown, path: string): EmptyReason {
   let current = value;
   let at = "$";
@@ -219,9 +176,6 @@ export function readJsonValue(json: unknown, path: string): ValueResult {
   return value === undefined ? fail(firstMissing(json, path)) : { ok: true, value };
 }
 
-// ---- @status, @duration, @header.<name> ----
-
-/** Whether a path reads the response itself (status, time, headers) instead of the JSON body. */
 export function isMetaPath(path: string): boolean {
   return path.trim().startsWith("@");
 }
@@ -229,7 +183,6 @@ export function isMetaPath(path: string): boolean {
 function readMeta(source: ResponseSource | undefined, path: string): ValueResult {
   const p = path.trim();
   if (p === "@duration") {
-    // A request that failed still has a time.
     const ms = source?.durationMs ?? source?.response?.durationMs;
     return ms !== undefined ? { ok: true, value: ms } : fail(noResponse(source) ?? { kind: "call-failed" });
   }
@@ -243,17 +196,11 @@ function readMeta(source: ResponseSource | undefined, path: string): ValueResult
   return v === undefined ? fail({ kind: "no-header", name: header! }) : { ok: true, value: v };
 }
 
-/**
- * A path read from a call's answer: `@…` from the response itself, anything else from the body's data.
- * (A call with lists or a picked row reads the body through them; see readCallValue in engine.ts.)
- */
 export function readResponseValue(source: ResponseSource | undefined, path: string): ValueResult {
   if (isMetaPath(path)) return readMeta(source, path);
   const body = responseJson(source);
   return body.ok ? readJsonValue(body.value, path) : body;
 }
-
-// ---- Text and Image blocks ----
 
 /**
  * What a Text block shows: the body as text (JSON, HTML and XML as their source), or with `pattern` the first match of
@@ -276,13 +223,11 @@ export function responseText(source: ResponseSource | undefined, pattern = ""): 
   return { ok: true, value: match.length > 1 ? (match[1] ?? "") : match[0] };
 }
 
-/** What an Image block shows: the image as a `data:` URL for an <img>, or why there is none. */
 export function responseImage(source: ResponseSource | undefined): ValueResult {
   const gone = noResponse(source);
   if (gone) return fail(gone);
   const response = source!.response!;
   let mime = (headerValue(response.headers, "content-type") ?? "").split(";")[0].trim().toLowerCase();
-  // A server that sends pictures as application/octet-stream still sends a picture: its first bytes say which.
   if (mime === "application/octet-stream" && response.bodyBase64 !== undefined) {
     mime = sniffImageMime(base64ToBytes(response.bodyBase64.slice(0, 24) as Base64)) ?? mime;
   }
@@ -294,10 +239,8 @@ export function responseImage(source: ResponseSource | undefined): ValueResult {
   return fail({ kind: "no-image-bytes" });
 }
 
-/** The response-level paths a picker can offer for a finished call: status, time, and each header the response came with. */
 export interface DetailPath {
   path: string;
-  /** What it reads in this response, short. */
   preview: string;
 }
 
@@ -317,7 +260,6 @@ export function responseDetailPaths(source: ResponseSource | undefined): DetailP
   return out;
 }
 
-/** A label for a field made from a response-level path ("Status", "Duration", "etag header"), or null for a normal path. */
 export function metaLabel(path: string): string | null {
   const p = path.trim();
   if (p === "@status") return "Status";

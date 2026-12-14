@@ -88,7 +88,6 @@ export interface ListRef {
 }
 
 export const TRANSFORM_OPS = ["eq", "ne", "gt", "gte", "lt", "lte", "contains", "exists"] as const;
-/** How a "where" step compares an item's value with the step's value. `exists` ignores the value and keeps items that have one. */
 export type TransformOp = (typeof TRANSFORM_OPS)[number];
 
 export const AGGREGATE_FNS = ["count", "sum", "avg", "min", "max"] as const;
@@ -128,7 +127,6 @@ export interface ToolList {
   choose: ItemRule;
   /** With "ask", a list of one item is picked without asking. Default true. */
   autoPickSingle?: boolean;
-  /** Steps that filter, order, cut, group or add to the items, in this order, before any block, value or pick sees the list. Needs tools file version 5. */
   transforms?: Transform[];
 }
 
@@ -139,32 +137,23 @@ export interface PickRowSetting {
   labelPath: string;
 }
 
-/** How the next page of a paginated API is asked for. */
 export type PaginateStyle =
-  /** The next page's URL is in the response: a body path, or `@header.link` (a `rel="next"` Link header). */
   | { kind: "next-link"; path: string }
-  /** The response holds a cursor (body path or `@header.<name>`) that goes back as the query parameter `param`. */
   | { kind: "cursor"; cursorPath: string; param: string }
   /** Page numbers: `param` counts up from `start`. With `size`, a page with fewer items is the last. */
   | { kind: "page"; param: string; start: number; size?: number }
   /** Offsets: `param` counts up by `size` (and `sizeParam`, when set, tells the server the size). A page with fewer than `size` items is the last. */
   | { kind: "offset"; param: string; size: number; sizeParam?: string };
 
-/**
- * Fetches every page of a call instead of one. The pages are merged into one response whose body is the first page's
- * with `itemsPath` replaced by all the pages' items, so blocks, lists and mappings read it as they always did.
- */
 export type Paginate = PaginateStyle & {
   /** JSON path of the list on each page. Empty or "$" means the page itself is the list. */
   itemsPath: string;
-  /** Default DEFAULT_MAX_PAGES, at most MAX_PAGES_CAP. */
   maxPages?: number;
 };
 
 export const DEFAULT_MAX_PAGES = 10;
 export const MAX_PAGES_CAP = 50;
 
-/** What a paginated call did: how many pages it fetched, and why it stopped short ("Stopped after page 3: 500"). */
 export interface PageRun {
   pages: number;
   stoppedReason?: string;
@@ -184,7 +173,6 @@ export interface ToolCall {
   pickRow?: PickRowSetting;
   /** Named lists inside the response. Fields that name no list read the whole response, as before. */
   lists?: ToolList[];
-  /** Fetch every page of a paginated API. Lookup calls only: a write call always sends once. Needs tools file version 5. */
   paginate?: Paginate;
 }
 
@@ -220,7 +208,6 @@ export interface ToolBlock {
   /** For an input block, the input it shows. */
   inputName?: string;
   fields: BlockField[];
-  /** A note's text, a Number block's unit, an Action's confirm text. */
   text?: string;
   /** For a Text block: a regular expression, matched per line (^ and $ mark a line). The block shows its first match, or its first capture group; without it, the whole body. Kept exactly as typed. */
   pattern?: string;

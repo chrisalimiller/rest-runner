@@ -99,7 +99,6 @@ interface CardProps {
   state: SessionState;
   findRequest: RequestLookup;
   actions: BoardActions;
-  /** Build mode only: puts small edit controls on the block's title, fields, columns and value. Use mode never passes it. */
   edit?: BlockEditing;
 }
 
@@ -107,7 +106,6 @@ const NEEDS_CALL: ToolBlock["type"][] = ["fields", "table", "number", "status", 
 
 export function BlockCard({ block, tool, state, findRequest, actions, edit }: CardProps) {
   const [raw, setRaw] = useState(false);
-  // Sort, window and filter of a table live here, not in the table, so a new lookup keeps them.
   const [tableUi, setTableUi] = useState<TableUiState>(initialTableState);
   const call = block.callId ? tool.calls.find((c) => c.id === block.callId) : undefined;
   const result = call ? state.results[call.id] : undefined;
@@ -117,7 +115,6 @@ export function BlockCard({ block, tool, state, findRequest, actions, edit }: Ca
   const def = call ? findRequest(call.requestId) : null;
   const line = requestLine(def);
   const title = block.title || call?.name || "";
-  // The block's title: plain text in Use, a button that edits it in place in Build.
   const heading = edit ? <BlockTitle block={block} title={title} edit={edit} /> : title && <h3 className="tool-block-title">{title}</h3>;
 
   if (block.type === "note") {
@@ -395,7 +392,6 @@ interface BodyProps {
   edit?: BlockEditing;
 }
 
-/** A table block's sort, window and filter, kept by its card. */
 interface TableUi {
   state: TableUiState;
   set: (s: TableUiState) => void;
@@ -445,7 +441,6 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
         </div>
       );
     case "http-error": {
-      // A GraphQL answer with errors that also has data: the errors, and the blocks as usual.
       if (view.partialData && view.graphqlErrors) {
         return (
           <div className="tool-partial">
@@ -504,7 +499,6 @@ function RetryButton({ call, actions, disabled }: { call: ToolCall; actions: Boa
   );
 }
 
-/** Why a value is empty, in place of a bare dash: "Response is XML, not JSON", "No field \"total\" in the response". */
 function EmptyNote({ reason }: { reason: EmptyReason }) {
   return (
     <span className="tool-empty" data-empty={reason.kind}>
@@ -513,7 +507,6 @@ function EmptyNote({ reason }: { reason: EmptyReason }) {
   );
 }
 
-/** A list in a Fields block: the first rows, then a button that shows more. Read-only. */
 function FieldTableView({ table }: { table: FieldTable }) {
   const [count, setCount] = useState(table.max);
   const { ids, left } = windowRows(table.rows.map((_, i) => i), count);
@@ -598,7 +591,6 @@ function OkBody({ block, tool, call, result, state, actions, tableUi, edit }: { 
       );
     }
     case "text": {
-      // Text, never markup: an HTML body shows as its source.
       const t = responseText(result, block.pattern);
       return t.ok ? <pre className="code-view tool-text">{String(t.value)}</pre> : <p><EmptyNote reason={t.reason} /></p>;
     }
@@ -635,7 +627,6 @@ function TableBody({ block, tool, call, result, state, actions, ui, edit }: { bl
   const expandable = block.expandable === true && t.details !== undefined;
   const filterable = hasFilter(t.rows.length);
   const q = filterable ? tableState.query.trim() : "";
-  // Filter and sort take every row; only then the first rows are drawn. Row numbers stay those of the whole list, so picking a row of a filtered or sorted table picks the right one.
   const order = orderRows(t.rows, tableState.sort ? tableSortKeys(block, call, result, undefined, state.results) : [], tableState);
   const { ids: visible, left } = windowRows(order, tableState.shown, t.pickedIndex);
   if (block.fields.length === 0) return <p className="muted small">No columns picked.</p>;
@@ -661,7 +652,6 @@ function TableBody({ block, tool, call, result, state, actions, ui, edit }: { bl
     rowRefs.current[visible[to]]?.focus();
   };
   const label = block.title || call.name;
-  // Column i of the table is this field of the block (hidden fields have no column).
   const columnFields = visibleFieldIndexes(block);
   return (
     <div className="tool-table-wrap" data-pick-call={isPick ? call.id : undefined} data-pick-list={listId}>
