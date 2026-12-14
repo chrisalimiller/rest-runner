@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Environment } from "../../lib/environments";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { newId } from "../../lib/ids";
-import { addBlock, blankBlock, deleteBlock, duplicateBlock, saveBlockers } from "../../lib/tools/builder";
+import { addBlock, blankBlock, blockLabel, deleteBlock, duplicateBlock, saveBlockers } from "../../lib/tools/builder";
+import { captureDelete, isUndoShortcut, restoreDelete, type DeleteUndo } from "../../lib/tools/blockUndo";
 import type { SessionState } from "../../lib/tools/session";
 import type { BlockType, Tool, ToolBlock } from "../../lib/tools/types";
 import { progressCounts } from "../../lib/tools/view";
+import { useToast } from "../shell/Toast";
 import { BlockPage } from "./BlockPage";
 import { CallsColumn } from "./CallsColumn";
 import { ConnectDialog, type ConnectTarget } from "./ConnectDialog";
@@ -32,6 +34,9 @@ interface Props {
   actions: Omit<BoardActions, "onRunKey">;
 }
 
+/** How long the Undo toast stays after a block is deleted. */
+const UNDO_MS = 6000;
+
 /**
  * Build mode: a Calls list next to the block page. Edits go to a draft (see ToolsApp) and are kept by Save.
  * Run with sample runs the lookup with the sample inputs typed here, so every block fills with a real answer and
@@ -51,6 +56,53 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
   const boardActions: BoardActions = { ...actions, onRunKey: run };
   const noCalls = tool.calls.filter((c) => !c.write).length === 0;
 
+  // Deleting a block keeps one Undo slot (the last delete), in memory only. The toast's Undo button and Ctrl/Cmd+Z both use it.
+  const toast = useToast();
+  const undoRef = useRef<DeleteUndo | null>(null);
+  const toolRef = useRef(tool);
+  const onChangeRef = useRef(onChange);
+  const dialogOpenRef = useRef(false);
+  toolRef.current = tool;
+  onChangeRef.current = onChange;
+  dialogOpenRef.current = connect !== null || settings !== null;
+  // A pending Undo belongs to one tool: another tool's blocks must never get it.
+  useEffect(() => {
+    undoRef.current = null;
+  }, [tool.id]);
+  const undoDelete = useCallback((expect?: DeleteUndo) => {
+    const undo = undoRef.current;
+    if (!undo || (expect && expect !== undo)) return;
+    undoRef.current = null;
+    onChangeRef.current({ ...toolRef.current, blocks: restoreDelete(toolRef.current.blocks, undo) });
+    setSelected(undo.block.id);
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!undoRef.current || dialogOpenRef.current || !isUndoShortcut(e)) return;
+      e.preventDefault();
+      undoDelete();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      undoRef.current = null;
+    };
+  }, [undoDelete]);
+  const deleteWithUndo = (id: string) => {
+    const undo = captureDelete(tool.blocks, id);
+    onChange({ ...tool, blocks: deleteBlock(tool.blocks, id) });
+    if (selected === id) setSelected(null);
+    if (!undo) return;
+    undoRef.current = undo;
+    toast.show({
+      message: `Deleted ${undo.block.title || blockLabel(undo.block.type)}`,
+      ms: UNDO_MS,
+      onUndo: () => undoDelete(undo),
+      onExpire: () => {
+        if (undoRef.current === undo) undoRef.current = null;
+      },
+    });
+  };
   const setBlocks = (blocks: ToolBlock[]) => onChange({ ...tool, blocks });
   const addBlockOfType = (type: BlockType) => {
     const block = blankBlock(tool, type);
@@ -147,10 +199,7 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
           onBlocks={setBlocks}
           onAdd={addBlockOfType}
           onDuplicate={(id) => onChange({ ...tool, blocks: duplicateBlock(tool.blocks, id, newId()) })}
-          onDelete={(id) => {
-            onChange({ ...tool, blocks: deleteBlock(tool.blocks, id) });
-            if (selected === id) setSelected(null);
-          }}
+          onDelete={deleteWithUndo}
         />
       </div>
       {connect && (
