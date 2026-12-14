@@ -63,7 +63,7 @@ function scriptContext(phase: "pre" | "post", input: ScriptedSendInput, vars: Va
     caseName: def.name,
     request: {
       method: def.method,
-      url: def.url,
+      url: def.url.replace(/\{\{(__page_\d+)\}\}/g, (whole, name: string) => input.data?.[name] ?? whole),
       headers: def.headers.filter((h) => h.enabled && h.key.trim() !== "").map((h) => [h.key, h.value] as [string, string]),
       body: def.bodyMode === "none" ? undefined : def.bodyMode === "json" ? stripJsonComments(def.body) : def.body,
     },

@@ -46,8 +46,13 @@ export function restoreBodies(record: LookupRecord): LookupRecord {
 function cutBodies<T extends { response?: ResponseResult }>(item: T, maxBody: number): T {
   const res = item.response;
   if (!res) return item;
-  const keepsBytes = res.bodyBase64 !== undefined && isImageResponse(res) && bodySize(res) <= maxBody;
+  const keepsBytes = res.bodyBase64 !== undefined && isImageResponse(res) && !isSvg(res) && bodySize(res) <= maxBody;
   return keepsBytes ? item : { ...item, response: textOnly(res, maxBody) };
+}
+
+/** An SVG is text and reads fine without its bytes, so it is stored as text and masked like any other. */
+function isSvg(res: ResponseResult): boolean {
+  return res.headers.some(([k, v]) => k.toLowerCase() === "content-type" && /svg/i.test(v));
 }
 
 function dropped(res: ResponseResult): ResponseResult {
