@@ -1,6 +1,8 @@
 import { newId } from "../ids";
 import { readPath } from "../testing/jsonPath";
+import { applyTransforms } from "./transforms";
 import { valueText } from "./valueText";
+import { emptyMessage } from "./responseValue";
 import type { BlockField, ItemRule, ListItemChoice, ListPick, ListRef, PlaceholderMapping, Tool, ToolCall, ToolList, Where } from "./types";
 
 /**
@@ -27,7 +29,7 @@ export interface ListSource {
   resolve: ValueResolver;
 }
 
-export type ListFailureKind = "unknown-list" | "not-a-list" | "empty" | "no-item" | "not-picked" | "no-value" | "no-match" | "out-of-range";
+export type ListFailureKind = "unknown-list" | "not-a-list" | "empty" | "no-item" | "not-picked" | "no-value" | "no-match" | "out-of-range" | "bad-transform";
 
 /** Why a list could not give what was asked. `message` is ready to show. */
 export interface ListFailure {
@@ -75,7 +77,7 @@ function whereText(list: ToolList, field: string, op: "eq" | "ne", value: string
   return `No ${singular(list.name)} where ${field.replace(/^\$\.?/, "")} ${op === "eq" ? "=" : "≠"} ${value} in ${callName}`;
 }
 
-/** The items of a list. A list inside another list reads its path from the parent's chosen item. */
+/** The items of a list, after its Transform steps. A list inside another list reads its path from the parent's chosen item. */
 export function readList(src: ListSource, listId: string, depth = 0): ItemsRead {
   const list = findList(src.call, listId);
   if (!list) return fail("unknown-list", `${src.call.name}: a list that was removed is still used`);
@@ -87,7 +89,11 @@ export function readList(src: ListSource, listId: string, depth = 0): ItemsRead 
     base = parent.item;
   }
   const items = readPath(base, normPath(list.path));
-  return Array.isArray(items) ? { ok: true, items } : fail("not-a-list", `${list.name} is not a list in this response`);
+  if (!Array.isArray(items)) return fail("not-a-list", `${list.name} is not a list in this response`);
+  // The one place a list's items are read, so every table, field, value, pick and per-item call sees the transformed list.
+  if (!list.transforms?.length) return { ok: true, items };
+  const shaped = applyTransforms(items, list.transforms);
+  return shaped.ok ? { ok: true, items: shaped.items } : fail("bad-transform", `${list.name}: ${emptyMessage(shaped.reason)}`);
 }
 
 /** The items of a list, empty when it cannot be read. */
