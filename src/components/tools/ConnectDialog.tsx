@@ -36,9 +36,11 @@ import {
   togglePath,
   uniqueName,
   updateField,
+  setFieldRules,
   usesFields,
   type SourceKind,
 } from "../../lib/tools/builder";
+import { blockTakesRules } from "../../lib/tools/formatRules";
 import { listSource, resolveInputs, valueResolver } from "../../lib/tools/engine";
 import { cleanPaginate } from "../../lib/tools/paginate";
 import { suggestionsForCall, type Suggestion } from "../../lib/tools/suggest";
@@ -50,6 +52,7 @@ import { BADGE_COLOURS, FORMAT_LABELS, requestLine, formatFieldValue, pagesLabel
 import { listPickableRequests } from "../../lib/testing/requestSources";
 import { Modal } from "../shell/Modal";
 import { JsonTree } from "./JsonTree";
+import { FormatRulesEditor } from "./FormatRulesEditor";
 import { ListEntryControls, hasShowAs } from "./ListEntryControls";
 import { ChoiceEditor, RuleEditor, TransformEditor } from "./ListControls";
 import { RefBreadcrumb, RefSample, sampleOfRef } from "./ListValue";
@@ -1135,6 +1138,7 @@ function FieldRow({ f, i, count, sample, value, block, setBlock, from }: { f: Bl
           <span className="muted"> Hidden columns stay here and are left out of the table. An expanded row still shows the value.</span>
         </label>
       )}
+      {f.list?.item?.kind !== "rows" && blockTakesRules(block.type) && <FormatRulesEditor rules={f.rules ?? []} onChange={(next) => setBlock(setFieldRules(block, i, next))} name={f.label || f.path} />}
       {f.list?.item?.kind === "rows" && <RowsColumnFormat f={f} i={i} block={block} setBlock={setBlock} />}
     </li>
   );
