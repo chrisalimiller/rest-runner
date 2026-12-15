@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChartData, XKind } from "./chartData";
-import { chartLayout, markersAt, nearestIndex, pickIndices, pointText, stepIndex, tooltipAt, type Shape } from "./chartLayout";
+import { chartLayout, markersAt, nearestIndex, pickIndices, pointText, stepIndex, tooltipAt, yAxisLabels, type Shape } from "./chartLayout";
 
 const SIZE = { width: 400, height: 200 };
 
@@ -306,5 +306,43 @@ describe("finding a point", () => {
     expect(markersAt(l, d, 9)).toEqual([]);
     const plain = data([[1, 2]]);
     expect(markersAt(chartLayout(plain, SIZE), plain, 0).map((x) => x.cx)).toEqual([chartLayout(plain, SIZE).xs[0], chartLayout(plain, SIZE).xs[0]]);
+  });
+});
+
+describe("the y axis labels", () => {
+  const labels = (ys: number[], format: "percent" | "number" | "money" | "bytes", size = SIZE) => chartLayout(data(ys.map((y) => [y]), { series: [{ label: "S", slot: 1, format }] }), size).yTicks.map((t) => t.label);
+
+  it("reads every percent tick as a share while the axis stays within 0 to 1, and as a percent once it goes past", () => {
+    expect(yAxisLabels([0, 0.5, 1], "percent", 1)).toEqual(["0%", "50%", "100%"]);
+    expect(yAxisLabels([0, 0.5, 1, 1.5, 2], "percent", 1)).toEqual(["0%", "0.5%", "1%", "1.5%", "2%"]);
+    expect(yAxisLabels([-1, 0, 1], "percent", 0)).toEqual(["-100%", "0%", "100%"]);
+  });
+  it("a percent axis that crosses 1.0 is still in order, in a drawn chart", () => {
+    const l = labels([0, 1, 2], "percent");
+    const nums = l.map((t) => parseFloat(t));
+    expect(nums).toEqual([...nums].sort((a, b) => a - b));
+    expect(new Set(l).size).toBe(l.length);
+  });
+  it("shortens plain numbers from 10,000, and leaves them whole when shortening would make two ticks the same", () => {
+    expect(labels([0, 50_000], "number")).toContain("20K");
+    expect(yAxisLabels([10_000, 10_001, 10_002], "number", 0)).toEqual(["10,000", "10,001", "10,002"]);
+    expect(yAxisLabels([0, 5, 10], "number", 0)).toEqual(["0", "5", "10"]);
+  });
+  it("reads other formats tick by tick", () => {
+    expect(yAxisLabels([0, 1024, 2048], "bytes", 0)).toEqual(["0 B", "1 KB", "2 KB"]);
+  });
+});
+
+describe("stacked series that are all gaps", () => {
+  it("draws nothing, like any other chart with no numbers", () => {
+    const d = data([[null, null], [null, null]], { kind: "bar", stacked: true });
+    const l = chartLayout(d, SIZE);
+    expect(l.shapes).toEqual([]);
+    expect(l.yTicks).toEqual([]);
+    expect(chartLayout({ ...d, kind: "area" }, SIZE).yTicks).toEqual([]);
+  });
+  it("still stacks when some values are there", () => {
+    const l = chartLayout(data([[1, null], [null, 2]], { kind: "bar", stacked: true }), SIZE);
+    expect(l.shapes.length).toBe(2);
   });
 });

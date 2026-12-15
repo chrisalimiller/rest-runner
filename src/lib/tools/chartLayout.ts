@@ -65,17 +65,23 @@ const path = (pts: readonly (readonly [number, number])[]) => pts.map(([x, y], i
 
 // ---- the y axis ----
 
-function stackedExtent(data: ChartData): { min: number; max: number } {
+function stackedExtent(data: ChartData): { min: number; max: number } | null {
   let min = 0;
   let max = 0;
+  let any = false;
   for (const p of data.points) {
     let pos = 0;
     let neg = 0;
-    for (const v of p.y) if (v !== null) v >= 0 ? (pos += v) : (neg += v);
+    for (const v of p.y) {
+      if (v === null) continue;
+      any = true;
+      v >= 0 ? (pos += v) : (neg += v);
+    }
     if (pos > max) max = pos;
     if (neg < min) min = neg;
   }
-  return { min, max };
+  // Nothing but gaps is nothing to draw, not a chart of zeros.
+  return any ? { min, max } : null;
 }
 
 function valueExtent(data: ChartData, includeZero: boolean): { min: number; max: number } | null {
@@ -106,10 +112,22 @@ function yExtent(data: ChartData): { min: number; max: number } | null {
   return e;
 }
 
-/** A y tick's text in the first series' format. Plain numbers keep only the decimals the step needs. */
-function yLabel(v: number, format: FieldFormat, decimals: number): string {
-  if (format === "text" || format === "number" || format === "money") return v.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: Math.max(decimals, 0) });
-  return formatFieldValue(v, format);
+const compactText = (v: number) => v.toLocaleString(undefined, { notation: "compact", maximumFractionDigits: 1 });
+
+/**
+ * The text of every y tick, in the first series' format. One rule for the whole axis, so the labels stay in order: percent reads
+ * every tick as a share (0 to 1) or every tick as a percent, by the largest tick, never a mix. Plain numbers keep only the
+ * decimals the step needs, and from 10,000 up are shortened (12K) unless that would make two ticks read the same.
+ */
+export function yAxisLabels(values: readonly number[], format: FieldFormat, decimals: number): string[] {
+  const top = Math.max(0, ...values.map(Math.abs));
+  if (format === "percent") return values.map((v) => `${(top <= 1 ? Number((v * 100).toFixed(6)) : v).toLocaleString(undefined, { maximumFractionDigits: 6 })}%`);
+  if (format !== "text" && format !== "number" && format !== "money") return values.map((v) => formatFieldValue(v, format));
+  if (top >= 1e4) {
+    const short = values.map(compactText);
+    if (new Set(short).size === short.length) return short;
+  }
+  return values.map((v) => v.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: Math.max(decimals, 0) }));
 }
 
 // ---- picking what to draw ----
@@ -202,7 +220,7 @@ export function chartLayout(data: ChartData, size: ChartSize, options: LayoutOpt
     domain = { min: t.values[0], max: t.values[t.values.length - 1] };
   }
   const format = data.series[0].format;
-  const yLabels = yTickValues.map((v) => yLabel(v, format, yDecimals));
+  const yLabels = yAxisLabels(yTickValues, format, yDecimals);
   if (!spark) frame.left = 10 + Math.min(96, Math.max(0, ...yLabels.map((l) => l.length)) * CHAR_WIDTH);
   const plot: Rect = { left: frame.left, top: frame.top, right: Math.max(frame.left + 1, frame.right), bottom: Math.max(frame.top + 1, frame.bottom) };
   const plotW = plot.right - plot.left;
