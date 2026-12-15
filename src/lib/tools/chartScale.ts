@@ -49,14 +49,52 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** Steps that are a fixed length of time. Day-level and longer steps follow the calendar and are made below. */
-const CLOCK_STEPS = [SECOND, 5 * SECOND, 15 * SECOND, 30 * SECOND, MINUTE, 5 * MINUTE, 15 * MINUTE, 30 * MINUTE, HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR];
+type ClockUnit = "second" | "minute" | "hour";
+
+/** The steps inside a day, shortest first: a unit, how many of it, and the length in ms (only to choose between them). */
+const CLOCK_STEPS: readonly (readonly [ClockUnit, number, number])[] = [
+  ["second", 1, SECOND],
+  ["second", 5, 5 * SECOND],
+  ["second", 15, 15 * SECOND],
+  ["second", 30, 30 * SECOND],
+  ["minute", 1, MINUTE],
+  ["minute", 5, 5 * MINUTE],
+  ["minute", 15, 15 * MINUTE],
+  ["minute", 30, 30 * MINUTE],
+  ["hour", 1, HOUR],
+  ["hour", 3, 3 * HOUR],
+  ["hour", 6, 6 * HOUR],
+  ["hour", 12, 12 * HOUR],
+];
 const DAY_STEPS = [1, 2, 7, 14];
 const MONTH_STEPS = [1, 3, 6];
 
 function dayStart(ms: number): Date {
   const d = new Date(ms);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+const floorTo = (n: number, step: number) => Math.floor(n / step) * step;
+
+/** The whole step at or before `t` in local time: the minute, the 6 hours, the 15 minutes the moment falls in. */
+function startOf(t: number, unit: ClockUnit, step: number): Date {
+  const d = new Date(t);
+  if (unit === "second") d.setSeconds(floorTo(d.getSeconds(), step), 0);
+  else if (unit === "minute") d.setMinutes(floorTo(d.getMinutes(), step), 0, 0);
+  else d.setHours(floorTo(d.getHours(), step), 0, 0, 0);
+  return d;
+}
+
+/**
+ * One step later, through the date's own clock fields. Adding milliseconds would put 6 o'clock ticks at 7 o'clock for the rest
+ * of the day after a clock change; this way a tick is always at the hour it says.
+ */
+function addStep(d: Date, unit: ClockUnit, step: number): Date {
+  const n = new Date(d.getTime());
+  if (unit === "second") n.setSeconds(n.getSeconds() + step);
+  else if (unit === "minute") n.setMinutes(n.getMinutes() + step);
+  else n.setHours(n.getHours() + step);
+  return n;
 }
 
 /** The label of a tick: the time of day, with the date where a new day starts; or the day, month or year the step counts in. */
@@ -86,12 +124,17 @@ export function timeTicks(min: number, max: number, maxTicks: number): Tick[] {
   const fits = (count: number) => count <= Math.max(1, maxTicks);
   if (lo === hi) return [{ value: lo, label: timeLabel(lo, "clock", HOUR) }];
   const span = hi - lo;
-  const clock = CLOCK_STEPS.find((s) => fits(span / s + 1));
+  const clock = CLOCK_STEPS.find(([, , ms]) => fits(span / ms + 1));
   if (clock !== undefined) {
+    const [unit, step, ms] = clock;
     const out: Tick[] = [];
-    for (let day = dayStart(lo); day.getTime() <= hi; day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)) {
-      const start = day.getTime();
-      for (let t = start; t < start + DAY && t <= hi; t += clock) if (t >= lo) out.push({ value: t, label: timeLabel(t, "clock", clock) });
+    // At most a few hundred steps fit in a span this short, but a clock that stands still must not loop for ever.
+    for (let d = startOf(lo, unit, step), guard = 0; d.getTime() <= hi && guard < 1000; guard++) {
+      const t = d.getTime();
+      if (t >= lo) out.push({ value: t, label: timeLabel(t, "clock", ms) });
+      const next = addStep(d, unit, step);
+      if (next.getTime() <= t) break;
+      d = next;
     }
     return out;
   }
