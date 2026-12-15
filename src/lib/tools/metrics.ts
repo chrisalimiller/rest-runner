@@ -216,7 +216,7 @@ function amountText(delta: number, current: number, previous: number, format: Fi
   return `${sign(delta)}${formatFieldValue(Math.abs(delta), format === "text" ? "number" : format)}`;
 }
 
-/** "+12 (+8%) since 10:42", "-3 since Dec 13, 09:15", "No change since 10:42". The percent is left out when the old value was 0 and for a percent field. */
+/** "+12 (+8%) since 10:42", "-3 since Dec 13, 09:15", "No change since 10:42". The percent is left out when the old value was 0, for a percent field and when it rounds to 0. */
 export function changeText(trend: Trend, format: FieldFormat, now: number): string {
   const current = trend.values[trend.values.length - 1];
   const { value: previous, at } = trend.previous;
@@ -225,8 +225,12 @@ export function changeText(trend: Trend, format: FieldFormat, now: number): stri
   const delta = Math.abs(current - previous) < 1e-9 * Math.max(1, Math.abs(previous)) ? 0 : current - previous;
   if (delta === 0) return `No change ${since}`;
   const amount = amountText(delta, current, previous, format);
+  // A change the format shows as zero ("-0.00", "+0 ms") is no change.
+  const unsigned = (text: string) => text.replace(/^[+-]/, "");
+  if (unsigned(amount) === unsigned(amountText(0, previous, previous, format))) return `No change ${since}`;
   if (format === "percent" || previous === 0) return `${amount} ${since}`;
-  return `${amount} (${sign(delta)}${plain(Math.abs((delta / previous) * 100))}%) ${since}`;
+  const share = plain(Math.abs((delta / previous) * 100));
+  return share === "0" ? `${amount} ${since}` : `${amount} (${sign(delta)}${share}%) ${since}`;
 }
 
 /**

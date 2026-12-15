@@ -331,6 +331,18 @@ describe("the change a Number block shows", () => {
     expect(changeText(trendOf([p(at(10, 42), 0.1 + 0.2)], 0.3)!, "number", NOW)).toBe("No change since 10:42");
   });
 
+  it("says no change for a change the format shows as zero, instead of '-0.00 (-0%)'", () => {
+    expect(changeText(trendOf([p(at(10, 42), 40)], 39.9996)!, "money", NOW)).toBe("No change since 10:42");
+    expect(changeText(trendOf([p(at(10, 42), 1000)], 1000.2)!, "duration", NOW)).toBe("No change since 10:42");
+    expect(changeText(trendOf([p(at(10, 42), 0.5)], 0.50004)!, "percent", NOW)).toBe("No change since 10:42");
+    expect(changeText(trendOf([p(at(10, 42), 1024)], 1024.4)!, "bytes", NOW)).toBe("No change since 10:42");
+  });
+
+  it("leaves the percent out when a change that shows is under a tenth of a percent", () => {
+    expect(changeText(trendOf([p(at(10, 42), 40)], 40.0004)!, "number", NOW)).toBe("+0.0004 since 10:42");
+    expect(changeText(trendOf([p(at(10, 42), 40)], 40.5)!, "number", NOW)).toBe("+0.5 (+1.3%) since 10:42");
+  });
+
   it("leaves the percent out when the old value was 0", () => {
     expect(changeText(trendOf([p(at(10, 42), 0)], 4)!, "number", NOW)).toBe("+4 since 10:42");
   });
