@@ -42,6 +42,12 @@ describe("a chart of 10,000 points", () => {
     expect(Math.max(...ys)).toBeCloseTo(yOf(l, -200), 1);
     expect(l.drawn.shown).toBeLessThan(l.drawn.total);
   });
+  it("keeps both the spike and the dip in a bar chart, even when they fall in the same band", () => {
+    const l = chartLayout(readData("bar"), SIZE);
+    const bars = l.shapes.filter((s) => s.kind === "bar" && s.series === 0);
+    expect(Math.min(...bars.map((b) => (b.kind === "bar" ? b.y : 0)))).toBeCloseTo(yOf(l, 950), 1);
+    expect(Math.max(...bars.map((b) => (b.kind === "bar" ? b.y + b.height : 0)))).toBeCloseTo(yOf(l, -200), 1);
+  });
   it("draws a sparkline and an area without error", () => {
     for (const kind of ["sparkline", "area"] as const) expect(chartLayout(readData(kind), kind === "sparkline" ? { width: 220, height: 36 } : SIZE).shapes.length).toBeGreaterThan(0);
   });

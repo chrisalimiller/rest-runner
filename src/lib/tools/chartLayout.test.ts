@@ -256,6 +256,37 @@ describe("a very large set", () => {
     expect(bars(l.shapes).length).toBeLessThanOrEqual(Math.floor((l.plot.right - l.plot.left) / 3));
     expect(Math.min(...bars(l.shapes).map((b) => b.y))).toBeCloseTo(yOf(l, ys[5000][0]), 1);
   });
+  it("a spike and a dip in the same band of bars both show: the band draws its whole span", () => {
+    const flat = Array.from({ length: N }, (_, i) => [i === 4321 ? 950 : i === 4322 ? -200 : 100]);
+    const l = chartLayout(data(flat, { kind: "bar" }), SIZE);
+    const all = bars(l.shapes);
+    expect(Math.min(...all.map((b) => b.y))).toBeCloseTo(yOf(l, 950), 1);
+    expect(Math.max(...all.map((b) => b.y + b.height))).toBeCloseTo(yOf(l, -200), 1);
+    // The band that holds both is one bar from the dip up to the spike.
+    const both = all.find((b) => Math.abs(b.y - yOf(l, 950)) < 0.1)!;
+    expect(both.y + both.height).toBeCloseTo(yOf(l, -200), 1);
+  });
+  it("a thinned band stands on the zero line: a band of values from 90 to 110 is a bar from 0 to 110, not a floating one", () => {
+    const l = chartLayout(data(Array.from({ length: N }, (_, i) => [90 + (i % 21)]), { kind: "bar" }), SIZE);
+    for (const b of bars(l.shapes)) {
+      expect(b.y + b.height).toBeCloseTo(l.zeroY!, 1);
+      expect(b.y).toBeCloseTo(yOf(l, 110), 1);
+    }
+  });
+  it("a band of values that are all below zero is a bar from 0 down to the lowest", () => {
+    const l = chartLayout(data(Array.from({ length: N }, (_, i) => [-5 - (i % 40)]), { kind: "bar" }), SIZE);
+    for (const b of bars(l.shapes)) {
+      expect(b.y).toBeCloseTo(l.zeroY!, 1);
+      expect(b.y + b.height).toBeCloseTo(yOf(l, -44), 1);
+    }
+  });
+  it("stacked bars keep the stack with the most above zero and the one with the most below it", () => {
+    const rows = Array.from({ length: N }, (_, i) => (i === 4321 ? [900, 50] : i === 4322 ? [-100, -100] : [10, 10]));
+    const l = chartLayout(data(rows, { kind: "bar", stacked: true }), SIZE);
+    const all = bars(l.shapes);
+    expect(Math.min(...all.map((b) => b.y))).toBeCloseTo(yOf(l, 950), 1);
+    expect(Math.max(...all.map((b) => b.y + b.height))).toBeCloseTo(yOf(l, -200), 1);
+  });
   it("areas, stacked areas and sparklines are thinned too", () => {
     for (const over of [{ kind: "area" as const }, { kind: "area" as const, stacked: true }, { kind: "sparkline" as const }]) {
       const two = ys.map((r) => [r[0], Math.abs(r[0])]);

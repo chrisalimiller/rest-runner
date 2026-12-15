@@ -271,50 +271,55 @@ export function chartLayout(data: ChartData, size: ChartSize, options: LayoutOpt
   if (data.kind === "bar") {
     const bandW = plotW / bands;
     const barsW = bandW * 0.8;
-    // Per band, the point each series draws: the one with the largest value (so a thinned set keeps its peaks).
-    const reps: number[][] = Array.from({ length: bands }, () => new Array<number>(S).fill(-1));
-    const totals = data.points.map((p) => p.y.reduce<number>((a, v) => a + Math.abs(v ?? 0), 0));
+    // A band holds one point, or, when there are more points than room for bars, a run of them. Each series draws the run's
+    // whole span in one bar, from 0 up to its highest value and down to its lowest, so a spike and a dip in one band both show.
+    const lo = Array.from({ length: bands }, () => new Array<number>(S).fill(Infinity));
+    const hi = Array.from({ length: bands }, () => new Array<number>(S).fill(-Infinity));
+    // Stacked bars cannot mix points (the parts of a stack come from one item): a band shows the item with the most above 0
+    // and the item with the most below it.
+    const upAt = new Array<number>(bands).fill(-1);
+    const downAt = new Array<number>(bands).fill(-1);
+    const up = new Array<number>(bands).fill(0);
+    const down = new Array<number>(bands).fill(0);
     data.points.forEach((p, i) => {
       const b = bandOf(i);
+      let above = 0;
+      let below = 0;
       for (let s = 0; s < S; s++) {
         const v = p.y[s];
         if (v === null) continue;
-        const cur = reps[b][s];
-        const better = cur === -1 || (stacks ? totals[i] > totals[cur] : Math.abs(v) > Math.abs(data.points[cur].y[s] as number));
-        if (better) reps[b][s] = i;
+        if (v < lo[b][s]) lo[b][s] = v;
+        if (v > hi[b][s]) hi[b][s] = v;
+        if (v >= 0) above += v;
+        else below += v;
       }
+      if (above > up[b]) [up[b], upAt[b]] = [above, i];
+      if (below < down[b]) [down[b], downAt[b]] = [below, i];
     });
-    // Stacked bars take one point for the whole band, so every part comes from the same item.
-    if (stacks) for (const r of reps) { const pick = r.reduce((best, i) => (i !== -1 && (best === -1 || totals[i] > totals[best]) ? i : best), -1); r.fill(pick); }
+    const barShape = (s: number, x: number, w: number, from: number, to: number): Shape => {
+      const top = yPx(Math.max(from, to));
+      const bottom = yPx(Math.min(from, to));
+      const gap = w > 4 ? 1 : 0;
+      return { kind: "bar", series: s, slot: data.series[s].slot, x: Number((x + gap / 2).toFixed(2)), y: Number(top.toFixed(2)), width: Number(Math.max(1, w - gap).toFixed(2)), height: Number(Math.max(0, bottom - top).toFixed(2)) };
+    };
     for (let b = 0; b < bands; b++) {
       const cx = bandCenter(plot.left, plotW, bands, b);
-      let pos = 0;
-      let neg = 0;
-      for (let s = 0; s < S; s++) {
-        const i = reps[b][s];
-        const v = i === -1 ? null : data.points[i].y[s];
-        if (v === null || v === 0) continue;
-        let y0: number;
-        let y1: number;
-        let x: number;
-        let w: number;
-        if (stacks) {
-          y0 = v >= 0 ? pos : neg;
-          y1 = y0 + v;
-          if (v >= 0) pos = y1;
-          else neg = y1;
-          w = barsW;
-          x = cx - barsW / 2;
-        } else {
-          y0 = 0;
-          y1 = v;
-          w = barsW / S;
-          x = cx - barsW / 2 + s * w;
+      if (stacks) {
+        let pos = 0;
+        let neg = 0;
+        for (let s = 0; s < S; s++) {
+          const above = upAt[b] === -1 ? null : data.points[upAt[b]].y[s];
+          const below = downAt[b] === -1 ? null : data.points[downAt[b]].y[s];
+          if (above !== null && above > 0) shapes.push(barShape(s, cx - barsW / 2, barsW, pos, (pos += above)));
+          if (below !== null && below < 0) shapes.push(barShape(s, cx - barsW / 2, barsW, neg, (neg += below)));
         }
-        const top = yPx(Math.max(y0, y1));
-        const bottom = yPx(Math.min(y0, y1));
-        const gap = w > 4 ? 1 : 0;
-        shapes.push({ kind: "bar", series: s, slot: data.series[s].slot, x: Number((x + gap / 2).toFixed(2)), y: Number(top.toFixed(2)), width: Number(Math.max(1, w - gap).toFixed(2)), height: Number(Math.max(0, bottom - top).toFixed(2)) });
+      } else {
+        const w = barsW / S;
+        for (let s = 0; s < S; s++) {
+          const from = Math.min(0, lo[b][s]);
+          const to = Math.max(0, hi[b][s]);
+          if (lo[b][s] !== Infinity && from !== to) shapes.push(barShape(s, cx - barsW / 2 + s * w, w, from, to));
+        }
       }
     }
     shown = bands;
