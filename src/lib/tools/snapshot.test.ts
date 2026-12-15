@@ -108,3 +108,77 @@ describe("toToolSnapshot with a list shown as rows", () => {
     expect(html).toContain("item-7");
   });
 });
+
+describe("a Chart block in a saved page", () => {
+  const rows = Array.from({ length: 8 }, (_, i) => ({ day: `2026-12-0${i + 1}`, ok: 10 + i * 2, bad: 8 - i }));
+  const chartTool = (over: Partial<Tool["blocks"][number]> = {}): Tool => {
+    const t = sampleTool();
+    t.blocks = [
+      newBlock("chart", 0, {
+        callId: "c-invoices",
+        title: "Daily <trend>",
+        chart: { kind: "line", source: { kind: "list", x: { path: "$.day", label: "Day", format: "date" }, y: [{ path: "$.ok", label: "OK <b>", format: "number" }, { path: "$.bad", label: "Bad", format: "number" }] } },
+        ...over,
+      }),
+    ];
+    return t;
+  };
+  const page = (t: Tool, body: unknown) => toToolSnapshot({ tool: t, results: { "c-invoices": done("c-invoices", body) }, inputs: {}, findRequest: sampleFindRequest() });
+
+  it("is a static SVG with a path for each series, a legend, and the text summary, and nothing that runs", () => {
+    const html = page(chartTool(), { data: rows });
+    expect(html).toContain('<svg viewBox="0 0 640 260" role="img" aria-label="Line chart');
+    expect(html.match(/<path class="chart-line chart-s\d"/g)).toHaveLength(2);
+    expect(html).toContain('<ul class="chart-legend">');
+    expect(html).toContain("8 points from");
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("onpointermove");
+  });
+  it("carries the colours for both themes, from the same palette as the app", () => {
+    const html = page(chartTool(), { data: rows });
+    expect(html).toContain("--chart-1:#1f5fd0");
+    expect(html).toContain("prefers-color-scheme: dark");
+    expect(html).toContain("--chart-1:#58a6ff");
+  });
+  it("escapes the title and the series labels", () => {
+    const html = page(chartTool(), { data: rows });
+    expect(html).not.toContain("<trend>");
+    expect(html).not.toContain("OK <b>");
+    expect(html).toContain("OK &lt;b&gt;");
+  });
+  it("says why when there is nothing to draw, and draws bars as rects", () => {
+    expect(page(chartTool(), { nothing: 1 })).toContain("No list in the response to draw a chart from");
+    const bar = chartTool();
+    bar.blocks[0] = { ...bar.blocks[0], chart: { ...bar.blocks[0].chart!, kind: "bar" } };
+    expect(page(bar, { data: rows })).toContain('<rect class="chart-bar chart-s1"');
+  });
+  it("keeps a 10 000 point chart small: the drawing is thinned, and the page says so", () => {
+    const big = Array.from({ length: 10_000 }, (_, i) => ({ day: i, ok: Math.sin(i / 30), bad: Math.cos(i / 30) }));
+    const t = chartTool();
+    t.blocks[0] = { ...t.blocks[0], chart: { ...t.blocks[0].chart!, source: { ...t.blocks[0].chart!.source, x: { path: "$.day", label: "Day", format: "text" } } } };
+    const html = page(t, { data: big });
+    expect(html.length).toBeLessThan(120_000);
+    expect(html).toContain("Drawn from 10,000 points.");
+  });
+  it("lists the points in a closed table, the first 500 of a longer set with how many there are", () => {
+    const small = page(chartTool(), { data: rows });
+    expect(small).toContain("<details class=\"chart-data\"><summary>Data table (8 points)</summary>");
+    expect(small.match(/<tr><td>/g)).toHaveLength(8);
+    expect(small).not.toContain("The first");
+    const big = Array.from({ length: 1200 }, (_, i) => ({ day: i, ok: i, bad: -i }));
+    const t = chartTool();
+    t.blocks[0] = { ...t.blocks[0], chart: { ...t.blocks[0].chart!, source: { ...t.blocks[0].chart!.source, x: { path: "$.day", label: "Day", format: "number" } } } };
+    const html = page(t, { data: big });
+    expect(html.match(/<tr><td>/g)).toHaveLength(500);
+    expect(html).toContain("The first 500 of 1,200 points.");
+  });
+  it("draws a sparkline small, with no axes or legend", () => {
+    const t = chartTool();
+    t.blocks[0] = { ...t.blocks[0], chart: { ...t.blocks[0].chart!, kind: "sparkline" } };
+    const html = page(t, { data: rows });
+    expect(html).toContain('<figure class="chart-figure chart-figure-sparkline"');
+    expect(html).toContain('<svg viewBox="0 0 220 40"');
+    expect(html).not.toContain('<ul class="chart-legend">');
+    expect(html).not.toContain(`class="chart-tick"`);
+  });
+});

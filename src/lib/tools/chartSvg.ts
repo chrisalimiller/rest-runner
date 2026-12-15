@@ -1,5 +1,5 @@
 import type { ChartData } from "./chartData";
-import type { ChartLayout } from "./chartLayout";
+import { tooltipAt, type ChartLayout } from "./chartLayout";
 import { paletteVars } from "./chartPalette";
 
 /**
@@ -75,18 +75,40 @@ export const CHART_PAGE_CSS = `:root { ${paletteVars("light")} }
 ${CHART_MARK_CSS}
 .chart-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 0; padding: 0; font-size: 12px; }
 .chart-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; background: var(--c); }
-.chart-figure svg { width: 100%; height: auto; display: block; }`;
+.chart-figure svg { width: 100%; height: auto; display: block; }
+.chart-figure-sparkline svg { max-width: 240px; }
+.chart-data { margin-top: 6px; font-size: 12px; } .chart-data table { border-collapse: collapse; } .chart-data th, .chart-data td { text-align: left; padding: 2px 10px 2px 0; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }`;
 
-/** The size a saved page draws a chart at; the page scales the drawing to its width. */
+/** The size a saved page draws a chart at; the page scales the drawing to its width. A sparkline is small on a page too. */
 export const SAVED_CHART_SIZE = { width: 640, height: 260 };
+export const SAVED_SPARKLINE_SIZE = { width: 220, height: 40 };
 
-/** A static chart for a saved page: the drawing, a legend when there is more than one series, and the text summary. */
+/** The most rows a saved chart lists; a longer set says how many more there are, so the page stays small. */
+export const SAVED_TABLE_ROWS = 500;
+
+/** The points as a closed table under the drawing, so exact numbers can be read on a page that cannot hover. */
+function tableMarkup(data: ChartData): string {
+  const n = data.points.length;
+  if (n === 0 || data.series.length === 0) return "";
+  const shown = Math.min(n, SAVED_TABLE_ROWS);
+  const rows: string[] = [];
+  for (let i = 0; i < shown; i++) {
+    const t = tooltipAt(data, i)!;
+    rows.push(`<tr><td>${esc(t.x)}</td>${t.rows.map((r) => `<td>${esc(r.value)}</td>`).join("")}</tr>`);
+  }
+  const head = `<tr><th>${esc(data.xLabel)}</th>${data.series.map((s) => `<th>${esc(s.label)}</th>`).join("")}</tr>`;
+  const more = n > shown ? `<p class="muted">The first ${shown} of ${n.toLocaleString()} points.</p>` : "";
+  return `<details class="chart-data"><summary>Data table (${n.toLocaleString()} ${n === 1 ? "point" : "points"})</summary><table><thead>${head}</thead><tbody>${rows.join("")}</tbody></table>${more}</details>`;
+}
+
+/** A static chart for a saved page: the drawing, a legend when there is more than one series, the text summary and the data. */
 export function chartMarkup(layout: ChartLayout, data: ChartData, summary: string): string {
   const { width, height } = layout.size;
+  const spark = data.kind === "sparkline";
   const legend =
-    data.series.length > 1
+    data.series.length > 1 && !spark
       ? `<ul class="chart-legend">${data.series.map((s) => `<li class="chart-s${s.slot}"><span class="chart-swatch"></span>${esc(s.label)}</li>`).join("")}</ul>`
       : "";
   const note = layout.drawn.shown < layout.drawn.total ? `<p class="muted">Drawn from ${layout.drawn.total.toLocaleString()} points.</p>` : "";
-  return `<figure class="chart-figure" style="margin:0"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(summary)}">${sceneMarkup(chartScene(layout))}</svg>${legend}${note}<p class="muted">${esc(summary)}</p></figure>`;
+  return `<figure class="chart-figure${spark ? " chart-figure-sparkline" : ""}" style="margin:0"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(summary)}">${sceneMarkup(chartScene(layout))}</svg>${legend}${note}<p class="muted">${esc(summary)}</p>${tableMarkup(data)}</figure>`;
 }
