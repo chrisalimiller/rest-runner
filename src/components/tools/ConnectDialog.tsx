@@ -1030,7 +1030,7 @@ function FieldListChoice({ work, setWork, block, index, call, state }: WorkProps
   const setItem = (item: ListItemChoice | undefined) =>
     setWork((w) => ({
       ...w,
-      blocks: w.blocks.map((b) => (b.id === block.id ? { ...b, fields: b.fields.map((x, i) => (i === index ? { ...x, list: item ? { listId: ref.listId, item } : { listId: ref.listId } } : x)) } : b)),
+      blocks: w.blocks.map((b) => (b.id === block.id ? updateField(b, index, { list: item ? { listId: ref.listId, item } : { listId: ref.listId } }) : b)),
     }));
   return (
     <div className="cd-list-choice">

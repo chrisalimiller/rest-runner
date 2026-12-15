@@ -48,6 +48,7 @@ import {
   setPickRow,
   sourceCalls,
   stepBlock,
+  tidyHistory,
   tidyRules,
   tidyTool,
   togglePath,
@@ -59,7 +60,8 @@ import {
 import { sampleFindRequest, sampleTool } from "./sample";
 import { newBlock, newCall, newTool } from "./tools";
 import type { ResponseResult } from "../types";
-import { MAX_BLOCKS_PER_ROW, type CallResult, type ToolBlock } from "./types";
+import { toolsVersionNeeded } from "./toolsFile";
+import { MAX_BLOCKS_PER_ROW, type BlockField, type CallResult, type ToolBlock } from "./types";
 import { parseColourMap } from "./view";
 
 const find = sampleFindRequest();
@@ -764,5 +766,47 @@ describe("colour rules of a field", () => {
     const waiting = { when: { op: "gt" as const, value: "" }, tone: "good" as const };
     const tool = { ...newTool("T"), blocks: [setFieldRules(blk, 0, [waiting])] };
     expect(tidyTool(tool, find).blocks[0].fields[0]).not.toHaveProperty("rules");
+  });
+});
+
+describe("Keep history and Alert follow what a field may keep", () => {
+  const tracked = (extra: Partial<BlockField> = {}) => newBlock("number", 0, { callId: "c-1", fields: [{ path: "$.n", label: "N", format: "number", track: true, alert: true, ...extra }] });
+
+  it("changing a tracked field to a date, a yes/no or a link clears both, and the tool needs no newer file version for it", () => {
+    for (const format of ["date", "relative", "yes-no", "link"] as const) {
+      const next = updateField(tracked(), 0, { format });
+      expect(next.fields[0]).toEqual({ path: "$.n", label: "N", format });
+    }
+    const tool = { ...newTool("T"), blocks: [updateField(tracked(), 0, { format: "date" })] };
+    expect(toolsVersionNeeded([tidyTool(tool, find)])).toBe(1);
+  });
+
+  it("changing it to another number format, or typing its label, keeps them", () => {
+    expect(updateField(tracked(), 0, { format: "money" }).fields[0]).toMatchObject({ track: true, alert: true });
+    expect(updateField(tracked(), 0, { label: "Count" }).fields[0]).toMatchObject({ track: true, alert: true });
+  });
+
+  it("reading the list joined into text, or all its rows, clears them", () => {
+    const joined = updateField(tracked(), 0, { list: { listId: "l1", item: { kind: "all", join: ", " } } });
+    expect(joined.fields[0]).not.toHaveProperty("track");
+    expect(joined.fields[0]).not.toHaveProperty("alert");
+    expect(updateField(tracked(), 0, { list: { listId: "l1", item: { kind: "count" } } }).fields[0]).toMatchObject({ track: true });
+  });
+
+  it("tidyTool clears what an earlier edit or a stored tool left on a field that cannot keep it, and leaves the rest as it is", () => {
+    const stale = { ...newTool("T"), blocks: [tracked({ format: "date" }), tracked({ format: "number" })] };
+    const tidy = tidyTool(stale, find);
+    expect(tidy.blocks[0].fields[0]).not.toHaveProperty("track");
+    expect(tidy.blocks[0].fields[0]).not.toHaveProperty("alert");
+    expect(tidy.blocks[1].fields[0]).toMatchObject({ track: true, alert: true });
+  });
+
+  it("an Alert with no history is cleared", () => {
+    expect(tidyHistory(tracked({ track: undefined })).fields[0]).not.toHaveProperty("alert");
+  });
+
+  it("tidyHistory returns the same block when nothing changes", () => {
+    const blk = tracked();
+    expect(tidyHistory(blk)).toBe(blk);
   });
 });
