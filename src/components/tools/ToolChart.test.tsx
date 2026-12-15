@@ -53,11 +53,11 @@ describe("a Chart block", () => {
     expect(html).not.toContain("chart-legend");
     expect(html).toContain('class="chart-area chart-s1"');
   });
-  it("a sparkline is small: no axes, no legend, no table button", () => {
+  it("a sparkline is small: no axes, no legend, and its numbers a button away", () => {
     const html = render(chartTool(spec("sparkline")), { data: rows });
     expect(html).toContain("tool-chart-sparkline");
     expect(html).not.toContain("chart-tick");
-    expect(html).not.toContain("Show as table");
+    expect(html).toContain("Show as table");
     expect(html).not.toContain("chart-legend");
   });
   it("says why when there is nothing to draw: no list, not set up, no points", () => {

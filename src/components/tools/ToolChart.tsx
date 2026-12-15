@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import "./chart.css";
 import { chartEmptyMessage, chartSummary, chartView, type ChartData } from "../../lib/tools/chartData";
 import { resolveInputs, valueResolver } from "../../lib/tools/engine";
-import { chartLayout, markersAt, nearestIndex, pointText, stepIndex, tooltipAt } from "../../lib/tools/chartLayout";
+import { chartLayout, keyActive, markersAt, nearestIndex, pointText, tooltipAt } from "../../lib/tools/chartLayout";
 import { chartScene, type SceneEl } from "../../lib/tools/chartSvg";
 import type { CallResult, Tool, ToolBlock, ToolCall } from "../../lib/tools/types";
 
@@ -76,10 +76,12 @@ export function Chart({ data, title }: { data: ChartData; title: string }) {
     setActive(i >= 0 ? i : null);
   };
   const onKeyDown = (e: KeyboardEvent<SVGSVGElement>) => {
-    const next = stepIndex(active ?? -1, e.key, data.points.length);
-    if (next === null) return;
+    const act = keyActive(active, e.key, data.points.length);
+    if (act === null) return;
     e.preventDefault();
-    setActive(active === null && (e.key === "ArrowLeft" || e.key === "ArrowUp") ? 0 : next);
+    // Escape closes the tooltip only; it should not also close what the chart sits in.
+    if (e.key === "Escape") e.stopPropagation();
+    setActive(act.active);
   };
 
   const n = data.points.length;
@@ -148,13 +150,13 @@ export function Chart({ data, title }: { data: ChartData; title: string }) {
         </p>
         {layout.drawn.shown < layout.drawn.total && <p className="muted small chart-note">Drawn from {layout.drawn.total.toLocaleString()} points: the highest and lowest value in each pixel column.</p>}
         {data.skipped > 0 && <p className="muted small chart-note">{data.skipped.toLocaleString()} {data.skipped === 1 ? "item has" : "items have"} no {data.xLabel} and {data.skipped === 1 ? "is" : "are"} left out.</p>}
-        {!spark && n > 0 && (
+        {n > 0 && (
           <button type="button" className="link-btn small" aria-pressed={asTable} aria-controls={tableId} onClick={() => setAsTable((v) => !v)}>
             {asTable ? "Hide table" : "Show as table"}
           </button>
         )}
       </div>
-      {asTable && !spark && (
+      {asTable && (
         <div className="chart-table-wrap" id={tableId}>
           <table className="chart-table">
             <caption>{summary}</caption>

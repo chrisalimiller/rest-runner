@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChartData, XKind } from "./chartData";
-import { chartLayout, markersAt, nearestIndex, pickIndices, pointText, stepIndex, tooltipAt, yAxisLabels, type Shape } from "./chartLayout";
+import { chartLayout, keyActive, markersAt, nearestIndex, pickIndices, pointText, stepIndex, tooltipAt, yAxisLabels, type Shape } from "./chartLayout";
 
 const SIZE = { width: 400, height: 200 };
 
@@ -344,5 +344,22 @@ describe("stacked series that are all gaps", () => {
   it("still stacks when some values are there", () => {
     const l = chartLayout(data([[1, null], [null, 2]], { kind: "bar", stacked: true }), SIZE);
     expect(l.shapes.length).toBe(2);
+  });
+});
+
+describe("keyActive", () => {
+  it("moves the point with the arrows, and starts at the first point going back from none", () => {
+    expect(keyActive(null, "ArrowRight", 5)).toEqual({ active: 0 });
+    expect(keyActive(null, "ArrowLeft", 5)).toEqual({ active: 0 });
+    expect(keyActive(2, "ArrowRight", 5)).toEqual({ active: 3 });
+    expect(keyActive(4, "End", 5)).toEqual({ active: 4 });
+  });
+  it("Escape puts the point away, and is not handled when there is none, so it can close what the chart is in", () => {
+    expect(keyActive(2, "Escape", 5)).toEqual({ active: null });
+    expect(keyActive(null, "Escape", 5)).toBeNull();
+  });
+  it("leaves keys it does not use, and charts with no points, alone", () => {
+    expect(keyActive(1, "a", 5)).toBeNull();
+    expect(keyActive(null, "ArrowRight", 0)).toBeNull();
   });
 });

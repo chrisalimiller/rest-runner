@@ -414,6 +414,18 @@ export function stepIndex(current: number, key: string, count: number): number |
   }
 }
 
+/**
+ * What a key does to the focused point: the point it moves to, or none for Escape (which puts the tooltip away, and is left
+ * alone when there is nothing to put away). Null for a key the chart does not use.
+ */
+export function keyActive(current: number | null, key: string, count: number): { active: number | null } | null {
+  if (key === "Escape") return current === null ? null : { active: null };
+  const next = stepIndex(current ?? -1, key, count);
+  if (next === null) return null;
+  // The first step back from no point lands on the first one, not before it.
+  return { active: current === null && (key === "ArrowLeft" || key === "ArrowUp") ? 0 : next };
+}
+
 export interface Marker {
   series: number;
   slot: number;
