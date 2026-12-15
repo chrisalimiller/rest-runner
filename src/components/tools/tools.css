@@ -23,6 +23,8 @@
   display: flex;
   flex-direction: column;
   background: var(--bg);
+  container-type: inline-size;
+  container-name: tool-pane;
 }
 
 .tool-tab-actions {
@@ -91,7 +93,8 @@
 .tool-input input,
 .tool-input select {
   height: calc(30px * var(--ui-scale));
-  min-width: 220px;
+  min-width: min(220px, 100%);
+  max-width: 100%;
 }
 
 .tool-input-block .tool-input input,
@@ -226,7 +229,8 @@
 .tool-scroll {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   /* Keep the width steady when the first results make the page tall enough to scroll. */
   scrollbar-gutter: stable;
   padding: 16px 20px 24px;
@@ -241,12 +245,133 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 .tool-row {
   display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 16px;
   align-items: start;
+  min-width: 0;
+}
+
+.tool-row > * {
+  min-width: 0;
+  grid-column: span var(--span, 12);
+}
+
+.tool-cell {
+  min-width: 0;
+}
+
+.tool-board[data-stacked="true"] .tool-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tool-board[data-stacked="true"] .tool-row > * {
+  grid-column: 1 / -1;
+}
+
+/* Collapsible sections in Use mode. */
+.tool-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tool-section-heading {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.tool-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  border: 0;
+  border-bottom: 1px solid var(--border-muted);
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--display);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tool-section-toggle:hover {
+  background: var(--bg-hover);
+}
+
+.tool-section-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.tool-section-chev {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.tool-section-chev.collapsed {
+  transform: rotate(-90deg);
+}
+
+.tool-section-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tool-section-count {
+  margin-left: auto;
+  font-family: var(--sans);
+  font-weight: 400;
+}
+
+.tool-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* Sections displayed as ARIA tabs in Use mode. */
+.tool-tabs-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tool-tabs {
+  flex-wrap: wrap;
+}
+
+.tool-tabs button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.tool-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tool-tabpanel:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--r-sm);
 }
 
 .tool-empty-board {
@@ -783,6 +908,10 @@
   .tool-skeleton span {
     animation: none;
   }
+
+  .tool-section-chev {
+    transition: none;
+  }
 }
 
 /* Sidebar */
@@ -861,9 +990,32 @@
   }
 }
 
-@media (max-width: 760px) {
+/* Under 720px of tool width, every block stacks to full width in source order; nothing scrolls sideways. */
+@container tool-pane (max-width: 719px) {
   .tool-row {
-    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tool-row > * {
+    grid-column: 1 / -1;
+  }
+
+  .tool-head-top {
+    flex-wrap: wrap;
+  }
+
+  .tool-head-actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 719px) {
+  .tool-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tool-row > * {
+    grid-column: 1 / -1;
   }
 }
 
