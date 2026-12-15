@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blankChart, chartIsReady, chartStarted, cleanChart, pickChartPath, removeChartSeries, seriesSlot, setChartKind, setChartList, setChartStacked, setChartX, setSeriesSlot, toggleChartSeries, updateChartSeries } from "./chartSpec";
+import { blankChart, chartIsReady, chartStarted, cleanChart, pickChartPath, removeChartSeries, resetChartSource, seriesSlot, setChartKind, setChartList, setChartStacked, setChartX, setSeriesSlot, toggleChartSeries, updateChartSeries } from "./chartSpec";
 import { importToolsFile, toToolsFile, toolsVersionNeeded } from "./toolsFile";
 import { cleanTools, newBlock, newCall, newTool } from "./tools";
 import type { ChartSpec } from "./types";
@@ -120,5 +120,16 @@ describe("a Chart block in a tool", () => {
     const tool = chartTool();
     const back = importToolsFile(toToolsFile([tool], []), { tools: [], collections: [] }).tools[0];
     expect(back.blocks[0].chart).toEqual(spec);
+  });
+});
+
+describe("resetChartSource", () => {
+  it("empties the paths for another call but keeps the kind and the stacking, and leaves other blocks alone", () => {
+    const block = newBlock("chart", 0, { chart: spec });
+    const reset = resetChartSource(block);
+    expect(reset.chart).toEqual({ kind: "bar", stacked: true, source: { kind: "list", x: { path: "", label: "", format: "text" }, y: [] } });
+    expect(chartStarted(reset)).toBe(false);
+    const table = newBlock("table", 0, {});
+    expect(resetChartSource(table)).toBe(table);
   });
 });

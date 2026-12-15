@@ -3,7 +3,7 @@ import { requestPlaceholders } from "../request";
 import { parsePath } from "../testing/jsonPath";
 import type { HttpMethod, ResponseResult } from "../types";
 import { callBody, pickRows } from "./engine";
-import { blankChart } from "./chartSpec";
+import { blankChart, resetChartSource } from "./chartSpec";
 import { cleanRules } from "./formatRules";
 import { refBreadcrumb } from "./listText";
 import { metaLabel, parsedBody } from "./responseValue";
@@ -263,7 +263,7 @@ export function removeCall(tool: Tool, callId: string): Tool {
     });
   // A table's columns from the removed call go with it.
   const blocks = tool.blocks.map((b) => {
-    if (b.callId === callId) return { ...without(b, "callId"), fields: [] };
+    if (b.callId === callId) return resetChartSource({ ...without(b, "callId"), fields: [] });
     return b.fields.some((f) => f.callId === callId) ? { ...b, fields: b.fields.filter((f) => f.callId !== callId) } : b;
   });
   return { ...tool, calls, blocks };

@@ -41,6 +41,12 @@ export function blankChart(kind: ChartKind = "line"): ChartSpec {
   return { kind, source: { kind: "list", x: { path: "", label: "", format: "text" }, y: [] } };
 }
 
+/** A chart whose call changed: the same kind, but the paths belonged to the old call's answer, so nothing is chosen yet. */
+export function resetChartSource(block: ToolBlock): ToolBlock {
+  const c = block.chart;
+  return c ? { ...block, chart: { ...blankChart(c.kind), ...(c.stacked ? { stacked: c.stacked } : {}) } } : block;
+}
+
 /** The x and y paths of a source that point at something: a chart needs an x and at least one series to draw. */
 export function chartIsReady(chart: ChartSpec | undefined): boolean {
   return !!chart && chart.source.x.path.trim() !== "" && chart.source.y.some((s) => s.path.trim() !== "");

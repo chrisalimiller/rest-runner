@@ -4,7 +4,7 @@ import { newRequest } from "../defaults";
 import type { RequestDef, ResponseResult } from "../types";
 import { renameBlock, updateField } from "./builder";
 import { applyTopSuggestion, fillBlankTool, isBlankTool, toolFromRequest, viewStillShown } from "./fromRequest";
-import { newInput, newTool, validateTool } from "./tools";
+import { newBlock, newInput, newTool, validateTool } from "./tools";
 import type { CallResult } from "./types";
 
 const request = (patch: Partial<RequestDef> = {}): RequestDef => ({ ...newRequest(), id: "r1", name: "Get order", method: "GET", url: "{{baseUrl}}/orders/{{orderId}}", ...patch });
@@ -178,5 +178,14 @@ describe("applyTopSuggestion", () => {
     expect(viewStillShown(renameBlock(block, "Mine"), applied.views[0])).toBe(false);
     expect(viewStillShown(updateField(block, 0, { label: "Number" }), applied.views[0])).toBe(false);
     expect(viewStillShown(undefined, applied.views[0])).toBe(false);
+  });
+
+  it("sees a chart that was edited as no longer the suggestion", () => {
+    const chart = { kind: "line" as const, source: { kind: "list" as const, x: { path: "$.t", label: "T", format: "date" as const }, y: [{ path: "$.v", label: "V", format: "number" as const }] } };
+    const view = { type: "chart" as const, title: "V by t", why: "", fields: [], list: { path: "$.data", size: 3 }, chart };
+    const block = newBlock("chart", 0, { title: "V by t", chart });
+    expect(viewStillShown(block, view as never)).toBe(true);
+    expect(viewStillShown({ ...block, chart: { ...chart, kind: "bar" as const } }, view as never)).toBe(false);
+    expect(viewStillShown({ ...block, chart: { ...chart, source: { ...chart.source, y: [] } } }, view as never)).toBe(false);
   });
 });

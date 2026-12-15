@@ -210,6 +210,8 @@ describe("toolUsesLists", () => {
     expect(toolUsesLists({ ...plain, calls: [{ ...plain.calls[0], lists: [list("a")] }] })).toBe(true);
     expect(toolUsesLists({ ...plain, calls: [{ ...plain.calls[0], mappings: { p: { call: { callId: "x", path: "", list: { listId: "a" } } } } }] })).toBe(true);
     expect(toolUsesLists({ ...plain, blocks: [{ ...plain.blocks[0], listId: "a" }] })).toBe(true);
+    expect(toolUsesLists({ ...plain, blocks: [newBlock("chart", 0, { chart: { kind: "line", source: { kind: "list", listId: "a", x: { path: "$.t", label: "", format: "text" }, y: [] } } })] })).toBe(true);
+    expect(toolUsesLists({ ...plain, blocks: [newBlock("chart", 0, { chart: { kind: "line", source: { kind: "list", x: { path: "$.t", label: "", format: "text" }, y: [] } } })] })).toBe(false);
     expect(toolUsesLists({ ...plain, blocks: [newBlock("fields", 0, { fields: [{ path: "", label: "", format: "text", list: { listId: "a" } }] })] })).toBe(true);
   });
 });

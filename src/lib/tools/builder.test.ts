@@ -238,6 +238,13 @@ describe("calls", () => {
     expect(t.calls.find((c) => c.id === "c-devices")!.mappings.subscriberId).toEqual({ input: "subscriberId" });
   });
 
+  it("removing a call empties a chart's paths and keeps how it is drawn", () => {
+    const t = sampleTool();
+    t.blocks = [newBlock("chart", 0, { id: "ch", callId: "c-subscriber", chart: { kind: "bar", stacked: true, source: { kind: "list", listId: "l", x: { path: "$.day", label: "Day", format: "date" }, y: [{ path: "$.n", label: "N", format: "number" }] } } })];
+    const chart = removeCall(t, "c-subscriber").blocks[0].chart!;
+    expect(chart).toEqual({ kind: "bar", stacked: true, source: { kind: "list", x: { path: "", label: "", format: "text" }, y: [] } });
+  });
+
   it("removing a call keeps the other sources of a mapping", () => {
     const t = sampleTool();
     t.calls = t.calls.map((c) => (c.id === "c-account" ? { ...c, mappings: { accountId: { call: { callId: "c-subscriber", path: "$.account.id" }, fixed: "A-1" } } } : c));

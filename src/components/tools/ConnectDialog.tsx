@@ -40,7 +40,7 @@ import {
   usesFields,
   type SourceKind,
 } from "../../lib/tools/builder";
-import { chartStarted, setChartList } from "../../lib/tools/chartSpec";
+import { chartStarted, resetChartSource, setChartList } from "../../lib/tools/chartSpec";
 import { blockTakesRules } from "../../lib/tools/formatRules";
 import { listSource, resolveInputs, valueResolver } from "../../lib/tools/engine";
 import { cleanPaginate } from "../../lib/tools/paginate";
@@ -247,10 +247,12 @@ function StepRequest({ work, setWork, block, setBlock, findRequest }: WorkProps 
   const action = block.type === "action";
   const call = work.calls.find((c) => c.id === block.callId);
 
-  const choose = (c: ToolCall) => setBlock({ ...block, callId: c.id, fields: block.callId === c.id ? block.fields : [] });
+  // The paths a chart or a table picked belong to the answer of its call, so another call starts them again.
+  const forCall = (b: ToolBlock, callId: string): ToolBlock => (b.callId === callId ? b : resetChartSource({ ...b, callId, fields: [] }));
+  const choose = (c: ToolCall) => setBlock(forCall(block, c.id));
   const addRequest = (r: (typeof all)[number]) => {
     const { tool, call: added } = addCall(work, { id: r.id, name: r.request.name || r.path[r.path.length - 1], method: r.request.method });
-    setWork({ ...tool, blocks: tool.blocks.map((b) => (b.id === block.id ? { ...b, callId: added.id, fields: [] } : b)) });
+    setWork({ ...tool, blocks: tool.blocks.map((b) => (b.id === block.id ? forCall(b, added.id) : b)) });
     setAdding(false);
   };
 

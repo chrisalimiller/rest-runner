@@ -644,7 +644,7 @@ function OkBody({ block, tool, call, result, state, actions, tableUi, edit }: { 
       return (
         <>
           {edit && <ChartEdit block={block} edit={edit} />}
-          <ChartBody block={block} call={call} result={result} title={block.title || call.name} />
+          <ChartBody block={block} tool={tool} call={call} result={result} results={state.results} inputs={state.inputs} title={block.title || call.name} />
         </>
       );
     default:

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { chartView } from "../../lib/tools/chartData";
 import { chartLayout } from "../../lib/tools/chartLayout";
-import { newBlock, newCall } from "../../lib/tools/tools";
+import { newBlock, newCall, newTool } from "../../lib/tools/tools";
 import type { CallResult, ChartSpec } from "../../lib/tools/types";
 import { ChartBody } from "./ToolChart";
 
@@ -62,7 +62,7 @@ describe("a chart of 10,000 points", () => {
     const read = median(() => chartView(block("line"), call, makeResult()));
     const data = readData("line");
     const layout = median(() => chartLayout(data, SIZE));
-    const end = median(() => renderToStaticMarkup(<ChartBody block={block("line")} call={call} result={makeResult()} title="p95" />));
+    const end = median(() => renderToStaticMarkup(<ChartBody block={block("line")} tool={newTool("T")} call={call} result={makeResult()} results={{}} inputs={{}} title="p95" />));
     console.log(`10k points, median ms: read ${read.toFixed(2)}, line layout ${layout.toFixed(2)}, read + layout + render ${end.toFixed(2)}`);
     expect(end).toBeLessThan(20);
   });

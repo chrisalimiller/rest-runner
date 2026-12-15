@@ -409,6 +409,15 @@ describe("convertPickRow", () => {
     ],
   });
 
+  it("points a chart on the call at the list it made, so it still reads the same rows", () => {
+    const old = legacy();
+    old.blocks.push(newBlock("chart", 2, { id: "ch", callId: "d", chart: { kind: "bar", stacked: true, source: { kind: "list", x: { path: "$.serial", label: "", format: "text" }, y: [{ path: "$.n", label: "", format: "number" }] } } }));
+    const converted = convertPickRow(old, "d");
+    const chart = converted.blocks.find((b) => b.id === "ch")!.chart!;
+    expect(chart.source.listId).toBe(converted.calls[0].lists![0].id);
+    expect(chart).toMatchObject({ kind: "bar", stacked: true, source: { x: { path: "$.serial" } } });
+  });
+
   it("gives the same URLs and the same values as the pick-a-row call, for every row", async () => {
     for (const index of [0, 1]) {
       const old = legacy();

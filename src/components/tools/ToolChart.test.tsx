@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { chartData } from "../../lib/tools/chartData";
 import { sampleFindRequest } from "../../lib/tools/sample";
 import type { SessionState } from "../../lib/tools/session";
-import { newBlock, newCall, newTool } from "../../lib/tools/tools";
+import { newBlock, newCall, newInput, newTool } from "../../lib/tools/tools";
 import type { CallResult, ChartSpec, Tool } from "../../lib/tools/types";
 import { BlockCard, type BoardActions } from "./ToolBlocks";
 import { Chart } from "./ToolChart";
@@ -83,6 +83,29 @@ describe("a Chart block", () => {
     const html = render(t, { data: big });
     expect(html.length).toBeLessThan(120_000);
     expect(html).toContain("Drawn from 10,000 points");
+  });
+});
+
+describe("a Chart block on a list inside the item an input picks", () => {
+  it("reads the item the lookup's input names, as a table would", () => {
+    const tool = newTool("Trend");
+    const call = {
+      ...newCall("r1", "Customers", "GET"),
+      id: "c1",
+      lists: [
+        { id: "cust", name: "Customers", path: "$.customers", labelPath: "$.name", choose: { kind: "where" as const, field: "$.name", op: "eq" as const, value: { input: "who" } } },
+        { id: "pts", name: "Points", path: "$.points", parentListId: "cust", labelPath: "", choose: { kind: "none" as const } },
+      ],
+    };
+    tool.inputs = [newInput("who")];
+    tool.calls = [call];
+    tool.blocks = [newBlock("chart", 0, { id: "b1", title: "Points", callId: "c1", chart: { kind: "line", source: { kind: "list", listId: "pts", x: { path: "$.d", label: "Day", format: "date" }, y: [{ path: "$.v", label: "V", format: "number" }] } } })];
+    const body = { customers: [{ name: "Ada", points: [{ d: "2026-12-01", v: 1 }, { d: "2026-12-02", v: 2 }] }, { name: "Bob", points: [{ d: "2026-12-01", v: 7 }, { d: "2026-12-02", v: 9 }, { d: "2026-12-03", v: 8 }] }] };
+    const withInput = (who: string) => ({ ...state(body), inputs: { who } });
+    const html = (who: string) => renderToStaticMarkup(<BlockCard block={tool.blocks[0]} tool={tool} state={withInput(who)} findRequest={sampleFindRequest()} actions={actions} />);
+    expect(html("Bob")).toContain("3 points");
+    expect(html("Bob")).toContain("highest 9");
+    expect(html("Ada")).toContain("2 points");
   });
 });
 

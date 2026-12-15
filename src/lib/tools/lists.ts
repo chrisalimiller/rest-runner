@@ -382,7 +382,7 @@ export function listsToAsk(tool: Tool, call: ToolCall): string[] {
 export function toolUsesLists(tool: Tool): boolean {
   return (
     tool.calls.some((c) => (c.lists?.length ?? 0) > 0 || Object.values(c.mappings).some((m) => m.call?.list !== undefined)) ||
-    tool.blocks.some((b) => b.listId !== undefined || b.expandable === true || b.fields.some((f) => f.list !== undefined || f.callId !== undefined))
+    tool.blocks.some((b) => b.listId !== undefined || b.chart?.source.listId !== undefined || b.expandable === true || b.fields.some((f) => f.list !== undefined || f.callId !== undefined))
   );
 }
 
@@ -440,6 +440,8 @@ export function convertPickRow(tool: Tool, callId: string): Tool {
     switch (b.type) {
       case "table":
         return { ...b, listId, fields: b.fields.map(rewriteField) };
+      case "chart":
+        return b.chart ? { ...b, chart: { ...b.chart, source: { ...b.chart.source, listId } } } : b;
       case "fields":
       case "number":
       case "status":

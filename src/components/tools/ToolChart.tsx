@@ -1,9 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import "./chart.css";
 import { chartEmptyMessage, chartSummary, chartView, type ChartData } from "../../lib/tools/chartData";
+import { resolveInputs, valueResolver } from "../../lib/tools/engine";
 import { chartLayout, markersAt, nearestIndex, pointText, stepIndex, tooltipAt } from "../../lib/tools/chartLayout";
 import { chartScene, type SceneEl } from "../../lib/tools/chartSvg";
-import type { CallResult, ToolBlock, ToolCall } from "../../lib/tools/types";
+import type { CallResult, Tool, ToolBlock, ToolCall } from "../../lib/tools/types";
 
 /** A Chart block in Use mode. It only draws what chartLayout worked out; the geometry is tested in lib/tools/chartLayout.test.ts. */
 
@@ -193,9 +194,9 @@ export function Chart({ data, title }: { data: ChartData; title: string }) {
 }
 
 /** The body of a Chart block: what its call answered, drawn, or why there is nothing to draw. */
-export function ChartBody({ block, call, result, title }: { block: ToolBlock; call: ToolCall; result: CallResult | undefined; title: string }) {
+export function ChartBody({ block, tool, call, result, results, inputs, title }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; results: Record<string, CallResult>; inputs: Record<string, string>; title: string }) {
   // Hovering redraws the block; the points are read again only when the answer or the settings change.
-  const view = useMemo(() => chartView(block, call, result), [block.chart, call, result]);
+  const view = useMemo(() => chartView(block, call, result, valueResolver(tool, resolveInputs(tool, inputs), results)), [block.chart, tool, call, result, results, inputs]);
   if (!view.ok) return <p className="muted small">{chartEmptyMessage(view.reason)}</p>;
   return <Chart data={view.data} title={title} />;
 }

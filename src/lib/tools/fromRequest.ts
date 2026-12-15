@@ -65,5 +65,11 @@ export function applyTopSuggestion(tool: Tool, callId: string, result: CallResul
 }
 
 export function viewStillShown(block: ToolBlock | undefined, view: Suggestion): boolean {
-  return !!block && block.type === view.type && block.title === view.title && JSON.stringify(block.fields) === JSON.stringify(view.fields);
+  return (
+    !!block &&
+    block.type === view.type &&
+    block.title === view.title &&
+    JSON.stringify(block.fields) === JSON.stringify(view.fields) &&
+    JSON.stringify(block.chart) === JSON.stringify(view.chart)
+  );
 }
