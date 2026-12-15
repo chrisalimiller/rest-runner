@@ -1,5 +1,5 @@
 import { readPath } from "../testing/jsonPath";
-import { isIsoDate, joinRange, localIsoDate, splitRange } from "./dates";
+import { isIsoDate, localIsoDate, splitRange } from "./dates";
 import { evaluateExpression, expressionError, expressionNames } from "./transforms";
 import {
   INPUT_KINDS,
@@ -330,5 +330,3 @@ export function readChoices(source: InputSource, body: unknown): InputChoice[] {
 export function chosenValue(choices: readonly InputChoice[], given: string): string {
   return choices.some((c) => c.value === given) ? given : (choices[0]?.value ?? "");
 }
-
-export { joinRange, splitRange };

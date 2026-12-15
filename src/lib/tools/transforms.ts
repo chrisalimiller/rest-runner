@@ -57,12 +57,12 @@ type Expr =
 type Token = { k: "num"; v: number; at: number } | { k: "str"; v: string; at: number } | { k: "path"; v: string; at: number } | { k: "op"; v: "+" | "-" | "*" | "/" | "(" | ")" | ","; at: number };
 
 /** The functions an expression may call, with how many arguments each takes (`min` to `max`). See callFunction for what they do. */
-const FUNCTIONS: Record<string, { min: number; max: number; usage: string }> = {
-  today: { min: 0, max: 0, usage: "today()" },
-  daysAgo: { min: 1, max: 1, usage: "daysAgo(n)" },
-  startOfMonth: { min: 0, max: 1, usage: "startOfMonth() or startOfMonth(date)" },
-  format: { min: 2, max: 2, usage: 'format(date, "yyyy-MM-dd")' },
-};
+const FUNCTIONS = new Map<string, { min: number; max: number; usage: string }>([
+  ["today", { min: 0, max: 0, usage: "today()" }],
+  ["daysAgo", { min: 1, max: 1, usage: "daysAgo(n)" }],
+  ["startOfMonth", { min: 0, max: 1, usage: "startOfMonth() or startOfMonth(date)" }],
+  ["format", { min: 2, max: 2, usage: 'format(date, "yyyy-MM-dd")' }],
+]);
 
 const PLAIN_NAME = /^[A-Za-z_$][\w$]*$/;
 
@@ -136,8 +136,8 @@ function parseTokens(tokens: Token[]): Expr {
     if (t.k === "str") return { t: "str", v: t.v };
     if (t.k === "path") {
       if (!isOp(tokens[pos], "(")) return { t: "path", path: t.v };
-      const fn = FUNCTIONS[t.v];
-      if (!PLAIN_NAME.test(t.v) || !fn) throw new ExprError(`"${t.v}" is not a function. Functions: ${Object.values(FUNCTIONS).map((f) => f.usage).join(", ")}`);
+      const fn = FUNCTIONS.get(t.v);
+      if (!PLAIN_NAME.test(t.v) || !fn) throw new ExprError(`"${t.v}" is not a function. Functions: ${[...FUNCTIONS.values()].map((f) => f.usage).join(", ")}`);
       if (depth >= MAX_EXPR_DEPTH) throw new ExprError("Brackets nest too deeply");
       pos += 1;
       const args: Expr[] = [];

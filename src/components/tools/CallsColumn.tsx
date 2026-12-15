@@ -7,6 +7,7 @@ import { listPickableRequests, type PickableRequest } from "../../lib/testing/re
 import type { CallResult, Tool, ToolCall } from "../../lib/tools/types";
 import { requestLine } from "../../lib/tools/view";
 import { suggestionsForCall } from "../../lib/tools/suggest";
+import { inputRefs } from "../../lib/tools/inputs";
 import { defaultIsWrite } from "../../lib/tools/tools";
 import { Collapse } from "../Collapse";
 import { ChevronDownIcon, TrashIcon } from "../shell/Icons";
@@ -89,14 +90,14 @@ export function CallsColumn({ tool, findRequest, results, onChange, onEditInputs
         )}
         <section className="call-group" aria-label="Input">
           <h4>Input</h4>
-          {tool.inputs.length === 0 ? (
+          {inputRefs(tool).length === 0 ? (
             <p className="muted small">No inputs yet.</p>
           ) : (
             <ul className="call-inputs">
-              {tool.inputs.map((i) => (
-                <li key={i.name}>
-                  <span className="call-input-name">{i.label || i.name}</span>
-                  <span className="muted small mono">{`{{${i.name}}}`}</span>
+              {inputRefs(tool).map((r) => (
+                <li key={r.ref}>
+                  <span className="call-input-name">{r.label}</span>
+                  <span className="muted small mono">{`{{${r.ref}}}`}</span>
                 </li>
               ))}
             </ul>

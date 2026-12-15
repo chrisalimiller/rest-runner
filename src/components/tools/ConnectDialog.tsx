@@ -522,7 +522,7 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
     patch(setMappingSource(call, placeholder, kind, value));
 
   const newInput = () => {
-    const name = uniqueName(placeholder, work.inputs.map((i) => i.name));
+    const name = uniqueName(placeholder, [...work.inputs.map((i) => i.name), ...(work.derived ?? []).map((d) => d.name)]);
     setWork({
       ...work,
       inputs: [...work.inputs, { name, label: humanize(placeholder), kind: "text" }],

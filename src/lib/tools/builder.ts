@@ -518,7 +518,8 @@ export function updateInput(tool: Tool, name: string, patch: InputPatch): Tool {
 /** Removes an input. What used it falls back: mappings lose the input source, input blocks lose their input. */
 export function removeInput(tool: Tool, name: string): Tool {
   const old = tool.inputs.find((i) => i.name === name);
-  const refs = new Set(old ? refsOf(old) : [name]);
+  // An input block names the input itself, a mapping names it or (for a range) one of its parts.
+  const refs = new Set([name, ...(old ? refsOf(old) : [])]);
   return remapRefs({ ...tool, inputs: tool.inputs.filter((i) => i.name !== name) }, (ref) => (refs.has(ref) ? null : undefined));
 }
 

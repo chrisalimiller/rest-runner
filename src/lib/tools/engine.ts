@@ -186,6 +186,20 @@ export function lookupValues(tool: Tool, given: Record<string, string>, results:
   return { ...mappingValues(tool, given, today), ...callInputValues(tool, resolveInputs(tool, given), results) };
 }
 
+/**
+ * A call that reads an input filled from another call, when that call has given no choices (it failed, or its list was empty):
+ * the sentence that says so. Without a choice there is no value, and sending the request without one would send "{{id}}".
+ */
+function noChoiceMessage(tool: Tool, call: ToolCall, values: Record<string, string>): string | null {
+  for (const m of Object.values(call.mappings)) {
+    const input = m.input === undefined ? undefined : tool.inputs.find((i) => i.name === m.input);
+    if (input?.kind !== "select-from-call" || (values[input.name] ?? "") !== "" || m.fixed || m.call) continue;
+    const source = tool.calls.find((c) => c.id === input.source.callId);
+    return `Needs ${input.label || input.name}: ${source?.name ?? "a removed call"} gave no choices`;
+  }
+  return null;
+}
+
 /** Why the inputs stop a lookup, as a sentence, or null when they do not. */
 function inputBlocker(tool: Tool, given: Record<string, string>): string | null {
   return inputProblems(tool, given)[0]?.message ?? null;
@@ -752,6 +766,12 @@ export async function runLookup(tool: Tool, rawInputs: Record<string, string>, c
             again = true;
             continue;
           }
+          const noChoice = noChoiceMessage(tool, call, liveValues());
+          if (noChoice) {
+            finish(call, skipped(call, "needs-value", noChoice));
+            again = true;
+            continue;
+          }
           const r = resolvePlaceholders(call, def, liveValues(), byId, results);
           if (r.missing.length > 0) {
             finish(call, skipped(call, "needs-value", needsMessage(r)));
@@ -808,7 +828,10 @@ export async function runWriteCall(tool: Tool, callId: string, rawInputs: Record
   const blocked = inputBlocker(tool, rawInputs);
   if (blocked) return skipped(call, "invalid", blocked);
   const byId = new Map(tool.calls.map((c) => [c.id, c]));
-  const r = resolvePlaceholders(call, def, lookupValues(tool, rawInputs, ctx.prior ?? {}), byId, ctx.prior ?? {});
+  const values = lookupValues(tool, rawInputs, ctx.prior ?? {});
+  const noChoice = noChoiceMessage(tool, call, values);
+  if (noChoice) return skipped(call, "needs-value", noChoice);
+  const r = resolvePlaceholders(call, def, values, byId, ctx.prior ?? {});
   if (r.missing.length > 0) return skipped(call, "needs-value", needsMessage(r));
   const guard = writeCallGuard(ctx.environment);
   if (guard) {
@@ -847,7 +870,10 @@ export async function runLookupCall(tool: Tool, callId: string, rawInputs: Recor
   const blocked = inputBlocker(tool, rawInputs);
   if (blocked) return skipped(call, "invalid", blocked);
   const byId = new Map(tool.calls.map((c) => [c.id, c]));
-  const r = resolvePlaceholders(call, def, lookupValues(tool, rawInputs, ctx.prior ?? {}), byId, ctx.prior ?? {});
+  const values = lookupValues(tool, rawInputs, ctx.prior ?? {});
+  const noChoice = noChoiceMessage(tool, call, values);
+  if (noChoice) return skipped(call, "needs-value", noChoice);
+  const r = resolvePlaceholders(call, def, values, byId, ctx.prior ?? {});
   if (r.missing.length > 0) return skipped(call, "needs-value", needsMessage(r));
   const plan = eachPlan(call);
   if (plan) {
