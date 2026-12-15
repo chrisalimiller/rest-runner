@@ -33,7 +33,7 @@ import {
   type CellStatus,
   type RowDetail,
 } from "../../lib/tools/view";
-import { eachFailed } from "../../lib/tools/engine";
+import { eachFailed, inputChoices } from "../../lib/tools/engine";
 import { BodyView } from "../BodyView";
 import { RainbowText } from "../RainbowText";
 import { OverflowMenu } from "../shell/OverflowMenu";
@@ -138,7 +138,7 @@ export function BlockCard({ block, tool, state, findRequest, actions, edit }: Ca
       <section className="tool-block tool-input-block" data-block="input">
         {heading}
         {input ? (
-          <InputControl input={input} value={state.inputs[input.name] ?? ""} onChange={(v) => actions.onInput(input.name, v)} onEnter={actions.onRunKey} />
+          <InputControl input={input} value={state.inputs[input.name] ?? ""} onChange={(v) => actions.onInput(input.name, v)} onEnter={actions.onRunKey} choices={inputChoices(input, state.results)} />
         ) : (
           <p className="muted small">This block's input was removed.</p>
         )}
@@ -251,7 +251,7 @@ export function pickWaitingFor(tool: Tool, call: ToolCall, state: SessionState, 
   const seen = new Set<string>();
   const walk = (c: ToolCall): PendingPick | null => {
     const def = findRequest?.(c.requestId);
-    for (const n of callNeeds(c, def ? requestPlaceholders(def) : null, byId)) {
+    for (const n of callNeeds(c, def ? requestPlaceholders(def) : null, byId, tool.inputs)) {
       const hit = state.pending.find((p) => p.callId === n.callId && (p.listId === undefined || n.lists.includes(p.listId)));
       if (hit) return hit;
       if (seen.has(n.callId)) continue;

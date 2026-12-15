@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { whenLabel } from "../../lib/earlierSends";
+import { inputChoices } from "../../lib/tools/engine";
 import { agoLabel, agoTickMs, refreshFromValue, refreshLabel, refreshNote } from "../../lib/tools/refresh";
 import type { SessionState } from "../../lib/tools/session";
 import { REFRESH_SECONDS, type Tool, type ToolProblem, type ToolRefresh } from "../../lib/tools/types";
@@ -68,7 +69,7 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
     if (!active) return;
     const form = formRef.current;
     if (!form || !mayTakeFocus(document.activeElement, form.contains(document.activeElement))) return;
-    const target = form.querySelector<HTMLElement>("input, select") ?? form.querySelector<HTMLElement>("button[type=submit]");
+    const target = form.querySelector<HTMLElement>("input:not(:disabled), select:not(:disabled)") ?? form.querySelector<HTMLElement>("button[type=submit]");
     target?.focus();
   }, [tool.id, active]);
 
@@ -115,7 +116,7 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
           aria-label="Tool inputs"
         >
           {tool.inputs.map((i) => (
-            <InputControl key={i.name} input={i} value={state.inputs[i.name] ?? ""} onChange={(v) => actions.onInput(i.name, v)} onEnter={onLookup} />
+            <InputControl key={i.name} input={i} value={state.inputs[i.name] ?? ""} onChange={(v) => actions.onInput(i.name, v)} onEnter={onLookup} choices={inputChoices(i, state.results)} />
           ))}
           <button
             type="submit"

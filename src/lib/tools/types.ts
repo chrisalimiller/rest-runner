@@ -2,17 +2,89 @@ import type { ResponseResult } from "../types";
 
 /** A tool is a small lookup page: inputs, saved requests that run in dependency order, and blocks that show the answers. */
 
-export type ToolInputKind = "text" | "dropdown";
+/**
+ * The ways an input can be filled. `dropdown` is the plain dropdown of a fixed list (the name stays "dropdown" because tools
+ * saved before the other kinds exist use it); `select-from-call` is a dropdown whose choices come from another call's answer.
+ */
+export const INPUT_KINDS = ["text", "dropdown", "number", "date", "date-range", "toggle", "select-from-call"] as const;
+export type ToolInputKind = (typeof INPUT_KINDS)[number];
 
-export interface ToolInput {
+/** The kinds added in tools file version 6. A tool that has one cannot be read by an older app. */
+export const V6_INPUT_KINDS: readonly ToolInputKind[] = ["number", "date", "date-range", "toggle", "select-from-call"];
+
+/**
+ * Every input value is kept as text (what was typed or picked), so a lookup's saved inputs and the history key stay plain text:
+ * - number: the number as typed ("12", "0.5"); empty means none
+ * - date: an ISO date, "2026-12-15"; empty means none
+ * - date-range: both ends, "2026-12-01/2026-12-15" (see splitRange); empty means none
+ * - toggle: "true" or "false"
+ * - select-from-call: the chosen option's value
+ */
+interface InputBase {
   /** The name a call's placeholder maps to. Unique within a tool. */
   name: string;
   label: string;
-  kind: ToolInputKind;
-  /** Used when the field is left empty. */
+  /** Used when the field is left empty. Its form depends on the kind (see above); a toggle's is "true" or "false". */
   default?: string;
-  /** Choices for a dropdown. */
-  options?: string[];
+}
+
+export interface TextInput extends InputBase {
+  kind: "text";
+}
+
+export interface DropdownInput extends InputBase {
+  kind: "dropdown";
+  options: string[];
+}
+
+export interface NumberInput extends InputBase {
+  kind: "number";
+  min?: number;
+  max?: number;
+  /** The step of the field's arrows. A typed value between steps is still allowed. */
+  step?: number;
+}
+
+export interface DateInput extends InputBase {
+  kind: "date";
+}
+
+/** Two dates, `{{name.from}}` and `{{name.to}}` in a request. */
+export interface DateRangeInput extends InputBase {
+  kind: "date-range";
+}
+
+export interface ToggleInput extends InputBase {
+  kind: "toggle";
+  /** What a request gets when the switch is on / off. Default "true" / "false". */
+  onText?: string;
+  offText?: string;
+}
+
+/** Where a select-from-call input reads its choices: a list in the answer of another call, which runs first. */
+export interface InputSource {
+  callId: string;
+  /** JSON path of the list in the response. Empty or "$" means the response itself is the list. */
+  listPath: string;
+  /** JSON path inside an item of the text shown. Empty shows the whole item. */
+  labelPath: string;
+  /** JSON path inside an item of the value a request gets. Empty uses the label. */
+  valuePath: string;
+}
+
+export interface SelectFromCallInput extends InputBase {
+  kind: "select-from-call";
+  source: InputSource;
+}
+
+export type ToolInput = TextInput | DropdownInput | NumberInput | DateInput | DateRangeInput | ToggleInput | SelectFromCallInput;
+
+/** A value worked out before the calls run, from the inputs and the date helpers, used as `{{name}}` like an input. */
+export interface DerivedVariable {
+  /** A word (letters, digits, underscore) other values can use by name. Unique among the inputs and derived values. */
+  name: string;
+  /** See transforms.ts: inputs by name (`days`, `dates.from`), earlier derived values, today(), daysAgo(n), startOfMonth(), format(date, "yyyy-MM-dd"). */
+  expr: string;
 }
 
 /**
@@ -277,6 +349,8 @@ export interface Tool {
   name: string;
   description: string;
   inputs: ToolInput[];
+  /** Worked out after the inputs and before the calls, in this order. Off when missing. */
+  derived?: DerivedVariable[];
   calls: ToolCall[];
   blocks: ToolBlock[];
   settings: ToolSettings;
@@ -372,7 +446,7 @@ export interface LookupRecord extends LookupRun {
 export interface ToolProblem {
   /** "error" means Look up refuses to run. */
   level: "error" | "warning";
-  code: "cycle" | "missing-request" | "unknown-call" | "unknown-input" | "duplicate-input" | "too-many-in-row" | "unknown-block-call" | "unknown-list" | "per-item-twice" | "per-item-write" | "reads-per-item" | "per-item-column" | "per-item-block";
+  code: "cycle" | "missing-request" | "unknown-call" | "unknown-input" | "duplicate-input" | "invalid-input" | "bad-derived" | "too-many-in-row" | "unknown-block-call" | "unknown-list" | "per-item-twice" | "per-item-write" | "reads-per-item" | "per-item-column" | "per-item-block";
   message: string;
   callId?: string;
   blockId?: string;

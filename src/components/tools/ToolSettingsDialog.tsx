@@ -1,8 +1,10 @@
 import { useState } from "react";
 import type { Environment } from "../../lib/environments";
-import { addInput, parseOptions, removeInput, updateInput } from "../../lib/tools/builder";
+import { addDerived, addInput, parseOptions, removeDerived, removeInput, updateDerived, updateInput, type InputPatch } from "../../lib/tools/builder";
+import { derivedError, evaluateDerived, INPUT_KIND_LABELS, resolveInputs } from "../../lib/tools/inputs";
+import { joinRange, splitRange } from "../../lib/tools/dates";
 import { refreshFromValue, refreshLabel, withRefresh } from "../../lib/tools/refresh";
-import { REFRESH_SECONDS, type Tool, type ToolInput } from "../../lib/tools/types";
+import { INPUT_KINDS, REFRESH_SECONDS, type Tool, type ToolInput } from "../../lib/tools/types";
 import { TrashIcon } from "../shell/Icons";
 import { Modal } from "../shell/Modal";
 
@@ -40,17 +42,18 @@ export function ToolSettingsDialog({ tool, environments, onChange, onClose, focu
         </section>
         <section className="ts-section" aria-label="Inputs">
           <h4>Inputs</h4>
-          <p className="small muted">What the person types or picks before pressing Look up. Requests can use an input wherever they have a placeholder.</p>
+          <p className="small muted">What the person types or picks before pressing Look up. Requests can use an input wherever they have a placeholder; a date range gives {"{{name.from}}"} and {"{{name.to}}"}.</p>
           {tool.inputs.length === 0 && <p className="muted small">No inputs yet.</p>}
           <ul className="ts-inputs">
             {tool.inputs.map((i, idx) => (
-              <InputRow key={idx} input={i} duplicate={dupes.has(i.name)} autoFocus={focus === "inputs" && idx === 0} onChange={(patch) => onChange(updateInput(tool, i.name, patch))} onRemove={() => onChange(removeInput(tool, i.name))} />
+              <InputRow key={idx} input={i} tool={tool} duplicate={dupes.has(i.name)} autoFocus={focus === "inputs" && idx === 0} onChange={(patch) => onChange(updateInput(tool, i.name, patch))} onRemove={() => onChange(removeInput(tool, i.name))} />
             ))}
           </ul>
           <button type="button" className="secondary" onClick={() => onChange(addInput(tool).tool)}>
             Add input
           </button>
         </section>
+        <DerivedSection tool={tool} onChange={onChange} />
         <section className="ts-section" aria-label="Lookups">
           <h4>Lookups</h4>
           <label className="field">
@@ -96,9 +99,15 @@ export function ToolSettingsDialog({ tool, environments, onChange, onClose, focu
   );
 }
 
-function InputRow({ input, duplicate, autoFocus, onChange, onRemove }: { input: ToolInput; duplicate: boolean; autoFocus: boolean; onChange: (patch: Partial<ToolInput>) => void; onRemove: () => void }) {
+function numberPatch(text: string): number | undefined {
+  const n = Number(text);
+  return text.trim() === "" || Number.isNaN(n) ? undefined : n;
+}
+
+function InputRow({ input, tool, duplicate, autoFocus, onChange, onRemove }: { input: ToolInput; tool: Tool; duplicate: boolean; autoFocus: boolean; onChange: (patch: InputPatch) => void; onRemove: () => void }) {
   // The choices are typed one per line; the text is kept here so a half-typed line is not tidied away.
-  const [options, setOptions] = useState((input.options ?? []).join("\n"));
+  const [options, setOptions] = useState(input.kind === "dropdown" ? input.options.join("\n") : "");
+  const range = splitRange(input.default ?? "");
   return (
     <li className="ts-input">
       <div className="ts-input-main">
@@ -113,14 +122,26 @@ function InputRow({ input, duplicate, autoFocus, onChange, onRemove }: { input: 
         <label className="field small">
           Type
           <select value={input.kind} onChange={(e) => onChange({ kind: e.target.value as ToolInput["kind"], ...(e.target.value === "dropdown" ? { options: parseOptions(options) } : {}) })}>
-            <option value="text">Text</option>
-            <option value="dropdown">Dropdown</option>
+            {INPUT_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {INPUT_KIND_LABELS[k]}
+              </option>
+            ))}
           </select>
         </label>
-        <label className="field small">
-          Default
-          <input type="text" value={input.default ?? ""} onChange={(e) => onChange({ default: e.target.value })} />
-        </label>
+        {input.kind !== "date-range" && (
+          <label className="field small">
+            Default
+            {input.kind === "toggle" ? (
+              <select value={input.default ?? "false"} onChange={(e) => onChange({ default: e.target.value })}>
+                <option value="false">Off</option>
+                <option value="true">On</option>
+              </select>
+            ) : (
+              <input type={input.kind === "number" ? "number" : input.kind === "date" ? "date" : "text"} value={input.default ?? ""} step={input.kind === "number" ? (input.step ?? "any") : undefined} onChange={(e) => onChange({ default: e.target.value })} />
+            )}
+          </label>
+        )}
         <button type="button" className="icon-btn" aria-label={`Remove input ${input.name}`} title="Remove" onClick={onRemove}>
           <TrashIcon />
         </button>
@@ -139,6 +160,128 @@ function InputRow({ input, duplicate, autoFocus, onChange, onRemove }: { input: 
           />
         </label>
       )}
+      {input.kind === "number" && (
+        <div className="ts-input-extra">
+          <label className="field small">
+            Smallest
+            <input type="number" step="any" value={input.min ?? ""} onChange={(e) => onChange({ min: numberPatch(e.target.value) })} />
+          </label>
+          <label className="field small">
+            Largest
+            <input type="number" step="any" value={input.max ?? ""} onChange={(e) => onChange({ max: numberPatch(e.target.value) })} />
+          </label>
+          <label className="field small">
+            Step of the arrows
+            <input type="number" step="any" min="0" value={input.step ?? ""} onChange={(e) => onChange({ step: numberPatch(e.target.value) })} />
+          </label>
+        </div>
+      )}
+      {input.kind === "date-range" && (
+        <div className="ts-input-extra">
+          <label className="field small">
+            Default from
+            <input type="date" value={range.from} onChange={(e) => onChange({ default: joinRange(e.target.value, range.to) })} />
+          </label>
+          <label className="field small">
+            Default to
+            <input type="date" value={range.to} onChange={(e) => onChange({ default: joinRange(range.from, e.target.value) })} />
+          </label>
+          <p className="small muted">Requests use {`{{${input.name}.from}}`} and {`{{${input.name}.to}}`}, as 2026-12-15.</p>
+        </div>
+      )}
+      {input.kind === "toggle" && (
+        <div className="ts-input-extra">
+          <label className="field small">
+            Request gets, when on
+            <input type="text" value={input.onText ?? ""} placeholder="true" onChange={(e) => onChange({ onText: e.target.value })} />
+          </label>
+          <label className="field small">
+            Request gets, when off
+            <input type="text" value={input.offText ?? ""} placeholder="false" onChange={(e) => onChange({ offText: e.target.value })} />
+          </label>
+        </div>
+      )}
+      {input.kind === "select-from-call" && (
+        <div className="ts-input-extra">
+          <label className="field small">
+            Request that gives the choices
+            <select value={input.source.callId} onChange={(e) => onChange({ source: { callId: e.target.value } })}>
+              <option value="">(choose a request)</option>
+              {tool.calls
+                .filter((c) => !c.write)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className="field small">
+            List in its answer
+            <input type="text" className="mono" value={input.source.listPath} placeholder="$.items" spellCheck={false} onChange={(e) => onChange({ source: { listPath: e.target.value } })} />
+          </label>
+          <label className="field small">
+            Text shown
+            <input type="text" className="mono" value={input.source.labelPath} placeholder="name" spellCheck={false} onChange={(e) => onChange({ source: { labelPath: e.target.value } })} />
+          </label>
+          <label className="field small">
+            Value sent
+            <input type="text" className="mono" value={input.source.valuePath} placeholder="id" spellCheck={false} onChange={(e) => onChange({ source: { valuePath: e.target.value } })} />
+          </label>
+          <p className="small muted">That request runs first. The choices appear after a lookup; until the person picks one, the first is used.</p>
+        </div>
+      )}
     </li>
+  );
+}
+
+/** Values worked out before the calls run, from the inputs and today's date: "7 days ago", "the first of this month". */
+function DerivedSection({ tool, onChange }: { tool: Tool; onChange: (tool: Tool) => void }) {
+  const derived = tool.derived ?? [];
+  // What each would be with the inputs' defaults, so a typo shows at once.
+  const now = evaluateDerived(tool, resolveInputs(tool, {}));
+  return (
+    <section className="ts-section" aria-label="Derived values">
+      <h4>Derived values</h4>
+      <p className="small muted">
+        Worked out when Look up is pressed, before any request is sent, and used like an input: {"{{name}}"}. An expression can use inputs by name (a date range as
+        {" name.from"} and {" name.to"}), earlier derived values, + - * /, and today(), daysAgo(7), startOfMonth(), format(date, "yyyy-MM-dd").
+      </p>
+      {derived.length === 0 && <p className="muted small">No derived values yet.</p>}
+      <ul className="ts-inputs">
+        {derived.map((d, index) => {
+          const error = derivedError(tool, index) ?? now.errors.find((e) => e.name === d.name)?.message;
+          return (
+            <li key={index} className="ts-input">
+              <div className="ts-input-main ts-derived-main">
+                <label className="field small">
+                  Name
+                  <input type="text" className="mono" value={d.name} aria-invalid={error !== undefined} onChange={(e) => onChange(updateDerived(tool, index, { name: e.target.value }))} spellCheck={false} />
+                </label>
+                <label className="field small">
+                  Expression
+                  <input type="text" className="mono" value={d.expr} placeholder={'format(daysAgo(7), "yyyy-MM-dd")'} aria-invalid={error !== undefined} onChange={(e) => onChange(updateDerived(tool, index, { expr: e.target.value }))} spellCheck={false} />
+                </label>
+                <button type="button" className="icon-btn" aria-label={`Remove derived value ${d.name}`} title="Remove" onClick={() => onChange(removeDerived(tool, index))}>
+                  <TrashIcon />
+                </button>
+              </div>
+              {error ? (
+                <p className="small tone-bad" role="status">
+                  {error}
+                </p>
+              ) : (
+                <p className="small muted" role="status">
+                  With the defaults: {now.values[d.name]}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <button type="button" className="secondary" onClick={() => onChange(addDerived(tool))}>
+        Add derived value
+      </button>
+    </section>
   );
 }

@@ -4,7 +4,7 @@ import type { ScriptRunner } from "../testing/scriptRunner";
 import type { Vars } from "../template";
 import { requestPlaceholders } from "../request";
 import type { Environment } from "../environments";
-import { dependentCalls, listSource, resolveInputs, runEachItem, runLookup, runLookupCall, runWriteCall, ToolNotRunnableError, valueResolver, withEachResult, withPicks, writeCallGuard } from "./engine";
+import { dependentCalls, effectiveInputs, listSource, resolveInputs, runEachItem, runLookup, runLookupCall, runWriteCall, ToolNotRunnableError, valueResolver, withEachResult, withPicks, writeCallGuard } from "./engine";
 import { callNeeds, descendantListIds, findList, pickOf, readList, rememberedIndex } from "./lists";
 import { saveLookup } from "./lookupStore";
 import { inputScope, type RecordMetrics } from "./metrics";
@@ -188,7 +188,7 @@ export class ToolSession {
 
   /** The answers of these calls were made again with the inputs typed now (a block's refresh, a changed pick): their history is the one of those inputs. */
   private restamp(tool: Tool, callIds: readonly string[]): Record<string, RunStamp> {
-    const inputs = resolveInputs(tool, this.state.inputs);
+    const inputs = effectiveInputs(tool, this.state.inputs, this.state.results);
     return { ...this.state.stamps, ...Object.fromEntries(callIds.map((id) => [id, { at: this.state.stamps[id]?.at ?? startedMs(this.state.startedAt ?? ""), inputs }])) };
   }
 
@@ -273,7 +273,7 @@ export class ToolSession {
       .filter((c) => {
         if (c.id === callId || c.write) return false;
         const def = deps.findRequest(c.requestId);
-        return callNeeds(c, def ? requestPlaceholders(def) : null, byId).some((n) => n.callId === callId && n.lists.some((l) => changed.has(l)));
+        return callNeeds(c, def ? requestPlaceholders(def) : null, byId, tool.inputs).some((n) => n.callId === callId && n.lists.some((l) => changed.has(l)));
       })
       .map((c) => c.id);
     await this.refresh(tool, callId, withPicks(prev, picks), seeds, deps);
@@ -298,10 +298,14 @@ export class ToolSession {
   /** Puts `next` in place of a call's answer, clears the answers of `seeds` and of the calls that read from them, and runs those again in order. */
   private async refresh(tool: Tool, callId: string, next: CallResult, seeds: string[], deps: Omit<LookupDeps, "save">): Promise<void> {
     const affected = this.affectedBy(tool, callId, seeds, deps);
-    const order = orderCalls(tool.calls, (c) => {
-      const def = deps.findRequest(c.requestId);
-      return def ? requestPlaceholders(def) : null;
-    });
+    const order = orderCalls(
+      tool.calls,
+      (c) => {
+        const def = deps.findRequest(c.requestId);
+        return def ? requestPlaceholders(def) : null;
+      },
+      tool.inputs,
+    );
     const sequence = order.ok ? order.order.filter((c) => affected.has(c.id)).map((c) => c.id) : [...affected];
     const results = { ...this.state.results, [callId]: next };
     for (const id of sequence) delete results[id];
@@ -363,7 +367,7 @@ export class ToolSession {
       }
       const merged = mergeRefresh(this.state.results, run.results);
       // Only the answers that replaced the old ones are from this run; a call that failed keeps the stamp of the answer it kept.
-      const stamp = { at: startedMs(run.startedAt), inputs: resolveInputs(tool, before.inputs) };
+      const stamp = { at: startedMs(run.startedAt), inputs: run.inputs };
       const stamps = { ...this.state.stamps, ...Object.fromEntries(run.results.filter((r) => merged.results[r.callId] === r).map((r) => [r.callId, stamp])) };
       this.set({ results: merged.results, refreshing: false, ranAt: Date.now(), startedAt: run.startedAt, stamps, recordId: null, refreshFailed: merged.failed });
       // The new answers only: an old answer kept for a call that failed this time is not a reading of now.
@@ -484,8 +488,8 @@ export class ToolSession {
       });
       const results: Record<string, CallResult> = {};
       for (const r of run.results) results[r.callId] = r;
-      const record: LookupRecord = { ...run, inputs, toolName: tool.name, environmentName: deps.environmentName };
-      const stamp = { at: startedMs(run.startedAt), inputs };
+      const record: LookupRecord = { ...run, toolName: tool.name, environmentName: deps.environmentName };
+      const stamp = { at: startedMs(run.startedAt), inputs: run.inputs };
       this.set({ results, sending: [], running: false, startedAt: run.startedAt, stamps: Object.fromEntries(run.results.map((r) => [r.callId, stamp])), recordId: tool.settings.keepHistory ? run.id : null, pending: [], stopped: run.stopped, ranAt: Date.now() });
       if (!run.stopped) await this.record(tool, results, stamp, deps);
       try {
