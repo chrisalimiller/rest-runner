@@ -2,6 +2,7 @@ import { useId } from "react";
 import { CHOICE_KINDS, CHOICE_LABELS, RULE_KINDS, RULE_LABELS, choiceKind, choiceOfKind, itemFieldOptions, rowColumnOptions, ruleKind, ruleOfKind, type ChoiceKind, type RuleKind } from "../../lib/tools/listBuilder";
 import { choiceText } from "../../lib/tools/listText";
 import { AGGREGATE_LABELS, OP_LABELS, TRANSFORM_KINDS, TRANSFORM_LABELS, changeAggregateFn, changeKind, moveStep, newAggregate, newTransform, removeStep, replaceStep } from "../../lib/tools/transformEdit";
+import { inputRefs, isInputRef } from "../../lib/tools/inputs";
 import { countAfter, traceTransforms, type StepTrace } from "../../lib/tools/transforms";
 import { AGGREGATE_FNS, TRANSFORM_OPS, type Aggregate, type AggregateFn, type ItemRule, type ListItemChoice, type ListRef, type PlaceholderMapping, type Tool, type Transform, type TransformOp, type Where } from "../../lib/tools/types";
 import { ArrowDownIcon, TrashIcon } from "../shell/Icons";
@@ -33,7 +34,7 @@ export function ValueSourceEditor({ ctx, value, onChange, label, depth = 0 }: { 
   const { tool } = ctx;
   const setKind = (k: SourceKind) => {
     if (k === kind) return;
-    if (k === "input") onChange({ input: tool.inputs[0]?.name ?? "" });
+    if (k === "input") onChange({ input: inputRefs(tool)[0]?.ref ?? "" });
     else if (k === "call") onChange({ call: { callId: tool.calls.find((c) => c.id !== ctx.callId)?.id ?? ctx.callId, path: "" } });
     else onChange({ fixed: "" });
   };
@@ -43,17 +44,17 @@ export function ValueSourceEditor({ ctx, value, onChange, label, depth = 0 }: { 
     <span className="lc-value">
       <select value={kind} aria-label={`${label}: where it comes from`} onChange={(e) => setKind(e.target.value as SourceKind)}>
         {(Object.keys(SOURCE_LABELS) as SourceKind[]).map((k) => (
-          <option key={k} value={k} disabled={k === "input" && tool.inputs.length === 0}>
+          <option key={k} value={k} disabled={k === "input" && inputRefs(tool).length === 0}>
             {SOURCE_LABELS[k]}
           </option>
         ))}
       </select>
       {kind === "input" && (
         <select value={value.input ?? ""} aria-label={`${label}: input`} onChange={(e) => onChange({ input: e.target.value })}>
-          {!tool.inputs.some((i) => i.name === value.input) && <option value={value.input}>{value.input || "(choose an input)"}</option>}
-          {tool.inputs.map((i) => (
-            <option key={i.name} value={i.name}>
-              {i.label || i.name}
+          {!isInputRef(tool, value.input ?? "") && <option value={value.input}>{value.input || "(choose an input)"}</option>}
+          {inputRefs(tool).map((r) => (
+            <option key={r.ref} value={r.ref}>
+              {r.label}
             </option>
           ))}
         </select>

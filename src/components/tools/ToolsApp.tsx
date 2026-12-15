@@ -23,6 +23,7 @@ import { sampleCollection, sampleTool, SAMPLE_COLLECTION_NAME } from "../../lib/
 import { SessionRegistry, type ToolSession } from "../../lib/tools/session";
 import type { Suggestion } from "../../lib/tools/suggest";
 import { snapshotFileName, toToolSnapshot } from "../../lib/tools/snapshot";
+import { inputProblems } from "../../lib/tools/inputs";
 import { loadTools, newTool, saveTools, validateTool } from "../../lib/tools/tools";
 import { describeToolsImport, importToolsFile, toToolsFile } from "../../lib/tools/toolsFile";
 import type { LookupRecord, Tool, ToolRefresh } from "../../lib/tools/types";
@@ -150,7 +151,9 @@ export function ToolsApp({ active, shell, command }: Props) {
   const dirty = isDirty(tool ?? undefined, draft);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
-  const problems = useMemo(() => (tool ? validateTool(tool, findRequest) : []), [tool, findRequest]);
+  const toolProblems = useMemo(() => (tool ? validateTool(tool, findRequest) : []), [tool, findRequest]);
+  // What is typed in the inputs now can stop Look up too: a value that is not a number, a derived value that cannot be worked out.
+  const problems = useMemo(() => (tool ? [...toolProblems, ...inputProblems(tool, state.inputs)] : []), [tool, toolProblems, state.inputs]);
   const environment = environments.find((e) => e.id === tool?.settings.environmentId) ?? null;
   const guardInfo = guardFor(environment);
   const guard = guardInfo ? { name: guardInfo.name, cssColor: guardInfo.cssColor } : null;

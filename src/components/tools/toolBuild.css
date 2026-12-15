@@ -2068,3 +2068,18 @@ button.call-request:hover {
     transition: none;
   }
 }
+
+.ts-derived-main {
+  grid-template-columns: minmax(0, 0.5fr) minmax(0, 1.5fr) auto;
+}
+
+.ts-input-extra {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+.ts-input-extra p {
+  grid-column: 1 / -1;
+}

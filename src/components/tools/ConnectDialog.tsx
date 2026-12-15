@@ -42,6 +42,7 @@ import {
 import { chartStarted, resetChartSource, setChartList } from "../../lib/tools/chartSpec";
 import { blockTakesRules } from "../../lib/tools/formatRules";
 import { listSource, resolveInputs, valueResolver } from "../../lib/tools/engine";
+import { inputRefs } from "../../lib/tools/inputs";
 import { cleanPaginate } from "../../lib/tools/paginate";
 import { suggestionsForCall, type Suggestion } from "../../lib/tools/suggest";
 import { convertPickRow, eachPlaceholders, itemNoun, listItems, listItemsBeforeTransforms, MAX_EACH_ITEMS } from "../../lib/tools/lists";
@@ -519,13 +520,14 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
   const m = call.mappings[placeholder];
   const kinds = mappingSources(m);
   const sources = sourceCalls(work, call.id, findRequest);
+  const refs = inputRefs(work);
   const [picking, setPicking] = useState(false);
   const patch = (next: ToolCall) => setWork((w) => ({ ...w, calls: w.calls.map((c) => (c.id === call.id ? next : c)) }));
   const setSource = (kind: SourceKind, value: string | { callId: string; path: string } | null) =>
     patch(setMappingSource(call, placeholder, kind, value));
 
   const newInput = () => {
-    const name = uniqueName(placeholder, work.inputs.map((i) => i.name));
+    const name = uniqueName(placeholder, [...work.inputs.map((i) => i.name), ...(work.derived ?? []).map((d) => d.name)]);
     setWork({
       ...work,
       inputs: [...work.inputs, { name, label: humanize(placeholder), kind: "text" }],
@@ -534,8 +536,8 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
   };
   const addSource = (kind: SourceKind) => {
     if (kind === "input") {
-      if (work.inputs.length === 0) newInput();
-      else setSource("input", (work.inputs.find((i) => i.name === placeholder) ?? work.inputs[0]).name);
+      if (refs.length === 0) newInput();
+      else setSource("input", (refs.find((r) => r.ref === placeholder) ?? refs[0]).ref);
     } else if (kind === "call") setSource("call", { callId: sources[0].id, path: "" });
     else setSource("fixed", "");
   };
@@ -559,10 +561,10 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
               aria-label={`Input for ${placeholder}`}
               onChange={(e) => (e.target.value === "__new" ? newInput() : setSource("input", e.target.value))}
             >
-              {!work.inputs.some((x) => x.name === m!.input) && <option value={m!.input}>{m!.input || "(choose an input)"}</option>}
-              {work.inputs.map((x) => (
-                <option key={x.name} value={x.name}>
-                  Input: {x.label || x.name}
+              {!refs.some((x) => x.ref === m!.input) && <option value={m!.input}>{m!.input || "(choose an input)"}</option>}
+              {refs.map((x) => (
+                <option key={x.ref} value={x.ref}>
+                  {work.derived?.some((d) => d.name === x.ref) ? "Value" : "Input"}: {x.label}
                 </option>
               ))}
               <option value="__new">New input named {placeholder}…</option>

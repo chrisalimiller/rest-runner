@@ -3,7 +3,7 @@ import { readPath } from "../testing/jsonPath";
 import { applyTransforms } from "./transforms";
 import { valueText } from "./valueText";
 import { emptyMessage } from "./responseValue";
-import type { BlockField, ItemRule, ListItemChoice, ListPick, ListRef, PlaceholderMapping, Tool, ToolCall, ToolList, Where } from "./types";
+import type { BlockField, ItemRule, ListItemChoice, ListPick, ListRef, PlaceholderMapping, Tool, ToolCall, ToolInput, ToolList, Where } from "./types";
 
 /**
  * Lists inside one call's response (a customer's services and devices): finding their items, choosing one item
@@ -333,12 +333,20 @@ export function mappingNeeds(m: PlaceholderMapping, calls: ReadonlyMap<string, T
   return merge(out);
 }
 
-/** Everything a call has to wait for. Only placeholders in `only` count when given. */
-export function callNeeds(call: ToolCall, only: readonly string[] | null | undefined, calls: ReadonlyMap<string, ToolCall>): Need[] {
+/**
+ * Everything a call has to wait for. Only placeholders in `only` count when given. With `inputs`, a value read from an input
+ * whose choices come from another call (select-from-call) waits for that call too.
+ */
+export function callNeeds(call: ToolCall, only: readonly string[] | null | undefined, calls: ReadonlyMap<string, ToolCall>, inputs?: readonly ToolInput[]): Need[] {
   const out: Need[] = [];
   for (const [placeholder, m] of Object.entries(call.mappings)) {
     if (only && !only.includes(placeholder)) continue;
     out.push(...mappingNeeds(m, calls));
+    if (!inputs) continue;
+    for (const x of mappingsIn(m)) {
+      const input = x.input === undefined ? undefined : inputs.find((i) => i.name === x.input);
+      if (input?.kind === "select-from-call" && input.source.callId !== "") out.push({ callId: input.source.callId, lists: [] });
+    }
   }
   return merge(out);
 }

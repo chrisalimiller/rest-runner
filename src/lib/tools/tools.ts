@@ -7,6 +7,7 @@ import { cleanChart } from "./chartSpec";
 import { blockTakesRules, cleanRules } from "./formatRules";
 import { eachPlaceholders, eachPlan, findList, itemNoun, mappingsIn } from "./lists";
 import { orderCalls } from "./order";
+import { cleanDerived, cleanInput, derivedError, inputRefs, newToolInput } from "./inputs";
 import { cleanPaginate } from "./paginate";
 import { fieldCanTrack } from "./trackable";
 import { cleanTransforms } from "./transforms";
@@ -55,8 +56,8 @@ export function newTool(name = "New tool"): Tool {
   };
 }
 
-export function newInput(name: string, kind: ToolInput["kind"] = "text"): ToolInput {
-  return { name, label: name, kind, ...(kind === "dropdown" ? { options: [] } : {}) };
+export function newInput<K extends ToolInput["kind"] = "text">(name: string, kind?: K): Extract<ToolInput, { kind: K }> {
+  return newToolInput(name, kind);
 }
 
 export function newCall(requestId: string, name: string, method?: HttpMethod): ToolCall {
@@ -73,15 +74,6 @@ function str(v: unknown, fallback = ""): string {
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
-}
-
-function cleanInput(v: unknown): ToolInput | null {
-  if (!isObject(v) || typeof v.name !== "string") return null;
-  const kind = v.kind === "dropdown" ? "dropdown" : "text";
-  const out: ToolInput = { name: v.name, label: str(v.label, v.name), kind };
-  if (typeof v.default === "string") out.default = v.default;
-  if (kind === "dropdown") out.options = Array.isArray(v.options) ? v.options.filter((o): o is string => typeof o === "string") : [];
-  return out;
 }
 
 /** `allowEach`: the mapping is a call's own value, the only place that may read "each item" (a "where" value or a block field may not). */
@@ -273,6 +265,7 @@ export function cleanTools(input: unknown): Tool[] {
     seen.add(t.id);
     const s = isObject(t.settings) ? t.settings : {};
     const refresh = cleanRefresh(t.refresh);
+    const derived = cleanDerived(t.derived);
     const callIds = new Set<string>();
     const calls = (Array.isArray(t.calls) ? t.calls : []).map(cleanCall).filter((c): c is ToolCall => {
       if (!c || callIds.has(c.id)) return false;
@@ -284,6 +277,7 @@ export function cleanTools(input: unknown): Tool[] {
       name: str(t.name, "Tool"),
       description: str(t.description),
       inputs: (Array.isArray(t.inputs) ? t.inputs : []).map(cleanInput).filter((i): i is ToolInput => i !== null),
+      ...(derived.length > 0 ? { derived } : {}),
       calls,
       blocks: (Array.isArray(t.blocks) ? t.blocks : []).map(cleanBlock).filter((b): b is ToolBlock => b !== null),
       settings: {
@@ -388,7 +382,7 @@ function perItemProblems(tool: Tool): ToolProblem[] {
 
 export function validateTool(tool: Tool, findRequest: RequestLookup): ToolProblem[] {
   const problems: ToolProblem[] = [];
-  const order = orderCalls(tool.calls, (c) => placeholdersForCall(c, findRequest));
+  const order = orderCalls(tool.calls, (c) => placeholdersForCall(c, findRequest), tool.inputs);
   if (!order.ok) problems.push({ level: "error", code: "cycle", message: order.message, callId: order.cycle[0] });
 
   const inputNames = new Set<string>();
@@ -397,10 +391,27 @@ export function validateTool(tool: Tool, findRequest: RequestLookup): ToolProble
     inputNames.add(i.name);
   }
   const callIds = new Set(tool.calls.map((c) => c.id));
+  for (const i of tool.inputs) {
+    if (i.kind !== "select-from-call") continue;
+    const label = i.label || i.name;
+    if (i.source.callId === "") problems.push({ level: "error", code: "invalid-input", message: `${label}: choose the request that gives its choices.` });
+    else if (!callIds.has(i.source.callId)) problems.push({ level: "error", code: "invalid-input", message: `${label} reads its choices from a request that was removed.` });
+  }
+  (tool.derived ?? []).forEach((_, index) => {
+    const message = derivedError(tool, index);
+    if (message) problems.push({ level: "error", code: "bad-derived", message });
+  });
+  const refs = new Set(inputRefs(tool).map((r) => r.ref));
   for (const c of tool.calls) {
     if (!findRequest(c.requestId)) problems.push({ level: "warning", code: "missing-request", message: `${c.name}: Request missing.`, callId: c.id });
     for (const [placeholder, m] of Object.entries(c.mappings)) {
-      if (m.input !== undefined && !inputNames.has(m.input)) problems.push({ level: "warning", code: "unknown-input", message: `${c.name}: {{${placeholder}}} uses input ${m.input}, which does not exist.`, callId: c.id });
+      if (m.input !== undefined && !refs.has(m.input)) {
+        const range = tool.inputs.find((i) => i.kind === "date-range" && i.name === m.input);
+        const message = range
+          ? `${c.name}: {{${placeholder}}} uses ${range.name}, which holds two dates. Use ${range.name}.from or ${range.name}.to.`
+          : `${c.name}: {{${placeholder}}} uses input ${m.input}, which does not exist.`;
+        problems.push({ level: "warning", code: "unknown-input", message, callId: c.id });
+      }
       if (m.call && !callIds.has(m.call.callId)) problems.push({ level: "warning", code: "unknown-call", message: `${c.name}: {{${placeholder}}} uses a call that was removed.`, callId: c.id });
     }
   }

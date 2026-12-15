@@ -3,6 +3,7 @@ import type { Environment } from "../../lib/environments";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { newId } from "../../lib/ids";
 import { addBlock, blankBlock, blockLabel, deleteBlock, duplicateBlock, saveBlockers } from "../../lib/tools/builder";
+import { inputChoices } from "../../lib/tools/engine";
 import { captureDelete, isUndoShortcut, restoreDelete, type DeleteUndo } from "../../lib/tools/blockUndo";
 import type { PickableRequest } from "../../lib/testing/requestSources";
 import type { Suggestion } from "../../lib/tools/suggest";
@@ -171,7 +172,7 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
         aria-label="Run with sample"
       >
         {barInputs.map((i) => (
-          <InputControl key={i.name} input={i} value={state.inputs[i.name] ?? ""} onChange={(v) => actions.onInput(i.name, v)} onEnter={run} />
+          <InputControl key={i.name} input={i} value={state.inputs[i.name] ?? ""} onChange={(v) => actions.onInput(i.name, v)} onEnter={run} choices={inputChoices(i, state.results)} />
         ))}
         <button type="submit" className="send tool-lookup" disabled={state.running || blockers.length > 0 || noCalls} title={blockers[0]?.message ?? (noCalls ? "Add a lookup request first" : "Sends this tool's lookup requests with the sample values and fills every block")}>
           Run with sample

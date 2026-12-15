@@ -1,4 +1,5 @@
 import { resolveInputs } from "./engine";
+import { inputOfRef } from "./inputs";
 import { rememberedIndex } from "./lists";
 import type { SessionState } from "./session";
 import type { CallResult, ListPick, RefreshSeconds, Tool, ToolList, ToolRefresh } from "./types";
@@ -77,9 +78,13 @@ export function missingInputs(tool: Tool, inputs: Record<string, string>): strin
   const needed = new Set<string>();
   for (const call of tool.calls) {
     if (call.write) continue;
-    for (const m of Object.values(call.mappings)) if (m.input !== undefined && !m.call && !m.fixed) needed.add(m.input);
+    for (const m of Object.values(call.mappings)) {
+      const input = m.input !== undefined && !m.call && !m.fixed ? inputOfRef(tool, m.input) : null;
+      if (input) needed.add(input.name);
+    }
   }
-  return tool.inputs.filter((i) => needed.has(i.name) && (values[i.name] ?? "").trim() === "").map((i) => i.label || i.name);
+  // An input filled from a request has its value only once that request has answered, so it is never missing before the lookup.
+  return tool.inputs.filter((i) => needed.has(i.name) && i.kind !== "select-from-call" && (values[i.name] ?? "").trim() === "").map((i) => i.label || i.name);
 }
 
 export interface RefreshView {

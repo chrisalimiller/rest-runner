@@ -4,6 +4,7 @@ import { parsePath } from "../testing/jsonPath";
 import type { HttpMethod, ResponseResult } from "../types";
 import { callBody, pickRows } from "./engine";
 import { blankChart, resetChartSource } from "./chartSpec";
+import { cleanInput, emptySource, inputRefs, newToolInput, validateInput } from "./inputs";
 import { cleanRules } from "./formatRules";
 import { refBreadcrumb } from "./listText";
 import { metaLabel, parsedBody } from "./responseValue";
@@ -15,8 +16,10 @@ import {
   type BlockField,
   type BlockType,
   type CallResult,
+  type DerivedVariable,
   type FieldFormat,
   type FormatRule,
+  type InputSource,
   type ListRef,
   type Paginate,
   type PickRowSetting,
@@ -25,6 +28,7 @@ import {
   type ToolBlock,
   type ToolCall,
   type ToolInput,
+  type ToolInputKind,
   type ToolProblem,
 } from "./types";
 import { BADGE_COLOURS, tableRows, visibleColumns, type BadgeColour } from "./view";
@@ -345,7 +349,7 @@ export function dependentCallIds(tool: Tool, callId: string, findRequest?: Reque
     grew = false;
     for (const c of tool.calls) {
       if (out.has(c.id) || c.id === callId) continue;
-      const deps = callDependencies(c, placeholders(c), byId);
+      const deps = callDependencies(c, placeholders(c), byId, tool.inputs);
       if (deps.includes(callId) || deps.some((d) => out.has(d))) {
         out.add(c.id);
         grew = true;
@@ -372,10 +376,14 @@ export type CallGroups = { ok: true; groups: CallGroup[] } | { ok: false; messag
 
 /** Calls in run order: "Step 1" holds the calls that need only inputs, "Step 2" the calls that need Step 1, and so on. */
 export function callGroups(tool: Tool, findRequest: RequestLookup): CallGroups {
-  const order = orderCalls(tool.calls, (c) => {
-    const def = findRequest(c.requestId);
-    return def ? requestPlaceholders(def) : null;
-  });
+  const order = orderCalls(
+    tool.calls,
+    (c) => {
+      const def = findRequest(c.requestId);
+      return def ? requestPlaceholders(def) : null;
+    },
+    tool.inputs,
+  );
   if (!order.ok) return { ok: false, message: order.message, cycle: order.cycle, groups: tool.calls.length ? [{ label: "Calls", calls: tool.calls }] : [] };
   return { ok: true, groups: order.levels.map((calls, i) => ({ label: `Step ${i + 1}`, calls })) };
 }
@@ -387,8 +395,7 @@ export interface CallNeed {
 }
 
 function toolInputLabel(tool: Tool, name: string): string {
-  const i = tool.inputs.find((x) => x.name === name);
-  return i ? i.label || i.name : name;
+  return inputRefs(tool).find((r) => r.ref === name)?.label ?? name;
 }
 
 /** What a call needs: each placeholder of its request and where it is filled from. Null when the request is missing. */
@@ -431,44 +438,44 @@ export function callGives(tool: Tool, call: ToolCall): string[] {
 
 // ---- tool inputs ----
 
-export function addInput(tool: Tool): { tool: Tool; input: ToolInput } {
-  const name = uniqueName("input", tool.inputs.map((i) => i.name));
-  const input: ToolInput = { name, label: name, kind: "text" };
+export function addInput(tool: Tool, kind: ToolInputKind = "text"): { tool: Tool; input: ToolInput } {
+  const name = uniqueName("input", [...tool.inputs.map((i) => i.name), ...(tool.derived ?? []).map((d) => d.name)]);
+  const input = newToolInput(name, kind);
   return { tool: { ...tool, inputs: [...tool.inputs, input] }, input };
 }
 
-/** Changes an input. Renaming it keeps the calls and blocks that use it pointing at it. */
-export function updateInput(tool: Tool, name: string, patch: Partial<ToolInput>): Tool {
-  const inputs = tool.inputs.map((i) => {
-    if (i.name !== name) return i;
-    const next: ToolInput = { ...i, ...patch };
-    if (next.kind === "dropdown" && !next.options) next.options = [];
-    if (next.kind === "text") delete next.options;
-    return next;
-  });
-  if (patch.name === undefined || patch.name === name) return { ...tool, inputs };
-  const to = patch.name;
-  return {
-    ...tool,
-    inputs,
-    calls: tool.calls.map((c) => {
-      if (!Object.values(c.mappings).some((m) => m.input === name)) return c;
-      return { ...c, mappings: Object.fromEntries(Object.entries(c.mappings).map(([k, m]) => [k, m.input === name ? { ...m, input: to } : m])) };
-    }),
-    blocks: tool.blocks.map((b) => (b.inputName === name ? { ...b, inputName: to } : b)),
-  };
+/** What an edit of an input may change. A field the input's kind does not have is ignored; `source` changes the parts it names. */
+export interface InputPatch {
+  name?: string;
+  label?: string;
+  kind?: ToolInputKind;
+  default?: string;
+  options?: string[];
+  min?: number;
+  max?: number;
+  step?: number;
+  onText?: string;
+  offText?: string;
+  source?: Partial<InputSource>;
 }
 
-/** Removes an input. What used it falls back: mappings lose the input source, input blocks lose their input. */
-export function removeInput(tool: Tool, name: string): Tool {
+/** The names a mapping may use for this input (a range is two). */
+function refsOf(input: ToolInput): string[] {
+  return input.kind === "date-range" ? [`${input.name}.from`, `${input.name}.to`] : [input.name];
+}
+
+/** Rewrites every mapping that names `ref` (`rewrite` gives its new name, or null to drop the input source) and every input block that shows it. */
+function remapRefs(tool: Tool, rewrite: (ref: string) => string | null | undefined): Tool {
+  const touched = (m: PlaceholderMapping) => m.input !== undefined && rewrite(m.input) !== undefined;
   return {
     ...tool,
-    inputs: tool.inputs.filter((i) => i.name !== name),
     calls: tool.calls.map((c) => {
-      if (!Object.values(c.mappings).some((m) => m.input === name)) return c;
+      if (!Object.values(c.mappings).some(touched)) return c;
       const mappings: Record<string, PlaceholderMapping> = {};
       for (const [k, m] of Object.entries(c.mappings)) {
-        if (m.input !== name) mappings[k] = m;
+        const to = m.input === undefined ? undefined : rewrite(m.input);
+        if (to === undefined) mappings[k] = m;
+        else if (to !== null) mappings[k] = { ...m, input: to };
         else {
           const rest = without(m, "input");
           if (!isEmptyMapping(rest)) mappings[k] = rest;
@@ -476,8 +483,72 @@ export function removeInput(tool: Tool, name: string): Tool {
       }
       return { ...c, mappings };
     }),
-    blocks: tool.blocks.map((b) => (b.inputName === name ? without(b, "inputName") : b)),
+    blocks: tool.blocks.map((b) => {
+      const to = b.inputName === undefined ? undefined : rewrite(b.inputName);
+      return to === undefined ? b : to === null ? without(b, "inputName") : { ...b, inputName: to };
+    }),
   };
+}
+
+/** `from` written as `to` wherever an expression reads it by name (`days`, and `dates.from` when `from` is `dates`). Text in quotes is left alone. */
+export function renameInExpression(expr: string, from: string, to: string): string {
+  return expr.replace(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|([A-Za-z_$][\w$.]*)/g, (match, quoted: string | undefined, name: string | undefined) =>
+    quoted !== undefined || name === undefined ? match : name === from || name.startsWith(`${from}.`) ? to + name.slice(from.length) : match,
+  );
+}
+
+/** Changes an input. Renaming it keeps the calls, blocks and derived values that use it pointing at it. */
+export function updateInput(tool: Tool, name: string, patch: InputPatch): Tool {
+  const old = tool.inputs.find((i) => i.name === name);
+  if (!old) return tool;
+  const { source, ...rest } = patch;
+  const candidate = cleanInput({ ...old, ...rest, ...(old.kind === "select-from-call" || patch.kind === "select-from-call" ? { source: { ...emptySource(), ...(old.kind === "select-from-call" ? old.source : {}), ...source } } : {}) }) ?? old;
+  // A default that is not good for the new kind is dropped rather than kept to fail later.
+  const next: ToolInput = candidate.default !== undefined && validateInput(candidate, candidate.default) !== null ? (({ default: _bad, ...keep }) => keep as ToolInput)(candidate) : candidate;
+  let out: Tool = { ...tool, inputs: tool.inputs.map((i) => (i === old ? next : i)) };
+  // A range is two values: a mapping to a name the input no longer has (the whole of a range, or a part of what is not one) would send nothing.
+  const kept = new Set(refsOf({ ...next, name }));
+  const lost = new Set(refsOf(old).filter((r) => !kept.has(r)));
+  if (lost.size > 0) out = remapRefs(out, (ref) => (lost.has(ref) ? null : undefined));
+  const to = next.name;
+  if (to !== name) {
+    out = remapRefs(out, (ref) => (ref === name ? to : ref.startsWith(`${name}.`) && old.kind === "date-range" && next.kind === "date-range" ? `${to}${ref.slice(name.length)}` : undefined));
+    if (out.derived) out = { ...out, derived: out.derived.map((d) => ({ ...d, expr: renameInExpression(d.expr, name, to) })) };
+  }
+  return out;
+}
+
+/** Removes an input. What used it falls back: mappings lose the input source, input blocks lose their input. */
+export function removeInput(tool: Tool, name: string): Tool {
+  const old = tool.inputs.find((i) => i.name === name);
+  // An input block names the input itself, a mapping names it or (for a range) one of its parts.
+  const refs = new Set([name, ...(old ? refsOf(old) : [])]);
+  return remapRefs({ ...tool, inputs: tool.inputs.filter((i) => i.name !== name) }, (ref) => (refs.has(ref) ? null : undefined));
+}
+
+// ---- derived values ----
+
+export function addDerived(tool: Tool): Tool {
+  const name = uniqueName("value", [...tool.inputs.map((i) => i.name), ...(tool.derived ?? []).map((d) => d.name)]);
+  return { ...tool, derived: [...(tool.derived ?? []), { name, expr: "" }] };
+}
+
+/** Changes a derived value. Renaming it keeps the mappings and later derived values that use it pointing at it. */
+export function updateDerived(tool: Tool, index: number, patch: Partial<DerivedVariable>): Tool {
+  const old = tool.derived?.[index];
+  if (!old) return tool;
+  const next = { ...old, ...patch };
+  let out: Tool = { ...tool, derived: (tool.derived ?? []).map((d, i) => (i === index ? next : { ...d, expr: next.name !== old.name && i > index ? renameInExpression(d.expr, old.name, next.name) : d.expr })) };
+  if (next.name !== old.name) out = remapRefs(out, (ref) => (ref === old.name ? next.name : undefined));
+  return out;
+}
+
+export function removeDerived(tool: Tool, index: number): Tool {
+  const old = tool.derived?.[index];
+  if (!old) return tool;
+  const derived = (tool.derived ?? []).filter((_, i) => i !== index);
+  const { derived: _gone, ...rest } = remapRefs(tool, (ref) => (ref === old.name ? null : undefined));
+  return derived.length > 0 ? { ...rest, derived } : rest;
 }
 
 /** Options typed one per line or separated by commas. */

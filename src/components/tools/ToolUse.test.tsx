@@ -38,6 +38,49 @@ describe("ToolUse header", () => {
   });
 });
 
+describe("ToolUse inputs", () => {
+  const rich: Tool = {
+    ...tool,
+    inputs: [
+      { name: "days", label: "Days back", kind: "number", min: 1, default: "7" },
+      { name: "when", label: "Period", kind: "date-range" },
+      { name: "dry", label: "Dry run", kind: "toggle" },
+      { name: "acct", label: "Account", kind: "select-from-call", source: { callId: "c-subscriber", listPath: "$.items", labelPath: "name", valuePath: "id" } },
+    ],
+  };
+
+  it("shows the control of each kind in the header, in order", () => {
+    const html = page(base, rich);
+    const at = ["Days back", "Period", "Dry run", "Account"].map((l) => html.indexOf(l));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(html).toContain('type="number"');
+    expect(html).toContain("<fieldset");
+    expect(html).toContain('role="switch"');
+    expect(html).toContain("Look up to load the choices");
+  });
+
+  it("fills the dropdown from the finished call, and shows the typed value", () => {
+    const body = JSON.stringify({ items: [{ id: "A1", name: "Alpha" }, { id: "B2", name: "Beta" }] });
+    const result = { callId: "c-subscriber", name: "Subscriber", state: "done" as const, status: 200, response: { status: 200, statusText: "", headers: [], body, sizeBytes: body.length, durationMs: 1 } };
+    const html = page({ ...base, inputs: { acct: "B2", days: "30", when: "2026-01-01/2026-01-31" }, results: { "c-subscriber": result } }, rich);
+    expect(html).toContain('<option value="B2" selected');
+    expect(html).toContain(">Alpha<");
+    expect(html).toContain('value="30"');
+    expect(html).toContain('value="2026-01-31"');
+  });
+
+  it("a value that stops the lookup disables Look up and says why", () => {
+    const html = page(base, rich);
+    expect(html).not.toContain("tool-error");
+    const blocked = renderToStaticMarkup(
+      <ToolUse tool={rich} state={base} findRequest={sampleFindRequest()} environment={null} problems={[{ level: "error", code: "invalid-input", message: "Days back needs a number." }]} onRefreshChange={() => {}} onLookup={() => {}} onStop={() => {}} onCopyAll={() => {}} onSaveHtml={() => {}} actions={actions} />,
+    );
+    expect(blocked).toContain("Days back needs a number.");
+    expect(blocked).toMatch(/<button type="submit"[^>]*disabled/);
+  });
+});
+
 describe("ToolUse refresh", () => {
   const options = (html: string) => [...html.matchAll(/<option[^>]*value="([^"]*)"[^>]*>([^<]*)</g)].filter(([, v]) => v === "" || /^\d+$/.test(v)).map(([, v, label]) => [v, label]);
   const live = { ...base, results: { "c-subscriber": { callId: "c-subscriber", name: "Subscriber", state: "done" as const, status: 200 } }, startedAt: new Date().toISOString(), ranAt: Date.now() - 40_000 };

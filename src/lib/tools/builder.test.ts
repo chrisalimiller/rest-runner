@@ -370,10 +370,10 @@ describe("tool inputs", () => {
 
   it("switching to text drops the options; to a dropdown gives an empty list", () => {
     let t = updateInput(sampleTool(), "subscriberId", { kind: "dropdown", options: ["a", "b"] });
-    expect(t.inputs[0].options).toEqual(["a", "b"]);
+    expect((t.inputs[0] as { options?: string[] }).options).toEqual(["a", "b"]);
     t = updateInput(t, "subscriberId", { kind: "text" });
-    expect(t.inputs[0].options).toBeUndefined();
-    expect(updateInput(sampleTool(), "subscriberId", { kind: "dropdown" }).inputs[0].options).toEqual([]);
+    expect((t.inputs[0] as { options?: string[] }).options).toBeUndefined();
+    expect((updateInput(sampleTool(), "subscriberId", { kind: "dropdown" }).inputs[0] as { options?: string[] }).options).toEqual([]);
   });
 
   it("removing an input falls back to the other sources", () => {

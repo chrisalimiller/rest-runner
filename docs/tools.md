@@ -6,7 +6,8 @@ Open it with the **Tools** tab in the status bar along the bottom of the window 
 
 ## What a tool is made of
 
-- **Inputs:** the boxes you type into, such as `subscriberId`. An input is a text box or a drop-down, and can have a default that is used when the box is left empty.
+- **Inputs:** the fields you fill in, such as `subscriberId`. An input is a text box, a drop-down, a number, a date, a date range, a switch, or a drop-down filled from another request (see [Inputs and derived values](#inputs-and-derived-values)), and can have a default that is used when the field is left empty.
+- **Derived values:** values worked out before the requests are sent, such as "7 days ago", used like an input.
 - **Calls:** saved requests (or examples) the tool runs. A call has its own name, so the same saved request can appear twice, filled in differently. Calls are not copies: edit the request in Requests and the tool uses the new version.
 - **Blocks:** the answers laid out on the page. Block types are **Input**, **Fields** (label and value pairs), **Table**, **Chart** (a line, bar, area or sparkline of a list), **Number**, **Status** (a coloured badge), **JSON**, **Text**, **Image**, **Note** and **Action** (a button). Up to three blocks share a row.
 
@@ -54,7 +55,7 @@ The button says what it reruns. **Retry** sends just that call again, when no ot
 
 A request's `{{placeholders}}` are filled in this order, for each placeholder:
 
-1. **An input** of the tool, when it has text (otherwise the input's default).
+1. **An input** of the tool, when it has text (otherwise the input's default), or **a derived value**. A date range gives two: `{{name.from}}` and `{{name.to}}`.
 2. **A field of another call's response**, for example `$.account.id` from the Subscriber call.
 3. **A fixed value** typed in the tool.
 4. Otherwise **the environment**, as in Requests.
@@ -62,6 +63,34 @@ A request's `{{placeholders}}` are filled in this order, for each placeholder:
 If a placeholder is mapped to a field of another call and that field has no value, the call is skipped ("Needs accountId from Subscriber") instead of sending with the environment's value of the same name.
 
 Calls that read from another call run after it; Build mode lists them as Input, Step 1, Step 2 and so on. If calls wait on each other in a loop, **Look up** stays off and the page says which calls; fix it in Build mode.
+
+### Inputs and derived values
+
+Each input has a **kind**. Whatever the kind, the value is kept as text, so saved lookups and the [history key](#trends-and-alerts) stay plain text. An empty field uses the input's default. A value that is not good for its kind stops **Look up** (the button is off and the header says why: "Days back needs a number."), the same way a loop between calls does; nothing is sent, and a refresh pauses with that sentence.
+
+| Kind | What you fill in | Request gets | Checked |
+| --- | --- | --- | --- |
+| **Text** | a text box | the text | nothing |
+| **Dropdown** | a fixed list of choices (one per line in Build) | the choice | nothing |
+| **Number** | a number field, with optional smallest, largest and step | the number as typed (`12`, `0.5`) | a number (no `0x10`, no `Infinity`), within smallest and largest; empty is allowed. The step only sets the arrows' size. |
+| **Date** | a date picker (`<input type="date">`) | `2026-12-15` | a real calendar day; empty is allowed |
+| **Date range** | two date pickers, "from" and "to" | `{{name.from}}` and `{{name.to}}` | both are real days and the first is not after the second; empty is allowed, one end alone is not. `{{name}}` itself holds two values, so a mapping to it is a warning. |
+| **Switch** | an on/off switch | `true` or `false`, or your own text for **on** and **off** (for example `yes` and `no`, or `1` and `0`) | on or off; with no default it starts off |
+| **Dropdown from a request** | a drop-down whose choices come from another request's answer | the choice's value | see below |
+
+**Dropdown from a request.** In Build, choose the request, the **list** in its answer (a JSON path; empty or `$` means the answer itself is the list), the **text shown** and the **value sent** (paths inside an item; with no value path the text is the value). That request runs first, like a pick: every call that reads the input waits for it. The choices appear in the header after a lookup (before that it says "Look up to load the choices"). Until you pick one, **the first choice is used**; a choice you picked is kept while it is still offered, and the first is used when it is not. Picking another one takes effect with the next **Look up** (it does not re-run just those requests). If the request fails or has no list, the calls that read the input are skipped ("Needs Account: Accounts gave no choices"). The saved lookup holds the choice that was used, so each choice has its own history. Only a request can fill it; a request cannot read an input that it fills itself (that is a loop).
+
+**Derived values.** In **Settings → Derived values**, a name and an expression. They are worked out in order, once per lookup, after the inputs are checked and before any request is sent, so every request sees the same "today". Use them as an input: map a placeholder to the name. An expression can use:
+
+- inputs by name (`days`), a date range's ends (`dates.from`, `dates.to`) and **earlier** derived values; not an input filled from a request;
+- `+ - * /`, numbers, `"text"` and brackets, as in [Add a field](#transforms-reshape-a-list-without-a-script);
+- `today()`, `daysAgo(n)` (n whole days before today; negative is later), `startOfMonth()` or `startOfMonth(date)`, and `format(date, "yyyy-MM-dd")`.
+
+Dates are ISO text (`2026-12-15`) and today is the computer's own calendar day. `format` writes these parts of a pattern and leaves the rest as it is: `yyyy`, `yy`, `MMMM` (December), `MMM` (Dec), `MM`, `M`, `dd`, `d`; `format(today(), "d MMM yyyy")` is `15 Dec 2026`. Nothing is run as code: only these four functions exist, an unknown function is an error, and no variable can be set. A name needs letters, digits and `_`, starting with a letter, and cannot be an input's name or another derived value's name.
+
+A derived value that cannot be worked out stops Look up and names the value ("Derived value since: days has no value…"); a typo in the expression also blocks saving the tool. Under each value Build shows what it would be with the inputs' defaults.
+
+**History key.** The tool's input values (a range as its one text, a switch as `true` or `false`, a dropdown from a request as the choice used) are part of every kept series, as before. Derived values are **not**: they change with the day, and a series that changed key every morning could never show a trend.
 
 ### Response paths, and why a value is empty
 
@@ -226,9 +255,9 @@ Set them up in Build mode: **Connect** → the **Fields** step → **Transform**
 - `*`, `/` and `-` work on numbers, and on text that reads as a number. `+` adds two numbers, and joins as text when either side is text (`$.first + " " + $.last`; `"#" + $.id` gives `#7`). To add numbers that arrive as text, multiply one by 1 first.
 - Results are rounded to 12 significant digits, so `0.1 + 0.2` is `0.3`.
 - A field an item does not have, a division by zero, or text where a number is needed gives that item **no value** for the new field (it shows "—") and never stops the others. An item that already has the field loses its old value then, not keeps it.
-- Nothing is evaluated as code: no functions, no variables, no comparisons. An expression that does not read (a missing bracket, an unknown character, more than 500 characters) fails the step with a message, not the app.
+- Four date functions exist (`today()`, `daysAgo(n)`, `startOfMonth()`, `format(date, "yyyy-MM-dd")`; see [Derived values](#inputs-and-derived-values)); a date is ISO text, so it sorts and compares as text. Nothing is evaluated as code: no other functions, no variables, no comparisons. An expression that does not read (a missing bracket, an unknown character, more than 500 characters) fails the step with a message, not the app.
 
-Old data stays safe: a list with no steps reads exactly as before, and tools saved before this keep working. **A tools file that uses Transform steps is written as `version: 5`.** When a stored step is not valid (an unknown comparison or direction, a path that cannot be read, an expression that does not read, a step of an unknown kind) it is dropped on load or import and the valid steps are kept; an unknown comparison is never read as `is`. At most 20 steps per list.
+Old data stays safe: a list with no steps reads exactly as before, and tools saved before this keep working. **A tools file that uses Transform steps is written as `version: 5`** (`version: 6` when an Add a field step calls a date function, since an older app would drop the step). When a stored step is not valid (an unknown comparison or direction, a path that cannot be read, an expression that does not read, a step of an unknown kind) it is dropped on load or import and the valid steps are kept; an unknown comparison is never read as `is`. At most 20 steps per list.
 
 ### Run a call for each item
 
@@ -253,7 +282,7 @@ A tool can look itself up again while it is open in Use mode, so it works as a s
 - **When it pauses.** Refresh starts after the first Look up made now, so a tool that shows a saved lookup waits; turn on **Look up when the tool is opened** to start with the tool. The header says "Refresh paused" and why when: a saved lookup is on screen, nothing has been looked up yet, the run was stopped, the tool has an error that stops Look up, or an input that a lookup call needs is empty ("Fill in Account ID to keep refreshing"). Look up (or filling in the input) starts it again. Press **Look up** while a refresh runs and the lookup replaces it.
 - **A block's ↻ button** runs that block's call and the calls that read from it, and leaves the rest of the page as it is, using the same single-call run as Retry. For a call that picks a row or has lists, or one that such a call reads from, it refreshes the whole lookup the quiet way described above. The button is off while something runs, and it is not shown for a saved lookup.
 
-A tools file with a Refresh setting is written as `version: 6`; older versions refuse it. A setting that is not one of the four times is dropped on load or import.
+A tools file with a Refresh setting is written as `version: 6`; older versions refuse it. So is one with a number, date, date range, switch or dropdown-from-a-request input, or a derived value; text and dropdown inputs load unchanged, and a kind this app does not know is read as text. A setting that is not one of the four times is dropped on load or import.
 
 ### Trends and alerts
 
@@ -340,7 +369,8 @@ Switch with **Build** next to the tool name. Build edits a draft; nothing is kep
 ### Tool settings
 
 - **About:** name and description.
-- **Inputs:** name, label, kind (text or drop-down with its choices) and default.
+- **Inputs:** name, label, kind (text, dropdown, number, date, date range, switch, or dropdown from a request, each with its own extra settings) and default. Changing the kind keeps the default only if it fits the new kind, and takes away the mappings that a date range's parts had.
+- **Derived values:** see [Inputs and derived values](#inputs-and-derived-values). Renaming an input or a derived value updates the mappings and the later expressions that use it.
 - **Lookups:** the environment, **Look up when the tool is opened**, **Refresh by itself** (Off, or every 30 s, 1 min, 5 min or 15 min) and **Keep recent lookups**.
 
 ## History and privacy
@@ -355,7 +385,7 @@ Each tool keeps its **last 20 lookups**, listed under **Recent lookups** on the 
 
 - **Export** (in the Tools sidebar for all tools, or **Export tool** in the tool's ⋯ menu) writes a `.json` file with the saved tools **and the saved requests they use**, together with the collection and folder they sat in. Unsaved Build changes are not in the file.
 - **Import** reads such a file. A tool or saved request with the same id **replaces** the one you have; everything else is added, and requests go back into a collection and folder with the same names (made if missing). A toast stays up for a minute (or until dismissed) and says what changed, such as "Added 2 tools and 5 requests; updated 1 tool (Billing)"; replaced tools are named when there are three or fewer. Import is a button in the Tools, Flows and Testing sidebars, so the keyboard reaches it. Unsaved Build edits of a tool that was replaced are discarded, since they were made against the old version. Imports are checked, and anything that cannot be read as a tool is skipped.
-- **Export workspace…** includes tools (a workspace whose tools use lists is marked `toolsVersion` 2 or 3, one with a Text or Image block, a paginated call, a hidden table column or a list with Transform steps `toolsVersion` 5, one with a colour rule, a newer format, a Refresh setting, a Chart block, or a field that keeps history or has an alert `toolsVersion` 6, and an older REST Runner refuses it with "This file needs a newer REST Runner" instead of dropping the list fields), and importing a workspace file in the Import dialog lists its tools, and you choose which to bring in and what to do when a name already exists. Older workspace files without tools leave your tools alone.
+- **Export workspace…** includes tools (a workspace whose tools use lists is marked `toolsVersion` 2 or 3, one with a Text or Image block, a paginated call, a hidden table column or a list with Transform steps `toolsVersion` 5, one with a colour rule, a newer format, a Refresh setting, a Chart block, a field that keeps history or has an alert, an input of a kind other than text or dropdown, or a derived value `toolsVersion` 6, and an older REST Runner refuses it with "This file needs a newer REST Runner" instead of dropping the list fields), and importing a workspace file in the Import dialog lists its tools, and you choose which to bring in and what to do when a name already exists. Older workspace files without tools leave your tools alone.
 
 ## Used by tools
 
