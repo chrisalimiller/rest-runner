@@ -462,6 +462,34 @@
   font-size: var(--fs-md);
 }
 
+/* The change since the last reading, and a tiny line of the last readings. Neutral: a rise is not always good news. */
+.tool-number-trend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-feature-settings: "tnum" 1;
+}
+
+.tool-spark {
+  flex: none;
+  overflow: visible;
+}
+
+.tool-spark path {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tool-spark circle {
+  fill: var(--accent);
+}
+
 .tool-badge {
   display: inline-block;
   padding: 2px 12px;

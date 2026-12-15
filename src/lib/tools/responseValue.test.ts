@@ -160,17 +160,20 @@ describe("@status, @duration and @header", () => {
     expect(readResponseValue({ state: "network-error", error: "refused", durationMs: 5000 }, "@duration")).toEqual({ ok: true, value: 5000 });
   });
 
-  it("rejects an @ name it does not know", () => {
-    expect(reasonOf(readResponseValue(src, "@size")).kind).toBe("bad-path");
-    expect(reasonOf(readResponseValue(src, "@header.")).kind).toBe("bad-path");
-    expect(reasonOf(readResponseValue(src, "@status.x")).kind).toBe("bad-path");
+  it("reads an @ name it does not know as a JSON key, so a JSON-LD @id works typed by hand", () => {
+    const ld = done('{"@id":"x","@type":"Person"}');
+    expect(readResponseValue(ld, "@id")).toEqual({ ok: true, value: "x" });
+    expect(readResponseValue(ld, "@type")).toEqual({ ok: true, value: "Person" });
+    expect(readResponseValue(ld, '$["@id"]')).toEqual({ ok: true, value: "x" });
+    for (const path of ["@size", "@header.", "@status.x"]) {
+      expect(isMetaPath(path), path).toBe(false);
+      expect(reasonOf(readResponseValue(src, path)).kind, path).toBe("path-missing");
+    }
   });
 
-  it("only a leading @ is special; a quoted key is a normal key", () => {
-    expect(isMetaPath("@status")).toBe(true);
-    expect(isMetaPath("$.status")).toBe(false);
-    const ld = done('{"@id":"x"}');
-    expect(readResponseValue(ld, '$["@id"]')).toEqual({ ok: true, value: "x" });
+  it("only @status, @duration and @header.name are special", () => {
+    expect(["@status", "@duration", "@header.etag"].map(isMetaPath)).toEqual([true, true, true]);
+    expect(["$.status", "@id", "@header."].map(isMetaPath)).toEqual([false, false, false]);
   });
 
   it("offers the status, time and each header once, in lower case", () => {

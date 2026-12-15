@@ -2,10 +2,9 @@ import { useMemo, useState } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { requestPlaceholders } from "../../lib/request";
 import { callBody } from "../../lib/tools/engine";
-import { emptyMessage, responseDetailPaths, responseJson, responseText } from "../../lib/tools/responseValue";
+import { emptyMessage, responseDetailPaths, responseJson } from "../../lib/tools/responseValue";
 import {
   addCall,
-  addFieldByPath,
   connectSuggestion,
   deleteBlock,
   blockSample,
@@ -46,7 +45,7 @@ import { listSource, resolveInputs, valueResolver } from "../../lib/tools/engine
 import { cleanPaginate } from "../../lib/tools/paginate";
 import { suggestionsForCall, type Suggestion } from "../../lib/tools/suggest";
 import { convertPickRow, eachPlaceholders, itemNoun, listItems, listItemsBeforeTransforms, MAX_EACH_ITEMS } from "../../lib/tools/lists";
-import { addFoundList, fieldIsPicked, findLists, listOutline, mappingIsPicked, perItemCallsFor, perItemColumnPicked, perItemSample, pickMappingPath, setListTransforms, toggleListEntry, toggleListField, togglePerItemColumn, updateList } from "../../lib/tools/listBuilder";
+import { addFoundList, addTypedField, fieldIsPicked, findLists, listOutline, mappingIsPicked, perItemCallsFor, perItemColumnPicked, perItemSample, pickMappingPath, reshapedKeyIsPicked, reshapedLists, setListTransforms, toggleListEntry, toggleListField, togglePerItemColumn, toggleReshapedKey, updateList } from "../../lib/tools/listBuilder";
 import type { SessionState } from "../../lib/tools/session";
 import { DEFAULT_MAX_PAGES, FIELD_FORMATS, MAX_PAGES_CAP, type BlockField, type CallResult, type FieldFormat, type ListItemChoice, type Paginate, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "../../lib/tools/types";
 import { BADGE_COLOURS, FORMAT_LABELS, requestLine, formatFieldValue, pagesLabel, type BadgeColour } from "../../lib/tools/view";
@@ -58,6 +57,7 @@ import { StepChartFields, StepChartLabels } from "./ChartConnect";
 import { ListEntryControls, hasShowAs } from "./ListEntryControls";
 import { ChoiceEditor, RuleEditor, TransformEditor } from "./ListControls";
 import { RefBreadcrumb, RefSample, sampleOfRef } from "./ListValue";
+import { useResponseText } from "./useResponseText";
 
 /**
  * The Connect dialog: where a block gets its data, in four steps. 1. the saved request (a call), 2. where each
@@ -724,7 +724,7 @@ function rawSampleItemsOf(source: ToolCall, listId: string, result: CallResult |
 
 // ---- 3. the fields ----
 
-function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, onStop }: WorkProps & { block: ToolBlock; setBlock: (b: ToolBlock) => void; call: ToolCall; state: SessionState; onRunSample: () => void; onStop: () => void }) {
+export function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, onStop }: WorkProps & { block: ToolBlock; setBlock: (b: ToolBlock) => void; call: ToolCall; state: SessionState; onRunSample: () => void; onStop: () => void }) {
   const result = state.results[call.id];
   const resolve = valueResolver(work, resolveInputs(work, state.inputs), state.results);
   const sample = blockSample(block, call, result, resolve);
@@ -736,6 +736,9 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
   const table = block.type === "table";
   const lists = result?.state === "done" ? listPathOptions(callBody(result)) : [];
   const single = isSingleField(block.type);
+  const src = result?.state === "done" ? listSource(call, result, resolve) : null;
+  // A list with steps hands on items the response does not hold (`count`, `key`), so they are offered as their own tree.
+  const reshaped = src && !table && block.type !== "json" ? reshapedLists(call, src) : [];
 
   const toggleAskRow = (on: boolean) => {
     const json = result?.state === "done" ? callBody(result) : undefined;
@@ -792,6 +795,13 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
             </button>
           </div>
         )}
+        {reshaped.map(({ list, item }) => (
+          <div key={list.id} className="cd-reshaped">
+            <p className="cd-lead">{list.name}, after its steps</p>
+            <p className="small muted">Its first item. A value picked here is read from an item of {list.name}, as its rule says.</p>
+            <JsonTree sample={item} label={`${list.name} after its steps`} rootLabel="First item" isPicked={(p) => reshapedKeyIsPicked(block, list.id, p)} onPick={(p) => setWork(toggleReshapedKey(work, block.id, list.id, p, item))} />
+          </div>
+        ))}
         {!table && result?.state === "done" && <ResponseDetails result={result} label="Response details" isPicked={(p) => isPicked(block, p)} onPick={(p) => setBlock(togglePath(block, p, sample))} />}
       </div>
       <div className="cd-fields-picked">
@@ -844,7 +854,7 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
             className="cd-add-path"
             onSubmit={(e) => {
               e.preventDefault();
-              setBlock(addFieldByPath(block, path, sample));
+              setWork(addTypedField(work, block.id, src, sample, path));
               setPath("");
             }}
           >
@@ -1062,7 +1072,7 @@ function FieldListChoice({ work, setWork, block, index, call, state }: WorkProps
   const setItem = (item: ListItemChoice | undefined) =>
     setWork((w) => ({
       ...w,
-      blocks: w.blocks.map((b) => (b.id === block.id ? { ...b, fields: b.fields.map((x, i) => (i === index ? { ...x, list: item ? { listId: ref.listId, item } : { listId: ref.listId } } : x)) } : b)),
+      blocks: w.blocks.map((b) => (b.id === block.id ? updateField(b, index, { list: item ? { listId: ref.listId, item } : { listId: ref.listId } }) : b)),
     }));
   return (
     <div className="cd-list-choice">
@@ -1129,13 +1139,22 @@ function StepFormat({ work, block, setBlock, call, state }: { work: Tool; block:
   );
 }
 
+/** How long typing in the pattern has to pause before it is tried on the sample. */
+const PATTERN_PREVIEW_DELAY_MS = 300;
+
 function TextPattern({ block, setBlock, result }: { block: ToolBlock; setBlock: (b: ToolBlock) => void; result: CallResult | undefined }) {
-  const shown = result ? responseText(result, block.pattern) : null;
+  const found = useResponseText(result, block.pattern, PATTERN_PREVIEW_DELAY_MS);
+  const shown = result ? found : undefined;
   return (
     <label className="field">
       Pattern (optional)
       <input type="text" className="mono" value={block.pattern ?? ""} placeholder="Order (\d+) shipped" onChange={(e) => setBlock({ ...block, pattern: e.target.value })} spellCheck={false} />
       <span className="small muted">A regular expression; ^ and $ match at each line. The block shows its first match, or the part in its first ( ) when it has one. Empty shows the whole response.</span>
+      {shown === null && (
+        <span className="small muted" role="status">
+          Trying the pattern…
+        </span>
+      )}
       {shown && (
         <span className={`small ${shown.ok ? "" : "tone-warn"}`} role="status">
           {shown.ok ? `Shows: ${String(shown.value).slice(0, 200)}` : emptyMessage(shown.reason)}

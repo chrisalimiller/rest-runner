@@ -4,7 +4,8 @@ import { requestPlaceholders } from "../../lib/request";
 import { formatMs } from "../../lib/earlierSends";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { callNeeds, findList, listsToAsk } from "../../lib/tools/lists";
-import { emptyMessage, responseImage, responseText, type EmptyReason } from "../../lib/tools/responseValue";
+import { blockSamples, inputScope, trendOf } from "../../lib/tools/metrics";
+import { emptyMessage, responseImage, type EmptyReason } from "../../lib/tools/responseValue";
 import { pendingRows, type PendingPick, type SessionState } from "../../lib/tools/session";
 import { ariaSort, cycleSort, hasFilter, initialTableState, moreLabel, orderRows, setQuery, showMore, tableText, windowRows, type TableUiState } from "../../lib/tools/tableState";
 import type { CallResult, Tool, ToolBlock, ToolCall } from "../../lib/tools/types";
@@ -40,6 +41,9 @@ import { BlockTitle, FieldEdit, type BlockEditing } from "./BlockEdit";
 import { ChartBody } from "./ToolChart";
 import { ChartEdit } from "./ChartEdit";
 import { InputControl } from "./InputControl";
+import { NumberTrend } from "./NumberTrend";
+import { useMetricSeries } from "./useMetricSeries";
+import { useResponseText } from "./useResponseText";
 import { visibleFieldIndexes } from "../../lib/tools/builder";
 
 /** The blocks of a tool's page in Use mode. Each fills in by itself when its call finishes. */
@@ -602,16 +606,8 @@ function OkBody({ block, tool, call, result, state, actions, tableUi, edit }: { 
         </dl>
       );
     }
-    case "number": {
-      const n = numberView(block, call, result);
-      return (
-        <p className="tool-number">
-          {n.empty ? <EmptyNote reason={n.empty} /> : <span className={n.tone ? `tool-number-value rule-${n.tone}` : "tool-number-value"}>{n.value}</span>}
-          {n.unit && !n.empty && <span className="tool-number-unit">{n.unit}</span>}
-          {edit && block.fields[0] && <FieldEdit block={block} index={0} kind="field" edit={edit} />}
-        </p>
-      );
-    }
+    case "number":
+      return <NumberBody block={block} tool={tool} call={call} result={result} state={state} edit={edit} />;
     case "status": {
       const s = statusBadgeView(block, call, result);
       return (
@@ -630,10 +626,8 @@ function OkBody({ block, tool, call, result, state, actions, tableUi, edit }: { 
         </details>
       );
     }
-    case "text": {
-      const t = responseText(result, block.pattern);
-      return t.ok ? <pre className="code-view tool-text">{String(t.value)}</pre> : <p><EmptyNote reason={t.reason} /></p>;
-    }
+    case "text":
+      return <TextBody block={block} result={result} />;
     case "image": {
       const img = responseImage(result);
       return img.ok ? <img className="tool-image" src={String(img.value)} alt={block.title || call.name} /> : <p><EmptyNote reason={img.reason} /></p>;
@@ -650,6 +644,35 @@ function OkBody({ block, tool, call, result, state, actions, tableUi, edit }: { 
     default:
       return null;
   }
+}
+
+/** A Number block. With Keep history on its field it also shows the change since the reading before this one, and a tiny line of the last readings (not while editing). */
+function NumberBody({ block, tool, call, result, state, edit }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; state: SessionState; edit?: BlockEditing }) {
+  const n = numberView(block, call, result);
+  const field = block.fields[0];
+  // The reading this value will have (or has) in the history: of the inputs it was looked up with. What it is compared with is the history
+  // before the run its answer is from, so a saved lookup being viewed is compared with what came before it, and an answer kept through a failed refresh with what came before that.
+  const stamp = state.stamps[call.id];
+  const sample = !edit && field?.track === true && stamp ? blockSamples(block, call, result, inputScope(tool, stamp.inputs))[0] : undefined;
+  const before = useMetricSeries(tool.id, sample?.metricKey ?? null, stamp?.at ?? null);
+  const trend = sample ? trendOf(before, sample.value) : null;
+  return (
+    <>
+      <p className="tool-number">
+        {n.empty ? <EmptyNote reason={n.empty} /> : <span className={n.tone ? `tool-number-value rule-${n.tone}` : "tool-number-value"}>{n.value}</span>}
+        {n.unit && !n.empty && <span className="tool-number-unit">{n.unit}</span>}
+        {edit && field && <FieldEdit block={block} index={0} kind="field" edit={edit} />}
+      </p>
+      {trend && field && <NumberTrend trend={trend} format={field.format} now={Date.now()} />}
+    </>
+  );
+}
+
+/** A Text block. A pattern is searched in a worker, so the block says so until the search answers. */
+function TextBody({ block, result }: { block: ToolBlock; result: CallResult | undefined }) {
+  const t = useResponseText(result, block.pattern);
+  if (t === null) return <p className="muted small" role="status">Searching the response…</p>;
+  return t.ok ? <pre className="code-view tool-text">{String(t.value)}</pre> : <p><EmptyNote reason={t.reason} /></p>;
 }
 
 function TableBody({ block, tool, call, result, state, actions, ui, edit }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; state: SessionState; actions: BoardActions; ui: TableUi; edit?: BlockEditing }) {

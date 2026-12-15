@@ -9,6 +9,7 @@ import { refBreadcrumb } from "./listText";
 import { metaLabel, parsedBody } from "./responseValue";
 import { callDependencies, orderCalls } from "./order";
 import { newBlock, newCall, validateTool } from "./tools";
+import { setFieldHistory } from "./trackable";
 import {
   MAX_BLOCKS_PER_ROW,
   type BlockField,
@@ -736,7 +737,15 @@ export function addFieldByPath(block: ToolBlock, path: string, sample: unknown):
 }
 
 export function updateField(block: ToolBlock, index: number, patch: Partial<BlockField>): ToolBlock {
-  return { ...block, fields: block.fields.map((f, i) => (i === index ? { ...f, ...patch } : f)) };
+  return tidyHistory({ ...block, fields: block.fields.map((f, i) => (i === index ? { ...f, ...patch } : f)) });
+}
+
+/**
+ * Keep history and Alert on only the fields that may keep one (see fieldCanTrack). A field changed to a date, a yes/no or a list joined into
+ * text may not, and the popover that sets them is not shown for it, so they would stay set where nobody can turn them off. The same block comes back when nothing changes.
+ */
+export function tidyHistory(block: ToolBlock): ToolBlock {
+  return block.fields.reduce((b, f, i) => setFieldHistory(b, i, { track: f.track === true, alert: f.alert === true }), block);
 }
 
 /** Hides a column of a table, or shows it again. The last shown column cannot be hidden: a table always has one. */
@@ -834,9 +843,9 @@ export function tidyRules(block: ToolBlock): ToolBlock {
   };
 }
 
-/** The tool as it is kept on Save: rows counted without gaps, mappings of unused placeholders dropped, unfinished colour rules dropped. */
+/** The tool as it is kept on Save: rows counted without gaps, mappings of unused placeholders dropped, unfinished colour rules dropped, history only where it can be kept. */
 export function tidyTool(tool: Tool, findRequest: RequestLookup): Tool {
-  return { ...pruneToolMappings(tool, findRequest), blocks: normalizeBlocks(tool.blocks).map(tidyRules) };
+  return { ...pruneToolMappings(tool, findRequest), blocks: normalizeBlocks(tool.blocks).map(tidyRules).map(tidyHistory) };
 }
 
 /** What stops a draft from being saved: errors such as a loop of calls. Warnings (a missing request) do not stop it. */

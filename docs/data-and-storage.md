@@ -46,8 +46,9 @@ The app is a desktop window around a web view, and it keeps its data in that web
 | --- | --- | --- |
 | `rest-runner` | Saved batch runs | The last 30 runs; response bodies cut at 1 MB |
 | `rest-runner-tests` | Saved test runs, saved flow runs and saved tool lookups | The last 50 test runs and the last 50 flow runs; the last 20 lookups of each tool (none for a tool with Keep recent lookups off); response bodies cut at 1 MB |
+| `rest-runner-tool-metrics` | The numbers a [tool](tools.md#trends-and-alerts) keeps for fields with **Keep history**: one small record per value per lookup or refresh (tool, which value, time, number). A value is named by its block, field, list item or table row, and the tool's input values (as a hash), so each subscriber looked up has its own. No response bodies | Per value at most 1,000 readings; per tool at most 100 values (twice what its latest run wrote, if more), the ones written longest ago going first; in the whole store nothing older than 90 days; a table column keeps its first 50 rows |
 
-The oldest runs are removed automatically past those limits.
+The oldest runs are removed automatically past those limits; for tool numbers that happens each time new ones are written, in the same transaction as the write and across every tool, not only the one writing. This database is separate from the others, so adding it changed no other database's version. Its one object store (`points`, key `[toolId, metricKey, at]`) has an index on `at` for the 90-day clean-up; the database is still at version 1 because it has not been released, so a development profile that opened an earlier build of it needs the database deleted once. Tool numbers are not part of any export. Deleting a tool removes its numbers when the Undo toast goes away, and the numbers of a tool that no longer exists are removed when the app opens and after every write.
 
 Because environments, collections and suites can hold tokens and passwords you typed in, treat the app's data folder and any export file as sensitive. Tokens you type straight into a request (a header, or the Bearer, Basic or API key fields) are stored as plain text. Values of environment variables marked [secret](requests.md#secret-values) are the exception: they are kept in the system keychain, not in local storage. See the next section.
 
@@ -100,7 +101,7 @@ The banner appears only when some variable is marked secret, and can be dismisse
 - **Everything at once:** **Export workspace…** in the collections sidebar's ⋯ menu writes collections, environments, test suites (with their CSV data), flows and tools to one file, and **Import…** reads it on the other computer. See [Export and import](collections.md#export-and-import).
 - **Tools** export and import from the Tools sidebar, with the saved requests they use. See [Tools](tools.md#export-and-import).
 - **Test suites** and **flows** also export and import on their own, from the Testing and Flows sidebars. See [Testing](testing.md#exporting-suites).
-- **Run history** (batch runs, test runs) is not part of those exports. Export the HTML or CSV report of a run if you want to keep it.
+- **Run history** (batch runs, test runs) and the numbers kept by tools are not part of those exports. Export the HTML or CSV report of a run if you want to keep it.
 
 ## Clearing data
 
@@ -112,7 +113,7 @@ From inside the app:
 - **Environments:** delete them in the environment editor.
 - **Suites:** **Delete suite** in the ⋯ menu of the suite header. Deleting a suite keeps its saved test runs.
 - **Test cases, flows and flow steps:** in the ⋯ menu of the case or flow (a step has **Delete step** in its settings).
-- **Tools:** **Delete tool** in the tool's ⋯ menu (its recent lookups go when the Undo toast goes away). **Clear history** removes only the lookups.
+- **Tools:** **Delete tool** in the tool's ⋯ menu (its recent lookups and kept numbers go when the Undo toast goes away, unless a tool with that id is back by then). **Clear history** removes only the lookups. Untick **Keep history** on a field to stop storing it; what it stored goes once it is older than 90 days, at the next write of any tool.
 - **Batch runs, test runs and flow runs:** open one and use **Delete** (in the ⋯ menu for test and flow runs).
 
 Deleting any of these does not ask first. A toast at the bottom right offers **Undo** for 8 seconds. A saved run is only removed from storage when the toast goes away. In Flows, **Ctrl/Cmd + Z** also undoes edits to the canvas (see [Flows](flows.md#undo)).

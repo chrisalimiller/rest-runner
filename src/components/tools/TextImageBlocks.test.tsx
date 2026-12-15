@@ -1,8 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newCollection } from "../../lib/collections";
 import { filterBlockTypes } from "../../lib/tools/builder";
-import { emptyMessage, responseImage, responseText, type ResponseSource } from "../../lib/tools/responseValue";
+import { PATTERN_TIMEOUT_MS, searchPattern } from "../../lib/tools/patternSearch";
+import { emptyMessage, patternValue, responseImage, responseText, type PatternSearch, type ResponseSource } from "../../lib/tools/responseValue";
+import type { RegexRun } from "../../lib/testing/regex";
+import { ThreadWorker } from "../../lib/testing/regexTestHelper";
 import { bytesToBase64 } from "../../lib/responseBody";
 import { sampleFindRequest, sampleTool } from "../../lib/tools/sample";
 import type { SessionState } from "../../lib/tools/session";
@@ -21,35 +24,90 @@ function done(body: string, contentType: string, bytes?: Base64): ResponseSource
   return { callId: "c-subscriber", name: "Subscriber", state: "done", status: 200, durationMs: 5, response: { status: 200, statusText: "OK", headers: [["Content-Type", contentType]], body, ...(bytes ? { bodyBase64: bytes } : {}), sizeBytes: body.length, durationMs: 5 } };
 }
 
-const reason = (r: ReturnType<typeof responseText>) => (r.ok ? "" : emptyMessage(r.reason));
+const reason = (r: Awaited<ReturnType<typeof responseText>>) => (r.ok ? "" : emptyMessage(r.reason));
+
+// The pattern runs in a worker; these tests run the real worker source in a real thread.
+const textOf = (source: ResponseSource | undefined, pattern = "") => responseText(source, pattern, searchPattern);
+beforeEach(() => vi.stubGlobal("Worker", ThreadWorker));
+afterEach(() => vi.unstubAllGlobals());
 
 describe("Text block value", () => {
   const page = done("<html><body><h1>Status: <b>OK</b></h1><p>Order 4417 shipped</p></body></html>", "text/html");
 
-  it("is the body as text, HTML as its source", () => {
-    expect(responseText(page)).toEqual({ ok: true, value: page.response!.body });
-    expect(responseText(done('{"a":1}', "application/json"))).toEqual({ ok: true, value: '{"a":1}' });
+  it("is the body as text, HTML as its source", async () => {
+    expect(await textOf(page)).toEqual({ ok: true, value: page.response!.body });
+    expect(await textOf(done('{"a":1}', "application/json"))).toEqual({ ok: true, value: '{"a":1}' });
   });
 
-  it("is the first capture group of the pattern, or the whole match when it has none", () => {
-    expect(responseText(page, "Order (\\d+) shipped")).toEqual({ ok: true, value: "4417" });
-    expect(responseText(page, "\\d{4}")).toEqual({ ok: true, value: "4417" });
-    expect(responseText(page, "Order (x)?\\d+")).toEqual({ ok: true, value: "" });
+  it("is the first capture group of the pattern, or the whole match when it has none", async () => {
+    expect(await textOf(page, "Order (\\d+) shipped")).toEqual({ ok: true, value: "4417" });
+    expect(await textOf(page, "\\d{4}")).toEqual({ ok: true, value: "4417" });
+    expect(await textOf(page, "Order (x)?\\d+")).toEqual({ ok: true, value: "" });
   });
 
-  it("matches ^ and $ at each line of the body", () => {
+  it("matches ^ and $ at each line of the body", async () => {
     const lines = done("Name: Ada\nTotal: 42\nPaid: yes\n", "text/plain");
-    expect(responseText(lines, "^Total: (\\d+)$")).toEqual({ ok: true, value: "42" });
-    expect(responseText(lines, "^Paid: (.+)$")).toEqual({ ok: true, value: "yes" });
-    expect(responseText(lines, "^Ada")).toMatchObject({ ok: false });
+    expect(await textOf(lines, "^Total: (\\d+)$")).toEqual({ ok: true, value: "42" });
+    expect(await textOf(lines, "^Paid: (.+)$")).toEqual({ ok: true, value: "yes" });
+    expect(await textOf(lines, "^Ada")).toMatchObject({ ok: false });
   });
 
-  it("says why there is nothing to show", () => {
-    expect(reason(responseText(page, "Refund (\\d+)"))).toBe("Nothing in the response matches Refund (\\d+)");
-    expect(reason(responseText(page, "Order (\\d+"))).toMatch(/^The pattern cannot be used: /);
-    expect(reason(responseText(done("\u0000\u0001", "application/octet-stream", PNG)))).toBe("Response is binary data, not text");
-    expect(reason(responseText(done("", "text/plain")))).toBe("Response body is empty");
-    expect(reason(responseText(undefined))).toBe("Not looked up yet");
+  it("says why there is nothing to show", async () => {
+    expect(reason(await textOf(page, "Refund (\\d+)"))).toBe("Nothing in the response matches Refund (\\d+)");
+    expect(reason(await textOf(page, "Order (\\d+"))).toMatch(/^The pattern cannot be used: /);
+    expect(reason(await textOf(done("\u0000\u0001", "application/octet-stream", PNG)))).toBe("Response is binary data, not text");
+    expect(reason(await textOf(done("", "text/plain")))).toBe("Response body is empty");
+    expect(reason(await textOf(undefined))).toBe("Not looked up yet");
+  });
+});
+
+describe("Text block pattern that cannot finish", () => {
+  const line = done("status: ok\nOrder 12345 shipped to the customer today for sure!\n", "text/plain");
+  const catastrophic = "^(\\w+\\s?)+$";
+
+  it("is stopped at the time limit with a reason, and the main thread keeps running", async () => {
+    let beats = 0;
+    const beat = setInterval(() => { beats += 1; }, 20);
+    const started = performance.now();
+    const shown = await textOf(line, catastrophic);
+    clearInterval(beat);
+    expect(shown).toEqual({ ok: false, reason: { kind: "pattern-stopped", why: "timeout" } });
+    expect(reason(shown)).toBe("Pattern took too long and was stopped");
+    expect(performance.now() - started).toBeLessThan(PATTERN_TIMEOUT_MS + 1500);
+    expect(beats).toBeGreaterThanOrEqual(10);
+  }, 10_000);
+
+  it("leaves the next search working", async () => {
+    await textOf(line, catastrophic);
+    expect(await textOf(line, "Order (\\d+)")).toEqual({ ok: true, value: "12345" });
+  }, 10_000);
+
+  it("says the response is too large for a pattern, without starting a worker", async () => {
+    vi.stubGlobal("Worker", class { constructor() { throw Error("started"); } });
+    const big = done("x".repeat(4 * 1024 * 1024 + 1), "text/plain");
+    expect(reason(await textOf(big, "x"))).toBe("The response or the pattern is too large to search");
+    expect((await textOf(big)).ok).toBe(true);
+  });
+
+  it("says so when no worker can start, and maps every stop to a reason", async () => {
+    vi.stubGlobal("Worker", class { constructor() { throw Error("no"); } });
+    expect(reason(await textOf(line, "ok"))).toBe("The pattern could not be run here");
+    const why = (run: RegexRun) => reason(patternValue(run, "p"));
+    expect(why({ kind: "stopped", why: "timeout" })).toBe("Pattern took too long and was stopped");
+    expect(why({ kind: "stopped", why: "failed" })).toBe("The pattern could not be run here");
+    expect(why({ kind: "stopped", why: "cancelled" })).toBe("Stopped before this ran");
+    expect(why({ kind: "none" })).toBe("Nothing in the response matches p");
+  });
+
+  it("asks the search only when there is text and a pattern", async () => {
+    const calls: string[] = [];
+    const search: PatternSearch = async (pattern) => (calls.push(pattern), { kind: "matched", text: "m" });
+    expect(await responseText(line, "", search)).toMatchObject({ ok: true });
+    expect(await responseText(done("", "text/plain"), "x", search)).toMatchObject({ ok: false });
+    expect(await responseText(undefined, "x", search)).toMatchObject({ ok: false });
+    expect(calls).toEqual([]);
+    expect(await responseText(line, "ok", search)).toEqual({ ok: true, value: "m" });
+    expect(calls).toEqual(["ok"]);
   });
 });
 
@@ -75,7 +133,7 @@ describe("Image block value", () => {
 
 describe("Text and Image blocks on the page", () => {
   const actions: BoardActions = { onInput: () => {}, onRunKey: () => {}, onRetry: () => {}, onOpenRequest: () => {}, onCopy: () => {}, onPick: () => {}, onRunAction: () => {} };
-  const state = (r: CallResult): SessionState => ({ inputs: {}, results: { [r.callId]: r }, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [] });
+  const state = (r: CallResult): SessionState => ({ inputs: {}, results: { [r.callId]: r }, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false });
   const withBlocks = (...blocks: Tool["blocks"]): Tool => ({ ...sampleTool(), blocks });
   const text = newBlock("text", 0, { id: "t", callId: "c-subscriber", title: "Page" });
   const image = newBlock("image", 1, { id: "i", callId: "c-subscriber", title: "Avatar" });
@@ -88,17 +146,30 @@ describe("Text and Image blocks on the page", () => {
     expect(html).not.toContain('<p onclick');
   });
 
+  it("says it is searching while a pattern runs in the worker, and shows the whole text with no pattern", () => {
+    const body = done("Order 4417 shipped", "text/plain");
+    expect(card(withBlocks({ ...text, pattern: "Order (\\d+)" }), "t", body)).toContain("Searching the response…");
+    expect(card(withBlocks(text), "t", body)).toContain("Order 4417 shipped");
+  });
+
+  it("Save as HTML shows what a pattern finds, and why it found nothing when the pattern cannot finish", async () => {
+    const find = (pattern: string, body: string) => toToolSnapshot({ tool: withBlocks({ ...text, pattern }), results: { "c-subscriber": done(body, "text/plain") }, inputs: {}, findRequest: sampleFindRequest() });
+    expect(await find("Order (\\d+)", "Order 4417 shipped")).toContain("<pre>4417</pre>");
+    expect(await find("Refund", "Order 4417 shipped")).toContain("Nothing in the response matches Refund");
+    expect(await find("^(\\w+\\s?)+$", "Order 12345 shipped to the customer today for sure!")).toContain("Pattern took too long and was stopped");
+  }, 10_000);
+
   it("shows an image from its bytes, and why when there is none", () => {
     expect(card(withBlocks(image), "i", done("\uFFFDPNG", "image/png", PNG))).toContain(`<img class="tool-image" src="data:image/png;base64,${PNG}" alt="Avatar"/>`);
     expect(card(withBlocks(image), "i", done("{}", "application/json"))).toContain("Response is application/json, not an image");
   });
 
-  it("Save as HTML keeps the text escaped and the image inline", () => {
+  it("Save as HTML keeps the text escaped and the image inline", async () => {
     const t = withBlocks(text, image);
-    const html = toToolSnapshot({ tool: t, results: { "c-subscriber": done("<b>x</b>", "text/html") }, inputs: {}, findRequest: sampleFindRequest() });
+    const html = await toToolSnapshot({ tool: t, results: { "c-subscriber": done("<b>x</b>", "text/html") }, inputs: {}, findRequest: sampleFindRequest() });
     expect(html).toContain("<pre>&lt;b&gt;x&lt;/b&gt;</pre>");
     expect(html).toContain("Response is text/html, not an image");
-    const pic = toToolSnapshot({ tool: t, results: { "c-subscriber": done("\uFFFDPNG", "image/png", PNG) }, inputs: {}, findRequest: sampleFindRequest() });
+    const pic = await toToolSnapshot({ tool: t, results: { "c-subscriber": done("\uFFFDPNG", "image/png", PNG) }, inputs: {}, findRequest: sampleFindRequest() });
     expect(pic).toContain(`<img src="data:image/png;base64,${PNG}" alt="Avatar">`);
   });
 

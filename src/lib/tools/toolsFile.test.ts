@@ -204,6 +204,20 @@ describe("colour rules and the newer formats in a tools file", () => {
     expect(toolsVersionNeeded([withField({ rules: [] }).tool])).toBe(1);
   });
 
+  it("needs version 6 for history or an alert, and a field that does not keep one does not", () => {
+    expect(toolsVersionNeeded([withField({ track: true }, "number").tool])).toBe(6);
+    expect(toolsVersionNeeded([withField({ track: true, alert: true }, "table").tool])).toBe(6);
+    expect(toolsVersionNeeded([withField({ alert: true }).tool])).toBe(6);
+    expect(toolsVersionNeeded([withField({ format: "number" }, "number").tool])).toBe(1);
+  });
+
+  it("history and alerts survive a write and read of the file", () => {
+    const { collections, tool } = withField({ format: "number", track: true, alert: true, rules: [{ when: { op: "gt", value: "9" }, tone: "critical" }] }, "number");
+    const file = JSON.parse(toToolsFile([tool], collections));
+    expect(file.version).toBe(6);
+    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].blocks[0].fields[0]).toMatchObject({ track: true, alert: true });
+  });
+
   it("a newer format inside a Fields block's own table counts", () => {
     const rows = { listId: "l", item: { kind: "rows" as const, columns: [{ path: "size", label: "Size", format: "bytes" as const }] } };
     expect(toolsVersionNeeded([withField({ list: rows }).tool])).toBe(6);
@@ -225,5 +239,36 @@ describe("colour rules and the newer formats in a tools file", () => {
     expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].blocks[0].fields[0]).toMatchObject({ format: "bytes", rules: [{ when: { op: "gt", value: "5" }, tone: "critical" }] });
     expect(() => assertToolsVersionReadable(6)).not.toThrow();
     expect(() => assertToolsVersionReadable(7)).toThrow("This file needs a newer REST Runner.");
+  });
+});
+
+describe("response paths (@status, @duration, @header.x) in a tools file", () => {
+  const first = (tool: ReturnType<typeof setup>["tool"], change: (c: ReturnType<typeof newCall>) => Partial<ReturnType<typeof newCall>>) => ({ ...tool, calls: tool.calls.map((c, i) => (i === 0 ? { ...c, ...change(c) } : c)) });
+  const list = (labelPath: string) => ({ id: "l", name: "Orders", path: "$.orders", labelPath, choose: { kind: "none" as const } });
+
+  it("need version 5 wherever the tool holds one: a field, a mapping, a label path or a pagination path", () => {
+    const { tool } = setup();
+    const field = { ...tool, blocks: [newBlock("fields", 0, { callId: tool.calls[0].id, fields: [{ path: "@duration", label: "", format: "number" as const }] })] };
+    const mapping = first(tool, () => ({ mappings: { id: { call: { callId: "x", path: "@header.x-request-id" } } } }));
+    const label = first(tool, () => ({ lists: [list("@status")] }));
+    const pick = first(tool, () => ({ pickRow: { listPath: "$.rows", labelPath: "@status" } }));
+    const nextLink = first(tool, () => ({ paginate: { kind: "next-link", path: "@header.link", itemsPath: "$" } }));
+    const cursor = first(tool, () => ({ paginate: { kind: "cursor", cursorPath: "@header.x-next", param: "after", itemsPath: "$.data" } }));
+    for (const t of [field, mapping, label, pick, nextLink, cursor]) expect(toolsVersionNeeded([t])).toBe(5);
+  });
+
+  it("are the only paths that do: a JSON key such as @id or $.a.@status does not", () => {
+    const { tool } = setup();
+    const field = (path: string) => ({ ...tool, blocks: [newBlock("fields", 0, { callId: tool.calls[0].id, fields: [{ path, label: "", format: "text" as const }] })] });
+    expect(toolsVersionNeeded([field("$.name")])).toBe(1);
+    expect(toolsVersionNeeded([field("@id")])).toBe(1);
+    expect(toolsVersionNeeded([field("$.a.@status")])).toBe(1);
+    expect(toolsVersionNeeded([field("@status")])).toBe(5);
+  });
+
+  it("are written to the file as version 5", () => {
+    const { collections, tool } = setup();
+    const gated = first(tool, () => ({ mappings: { id: { call: { callId: "x", path: "@status" } } } }));
+    expect(JSON.parse(toToolsFile([gated], collections)).version).toBe(5);
   });
 });

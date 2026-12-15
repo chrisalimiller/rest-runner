@@ -3,8 +3,9 @@ import { addByPath, mergeById, replaceNode, type ExportedRequest } from "../flow
 import { validateImportedMethods } from "../importMethods";
 import { containsGraphql } from "../graphql";
 import { toolUsesLists, toolUsesRows } from "./lists";
+import { isMetaPath } from "./responseValue";
 import { cleanTools } from "./tools";
-import { V6_FORMATS, type BlockField, type Tool } from "./types";
+import { V6_FORMATS, type BlockField, type Paginate, type Tool } from "./types";
 
 export const TOOLS_FILE_VERSION = 6;
 
@@ -33,12 +34,31 @@ export function requestsUsedBy(tools: Tool[], collections: Collection[]): Export
   return [...out.values()];
 }
 
-const usesV5 = (t: Tool) =>
-  t.blocks.some((b) => b.type === "text" || b.type === "image" || b.fields.some((f) => f.hidden)) || t.calls.some((c) => c.paginate !== undefined || c.lists?.some((l) => (l.transforms?.length ?? 0) > 0));
+const pagePaths = (p: Paginate): string[] => [p.itemsPath, ...(p.kind === "next-link" ? [p.path] : p.kind === "cursor" ? [p.cursorPath] : [])];
 
-/** Colour rules, and the formats a version 5 app does not know. A format inside a Fields block's own table counts too. */
+/** Every response path a tool holds. One that starts with @status, @duration or @header. reads the response itself; an app that predates that reads it as a JSON key and shows a blank. */
+function toolPaths(t: Tool): string[] {
+  return [
+    ...t.blocks.flatMap((b) => b.fields.map((f) => f.path)),
+    ...t.calls.flatMap((c) => [
+      ...Object.values(c.mappings).flatMap((m) => (m.call ? [m.call.path] : [])),
+      ...(c.lists ?? []).flatMap((l) => [l.path, l.labelPath]),
+      ...(c.pickRow ? [c.pickRow.listPath, c.pickRow.labelPath] : []),
+      ...(c.paginate ? pagePaths(c.paginate) : []),
+    ]),
+  ];
+}
+
+const usesV5 = (t: Tool) =>
+  t.blocks.some((b) => b.type === "text" || b.type === "image" || b.fields.some((f) => f.hidden)) ||
+  t.calls.some((c) => c.paginate !== undefined || c.lists?.some((l) => (l.transforms?.length ?? 0) > 0)) ||
+  toolPaths(t).some(isMetaPath);
+
+/** Colour rules, history (`track`, `alert`), and the formats a version 5 app does not know. A format inside a Fields block's own table counts too. */
 const fieldUsesV6 = (f: BlockField) =>
   (f.rules?.length ?? 0) > 0 ||
+  f.track === true ||
+  f.alert === true ||
   V6_FORMATS.includes(f.format) ||
   (f.list?.item?.kind === "rows" && f.list.item.columns.some((c) => V6_FORMATS.includes(c.format)));
 

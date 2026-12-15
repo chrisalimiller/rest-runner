@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newRequest } from "../defaults";
-import type { ResponseResult } from "../types";
+import { prepareRequest } from "../request";
+import type { RequestDef, ResponseResult } from "../types";
 import { applyPageChange, firstPageChange, mergePages, nextPage, pageItems, parseNextLink, type PageSeen } from "./paginate";
 import type { Paginate } from "./types";
 
@@ -156,20 +157,36 @@ describe("nextPage: the page limit", () => {
 
 describe("applyPageChange", () => {
   const def = { ...newRequest(), url: "https://api.test/things?limit=2&page=1", params: [{ id: "a", key: "q", value: "x", enabled: true }, { id: "b", key: "page", value: "1", enabled: true }] };
+  const sent = (d: RequestDef, vars: Record<string, string>) => prepareRequest(d, vars).url;
   it("sets a query parameter, replacing the request's own", () => {
     const out = applyPageChange(def, { kind: "query", set: [["page", "2"]] });
-    expect(out.params.map((p) => [p.key, p.value])).toEqual([["q", "x"], ["page", "2"]]);
-    expect(out.url).toBe("https://api.test/things?limit=2");
+    expect(out.def.params.map((p) => p.key)).toEqual(["q", "page"]);
+    expect(out.def.url).toBe("https://api.test/things?limit=2");
+    expect(sent(out.def, out.data)).toBe("https://api.test/things?limit=2&q=x&page=2");
   });
   it("keeps a fragment and a placeholder URL, and works with no query yet", () => {
-    expect(applyPageChange({ ...def, url: "{{base}}/things#top", params: [] }, { kind: "query", set: [["after", "a b"]] })).toMatchObject({ url: "{{base}}/things#top", params: [{ key: "after", value: "a b", enabled: true }] });
-    expect(applyPageChange({ ...def, url: "https://x/y?page=1#top", params: [] }, { kind: "query", set: [["page", "2"]] }).url).toBe("https://x/y#top");
+    const a = applyPageChange({ ...def, url: "{{base}}/things#top", params: [] }, { kind: "query", set: [["after", "a b"]] });
+    expect(a.def).toMatchObject({ url: "{{base}}/things#top", params: [{ key: "after", enabled: true }] });
+    expect(sent(a.def, { ...a.data, base: "https://x" })).toBe("https://x/things?after=a%20b#top");
+    expect(applyPageChange({ ...def, url: "https://x/y?page=1#top", params: [] }, { kind: "query", set: [["page", "2"]] }).def.url).toBe("https://x/y#top");
+  });
+  it("sets every parameter of an offset page", () => {
+    const out = applyPageChange({ ...def, url: "https://x/y", params: [] }, { kind: "query", set: [["offset", "20"], ["limit", "10"]] });
+    expect(sent(out.def, out.data)).toBe("https://x/y?offset=20&limit=10");
   });
   it("replaces the whole address for a link, dropping the request's own query rows", () => {
     const out = applyPageChange(def, { kind: "url", url: "https://api.test/things?page=2" });
-    expect(out.url).toBe("https://api.test/things?page=2");
-    expect(out.params).toEqual([]);
-    expect(out.headers).toBe(def.headers);
+    expect(out.def.params).toEqual([]);
+    expect(out.def.headers).toBe(def.headers);
+    expect(sent(out.def, out.data)).toBe("https://api.test/things?page=2");
+  });
+  it("keeps a value from the server out of the template: {{name}} in it is sent as written", () => {
+    const vars = { token: "sk-live-secret" };
+    const cursor = applyPageChange(def, { kind: "query", set: [["after", "{{token}}"]] });
+    expect(sent(cursor.def, { ...vars, ...cursor.data })).toContain("after=%7B%7Btoken%7D%7D");
+    expect(sent(cursor.def, { ...vars, ...cursor.data })).not.toContain("sk-live-secret");
+    const link = applyPageChange(def, { kind: "url", url: "https://api.test/things?x={{token}}" });
+    expect(sent(link.def, { ...vars, ...link.data })).toBe("https://api.test/things?x={{token}}");
   });
   it("does not change the request it was given", () => {
     const copy = structuredClone(def);

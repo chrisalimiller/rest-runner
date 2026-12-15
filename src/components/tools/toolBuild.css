@@ -1145,6 +1145,13 @@ button.call-request:hover {
   overflow: visible;
 }
 
+.cd-reshaped {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
 .cd-picked {
   list-style: none;
   margin: 0;
@@ -1988,6 +1995,20 @@ button.call-request:hover {
   width: 100%;
   box-sizing: border-box;
   color: var(--text);
+}
+
+/* Keep history and Alert: two plain checkboxes under the colour rules. */
+.block-edit-history {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.block-edit-history p {
+  margin: 0;
 }
 
 .block-edit-foot {

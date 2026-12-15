@@ -8,7 +8,7 @@ import { ToolUse, mayTakeFocus } from "./ToolUse";
 
 const tool = sampleTool();
 const actions: Omit<BoardActions, "onRunKey"> = { onInput: () => {}, onRetry: () => {}, onOpenRequest: () => {}, onCopy: () => {}, onPick: () => {}, onRunAction: () => {} };
-const base: SessionState = { inputs: {}, results: {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [] };
+const base: SessionState = { inputs: {}, results: {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false };
 
 function page(state: SessionState, t: Tool = tool, refreshPaused: string | null = null): string {
   return renderToStaticMarkup(
