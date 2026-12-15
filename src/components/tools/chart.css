@@ -1,31 +1,4 @@
-/* Chart block. The series colours are tokens, one set per theme; chartPalette.ts holds the same values for saved pages. */
-:root {
-  --chart-1: #58a6ff;
-  --chart-2: #ffa657;
-  --chart-3: #3fb950;
-  --chart-4: #bc8cff;
-  --chart-5: #f778ba;
-  --chart-6: #e3b341;
-}
-:root[data-theme="light"] {
-  --chart-1: #1f5fd0;
-  --chart-2: #b35900;
-  --chart-3: #176a30;
-  --chart-4: #6f3fc9;
-  --chart-5: #b0286f;
-  --chart-6: #8a6a00;
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
-    --chart-1: #1f5fd0;
-    --chart-2: #b35900;
-    --chart-3: #176a30;
-    --chart-4: #6f3fc9;
-    --chart-5: #b0286f;
-    --chart-6: #8a6a00;
-  }
-}
-
+/* Chart block. The series colours are the --chart-N tokens in styles.css, one set per theme. */
 .tool-chart {
   position: relative;
   min-width: 0;
@@ -73,7 +46,7 @@
   border-radius: var(--r-sm);
   font-size: var(--fs-sm);
   white-space: nowrap;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 4px 12px var(--shadow-pop);
 }
 .chart-tooltip-x { font-weight: 600; margin-bottom: 2px; }
 .chart-tooltip-row { display: flex; align-items: center; gap: 6px; }

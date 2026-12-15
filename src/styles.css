@@ -141,6 +141,13 @@
   --ir-1: rgba(110, 231, 110, 0.12);
   --ir-2: rgba(255, 127, 255, 0.12);
   --ir-3: rgba(79, 220, 236, 0.13);
+  /* Chart series colours: at least 4.5:1 on --bg-soft. chartPalette.ts holds the same values for a saved page (chartPalette.test.ts keeps them in step). */
+  --chart-1: #58a6ff;
+  --chart-2: #ffa657;
+  --chart-3: #3fb950;
+  --chart-4: #bc8cff;
+  --chart-5: #f778ba;
+  --chart-6: #e3b341;
   color-scheme: dark;
 }
 
@@ -248,6 +255,12 @@
   --ir-1: rgba(30, 160, 60, 0.12);
   --ir-2: rgba(190, 60, 170, 0.11);
   --ir-3: rgba(10, 150, 180, 0.13);
+  --chart-1: #1f5fd0;
+  --chart-2: #a85200;
+  --chart-3: #176a30;
+  --chart-4: #6f3fc9;
+  --chart-5: #b0286f;
+  --chart-6: #8a6a00;
   color-scheme: light;
 }
 
@@ -353,6 +366,12 @@
     --ir-1: rgba(30, 160, 60, 0.12);
     --ir-2: rgba(190, 60, 170, 0.11);
     --ir-3: rgba(10, 150, 180, 0.13);
+    --chart-1: #1f5fd0;
+    --chart-2: #a85200;
+    --chart-3: #176a30;
+    --chart-4: #6f3fc9;
+    --chart-5: #b0286f;
+    --chart-6: #8a6a00;
     color-scheme: light;
   }
 }
