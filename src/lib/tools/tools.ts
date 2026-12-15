@@ -5,6 +5,7 @@ import { isArray, load, save } from "../storage";
 import type { HttpMethod } from "../types";
 import { cleanChart } from "./chartSpec";
 import { blockTakesRules, cleanRules } from "./formatRules";
+import { cleanBlockSection, cleanBlockSpan, cleanLayout, rowFits } from "./layout";
 import { eachPlaceholders, eachPlan, findList, itemNoun, mappingsIn } from "./lists";
 import { orderCalls } from "./order";
 import { cleanPaginate } from "./paginate";
@@ -13,7 +14,6 @@ import { cleanTransforms } from "./transforms";
 import {
   BLOCK_TYPES,
   FIELD_FORMATS,
-  MAX_BLOCKS_PER_ROW,
   REFRESH_SECONDS,
   type BlockField,
   type BlockType,
@@ -237,9 +237,11 @@ function cleanField(v: unknown, type: BlockType): BlockField | null {
   };
 }
 
-function cleanBlock(v: unknown, index: number): ToolBlock | null {
+function cleanBlock(v: unknown, index: number, validSectionIds: ReadonlySet<string>): ToolBlock | null {
   if (!isObject(v) || typeof v.id !== "string" || !BLOCK_TYPES.includes(v.type as never)) return null;
   const row = typeof v.row === "number" && Number.isFinite(v.row) ? Math.max(0, Math.floor(v.row)) : index;
+  const span = cleanBlockSpan(v.span);
+  const sectionId = cleanBlockSection(v.sectionId, validSectionIds);
   const fields = (Array.isArray(v.fields) ? v.fields : []).map((f) => cleanField(f, v.type as BlockType)).filter((f): f is BlockField => f !== null);
   const chart = v.type === "chart" ? cleanChart(v.chart) : undefined;
   return {
@@ -255,6 +257,8 @@ function cleanBlock(v: unknown, index: number): ToolBlock | null {
     ...(v.expandable === true && v.type === "table" ? { expandable: true } : {}),
     ...(chart ? { chart } : {}),
     row,
+    ...(span !== undefined ? { span } : {}),
+    ...(sectionId !== undefined ? { sectionId } : {}),
   };
 }
 
@@ -273,6 +277,8 @@ export function cleanTools(input: unknown): Tool[] {
     seen.add(t.id);
     const s = isObject(t.settings) ? t.settings : {};
     const refresh = cleanRefresh(t.refresh);
+    const layout = cleanLayout(t.layout);
+    const validSectionIds = new Set(layout?.sections.map((sec) => sec.id) ?? []);
     const callIds = new Set<string>();
     const calls = (Array.isArray(t.calls) ? t.calls : []).map(cleanCall).filter((c): c is ToolCall => {
       if (!c || callIds.has(c.id)) return false;
@@ -285,13 +291,14 @@ export function cleanTools(input: unknown): Tool[] {
       description: str(t.description),
       inputs: (Array.isArray(t.inputs) ? t.inputs : []).map(cleanInput).filter((i): i is ToolInput => i !== null),
       calls,
-      blocks: (Array.isArray(t.blocks) ? t.blocks : []).map(cleanBlock).filter((b): b is ToolBlock => b !== null),
+      blocks: (Array.isArray(t.blocks) ? t.blocks : []).map((b, i) => cleanBlock(b, i, validSectionIds)).filter((b): b is ToolBlock => b !== null),
       settings: {
         environmentId: typeof s.environmentId === "string" ? s.environmentId : null,
         runOnOpen: s.runOnOpen === true,
         keepHistory: s.keepHistory !== false,
       },
       ...(refresh ? { refresh } : {}),
+      ...(layout ? { layout } : {}),
     });
   }
   return out;
@@ -406,13 +413,17 @@ export function validateTool(tool: Tool, findRequest: RequestLookup): ToolProble
   }
   problems.push(...unknownListProblems(tool));
   problems.push(...perItemProblems(tool));
-  const perRow = new Map<number, number>();
+  const perRow = new Map<string, ToolBlock[]>();
   for (const b of tool.blocks) {
-    perRow.set(b.row, (perRow.get(b.row) ?? 0) + 1);
+    const key = `${b.sectionId ?? ""}\u0000${b.row}`;
+    perRow.set(key, [...(perRow.get(key) ?? []), b]);
     if (b.callId !== undefined && !callIds.has(b.callId)) problems.push({ level: "warning", code: "unknown-block-call", message: `${b.title || "A block"} uses a call that was removed.`, blockId: b.id });
   }
-  for (const [row, n] of perRow) {
-    if (n > MAX_BLOCKS_PER_ROW) problems.push({ level: "warning", code: "too-many-in-row", message: `Row ${row + 1} has ${n} blocks; at most ${MAX_BLOCKS_PER_ROW} fit.` });
+  for (const [, list] of perRow) {
+    if (!rowFits(list)) {
+      const row = list[0].row;
+      problems.push({ level: "warning", code: "too-many-in-row", message: `Row ${row + 1} has ${list.length} blocks that do not fit side by side.` });
+    }
   }
   return problems;
 }

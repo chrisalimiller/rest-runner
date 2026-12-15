@@ -268,6 +268,29 @@ export interface ChartSpec {
 
 export const MAX_BLOCKS_PER_ROW = 3;
 
+export const GRID_COLUMNS = 12;
+export const MIN_BLOCK_SPAN = 3;
+/** Allowed explicit block widths on a 12-column row: 1/4, 1/3, 1/2, 2/3, 3/4, full. */
+export const BLOCK_SPANS = [3, 4, 6, 8, 9, 12] as const;
+export type BlockSpan = (typeof BLOCK_SPANS)[number];
+
+/** A titled section that groups rows of blocks on a tool's page. */
+export interface ToolSection {
+  id: string;
+  title: string;
+}
+
+/**
+ * Page-level section layout. Omitted when the tool has no sections, so `tabs` cannot exist without
+ * sections and tools that do not use sections stay unchanged on save.
+ */
+export interface ToolLayout {
+  /** Ordered list of sections (always non-empty when `layout` is present). */
+  sections: ToolSection[];
+  /** Show sections as tabs in Use mode instead of stacked collapsible sections. Omitted when off. */
+  tabs?: true;
+}
+
 export interface ToolBlock {
   id: string;
   type: BlockType;
@@ -286,8 +309,12 @@ export interface ToolBlock {
   expandable?: boolean;
   /** For a chart block: what it draws and where its points come from. The block's `fields` are not used. */
   chart?: ChartSpec;
-  /** Row of the page, counted from 0. Up to MAX_BLOCKS_PER_ROW blocks share a row, in array order. */
+  /** Row within the page (or within the block's section), counted from 0. */
   row: number;
+  /** Explicit width in 12ths of a row (3, 4, 6, 8, 9, 12). Omitted means auto (equal share of the row). */
+  span?: BlockSpan;
+  /** Section id matching an entry in `Tool.layout.sections`. Omitted for unsectioned blocks. */
+  sectionId?: string;
 }
 
 export interface ToolSettings {
@@ -316,6 +343,8 @@ export interface Tool {
   settings: ToolSettings;
   /** Use mode looks up again by itself this often while the tool is on screen. Off when missing. */
   refresh?: ToolRefresh;
+  /** Optional sections and tab display for the page. Omitted when the tool has no sections. */
+  layout?: ToolLayout;
 }
 
 /**
