@@ -14,7 +14,7 @@ import { newRequest } from "../../lib/defaults";
 
 const noop = () => {};
 const actions: BoardActions = { onInput: noop, onRunKey: noop, onRetry: noop, onOpenRequest: noop, onCopy: noop, onPick: noop, onRunAction: noop };
-const state: SessionState = { inputs: {}, results: {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [] };
+const state: SessionState = { inputs: {}, results: {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false };
 const find = sampleFindRequest();
 
 const view = (type: Suggestion["type"], why: string): Suggestion => ({ type, title: "T", why, fields: [{ path: "$.id", label: "ID", format: "text" }] });

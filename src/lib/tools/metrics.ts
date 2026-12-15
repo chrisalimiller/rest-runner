@@ -1,5 +1,5 @@
 import { readPath } from "../testing/jsonPath";
-import { listSource, pickRows, readCallValue } from "./engine";
+import { listSource, pickRows, readCallValue, resolveInputs } from "./engine";
 import { toneFor } from "./formatRules";
 import { chooseItem, findList } from "./lists";
 import { isMetaPath } from "./responseValue";
@@ -23,6 +23,13 @@ export const MAX_METRIC_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 /** A table column is tracked for its first rows only, so a long table cannot write thousands of readings per run. */
 export const MAX_TRACKED_ROWS = 50;
 
+/**
+ * A tool keeps the values (series) its latest run wrote and, besides those, the ones written most recently, up to this many in all
+ * (or twice what the latest run wrote, when that is more). A table whose row labels change every run, or a lookup of a different
+ * subscriber each time, adds a series each run: the ones written longest ago go first, with all their readings.
+ */
+export const MIN_SERIES_KEPT = 2 * MAX_TRACKED_ROWS;
+
 /** How many readings the inline sparkline draws (the one on screen included). */
 export const SPARKLINE_POINTS = 30;
 
@@ -39,12 +46,51 @@ export function numericValue(v: unknown): number | null {
 }
 
 /**
- * What names one tracked value: the block, the field's path, the list the field reads (when it does), and the item of the
- * list or row of the table (when there is one). JSON, so no two different values can share a key. The chart block builds
- * the same key to ask for a series.
+ * Who an item of a list or a row of a table is, in a key: the label read from it, or (no label to read) its place. A label that
+ * several rows share is told apart by which of them it is: the second "web" is ["web", 2]. Counting every row, whatever its value,
+ * keeps a row's id the same when the row before it has no number this time.
  */
-export function metricKey(blockId: string, field: Pick<BlockField, "path" | "list">, item?: string): string {
-  const parts: (string | null)[] = [blockId, field.path.trim(), field.list?.listId ?? null, item ?? null];
+export type ItemId = string | number | [label: string, occurrence: number];
+
+/** An item as a notice or a title says it: the label, "#2" for a place, "web (2)" for the second of a shared label. */
+function itemText(id: ItemId): string {
+  return typeof id === "string" ? id : typeof id === "number" ? `#${id}` : `${id[0]} (${id[1]})`;
+}
+
+/**
+ * The tool's input values (what was typed, else the default) as one short text, or null for a tool with no inputs. Looking up another
+ * subscriber is reading another value, so every series is told apart by it. A hash, so a typed token is not kept in the key.
+ */
+export function inputScope(tool: Tool, given: Readonly<Record<string, string>> = {}): string | null {
+  if (tool.inputs.length === 0) return null;
+  const values = resolveInputs(tool, { ...given });
+  return hash53(JSON.stringify(tool.inputs.map((i) => [i.name, values[i.name] ?? ""])));
+}
+
+/** cyrb53: 53 bits of an ordinary text hash, in base 36. Two different input sets are not told apart only if their hashes collide. */
+function hash53(text: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+/**
+ * What names one tracked value: the block, the field's path, the list the field reads (when it does), the item of the list or row of
+ * the table (when there is one), what a count counts (its "where", when it has one) and the tool's input values (`scope`, see inputScope).
+ * JSON, so no two different values can share a key. The chart block builds the same key to ask for a series.
+ */
+export function metricKey(blockId: string, field: Pick<BlockField, "path" | "list">, item?: ItemId, scope?: string | null): string {
+  const choice = field.list?.item;
+  // A count reads no item, so its "where" is what tells two counts of one list apart.
+  const counts = choice?.kind === "count" ? (choice.where ?? null) : null;
+  const parts: unknown[] = [blockId, field.path.trim(), field.list?.listId ?? null, item ?? null, counts, scope ?? null];
   while (parts.length > 2 && parts[parts.length - 1] === null) parts.pop();
   return JSON.stringify(parts);
 }
@@ -58,28 +104,28 @@ export interface Sample {
   name: string;
 }
 
-/** The text that names an item: its label path read from it, else its place in the list ("#2"). */
-function itemKey(labelPath: string | undefined, item: unknown, index: number): string {
+/** The id of an item: its label path read from it, else its place in the list. */
+function itemId(labelPath: string | undefined, item: unknown, index: number): string | number {
   const path = labelPath?.trim() ?? "";
-  if (path === "") return `#${index}`;
+  if (path === "") return index;
   try {
-    return valueText(readPath(item, path)) ?? `#${index}`;
+    return valueText(readPath(item, path)) ?? index;
   } catch {
-    return `#${index}`;
+    return index;
   }
 }
 
 /** The item a single value was read from, when the call has several to choose from: the picked row, or the item of the field's list. */
-function readFrom(call: ToolCall, result: CallResult, f: BlockField): string | undefined {
+function readFrom(call: ToolCall, result: CallResult, f: BlockField): ItemId | undefined {
   if (isMetaPath(f.path)) return undefined;
   if (f.list) {
     const rule = f.list.item;
     // The size of a list is one value of the list, not of an item of it. (all, each and rows are not tracked at all.)
     if (rule?.kind === "count" || rule?.kind === "all" || rule?.kind === "each" || rule?.kind === "rows") return undefined;
     const chosen = chooseItem(listSource(call, result), f.list.listId, rule);
-    return chosen.ok ? itemKey(findList(call, f.list.listId)?.labelPath, chosen.item, chosen.index) : undefined;
+    return chosen.ok ? itemId(findList(call, f.list.listId)?.labelPath, chosen.item, chosen.index) : undefined;
   }
-  if (call.pickRow && result.picked) return itemKey(call.pickRow.labelPath, pickRows(call, result)?.[result.picked.index], result.picked.index);
+  if (call.pickRow && result.picked) return itemId(call.pickRow.labelPath, pickRows(call, result)?.[result.picked.index], result.picked.index);
   return undefined;
 }
 
@@ -87,21 +133,29 @@ function label(block: ToolBlock, f: BlockField): string {
   return (block.type === "number" ? block.title : "") || f.label || f.path;
 }
 
-function singleSample(block: ToolBlock, call: ToolCall, result: CallResult, f: BlockField): Sample[] {
+function singleSample(block: ToolBlock, call: ToolCall, result: CallResult, f: BlockField, scope: string | null): Sample[] {
   const read = readCallValue(call, result, f.path, f.list);
   const value = read.ok ? numericValue(read.value) : null;
   if (value === null) return [];
   const item = readFrom(call, result, f);
-  return [{ metricKey: metricKey(block.id, f, item), value, field: f, name: item === undefined ? label(block, f) : `${label(block, f)} · ${item}` }];
+  return [{ metricKey: metricKey(block.id, f, item, scope), value, field: f, name: item === undefined ? label(block, f) : `${label(block, f)} · ${itemText(item)}` }];
 }
 
-function tableSamples(block: ToolBlock, call: ToolCall, result: CallResult, f: BlockField): Sample[] {
+function tableSamples(block: ToolBlock, call: ToolCall, result: CallResult, f: BlockField, scope: string | null): Sample[] {
   const labelPath = block.listId !== undefined ? findList(call, block.listId)?.labelPath : call.pickRow?.labelPath;
-  const used = new Set<string>();
+  const seen = new Map<string, number>();
   const out: Sample[] = [];
   tableRows(call, result, block.listId)
     .slice(0, MAX_TRACKED_ROWS)
     .forEach((row, i) => {
+      const base = itemId(labelPath, row, i);
+      // Rows that share a label are told apart by which one they are, counted before the value is read so that a row with no number does not move the ones after it.
+      let id: ItemId = base;
+      if (typeof base === "string") {
+        const nth = (seen.get(base) ?? 0) + 1;
+        seen.set(base, nth);
+        if (nth > 1) id = [base, nth];
+      }
       let raw: unknown;
       try {
         raw = readPath(row, f.path);
@@ -110,30 +164,26 @@ function tableSamples(block: ToolBlock, call: ToolCall, result: CallResult, f: B
       }
       const value = numericValue(raw);
       if (value === null) return;
-      let item = itemKey(labelPath, row, i);
-      // Two rows with the same label must not write over each other's reading.
-      if (used.has(item)) item = `${item}#${i}`;
-      used.add(item);
-      out.push({ metricKey: metricKey(block.id, f, item), value, field: f, name: `${label(block, f)} · ${item}` });
+      out.push({ metricKey: metricKey(block.id, f, id, scope), value, field: f, name: `${label(block, f)} · ${itemText(id)}` });
     });
   return out;
 }
 
 /** The readings one block holds, from the answer of its call. None when the call has no good answer: a failed value is never a reading. */
-export function blockSamples(block: ToolBlock, call: ToolCall | undefined, result: CallResult | undefined): Sample[] {
+export function blockSamples(block: ToolBlock, call: ToolCall | undefined, result: CallResult | undefined, scope: string | null = null): Sample[] {
   if (!call || !result || !blockTakesTrack(block.type) || callView({ result, sending: false, lookingUp: false }).kind !== "ok") return [];
   // A Number block shows its first field only.
   const fields = block.type === "number" ? block.fields.slice(0, 1) : block.fields;
   return fields.flatMap((f) => {
     if (f.track !== true || !fieldCanTrack(block.type, f)) return [];
-    return block.type === "table" ? tableSamples(block, call, result, f) : singleSample(block, call, result, f);
+    return block.type === "table" ? tableSamples(block, call, result, f, scope) : singleSample(block, call, result, f, scope);
   });
 }
 
-/** Every reading a finished lookup holds, for the fields that keep a history. */
-export function collectSamples(tool: Tool, results: Readonly<Record<string, CallResult>>): Sample[] {
+/** Every reading a finished lookup holds, for the fields that keep a history. `scope` is the lookup's inputScope. */
+export function collectSamples(tool: Tool, results: Readonly<Record<string, CallResult>>, scope: string | null = null): Sample[] {
   const calls = new Map(tool.calls.map((c) => [c.id, c]));
-  return tool.blocks.flatMap((b) => (b.callId === undefined ? [] : blockSamples(b, calls.get(b.callId), results[b.callId])));
+  return tool.blocks.flatMap((b) => (b.callId === undefined ? [] : blockSamples(b, calls.get(b.callId), results[b.callId], scope)));
 }
 
 export function samplesToPoints(toolId: string, samples: readonly Sample[], at: number): MetricPoint[] {
@@ -155,6 +205,18 @@ export function expiredPoints(points: readonly MetricPoint[], now: number): Metr
       .slice(0, MAX_POINTS_PER_METRIC),
   );
   return points.filter((p) => !keep.has(p));
+}
+
+/**
+ * The values of one tool to remove entirely, so that labels that change every run cannot grow the store without bound. `newest` is the
+ * time of the newest reading of each value the tool holds, `written` the values this write touched (those are always kept; see MIN_SERIES_KEPT).
+ */
+export function evictedSeries(newest: ReadonlyMap<string, number>, written: ReadonlySet<string>): string[] {
+  const keep = Math.max(MIN_SERIES_KEPT, 2 * written.size);
+  if (newest.size <= keep) return [];
+  const earlier = [...newest].filter(([key]) => !written.has(key)).sort((a, b) => b[1] - a[1]);
+  const room = Math.max(0, keep - (newest.size - earlier.length));
+  return earlier.slice(room).map(([key]) => key);
 }
 
 // ---- the series a block or chart reads ----
@@ -304,33 +366,42 @@ export function alertMessage(toolName: string, alerts: readonly MetricAlert[]): 
 
 /** Where readings are kept. The real one is IndexedDB (metricsStore.ts); tests pass a map. */
 export interface MetricsSink {
-  /** The newest stored reading of each of these values (a value with none is missing from the map). */
-  latest(toolId: string, keys: readonly string[]): Promise<Map<string, MetricPoint>>;
-  /** Stores the readings, then removes the ones that are too old or too many. `now` is the clock the retention reads. */
-  append(points: readonly MetricPoint[], now: number): Promise<void>;
+  /**
+   * Stores the readings of one tool's run and gives back, for each value in it, the newest reading that was stored before (a value
+   * with none is missing from the map). The reading of the earlier state and the storing are one step that nothing can come between,
+   * so two runs written at once see each other in turn and an alert is decided on what really came first. Removes in the same step what
+   * is too old (MAX_METRIC_AGE_MS, in the whole store), too many for one value (MAX_POINTS_PER_METRIC) and too many values for the tool
+   * (evictedSeries). `now` is the clock the retention reads.
+   */
+  append(points: readonly MetricPoint[], now: number): Promise<Map<string, MetricPoint>>;
+  /** Removes the readings of every tool not in `live`. */
+  removeOrphans(live: ReadonlySet<string>): Promise<void>;
 }
 
-/** Stores the readings of a finished run and returns the alerts it raises. Nothing tracked means nothing is read or written. */
-export async function recordRun(sink: MetricsSink, tool: Tool, results: Readonly<Record<string, CallResult>>, at: number, now: number = at): Promise<MetricAlert[]> {
-  const samples = collectSamples(tool, results);
+/** Stores the readings of a finished run and returns the alerts it raises. Nothing tracked means nothing is read or written. `scope` is the run's inputScope. */
+export async function recordRun(sink: MetricsSink, tool: Tool, results: Readonly<Record<string, CallResult>>, at: number, now: number = at, scope: string | null = null): Promise<MetricAlert[]> {
+  const samples = collectSamples(tool, results, scope);
   if (samples.length === 0) return [];
-  // Without the earlier readings the run is still stored; it just cannot say what changed.
-  const previous = await sink.latest(tool.id, samples.map((s) => s.metricKey)).catch(() => new Map<string, MetricPoint>());
-  const alerts = newAlerts(samples, previous, at);
-  await sink.append(samplesToPoints(tool.id, samples, at), now);
-  return alerts;
+  const previous = await sink.append(samplesToPoints(tool.id, samples, at), now);
+  return newAlerts(samples, previous, at);
 }
 
-/** What a session calls after a lookup or refresh finished (with the time that lookup started). */
-export type RecordMetrics = (tool: Tool, results: Readonly<Record<string, CallResult>>, at: number) => Promise<void>;
+/** What a session calls after a lookup or refresh finished: the time that run started and its inputScope. */
+export type RecordMetrics = (tool: Tool, results: Readonly<Record<string, CallResult>>, at: number, scope: string | null) => Promise<void>;
 
 /**
  * The function a session calls: stores the run, tells `onWritten` which tool got new readings (so a block reads again), and hands the
- * run's alerts to `onAlerts` only after they are stored, so a notice never comes from a run that was not kept.
+ * run's alerts to `onAlerts` only after they are stored, so a notice never comes from a run that was not kept. `live` is the ids of the
+ * tools that exist: a run of a tool that was deleted meanwhile is not stored, and what was stored of it is removed, with no notice.
  */
-export function metricsRecorder(sink: MetricsSink, onAlerts: (tool: Tool, alerts: MetricAlert[]) => void, onWritten: (toolId: string) => void): RecordMetrics {
-  return async (tool, results, at) => {
-    const alerts = await recordRun(sink, tool, results, at, Date.now());
+export function metricsRecorder(sink: MetricsSink, onAlerts: (tool: Tool, alerts: MetricAlert[]) => void, onWritten: (toolId: string) => void, live: () => ReadonlySet<string>): RecordMetrics {
+  return async (tool, results, at, scope) => {
+    if (!live().has(tool.id)) return;
+    const alerts = await recordRun(sink, tool, results, at, Date.now(), scope);
+    const exists = live();
+    // The sweep also removes what a deleted tool left behind that no delete reached (the app closed, or the Undo notice was pushed out).
+    await sink.removeOrphans(exists).catch(() => {});
+    if (!exists.has(tool.id)) return;
     onWritten(tool.id);
     if (alerts.length > 0) onAlerts(tool, alerts);
   };

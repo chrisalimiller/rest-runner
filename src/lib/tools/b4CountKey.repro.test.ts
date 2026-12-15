@@ -33,10 +33,11 @@ function keyedSink(): MetricsSink & { rows: Map<string, MetricPoint> } {
   const rows = new Map<string, MetricPoint>();
   return {
     rows,
-    latest: async () => new Map(),
     append: async (points) => {
       for (const p of points) rows.set(JSON.stringify([p.toolId, p.metricKey, p.at]), p);
+      return new Map();
     },
+    removeOrphans: async () => {},
   };
 }
 

@@ -80,11 +80,13 @@ describe("refreshPlan", () => {
 });
 
 describe("runInFlight", () => {
-  it("is true for a lookup, a refresh or a call still sent, and false otherwise", () => {
-    expect(runInFlight({ running: false, refreshing: false, sending: [] })).toBe(false);
-    expect(runInFlight({ running: true, refreshing: false, sending: [] })).toBe(true);
-    expect(runInFlight({ running: false, refreshing: true, sending: [] })).toBe(true);
-    expect(runInFlight({ running: false, refreshing: false, sending: ["c1"] })).toBe(true);
+  it("is true for a lookup, a refresh, readings still being stored or a call still sent, and false otherwise", () => {
+    const idle = { running: false, refreshing: false, recording: false, sending: [] };
+    expect(runInFlight(idle)).toBe(false);
+    expect(runInFlight({ ...idle, running: true })).toBe(true);
+    expect(runInFlight({ ...idle, refreshing: true })).toBe(true);
+    expect(runInFlight({ ...idle, recording: true })).toBe(true);
+    expect(runInFlight({ ...idle, sending: ["c1"] })).toBe(true);
   });
 });
 

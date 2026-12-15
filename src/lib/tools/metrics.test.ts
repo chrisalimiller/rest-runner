@@ -4,12 +4,15 @@ import {
   blockSamples,
   changeText,
   collectSamples,
+  evictedSeries,
   expiredPoints,
+  inputScope,
   MAX_METRIC_AGE_MS,
   MAX_POINTS_PER_METRIC,
   MAX_TRACKED_ROWS,
   metricKey,
   metricsRecorder,
+  MIN_SERIES_KEPT,
   newAlerts,
   numericValue,
   recordRun,
@@ -22,6 +25,7 @@ import {
   trendOf,
   type MetricsSink,
 } from "./metrics";
+import { memoryMetricsSink } from "./metricsTestHelper";
 import { newBlock, newCall, newTool } from "./tools";
 import type { BlockField, CallResult, FormatRule, MetricPoint, Tool, ToolBlock } from "./types";
 
@@ -61,6 +65,54 @@ describe("metricKey", () => {
   it("two different values never share a key", () => {
     const keys = [metricKey("b1", { path: "a" }), metricKey("b2", { path: "a" }), metricKey("b1", { path: "b" }), metricKey("b1", { path: "a" }, "x"), metricKey("b1", { path: "a", list: { listId: "x" } }), metricKey("b1", { path: "a|b" }), metricKey("b1", { path: "a" }, "b")];
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("an item told apart by its place, by its label or as the second of a shared label are three different items", () => {
+    const keys = [metricKey("b1", { path: "a" }, 2), metricKey("b1", { path: "a" }, "#2"), metricKey("b1", { path: "a" }, ["web", 2]), metricKey("b1", { path: "a" }, "web#2"), metricKey("b1", { path: "a" }, "web")];
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("the input values of the tool are part of the key", () => {
+    const path = { path: "$.balance" };
+    expect(metricKey("b1", path, undefined, "abc")).toBe('["b1","$.balance",null,null,null,"abc"]');
+    expect(metricKey("b1", path, "x", "abc")).not.toBe(metricKey("b1", path, "x", "abd"));
+    expect(metricKey("b1", path, undefined, null)).toBe(metricKey("b1", path));
+  });
+
+  it("two counts of one list are told apart by what they count", () => {
+    const count = (where?: { field: string; op: "eq"; value: { fixed: string } }) => ({ path: "$", list: { listId: "l1", item: { kind: "count" as const, ...(where ? { where } : {}) } } });
+    const failed = count({ field: "status", op: "eq", value: { fixed: "failed" } });
+    const open = count({ field: "status", op: "eq", value: { fixed: "open" } });
+    expect(new Set([metricKey("b1", count()), metricKey("b1", failed), metricKey("b1", open)]).size).toBe(3);
+    expect(metricKey("b1", failed)).toBe(metricKey("b1", { ...failed }));
+  });
+});
+
+describe("inputScope", () => {
+  const withInputs = (...names: string[]): Tool => ({ ...toolWith([]), inputs: names.map((name) => ({ name, label: name, kind: "text" as const, ...(name === "region" ? { default: "eu" } : {}) })) });
+
+  it("is null for a tool with no inputs, so its keys stay as they were", () => {
+    expect(inputScope(toolWith([]), { anything: "x" })).toBeNull();
+  });
+
+  it("is the same for the same values, whatever else was typed, and different for different values", () => {
+    const tool = withInputs("subscriberId");
+    expect(inputScope(tool, { subscriberId: "100" })).toBe(inputScope(tool, { subscriberId: "100", unrelated: "x" }));
+    expect(inputScope(tool, { subscriberId: "100" })).not.toBe(inputScope(tool, { subscriberId: "200" }));
+  });
+
+  it("reads an empty input as its default, and an empty one as another value than a typed one", () => {
+    const tool = withInputs("region");
+    expect(inputScope(tool, {})).toBe(inputScope(tool, { region: "eu" }));
+    expect(inputScope(tool, { region: "us" })).not.toBe(inputScope(tool, {}));
+  });
+
+  it("does not hold the typed text", () => {
+    expect(inputScope(withInputs("token"), { token: "s3cret-token-value" })).not.toContain("s3cret");
+  });
+
+  it("tells a value moved between two inputs from the first one", () => {
+    expect(inputScope(withInputs("a", "b"), { a: "x", b: "" })).not.toBe(inputScope(withInputs("a", "b"), { a: "", b: "x" }));
   });
 });
 
@@ -144,7 +196,7 @@ describe("what a lookup holds: a list item or picked row", () => {
   it("an item of a list with no label path is named by its place", () => {
     const call = withLists({ lists: [{ id: "l1", name: "Hosts", path: "$.hosts", labelPath: "", choose: { kind: "index", index: 1 } }] });
     const block = newBlock("fields", 0, { id: "b1", callId: "c1", fields: [field("cpu", { list: { listId: "l1" } })] });
-    expect(collectSamples(toolWith([block], [call]), { c1: done("c1", body) })[0].metricKey).toContain("#1");
+    expect(collectSamples(toolWith([block], [call]), { c1: done("c1", body) })[0].metricKey).toBe(metricKey("b1", { path: "cpu", list: { listId: "l1" } }, 1));
   });
 
   it("the number of items in a list is one value with no item in its key", () => {
@@ -195,10 +247,38 @@ describe("what a lookup holds: Table columns", () => {
 
   it("rows of a table with no label path are named by their place, and rows with the same label are told apart", () => {
     const plain = { ...call, lists: [{ ...call.lists[0], labelPath: "" }] };
-    expect(collectSamples(toolWith([table([field("cpu")])], [plain]), { c1: done("c1", body) }).map((s) => s.metricKey)).toEqual([metricKey("b1", { path: "cpu" }, "#0"), metricKey("b1", { path: "cpu" }, "#1")]);
+    expect(collectSamples(toolWith([table([field("cpu")])], [plain]), { c1: done("c1", body) }).map((s) => s.metricKey)).toEqual([metricKey("b1", { path: "cpu" }, 0), metricKey("b1", { path: "cpu" }, 1)]);
     const twins = { hosts: [{ name: "web", cpu: 1 }, { name: "web", cpu: 2 }] };
     const keys = collectSamples(toolWith([table([field("cpu")])], [call]), { c1: done("c1", twins) }).map((s) => s.metricKey);
     expect(new Set(keys).size).toBe(2);
+  });
+
+  it("rows that share a label keep a key of their own that does not move when the row before has no number this time", () => {
+    const keysOf = (hosts: unknown[]) => collectSamples(toolWith([table([field("cpu")])], [call]), { c1: done("c1", { hosts }) }).map((s) => [s.metricKey, s.value] as const);
+    const web = (cpu: number | null) => ({ name: "web", cpu });
+    const key = (n: number) => metricKey("b1", { path: "cpu" }, n === 1 ? "web" : ["web", n]);
+    expect(keysOf([web(1), web(2), web(3)])).toEqual([[key(1), 1], [key(2), 2], [key(3), 3]]);
+    // The second web is the second web whether or not the first has a reading.
+    expect(keysOf([web(null), web(95)])).toEqual([[key(2), 95]]);
+    expect(keysOf([web(10), web(95)])).toEqual([[key(1), 10], [key(2), 95]]);
+  });
+
+  it("a row labelled like the disambiguated one of another row is a row of its own", () => {
+    const keys = collectSamples(toolWith([table([field("cpu")])], [call]), { c1: done("c1", { hosts: [{ name: "web#2", cpu: 95 }, { name: "web", cpu: 50 }, { name: "web", cpu: 10 }] }) }).map((s) => s.metricKey);
+    expect(new Set(keys).size).toBe(3);
+  });
+
+  it("names the second of a shared label as it reads, and a row with no label by its place", () => {
+    const names = collectSamples(toolWith([table([field("cpu", { label: "CPU" })])], [call]), { c1: done("c1", { hosts: [{ name: "web", cpu: 1 }, { name: "web", cpu: 2 }] }) }).map((s) => s.name);
+    expect(names).toEqual(["CPU · web", "CPU · web (2)"]);
+    const plain = { ...call, lists: [{ ...call.lists[0], labelPath: "" }] };
+    expect(collectSamples(toolWith([table([field("cpu", { label: "CPU" })])], [plain]), { c1: done("c1", body) }).map((s) => s.name)).toEqual(["CPU · #0", "CPU · #1"]);
+  });
+
+  it("the readings of a run are under the inputs it was looked up with", () => {
+    const keys = (scope: string | null) => collectSamples(toolWith([table([field("cpu")])], [call]), { c1: done("c1", body) }, scope).map((s) => s.metricKey);
+    expect(keys("abc")).toEqual([metricKey("b1", { path: "cpu" }, "web-1", "abc"), metricKey("b1", { path: "cpu" }, "web-2", "abc")]);
+    expect(keys("abc").some((k) => keys("abd").includes(k))).toBe(false);
   });
 
   it("a long table keeps history for its first rows only", () => {
@@ -209,7 +289,7 @@ describe("what a lookup holds: Table columns", () => {
   it("a table on a response that is a list names rows by place, and a failed call gives nothing", () => {
     const direct = newBlock("table", 0, { id: "b1", callId: "c1", fields: [field("cpu")] });
     const t = toolWith([direct], [{ ...newCall("r", "Stats"), id: "c1" }]);
-    expect(collectSamples(t, { c1: done("c1", [{ cpu: 1 }, { cpu: 2 }]) }).map((s) => [s.metricKey, s.value])).toEqual([[metricKey("b1", { path: "cpu" }, "#0"), 1], [metricKey("b1", { path: "cpu" }, "#1"), 2]]);
+    expect(collectSamples(t, { c1: done("c1", [{ cpu: 1 }, { cpu: 2 }]) }).map((s) => [s.metricKey, s.value])).toEqual([[metricKey("b1", { path: "cpu" }, 0), 1], [metricKey("b1", { path: "cpu" }, 1), 2]]);
     expect(collectSamples(t, { c1: done("c1", [{ cpu: 1 }], 503) })).toEqual([]);
   });
 
@@ -483,121 +563,163 @@ describe("alertMessage", () => {
 });
 
 describe("recording a run", () => {
-  function memorySink(): MetricsSink & { points: MetricPoint[]; latestCalls: number } {
-    const sink = {
-      points: [] as MetricPoint[],
-      latestCalls: 0,
-      async latest(toolId: string, keys: readonly string[]) {
-        sink.latestCalls++;
-        const out = new Map<string, MetricPoint>();
-        for (const k of keys) {
-          const mine = sink.points.filter((p) => p.toolId === toolId && p.metricKey === k).sort((a, b) => b.at - a.at);
-          if (mine[0]) out.set(k, mine[0]);
-        }
-        return out;
-      },
-      async append(points: readonly MetricPoint[], now: number) {
-        for (const p of points) {
-          sink.points = sink.points.filter((x) => !(x.toolId === p.toolId && x.metricKey === p.metricKey && x.at === p.at));
-          sink.points.push(p);
-        }
-        sink.points = sink.points.filter((p) => !expiredPoints(sink.points.filter((x) => x.metricKey === p.metricKey), now).includes(p));
-      },
-    };
-    return sink;
-  }
   const alerting = () => toolWith([numberBlock({}, field("$.cpu", { alert: true, rules: [critical("90")] }))]);
 
   it("stores a reading for each tracked value", async () => {
-    const sink = memorySink();
-    await recordRun(sink, alerting(), { c1: done("c1", { cpu: 40 }) }, 1000);
-    expect(sink.points).toEqual([{ toolId: "tool", metricKey: metricKey("b1", { path: "$.cpu" }), at: 1000, value: 40 }]);
+    const store = memoryMetricsSink();
+    await recordRun(store.sink, alerting(), { c1: done("c1", { cpu: 40 }) }, 1000);
+    expect(store.points).toEqual([{ toolId: "tool", metricKey: metricKey("b1", { path: "$.cpu" }), at: 1000, value: 40 }]);
   });
 
   it("touches nothing when no field keeps a history", async () => {
-    const sink = memorySink();
+    const store = memoryMetricsSink();
     const tool = toolWith([numberBlock({}, { path: "$.cpu", label: "", format: "number" })]);
-    expect(await recordRun(sink, tool, { c1: done("c1", { cpu: 40 }) }, 1000)).toEqual([]);
-    expect(sink.latestCalls).toBe(0);
-    expect(sink.points).toEqual([]);
+    expect(await recordRun(store.sink, tool, { c1: done("c1", { cpu: 40 }) }, 1000)).toEqual([]);
+    expect(store.appends).toBe(0);
+    expect(store.points).toEqual([]);
   });
 
   it("stores nothing for a call that failed", async () => {
-    const sink = memorySink();
-    await recordRun(sink, alerting(), { c1: done("c1", { cpu: 40 }, 500) }, 1000);
-    expect(sink.points).toEqual([]);
+    const store = memoryMetricsSink();
+    await recordRun(store.sink, alerting(), { c1: done("c1", { cpu: 40 }, 500) }, 1000);
+    expect(store.points).toEqual([]);
   });
 
   it("raises an alert on the run where the value crosses, not on the ones before or after", async () => {
-    const sink = memorySink();
+    const store = memoryMetricsSink();
     const tool = alerting();
-    const run = (cpu: number, at: number) => recordRun(sink, tool, { c1: done("c1", { cpu }) }, at);
+    const run = (cpu: number, at: number) => recordRun(store.sink, tool, { c1: done("c1", { cpu }) }, at);
     expect(await run(40, 1000)).toEqual([]);
     expect(await run(95, 2000)).toHaveLength(1);
     expect(await run(96, 3000)).toEqual([]);
     expect(await run(20, 4000)).toEqual([]);
     expect(await run(91, 5000)).toHaveLength(1);
-    expect(sink.points).toHaveLength(5);
+    expect(store.points).toHaveLength(5);
   });
 
   it("recording the same run twice leaves the same readings and raises nothing the second time", async () => {
-    const sink = memorySink();
+    const store = memoryMetricsSink();
     const tool = alerting();
-    await recordRun(sink, tool, { c1: done("c1", { cpu: 40 }) }, 1000);
-    const first = await recordRun(sink, tool, { c1: done("c1", { cpu: 95 }) }, 2000);
-    const again = await recordRun(sink, tool, { c1: done("c1", { cpu: 95 }) }, 2000);
+    await recordRun(store.sink, tool, { c1: done("c1", { cpu: 40 }) }, 1000);
+    const first = await recordRun(store.sink, tool, { c1: done("c1", { cpu: 95 }) }, 2000);
+    const again = await recordRun(store.sink, tool, { c1: done("c1", { cpu: 95 }) }, 2000);
     expect(first).toHaveLength(1);
     expect(again).toEqual([]);
-    expect(sink.points.map((p) => p.at)).toEqual([1000, 2000]);
+    expect(store.points.map((p) => p.at)).toEqual([1000, 2000]);
   });
 
-  it("still stores the run when the earlier readings cannot be read, and says nothing about change", async () => {
-    const sink = memorySink();
-    sink.latest = () => Promise.reject(new Error("db is closed"));
-    expect(await recordRun(sink, alerting(), { c1: done("c1", { cpu: 99 }) }, 1000)).toEqual([]);
-    expect(sink.points).toHaveLength(1);
+  it("two runs written at once raise one alert between them: each is decided on what the other stored", async () => {
+    const store = memoryMetricsSink(5);
+    const tool = alerting();
+    await recordRun(store.sink, tool, { c1: done("c1", { cpu: 40 }) }, 1000);
+    const [a, b] = await Promise.all([recordRun(store.sink, tool, { c1: done("c1", { cpu: 95 }) }, 2000), recordRun(store.sink, tool, { c1: done("c1", { cpu: 96 }) }, 3000)]);
+    expect([a.length, b.length]).toEqual([1, 0]);
+  });
+
+  it("stores the run under the inputs it was looked up with", async () => {
+    const store = memoryMetricsSink();
+    const tool = alerting();
+    await recordRun(store.sink, tool, { c1: done("c1", { cpu: 40 }) }, 1000, 1000, "abc");
+    expect(store.points.map((p) => p.metricKey)).toEqual([metricKey("b1", { path: "$.cpu" }, undefined, "abc")]);
   });
 
   it("fails when the readings cannot be stored", async () => {
-    const sink = memorySink();
-    sink.append = () => Promise.reject(new Error("quota"));
-    await expect(recordRun(sink, alerting(), { c1: done("c1", { cpu: 1 }) }, 1000)).rejects.toThrow("quota");
+    const store = memoryMetricsSink();
+    store.sink.append = () => Promise.reject(new Error("quota"));
+    await expect(recordRun(store.sink, alerting(), { c1: done("c1", { cpu: 1 }) }, 1000)).rejects.toThrow("quota");
   });
 
   it("applies retention as it writes", async () => {
-    const sink = memorySink();
+    const store = memoryMetricsSink();
     const tool = alerting();
     const NOW = Date.UTC(2026, 11, 14);
-    await recordRun(sink, tool, { c1: done("c1", { cpu: 1 }) }, NOW - MAX_METRIC_AGE_MS - 5000, NOW - MAX_METRIC_AGE_MS - 5000);
-    await recordRun(sink, tool, { c1: done("c1", { cpu: 2 }) }, NOW, NOW);
-    expect(sink.points.map((p) => p.value)).toEqual([2]);
+    await recordRun(store.sink, tool, { c1: done("c1", { cpu: 1 }) }, NOW - MAX_METRIC_AGE_MS - 5000, NOW - MAX_METRIC_AGE_MS - 5000);
+    await recordRun(store.sink, tool, { c1: done("c1", { cpu: 2 }) }, NOW, NOW);
+    expect(store.points.map((p) => p.value)).toEqual([2]);
+  });
+
+  it("removes the readings of a value the tool stopped writing once they are 90 days old", async () => {
+    const store = memoryMetricsSink();
+    const NOW = Date.UTC(2026, 11, 14);
+    const old = NOW - MAX_METRIC_AGE_MS - 5000;
+    await recordRun(store.sink, toolWith([numberBlock({}, field("$.old", { alert: true }))]), { c1: done("c1", { old: 1 }) }, old, old);
+    await recordRun(store.sink, alerting(), { c1: done("c1", { cpu: 2 }) }, NOW, NOW);
+    expect(store.points.map((p) => p.value)).toEqual([2]);
+  });
+});
+
+describe("evictedSeries", () => {
+  const seriesAt = (n: number, at: (i: number) => number) => new Map(Array.from({ length: n }, (_, i) => [`k${i}`, at(i)] as const));
+
+  it("keeps everything while a tool holds no more than MIN_SERIES_KEPT values", () => {
+    expect(evictedSeries(seriesAt(MIN_SERIES_KEPT, (i) => i), new Set(["k0"]))).toEqual([]);
+  });
+
+  it("past that, drops the values written longest ago and keeps the ones this write touched", () => {
+    const newest = seriesAt(MIN_SERIES_KEPT + 3, (i) => 100 + i);
+    // k0 is the oldest of all but this write touched it.
+    expect(evictedSeries(newest, new Set(["k0"])).sort()).toEqual(["k1", "k2", "k3"].sort());
+  });
+
+  it("lets a write that touched many values keep twice as many", () => {
+    const newest = seriesAt(MIN_SERIES_KEPT * 2 + 1, (i) => i);
+    const written = new Set(Array.from({ length: MIN_SERIES_KEPT }, (_, i) => `k${i + MIN_SERIES_KEPT + 1}`));
+    expect(evictedSeries(newest, written)).toHaveLength(1);
+  });
+
+  it("never drops a value of the write, even when none else would be kept", () => {
+    const newest = seriesAt(MIN_SERIES_KEPT + 20, () => 5);
+    const written = new Set(["k0", "k1"]);
+    const gone = evictedSeries(newest, written);
+    expect(gone).toHaveLength(20);
+    expect(gone.some((k) => written.has(k))).toBe(false);
   });
 });
 
 describe("metricsRecorder", () => {
   const tool = toolWith([numberBlock({}, field("$.cpu", { alert: true, rules: [critical("90")] }))]);
+  const liveSet = new Set(["tool"]);
+  const live = () => liveSet;
   const sinkOf = (log: string[], prevValue?: number): MetricsSink => ({
-    latest: async () => new Map(prevValue === undefined ? [] : [[metricKey("b1", { path: "$.cpu" }), { toolId: "tool", metricKey: metricKey("b1", { path: "$.cpu" }), at: 1, value: prevValue }]]),
-    append: async () => void log.push("stored"),
+    append: async () => {
+      log.push("stored");
+      const key = metricKey("b1", { path: "$.cpu" });
+      return new Map(prevValue === undefined ? [] : [[key, { toolId: "tool", metricKey: key, at: 1, value: prevValue }]]);
+    },
+    removeOrphans: async () => void log.push("swept"),
   });
 
   it("tells the alerts after the run is stored, and which tool has new readings", async () => {
     const log: string[] = [];
-    const record = metricsRecorder(sinkOf(log, 10), (_t, alerts) => log.push(`alerts:${alerts.length}`), (id) => log.push(`written:${id}`));
-    await record(tool, { c1: done("c1", { cpu: 99 }) }, 2000);
-    expect(log).toEqual(["stored", "written:tool", "alerts:1"]);
+    const record = metricsRecorder(sinkOf(log, 10), (_t, alerts) => log.push(`alerts:${alerts.length}`), (id) => log.push(`written:${id}`), live);
+    await record(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null);
+    expect(log).toEqual(["stored", "swept", "written:tool", "alerts:1"]);
   });
 
   it("raises no notice when nothing newly matches", async () => {
     const onAlerts = vi.fn();
-    await metricsRecorder(sinkOf([], 99), onAlerts, () => {})(tool, { c1: done("c1", { cpu: 99 }) }, 2000);
+    await metricsRecorder(sinkOf([], 99), onAlerts, () => {}, live)(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null);
     expect(onAlerts).not.toHaveBeenCalled();
   });
 
   it("raises no notice for a run that could not be stored", async () => {
     const onAlerts = vi.fn();
     const sink = { ...sinkOf([], 10), append: () => Promise.reject(new Error("quota")) };
-    await expect(metricsRecorder(sink, onAlerts, () => {})(tool, { c1: done("c1", { cpu: 99 }) }, 2000)).rejects.toThrow("quota");
+    await expect(metricsRecorder(sink, onAlerts, () => {}, live)(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null)).rejects.toThrow("quota");
     expect(onAlerts).not.toHaveBeenCalled();
+  });
+
+  it("stores nothing for a tool that is not there any more", async () => {
+    const log: string[] = [];
+    await metricsRecorder(sinkOf(log, 10), () => log.push("alert"), () => log.push("written"), () => new Set(["other"]))(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null);
+    expect(log).toEqual([]);
+  });
+
+  it("removes what it stored and says nothing when the tool was deleted while it was being stored", async () => {
+    const log: string[] = [];
+    const exists = new Set(["tool"]);
+    const sink: MetricsSink = { ...sinkOf(log, 10), append: async () => (exists.delete("tool"), new Map()) };
+    await metricsRecorder(sink, () => log.push("alert"), () => log.push("written"), () => exists)(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null);
+    expect(log).toEqual(["swept"]);
   });
 });

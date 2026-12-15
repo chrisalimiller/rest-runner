@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { SendFn } from "../batch";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
 import type { PreparedRequest, SendOutcome } from "../types";
-import { metricKey, recordRun, type MetricsSink, type RecordMetrics } from "./metrics";
+import { inputScope, metricKey, recordRun, type RecordMetrics } from "./metrics";
+import { memoryMetricsSink } from "./metricsTestHelper";
+import { runInFlight } from "./refresh";
 import { sampleFindRequest, sampleReply, sampleTool } from "./sample";
 import { ToolSession, type LookupDeps } from "./session";
-import type { MetricPoint, Tool } from "./types";
+import type { Tool } from "./types";
 
 /** A fake server that answers from the sample replies, and can be told to fail a url. */
 function server() {
@@ -27,22 +29,25 @@ function trackedTool(): Tool {
   return { ...tool, blocks: tool.blocks.map((b) => (b.id === "b-balance" || b.id === "b-usage" ? { ...b, fields: b.fields.map((f) => ({ ...f, track: true as const })) } : b)) };
 }
 
-const BALANCE = metricKey("b-balance", { path: "$.balance" });
-const USAGE = metricKey("b-usage", { path: "$.dataGb" });
+const INPUTS = { subscriberId: "100234" };
+// The example tool asks for a subscriber, so each subscriber's readings are a series of their own.
+const SCOPE = inputScope(trackedTool(), INPUTS);
+const BALANCE = metricKey("b-balance", { path: "$.balance" }, undefined, SCOPE);
+const USAGE = metricKey("b-usage", { path: "$.dataGb" }, undefined, SCOPE);
 
 const depsOf = (send: SendFn, extra: Partial<LookupDeps> = {}): LookupDeps => ({ findRequest: sampleFindRequest(), envVars: { baseUrl: "https://api.test" }, send, scripts: inlineScriptRunner, save: async () => true, ...extra });
-const INPUTS = { subscriberId: "100234" };
 /** The example tool has seven calls; the last is a write call (an Action button), which Look up never sends. */
 const LOOKUP_CALLS = 6;
 
 /** A sink that keeps points in a list, so a recorder can be run end to end. */
 function memorySink() {
-  const points: MetricPoint[] = [];
-  const sink: MetricsSink = {
-    latest: async (toolId, keys) => new Map(keys.flatMap((k) => { const mine = points.filter((p) => p.toolId === toolId && p.metricKey === k).sort((a, b) => b.at - a.at)[0]; return mine ? [[k, mine] as const] : []; })),
-    append: async (more) => void points.push(...more),
+  const store = memoryMetricsSink();
+  return {
+    get points() {
+      return store.points;
+    },
+    record: ((tool, results, at, scope) => recordRun(store.sink, tool, results, at, at, scope).then(() => undefined)) satisfies RecordMetrics,
   };
-  return { points, record: ((tool, results, at) => recordRun(sink, tool, results, at).then(() => undefined)) satisfies RecordMetrics };
 }
 
 describe("a lookup stores the readings of tracked values", () => {
@@ -51,10 +56,11 @@ describe("a lookup stores the readings of tracked values", () => {
     const session = new ToolSession("t");
     const saved = await session.lookup(trackedTool(), depsOf(server().send, { record }), INPUTS);
     expect(record).toHaveBeenCalledTimes(1);
-    const [tool, results, at] = record.mock.calls[0];
+    const [tool, results, at, scope] = record.mock.calls[0];
     expect(tool.id).toBe(trackedTool().id);
     expect(Object.keys(results).sort()).toEqual(saved!.results.map((r) => r.callId).sort());
     expect(at).toBe(Date.parse(saved!.startedAt));
+    expect(scope).toBe(SCOPE);
   });
 
   it("stores one reading per tracked value, from the answers of that lookup", async () => {
@@ -169,5 +175,112 @@ describe("a refresh stores the readings of tracked values", () => {
     session.stop();
     await run;
     expect(store.points).toHaveLength(before);
+  });
+});
+
+describe("which run each answer on screen is from", () => {
+  const BALANCE_CALL = "c-account";
+
+  it("stamps every answer of a lookup with when it started and the inputs it ran with", async () => {
+    const session = new ToolSession("t");
+    const saved = await session.lookup(trackedTool(), depsOf(server().send), INPUTS);
+    const { stamps } = session.getState();
+    expect(Object.keys(stamps).sort()).toEqual(saved!.results.map((r) => r.callId).sort());
+    expect(stamps[BALANCE_CALL]).toEqual({ at: Date.parse(saved!.startedAt), inputs: INPUTS });
+  });
+
+  it("a saved lookup being viewed is stamped with its own start and inputs", async () => {
+    const session = new ToolSession("t");
+    const saved = (await session.lookup(trackedTool(), depsOf(server().send), { subscriberId: "7" }))!;
+    await new Promise((r) => setTimeout(r, 5));
+    await session.lookup(trackedTool(), depsOf(server().send), INPUTS);
+    session.show(saved);
+    expect(session.getState().stamps[BALANCE_CALL]).toEqual({ at: Date.parse(saved.startedAt), inputs: { subscriberId: "7" } });
+  });
+
+  it("a refresh stamps the answers that came back, and a call that failed keeps the stamp of the answer it kept", async () => {
+    const s = server();
+    const session = new ToolSession("t");
+    session.setInput("subscriberId", "100234");
+    await session.lookup(trackedTool(), depsOf(s.send));
+    const first = session.getState().stamps;
+    s.failing.add("/accounts/A-77");
+    await new Promise((r) => setTimeout(r, 5));
+    await session.refreshAll(trackedTool(), depsOf(s.send));
+    const { stamps, startedAt, refreshFailed } = session.getState();
+    expect(refreshFailed).toContain(BALANCE_CALL);
+    expect(stamps[BALANCE_CALL]).toEqual(first[BALANCE_CALL]);
+    const other = Object.keys(stamps).find((id) => id !== BALANCE_CALL && !refreshFailed.includes(id))!;
+    expect(stamps[other].at).toBe(Date.parse(startedAt!));
+    expect(stamps[other].at).toBeGreaterThan(first[other].at);
+  });
+
+  it("an answer made again with inputs typed since is stamped with those inputs", async () => {
+    const s = server();
+    const session = new ToolSession("t");
+    session.setInput("subscriberId", "100234");
+    await session.lookup(trackedTool(), depsOf(s.send));
+    const at = session.getState().stamps[BALANCE_CALL].at;
+    session.setInput("subscriberId", "555");
+    await session.retryCall(trackedTool(), BALANCE_CALL, depsOf(s.send));
+    expect(session.getState().stamps[BALANCE_CALL]).toEqual({ at, inputs: { subscriberId: "555" } });
+  });
+
+  it("each subscriber looked up has a history of its own", async () => {
+    const store = memorySink();
+    const session = new ToolSession("t");
+    for (const id of ["100", "200", "100"]) {
+      await session.lookup(trackedTool(), depsOf(server().send, { record: store.record }), { subscriberId: id });
+      await new Promise((r) => setTimeout(r, 3));
+    }
+    const balance = (id: string) => metricKey("b-balance", { path: "$.balance" }, undefined, inputScope(trackedTool(), { subscriberId: id }));
+    expect(store.points.filter((p) => p.metricKey === balance("100"))).toHaveLength(2);
+    expect(store.points.filter((p) => p.metricKey === balance("200"))).toHaveLength(1);
+  });
+});
+
+describe("the session stays busy until the readings are stored", () => {
+  /** A record that finishes when `release` is called. */
+  function slowRecord() {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const record = vi.fn<RecordMetrics>(() => gate);
+    return { record, release };
+  }
+
+  it("refuses a second lookup and a refresh while a lookup's readings are being stored, and takes them after", async () => {
+    const slow = slowRecord();
+    const s = server();
+    const session = new ToolSession("t");
+    const first = session.lookup(trackedTool(), depsOf(s.send, { record: slow.record }), INPUTS);
+    await vi.waitFor(() => expect(session.getState().recording).toBe(true));
+    expect(session.getState().running).toBe(false);
+    expect(await session.lookup(trackedTool(), depsOf(s.send, { record: slow.record }), INPUTS)).toBeNull();
+    await session.refreshAll(trackedTool(), depsOf(s.send, { record: slow.record }));
+    expect(slow.record).toHaveBeenCalledTimes(1);
+    slow.release();
+    await first;
+    expect(session.getState().recording).toBe(false);
+    expect(await session.lookup(trackedTool(), depsOf(s.send), INPUTS)).not.toBeNull();
+  });
+
+  it("is busy while a refresh's readings are being stored", async () => {
+    const s = server();
+    const session = new ToolSession("t");
+    await session.lookup(trackedTool(), depsOf(s.send), INPUTS);
+    const slow = slowRecord();
+    const run = session.refreshAll(trackedTool(), depsOf(s.send, { record: slow.record }));
+    await vi.waitFor(() => expect(session.getState().recording).toBe(true));
+    expect(session.getState().refreshing).toBe(false);
+    expect(runInFlight(session.getState())).toBe(true);
+    slow.release();
+    await run;
+    expect(runInFlight(session.getState())).toBe(false);
+  });
+
+  it("is not busy any more after a record that fails", async () => {
+    const session = new ToolSession("t");
+    await session.lookup(trackedTool(), depsOf(server().send, { record: () => Promise.reject(new Error("quota")) }), INPUTS);
+    expect(session.getState().recording).toBe(false);
   });
 });

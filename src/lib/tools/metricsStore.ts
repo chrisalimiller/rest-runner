@@ -1,18 +1,19 @@
 import { openDatabase } from "../idb";
 import { done, result } from "../testing/testRunStore";
-import { expiredPoints, selectSeries, type MetricsSink, type SeriesRange } from "./metrics";
+import { evictedSeries, expiredPoints, MAX_METRIC_AGE_MS, selectSeries, type MetricsSink, type SeriesRange } from "./metrics";
 import type { MetricPoint } from "./types";
 
 /**
  * The readings of tracked values (see metrics.ts), in a database of their own so no existing database needs a new version.
- * One store holds every reading, keyed by tool, value and time, with an index on tool and value to read one value's series.
- * Writing also removes what is too old or too many (expiredPoints), so the store never grows past its limits.
+ * One store holds every reading, keyed by tool, value and time, with an index on time so that what is too old can be found in every
+ * tool at once. A write is one transaction: it reads what was stored before, stores the readings and removes what is too old, too many
+ * for a value and too many values for the tool, so the store never grows past its limits (see MetricsSink.append).
  */
 
 export const METRICS_DB = "rest-runner-tool-metrics";
 export const METRICS_DB_VERSION = 1;
 const POINTS = "points";
-const BY_METRIC = "by-metric";
+const BY_AT = "by-at";
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -25,7 +26,7 @@ function openMetricsDb(): Promise<IDBDatabase> {
       (db) => {
         if (db.objectStoreNames.contains(POINTS)) return;
         const store = db.createObjectStore(POINTS, { keyPath: ["toolId", "metricKey", "at"] });
-        store.createIndex(BY_METRIC, ["toolId", "metricKey"]);
+        store.createIndex(BY_AT, "at");
       },
       () => {
         dbPromise = null;
@@ -38,42 +39,99 @@ function openMetricsDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
-const ofMetric = (toolId: string, metricKey: string) => IDBKeyRange.only([toolId, metricKey]);
+// A key is [toolId, metricKey, at]; an array sorts before every longer array it starts, and an array sorts after every text, so these two ranges hold
+// every reading of one value, and every reading of one tool.
+const ofMetric = (toolId: string, metricKey: string) => IDBKeyRange.bound([toolId, metricKey], [toolId, metricKey, Infinity]);
+const ofTool = (toolId: string) => IDBKeyRange.bound([toolId], [toolId, []]);
 
-/** Every stored reading of one value, in no particular order. */
+/** Every stored reading of one value, oldest first. */
 async function readPoints(toolId: string, metricKey: string): Promise<MetricPoint[]> {
   const db = await openMetricsDb();
-  return result(db.transaction(POINTS).objectStore(POINTS).index(BY_METRIC).getAll(ofMetric(toolId, metricKey)) as IDBRequest<MetricPoint[]>);
+  return result(db.transaction(POINTS).objectStore(POINTS).getAll(ofMetric(toolId, metricKey)) as IDBRequest<MetricPoint[]>);
 }
 
-/** The newest reading of one value. Readings of one value sit in the index in time order, so the last one is it. */
-async function newestPoint(index: IDBIndex, toolId: string, metricKey: string): Promise<MetricPoint | undefined> {
-  const cursor = await result(index.openCursor(ofMetric(toolId, metricKey), "prev"));
+/** The newest reading of one value. */
+async function newestPoint(store: IDBObjectStore, toolId: string, metricKey: string): Promise<MetricPoint | undefined> {
+  const cursor = await result(store.openCursor(ofMetric(toolId, metricKey), "prev"));
   return cursor?.value as MetricPoint | undefined;
+}
+
+/** Calls `visit` with each key a cursor finds, and with what it returns as where to go next (nothing: the next key). */
+function walk<K extends IDBValidKey>(request: IDBRequest<IDBCursor | null>, visit: (cursor: IDBCursor & { key: K }) => IDBValidKey | void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return resolve();
+      const next = visit(cursor as IDBCursor & { key: K });
+      if (next === undefined) cursor.continue();
+      else cursor.continue(next);
+    };
+  });
+}
+
+/** Removes every reading older than 90 days, of every tool. */
+function dropExpired(store: IDBObjectStore, now: number): Promise<void> {
+  const old = store.index(BY_AT).openKeyCursor(IDBKeyRange.upperBound(now - MAX_METRIC_AGE_MS, true));
+  return walk(old, (cursor) => void store.delete(cursor.primaryKey));
+}
+
+/** The time of the newest reading of every value of a tool. Walks the tool's keys from the end, jumping past the rest of a value once it has its newest. */
+async function newestPerSeries(store: IDBObjectStore, toolId: string): Promise<Map<string, number>> {
+  const newest = new Map<string, number>();
+  await walk<[string, string, number]>(store.openKeyCursor(ofTool(toolId), "prev"), (cursor) => {
+    const [, metricKey, at] = cursor.key;
+    newest.set(metricKey, at);
+    return [toolId, metricKey];
+  });
+  return newest;
 }
 
 /** The real place readings are kept. */
 export const metricsSink: MetricsSink = {
-  async latest(toolId, keys) {
-    const db = await openMetricsDb();
-    const index = db.transaction(POINTS).objectStore(POINTS).index(BY_METRIC);
-    const newest = await Promise.all(keys.map((k) => newestPoint(index, toolId, k)));
-    return new Map(newest.flatMap((p, i) => (p ? [[keys[i], p] as const] : [])));
-  },
-
   async append(points, now) {
-    if (points.length === 0) return;
+    const before = new Map<string, MetricPoint>();
+    if (points.length === 0) return before;
     const db = await openMetricsDb();
-    // One transaction: the readings go in, then each touched value is read back and trimmed. A reading with the same key is replaced, so a run written twice is stored once.
     const tx = db.transaction(POINTS, "readwrite");
     const store = tx.objectStore(POINTS);
-    for (const p of points) store.put(p);
-    for (const [toolId, metricKey] of new Map(points.map((p) => [JSON.stringify([p.toolId, p.metricKey]), [p.toolId, p.metricKey] as const])).values()) {
-      const all = store.index(BY_METRIC).getAll(ofMetric(toolId, metricKey));
-      all.onsuccess = () => {
-        for (const old of expiredPoints(all.result as MetricPoint[], now)) store.delete([old.toolId, old.metricKey, old.at]);
-      };
+    const finished = done(tx);
+    // Without a handler, a transaction that fails after we stopped awaiting it would be reported as unhandled.
+    finished.catch(() => {});
+    try {
+      // The points of one run: one tool, each value once. A reading with the same key is replaced, so a run written twice is stored once.
+      const toolId = points[0].toolId;
+      const keys = [...new Set(points.map((p) => p.metricKey))];
+      (await Promise.all(keys.map((key) => newestPoint(store, toolId, key)))).forEach((newest, i) => newest && before.set(keys[i], newest));
+      for (const p of points) store.put(p);
+      const stored = await Promise.all(keys.map((key) => result(store.getAll(ofMetric(toolId, key)) as IDBRequest<MetricPoint[]>)));
+      for (const old of stored.flatMap((all) => expiredPoints(all, now))) store.delete([old.toolId, old.metricKey, old.at]);
+      await dropExpired(store, now);
+      for (const key of evictedSeries(await newestPerSeries(store, toolId), new Set(keys))) store.delete(ofMetric(toolId, key));
+    } catch (e) {
+      try {
+        tx.abort();
+      } catch {
+        // The transaction had already ended.
+      }
+      throw e;
     }
+    await finished;
+    return before;
+  },
+
+  async removeOrphans(live) {
+    const db = await openMetricsDb();
+    const tx = db.transaction(POINTS, "readwrite");
+    const store = tx.objectStore(POINTS);
+    const orphans: string[] = [];
+    // One key per tool: [toolId, []] sorts after every reading of that tool and before the next tool's.
+    await walk<[string, string, number]>(store.openKeyCursor(), (cursor) => {
+      const [toolId] = cursor.key;
+      if (!live.has(toolId)) orphans.push(toolId);
+      return [toolId, []];
+    });
+    for (const toolId of orphans) store.delete(ofTool(toolId));
     await done(tx);
   },
 };
@@ -82,8 +140,7 @@ export const metricsSink: MetricsSink = {
 export async function deleteMetrics(toolId: string): Promise<void> {
   const db = await openMetricsDb();
   const tx = db.transaction(POINTS, "readwrite");
-  // [toolId] sorts before every key that starts with it, and [toolId, []] after every one whose second part is text.
-  tx.objectStore(POINTS).delete(IDBKeyRange.bound([toolId], [toolId, []]));
+  tx.objectStore(POINTS).delete(ofTool(toolId));
   await done(tx);
 }
 

@@ -65,8 +65,8 @@ export function refreshPlan(i: RefreshInput): RefreshPlan {
 }
 
 /** A run that has not ended: no new one may start (so runs never overlap). */
-export function runInFlight(s: Pick<SessionState, "running" | "refreshing" | "sending">): boolean {
-  return s.running || s.refreshing || s.sending.length > 0;
+export function runInFlight(s: Pick<SessionState, "running" | "refreshing" | "recording" | "sending">): boolean {
+  return s.running || s.refreshing || s.recording || s.sending.length > 0;
 }
 
 // ---- when refreshing cannot go on ----

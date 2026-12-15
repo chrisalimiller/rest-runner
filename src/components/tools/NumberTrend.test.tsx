@@ -33,7 +33,7 @@ describe("NumberTrend", () => {
 
 describe("a Number block", () => {
   const actions: BoardActions = { onInput: () => {}, onRunKey: () => {}, onRetry: () => {}, onOpenRequest: () => {}, onCopy: () => {}, onPick: () => {}, onRunAction: () => {} };
-  const state = (results: Record<string, CallResult>): SessionState => ({ inputs: {}, results, sending: [], running: false, startedAt: new Date(NOW).toISOString(), viewing: null, recordId: null, writes: {}, writing: [], pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: NOW, refreshFailed: [] });
+  const state = (results: Record<string, CallResult>): SessionState => ({ inputs: {}, results, sending: [], running: false, startedAt: new Date(NOW).toISOString(), viewing: null, recordId: null, writes: {}, writing: [], pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: NOW, refreshFailed: [], stamps: {}, recording: false });
   const account: CallResult = { callId: "c-account", name: "Account", state: "done", status: 200, response: { status: 200, statusText: "", headers: [], body: JSON.stringify({ balance: 40 }), sizeBytes: 15, durationMs: 1 } };
   const tool = (track: boolean): Tool => {
     const t = sampleTool();

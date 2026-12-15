@@ -5,7 +5,8 @@ import { installFakeIndexedDb } from "./fakeIndexedDbHelper";
 import type { SendFn } from "../batch";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
 import type { PreparedRequest, SendOutcome } from "../types";
-import { alertMessage, blockSamples, MAX_METRIC_AGE_MS, metricKey, metricsRecorder, recordRun, selectSeries, trendOf, type MetricsSink } from "./metrics";
+import { alertMessage, blockSamples, inputScope, MAX_METRIC_AGE_MS, metricsRecorder, recordRun, selectSeries, trendOf } from "./metrics";
+import { memoryMetricsSink } from "./metricsTestHelper";
 import { metricsSink, seriesFor } from "./metricsStore";
 import { sampleFindRequest, sampleTool } from "./sample";
 import { ToolSession, type LookupDeps } from "./session";
@@ -36,10 +37,9 @@ describe.skipIf(!hasIdb)("F2 a value whose key changes every run is never pruned
   it("a list labelled by an id that changes each run adds new values forever", async () => {
     const tool = sampleTool();
     // A table of the call's list, labelled by the item's own id (a normal choice for "recent orders").
-    const call = { ...tool.calls[3], lists: [{ id: "l1", name: "Orders", path: "$.orders", labelPath: "$.id", choose: { kind: "first" as const } }] };
+    const call = { ...tool.calls[3], lists: [{ id: "l1", name: "Orders", path: "$.orders", labelPath: "$.id", choose: { kind: "index" as const, index: 0 } }] };
     const block = { ...tool.blocks.find((b) => b.id === "b-invoices")!, listId: "l1", fields: [{ path: "$.amount", label: "Amount", format: "number" as const, track: true as const }] };
     const t: Tool = { ...tool, id: "f2", calls: [call], blocks: [block] };
-    const stored: MetricPoint[] = [];
     const runs = 20;
     const rows = 50;
     for (let run = 0; run < runs; run++) {
@@ -89,16 +89,13 @@ describe.skipIf(!hasIdb)("F3 trend after a refresh in which a call failed", () =
   it("the Number block shows the value against itself ('No change') instead of against the reading before it", async () => {
     const balance = { v: 40 };
     const s = server(balance);
-    const points: MetricPoint[] = [];
-    const sink: MetricsSink = {
-      latest: async (toolId, keys) => new Map(keys.flatMap((k) => { const m = points.filter((p) => p.toolId === toolId && p.metricKey === k).sort((a, b) => b.at - a.at)[0]; return m ? [[k, m] as const] : []; })),
-      append: async (more) => void points.push(...more),
-    };
-    const record = (t: Tool, results: never, at: number) => recordRun(sink, t, results, at).then(() => undefined);
+    const store = memoryMetricsSink();
+    const record = (t: Tool, results: never, at: number, scope: string | null) => recordRun(store.sink, t, results, at, at, scope).then(() => undefined);
     const deps = (): LookupDeps => ({ findRequest: sampleFindRequest(), envVars: { baseUrl: "https://api.test" }, send: s.send, scripts: inlineScriptRunner, save: async () => true, record: record as never });
     const session = new ToolSession("f3");
     balance.v = 40;
-    await session.lookup(tool, deps(), { subscriberId: "1" });
+    session.setInput("subscriberId", "1");
+    await session.lookup(tool, deps());
     await new Promise((r) => setTimeout(r, 5));
     balance.v = 60;
     await session.refreshAll(tool, deps()); // balance 60 stored
@@ -108,12 +105,12 @@ describe.skipIf(!hasIdb)("F3 trend after a refresh in which a call failed", () =
     const state = session.getState();
     const block = tool.blocks.find((b) => b.id === "b-balance")!;
     const call = tool.calls.find((c) => c.id === block.callId)!;
-    const sample = blockSamples(block, call, state.results[call.id])[0];
-    // What NumberBody does:
-    const at = Date.parse(state.startedAt!);
-    const before = selectSeries(points.filter((p) => p.metricKey === metricKey("b-balance", { path: "$.balance" }) && p.at <= at - 1));
+    // What NumberBody does: the reading of the inputs the answer was looked up with, against the readings from before the run its answer is from.
+    const stamp = state.stamps[call.id];
+    const sample = blockSamples(block, call, state.results[call.id], inputScope(tool, stamp.inputs))[0];
+    const before = selectSeries(store.points.filter((p) => p.metricKey === sample.metricKey && p.at <= stamp.at - 1));
     const trend = trendOf(before, sample.value);
-    console.log("F3 on screen:", sample.value, "stored:", points.map((p) => p.value), "refreshFailed:", state.refreshFailed, "trend previous:", trend?.previous.value, "->", trend?.values);
+    console.log("F3 on screen:", sample.value, "stored:", store.points.map((p) => p.value), "refreshFailed:", state.refreshFailed, "trend previous:", trend?.previous.value, "->", trend?.values);
     // The 60 on screen is the reading stored at the second run. Its change is 40 -> 60.
     expect(trend?.previous.value).toBe(40);
   });
@@ -138,20 +135,15 @@ describe.skipIf(!hasIdb)("F4 the history of a tool with inputs is one series for
       id: "f4",
       blocks: base.blocks.map((b) => (b.id === "b-balance" ? { ...b, fields: b.fields.map((f) => ({ ...f, track: true as const, alert: true as const, rules: [{ when: { op: "gt" as const, value: "90" }, tone: "critical" as const }] })) } : b)),
     };
-    const points: MetricPoint[] = [];
-    const sink: MetricsSink = {
-      latest: async (toolId, keys) => new Map(keys.flatMap((k) => { const m = points.filter((p) => p.toolId === toolId && p.metricKey === k).sort((a, b) => b.at - a.at)[0]; return m ? [[k, m] as const] : []; })),
-      append: async (more) => void points.push(...more),
-    };
+    const store = memoryMetricsSink();
     const alerts: string[] = [];
-    const record = metricsRecorder(sink, (_t, a) => alerts.push(alertMessage("Subscriber 360", a)), () => {});
+    const record = metricsRecorder(store.sink, (_t, a) => alerts.push(alertMessage("Subscriber 360", a)), () => {}, () => new Set([tool.id]));
     const deps: LookupDeps = { findRequest: sampleFindRequest(), envVars: { baseUrl: "https://api.test" }, send, scripts: inlineScriptRunner, save: async () => true, record };
     const session = new ToolSession("f4");
     await session.lookup(tool, deps, { subscriberId: "100" }); // subscriber 100, balance 40
     await new Promise((r) => setTimeout(r, 5));
     await session.lookup(tool, deps, { subscriberId: "200" }); // a different person, balance 95
-    const key = metricKey("b-balance", { path: "$.balance" });
-    console.log("F4 stored series:", points.filter((p) => p.metricKey === key).map((p) => p.value), "alerts:", alerts);
+    console.log("F4 stored series:", store.points.map((p) => [p.metricKey, p.value]), "alerts:", alerts);
     // Intent: an alert is "a rule starts to match" for a value. Subscriber 200's first reading has no baseline.
     expect(alerts).toEqual([]);
   });

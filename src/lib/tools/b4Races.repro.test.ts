@@ -3,12 +3,13 @@ import type { SendFn } from "../batch";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
 import type { PreparedRequest, RequestDef, SendOutcome } from "../types";
 import { tidyTool, updateField } from "./builder";
-import { changeText, collectSamples, metricKey, metricsRecorder, recordRun, selectSeries, sparklinePath, trendOf, type MetricAlert, type MetricsSink, type RecordMetrics } from "./metrics";
+import { changeText, collectSamples, metricKey, metricsRecorder, recordRun, selectSeries, sparklinePath, trendOf, type MetricAlert, type RecordMetrics } from "./metrics";
+import { memoryMetricsSink } from "./metricsTestHelper";
 import { SessionRegistry, ToolSession, type LookupDeps } from "./session";
 import { newBlock, newCall, newTool } from "./tools";
 import { toToolsFile } from "./toolsFile";
 import { setFieldHistory } from "./trackable";
-import type { BlockField, CallResult, FormatRule, MetricPoint, Tool, ToolBlock } from "./types";
+import type { BlockField, CallResult, FormatRule, Tool, ToolBlock } from "./types";
 
 const REQ: RequestDef = { id: "r1", name: "Stats", method: "GET", url: "https://api.test/stats", params: [], headers: [], bodyMode: "none", body: "", formBody: [], auth: { type: "none" } };
 const findRequest = (id: string) => (id === "r1" ? REQ : null);
@@ -19,36 +20,8 @@ function okResult(callId: string, body: unknown): CallResult {
   return { callId, name: callId, state: "done", status: 200, durationMs: 10, response: { status: 200, statusText: "OK", headers: [], body: text, sizeBytes: text.length, durationMs: 10 } };
 }
 
-function makeMemorySink(delayLatestMs = 0) {
-  let points: MetricPoint[] = [];
-  const sink: MetricsSink = {
-    async latest(toolId, keys) {
-      // Snapshot the current store when the readonly transaction starts, then resolve asynchronously (just like IndexedDB).
-      const out = new Map<string, MetricPoint>();
-      for (const k of keys) {
-        const mine = points.filter((p) => p.toolId === toolId && p.metricKey === k).sort((a, b) => b.at - a.at);
-        if (mine[0]) out.set(k, mine[0]);
-      }
-      if (delayLatestMs > 0) await new Promise((r) => setTimeout(r, delayLatestMs));
-      return out;
-    },
-    async append(more) {
-      for (const p of more) {
-        points = points.filter((x) => !(x.toolId === p.toolId && x.metricKey === p.metricKey && x.at === p.at));
-        points.push(p);
-      }
-    },
-  };
-  return {
-    sink,
-    get points() {
-      return points;
-    },
-    deleteTool(toolId: string) {
-      points = points.filter((p) => p.toolId !== toolId);
-    },
-  };
-}
+/** The in-memory store, with a delay before each write as a database that is still opening would have. */
+const makeMemorySink = (delayMs = 0) => memoryMetricsSink(delayMs);
 
 describe("B4 interrogate repros (each test asserts the intent and fails on current HEAD 40341dd)", () => {
   it("F1: failed auto-refresh must not compare a kept Number value against itself or fabricate a duplicate sparkline point", async () => {
@@ -84,8 +57,8 @@ describe("B4 interrogate repros (each test asserts the intent and fails on curre
     await new Promise((r) => setTimeout(r, 10));
     await session.lookup(tool, deps);
 
-    // Before failed refresh: NumberBody queries until: Date.parse(state.startedAt) - 1
-    const beforeFailAt = Date.parse(session.getState().startedAt!);
+    // Before failed refresh: NumberBody queries until: (when the run its answer is from started) - 1
+    const beforeFailAt = session.getState().stamps["c1"].at;
     const beforeFailSeries = selectSeries(store.points.filter((p) => p.metricKey === key), { until: beforeFailAt - 1, last: 29 });
     const beforeFailTrend = trendOf(beforeFailSeries, 60)!;
     expect(beforeFailTrend.values).toEqual([40, 60]);
@@ -96,8 +69,8 @@ describe("B4 interrogate repros (each test asserts the intent and fails on curre
     expect(store.points).toHaveLength(2);
     expect(session.getState().refreshFailed).toEqual(["c1"]);
 
-    // What NumberBody actually computes after the failed refresh (ToolBlocks.tsx:647-649):
-    const afterFailAt = Date.parse(session.getState().startedAt!);
+    // What NumberBody actually computes after the failed refresh (it reads the stamp of the run its kept answer is from):
+    const afterFailAt = session.getState().stamps["c1"].at;
     const afterFailSeries = selectSeries(store.points.filter((p) => p.metricKey === key), { until: afterFailAt - 1, last: 29 });
     const afterFailTrend = trendOf(afterFailSeries, 60)!;
     const text = changeText(afterFailTrend, "number", Date.now());
@@ -120,7 +93,7 @@ describe("B4 interrogate repros (each test asserts the intent and fails on curre
     };
     const store = makeMemorySink(40); // simulates async IDB latest() read
     const raised: MetricAlert[][] = [];
-    const record = metricsRecorder(store.sink, (_t, alerts) => raised.push(alerts), () => {});
+    const record = metricsRecorder(store.sink, (_t, alerts) => raised.push(alerts), () => {}, () => new Set([tool.id]));
 
     const values = [40, 95, 96];
     let i = 0;
@@ -157,7 +130,8 @@ describe("B4 interrogate repros (each test asserts the intent and fails on curre
     };
     const store = makeMemorySink(50);
     const onAlerts = vi.fn();
-    const record = metricsRecorder(store.sink, onAlerts, () => {});
+    const exists = new Set([tool.id]);
+    const record = metricsRecorder(store.sink, onAlerts, () => {}, () => exists);
     const values = [40, 95];
     let i = 0;
     const send: SendFn = async (req: PreparedRequest) => {
@@ -178,6 +152,7 @@ describe("B4 interrogate repros (each test asserts the intent and fails on curre
 
     // User deletes tool (enabled because state.running is false) and dismisses Undo toast -> drop + deleteMetrics
     registry.drop(tool.id);
+    exists.delete(tool.id);
     store.deleteTool(tool.id);
     expect(store.points).toHaveLength(0);
 

@@ -4,7 +4,7 @@ import { requestPlaceholders } from "../../lib/request";
 import { formatMs } from "../../lib/earlierSends";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { callNeeds, findList, listsToAsk } from "../../lib/tools/lists";
-import { blockSamples, trendOf } from "../../lib/tools/metrics";
+import { blockSamples, inputScope, trendOf } from "../../lib/tools/metrics";
 import { emptyMessage, responseImage, type EmptyReason } from "../../lib/tools/responseValue";
 import { pendingRows, type PendingPick, type SessionState } from "../../lib/tools/session";
 import { ariaSort, cycleSort, hasFilter, initialTableState, moreLabel, orderRows, setQuery, showMore, tableText, windowRows, type TableUiState } from "../../lib/tools/tableState";
@@ -641,10 +641,11 @@ function OkBody({ block, tool, call, result, state, actions, tableUi, edit }: { 
 function NumberBody({ block, tool, call, result, state, edit }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; state: SessionState; edit?: BlockEditing }) {
   const n = numberView(block, call, result);
   const field = block.fields[0];
-  // The reading this value will have (or has) in the history. The history before the lookup on screen is what it is compared with, so a saved lookup being viewed is compared with what came before it.
-  const sample = !edit && field?.track === true ? blockSamples(block, call, result)[0] : undefined;
-  const at = state.startedAt === null ? Number.NaN : Date.parse(state.startedAt);
-  const before = useMetricSeries(tool.id, sample?.metricKey ?? null, Number.isNaN(at) ? null : at);
+  // The reading this value will have (or has) in the history: of the inputs it was looked up with. What it is compared with is the history
+  // before the run its answer is from, so a saved lookup being viewed is compared with what came before it, and an answer kept through a failed refresh with what came before that.
+  const stamp = state.stamps[call.id];
+  const sample = !edit && field?.track === true && stamp ? blockSamples(block, call, result, inputScope(tool, stamp.inputs))[0] : undefined;
+  const before = useMetricSeries(tool.id, sample?.metricKey ?? null, stamp?.at ?? null);
   const trend = sample ? trendOf(before, sample.value) : null;
   return (
     <>

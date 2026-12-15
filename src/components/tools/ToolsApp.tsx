@@ -106,9 +106,18 @@ export function ToolsApp({ active, shell, command }: Props) {
   activeRef.current = active;
   const scripts = useScriptRunner();
   const toast = useToast();
+  /** Tools deleted while their Undo notice is still open: they are not in the list, but their readings stay until the notice is over. */
+  const undoing = useRef(new Set<string>());
+  /**
+   * The tools whose readings are kept: the ones in the list, the ones stored (another section may have written tools this list has not
+   * reloaded yet) and the ones whose delete can still be undone. Read when it is needed, so a tool added or put back since is in it.
+   */
+  const liveToolIds = useCallback((): ReadonlySet<string> => new Set([...toolsRef.current.map((t) => t.id), ...loadTools().map((t) => t.id), ...undoing.current]), []);
   // Stores the readings of fields with Keep history after a lookup or refresh in Use mode (Build's sample runs store none).
   // The app has no system notifications, so an alert (a Critical or Warning colour rule that just started to match) is a toast.
-  const recordMetrics = useMemo(() => metricsRecorder(metricsSink, (t, alerts) => toast.show({ message: alertMessage(t.name, alerts) }), notifyMetrics), [toast]);
+  const recordMetrics = useMemo(() => metricsRecorder(metricsSink, (t, alerts) => toast.show({ message: alertMessage(t.name, alerts) }), notifyMetrics, liveToolIds), [toast, liveToolIds]);
+  // Readings of a tool that is gone (deleted, and the app closed before the notice ended) are removed when the app opens.
+  useEffect(() => void metricsSink.removeOrphans(liveToolIds()).catch(() => {}), [liveToolIds]);
 
   useEffect(() => {
     if (!saveTools(tools)) setNotice("Could not save tools: local storage is full.");
@@ -444,14 +453,18 @@ export function ToolsApp({ active, shell, command }: Props) {
     dropDraft(target.id);
     setTools(taken.list);
     setOpenToolId(null);
+    undoing.current.add(target.id);
     toast.show({
       message: `Deleted the tool "${target.name || "(unnamed)"}"`,
       onUndo: () => {
+        undoing.current.delete(target.id);
         setTools((list) => reinsert(list, taken.item, taken.index));
         setOpenToolId(taken.item.id);
       },
-      // Its saved lookups and kept readings go when the Undo time has passed.
+      // Its saved lookups and kept readings go when the Undo time has passed, unless a tool with that id is back by then (added or imported again).
       onExpire: () => {
+        undoing.current.delete(target.id);
+        if (liveToolIds().has(target.id)) return;
         void clearLookups(target.id);
         void deleteMetrics(target.id).catch(() => {});
       },
@@ -672,7 +685,7 @@ export function ToolsApp({ active, shell, command }: Props) {
                   {notice}
                 </span>
               )}
-              <OverflowMenu label="Tool actions" items={[{ label: "Export tool", icon: "⇪", onSelect: () => void exportTools([tool]), title: "Save this tool, with the saved requests it uses, to a file. Unsaved Build edits are not included." }, { label: "Delete tool", icon: <TrashIcon />, onSelect: () => deleteTool(tool), danger: true, disabled: state.running, title: state.running ? "Stop the lookup first" : "Its recent lookups are removed too" }]} />
+              <OverflowMenu label="Tool actions" items={[{ label: "Export tool", icon: "⇪", onSelect: () => void exportTools([tool]), title: "Save this tool, with the saved requests it uses, to a file. Unsaved Build edits are not included." }, { label: "Delete tool", icon: <TrashIcon />, onSelect: () => deleteTool(tool), danger: true, disabled: state.running || state.recording, title: state.running || state.recording ? "Stop the lookup first" : "Its recent lookups are removed too" }]} />
             </div>
             {mode === "build" ? (
               <ToolBuild

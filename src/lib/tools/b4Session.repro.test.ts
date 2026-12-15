@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { SendFn } from "../batch";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
 import type { PreparedRequest, SendOutcome } from "../types";
-import { blockSamples, changeText, recordRun, selectSeries, SPARKLINE_POINTS, trendOf, type MetricAlert, type MetricsSink, type RecordMetrics } from "./metrics";
+import { blockSamples, changeText, inputScope, recordRun, selectSeries, SPARKLINE_POINTS, trendOf, type MetricAlert, type RecordMetrics } from "./metrics";
+import { memoryMetricsSink } from "./metricsTestHelper";
 import { sampleFindRequest, sampleReply, sampleTool } from "./sample";
 import { ToolSession, type LookupDeps } from "./session";
 import type { MetricPoint, Tool } from "./types";
@@ -40,17 +41,19 @@ function trackedTool(): Tool {
 }
 
 function memoryStore() {
-  const points: MetricPoint[] = [];
+  const store = memoryMetricsSink();
   const alerts: MetricAlert[][] = [];
-  const sink: MetricsSink = {
-    latest: async (toolId, keys) => new Map(keys.flatMap((k) => { const mine = points.filter((p) => p.toolId === toolId && p.metricKey === k).sort((a, b) => b.at - a.at)[0]; return mine ? [[k, mine] as const] : []; })),
-    append: async (more) => void points.push(...more),
-  };
-  const record: RecordMetrics = async (tool, results, at) => {
-    const raised = await recordRun(sink, tool, results, at);
+  const record: RecordMetrics = async (tool, results, at, scope) => {
+    const raised = await recordRun(store.sink, tool, results, at, at, scope);
     if (raised.length > 0) alerts.push(raised);
   };
-  return { points, alerts, record };
+  return {
+    get points() {
+      return store.points;
+    },
+    alerts,
+    record,
+  };
 }
 
 const depsOf = (send: SendFn, record: RecordMetrics): LookupDeps => ({ findRequest: sampleFindRequest(), envVars: { baseUrl: "https://api.test" }, send, scripts: inlineScriptRunner, save: async () => true, record });
@@ -61,9 +64,11 @@ function trendLine(session: ToolSession, tool: Tool, points: readonly MetricPoin
   const state = session.getState();
   const block = tool.blocks.find((b) => b.id === "b-balance")!;
   const call = tool.calls.find((c) => c.id === block.callId)!;
-  const sample = blockSamples(block, call, state.results[call.id])[0];
+  // The reading of the inputs the answer was looked up with, against the readings from before the run its answer is from.
+  const stamp = state.stamps[call.id];
+  const sample = blockSamples(block, call, state.results[call.id], inputScope(tool, stamp.inputs))[0];
   if (!sample) return null;
-  const before = selectSeries(points.filter((p) => p.metricKey === sample.metricKey), { until: Date.parse(state.startedAt!) - 1, last: SPARKLINE_POINTS - 1 });
+  const before = selectSeries(points.filter((p) => p.metricKey === sample.metricKey), { until: stamp.at - 1, last: SPARKLINE_POINTS - 1 });
   const trend = trendOf(before, sample.value);
   return trend ? `${sample.value}: ${changeText(trend, "number", Date.now())}` : `${sample.value}: (no trend)`;
 }
