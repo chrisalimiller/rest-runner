@@ -15,8 +15,9 @@ function data(ys: (number | null)[][], over: Partial<ChartData> & { xs?: number[
     xLabel: "x",
     xFormat: "text",
     series: Array.from({ length: seriesCount }, (_, i) => ({ label: `S${i + 1}`, slot: i + 1, format: "number" as const })),
-    points: ys.map((y, i) => ({ x: xs?.[i] ?? i, xText: String(xs?.[i] ?? i), y })),
+    points: ys.map((y, i) => ({ x: xs?.[i] ?? i, y })),
     skipped: 0,
+    xText: (i: number) => String(xs?.[i] ?? i),
     ...rest,
   } as ChartData;
   void n;

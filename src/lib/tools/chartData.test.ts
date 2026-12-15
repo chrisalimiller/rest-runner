@@ -19,7 +19,7 @@ describe("chartData", () => {
     expect(d.points.map((p) => [p.x, p.y[0]])).toEqual([[1, 1], [2, 2], [3, 3], [3, 33]]);
     const c = chartData(spec(), [{ t: "b", v: 1 }, { t: "a", v: 2 }]);
     expect(c.xKind).toBe("category");
-    expect(c.points.map((p) => [p.x, p.xText])).toEqual([[0, "b"], [1, "a"]]);
+    expect(c.points.map((p, i) => [p.x, c.xText(i)])).toEqual([[0, "b"], [1, "a"]]);
   });
   it("reads ISO dates as a time axis, and epoch seconds when the format says date", () => {
     const iso = chartData(spec(), [{ t: "2026-12-02", v: 1 }, { t: "2026-12-01", v: 2 }]);
@@ -41,6 +41,29 @@ describe("chartData", () => {
     const d = chartData(spec({ y: [{ path: "$.a", label: "", format: "number" }, { path: "", label: "none", format: "number" }, { path: "$.b", label: "B", format: "money", slot: 5 }] }), [{ t: 1, a: 1, b: 2 }]);
     expect(d.series).toEqual([{ label: "a", slot: 1, format: "number" }, { label: "B", slot: 5, format: "money" }]);
     expect(d.points[0].y).toEqual([1, 2]);
+  });
+  it("keeps a zero-padded code a category, unless the format says number", () => {
+    const codes = chartData(spec(), [{ t: "02134", v: 1 }, { t: "10001", v: 2 }]);
+    expect(codes.xKind).toBe("category");
+    expect([0, 1].map((i) => codes.xText(i))).toEqual(["02134", "10001"]);
+    const forced = chartData(spec({ x: { path: "$.t", label: "", format: "number" } }), [{ t: "02134", v: 1 }, { t: "10001", v: 2 }]);
+    expect(forced.xKind).toBe("linear");
+    expect(forced.points.map((p) => p.x)).toEqual([2134, 10001]);
+  });
+  it("does not read a day that is not on the calendar as a date", () => {
+    expect(chartData(spec(), [{ t: "2026-02-31", v: 1 }, { t: "2026-03-01", v: 2 }]).xKind).toBe("category");
+    expect(chartData(spec(), [{ t: "2026-02-31T10:00:00Z", v: 1 }, { t: "2026-03-01T10:00:00Z", v: 2 }]).xKind).toBe("category");
+    expect(chartData(spec(), [{ t: "2028-02-29", v: 1 }, { t: "2028-03-01", v: 2 }]).xKind).toBe("time");
+  });
+  it("treats a path that cannot be read as no value instead of failing", () => {
+    const d = chartData(spec({ y: [{ path: "$.v[", label: "Bad", format: "number" }, { path: "$.v", label: "Value", format: "number" }] }), [{ t: 1, v: 3 }]);
+    expect(d.points[0].y).toEqual([null, 3]);
+    expect(chartData(spec({ x: { path: "$.t[", label: "", format: "text" } }), [{ t: 1, v: 3 }]).points).toEqual([]);
+  });
+  it("words a point's x only when asked, in the format of the axis and in the order drawn", () => {
+    const d = chartData(spec({ x: { path: "$.t", label: "", format: "date" } }), [{ t: "2026-12-02", v: 2 }, { t: "2026-12-01", v: 1 }]);
+    expect(d.xText(0)).toBe(new Date(2026, 11, 1).toLocaleDateString(undefined, { dateStyle: "medium" }));
+    expect(d.points.map((p) => p.y[0])).toEqual([1, 2]);
   });
   it("copes with no items and with items that are not objects", () => {
     expect(chartData(spec(), []).points).toEqual([]);
@@ -82,7 +105,7 @@ describe("chartSummary", () => {
   const d = chartData(spec({ y: [{ path: "$.a", label: "Latency", format: "duration" }, { path: "$.b", label: "Errors", format: "number" }] }), [{ t: "2026-12-01", a: 120, b: 2 }, { t: "2026-12-05", a: 80, b: 9 }, { t: "2026-12-12", a: 90, b: null }]);
   it("names the kind, series and x, the range of points, and each series' first, last, lowest and highest", () => {
     const text = chartSummary(d, "Daily");
-    expect(text).toContain(`Line chart “Daily” of Latency and Errors by Time: 3 points from ${d.points[0].xText} to ${d.points[2].xText}.`);
+    expect(text).toContain(`Line chart “Daily” of Latency and Errors by Time: 3 points from ${d.xText(0)} to ${d.xText(2)}.`);
     expect(text).toContain("Latency: first 120 ms, last 90 ms, lowest 80 ms, highest 120 ms.");
     expect(text).toContain("Errors: first 2, last 9, lowest 2, highest 9.");
   });

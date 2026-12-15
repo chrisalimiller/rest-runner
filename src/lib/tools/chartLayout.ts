@@ -226,11 +226,11 @@ export function chartLayout(data: ChartData, size: ChartSize, options: LayoutOpt
     if (!spark) {
       const every = Math.max(1, Math.ceil(bands / maxXTicks));
       const seen = new Set<number>();
-      data.points.forEach((p, i) => {
+      data.points.forEach((_, i) => {
         const b = bandOf(i);
         if (b % every === 0 && !seen.has(b)) {
           seen.add(b);
-          xTicks.push({ pos: xs[i], label: p.xText });
+          xTicks.push({ pos: xs[i], label: data.xText(i) });
         }
       });
     }
@@ -435,7 +435,7 @@ export interface TooltipContent {
 export function tooltipAt(data: ChartData, index: number): TooltipContent | null {
   const p = data.points[index];
   if (!p) return null;
-  return { x: p.xText, rows: data.series.map((s, i) => ({ series: i, slot: s.slot, label: s.label, value: formatFieldValue(p.y[i], s.format === "text" ? "number" : s.format) })) };
+  return { x: data.xText(index), rows: data.series.map((s, i) => ({ series: i, slot: s.slot, label: s.label, value: formatFieldValue(p.y[i], s.format === "text" ? "number" : s.format) })) };
 }
 
 /** The same point as one line of text, for a screen reader: "Dec 3: Latency 120 ms, Errors 4". */

@@ -1,10 +1,10 @@
-import { readPath } from "../testing/jsonPath";
+import { parsePath, readSteps } from "../testing/jsonPath";
 import { listSource } from "./engine";
 import { chartIsReady, seriesSlot } from "./chartSpec";
 import { readList, type ValueResolver } from "./lists";
 import { emptyMessage, responseJson, type EmptyReason } from "./responseValue";
 import type { CallResult, ChartAxis, ChartKind, ChartSpec, FieldFormat, ToolBlock, ToolCall } from "./types";
-import { firstListAt, formatFieldValue, sortKey, tableRows } from "./view";
+import { firstListAt, formatFieldValue, tableRows } from "./view";
 
 /**
  * What a Chart block draws, as plain numbers. `chartView` reads the block's source (a list, through the same readList path a
@@ -24,8 +24,6 @@ export interface ChartSeriesInfo {
 export interface ChartPoint {
   /** Milliseconds for a time axis, the number for a number axis, the place (0, 1, 2…) for a category. */
   x: number;
-  /** The x value as it reads in a tooltip and the table. */
-  xText: string;
   /** One value per series, null where the item has no number there. */
   y: (number | null)[];
 }
@@ -41,13 +39,18 @@ export interface ChartData {
   points: ChartPoint[];
   /** Items left out because they have no x value. */
   skipped: number;
+  /**
+   * The x of a point as it reads in a tooltip, the table and the summary. Worked out when asked: formatting 10,000 dates
+   * costs hundreds of milliseconds, and only a few are ever shown.
+   */
+  xText(index: number): string;
 }
 
 export type ChartView =
   | { ok: true; data: ChartData }
   | { ok: false; reason: EmptyReason | { kind: "chart-unready" } };
 
-const DAY_TEXT = /^\d{4}-\d{2}-\d{2}/;
+const isBlank = (v: unknown) => v === undefined || v === null || v === "";
 
 function numberOrNull(v: unknown): number | null {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
@@ -58,35 +61,114 @@ function numberOrNull(v: unknown): number | null {
   return null;
 }
 
-const isBlank = (v: unknown) => v === undefined || v === null || v === "";
-
-interface Keyed {
-  x: number;
-  xText: string;
-  y: (number | null)[];
+/** A path split once, for reading every item; null when it cannot be read (it then reads as no value, like a missing key). */
+function compilePath(path: string): readonly (string | number)[] | null {
+  try {
+    return parsePath(path);
+  } catch {
+    return null;
+  }
 }
 
-/** Places the x values: numbers and dates keep their order on an axis; anything else becomes a category per item. */
-function placeX(raws: unknown[], axis: ChartAxis): { xKind: XKind; keys: (number | string)[] } {
-  const keys = raws.map((r) => sortKey(r, axis.format));
-  if (keys.every((k) => typeof k === "number")) {
-    const timeFormat = axis.format === "date" || axis.format === "relative";
-    const time = timeFormat || raws.every((r) => typeof r === "string" && DAY_TEXT.test(r));
-    return { xKind: time ? "time" : "linear", keys: keys as number[] };
+const readAt = (item: unknown, steps: readonly (string | number)[] | null) => (steps === null ? undefined : readSteps(item, steps));
+
+// ---- placing x ----
+
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ]\d{2}:\d{2})/;
+const PLAIN_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)$/;
+const LEADING_ZERO = /^[+-]?0\d/;
+
+function daysIn(year: number, month: number): number {
+  if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+}
+
+/** The moment an ISO date or date and time names, or null. A day that is not on the calendar (February 31) is not a date. */
+function isoTime(v: string): number | null {
+  const s = v.trim();
+  // Most strings are not dates; the character test is far cheaper than the pattern at 10,000 rows.
+  if (s.length < 10 || s.charCodeAt(4) !== 45 || s.charCodeAt(7) !== 45) return null;
+  const m = ISO_DAY.exec(s);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (mo < 1 || mo > 12 || d < 1 || d > daysIn(y, mo)) return null;
+  // A date with no time is a calendar day in local time, not midnight UTC.
+  const ms = s.length === 10 ? new Date(y, mo - 1, d).getTime() : Date.parse(s);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** A moment from an ISO string, or, when the format says date, from epoch seconds or milliseconds. */
+function timeOf(v: unknown, epoch: boolean): number | null {
+  if (typeof v === "string") return isoTime(v);
+  if (epoch && typeof v === "number" && Number.isFinite(v)) {
+    const ms = Math.abs(v) < 1e11 ? v * 1000 : v;
+    return Number.isNaN(new Date(ms).getTime()) ? null : ms;
   }
-  return { xKind: "category", keys: raws.map((r) => formatFieldValue(r, axis.format)) };
+  return null;
+}
+
+/** A number from a number or a plain numeric string. Unless the format says number, "02134" is a code, not 2134. */
+function numberAt(v: unknown, forced: boolean): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  return PLAIN_NUMBER.test(s) && (forced || !LEADING_ZERO.test(s)) ? Number(s) : null;
+}
+
+const NUMBER_FORMATS: readonly FieldFormat[] = ["number", "money", "percent", "bytes", "duration"];
+
+/** Reads every value as `read` does, or returns null at the first that it cannot (one stray word makes the whole axis categories). */
+function allOf(raws: readonly unknown[], read: (v: unknown) => number | null): number[] | null {
+  const out = new Array<number>(raws.length);
+  for (let i = 0; i < raws.length; i++) {
+    const k = read(raws[i]);
+    if (k === null) return null;
+    out[i] = k;
+  }
+  return out;
+}
+
+/** How the x values are placed: dates on a time axis, numbers on a number axis, anything else one after another. */
+function placeX(raws: readonly unknown[], axis: ChartAxis): { xKind: XKind; keys: number[] | null } {
+  const f = axis.format;
+  if (raws.length > 0 && f !== "yes-no" && f !== "link") {
+    const forced = NUMBER_FORMATS.includes(f);
+    const times = forced ? null : allOf(raws, (v) => timeOf(v, f === "date" || f === "relative"));
+    if (times) return { xKind: "time", keys: times };
+    const numbers = f === "date" || f === "relative" ? null : allOf(raws, (v) => numberAt(v, forced));
+    if (numbers) return { xKind: "linear", keys: numbers };
+  }
+  return { xKind: "category", keys: null };
+}
+
+/** The indexes 0..n-1 ordered by key, ties in their given order; null when they already are, which is the usual case. */
+function orderBy(keys: readonly number[]): number[] | null {
+  let sorted = true;
+  for (let i = 1; i < keys.length && sorted; i++) if (keys[i] < keys[i - 1]) sorted = false;
+  if (sorted) return null;
+  return keys.map((_, i) => i).sort((a, b) => keys[a] - keys[b]);
 }
 
 /** The points of a chart from the items of its list. Pure: what is in `items` is what is drawn. */
 export function chartData(spec: ChartSpec, items: readonly unknown[]): ChartData {
   const { x, y } = spec.source;
   const series = y.filter((s) => s.path.trim() !== "");
-  const rows = items.map((item) => ({ raw: readPath(item, x.path), y: series.map((s) => numberOrNull(readPath(item, s.path))) }));
-  const kept = rows.filter((r) => !isBlank(r.raw));
-  const { xKind, keys } = placeX(kept.map((r) => r.raw), x);
-  const points: Keyed[] = kept.map((r, i) => ({ x: xKind === "category" ? i : (keys[i] as number), xText: formatFieldValue(r.raw, x.format), y: r.y }));
-  // A stable sort: points that share an x stay in the order the list gave them.
-  if (xKind !== "category") points.sort((a, b) => a.x - b.x);
+  // Each path is split once and each value read once; nothing is formatted here (see ChartData.xText).
+  const xSteps = compilePath(x.path);
+  const ySteps = series.map((s) => compilePath(s.path));
+  const raws: unknown[] = [];
+  const ys: (number | null)[][] = [];
+  for (const item of items) {
+    const raw = readAt(item, xSteps);
+    if (isBlank(raw)) continue;
+    raws.push(raw);
+    ys.push(ySteps.map((steps) => numberOrNull(readAt(item, steps))));
+  }
+  const { xKind, keys } = placeX(raws, x);
+  // A number or date axis puts the points in x order (a stable sort: points that share an x keep the order the list gave them).
+  const order = keys ? orderBy(keys) : null;
+  const at = (i: number) => (order ? order[i] : i);
+  const points: ChartPoint[] = raws.map((_, i) => ({ x: keys ? keys[at(i)] : i, y: ys[at(i)] }));
   return {
     kind: spec.kind,
     stacked: spec.stacked === true,
@@ -95,7 +177,8 @@ export function chartData(spec: ChartSpec, items: readonly unknown[]): ChartData
     xFormat: x.format,
     series: series.map((s, i) => ({ label: s.label || s.path.replace(/^\$\.?/, ""), slot: seriesSlot(s, i), format: s.format })),
     points,
-    skipped: rows.length - kept.length,
+    skipped: items.length - raws.length,
+    xText: (i) => formatFieldValue(raws[at(i)], x.format),
   };
 }
 
@@ -153,8 +236,8 @@ export function chartSummary(data: ChartData, title: string): string {
   const n = data.points.length;
   const head = `${kindText}${title ? ` “${title}”` : ""}${of ? ` of ${of}` : ""}${data.xLabel ? ` by ${data.xLabel}` : ""}`;
   if (n === 0) return `${head}: no points.`;
-  const first = data.points[0].xText;
-  const last = data.points[n - 1].xText;
+  const first = data.xText(0);
+  const last = data.xText(n - 1);
   const range = `${n} ${n === 1 ? "point" : "points"}${n > 1 ? ` from ${first} to ${last}` : ` at ${first}`}.`;
   return `${head}: ${range} ${data.series.map((_, i) => `${seriesText(data, i)}.`).join(" ")}`.trim();
 }
