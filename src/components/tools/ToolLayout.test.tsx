@@ -143,7 +143,7 @@ describe("Use mode layout: widths, sections, tabs, and narrow-width stacking", (
     expect(pos("Errors")).toBeLessThan(pos("Recent logs"));
   });
 
-  it("defines container-query stacking under 720px, overflow-x prevention, and reduced-motion rules in tools.css", () => {
+  it("defines container-query stacking under 720px, overflow-x prevention, and reduced-motion rules in tools.css and toolBuild.css", () => {
     const css = readFileSync(resolve(process.cwd(), "src/components/tools/tools.css"), "utf8");
     expect(css).toContain("container-name: tool-pane");
     expect(css).toContain("@container tool-pane (max-width: 719px)");
@@ -151,5 +151,24 @@ describe("Use mode layout: widths, sections, tabs, and narrow-width stacking", (
     expect(css).toContain("overflow-x: hidden");
     expect(css).toContain("@media (prefers-reduced-motion: reduce)");
     expect(css).toContain(".tool-section-chev");
+
+    const buildCss = readFileSync(resolve(process.cwd(), "src/components/tools/toolBuild.css"), "utf8");
+    expect(buildCss).toContain("@container tool-pane (max-width: 719px)");
+    expect(buildCss).toContain(".build-resize-handle::after");
+  });
+
+  it("renders collapsed sections and switched tabs without invoking any lookup or refresh action", () => {
+    let calls = 0;
+    const tracked: BoardActions = {
+      ...actions,
+      onRunKey: () => calls++,
+      onRetry: () => calls++,
+      onRefreshBlock: () => calls++,
+    };
+    saveCollapsedSections("ops-1", ["s-overview"]);
+    renderToStaticMarkup(<ToolBoard tool={sectionedTool()} state={emptyState} findRequest={findRequest} actions={tracked} />);
+    saveActiveTab("ops-1", "s-logs");
+    renderToStaticMarkup(<ToolBoard tool={sectionedTool(true)} state={emptyState} findRequest={findRequest} actions={tracked} />);
+    expect(calls).toBe(0);
   });
 });
