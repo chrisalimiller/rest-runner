@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { isBlockDeleteKey } from "../../lib/tools/blockUndo";
@@ -34,7 +34,7 @@ import { TrashIcon } from "../shell/Icons";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
 import type { PickableRequest } from "../../lib/testing/requestSources";
 import { StartFromRequest } from "./StartFromRequest";
-import { BlockCard, type BoardActions } from "./ToolBlocks";
+import { BlockCard, useStableActions, type BoardActions } from "./ToolBlocks";
 import { playFlip, snapshotRects, type Rects } from "../../lib/flip";
 
 /** What a dragged block carries. */
@@ -69,7 +69,8 @@ interface ResizeState {
   startBlocks: ToolBlock[];
 }
 
-export function BlockPage({ tool, state, findRequest, actions, selectedId, onSelect, onConnect, onBlocks, onTool, onAdd, onDuplicate, onDelete, onStartFromRequest }: Props) {
+export function BlockPage({ tool, state, findRequest, actions: pageActions, selectedId, onSelect, onConnect, onBlocks, onTool, onAdd, onDuplicate, onDelete, onStartFromRequest }: Props) {
+  const actions = useStableActions(pageActions);
   const sections = tool.layout?.sections ?? [];
   const [drag, setDrag] = useState<Drag | null>(null);
   const [resizing, setResizing] = useState<ResizeState | null>(null);
@@ -463,6 +464,10 @@ const STEP_GLYPHS: Record<BlockStep, string> = { up: "↑", down: "↓", left: "
 const STEP_KEYS: Record<string, BlockStep> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
 function BuildBlock(p: BuildBlockProps) {
+  // One editing handle for the block's life that calls the latest onBlock, so the card is not redrawn for a new closure alone.
+  const onBlock = useRef(p.onBlock);
+  onBlock.current = p.onBlock;
+  const edit = useMemo(() => ({ onBlock: (next: ToolBlock) => onBlock.current(next) }), []);
   const name = blockName(p.block);
   const ref = useRef<HTMLDivElement>(null);
   const nearestSpan = nearestBlockSpan(p.span);
@@ -560,7 +565,7 @@ function BuildBlock(p: BuildBlockProps) {
         </span>
       </div>
       <div className="build-block-body">
-        <BlockCard block={p.block} tool={p.tool} state={p.state} findRequest={p.findRequest} actions={p.actions} edit={{ onBlock: p.onBlock }} />
+        <BlockCard block={p.block} tool={p.tool} state={p.state} findRequest={p.findRequest} actions={p.actions} edit={edit} />
       </div>
       <div
         className={`build-resize-handle${p.resizing ? " active" : ""}`}

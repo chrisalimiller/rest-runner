@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { sampleFindRequest, sampleTool } from "../../lib/tools/sample";
 import type { SessionState } from "../../lib/tools/session";
 import type { CallResult, Tool, ToolList } from "../../lib/tools/types";
+import { tableRows, tableView } from "../../lib/tools/view";
 import { BlockCard, ToolBoard, blockRows, headerStatus, nextRowIndex, pickBlocking, pickWaitingFor, type BoardActions } from "./ToolBlocks";
 import { InputControl } from "./InputControl";
 
@@ -439,8 +440,42 @@ describe("tables on lists you pick in", () => {
     expect(html).not.toContain("tool-row-detail");
   });
 
+  it("builds no row's details while every row is closed", () => {
+    const result = done("c-devices", expandBody);
+    const t = expandTool(true);
+    const tableBlock = t.blocks.find((b) => b.id === "b-devices")!;
+    const call = t.calls.find((c) => c.id === "c-devices")!;
+    // The parsed body is cached per response, so these are the items the card reads. Only building a row's details reads `secret`.
+    let reads = 0;
+    for (const item of tableRows(call, result, tableBlock.listId)) Object.defineProperty(item, "secret", { enumerable: true, get: () => (reads++, "s") });
+    const html = card("b-devices", stateOf([result]), t);
+    expect(html.match(/class="tool-row-toggle"/g)).toHaveLength(2);
+    expect(reads).toBe(0);
+    expect(tableView(tableBlock, call, result).details?.[1].pairs).toEqual([{ label: "secret", value: "s" }]);
+    expect(reads).toBe(2);
+  });
+
   it("without the option the table is as before", () => {
     expect(card("b-devices", stateOf([done("c-devices", expandBody)]), expandTool(false))).not.toContain("tool-row-toggle");
+  });
+});
+
+describe("when a block draws again", () => {
+  type Compare = (a: Parameters<typeof BlockCard>[0], b: Parameters<typeof BlockCard>[0]) => boolean;
+  const skips = (BlockCard as unknown as { compare: Compare }).compare;
+  const props = (blockId: string, state: SessionState) => ({ block: tool.blocks.find((b) => b.id === blockId)!, tool, state, findRequest, actions });
+  const before = stateOf([subscriber], { running: true, sending: ["c-devices"] });
+  const landed = (r: CallResult) => ({ ...before, results: { ...before.results, [r.callId]: r }, sending: before.sending.filter((id) => id !== r.callId) });
+
+  it("not when another call's answer lands", () => {
+    const after = landed(done("c-devices", []));
+    for (const id of ["b-subscriber", "b-invoices", "b-balance", "b-note", "b-suspend"]) expect(skips(props(id, before), props(id, after)), id).toBe(true);
+  });
+  it("when its own answer lands, the lookup ends, or a prop changes", () => {
+    expect(skips(props("b-devices", before), props("b-devices", landed(done("c-devices", []))))).toBe(false);
+    expect(skips(props("b-subscriber", before), props("b-subscriber", { ...before, running: false }))).toBe(false);
+    expect(skips(props("b-subscriber", before), { ...props("b-subscriber", before), actions: { ...actions } })).toBe(false);
+    expect(skips(props("b-subscriber", before), { ...props("b-subscriber", before), tool: { ...tool } })).toBe(false);
   });
 });
 
