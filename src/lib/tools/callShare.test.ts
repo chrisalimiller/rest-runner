@@ -162,6 +162,15 @@ describe("CallShare: stored answers", () => {
     expect(s.calls).toHaveLength(2);
   });
 
+  it("does not extend an expired answer when another call requests a longer TTL", async () => {
+    const { share, advance } = clocked();
+    const server = manualServer();
+    await sendAndAnswer(share, server, { ttlMs: 1_000 });
+    advance(2_000);
+    await sendAndAnswer(share, server, { ttlMs: 30_000 });
+    expect(server.calls).toHaveLength(2);
+  });
+
   it("stores nothing without a TTL, and a call without one never reads a stored answer", async () => {
     const { share } = clocked();
     const s = manualServer();

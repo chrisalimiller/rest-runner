@@ -85,7 +85,7 @@ function graphqlQueryOf(req: PreparedRequest): string | null {
  * included). Only the hash is kept, so no credential sits in a key. Null when the request must not be shared.
  */
 export async function shareKey(scope: ShareScope, req: PreparedRequest): Promise<string | null> {
-  if (!isReadOnlyRequest(req)) return null;
+  if (!isReadOnlyRequest(req) || !globalThis.crypto?.subtle) return null;
   const identity = JSON.stringify([
     scope.environmentId,
     scope.transportRevision,
@@ -112,6 +112,7 @@ interface InFlight {
 interface Stored {
   outcome: Extract<SendOutcome, { ok: true }>;
   storedAt: number;
+  ttlMs: number;
   bytes: number;
 }
 
@@ -159,6 +160,11 @@ export class CallShare {
     const startedAt = this.now();
     if (signal?.aborted) return cancelled(req, startedAt, startedAt);
 
+    for (const [storedKey, value] of this.stored) {
+      if (startedAt - value.storedAt < value.ttlMs) continue;
+      this.stored.delete(storedKey);
+      this.storedBytes -= value.bytes;
+    }
     if (o.ttlMs > 0 && !o.fresh) {
       const hit = this.stored.get(key);
       if (hit && startedAt - hit.storedAt < o.ttlMs) {
@@ -204,7 +210,7 @@ export class CallShare {
       .then(
         (outcome) => {
           settle();
-          if (entry.ttlMs > 0 && !controller.signal.aborted && succeeded(outcome)) this.store(key, outcome);
+          if (entry.ttlMs > 0 && !controller.signal.aborted && succeeded(outcome)) this.store(key, outcome, entry.ttlMs);
           return outcome;
         },
         (e: unknown) => {
@@ -242,7 +248,7 @@ export class CallShare {
     });
   }
 
-  private store(key: string, outcome: Extract<SendOutcome, { ok: true }>): void {
+  private store(key: string, outcome: Extract<SendOutcome, { ok: true }>, ttlMs: number): void {
     const bytes = outcomeBytes(outcome);
     if (bytes > this.maxBytes) return;
     const old = this.stored.get(key);
@@ -250,7 +256,7 @@ export class CallShare {
       this.stored.delete(key);
       this.storedBytes -= old.bytes;
     }
-    this.stored.set(key, { outcome, storedAt: this.now(), bytes });
+    this.stored.set(key, { outcome, storedAt: this.now(), ttlMs, bytes });
     this.storedBytes += bytes;
     for (const [k, v] of this.stored) {
       if (this.stored.size <= this.maxEntries && this.storedBytes <= this.maxBytes) break;
