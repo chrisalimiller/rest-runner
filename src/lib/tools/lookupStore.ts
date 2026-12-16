@@ -120,18 +120,18 @@ export async function listLookups(toolId: string): Promise<LookupRecord[]> {
 }
 
 /** The id and startedAt of each of one tool's lookups, read from index keys alone (no bodies). */
-function lookupKeys(index: IDBIndex, toolId: string): Promise<Pick<LookupRecord, "id" | "startedAt">[]> {
-  return new Promise((resolve, reject) => {
-    const keys: Pick<LookupRecord, "id" | "startedAt">[] = [];
-    const req = index.openKeyCursor(ofTool(toolId));
-    req.onsuccess = () => {
-      const cursor = req.result;
-      if (!cursor) return resolve(keys);
+function trimLookups(store: IDBObjectStore, toolId: string): void {
+  const keys: Pick<LookupRecord, "id" | "startedAt">[] = [];
+  const req = store.index(LOOKUPS_BY_TOOL).openKeyCursor(ofTool(toolId));
+  req.onsuccess = () => {
+    const cursor = req.result;
+    if (cursor) {
       keys.push({ id: cursor.primaryKey as string, startedAt: (cursor.key as [string, string])[1] });
       cursor.continue();
-    };
-    req.onerror = () => reject(req.error);
-  });
+    } else {
+      for (const id of expiredLookupIds(keys)) store.delete(id);
+    }
+  };
 }
 
 /**
@@ -145,8 +145,7 @@ export async function saveLookup(live: LookupRecord, keepHistory = true): Promis
   const tx = db.transaction(TOOL_LOOKUPS, "readwrite");
   const store = tx.objectStore(TOOL_LOOKUPS);
   store.put(record);
-  const old = expiredLookupIds(await lookupKeys(store.index(LOOKUPS_BY_TOOL), record.toolId));
-  for (const id of old) store.delete(id);
+  trimLookups(store, record.toolId);
   await done(tx);
   return true;
 }
@@ -163,6 +162,9 @@ export async function clearLookups(toolId: string): Promise<void> {
   const db = await openDb();
   const tx = db.transaction(TOOL_LOOKUPS, "readwrite");
   const store = tx.objectStore(TOOL_LOOKUPS);
-  for (const id of await result(store.index(LOOKUPS_BY_TOOL).getAllKeys(ofTool(toolId)))) store.delete(id);
+  const req = store.index(LOOKUPS_BY_TOOL).getAllKeys(ofTool(toolId));
+  req.onsuccess = () => {
+    for (const id of req.result) store.delete(id);
+  };
   await done(tx);
 }
