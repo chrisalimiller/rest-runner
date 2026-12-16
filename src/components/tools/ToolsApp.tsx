@@ -16,12 +16,12 @@ import { connectSuggestion, isDirty, saveBlockers, tidyTool, uniqueName } from "
 import { canRetryAlone } from "../../lib/tools/engine";
 import { applyTopSuggestion, fillBlankTool, isBlankTool, toolFromRequest, viewStillShown } from "../../lib/tools/fromRequest";
 import { clearToolLayoutState } from "../../lib/tools/layoutState";
-import { clearLookups, deleteLookups, listLookups } from "../../lib/tools/lookupStore";
+import { clearLookups, deleteLookups, getLookup, listLookups } from "../../lib/tools/lookupStore";
 import { alertMessage, metricsRecorder } from "../../lib/tools/metrics";
 import { deleteMetrics, metricsSink, notifyMetrics } from "../../lib/tools/metricsStore";
 import { refreshBlocker, runInFlight, withRefresh } from "../../lib/tools/refresh";
 import { sampleCollection, sampleTool, SAMPLE_COLLECTION_NAME } from "../../lib/tools/sample";
-import { SessionRegistry, type ToolSession } from "../../lib/tools/session";
+import { RELEASE_HIDDEN_AFTER_MS, SessionRegistry, type ToolSession } from "../../lib/tools/session";
 import type { Suggestion } from "../../lib/tools/suggest";
 import { snapshotFileName, toToolSnapshot } from "../../lib/tools/snapshot";
 import { inputProblems } from "../../lib/tools/inputs";
@@ -148,6 +148,15 @@ export function ToolsApp({ active, shell, command }: Props) {
   const tool = tools.find((t) => t.id === openToolId) ?? null;
   const session = registry.get(tool?.id ?? "");
   const state = useToolSession(session);
+  // A tool hidden for a while lets go of the response bodies its saved lookup holds exactly; opening it reads them back.
+  useEffect(() => registry.open(tool?.id ?? null), [registry, tool?.id]);
+  useEffect(() => {
+    const id = window.setInterval(() => void registry.releaseHidden(getLookup), RELEASE_HIDDEN_AFTER_MS);
+    return () => window.clearInterval(id);
+  }, [registry]);
+  useEffect(() => {
+    if (state.releasedFrom !== null) void session.restore(getLookup);
+  }, [session, state.releasedFrom]);
   const buildSession = buildRegistry.get(tool?.id ?? "");
   const buildState = useToolSession(buildSession);
   const draft = tool ? drafts[tool.id] : undefined;

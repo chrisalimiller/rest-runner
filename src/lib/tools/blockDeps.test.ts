@@ -13,7 +13,7 @@ function done(callId: string, body: unknown): CallResult {
 }
 
 function stateOf(extra: Partial<SessionState> = {}): SessionState {
-  return { inputs: {}, results: {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, ...extra };
+  return { inputs: {}, results: {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false, ...extra };
 }
 
 /** What the session does when one call's answer lands: a new results object, the other answers kept by reference. */

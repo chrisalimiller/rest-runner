@@ -168,3 +168,10 @@ export async function clearLookups(toolId: string): Promise<void> {
   };
   await done(tx);
 }
+
+/** One saved lookup by its id, with its bodies made ready to show (see restoreBodies); undefined when it is not stored. */
+export async function getLookup(id: string): Promise<LookupRecord | undefined> {
+  const db = await openDb();
+  const record = await result(db.transaction(TOOL_LOOKUPS).objectStore(TOOL_LOOKUPS).get(id) as IDBRequest<LookupRecord | undefined>);
+  return record ? restoreBodies(record) : undefined;
+}

@@ -61,7 +61,9 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
   const viewingText = state.viewing
     ? `${viewingLabel} · ${whenLabel(state.viewing.startedAt)}${state.viewing.environmentName ? ` · ${state.viewing.environmentName}` : ""}${inputsSummary(state.viewing.inputs) ? ` · ${inputsSummary(state.viewing.inputs)}` : ""} · Nothing was sent`
     : "";
-  const hasAny = Object.keys(state.results).length > 0 || state.running;
+  // The bodies of these answers were let go from memory while the tool was hidden and are being read back from history.
+  const released = state.releasedFrom !== null;
+  const hasAny = !released && (Object.keys(state.results).length > 0 || state.running);
   const failedNote = refreshNote(tool, state.refreshFailed);
   const boardActions: BoardActions = { ...actions, onRunKey: onLookup };
   const formRef = useRef<HTMLFormElement>(null);
@@ -142,7 +144,7 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
                 {state.stopped ? " · stopped" : ""}
               </span>
             )}
-            {!hasAny && !state.viewing && <span className="muted">Not looked up yet.</span>}
+            {!hasAny && !state.viewing && !released && !state.answersLost && <span className="muted">Not looked up yet.</span>}
             {hasAny && (
               <span className="tool-counts">
                 {counts.done} of {counts.total} calls done{counts.running > 0 ? `, ${counts.running} running` : ""}
@@ -172,8 +174,16 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
         )}
       </div>
       <div className="tool-scroll">
-        {!onlyInputs && !hasAny && !state.viewing && <p className="muted tool-idle-line">Look up to fill these in.</p>}
-        {onlyInputs ? (
+        {!onlyInputs && !hasAny && !state.viewing && !released && (
+          <p className="muted tool-idle-line" role={state.answersLost ? "status" : undefined}>
+            {state.answersLost ? "These answers were cleared from memory while the tool was hidden, and their saved copy is no longer in history. Look up to get them again." : "Look up to fill these in."}
+          </p>
+        )}
+        {released ? (
+          <p className="muted tool-idle-line" role="status">
+            Loading the last answers…
+          </p>
+        ) : onlyInputs ? (
           <p className="muted tool-empty-board">This tool only has inputs. Add blocks for the answers in Build mode.</p>
         ) : (
           <ToolBoard key={tool.id} tool={boardTool} state={state} findRequest={findRequest} actions={boardActions} />

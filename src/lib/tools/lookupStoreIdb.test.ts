@@ -1,7 +1,7 @@
 // The real lookupStore on an in-memory IndexedDB: `npm i --no-save fake-indexeddb@6.2.9` (it is not a project dependency); the suite skips without it.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installFakeIndexedDb } from "./fakeIndexedDbHelper";
-import { clearLookups, deleteLookups, listLookups, MAX_LOOKUPS_PER_TOOL, saveLookup } from "./lookupStore";
+import { clearLookups, deleteLookups, getLookup, listLookups, MAX_LOOKUPS_PER_TOOL, saveLookup } from "./lookupStore";
 import type { LookupRecord } from "./types";
 
 const hasIdb = await installFakeIndexedDb();
@@ -143,5 +143,12 @@ describe.skipIf(!hasIdb)("tool lookup history on the tool/time index", () => {
   it("writes nothing with history off", async () => {
     expect(await saveLookup(lookup("off", "OFF", at(1)), false)).toBe(false);
     expect(await listLookups("OFF")).toEqual([]);
+  });
+
+  it("reads one lookup by id, as the list gives it, and nothing for an id it does not keep", async () => {
+    await saveLookup(lookup("by-id", "ID", at(1)));
+    expect(await getLookup("by-id")).toEqual((await listLookups("ID"))[0]);
+    await clearLookups("ID");
+    expect(await getLookup("by-id")).toBeUndefined();
   });
 });

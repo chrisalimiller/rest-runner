@@ -8,7 +8,7 @@ import { ToolUse, mayTakeFocus } from "./ToolUse";
 
 const tool = sampleTool();
 const actions: Omit<BoardActions, "onRunKey"> = { onInput: () => {}, onRetry: () => {}, onOpenRequest: () => {}, onCopy: () => {}, onPick: () => {}, onRunAction: () => {} };
-const base: SessionState = { inputs: {}, results: {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false };
+const base: SessionState = { inputs: {}, results: {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false };
 
 function page(state: SessionState, t: Tool = tool, refreshPaused: string | null = null): string {
   return renderToStaticMarkup(
@@ -35,6 +35,21 @@ describe("ToolUse header", () => {
 
   it("a fresh lookup is not tinted", () => {
     expect(page({ ...base, startedAt: new Date().toISOString() })).not.toContain("tool-status saved");
+  });
+
+  it("shows a loading line instead of the blocks while answers are read back from history", () => {
+    const html = page({ ...base, releasedFrom: "r1", startedAt: new Date().toISOString(), results: { "c-subscriber": { callId: "c-subscriber", name: "S", state: "done", status: 200, response: { status: 200, statusText: "OK", headers: [], body: "", sizeBytes: 0, durationMs: 1 } } } });
+    expect(html).toContain("Loading the last answers");
+    expect(html).not.toContain("data-block=");
+    expect(html).not.toContain("Not looked up yet");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Copy all/);
+  });
+
+  it("says when answers let go from memory can't be read back, and asks for a new lookup", () => {
+    const html = page({ ...base, answersLost: true });
+    expect(html).toContain("their saved copy is no longer in history. Look up to get them again.");
+    expect(html).not.toContain("Look up to fill these in");
+    expect(html).not.toContain("Not looked up yet.</span>");
   });
 });
 
