@@ -26,7 +26,9 @@ import type { Suggestion } from "../../lib/tools/suggest";
 import { snapshotFileName, toToolSnapshot } from "../../lib/tools/snapshot";
 import { inputProblems } from "../../lib/tools/inputs";
 import { loadTools, newTool, saveTools, validateTool } from "../../lib/tools/tools";
-import { describeToolsImport, importToolsFile, toToolsFile } from "../../lib/tools/toolsFile";
+import { describeToolsImport, importToolsFile, readToolsShare, toToolsFile } from "../../lib/tools/toolsFile";
+import { buildSamples, type ToolSample } from "../../lib/tools/toolsShare";
+import { openImportDialogWith } from "../../lib/importDialog";
 import type { LookupRecord, Tool, ToolRefresh } from "../../lib/tools/types";
 import { callView, environmentNames, lookupAsText, requestLine } from "../../lib/tools/view";
 import type { ShellCommand, ShellProps } from "../../Root";
@@ -518,12 +520,21 @@ export function ToolsApp({ active, shell, command }: Props) {
   };
 
   /** Export writes the saved tools (unsaved Build edits are not in the file), with the saved requests they use. */
-  const exportTools = async (list: Tool[]) => {
+  const exportTools = async (list: Tool[], withSamples = false) => {
     try {
       const collections = cleanCollections(load(COLLECTIONS_KEY, []));
       const fileName = list.length === 1 ? `${list[0].name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "tool"}.tool.json` : "rest-runner-tools.json";
-      const result = await saveTextFile(fileName, toToolsFile(list, collections), "REST Runner tools", "json");
-      if (result.saved) setNotice(result.path ? `Exported to ${result.path}` : "Export downloaded.");
+      let samples: ToolSample[] | undefined;
+      let omitted = 0;
+      if (withSamples) {
+        const lookups = Object.fromEntries(await Promise.all(list.map(async (t) => [t.id, await listLookups(t.id)] as const)));
+        const built = buildSamples(list, lookups, storedSecrets());
+        samples = built.samples;
+        omitted = built.omitted.length;
+      }
+      const result = await saveTextFile(fileName, toToolsFile(list, collections, { environments, samples }), "REST Runner tools", "json");
+      const extra = withSamples ? (samples?.length ? ` with sample answers${omitted ? ` (${omitted} too large or image answers left out)` : ""}` : ": no successful saved answers to include") : "";
+      if (result.saved) setNotice(result.path ? `Exported to ${result.path}${extra}` : `Export downloaded${extra}.`);
     } catch (e) {
       setNotice(`Could not export: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -532,7 +543,14 @@ export function ToolsApp({ active, shell, command }: Props) {
   /** Import replaces a tool with the same id and the saved requests it uses. A replaced tool's unsaved Build edits are dropped: they were made against the old one. */
   const importTools = async (file: File) => {
     try {
-      const result = importToolsFile(await file.text(), { tools, collections: cleanCollections(load(COLLECTIONS_KEY, [])) });
+      const text = await file.text();
+      // A file that lists what its tools need, or brings sample answers, goes through the Import dialog: it asks where the variables go.
+      const share = readToolsShare(text);
+      if (share.needs.length > 0 || share.samples.length > 0) {
+        openImportDialogWith([file]);
+        return;
+      }
+      const result = importToolsFile(text, { tools, collections: cleanCollections(load(COLLECTIONS_KEY, [])) });
       if (result.counts.requests[0] + result.counts.requests[1] > 0) {
         if (!save(COLLECTIONS_KEY, result.collections)) throw new Error("local storage is full");
         shell.onDataChanged(["collections"]);
@@ -690,7 +708,7 @@ export function ToolsApp({ active, shell, command }: Props) {
                   {notice}
                 </span>
               )}
-              <OverflowMenu label="Tool actions" items={[{ label: "Export tool", icon: "⇪", onSelect: () => void exportTools([tool]), title: "Save this tool, with the saved requests it uses, to a file. Unsaved Build edits are not included." }, { label: "Delete tool", icon: <TrashIcon />, onSelect: () => deleteTool(tool), danger: true, disabled: state.running || state.recording, title: state.running || state.recording ? "Stop the lookup first" : "Its recent lookups are removed too" }]} />
+              <OverflowMenu label="Tool actions" items={[{ label: "Export tool", icon: "⇪", onSelect: () => void exportTools([tool]), title: "Save this tool, with the saved requests it uses and the names (never the values) of the environment variables it needs, to a file. Unsaved Build edits are not included." }, { label: "Export with sample answers", icon: "⇪", onSelect: () => void exportTools([tool], true), title: "Also include the last successful answer of each call, with secrets masked, so the blocks have something to show on import." }, { label: "Delete tool", icon: <TrashIcon />, onSelect: () => deleteTool(tool), danger: true, disabled: state.running || state.recording, title: state.running || state.recording ? "Stop the lookup first" : "Its recent lookups are removed too" }]} />
             </div>
             {mode === "build" ? (
               <ToolBuild

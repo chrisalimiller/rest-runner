@@ -1,4 +1,5 @@
 import { cleanCollections, locate, type Collection } from "../collections";
+import type { Environment } from "../environments";
 import { addByPath, mergeById, replaceNode, type ExportedRequest } from "../flows/flowFile";
 import { validateImportedMethods } from "../importMethods";
 import { containsGraphql } from "../graphql";
@@ -6,6 +7,7 @@ import { usesLayoutV6 } from "./layout";
 import { toolUsesLists, toolUsesRows } from "./lists";
 import { isMetaPath } from "./responseValue";
 import { cleanTools } from "./tools";
+import { cleanNeeds, cleanSamples, toolsNeeds, type ToolNeed, type ToolSample, type ToolsNeeds } from "./toolsShare";
 import { expressionCallsFunction } from "./transforms";
 import { V6_FORMATS, V6_INPUT_KINDS, type BlockField, type Paginate, type Tool } from "./types";
 
@@ -21,6 +23,10 @@ export interface ToolsFile {
   exportedAt: string;
   tools: Tool[];
   requests: ExportedRequest[];
+  /** The environment variables the requests need (names only, never values). Version 6. Missing when there are none. */
+  needs?: ToolsNeeds;
+  /** The last successful answer of each call, secrets masked. Version 6. Only when the exporter asked for them. */
+  samples?: ToolSample[];
 }
 
 /** The saved requests the given tools call. A call to an example brings its whole request along. */
@@ -76,7 +82,11 @@ export function toolsVersionNeeded(tools: Tool[]): ToolsVersion {
   return tools.some(usesV6) ? 6 : tools.some(usesV5) ? 5 : tools.some(toolUsesRows) ? 3 : tools.some(toolUsesLists) ? 2 : 1;
 }
 
-export function toolsFileVersionNeeded(tools: Tool[], requests: ExportedRequest[]): ToolsFile["version"] {
+/** A file that lists what its tools need, or carries sample answers, cannot be read by an older app: it would drop both without a word. */
+const usesV6Extras = (extras: { needs?: ToolsNeeds; samples?: ToolSample[] }) => (extras.needs?.variables.length ?? 0) > 0 || (extras.samples?.length ?? 0) > 0;
+
+export function toolsFileVersionNeeded(tools: Tool[], requests: ExportedRequest[], extras: { needs?: ToolsNeeds; samples?: ToolSample[] } = {}): ToolsFile["version"] {
+  if (usesV6Extras(extras)) return 6;
   const needed = toolsVersionNeeded(tools);
   return needed < 4 && containsGraphql(requests) ? 4 : needed;
 }
@@ -86,11 +96,40 @@ export function assertToolsVersionReadable(version: unknown): void {
   if (typeof version === "number" && version > TOOLS_FILE_VERSION) throw new Error("This file needs a newer REST Runner.");
 }
 
-export function toToolsFile(tools: Tool[], collections: Collection[]): string {
+export interface ToolsExportOptions {
+  /** The exporter's environments: only to tell which needed variables are secret. Their values never go in the file. */
+  environments?: readonly Environment[];
+  /** Sample answers to include (see buildSamples). Left out by default. */
+  samples?: ToolSample[];
+}
+
+export function toToolsFile(tools: Tool[], collections: Collection[], options: ToolsExportOptions = {}): string {
   const requests = requestsUsedBy(tools, collections);
-  const version = toolsFileVersionNeeded(tools, requests);
-  const file: ToolsFile = { app: "rest-runner", kind: "tools", version, exportedAt: new Date().toISOString(), tools, requests };
+  const needs = toolsNeeds(tools, collections, options.environments);
+  const samples = options.samples?.filter((s) => tools.some((t) => t.id === s.toolId));
+  const extras = { needs, samples };
+  const file: ToolsFile = {
+    app: "rest-runner",
+    kind: "tools",
+    version: toolsFileVersionNeeded(tools, requests, extras),
+    exportedAt: new Date().toISOString(),
+    tools,
+    requests,
+    ...(needs.variables.length > 0 ? { needs } : {}),
+    ...(samples?.length ? { samples } : {}),
+  };
   return JSON.stringify(file, null, 2);
+}
+
+/** What a tools file asks of the importer and offers it. Never throws: text that is not a tools file gives nothing. */
+export function readToolsShare(text: string): { needs: ToolNeed[]; samples: ToolSample[] } {
+  try {
+    const data = JSON.parse(text.replace(/^﻿/, "")) as Partial<ToolsFile> | null;
+    if (!data || typeof data !== "object" || data.app !== "rest-runner" || data.kind !== "tools") return { needs: [], samples: [] };
+    return { needs: cleanNeeds(data.needs), samples: cleanSamples(data.samples, cleanTools(data.tools)) };
+  } catch {
+    return { needs: [], samples: [] };
+  }
 }
 
 export interface ToolsImport {
