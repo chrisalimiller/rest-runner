@@ -50,6 +50,27 @@ function ctx(find: LookupContext["findRequest"], send: SendFn, share: CallSharin
 }
 
 describe("call sharing in a lookup", () => {
+  it("marks a paginated answer as stored only when every page came from the store", async () => {
+    const s = server();
+    const send: SendFn = async (req, signal) => {
+      const answer = await s.send(req, signal);
+      return answer.ok ? { ...answer, response: { ...answer.response, body: "[1]", sizeBytes: 3 } } : answer;
+    };
+    const context = ctx(defs([{}]), send, sharing(new CallShare()));
+    const paged = (start: number, maxPages: number) => toolOf([call("a", "r0", {
+      cacheSeconds: 60,
+      paginate: { kind: "page", param: "page", start, itemsPath: "$", maxPages },
+    })]);
+
+    await runLookup(paged(2, 1), {}, context);
+    const mixed = await runLookup(paged(1, 2), {}, context);
+    expect(mixed.results[0].pageRun?.pages).toBe(2);
+    expect(mixed.results[0].reused).toBeUndefined();
+    const cached = await runLookup(paged(1, 2), {}, context);
+    expect(cached.results[0].reused).toBe("stored");
+    expect(s.sent).toHaveLength(2);
+  });
+
   it("sends two identical read calls in one lookup once; both are done with the same body", async () => {
     const s = server();
     const run = await runLookup(toolOf([call("a", "r0"), call("b", "r0")]), {}, ctx(defs([{}]), s.send, sharing(new CallShare())));
