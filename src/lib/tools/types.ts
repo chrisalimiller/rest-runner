@@ -246,7 +246,15 @@ export interface ToolCall {
   /** Named lists inside the response. Fields that name no list read the whole response, as before. */
   lists?: ToolList[];
   paginate?: Paginate;
+  /** Lookup calls only: reuse a successful answer to the same request for this many seconds. Missing: always send. Version 7. */
+  cacheSeconds?: number;
 }
+
+/** The longest cacheSeconds a call may ask for (one day). */
+export const MAX_CACHE_SECONDS = 86400;
+
+/** How an answer reached a call without its own send: it joined an identical send in flight, or reused a stored answer. */
+export type ShareReuse = "in-flight" | "stored";
 
 export const BLOCK_TYPES = ["input", "fields", "table", "number", "status", "json", "text", "image", "chart", "note", "action"] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
@@ -458,6 +466,8 @@ export interface CallResult {
   durationMs?: number;
   /** Present on a call that fetched pages. `response` is then the merged response. */
   pageRun?: PageRun;
+  /** Set when the answer was shared rather than sent for this call (see CallShare). `sentAt` is then the original send's time. */
+  reused?: ShareReuse;
   /** For a pick-a-row call: how many rows the list had, and the row chosen. */
   rowCount?: number;
   picked?: { index: number };
