@@ -165,7 +165,7 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
       <div className="tool-scroll">
         {!onlyInputs && !hasAny && !state.viewing && !released && (
           <p className="muted tool-idle-line" role={state.answersLost ? "status" : undefined}>
-            {state.answersLost ? "These answers were cleared from memory while the tool was hidden, and their saved copy is no longer in history. Look up to get them again." : "Look up to fill these in."}
+            {state.answersLost ? "The last answers could not be restored from history. Look up to get them again." : "Look up to fill these in."}
           </p>
         )}
         {released ? (

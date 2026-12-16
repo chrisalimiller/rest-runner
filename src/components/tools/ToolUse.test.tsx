@@ -47,7 +47,7 @@ describe("ToolUse header", () => {
 
   it("says when answers let go from memory can't be read back, and asks for a new lookup", () => {
     const html = page({ ...base, answersLost: true });
-    expect(html).toContain("their saved copy is no longer in history. Look up to get them again.");
+    expect(html).toContain("The last answers could not be restored from history. Look up to get them again.");
     expect(html).not.toContain("Look up to fill these in");
     expect(html).not.toContain("Not looked up yet.</span>");
   });
