@@ -346,6 +346,7 @@ export function BlockCard({ block, tool, state, findRequest, actions, edit, onRe
         </p>
       )}
       <div className={`tool-block-body${view.kind === "idle" || view.kind === "waiting" || view.kind === "running" || view.kind === "stopped" ? "" : " tool-block-reveal"}`}>
+        {edit && block.type === "chart" && <ChartEdit block={block} tool={tool} edit={edit} />}
         <BlockBody block={block} tool={tool} call={call} result={result} view={view} state={state} actions={actions} hasRequest={!!def} findRequest={findRequest} tableUi={{ state: tableUi, set: setTableUi }} edit={edit} onRevealPick={onRevealPick} />
         {raw && result && (
           <div className="tool-raw">
@@ -780,12 +781,7 @@ function OkBody({ block, tool, call, result, state, actions, tableUi, edit, onRe
     case "table":
       return <TableBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} ui={tableUi} edit={edit} />;
     case "chart":
-      return (
-        <>
-          {edit && <ChartEdit block={block} tool={tool} edit={edit} />}
-          <ChartBody block={block} tool={tool} call={call} result={result} results={state.results} inputs={state.inputs} title={block.title || call.name} />
-        </>
-      );
+      return <ChartBody block={block} tool={tool} call={call} result={result} results={state.results} inputs={state.inputs} title={block.title || call.name} />;
     default:
       return null;
   }

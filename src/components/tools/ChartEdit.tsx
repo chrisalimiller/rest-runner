@@ -10,8 +10,7 @@ const FROM_REQUEST = "";
 const choiceValue = (c: { blockId: string; fieldKey: string }) => `${c.blockId}\t${c.fieldKey}`;
 
 export function ChartEdit({ block, tool, edit }: { block: ToolBlock; tool: Tool; edit: BlockEditing }) {
-  const chart = block.chart;
-  if (!chart) return null;
+  const chart = block.chart ?? blankChart();
   const metric = chart.source.kind === "metric" ? chart.source : null;
   const canStack = (chart.kind === "bar" || chart.kind === "area") && chart.source.kind === "list" && chart.source.y.length > 1;
   const choices = metricChoices(tool);

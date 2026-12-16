@@ -396,6 +396,14 @@ describe("tree and settings", () => {
 });
 
 describe("Build page", () => {
+  it("offers the chart source before a request is connected or a sample is run", () => {
+    const tool = sampleTool();
+    tool.blocks.push({ id: "new-chart", type: "chart", title: "", fields: [], row: 8 });
+    const html = renderToStaticMarkup(<ToolBuild tool={tool} dirty={false} state={stateOf()} {...props} />);
+    expect(html).toContain('aria-label="What the chart plots"');
+    expect(html).toContain("A request&#x27;s list (use Connect)");
+  });
+
   const props = { findRequest: find, environments: [], onChange: noop, onSave: noop, onDiscard: noop, onRunSample: noop, onStop: noop, actions: { onInput: noop, onOpenRequest: noop, onCopy: noop, onPick: noop, onRetry: noop, onRunAction: noop } };
 
   it("clean tool: Save and Discard are off", () => {
