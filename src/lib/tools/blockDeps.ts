@@ -40,7 +40,6 @@ export function blockDeps(block: ToolBlock, tool: Tool, state: SessionState): re
   }
 }
 
-/** What a block shown from one call reads: its answer, whether it is being sent, the lookup's phase, open picks and the run its answer is from. */
 function callDeps(block: ToolBlock, state: SessionState): unknown[] {
   const id = block.callId;
   // Columns of a table can come from calls that run once per item.
@@ -58,7 +57,6 @@ function callDeps(block: ToolBlock, state: SessionState): unknown[] {
   ];
 }
 
-/** Same length, and each entry the same reference or value. */
 export function depsEqual(a: readonly unknown[], b: readonly unknown[]): boolean {
   return a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
 }

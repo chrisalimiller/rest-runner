@@ -218,7 +218,6 @@ function cleanCall(v: unknown): ToolCall | null {
   };
 }
 
-/** A whole number of seconds from 1 to MAX_CACHE_SECONDS; anything else means no reuse. */
 export function cleanCacheSeconds(v: unknown): number | undefined {
   return typeof v === "number" && Number.isInteger(v) && v > 0 && v <= MAX_CACHE_SECONDS ? v : undefined;
 }

@@ -68,7 +68,6 @@ describe("letting go of a hidden tool's response bodies", () => {
     const released = session.getState();
     expect(released.releasedFrom).toBe(before.recordId);
     expect(bodies(released.results).every((b) => b === "")).toBe(true);
-    // What is not a body stays: statuses, picks, stamps, inputs, which lookup it is.
     expect(released.results["c-subscriber"].status).toBe(200);
     expect(released.stamps).toBe(before.stamps);
     expect(released.recordId).toBe(before.recordId);

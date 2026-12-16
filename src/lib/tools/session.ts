@@ -633,12 +633,10 @@ export class SessionRegistry {
   private sessions = new Map<string, ToolSession>();
   private listeners = new Set<() => void>();
   private version = 0;
-  /** The tool on screen, whose answers are never let go. */
   private openId: string | null = null;
   /** When each tool stopped being the one on screen (ms). */
   private hiddenAt = new Map<string, { at: number }>();
 
-  /** The tool now on screen (null for none). */
   open(toolId: string | null, now = Date.now()) {
     if (this.openId !== null && this.openId !== toolId) this.hiddenAt.set(this.openId, { at: now });
     this.openId = toolId;

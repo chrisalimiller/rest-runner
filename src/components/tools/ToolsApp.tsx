@@ -148,7 +148,6 @@ export function ToolsApp({ active, shell, command }: Props) {
   const tool = tools.find((t) => t.id === openToolId) ?? null;
   const session = registry.get(tool?.id ?? "");
   const state = useToolSession(session);
-  // A tool hidden for a while lets go of the response bodies its saved lookup holds exactly; opening it reads them back.
   useEffect(() => registry.open(tool?.id ?? null), [registry, tool?.id]);
   useEffect(() => {
     const id = window.setInterval(() => void registry.releaseHidden(getLookup), RELEASE_HIDDEN_AFTER_MS);

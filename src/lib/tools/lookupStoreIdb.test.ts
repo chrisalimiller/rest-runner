@@ -49,7 +49,6 @@ async function readAll(name: string): Promise<unknown[]> {
   return all;
 }
 
-/** Spies on every way to read a whole object store, and on index reads, so a test can see what a call scanned. */
 function spyReads() {
   return {
     storeGetAll: vi.spyOn(IDBObjectStore.prototype, "getAll"),
@@ -107,7 +106,6 @@ describe.skipIf(!hasIdb)("tool lookup history on the tool/time index", () => {
     expect(reads.storeGetAllKeys).not.toHaveBeenCalled();
     expect(reads.storeCursor).not.toHaveBeenCalled();
     expect(reads.storeKeyCursor).not.toHaveBeenCalled();
-    // Each index read is bounded to the one tool's keys: B's lookups are outside every range used.
     const ranges = [...reads.indexGetAll.mock.calls, ...reads.indexGetAllKeys.mock.calls, ...reads.indexKeyCursor.mock.calls].map((c) => c[0] as IDBKeyRange);
     expect(ranges).toHaveLength(3);
     for (const range of ranges) for (const r of b) expect(range.includes([r.toolId, r.startedAt])).toBe(false);

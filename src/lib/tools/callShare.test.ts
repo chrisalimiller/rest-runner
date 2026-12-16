@@ -7,7 +7,6 @@ const scope: ShareScope = { environmentId: "env-1", transportRevision: "r1" };
 const get = (url = "https://api.test/items", headers: [string, string][] = []): PreparedRequest => ({ method: "GET", url, headers });
 const gql = (query: string): PreparedRequest => ({ method: "POST", url: "https://api.test/graphql", headers: [], body: JSON.stringify({ query }), graphql: { errorsFail: true } });
 
-/** A local fake send whose answers the test releases by hand, recording the signal each send got. */
 function manualServer() {
   const calls: { req: PreparedRequest; signal?: AbortSignal; answer: (o: Partial<{ status: number; body: string; error: string }>) => void }[] = [];
   const send: SendFn = (req, signal) =>
@@ -236,7 +235,7 @@ describe("CallShare: stored answers", () => {
     await put("a", "1");
     await put("b", "2");
     t += 1;
-    await share.send("a", s.send, get("https://api.test/a"), undefined, { ttlMs: 60_000, fresh: false }); // a is now most recent
+    await share.send("a", s.send, get("https://api.test/a"), undefined, { ttlMs: 60_000, fresh: false });
     await put("c", "3");
     expect(share.size).toBe(2);
     const sends = s.calls.length;

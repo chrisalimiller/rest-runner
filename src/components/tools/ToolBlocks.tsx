@@ -959,7 +959,6 @@ function TableBody({ block, tool, call, result, state, actions, ui, edit }: { bl
           </thead>
           <tbody>
             {visible.map((ri) => {
-              // A row's details are built only while it is open.
               const hasDetail = expandable && t.lazyDetails!.has(ri);
               const isOpen = hasDetail && open.has(ri);
               const detail = isOpen ? t.lazyDetails!.get(ri) : undefined;

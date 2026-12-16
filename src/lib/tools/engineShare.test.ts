@@ -9,7 +9,6 @@ import { runLookup, runLookupCall, runWriteCall, type CallSharing, type LookupCo
 import { newCall, newTool } from "./tools";
 import type { Tool, ToolCall } from "./types";
 
-/** A local fake server: answers after a short delay, counting what it was sent. */
 function server(status = 200) {
   const sent: PreparedRequest[] = [];
   const send: SendFn = async (req, signal) => {

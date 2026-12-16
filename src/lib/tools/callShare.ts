@@ -195,7 +195,6 @@ export class CallShare {
     this.inFlight.clear();
   }
 
-  /** How many answers are stored (for tests and diagnostics). */
   get size(): number {
     return this.stored.size;
   }
