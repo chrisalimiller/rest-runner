@@ -35,20 +35,21 @@ export function graphqlIsQueryOnly(query: string): boolean {
     .join(" ");
   let depth = 0;
   let operations = 0;
-  // Top-level words and braces only: what sits inside { } is a selection set, not an operation.
+  let definition: "query" | "fragment" | null = null;
   for (const token of code.match(/[A-Za-z_][A-Za-z0-9_]*|[{}()]/g) ?? []) {
     if (token === "{" || token === "(") {
-      if (depth === 0 && token === "{") operations += 1;
+      if (depth === 0 && token === "{" && definition !== "fragment") operations += 1;
       depth += 1;
     } else if (token === "}" || token === ")") {
       depth -= 1;
       if (depth < 0) return false;
-    } else if (depth === 0) {
-      if (token === "mutation" || token === "subscription") return false;
-      if (token === "fragment") operations -= 1; // its { } is not an operation
+      if (depth === 0 && token === "}") definition = null;
+    } else if (depth === 0 && definition === null) {
+      if (token !== "query" && token !== "fragment") return false;
+      definition = token;
     }
   }
-  return depth === 0 && operations > 0;
+  return depth === 0 && definition === null && operations > 0;
 }
 
 /** Whether a prepared request only reads: GET, HEAD or OPTIONS, or a GraphQL request whose document holds queries only. */
