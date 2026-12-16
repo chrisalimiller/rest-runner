@@ -17,6 +17,7 @@ import {
   progressCounts,
   requestLine,
   rowDetail,
+  rowHasDetail,
   runsOnEnter,
   sortKey,
   statusBadgeView,
@@ -297,6 +298,18 @@ describe("a table with hidden columns", () => {
     expect(t.details?.[0].pairs.map((p) => p.label)).toEqual(["amt"]);
   });
 
+  it("asked for lazily, gives the same details row by row and no list of them", () => {
+    const b = block("table", { fields: cols, expandable: true });
+    const eager = tableView(b, call, r);
+    const lazy = tableView(b, call, r, undefined, undefined, { lazyDetails: true });
+    expect(lazy.details).toBeUndefined();
+    expect({ ...lazy, lazyDetails: undefined }).toEqual({ ...eager, details: undefined });
+    eager.details!.forEach((d, i) => {
+      expect(lazy.lazyDetails!.get(i)).toEqual(d);
+      expect(lazy.lazyDetails!.has(i)).toBe(d.pairs.length + d.tables.length > 0);
+    });
+  });
+
   it("gives sort keys for the visible columns only, from the values and not the shown text", () => {
     const b = block("table", { fields: cols });
     const keys = tableSortKeys(b, call, r);
@@ -412,5 +425,18 @@ describe("colour rules and links in block content", () => {
     expect(numberView(b, call, done("c1", { free: 512 }))).toMatchObject({ value: "512 B", tone: "critical" });
     expect(numberView(b, call, done("c1", { free: 4096 }))).toMatchObject({ value: "4 KB" });
     expect(numberView(b, call, done("c1", { free: 4096 }))).not.toHaveProperty("tone");
+  });
+});
+
+describe("rowHasDetail", () => {
+  it("is true exactly when rowDetail has something to show", () => {
+    const items: unknown[] = [undefined, null, 0, "", false, "x", 7, [], [1, 2], {}, { name: "a" }, { name: "a", amt: 2 }, { $: 1 }, { name: "a", tags: [] }, { name: "a", lines: [{ sku: "s" }] }, { name: "a", nested: { deep: 1 } }];
+    const columnSets = [[], ["$.name"], ["name", "$.amt"], ["$.lines[0].sku"], ["$"]];
+    for (const cols of columnSets) {
+      for (const item of items) {
+        const d = rowDetail(item, cols);
+        expect(rowHasDetail(item, cols), JSON.stringify({ item, cols })).toBe(d.pairs.length + d.tables.length > 0);
+      }
+    }
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { whenLabel } from "../../lib/earlierSends";
 import { inputChoices } from "../../lib/tools/engine";
@@ -51,7 +51,8 @@ function UpdatedAgo({ at }: { at: number }) {
 /** Use mode: the inputs and a Look up button in one header row, then the blocks. Nothing is sent until Look up (or Enter) is pressed. */
 export function ToolUse({ tool, state, findRequest, environment, problems, active = true, refreshPaused = null, onRefreshChange, onLookup, onStop, onCopyAll, onSaveHtml, actions }: Props) {
   // Inputs live in the header row beside Look up; Input blocks would only repeat them, so the board leaves them out.
-  const boardTool = tool.blocks.some((b) => b.type === "input") ? { ...tool, blocks: tool.blocks.filter((b) => b.type !== "input") } : tool;
+  // Kept for as long as the tool is, so the blocks see the same tool on every render.
+  const boardTool = useMemo(() => (tool.blocks.some((b) => b.type === "input") ? { ...tool, blocks: tool.blocks.filter((b) => b.type !== "input") } : tool), [tool]);
   const onlyInputs = tool.blocks.length > 0 && boardTool.blocks.length === 0;
   const errors = problems.filter((p) => p.level === "error");
   const guard = guardFor(environment);
