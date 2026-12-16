@@ -4,6 +4,7 @@ import { prettyBody } from "../format";
 import { chartEmptyMessage, chartSummary, chartView } from "./chartData";
 import { chartLayout } from "./chartLayout";
 import { CHART_PAGE_CSS, SAVED_CHART_SIZE, SAVED_SPARKLINE_SIZE, chartMarkup } from "./chartSvg";
+import { layoutPage, sectionTitle, type LayoutRow } from "./layout";
 import { searchPattern } from "./patternSearch";
 import { emptyMessage, responseImage, responseText, type EmptyReason, type PatternSearch } from "./responseValue";
 import { type FieldTable, type RowDetail, callView, eachCapNote, eachLabel, eachStatusText, fieldRows, inputsSummary, jsonText, numberView, perItemListName, rawResponseText, requestLine, statusBadgeView, statusLabel, tableView } from "./view";
@@ -135,16 +136,36 @@ function eachHtml(tool: Tool, call: ToolCall, result: CallResult): string {
   return `<ul class="each">${items}</ul>${note ? `<p class="muted">${esc(note)}</p>` : ""}`;
 }
 
-/** The blocks of a row side by side, rows in order. */
-async function boardHtml(input: SnapshotInput): Promise<string> {
-  const rows = new Map<number, ToolBlock[]>();
-  for (const b of input.tool.blocks) rows.set(b.row, [...(rows.get(b.row) ?? []), b]);
+/** The blocks of a row side by side on the 12-column grid, grouped by section when the tool has any. */
+async function rowsHtml(rows: readonly LayoutRow[], input: SnapshotInput): Promise<string> {
   const html = await Promise.all(
-    [...rows.entries()]
-      .sort((a, b) => a[0] - b[0])
-      .map(async ([, list]) => `<div class="row" style="grid-template-columns:repeat(${list.length},minmax(0,1fr))">${(await Promise.all(list.map((b) => blockHtml(b, input)))).join("")}</div>`),
+    rows.map(async (row) => {
+      const cells = await Promise.all(
+        row.cells.map(async (cell) => {
+          const inner = await blockHtml(cell.block, input);
+          return inner ? `<div class="cell" style="--span:${cell.span}">${inner}</div>` : "";
+        }),
+      );
+      const joined = cells.join("");
+      return joined ? `<div class="row">${joined}</div>` : "";
+    }),
   );
-  return html.join("\n");
+  return html.filter(Boolean).join("\n");
+}
+
+async function boardHtml(input: SnapshotInput): Promise<string> {
+  const groups = layoutPage(input.tool, { includeEmpty: false });
+  let secIdx = 0;
+  const parts = await Promise.all(
+    groups.map(async (group) => {
+      const idx = group.section ? secIdx++ : 0;
+      const body = await rowsHtml(group.rows, input);
+      if (!body) return "";
+      if (!group.section) return body;
+      return `<section class="group"><h2>${esc(sectionTitle(group.section, idx))}</h2>\n${body}</section>`;
+    }),
+  );
+  return parts.filter(Boolean).join("\n");
 }
 
 const STYLE = `:root { --bg:#fff; --soft:#f6f7f9; --border:#e1e4e8; --text:#1f2328; --muted:#6b7280; --ok:#16a34a; --bad:#dc2626; --accent:#ff6c37; color-scheme: light dark; }
@@ -152,10 +173,12 @@ const STYLE = `:root { --bg:#fff; --soft:#f6f7f9; --border:#e1e4e8; --text:#1f23
 * { box-sizing: border-box; }
 body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 main { max-width: 1100px; margin: 0 auto; }
-h1 { font-size: 22px; margin: 0 0 4px; } h3 { font-size: 14px; margin: 0; }
+h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 20px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border); } h3 { font-size: 14px; margin: 0; }
 .muted { color: var(--muted); } .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--accent); }
 .mono, pre, td, .req { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
-.row { display: grid; gap: 12px; margin-top: 12px; }
+.row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.cell { grid-column: span var(--span, 12); min-width: 0; }
+@media (max-width: 719px) { .row { grid-template-columns: minmax(0, 1fr); } .cell { grid-column: 1 / -1; } }
 .block { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; min-width: 0; }
 .block header { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
 .req { color: var(--muted); flex: 1; } .status { font-weight: 600; } .status.muted { color: var(--muted); }

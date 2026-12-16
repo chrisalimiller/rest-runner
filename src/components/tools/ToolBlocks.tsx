@@ -1,8 +1,18 @@
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useId, useRef, useState } from "react";
 import "../revealsMotion.css";
 import { requestPlaceholders } from "../../lib/request";
 import { formatMs } from "../../lib/earlierSends";
 import type { RequestLookup } from "../../lib/flows/flows";
+import { groupRows, resolveBoardMode, sectionTitle, type LayoutRow } from "../../lib/tools/layout";
+import {
+  loadActiveTab,
+  loadCollapsedSections,
+  nextTabIndex,
+  resolveActiveTab,
+  saveActiveTab,
+  saveCollapsedSections,
+  toggleCollapsedSection,
+} from "../../lib/tools/layoutState";
 import { callNeeds, findList, listsToAsk } from "../../lib/tools/lists";
 import { blockSamples, inputScope, trendOf } from "../../lib/tools/metrics";
 import { emptyMessage, responseImage, type EmptyReason } from "../../lib/tools/responseValue";
@@ -36,6 +46,7 @@ import {
 import { eachFailed, inputChoices } from "../../lib/tools/engine";
 import { BodyView } from "../BodyView";
 import { RainbowText } from "../RainbowText";
+import { ChevronDownIcon } from "../shell/Icons";
 import { OverflowMenu } from "../shell/OverflowMenu";
 import { BlockTitle, FieldEdit, type BlockEditing } from "./BlockEdit";
 import { ChartBody } from "./ToolChart";
@@ -77,27 +88,147 @@ interface BoardProps {
   state: SessionState;
   findRequest: RequestLookup;
   actions: BoardActions;
+  /** Optional container width (px) for deterministic narrow-width stacking (browser uses CSS container queries). */
+  widthPx?: number;
 }
 
 /** Blocks grouped by row, rows in order, blocks in array order. */
-export function blockRows(blocks: readonly ToolBlock[]): ToolBlock[][] {
-  const rows = new Map<number, ToolBlock[]>();
-  for (const b of blocks) rows.set(b.row, [...(rows.get(b.row) ?? []), b]);
-  return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([, list]) => list);
-}
+export const blockRows = groupRows;
 
-export function ToolBoard({ tool, state, findRequest, actions }: BoardProps) {
-  const rows = blockRows(tool.blocks);
-  if (rows.length === 0) return <p className="muted tool-empty-board">This tool has no blocks yet. Add some in Build mode.</p>;
+const tabDomId = (panelId: string, sectionId: string) => `${panelId}-tab-${sectionId}`;
+
+export function ToolBoard({ tool, state, findRequest, actions, widthPx }: BoardProps) {
+  const board = resolveBoardMode(tool, { widthPx });
+  const [stateToolId, setStateToolId] = useState(tool.id);
+  const [collapsed, setCollapsed] = useState<string[]>(() => loadCollapsedSections(tool.id));
+  const [savedTab, setSavedTab] = useState<string | null>(() => loadActiveTab(tool.id));
+  if (stateToolId !== tool.id) {
+    setStateToolId(tool.id);
+    setCollapsed(loadCollapsedSections(tool.id));
+    setSavedTab(loadActiveTab(tool.id));
+  }
+  const panelId = useId();
+  const tabStripRef = useRef<HTMLDivElement>(null);
+
+  if (!board.unsectioned && board.sections.length === 0) {
+    return <p className="muted tool-empty-board">This tool has no blocks yet. Add some in Build mode.</p>;
+  }
+
+  const visibleSectionIds = board.sections.map((s) => s.section.id);
+  const activeTabId = resolveActiveTab(visibleSectionIds, savedTab);
+
+  const toggleSection = (sectionId: string) => {
+    const next = toggleCollapsedSection(collapsed, sectionId);
+    setCollapsed(next);
+    saveCollapsedSections(tool.id, next);
+  };
+
+  const selectTab = (sectionId: string) => {
+    if (sectionId === activeTabId) return;
+    setSavedTab(sectionId);
+    saveActiveTab(tool.id, sectionId);
+  };
+
+  const onTabKeyDown = (e: React.KeyboardEvent) => {
+    const cur = activeTabId ? visibleSectionIds.indexOf(activeTabId) : 0;
+    const to = nextTabIndex(e.key, cur, visibleSectionIds.length);
+    if (to === null) return;
+    e.preventDefault();
+    selectTab(visibleSectionIds[to]);
+    requestAnimationFrame(() => tabStripRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus());
+  };
+
+  // "Go to the table" on a waiting block expands its section or switches to its tab before scrolling to it.
+  const revealPick = (callId: string, listId?: string) => {
+    const target = tool.blocks.find((b) => b.type === "table" && b.callId === callId && (listId === undefined || b.listId === listId));
+    const secId = target?.sectionId;
+    if (secId) {
+      if (board.asTabs && activeTabId !== secId) {
+        setSavedTab(secId);
+        saveActiveTab(tool.id, secId);
+      } else if (!board.asTabs && collapsed.includes(secId)) {
+        const next = collapsed.filter((id) => id !== secId);
+        setCollapsed(next);
+        saveCollapsedSections(tool.id, next);
+      }
+      requestAnimationFrame(() => focusPickTable(callId, listId));
+      return;
+    }
+    focusPickTable(callId, listId);
+  };
+
+  const renderRows = (rows: LayoutRow[], keyPrefix: string) =>
+    rows.map((row) => (
+      <div key={`${keyPrefix}-${row.row}`} className="tool-row" data-row={row.row}>
+        {row.cells.map((cell) => (
+          <div key={cell.block.id} className="tool-cell" data-span={cell.span} style={{ "--span": cell.span } as React.CSSProperties}>
+            <BlockCard block={cell.block} tool={tool} state={state} findRequest={findRequest} actions={actions} onRevealPick={revealPick} />
+          </div>
+        ))}
+      </div>
+    ));
+
+  const activeSection = board.asTabs ? board.sections.find((s) => s.section.id === activeTabId) ?? board.sections[0] : null;
+
   return (
-    <div className="tool-board">
-      {rows.map((row, i) => (
-        <div key={i} className="tool-row" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))` }}>
-          {row.map((b) => (
-            <BlockCard key={b.id} block={b} tool={tool} state={state} findRequest={findRequest} actions={actions} />
-          ))}
+    <div className="tool-board" data-stacked={board.stacked ? "true" : undefined}>
+      {board.unsectioned && renderRows(board.unsectioned, "top")}
+      {board.asTabs && activeSection ? (
+        <div className="tool-tabs-wrap">
+          <div className="tabs tool-tabs" role="tablist" aria-label="Tool sections" ref={tabStripRef} onKeyDown={onTabKeyDown}>
+            {board.sections.map((entry, idx) => {
+              const isActive = entry.section.id === activeSection.section.id;
+              return (
+                <button
+                  key={entry.section.id}
+                  type="button"
+                  id={tabDomId(panelId, entry.section.id)}
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-controls={panelId}
+                  tabIndex={isActive ? 0 : -1}
+                  className={isActive ? "active" : ""}
+                  onClick={() => selectTab(entry.section.id)}
+                >
+                  {sectionTitle(entry.section, idx)}
+                </button>
+              );
+            })}
+          </div>
+          <div id={panelId} role="tabpanel" aria-labelledby={tabDomId(panelId, activeSection.section.id)} tabIndex={0} className="tool-tabpanel">
+            {renderRows(activeSection.rows, activeSection.section.id)}
+          </div>
         </div>
-      ))}
+      ) : (
+        board.sections.map((entry, idx) => {
+          const isCollapsed = collapsed.includes(entry.section.id);
+          const bodyId = `${panelId}-sec-${entry.section.id}`;
+          const headingId = `${panelId}-head-${entry.section.id}`;
+          const count = entry.rows.reduce((n, r) => n + r.cells.length, 0);
+          return (
+            <div key={entry.section.id} className={`tool-section${isCollapsed ? " is-collapsed" : ""}`} role="region" aria-labelledby={headingId} data-section-id={entry.section.id}>
+              <h3 id={headingId} className="tool-section-heading">
+                <button type="button" className="tool-section-toggle" aria-expanded={!isCollapsed} aria-controls={isCollapsed ? undefined : bodyId} onClick={() => toggleSection(entry.section.id)}>
+                  <span className={`tool-section-chev${isCollapsed ? " collapsed" : ""}`} aria-hidden="true">
+                    <ChevronDownIcon size={13} />
+                  </span>
+                  <span className="tool-section-title">{sectionTitle(entry.section, idx)}</span>
+                  {isCollapsed && (
+                    <span className="tool-section-count muted small">
+                      {count} {count === 1 ? "block" : "blocks"}
+                    </span>
+                  )}
+                </button>
+              </h3>
+              {!isCollapsed && (
+                <div id={bodyId} className="tool-section-body">
+                  {renderRows(entry.rows, entry.section.id)}
+                </div>
+              )}
+            </div>
+          );
+        })
+      )}
     </div>
   );
 }
@@ -109,11 +240,12 @@ interface CardProps {
   findRequest: RequestLookup;
   actions: BoardActions;
   edit?: BlockEditing;
+  onRevealPick?: (callId: string, listId?: string) => void;
 }
 
 const NEEDS_CALL: ToolBlock["type"][] = ["fields", "table", "number", "status", "json", "text", "image", "chart"];
 
-export function BlockCard({ block, tool, state, findRequest, actions, edit }: CardProps) {
+export function BlockCard({ block, tool, state, findRequest, actions, edit, onRevealPick }: CardProps) {
   const [raw, setRaw] = useState(false);
   const [tableUi, setTableUi] = useState<TableUiState>(initialTableState);
   const call = block.callId ? tool.calls.find((c) => c.id === block.callId) : undefined;
@@ -202,7 +334,7 @@ export function BlockCard({ block, tool, state, findRequest, actions, edit }: Ca
         </p>
       )}
       <div className={`tool-block-body${view.kind === "idle" || view.kind === "waiting" || view.kind === "running" || view.kind === "stopped" ? "" : " tool-block-reveal"}`}>
-        <BlockBody block={block} tool={tool} call={call} result={result} view={view} state={state} actions={actions} hasRequest={!!def} findRequest={findRequest} tableUi={{ state: tableUi, set: setTableUi }} edit={edit} />
+        <BlockBody block={block} tool={tool} call={call} result={result} view={view} state={state} actions={actions} hasRequest={!!def} findRequest={findRequest} tableUi={{ state: tableUi, set: setTableUi }} edit={edit} onRevealPick={onRevealPick} />
         {raw && result && (
           <div className="tool-raw">
             <BodyView body={rawResponseText(result)} />
@@ -290,11 +422,11 @@ function fieldWaitsForPick(block: ToolBlock, call: ToolCall, state: SessionState
   );
 }
 
-function PickWait({ name, callId, listId }: { name: string; callId: string; listId?: string }) {
+function PickWait({ name, callId, listId, onRevealPick }: { name: string; callId: string; listId?: string; onRevealPick?: (callId: string, listId?: string) => void }) {
   return (
     <p className="small tool-waiting-pick" role="status">
       Waiting for a row in {name}.{" "}
-      <button type="button" className="link-btn" onClick={() => focusPickTable(callId, listId)}>
+      <button type="button" className="link-btn" onClick={() => (onRevealPick ? onRevealPick(callId, listId) : focusPickTable(callId, listId))}>
         Go to the table
       </button>
     </p>
@@ -411,6 +543,7 @@ interface BodyProps {
   findRequest: RequestLookup;
   tableUi: TableUi;
   edit?: BlockEditing;
+  onRevealPick?: (callId: string, listId?: string) => void;
 }
 
 interface TableUi {
@@ -418,7 +551,7 @@ interface TableUi {
   set: (s: TableUiState) => void;
 }
 
-function BlockBody({ block, tool, call, result, view, state, actions, hasRequest, findRequest, tableUi, edit }: BodyProps) {
+function BlockBody({ block, tool, call, result, view, state, actions, hasRequest, findRequest, tableUi, edit, onRevealPick }: BodyProps) {
   if (!call) return <p className="muted small">{NEEDS_CALL.includes(block.type) ? "No request chosen for this block." : ""}</p>;
   switch (view.kind) {
     case "idle":
@@ -430,7 +563,7 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
     case "waiting":
     case "running": {
       const blocking = view.kind === "waiting" ? pickWaitingFor(tool, call, state, findRequest) : null;
-      if (blocking) return <PickWait name={pickName(tool, blocking)} callId={blocking.callId} listId={blocking.listId} />;
+      if (blocking) return <PickWait name={pickName(tool, blocking)} callId={blocking.callId} listId={blocking.listId} onRevealPick={onRevealPick} />;
       return (
         <div className="tool-skeleton" role="status" aria-label={view.kind === "running" ? "Loading" : "Waiting for another call"}>
           <span />
@@ -474,7 +607,7 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
                 <RetryButton call={call} actions={actions} disabled={state.running} />
               </div>
             </div>
-            <OkBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} tableUi={tableUi} edit={edit} />
+            <OkBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} tableUi={tableUi} edit={edit} onRevealPick={onRevealPick} />
           </div>
         );
       }
@@ -499,7 +632,7 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
       );
     }
     case "ok":
-      return <OkBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} tableUi={tableUi} edit={edit} />;
+      return <OkBody block={block} tool={tool} call={call} result={result} state={state} actions={actions} tableUi={tableUi} edit={edit} onRevealPick={onRevealPick} />;
     case "each":
       return result ? <EachBody tool={tool} call={call} result={result} actions={actions} state={state} /> : null;
   }
@@ -584,10 +717,10 @@ function FieldTableView({ table }: { table: FieldTable }) {
   );
 }
 
-function OkBody({ block, tool, call, result, state, actions, tableUi, edit }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; state: SessionState; actions: BoardActions; tableUi: TableUi; edit?: BlockEditing }) {
+function OkBody({ block, tool, call, result, state, actions, tableUi, edit, onRevealPick }: { block: ToolBlock; tool: Tool; call: ToolCall; result: CallResult | undefined; state: SessionState; actions: BoardActions; tableUi: TableUi; edit?: BlockEditing; onRevealPick?: (callId: string, listId?: string) => void }) {
   // A value that reads an item you have not picked yet says so, instead of showing a dash.
   const waiting = block.type !== "table" ? fieldWaitsForPick(block, call, state) : null;
-  if (waiting) return <PickWait name={pickName(tool, waiting)} callId={waiting.callId} listId={waiting.listId} />;
+  if (waiting) return <PickWait name={pickName(tool, waiting)} callId={waiting.callId} listId={waiting.listId} onRevealPick={onRevealPick} />;
   switch (block.type) {
     case "fields": {
       const rows = fieldRows(block, call, result);

@@ -174,7 +174,7 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
         {onlyInputs ? (
           <p className="muted tool-empty-board">This tool only has inputs. Add blocks for the answers in Build mode.</p>
         ) : (
-          <ToolBoard tool={boardTool} state={state} findRequest={findRequest} actions={boardActions} />
+          <ToolBoard key={tool.id} tool={boardTool} state={state} findRequest={findRequest} actions={boardActions} />
         )}
       </div>
     </main>

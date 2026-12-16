@@ -185,3 +185,26 @@ describe("a Chart block in a saved page", () => {
     expect(html).not.toContain(`class="chart-tick"`);
   });
 });
+
+describe("toToolSnapshot: flexible widths and sections", () => {
+  it("preserves 12-column spans, renders non-empty sections with escaped headings, and omits empty sections", async () => {
+    const t = sampleTool();
+    t.layout = {
+      sections: [
+        { id: "s1", title: "Billing & <Tax>" },
+        { id: "s2", title: "Empty" },
+      ],
+      tabs: true,
+    };
+    t.blocks = [
+      newBlock("note", 0, { id: "n1", title: "Wide", text: "Hello", span: 9, sectionId: "s1" }),
+      newBlock("note", 0, { id: "n2", title: "Narrow", text: "World", span: 3, sectionId: "s1" }),
+    ];
+    const html = await toToolSnapshot({ tool: t, results: {}, inputs: {}, findRequest: sampleFindRequest() });
+    expect(html).toContain("<h2>Billing &amp; &lt;Tax&gt;</h2>");
+    expect(html).not.toContain("<h2>Empty</h2>");
+    expect(html).toContain('style="--span:9"');
+    expect(html).toContain('style="--span:3"');
+    expect(html).toContain("@media (max-width: 719px)");
+  });
+});

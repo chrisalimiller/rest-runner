@@ -15,6 +15,7 @@ import { listPickableRequests, type PickableRequest } from "../../lib/testing/re
 import { connectSuggestion, isDirty, saveBlockers, tidyTool, uniqueName } from "../../lib/tools/builder";
 import { canRetryAlone } from "../../lib/tools/engine";
 import { applyTopSuggestion, fillBlankTool, isBlankTool, toolFromRequest, viewStillShown } from "../../lib/tools/fromRequest";
+import { clearToolLayoutState } from "../../lib/tools/layoutState";
 import { clearLookups, deleteLookups, listLookups } from "../../lib/tools/lookupStore";
 import { alertMessage, metricsRecorder } from "../../lib/tools/metrics";
 import { deleteMetrics, metricsSink, notifyMetrics } from "../../lib/tools/metricsStore";
@@ -470,6 +471,7 @@ export function ToolsApp({ active, shell, command }: Props) {
         if (liveToolIds().has(target.id)) return;
         void clearLookups(target.id);
         void deleteMetrics(target.id).catch(() => {});
+        clearToolLayoutState(target.id);
       },
     });
   };

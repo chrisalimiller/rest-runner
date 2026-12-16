@@ -9,10 +9,10 @@ import { cleanRules } from "./formatRules";
 import { refBreadcrumb } from "./listText";
 import { metaLabel, parsedBody } from "./responseValue";
 import { callDependencies, orderCalls } from "./order";
+import { addBlock, normalizeToolLayout } from "./layout";
 import { newBlock, newCall, validateTool } from "./tools";
 import { setFieldHistory } from "./trackable";
 import {
-  MAX_BLOCKS_PER_ROW,
   type BlockField,
   type BlockType,
   type CallResult,
@@ -73,96 +73,18 @@ export function filterBlockTypes(query: string): BlockInfo[] {
   return BLOCK_INFO.filter((b) => b.type.startsWith(q) || b.label.toLowerCase().startsWith(q) || b.hint.toLowerCase().split(/\W+/).some((w) => w.startsWith(q)));
 }
 
-/** Blocks grouped by row, rows in order, blocks in array order. */
-export function groupRows(blocks: readonly ToolBlock[]): ToolBlock[][] {
-  const rows = new Map<number, ToolBlock[]>();
-  for (const b of blocks) rows.set(b.row, [...(rows.get(b.row) ?? []), b]);
-  return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([, list]) => list);
-}
-
-function flatten(rows: ToolBlock[][]): ToolBlock[] {
-  const out: ToolBlock[] = [];
-  let row = 0;
-  for (const r of rows) {
-    if (r.length === 0) continue;
-    for (let i = 0; i < r.length; i += MAX_BLOCKS_PER_ROW) {
-      for (const b of r.slice(i, i + MAX_BLOCKS_PER_ROW)) out.push(b.row === row ? b : { ...b, row });
-      row++;
-    }
-  }
-  return out;
-}
-
-/** Rows counted 0, 1, 2 with no gaps, in order, and none with more than MAX_BLOCKS_PER_ROW blocks (extra blocks start a new row). */
-export function normalizeBlocks(blocks: readonly ToolBlock[]): ToolBlock[] {
-  return flatten(groupRows(blocks));
-}
-
-export type DropTarget =
-  /** A row of its own, placed before row `index` (the number of rows puts it last). Rows are counted before the move. */
-  | { kind: "new-row"; index: number }
-  /** Into `row`, before the block at `position` (the row's length puts it last). Counted before the move. */
-  | { kind: "in-row"; row: number; position: number };
-
-function sameLayout(a: readonly ToolBlock[], b: readonly ToolBlock[]): boolean {
-  return a.length === b.length && a.every((x, i) => x.id === b[i].id && x.row === b[i].row);
-}
-
-/** Moves a block. Returns the same array when nothing changes (unknown block, a full row, or the block would land where it is). */
-export function moveBlock(blocks: readonly ToolBlock[], id: string, target: DropTarget): ToolBlock[] {
-  const same = blocks as ToolBlock[];
-  const start = normalizeBlocks(blocks);
-  const rows = groupRows(start);
-  const fromRow = rows.findIndex((r) => r.some((b) => b.id === id));
-  if (fromRow < 0) return same;
-  const block = rows[fromRow].find((b) => b.id === id)!;
-  const fromPos = rows[fromRow].indexOf(block);
-  const next: ToolBlock[][] = rows.map((r) => r.filter((b) => b.id !== id));
-  if (target.kind === "new-row") {
-    const at = Math.max(0, Math.min(rows.length, target.index));
-    next.splice(at, 0, [block]);
-    // The emptied row is dropped by flatten, which keeps the order of the rest.
-  } else {
-    const row = Math.max(0, Math.min(rows.length - 1, target.row));
-    let position = Math.max(0, Math.min(rows[row].length, target.position));
-    if (row === fromRow && fromPos < position) position -= 1;
-    if (next[row].length >= MAX_BLOCKS_PER_ROW) return same;
-    next[row].splice(position, 0, block);
-  }
-  const out = flatten(next);
-  return sameLayout(out, start) && sameLayout(start, blocks) ? same : out;
-}
-
-export type BlockStep = "up" | "down" | "left" | "right";
-
-/** The keyboard way to move a block: left and right inside a row, up and down between rows. */
-export function stepBlock(blocks: readonly ToolBlock[], id: string, step: BlockStep): ToolBlock[] {
-  const same = blocks as ToolBlock[];
-  const rows = groupRows(normalizeBlocks(blocks));
-  const r = rows.findIndex((row) => row.some((b) => b.id === id));
-  if (r < 0) return same;
-  const p = rows[r].findIndex((b) => b.id === id);
-  const alone = rows[r].length === 1;
-  switch (step) {
-    case "left":
-      return p === 0 ? same : moveBlock(blocks, id, { kind: "in-row", row: r, position: p - 1 });
-    case "right":
-      return p === rows[r].length - 1 ? same : moveBlock(blocks, id, { kind: "in-row", row: r, position: p + 2 });
-    case "up":
-      if (alone) return r === 0 ? same : moveBlock(blocks, id, { kind: "new-row", index: r - 1 });
-      return moveBlock(blocks, id, { kind: "new-row", index: r });
-    case "down":
-      if (alone) return r === rows.length - 1 ? same : moveBlock(blocks, id, { kind: "new-row", index: r + 2 });
-      return moveBlock(blocks, id, { kind: "new-row", index: r + 1 });
-  }
-}
-
-/** Whether a block can go into `row` (it is in that row already, or the row has room). */
-export function rowHasRoom(blocks: readonly ToolBlock[], row: number, movingId?: string): boolean {
-  const r = groupRows(normalizeBlocks(blocks))[row];
-  if (!r) return false;
-  return r.filter((b) => b.id !== movingId).length < MAX_BLOCKS_PER_ROW;
-}
+export {
+  addBlock,
+  deleteBlock,
+  duplicateBlock,
+  groupRows,
+  moveBlock,
+  normalizeBlocks,
+  rowHasRoom,
+  stepBlock,
+  type BlockStep,
+  type DropTarget,
+} from "./layout";
 
 /** A new block of a type, filled in with what is obvious: an input block shows the first input no block shows yet. */
 export function blankBlock(tool: Tool, type: BlockType): ToolBlock {
@@ -176,14 +98,6 @@ export function blankBlock(tool: Tool, type: BlockType): ToolBlock {
   return newBlock(type, 0, { ...(call ? { callId: call.id } : {}), ...(type === "chart" ? { chart: blankChart() } : {}) });
 }
 
-/** Adds a block as a row of its own, last unless `atRow` says where. */
-export function addBlock(blocks: readonly ToolBlock[], block: ToolBlock, atRow?: number): ToolBlock[] {
-  const rows = groupRows(normalizeBlocks(blocks));
-  const at = atRow === undefined ? rows.length : Math.max(0, Math.min(rows.length, atRow));
-  rows.splice(at, 0, [{ ...block, row: at }]);
-  return flatten(rows);
-}
-
 /**
  * A suggested view as a block of `callId`, with its fields already chosen, labelled and formatted. With `blockId`, that
  * block (a blank one the person just added) becomes the suggestion and keeps its place; without, a new block goes last.
@@ -192,28 +106,18 @@ export function connectSuggestion(tool: Tool, callId: string, s: Suggestion, blo
   const filled = { type: s.type, title: s.title, callId, fields: s.fields.map((f) => ({ ...f })), ...(s.chart ? { chart: s.chart } : {}) };
   const old = blockId ? tool.blocks.find((b) => b.id === blockId) : undefined;
   if (old) {
-    const block: ToolBlock = { id: old.id, row: old.row, ...filled };
+    const block: ToolBlock = {
+      id: old.id,
+      row: old.row,
+      ...(old.span !== undefined ? { span: old.span } : {}),
+      ...(old.sectionId !== undefined ? { sectionId: old.sectionId } : {}),
+      ...filled,
+    };
     return { tool: { ...tool, blocks: tool.blocks.map((b) => (b.id === old.id ? block : b)) }, block };
   }
   const made = newBlock(s.type, 0, filled);
-  const blocks = addBlock(tool.blocks, made);
+  const blocks = addBlock(tool.blocks, made, undefined, tool.layout?.sections);
   return { tool: { ...tool, blocks }, block: blocks.find((b) => b.id === made.id) ?? made };
-}
-
-export function deleteBlock(blocks: readonly ToolBlock[], id: string): ToolBlock[] {
-  return normalizeBlocks(blocks.filter((b) => b.id !== id));
-}
-
-/** A copy right after the block, in the same row when there is room, else in a row of its own below. */
-export function duplicateBlock(blocks: readonly ToolBlock[], id: string, newBlockId: string): ToolBlock[] {
-  const rows = groupRows(normalizeBlocks(blocks));
-  const r = rows.findIndex((row) => row.some((b) => b.id === id));
-  if (r < 0) return blocks as ToolBlock[];
-  const src = rows[r].find((b) => b.id === id)!;
-  const copy: ToolBlock = { ...src, id: newBlockId, fields: src.fields.map((f) => ({ ...f })) };
-  if (rows[r].length < MAX_BLOCKS_PER_ROW) rows[r].splice(rows[r].indexOf(src) + 1, 0, copy);
-  else rows.splice(r + 1, 0, [copy]);
-  return flatten(rows);
 }
 
 export function updateBlock(tool: Tool, id: string, patch: Partial<ToolBlock>): Tool {
@@ -916,7 +820,8 @@ export function tidyRules(block: ToolBlock): ToolBlock {
 
 /** The tool as it is kept on Save: rows counted without gaps, mappings of unused placeholders dropped, unfinished colour rules dropped, history only where it can be kept. */
 export function tidyTool(tool: Tool, findRequest: RequestLookup): Tool {
-  return { ...pruneToolMappings(tool, findRequest), blocks: normalizeBlocks(tool.blocks).map(tidyRules).map(tidyHistory) };
+  const normalized = normalizeToolLayout(pruneToolMappings(tool, findRequest));
+  return { ...normalized, blocks: normalized.blocks.map(tidyRules).map(tidyHistory) };
 }
 
 /** What stops a draft from being saved: errors such as a loop of calls. Warnings (a missing request) do not stop it. */

@@ -198,9 +198,57 @@ describe("block page", () => {
     expect(html).toContain("<dd>Ada</dd>");
   });
 
-  it("puts blocks of one row side by side", () => {
+  it("puts blocks of one row side by side on the 12-column grid", () => {
     const html = render();
-    expect(html).toContain("repeat(2, minmax(0, 1fr))");
+    expect(html).toContain('data-span="12"');
+    expect(html).toContain('data-span="4"');
+    expect(html).toContain('data-span="6"');
+  });
+
+  it("renders a keyboard-accessible right-edge resize handle on every block", () => {
+    const html = render();
+    expect(html).toContain('role="separator"');
+    expect(html).toContain('aria-orientation="vertical"');
+    expect(html).toContain('aria-label="Resize Subscriber, Third (1/3)"');
+    expect(html).toContain('aria-valuenow="4"');
+  });
+
+  it("renders sections in Build mode, including empty sections and section controls", () => {
+    const t: Tool = {
+      ...sampleTool(),
+      layout: {
+        sections: [
+          { id: "s1", title: "Overview" },
+          { id: "s2", title: "Empty draft" },
+        ],
+        tabs: true,
+      },
+      blocks: sampleTool().blocks.map((b, i) => (i === 0 ? { ...b, sectionId: "s1", span: 9 } : b)),
+    };
+    const html = renderToStaticMarkup(
+      <BlockPage
+        tool={t}
+        state={stateOf([subscriber])}
+        findRequest={find}
+        actions={actions}
+        selectedId={null}
+        onSelect={noop}
+        onConnect={noop}
+        onBlocks={noop}
+        onTool={noop}
+        onAdd={noop}
+        onDuplicate={noop}
+        onDelete={noop}
+      />,
+    );
+    expect(html).toContain("Add section");
+    expect(html).toContain("Tabs in Use");
+    expect(html).toContain('value="Overview"');
+    expect(html).toContain('value="Empty draft"');
+    expect(html).toContain("Empty · hidden in Use");
+    expect(html).toContain('data-span="9"');
+    expect(html).toContain(">3/4<");
+    expect(html).toContain("Pinned above tabs");
   });
 
   it("marks the selected block", () => {
@@ -324,6 +372,16 @@ describe("tree and settings", () => {
     for (const label of ["Off", "Every 30 s", "Every 1 min", "Every 5 min", "Every 15 min"]) expect(html).toContain(`>${label}<`);
     expect(html).toMatch(/<option value="900" selected="">Every 15 min</);
     expect(render(sampleTool())).toMatch(/<option value="" selected="">Off</);
+  });
+
+  it("the settings dialog includes the Layout tabs option, disabled until a section exists", () => {
+    const plain = renderToStaticMarkup(<ToolSettingsDialog tool={sampleTool()} environments={[]} onChange={noop} onClose={noop} />);
+    expect(plain).toContain("Show sections as tabs in Use mode");
+    expect(plain).toMatch(/<input type="checkbox" disabled=""\/><span>Show sections as tabs in Use mode/);
+
+    const withTabs: Tool = { ...sampleTool(), layout: { sections: [{ id: "s1", title: "Main" }], tabs: true } };
+    const enabled = renderToStaticMarkup(<ToolSettingsDialog tool={withTabs} environments={[]} onChange={noop} onClose={noop} />);
+    expect(enabled).toMatch(/<input type="checkbox" checked=""\/><span>Show sections as tabs in Use mode/);
   });
 
   it("the unsaved dialog offers Save, Discard and Keep editing, and explains why Save is not possible", () => {

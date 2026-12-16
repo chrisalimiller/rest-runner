@@ -2,6 +2,7 @@ import { cleanCollections, locate, type Collection } from "../collections";
 import { addByPath, mergeById, replaceNode, type ExportedRequest } from "../flows/flowFile";
 import { validateImportedMethods } from "../importMethods";
 import { containsGraphql } from "../graphql";
+import { usesLayoutV6 } from "./layout";
 import { toolUsesLists, toolUsesRows } from "./lists";
 import { isMetaPath } from "./responseValue";
 import { cleanTools } from "./tools";
@@ -63,14 +64,13 @@ const fieldUsesV6 = (f: BlockField) =>
   V6_FORMATS.includes(f.format) ||
   (f.list?.item?.kind === "rows" && f.list.item.columns.some((c) => V6_FORMATS.includes(c.format)));
 
-/** A Chart block is new in version 6, whatever it shows. */
 /** A compute step that calls a function (today(), daysAgo(n), ...): an older app cannot read it and drops the step. */
 const computeCallsFunction = (t: Tool) => t.calls.some((c) => c.lists?.some((l) => l.transforms?.some((s) => s.kind === "compute" && expressionCallsFunction(s.expr))));
 
 /** An input of a kind added in version 6, or a derived value; also what an older app would drop or read as a text input. */
 const inputsUseV6 = (t: Tool) => (t.derived?.length ?? 0) > 0 || t.inputs.some((i) => V6_INPUT_KINDS.includes(i.kind));
 
-const usesV6 = (t: Tool) => t.refresh !== undefined || inputsUseV6(t) || computeCallsFunction(t) || t.blocks.some((b) => b.type === "chart" || b.fields.some(fieldUsesV6));
+const usesV6 = (t: Tool) => t.refresh !== undefined || inputsUseV6(t) || usesLayoutV6(t) || computeCallsFunction(t) || t.blocks.some((b) => b.type === "chart" || b.fields.some(fieldUsesV6));
 
 export function toolsVersionNeeded(tools: Tool[]): ToolsVersion {
   return tools.some(usesV6) ? 6 : tools.some(usesV5) ? 5 : tools.some(toolUsesRows) ? 3 : tools.some(toolUsesLists) ? 2 : 1;

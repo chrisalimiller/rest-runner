@@ -3,6 +3,7 @@ import type { Environment } from "../../lib/environments";
 import { addDerived, addInput, parseOptions, removeDerived, removeInput, updateDerived, updateInput, type InputPatch } from "../../lib/tools/builder";
 import { derivedError, evaluateDerived, INPUT_KIND_LABELS, resolveInputs } from "../../lib/tools/inputs";
 import { joinRange, splitRange } from "../../lib/tools/dates";
+import { setSectionsAsTabs } from "../../lib/tools/layout";
 import { refreshFromValue, refreshLabel, withRefresh } from "../../lib/tools/refresh";
 import { INPUT_KINDS, REFRESH_SECONDS, type Tool, type ToolInput } from "../../lib/tools/types";
 import { TrashIcon } from "../shell/Icons";
@@ -87,6 +88,23 @@ export function ToolSettingsDialog({ tool, environments, onChange, onClose, focu
             <input type="checkbox" checked={tool.settings.keepHistory} onChange={(e) => onChange({ ...tool, settings: { ...tool.settings, keepHistory: e.target.checked } })} />
             <span>Keep recent lookups. Turning this off and saving removes the ones kept.</span>
           </label>
+        </section>
+        <section className="ts-section" aria-label="Layout">
+          <h4>Layout</h4>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={tool.layout?.tabs === true}
+              disabled={(tool.layout?.sections.length ?? 0) === 0}
+              onChange={(e) => onChange(setSectionsAsTabs(tool, e.target.checked))}
+            />
+            <span>Show sections as tabs in Use mode</span>
+          </label>
+          <p className="small muted">
+            {(tool.layout?.sections.length ?? 0) === 0
+              ? "Add a section on the Build page to group blocks into collapsible sections or tabs."
+              : "When off, each section stacks on the page and can be collapsed. Blocks outside any section stay pinned above."}
+          </p>
         </section>
       </div>
       <div className="modal-foot">

@@ -45,12 +45,16 @@ describe("tools file version", () => {
         { name: "t", label: "T", kind: "toggle", default: "true", onText: "on", offText: "off" },
       ],
       derived: [{ name: "since", expr: "daysAgo(n)" }],
+      layout: { sections: [{ id: "details", title: "Details" }], tabs: true },
+      blocks: [{ id: "note", type: "note", title: "Details", fields: [], row: 0, span: 6, sectionId: "details" }],
     };
     const text = toToolsFile([tool], []);
     expect(JSON.parse(text).version).toBe(6);
     const back = importToolsFile(text, { tools: [], collections: [] });
     expect(back.tools[0].inputs).toEqual(tool.inputs);
     expect(back.tools[0].derived).toEqual(tool.derived);
+    expect(back.tools[0].layout).toEqual(tool.layout);
+    expect(back.tools[0].blocks[0]).toMatchObject({ span: 6, sectionId: "details" });
     // A file of old kinds is still written as version 1.
     expect(JSON.parse(toToolsFile([plain()], [])).version).toBe(1);
   });
