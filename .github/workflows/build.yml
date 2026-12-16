@@ -141,8 +141,10 @@ jobs:
       - name: Write release notes
         run: |
           if [ -f "docs/releases/$TAG.md" ]; then
+            echo "Using curated notes for $TAG."
             cp "docs/releases/$TAG.md" release-notes.md
           else
+            echo "Generating GitHub notes for $TAG."
             gh api "repos/${{ github.repository }}/releases/generate-notes" \
               -f tag_name="$TAG" -f target_commitish="${{ github.sha }}" --jq .body > release-notes.md
           fi
