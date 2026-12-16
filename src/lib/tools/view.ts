@@ -141,6 +141,19 @@ export interface CallViewInput {
   lookingUp: boolean;
 }
 
+/**
+ * What a block header says about an answer that was not sent for this call. "stored": a kept answer (the call's Reuse answers
+ * time), with when it was fetched so the header can say how old it is. "in-flight": an identical call sent at the same time.
+ */
+export type ReuseNote = { kind: "stored"; fetchedAt: number | null } | { kind: "in-flight" };
+
+export function reuseNote(result: Pick<CallResult, "reused" | "sentAt"> | undefined): ReuseNote | null {
+  if (result?.reused === "in-flight") return { kind: "in-flight" };
+  if (result?.reused !== "stored") return null;
+  const at = result.sentAt ? Date.parse(result.sentAt) : NaN;
+  return { kind: "stored", fetchedAt: Number.isNaN(at) ? null : at };
+}
+
 function hasGraphqlData(result: CallResult): boolean {
   const json = callBody(result);
   return isRecord(json) && json.data !== undefined && json.data !== null;
@@ -379,6 +392,8 @@ export interface TableView {
   note?: string | null;
   /** Only for a table with expandable rows: what each row shows when opened (same order as `rows`). */
   details?: RowDetail[];
+  /** In place of `details` when asked for lazily: whether a row has anything to show, and what, read only for the rows asked about. */
+  lazyDetails?: LazyRowDetails;
   empty?: EmptyReason;
 }
 
@@ -415,6 +430,19 @@ function cellText(v: unknown): string {
 function columnKey(path: string): string | null {
   const m = /^(?:\$\.?)?([A-Za-z_][\w-]*)$/.exec(path.trim());
   return m ? m[1] : null;
+}
+
+export interface LazyRowDetails {
+  has: (index: number) => boolean;
+  get: (index: number) => RowDetail;
+}
+
+/** Whether `rowDetail(item, columnPaths)` has any pair or table, without building them. */
+export function rowHasDetail(item: unknown, columnPaths: string[]): boolean {
+  if (item === undefined) return false;
+  if (!item || typeof item !== "object" || Array.isArray(item)) return true;
+  const shown = new Set(columnPaths.map(columnKey).filter((k): k is string => k !== null));
+  return Object.keys(item).some((k) => !shown.has(k));
 }
 
 /** What an opened row shows for one item: fields not already in a column, and arrays inside the item as small tables. */
@@ -516,10 +544,15 @@ export function tableSortKeys(block: ToolBlock, call: ToolCall, result: CallResu
   return tableRows(call, result, block.listId, resolve).map((row, ri) => cols.map((c) => (c.callId !== undefined ? sortKey(eachCell(c, ri, results).text) : sortKey(readPath(row, c.path), c.format))));
 }
 
-export function tableView(block: ToolBlock, call: ToolCall, result: CallResult | undefined, resolve?: ValueResolver, results?: Record<string, CallResult>): TableView {
+/**
+ * A table block's columns, rows and marks. With `lazyDetails` an expandable table gives `lazyDetails` in place of `details`, so a
+ * row's details are built only when it is opened; the saved HTML page asks for every row's details up front.
+ */
+export function tableView(block: ToolBlock, call: ToolCall, result: CallResult | undefined, resolve?: ValueResolver, results?: Record<string, CallResult>, opts: { lazyDetails?: boolean } = {}): TableView {
   const cols = visibleColumns(block);
   const perItem = cols.some((c) => c.callId !== undefined);
-  const cells = tableRows(call, result, block.listId, resolve).map((row, ri) =>
+  const items = tableRows(call, result, block.listId, resolve);
+  const cells = items.map((row, ri) =>
     cols.map((c): Cell => {
       if (c.callId !== undefined) return eachCell(c, ri, results);
       const raw = readPath(row, c.path);
@@ -551,7 +584,9 @@ export function tableView(block: ToolBlock, call: ToolCall, result: CallResult |
     // Inner lists the call defines under this table's list carry their own names.
     const innerNames: Record<string, string> = {};
     for (const l of call.lists ?? []) if (l.parentListId !== undefined && l.parentListId === block.listId) innerNames[l.path.replace(/^\$\.?/, "")] = l.name;
-    view.details = tableRows(call, result, block.listId, resolve).map((row) => rowDetail(row, cols.map((c) => c.path), innerNames));
+    const paths = cols.map((c) => c.path);
+    if (opts.lazyDetails) view.lazyDetails = { has: (i) => rowHasDetail(items[i], paths), get: (i) => rowDetail(items[i], paths, innerNames) };
+    else view.details = items.map((row) => rowDetail(row, paths, innerNames));
   }
   return view;
 }

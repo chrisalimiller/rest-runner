@@ -4,12 +4,13 @@ import type { ScriptRunner } from "../testing/scriptRunner";
 import type { Vars } from "../template";
 import { requestPlaceholders } from "../request";
 import type { Environment } from "../environments";
-import { dependentCalls, effectiveInputs, listSource, resolveInputs, runEachItem, runLookup, runLookupCall, runWriteCall, ToolNotRunnableError, valueResolver, withEachResult, withPicks, writeCallGuard } from "./engine";
+import { type CallSharing, dependentCalls, effectiveInputs, listSource, resolveInputs, runEachItem, runLookup, runLookupCall, runWriteCall, ToolNotRunnableError, valueResolver, withEachResult, withPicks, writeCallGuard } from "./engine";
 import { callNeeds, descendantListIds, findList, pickOf, readList, rememberedIndex } from "./lists";
 import { saveLookup } from "./lookupStore";
 import { inputScope, type RecordMetrics } from "./metrics";
 import { orderCalls } from "./order";
 import { mergeRefresh, refreshPickItem, refreshPickRow } from "./refresh";
+import type { ResponseResult } from "../types";
 import type { CallResult, LookupRecord, Tool } from "./types";
 
 /**
@@ -88,6 +89,13 @@ export interface SessionState {
   ranAt: number | null;
   /** Calls whose last refresh failed, so the answer on screen is an earlier one. */
   refreshFailed: string[];
+  /**
+   * Id of the saved lookup holding the response bodies of the answers on screen, which were let go from memory while the tool
+   * was hidden (see ToolSession.release). Null while the bodies are in memory. Nothing reads or changes the answers until restore.
+   */
+  releasedFrom: string | null;
+  /** The answers were let go from memory and their saved copy was gone when the tool was opened again: Look up gets them again. */
+  answersLost: boolean;
 }
 
 export interface LookupDeps {
@@ -104,6 +112,8 @@ export interface LookupDeps {
    * is stored (Build mode's sample runs pass none). A failure here is ignored: it never touches the lookup.
    */
   record?: RecordMetrics;
+  /** Use mode's call sharing (with `fresh` for Refresh and Retry). Build mode's sample runs pass none, so they always send. */
+  share?: CallSharing;
 }
 
 const START: SessionState = {
@@ -125,6 +135,8 @@ const START: SessionState = {
   recording: false,
   ranAt: null,
   refreshFailed: [],
+  releasedFrom: null,
+  answersLost: false,
 };
 
 export interface ActionDeps extends Omit<LookupDeps, "save"> {
@@ -135,6 +147,60 @@ export interface ActionDeps extends Omit<LookupDeps, "save"> {
    * confirm text (guard is null then). Resolve true to send.
    */
   confirm: (guard: ReturnType<typeof writeCallGuard>, callId: string) => Promise<boolean>;
+}
+
+/** Reads one saved lookup by id, bodies ready to show (getLookup); undefined when it is not stored. */
+export type LoadLookup = (id: string) => Promise<LookupRecord | undefined>;
+
+function withoutBody(res: ResponseResult): ResponseResult {
+  const { bodyBase64: _bytes, ...rest } = res;
+  return { ...rest, body: "" };
+}
+
+function withBody(res: ResponseResult, kept: ResponseResult): ResponseResult {
+  return { ...res, body: kept.body, ...(kept.bodyBase64 !== undefined ? { bodyBase64: kept.bodyBase64 } : {}) };
+}
+
+/**
+ * The answers with `swap` applied to every response (a call's own, and each item's of a call that runs once per item) and its
+ * counterpart in `saved` (same call, same item position and index). Null when `swap` refuses any one. `count`: responses swapped.
+ */
+function swapBodies(results: Record<string, CallResult>, saved: LookupRecord, swap: (live: ResponseResult, kept: ResponseResult | undefined) => ResponseResult | null): { results: Record<string, CallResult>; count: number } | null {
+  const byId = new Map(saved.results.map((r) => [r.callId, r]));
+  const out: Record<string, CallResult> = {};
+  let count = 0;
+  for (const [id, r] of Object.entries(results)) {
+    const kept = byId.get(id);
+    let next = r;
+    if (r.response) {
+      const res = swap(r.response, kept?.response);
+      if (!res) return null;
+      next = { ...next, response: res };
+      count++;
+    }
+    if (r.each) {
+      const each = [];
+      for (const [i, e] of r.each.entries()) {
+        if (!e.response) {
+          each.push(e);
+          continue;
+        }
+        const other = kept?.each?.[i];
+        const res = swap(e.response, other?.index === e.index ? other.response : undefined);
+        if (!res) return null;
+        each.push({ ...e, response: res });
+        count++;
+      }
+      next = { ...next, each };
+    }
+    out[id] = next;
+  }
+  return { results: out, count };
+}
+
+/** The saved lookup being viewed, holding the same answer objects as `results` (show() puts its results on screen as they are). */
+function withViewed(viewing: LookupRecord | null, results: Record<string, CallResult>): LookupRecord | null {
+  return viewing && { ...viewing, results: viewing.results.map((r) => results[r.callId] ?? r) };
 }
 
 export class ToolSession {
@@ -178,12 +244,64 @@ export class ToolSession {
     for (const r of record.results) results[r.callId] = r;
     this.shownInputs = { ...record.inputs };
     const stamp = { at: startedMs(record.startedAt), inputs: { ...record.inputs } };
-    this.set({ inputs: { ...record.inputs }, results, sending: [], writes: {}, writing: [], startedAt: record.startedAt, stamps: Object.fromEntries(record.results.map((r) => [r.callId, stamp])), viewing: record, recordId: record.id, pending: [], error: null, stopped: record.stopped, ranAt: null, refreshFailed: [] });
+    this.set({ inputs: { ...record.inputs }, results, sending: [], writes: {}, writing: [], startedAt: record.startedAt, stamps: Object.fromEntries(record.results.map((r) => [r.callId, stamp])), viewing: record, recordId: record.id, pending: [], error: null, stopped: record.stopped, ranAt: null, refreshFailed: [], releasedFrom: null, answersLost: false });
   }
 
-  /** A lookup or a refresh is running, or its readings are being stored: answers on screen are not changed by anything else meanwhile. */
+  /**
+   * A lookup or a refresh is running, its readings are being stored, or the bodies of the answers are out of memory: answers on screen
+   * are not changed by anything else meanwhile.
+   */
   private get busy(): boolean {
-    return this.state.running || this.state.refreshing || this.state.recording;
+    return this.state.running || this.state.refreshing || this.state.recording || this.state.releasedFrom !== null;
+  }
+
+  /** Nothing is running, waiting or being written, so nothing will read or change the answers on screen until the user acts. */
+  private get idle(): boolean {
+    const s = this.state;
+    return !this.busy && s.sending.length === 0 && s.writing.length === 0 && s.pending.length === 0 && this.picks.size === 0 && !Object.values(s.results).some((r) => r.each?.some((e) => e.state === "pending"));
+  }
+
+  /**
+   * Lets go of the response bodies of the answers on screen when the saved lookup they are (recordId) holds every one of them exactly,
+   * so restore can put back the same text. Only while idle and `hidden()`, and only if nothing changed while the saved copy was read.
+   * A body the saved copy cut, masked or dropped, an answer changed since it was saved (a retry, a refresh) or a tool that keeps no
+   * history keeps its bodies. Returns whether they were let go.
+   */
+  async release(load: LoadLookup, hidden: () => boolean = () => true): Promise<boolean> {
+    const before = this.state;
+    const id = before.recordId;
+    if (id === null || !this.idle || !hidden()) return false;
+    let saved: LookupRecord | undefined;
+    try {
+      saved = await load(id);
+    } catch {
+      return false;
+    }
+    if (!saved || this.state !== before || !hidden()) return false;
+    const swapped = swapBodies(before.results, saved, (live, kept) => (kept && live.body === kept.body && live.bodyBase64 === kept.bodyBase64 ? withoutBody(live) : null));
+    if (!swapped || swapped.count === 0) return false;
+    this.set({ results: swapped.results, viewing: withViewed(before.viewing, swapped.results), releasedFrom: id });
+    return true;
+  }
+
+  /**
+   * Puts back the bodies let go by release, read from the saved lookup, without sending anything or changing which answer, pick or saved
+   * lookup is shown. When the saved copy is gone (history cleared, trimmed, or turned off) the answers are cleared and `answersLost` says so.
+   * A lookup or a saved lookup shown meanwhile wins.
+   */
+  async restore(load: LoadLookup): Promise<void> {
+    const id = this.state.releasedFrom;
+    if (id === null) return;
+    let saved: LookupRecord | undefined;
+    try {
+      saved = await load(id);
+    } catch {
+      saved = undefined;
+    }
+    if (this.state.releasedFrom !== id) return;
+    const swapped = saved && swapBodies(this.state.results, saved, (live, kept) => (kept ? withBody(live, kept) : null));
+    if (swapped) this.set({ results: swapped.results, viewing: withViewed(this.state.viewing, swapped.results), releasedFrom: null });
+    else this.set({ results: {}, stamps: {}, viewing: null, recordId: null, startedAt: null, ranAt: null, stopped: false, refreshFailed: [], releasedFrom: null, answersLost: true });
   }
 
   /** The answers of these calls were made again with the inputs typed now (a block's refresh, a changed pick): their history is the one of those inputs. */
@@ -208,7 +326,7 @@ export class ToolSession {
    * The result is kept in `writes` and returned. `confirmAlways` asks even on an unmarked environment (the block has confirm text).
    */
   async runAction(tool: Tool, callId: string, deps: ActionDeps, confirmAlways = false): Promise<CallResult | null> {
-    if (this.state.running || this.state.writing.includes(callId)) return null;
+    if (this.state.running || this.state.releasedFrom !== null || this.state.writing.includes(callId)) return null;
     this.set({ writing: [...this.state.writing, callId] });
     const finish = (r: CallResult) => {
       this.set({ writes: { ...this.state.writes, [callId]: r }, writing: this.state.writing.filter((id) => id !== callId) });
@@ -224,6 +342,7 @@ export class ToolSession {
         envVars: deps.envVars,
         send: deps.send,
         scripts: deps.scripts,
+        share: deps.share,
         prior: this.state.results,
         environment: deps.environment,
         confirm: (guard) => deps.confirm(guard, callId),
@@ -312,7 +431,7 @@ export class ToolSession {
     this.set({ results, sending: [...this.state.sending, ...sequence], refreshFailed: this.state.refreshFailed.filter((x) => !affected.has(x)) });
     for (const id of sequence) {
       try {
-        const r = await runLookupCall(tool, id, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, prior: this.state.results });
+        const r = await runLookupCall(tool, id, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, share: deps.share, prior: this.state.results });
         this.set({ results: { ...this.state.results, [id]: r }, stamps: this.restamp(tool, [id]), sending: this.state.sending.filter((x) => x !== id) });
       } catch {
         this.set({ sending: this.state.sending.filter((x) => x !== id) });
@@ -355,6 +474,7 @@ export class ToolSession {
         envVars: deps.envVars,
         send: deps.send,
         scripts: deps.scripts,
+        share: deps.share,
         signal: controller.signal,
         pickRow: ({ call, rows }) => Promise.resolve(refreshPickRow(prior[call.id], rows)),
         pickItem: ({ call, list, items }) => Promise.resolve(refreshPickItem(list, items, prior[call.id]?.picks?.[list.id])),
@@ -401,7 +521,7 @@ export class ToolSession {
     if (this.busy || this.state.sending.includes(callId)) return null;
     this.set({ sending: [...this.state.sending, callId] });
     try {
-      const r = await runLookupCall(tool, callId, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, prior: this.state.results });
+      const r = await runLookupCall(tool, callId, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, share: deps.share, prior: this.state.results });
       this.set({ results: { ...this.state.results, [callId]: r }, stamps: this.restamp(tool, [callId]), sending: this.state.sending.filter((id) => id !== callId), refreshFailed: this.state.refreshFailed.filter((id) => id !== callId) });
       return r;
     } catch {
@@ -422,7 +542,7 @@ export class ToolSession {
     this.set({ results: { ...this.state.results, [callId]: withEachResult(prev, waiting) } });
     let entry;
     try {
-      entry = await runEachItem(tool, callId, index, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, prior: this.state.results });
+      entry = await runEachItem(tool, callId, index, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, share: deps.share, prior: this.state.results });
     } catch (e) {
       entry = { ...old, state: "network-error" as const, error: e instanceof Error ? e.message : String(e) };
     }
@@ -448,13 +568,14 @@ export class ToolSession {
     this.shownInputs = inputs;
     this.picks.clear();
     const startedAt = new Date().toISOString();
-    this.set({ results: {}, sending: [], writes: {}, running: true, startedAt, stamps: {}, viewing: null, recordId: null, pending: [], error: null, stopped: false, refreshing: false, refreshFailed: [] });
+    this.set({ results: {}, sending: [], writes: {}, running: true, startedAt, stamps: {}, viewing: null, recordId: null, pending: [], error: null, stopped: false, refreshing: false, refreshFailed: [], releasedFrom: null, answersLost: false });
     try {
       const run = await runLookup(tool, rawInputs, {
         findRequest: deps.findRequest,
         envVars: deps.envVars,
         send: deps.send,
         scripts: deps.scripts,
+        share: deps.share,
         signal: controller.signal,
         onCallStart: (id) => this.set({ sending: [...this.state.sending, id] }),
         onCall: (r) => this.set({ results: { ...this.state.results, [r.callId]: r }, stamps: { ...this.state.stamps, [r.callId]: { at: startedMs(startedAt), inputs } }, sending: this.state.sending.filter((id) => id !== r.callId) }),
@@ -510,10 +631,38 @@ export class ToolSession {
 }
 
 /** One ToolSession per tool, created when first needed and kept for the life of the app, so a lookup carries on while another tool or section is shown. */
+/** A hidden tool's answers may be let go from memory once it has been hidden this long (and is idle; see ToolSession.release). */
+export const RELEASE_HIDDEN_AFTER_MS = 60_000;
+
 export class SessionRegistry {
   private sessions = new Map<string, ToolSession>();
   private listeners = new Set<() => void>();
   private version = 0;
+  private openId: string | null = null;
+  /** When each tool stopped being the one on screen (ms). */
+  private hiddenAt = new Map<string, { at: number }>();
+
+  open(toolId: string | null, now = Date.now()) {
+    if (this.openId !== null && this.openId !== toolId) this.hiddenAt.set(this.openId, { at: now });
+    this.openId = toolId;
+    if (toolId !== null) this.hiddenAt.delete(toolId);
+  }
+
+  /**
+   * Lets go of the response bodies of every tool that is not on screen and has been hidden at least `minHiddenMs`, where its saved lookup
+   * holds them exactly (ToolSession.release). A tool opened while its saved copy is being read keeps its bodies. Returns the tools let go.
+   */
+  async releaseHidden(load: LoadLookup, now = Date.now(), minHiddenMs = RELEASE_HIDDEN_AFTER_MS): Promise<string[]> {
+    const released: string[] = [];
+    await Promise.all(
+      [...this.sessions.values()].map(async (s) => {
+        const hidden = this.hiddenAt.get(s.toolId);
+        if (s.toolId === this.openId || (hidden && now - hidden.at < minHiddenMs)) return;
+        if (await s.release(load, () => this.openId !== s.toolId && this.hiddenAt.get(s.toolId) === hidden)) released.push(s.toolId);
+      }),
+    );
+    return released;
+  }
 
   get = (toolId: string): ToolSession => {
     let s = this.sessions.get(toolId);
@@ -543,6 +692,7 @@ export class SessionRegistry {
   drop(toolId: string) {
     this.sessions.get(toolId)?.stop();
     this.sessions.delete(toolId);
+    this.hiddenAt.delete(toolId);
   }
 }
 

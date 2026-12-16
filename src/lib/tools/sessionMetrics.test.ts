@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SendFn } from "../batch";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
 import type { PreparedRequest, SendOutcome } from "../types";
+import { CallShare } from "./callShare";
 import { inputScope, metricKey, recordRun, type RecordMetrics } from "./metrics";
 import { memoryMetricsSink } from "./metricsTestHelper";
 import { runInFlight } from "./refresh";
@@ -67,6 +68,24 @@ describe("a lookup stores the readings of tracked values", () => {
     const store = memorySink();
     await new ToolSession("t").lookup(trackedTool(), depsOf(server().send, { record: store.record }), INPUTS);
     expect(store.points.map((p) => [p.metricKey, p.value]).sort()).toEqual([[BALANCE, 40], [USAGE, 12.5]].sort());
+  });
+
+  it("records fresh values while a lookup or timed refresh reuses another answer", async () => {
+    const store = memorySink();
+    const session = new ToolSession("t");
+    const tracked = trackedTool();
+    const cachedCallId = "c-account";
+    const tool = { ...tracked, calls: tracked.calls.map((c) => c.id === cachedCallId ? { ...c, cacheSeconds: 60 } : c) };
+    const deps = depsOf(server().send, {
+      record: store.record,
+      share: { cache: new CallShare(), environmentId: null, transportRevision: "test" },
+    });
+    await session.lookup(tool, deps, INPUTS);
+    await session.lookup(tool, deps, INPUTS);
+    await session.refreshAll(tool, deps);
+    expect(session.getState().results[cachedCallId].reused).toBe("stored");
+    expect(store.points.filter((point) => point.metricKey === BALANCE)).toHaveLength(1);
+    expect(store.points.filter((point) => point.metricKey === USAGE)).toHaveLength(3);
   });
 
   it("stores nothing for a call that failed, and the other values still go in", async () => {

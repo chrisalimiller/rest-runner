@@ -53,7 +53,7 @@ describe("clicking a response detail", () => {
 
 describe("PaginateEditor (the Pages setting of a call)", () => {
   const call = sampleTool().calls.find((c) => c.id === "c-subscriber")!;
-  const state = (result?: CallResult): SessionState => ({ inputs: {}, results: result ? { [call.id]: result } : {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false });
+  const state = (result?: CallResult): SessionState => ({ inputs: {}, results: result ? { [call.id]: result } : {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false });
   const render = (c: ToolCall, result?: CallResult) => renderToStaticMarkup(<PaginateEditor setWork={() => {}} call={c} state={state(result)} onRunSample={() => {}} />);
   const json = (body: unknown, headers: [string, string][] = []): CallResult => {
     const text = JSON.stringify(body);
@@ -106,7 +106,7 @@ describe("suggested views in the Connect dialog (static markup)", () => {
   const bare: Tool = { ...sampleTool(), blocks: [] };
   const body = JSON.stringify({ orders: Array.from({ length: 42 }, (_, i) => ({ id: i, name: "n" })) });
   const result: CallResult = { callId: "c-subscriber", name: "Subscriber", state: "done", status: 200, durationMs: 5, response: { status: 200, statusText: "OK", headers: [["Content-Type", "application/json"]], body, sizeBytes: body.length, durationMs: 5 } };
-  const state = (results: CallResult[]): SessionState => ({ inputs: {}, results: Object.fromEntries(results.map((r) => [r.callId, r])), sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false });
+  const state = (results: CallResult[]): SessionState => ({ inputs: {}, results: Object.fromEntries(results.map((r) => [r.callId, r])), sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false });
   const render = (tool: Tool, results: CallResult[]) =>
     renderToStaticMarkup(<ConnectDialog tool={tool} target={{ callId: "c-subscriber" }} findRequest={find} state={state(results)} onRunSample={noop} onStop={noop} onCancel={noop} onDone={noop} />);
 
@@ -131,7 +131,7 @@ describe("the Fields step for a list that has steps (static markup)", () => {
   const orders = [{ id: "o1", status: "failed" }, { id: "o2", status: "paid" }, { id: "o3", status: "failed" }];
   const body = JSON.stringify({ orders });
   const result: CallResult = { callId: "c", name: "Orders", state: "done", status: 200, durationMs: 5, response: { status: 200, statusText: "OK", headers: [["Content-Type", "application/json"]], body, sizeBytes: body.length, durationMs: 5 } };
-  const state: SessionState = { inputs: {}, results: { c: result }, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false };
+  const state: SessionState = { inputs: {}, results: { c: result }, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false };
   const steps: Transform[] = [{ kind: "where", path: "$.status", op: "eq", value: "failed" }, { kind: "group", by: "", aggregates: [{ name: "count", fn: "count" }] }];
   const render = (transforms?: Transform[], type: "number" | "table" = "number") => {
     const list = { id: "l", name: "Orders", path: "$.orders", labelPath: "$.id", choose: { kind: "index" as const, index: 0 }, ...(transforms ? { transforms } : {}) };
@@ -151,5 +151,31 @@ describe("the Fields step for a list that has steps (static markup)", () => {
   it("has no such list for a list without steps, or for a table, which already reads the reshaped rows", () => {
     expect(render()).not.toContain("after its steps");
     expect(render(steps, "table")).not.toContain("after its steps");
+  });
+});
+
+describe("Reuse answers (a lookup call's opt-in cacheSeconds, in the Values step)", () => {
+  const find = sampleFindRequest();
+  const noop = () => {};
+  const state: SessionState = { inputs: {}, results: {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false };
+  const render = (tool: Tool, callId: string) => renderToStaticMarkup(<ConnectDialog tool={tool} target={{ callId }} findRequest={find} state={state} onRunSample={noop} onStop={noop} onCancel={noop} onDone={noop} />);
+  const field = (html: string) => html.match(/<section class="cd-paginate" aria-label="Reuse answers">.*?<\/section>/)?.[0];
+
+  it("is offered for a lookup call, empty (off) until a time is typed, bounded to one day", () => {
+    const html = field(render(sampleTool(), "c-subscriber"));
+    expect(html).toContain('min="1"');
+    expect(html).toContain('max="86400"');
+    expect(html).toContain('value=""');
+    expect(html).toContain('placeholder="Off"');
+  });
+
+  it("shows the time a call keeps", () => {
+    const t = sampleTool();
+    const tool = { ...t, calls: t.calls.map((c) => (c.id === "c-subscriber" ? { ...c, cacheSeconds: 300 } : c)) };
+    expect(field(render(tool, "c-subscriber"))).toContain('value="300"');
+  });
+
+  it("is not offered for a write call", () => {
+    expect(field(render(sampleTool(), "c-suspend"))).toBeUndefined();
   });
 });

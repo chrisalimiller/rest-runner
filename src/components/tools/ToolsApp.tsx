@@ -3,7 +3,8 @@ import { setBusy } from "../../lib/busyWork";
 import { cleanCollections, COLLECTIONS_KEY } from "../../lib/collections";
 import { environmentVars, guardFor, loadEnvironments, mergeHydrated, onSecretsHydrated, saveEnvironments, type Environment } from "../../lib/environments";
 import type { RequestLookup } from "../../lib/flows/flows";
-import { sendRequest } from "../../lib/http";
+import { subscribeCertificates } from "../../lib/certificates";
+import { getResponseLimit, sendRequest } from "../../lib/http";
 import { saveTextFile } from "../../lib/saveFile";
 import { storedSecrets } from "../../lib/secrets";
 import { setSectionStatus } from "../../lib/sectionStatus";
@@ -13,15 +14,16 @@ import { setLeaveGuard } from "../../lib/unsavedWork";
 import { useScriptRunner } from "../../lib/testing/useScriptRunner";
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
 import { connectSuggestion, isDirty, saveBlockers, tidyTool, uniqueName } from "../../lib/tools/builder";
-import { canRetryAlone } from "../../lib/tools/engine";
+import { CallShare } from "../../lib/tools/callShare";
+import { canRetryAlone, type CallSharing } from "../../lib/tools/engine";
 import { applyTopSuggestion, fillBlankTool, isBlankTool, toolFromRequest, viewStillShown } from "../../lib/tools/fromRequest";
 import { clearToolLayoutState } from "../../lib/tools/layoutState";
-import { clearLookups, deleteLookups, listLookups } from "../../lib/tools/lookupStore";
+import { clearLookups, deleteLookups, getLookup, listLookups } from "../../lib/tools/lookupStore";
 import { alertMessage, metricsRecorder } from "../../lib/tools/metrics";
 import { deleteMetrics, metricsSink, notifyMetrics } from "../../lib/tools/metricsStore";
 import { refreshBlocker, runInFlight, withRefresh } from "../../lib/tools/refresh";
 import { sampleCollection, sampleTool, SAMPLE_COLLECTION_NAME } from "../../lib/tools/sample";
-import { SessionRegistry, type ToolSession } from "../../lib/tools/session";
+import { RELEASE_HIDDEN_AFTER_MS, SessionRegistry, type ToolSession } from "../../lib/tools/session";
 import type { Suggestion } from "../../lib/tools/suggest";
 import { snapshotFileName, toToolSnapshot } from "../../lib/tools/snapshot";
 import { inputProblems } from "../../lib/tools/inputs";
@@ -109,6 +111,23 @@ export function ToolsApp({ active, shell, command }: Props) {
   const activeRef = useRef(active);
   activeRef.current = active;
   const scripts = useScriptRunner();
+  // Use mode's lookups send identical read calls once, and reuse answers of calls with a "Reuse answers" time. Build's sample runs never do.
+  const callShare = useMemo(() => new CallShare(), []);
+  // Bumped when certificates change, so no answer fetched over the old ones is reused (the key holds it, and the store is emptied too).
+  const certificateRevision = useRef(0);
+  useEffect(
+    () =>
+      subscribeCertificates(() => {
+        certificateRevision.current += 1;
+        callShare.clear();
+      }),
+    [callShare],
+  );
+  /** What Use mode's calls share under: the tool's environment, certificates and response size limit. `fresh` (Refresh, Retry) skips stored answers. */
+  const shareFor = useCallback(
+    (env: Environment | null, fresh: boolean): CallSharing => ({ cache: callShare, environmentId: env?.id ?? null, transportRevision: `${certificateRevision.current}:${getResponseLimit()}`, fresh }),
+    [callShare],
+  );
   const toast = useToast();
   /** Tools deleted while their Undo notice is still open: they are not in the list, but their readings stay until the notice is over. */
   const undoing = useRef(new Set<string>());
@@ -148,6 +167,15 @@ export function ToolsApp({ active, shell, command }: Props) {
   const tool = tools.find((t) => t.id === openToolId) ?? null;
   const session = registry.get(tool?.id ?? "");
   const state = useToolSession(session);
+  const visibleUseToolId = active && mode === "use" ? tool?.id ?? null : null;
+  useEffect(() => registry.open(visibleUseToolId), [registry, visibleUseToolId]);
+  useEffect(() => {
+    const id = window.setInterval(() => void registry.releaseHidden(getLookup), RELEASE_HIDDEN_AFTER_MS);
+    return () => window.clearInterval(id);
+  }, [registry]);
+  useEffect(() => {
+    if (visibleUseToolId !== null && state.releasedFrom !== null) void session.restore(getLookup);
+  }, [session, state.releasedFrom, visibleUseToolId]);
   const buildSession = buildRegistry.get(tool?.id ?? "");
   const buildState = useToolSession(buildSession);
   const draft = tool ? drafts[tool.id] : undefined;
@@ -247,14 +275,15 @@ export function ToolsApp({ active, shell, command }: Props) {
       .catch(() => setRecents([]));
   }, []);
 
+  /** Look up, or Retry of the whole lookup (`fresh`: answers a call keeps are not reused). */
   const lookUp = useCallback(
-    async (t: Tool) => {
+    async (t: Tool, fresh = false) => {
       const requests = readRequests();
       setFindRequest(() => requests);
       const envs = loadEnvironments();
       const env = envs.find((e) => e.id === t.settings.environmentId) ?? null;
       const s = registry.get(t.id);
-      const record = await s.lookup(t, { findRequest: requests, envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, record: recordMetrics });
+      const record = await s.lookup(t, { findRequest: requests, envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, record: recordMetrics, share: shareFor(env, fresh) });
       if (record) {
         refreshRecents(t.id);
         // The status bar marks a lookup with problems that finished while another section was on screen.
@@ -265,7 +294,7 @@ export function ToolsApp({ active, shell, command }: Props) {
         setSectionStatus("tools", { failed, unseen: failed > 0 && !activeRef.current });
       }
     },
-    [registry, scripts, refreshRecents, recordMetrics],
+    [registry, scripts, refreshRecents, recordMetrics, shareFor],
   );
   /** Run with sample: the same lookup, on the draft, answering to Build mode's own session. Nothing is saved to history. */
   const runSample = useCallback(
@@ -300,41 +329,47 @@ export function ToolsApp({ active, shell, command }: Props) {
       await s.runAction(
         t,
         callId,
-        { findRequest: requests, envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, environment: env, confirm: (guard) => askToConfirm(t, callId, guard ? { name: guard.name, cssColor: guard.cssColor } : null) },
+        { findRequest: requests, envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, share: shareFor(env, true), environment: env, confirm: (guard) => askToConfirm(t, callId, guard ? { name: guard.name, cssColor: guard.cssColor } : null) },
         !!block?.text?.trim(),
       );
     },
-    [scripts, askToConfirm],
+    [scripts, askToConfirm, shareFor],
   );
-  /** Retry on one call: only that call when nothing reads its answer, else the whole lookup so what depends on it is refreshed. */
-  const retry = async (s: ToolSession, t: Tool, callId: string, whole: () => void) => {
+  /**
+   * Retry on one call: only that call when nothing reads its answer, else the whole lookup so what depends on it is refreshed.
+   * `shared`: Use mode, where the retry skips stored answers; Build's session never shares.
+   */
+  const retry = async (s: ToolSession, t: Tool, callId: string, whole: () => void, shared: boolean) => {
     const requests = readRequests();
     if (!canRetryAlone(t, callId, requests)) return whole();
     const env = loadEnvironments().find((e) => e.id === t.settings.environmentId) ?? null;
-    await s.retryCall(t, callId, { findRequest: requests, envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run });
+    await s.retryCall(t, callId, { findRequest: requests, envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
   };
   /** Retry in a table cell: sends only that item of a call that runs once per item. */
-  const retryItem = async (s: ToolSession, t: Tool, callId: string, index: number) => {
+  const retryItem = async (s: ToolSession, t: Tool, callId: string, index: number, shared: boolean) => {
     const env = loadEnvironments().find((e) => e.id === t.settings.environmentId) ?? null;
-    await s.retryItem(t, callId, index, { findRequest: readRequests(), envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run });
+    await s.retryItem(t, callId, index, { findRequest: readRequests(), envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
   };
   /** A different row for a pick-a-row call, or a different item of one list: only the calls that read from it run again. */
-  const changeRow = async (s: ToolSession, t: Tool, callId: string, index: number | null, listId?: string) => {
+  const changeRow = async (s: ToolSession, t: Tool, callId: string, index: number | null, listId: string | undefined, shared: boolean) => {
     const env = loadEnvironments().find((e) => e.id === t.settings.environmentId) ?? null;
-    const deps = { findRequest: readRequests(), envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run };
+    const deps = { findRequest: readRequests(), envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, false) : undefined };
     if (listId !== undefined) await s.changeListPick(t, callId, listId, index, deps);
     else await s.changePick(t, callId, index, deps);
   };
   const lookUpRef = useRef(lookUp);
   lookUpRef.current = lookUp;
 
-  /** What a quiet refresh (the whole page, or one block) needs to send. */
-  const refreshDeps = (t: Tool) => {
+  /**
+   * What a quiet refresh (the whole page, or one block) needs to send. `fresh` for a block's Refresh button, which skips stored
+   * answers; the tool's timed refresh reuses them while they last.
+   */
+  const refreshDeps = (t: Tool, fresh: boolean) => {
     const env = loadEnvironments().find((e) => e.id === t.settings.environmentId) ?? null;
-    return { findRequest: readRequests(), envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, record: recordMetrics };
+    return { findRequest: readRequests(), envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, record: recordMetrics, share: shareFor(env, fresh) };
   };
   /** The refresh button of a block: that block's call and what reads from it, without blanking the page. */
-  const refreshBlock = (s: ToolSession, t: Tool, callId: string) => s.refreshCall(t, callId, refreshDeps(t));
+  const refreshBlock = (s: ToolSession, t: Tool, callId: string) => s.refreshCall(t, callId, refreshDeps(t, true));
   // Use mode with the tool on screen: looks up again by itself when the tool's Refresh setting says so.
   const visible = useDocumentVisible() && active && mode === "use" && !!tool;
   const refreshPaused = tool?.refresh
@@ -348,7 +383,7 @@ export function ToolsApp({ active, shell, command }: Props) {
     visible,
     run: () => {
       const t = toolRef.current;
-      if (t) void registry.get(t.id).refreshAll(t, refreshDeps(t));
+      if (t) void registry.get(t.id).refreshAll(t, refreshDeps(t, false));
     },
   });
 
@@ -493,10 +528,15 @@ export function ToolsApp({ active, shell, command }: Props) {
   };
 
   /** Edits made in the Variables panel go straight to storage, where Requests and the other sections read them. */
-  const editEnvironments = useCallback((envs: Environment[]) => {
-    setEnvironments(envs);
-    saveEnvironments(envs);
-  }, []);
+  const editEnvironments = useCallback(
+    (envs: Environment[]) => {
+      setEnvironments(envs);
+      saveEnvironments(envs);
+      // The resolved values are in each key already; this also lets go of answers fetched with the old ones.
+      callShare.clear();
+    },
+    [callShare],
+  );
 
   /** Save as HTML: the answers on screen as a page to send. Secret values are masked like in history and reports. */
   const saveHtml = async (t: Tool) => {
@@ -732,8 +772,8 @@ export function ToolsApp({ active, shell, command }: Props) {
                   onOpenRequest: (id) => guarded(() => shell.onOpenRequest(id)),
                   onCopy: copy,
                   onPick: (callId, index, listId) => buildSession.choosePick(callId, index, listId),
-                  onRetry: (callId) => void retry(buildSession, draft ?? tool, callId, () => void runSample(draft ?? tool)),
-                  onRetryItem: (callId, index) => void retryItem(buildSession, draft ?? tool, callId, index),
+                  onRetry: (callId) => void retry(buildSession, draft ?? tool, callId, () => void runSample(draft ?? tool), false),
+                  onRetryItem: (callId, index) => void retryItem(buildSession, draft ?? tool, callId, index, false),
                   onRunAction: (callId) => void runAction(buildSession, draft ?? tool, callId),
                   guard,
                   retryAlone: (callId) => canRetryAlone(draft ?? tool, callId, findRequest),
@@ -756,8 +796,8 @@ export function ToolsApp({ active, shell, command }: Props) {
                 actions={{
                   onInput: (name, value) => session.setInput(name, value),
                   // Retry sends just that call when nothing reads its answer; otherwise it runs the whole lookup again.
-                  onRetry: (callId) => void retry(session, tool, callId, () => void lookUp(tool)),
-                  onRetryItem: (callId, index) => void retryItem(session, tool, callId, index),
+                  onRetry: (callId) => void retry(session, tool, callId, () => void lookUp(tool, true), true),
+                  onRetryItem: (callId, index) => void retryItem(session, tool, callId, index, true),
                   onRefreshBlock: (callId) => void refreshBlock(session, tool, callId),
                   onRunAction: (callId) => void runAction(session, tool, callId),
                   guard,
@@ -765,7 +805,7 @@ export function ToolsApp({ active, shell, command }: Props) {
                   onOpenRequest: shell.onOpenRequest,
                   onCopy: copy,
                   onPick: (callId, index, listId) => session.choosePick(callId, index, listId),
-                  onChangeRow: (callId, index, listId) => void changeRow(session, tool, callId, index, listId),
+                  onChangeRow: (callId, index, listId) => void changeRow(session, tool, callId, index, listId, true),
                   onChooseRequest: (blockId) => {
                     setBuildSelect(blockId);
                     setMode("build");

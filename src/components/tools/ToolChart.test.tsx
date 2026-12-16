@@ -28,7 +28,7 @@ function chartTool(chart: ChartSpec): Tool {
 function state(body: unknown): SessionState {
   const text = JSON.stringify(body);
   const result: CallResult = { callId: "c1", name: "Daily", state: "done", status: 200, durationMs: 5, response: { status: 200, statusText: "OK", headers: [], body: text, sizeBytes: text.length, durationMs: 5 } };
-  return { inputs: {}, results: { c1: result }, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false };
+  return { inputs: {}, results: { c1: result }, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false };
 }
 const render = (t: Tool, body: unknown, edit = false) => renderToStaticMarkup(<BlockCard block={t.blocks[0]} tool={t} state={state(body)} findRequest={sampleFindRequest()} actions={actions} edit={edit ? { onBlock: () => {} } : undefined} />);
 

@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { whenLabel } from "../../lib/earlierSends";
 import { inputChoices } from "../../lib/tools/engine";
-import { agoLabel, agoTickMs, refreshFromValue, refreshLabel, refreshNote } from "../../lib/tools/refresh";
+import { refreshFromValue, refreshLabel, refreshNote } from "../../lib/tools/refresh";
 import type { SessionState } from "../../lib/tools/session";
 import { REFRESH_SECONDS, type Tool, type ToolProblem, type ToolRefresh } from "../../lib/tools/types";
 import { inputsSummary, progressCounts } from "../../lib/tools/view";
 import { guardFor, type Environment } from "../../lib/environments";
+import { Ago } from "./Ago";
 import { ToolBoard, type BoardActions } from "./ToolBlocks";
 import { InputControl } from "./InputControl";
 
@@ -38,20 +39,10 @@ export function mayTakeFocus(active: { tagName: string; isContentEditable?: bool
   return !active.isContentEditable;
 }
 
-/** "Updated 40 s ago", counting on its own so the blocks below do not render again every second. */
-function UpdatedAgo({ at }: { at: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = window.setTimeout(() => setNow(Date.now()), agoTickMs(Date.now() - at));
-    return () => window.clearTimeout(id);
-  }, [at, now]);
-  return <span title={new Date(at).toLocaleString()}>Updated {agoLabel(now - at)}</span>;
-}
-
 /** Use mode: the inputs and a Look up button in one header row, then the blocks. Nothing is sent until Look up (or Enter) is pressed. */
 export function ToolUse({ tool, state, findRequest, environment, problems, active = true, refreshPaused = null, onRefreshChange, onLookup, onStop, onCopyAll, onSaveHtml, actions }: Props) {
   // Inputs live in the header row beside Look up; Input blocks would only repeat them, so the board leaves them out.
-  const boardTool = tool.blocks.some((b) => b.type === "input") ? { ...tool, blocks: tool.blocks.filter((b) => b.type !== "input") } : tool;
+  const boardTool = useMemo(() => (tool.blocks.some((b) => b.type === "input") ? { ...tool, blocks: tool.blocks.filter((b) => b.type !== "input") } : tool), [tool]);
   const onlyInputs = tool.blocks.length > 0 && boardTool.blocks.length === 0;
   const errors = problems.filter((p) => p.level === "error");
   const guard = guardFor(environment);
@@ -60,7 +51,8 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
   const viewingText = state.viewing
     ? `${viewingLabel} · ${whenLabel(state.viewing.startedAt)}${state.viewing.environmentName ? ` · ${state.viewing.environmentName}` : ""}${inputsSummary(state.viewing.inputs) ? ` · ${inputsSummary(state.viewing.inputs)}` : ""} · Nothing was sent`
     : "";
-  const hasAny = Object.keys(state.results).length > 0 || state.running;
+  const released = state.releasedFrom !== null;
+  const hasAny = !released && (Object.keys(state.results).length > 0 || state.running);
   const failedNote = refreshNote(tool, state.refreshFailed);
   const boardActions: BoardActions = { ...actions, onRunKey: onLookup };
   const formRef = useRef<HTMLFormElement>(null);
@@ -137,11 +129,11 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
             )}
             {!state.viewing && state.startedAt && (
               <span className="muted">
-                {state.running ? "Looking up…" : state.refreshing ? "Refreshing…" : state.ranAt !== null ? <UpdatedAgo at={state.ranAt} /> : `Looked up ${whenLabel(state.startedAt)}`}
+                {state.running ? "Looking up…" : state.refreshing ? "Refreshing…" : state.ranAt !== null ? <Ago at={state.ranAt} prefix="Updated " /> : `Looked up ${whenLabel(state.startedAt)}`}
                 {state.stopped ? " · stopped" : ""}
               </span>
             )}
-            {!hasAny && !state.viewing && <span className="muted">Not looked up yet.</span>}
+            {!hasAny && !state.viewing && !released && !state.answersLost && <span className="muted">Not looked up yet.</span>}
             {hasAny && (
               <span className="tool-counts">
                 {counts.done} of {counts.total} calls done{counts.running > 0 ? `, ${counts.running} running` : ""}
@@ -171,8 +163,16 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
         )}
       </div>
       <div className="tool-scroll">
-        {!onlyInputs && !hasAny && !state.viewing && <p className="muted tool-idle-line">Look up to fill these in.</p>}
-        {onlyInputs ? (
+        {!onlyInputs && !hasAny && !state.viewing && !released && (
+          <p className="muted tool-idle-line" role={state.answersLost ? "status" : undefined}>
+            {state.answersLost ? "The last answers could not be restored from history. Look up to get them again." : "Look up to fill these in."}
+          </p>
+        )}
+        {released ? (
+          <p className="muted tool-idle-line" role="status">
+            Loading the last answers…
+          </p>
+        ) : onlyInputs ? (
           <p className="muted tool-empty-board">This tool only has inputs. Add blocks for the answers in Build mode.</p>
         ) : (
           <ToolBoard key={tool.id} tool={boardTool} state={state} findRequest={findRequest} actions={boardActions} />

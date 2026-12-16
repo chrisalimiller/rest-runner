@@ -33,6 +33,7 @@ import {
   type ToolList,
   type ToolProblem,
   type Where,
+  MAX_CACHE_SECONDS,
 } from "./types";
 
 export const TOOLS_KEY = "rest-runner.tools";
@@ -203,7 +204,22 @@ function cleanCall(v: unknown): ToolCall | null {
   const lists = pickRow ? [] : cleanLists(v.lists);
   const write = v.write === true;
   const paginate = write ? undefined : cleanPaginate(v.paginate);
-  return { id: v.id, name: str(v.name, "Call"), requestId: str(v.requestId), mappings, write, ...(pickRow ? { pickRow } : {}), ...(lists.length > 0 ? { lists } : {}), ...(paginate ? { paginate } : {}) };
+  const cacheSeconds = write ? undefined : cleanCacheSeconds(v.cacheSeconds);
+  return {
+    id: v.id,
+    name: str(v.name, "Call"),
+    requestId: str(v.requestId),
+    mappings,
+    write,
+    ...(pickRow ? { pickRow } : {}),
+    ...(lists.length > 0 ? { lists } : {}),
+    ...(paginate ? { paginate } : {}),
+    ...(cacheSeconds ? { cacheSeconds } : {}),
+  };
+}
+
+export function cleanCacheSeconds(v: unknown): number | undefined {
+  return typeof v === "number" && Number.isInteger(v) && v > 0 && v <= MAX_CACHE_SECONDS ? v : undefined;
 }
 
 function cleanField(v: unknown, type: BlockType): BlockField | null {

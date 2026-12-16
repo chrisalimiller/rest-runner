@@ -30,7 +30,7 @@ const emptyState: SessionState = {
   ranAt: null,
   refreshFailed: [],
   stamps: {},
-  recording: false,
+  recording: false, releasedFrom: null, answersLost: false,
 };
 
 function fakeStorage(): Storage {

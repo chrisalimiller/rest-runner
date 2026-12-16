@@ -12,9 +12,9 @@ import { cleanNeeds, cleanSamples, toolsNeeds, type ToolNeed, type ToolSample, t
 import { expressionCallsFunction } from "./transforms";
 import { V6_FORMATS, V6_INPUT_KINDS, type BlockField, type Paginate, type Tool } from "./types";
 
-export const TOOLS_FILE_VERSION = 6;
+export const TOOLS_FILE_VERSION = 7;
 
-export type ToolsVersion = 1 | 2 | 3 | 5 | 6;
+export type ToolsVersion = 1 | 2 | 3 | 5 | 6 | 7;
 
 /** File format for exporting tools together with the saved requests they use. Same shape and rules as the flows file. */
 export interface ToolsFile {
@@ -79,16 +79,19 @@ const inputsUseV6 = (t: Tool) => (t.derived?.length ?? 0) > 0 || t.inputs.some((
 
 const usesV6 = (t: Tool) => t.refresh !== undefined || inputsUseV6(t) || usesLayoutV6(t) || computeCallsFunction(t) || t.blocks.some((b) => b.type === "chart" || b.fields.some(fieldUsesV6));
 
+/** A call that reuses answers (cacheSeconds): an older app would drop the setting and send every time. */
+const usesV7 = (t: Tool) => t.calls.some((c) => c.cacheSeconds !== undefined);
+
 export function toolsVersionNeeded(tools: Tool[]): ToolsVersion {
-  return tools.some(usesV6) ? 6 : tools.some(usesV5) ? 5 : tools.some(toolUsesRows) ? 3 : tools.some(toolUsesLists) ? 2 : 1;
+  return tools.some(usesV7) ? 7 : tools.some(usesV6) ? 6 : tools.some(usesV5) ? 5 : tools.some(toolUsesRows) ? 3 : tools.some(toolUsesLists) ? 2 : 1;
 }
 
 /** A file that lists what its tools need, or carries sample answers, cannot be read by an older app: it would drop both without a word. */
 const usesV6Extras = (extras: { needs?: ToolsNeeds; samples?: ToolSample[] }) => (extras.needs?.variables.length ?? 0) > 0 || (extras.samples?.length ?? 0) > 0;
 
 export function toolsFileVersionNeeded(tools: Tool[], requests: ExportedRequest[], extras: { needs?: ToolsNeeds; samples?: ToolSample[] } = {}): ToolsFile["version"] {
-  if (usesV6Extras(extras)) return 6;
   const needed = toolsVersionNeeded(tools);
+  if (usesV6Extras(extras)) return Math.max(6, needed) as ToolsVersion;
   return needed < 4 && containsGraphql(requests) ? 4 : needed;
 }
 

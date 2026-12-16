@@ -180,10 +180,15 @@ export function blockSamples(block: ToolBlock, call: ToolCall | undefined, resul
   });
 }
 
-/** Every reading a finished lookup holds, for the fields that keep a history. `scope` is the lookup's inputScope. */
+/** New readings from a finished lookup, for the fields that keep a history. `scope` is the lookup's inputScope. */
 export function collectSamples(tool: Tool, results: Readonly<Record<string, CallResult>>, scope: string | null = null): Sample[] {
   const calls = new Map(tool.calls.map((c) => [c.id, c]));
-  return tool.blocks.flatMap((b) => (b.callId === undefined ? [] : blockSamples(b, calls.get(b.callId), results[b.callId], scope)));
+  return tool.blocks.flatMap((block) => {
+    if (block.callId === undefined) return [];
+    const result = results[block.callId];
+    if (result?.reused === "stored") return [];
+    return blockSamples(block, calls.get(block.callId), result, scope);
+  });
 }
 
 export function samplesToPoints(toolId: string, samples: readonly Sample[], at: number): MetricPoint[] {
