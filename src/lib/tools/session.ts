@@ -636,11 +636,11 @@ export class SessionRegistry {
   /** The tool on screen, whose answers are never let go. */
   private openId: string | null = null;
   /** When each tool stopped being the one on screen (ms). */
-  private hiddenAt = new Map<string, number>();
+  private hiddenAt = new Map<string, { at: number }>();
 
   /** The tool now on screen (null for none). */
   open(toolId: string | null, now = Date.now()) {
-    if (this.openId !== null && this.openId !== toolId) this.hiddenAt.set(this.openId, now);
+    if (this.openId !== null && this.openId !== toolId) this.hiddenAt.set(this.openId, { at: now });
     this.openId = toolId;
     if (toolId !== null) this.hiddenAt.delete(toolId);
   }
@@ -653,9 +653,9 @@ export class SessionRegistry {
     const released: string[] = [];
     await Promise.all(
       [...this.sessions.values()].map(async (s) => {
-        const since = this.hiddenAt.get(s.toolId);
-        if (s.toolId === this.openId || (since !== undefined && now - since < minHiddenMs)) return;
-        if (await s.release(load, () => this.openId !== s.toolId)) released.push(s.toolId);
+        const hidden = this.hiddenAt.get(s.toolId);
+        if (s.toolId === this.openId || (hidden && now - hidden.at < minHiddenMs)) return;
+        if (await s.release(load, () => this.openId !== s.toolId && this.hiddenAt.get(s.toolId) === hidden)) released.push(s.toolId);
       }),
     );
     return released;

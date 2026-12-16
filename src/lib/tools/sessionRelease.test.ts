@@ -291,6 +291,20 @@ describe("SessionRegistry.releaseHidden", () => {
     expect(registry.get("b").getState().releasedFrom).toBeNull();
   });
 
+  it("restarts the hidden interval when a tool is reopened and hidden during a storage read", async () => {
+    const { registry, h } = await twoTools();
+    registry.open("a", 0);
+    registry.open("b", 0);
+    const gated = gatedLoad(h);
+    const releasing = registry.releaseHidden(gated.load, 60_000, 60_000);
+    registry.open("a", 60_001);
+    registry.open("b", 60_001);
+    gated.open();
+    expect(await releasing).toEqual([]);
+    expect(await registry.releaseHidden(h.load, 60_002, 60_000)).toEqual([]);
+    expect(await registry.releaseHidden(h.load, 120_001, 60_000)).toEqual(["a"]);
+  });
+
   it("keeps the bodies of a tool opened while its saved copy is being read", async () => {
     const { registry, h } = await twoTools();
     registry.open("b", 0);
