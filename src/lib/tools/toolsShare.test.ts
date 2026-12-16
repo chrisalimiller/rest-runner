@@ -136,7 +136,7 @@ describe("the tools file", () => {
 
   it("keeps samples off when authentication depends on tool-supplied values", () => {
     const { collections, tool, call } = setup();
-    call.mappings.apiToken = { input: "city" };
+    tool.calls = [{ ...call, mappings: { ...call.mappings, apiToken: { input: "city" } } }];
     const lookup = record(tool.id, "2026-12-14T10:00:00.000Z", [good(call.id, '{"value":4}')]);
     const { samples, omitted } = buildSamples([tool], { [tool.id]: [lookup] }, [], collections);
     expect(samples).toEqual([]);
