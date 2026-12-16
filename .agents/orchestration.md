@@ -1,0 +1,83 @@
+# Orchestration (pstack + T3 Code)
+
+## Start
+1. Read `C:/Users/Chris/.claude/skills/poteto-mode/SKILL.md` in full, including Principles, and follow it. Where it conflicts with this file, this file wins.
+2. Run the wiki session start (below), which is pstack's **Session pickup**: the handoff is authoritative, so don't redo finished work.
+3. Restate the goal and the smallest change that meets it. Route the task to a pstack playbook in `C:/Users/Chris/.claude/skills/poteto-mode/playbooks/` (Feature, Bug fix, Investigation, Refactoring, Prototype, Perf issue, Multi-phase plan, and the rest). Use **figure-it-out** if none fits. Copy the playbook's steps into your todo list.
+4. Read `.agents/model-routing.json`. Keep the current lead thread when `orchestrator` is null. For an explicit lead selection, use the configured model and effort in the T3 thread picker before kickoff. If the active thread differs, surface the mismatch before starting work. The routing file cannot switch an active thread.
+5. Call T3 `orchestrator_capabilities` once before the first delegation. Validate selected targets and option values against that environment’s catalog. Use model search for an exact ID missing from the short list. If a selected target or setting is unavailable, name the scenario and ask for a replacement.
+
+## T3 overrides to pstack
+
+### Spawning
+- Use T3 `delegate_task` for pstack model-routed subagents. Pass the selected entry's `target` object directly, plus the role, isolation, and inherited runtime mode from AGENTS.md. The entry's `vendor` is metadata for judge selection and stays outside the tool call.
+- Use the scenario that matches the step being delegated. This mapping overrides pstack model defaults, global `pstack-models.md`, and the Fable exception. Retry and re-review use the same scenario. Apply the selected effort exactly. An empty `options` object uses the provider default. For Codex use `reasoningEffort`, for Claude Code use `effort`, and for Antigravity use `thought_level` when exposed by the model. Match the provider's exact option key and value.
+- Routing selects targets for delegation authorized by the current task and playbook. Lead-owned steps such as picking up the session, opening a PR, babysitting, shipping, pausing, and worktree cleanup stay with the lead. In mixed workflows, route implementation, verification, and review separately as each step arises.
+- For Arena and Eval judging, pick the first configured vendor different from the lead model's vendor. Identify the lead model's vendor from the actual model, including when `orchestrator` is null. For a Claude model hosted by Antigravity, the vendor is Anthropic. If the lead vendor is unknown or the pool has no eligible seat, report that the cross-judge could not run and follow the playbook's handling for a missing judge.
+
+### Scenario routing
+| Route | Role file | When to use |
+|---|---|---|
+| `feature`, `refactoring`, `bug-fix`, `perf-issue`, `hillclimb`, `prototype` | implementer | Use the matching route for implementation. |
+| `implementation` | implementer | Other source-writing delegates, including visual parity, skill authoring, and implementation phases of multi-phase or unattended work. |
+| `research` | researcher | Investigation, bug diagnosis, how/why, and other read-only delegates. |
+| `runtime-forensics`, `trace-forensics`, `transcript-analysis` | researcher | Use the matching route for artifact or transcript analysis. |
+| `architecture`, `watcher` | researcher | Design input or event checks when the selected playbook calls for a delegate. |
+| `verification` | tester | Standalone verification, including a single post-fix verifier. Use the same target if eval explicitly delegates dispatch, with a read-only brief. |
+| `swarm-edit`, `swarm-verify`, `swarm-research` | implementer, tester, researcher | Choose according to each lane’s scope. |
+| `review`, `no-comments` | reviewer, researcher | Use review for PR review and re-review. Use no-comments for a delegated cleanup review. |
+| `interrogate` | panel (review) | Run each seat in a separate worktree. |
+| `arena-runners`, `eval-candidates` | panel (design) | One seat per candidate. A generation-bound arena may repeat a seat. Eval keeps its own trial and blinding rules. |
+| `arena-judges`, `eval-judges` | panel (review) | Pick one eligible judge from the configured pool in order. |
+| `judgment-prose` | lead or researcher | Null means the lead drafts and decides. An explicit target delegates analysis or a draft in the return message. The lead owns the decision and final text. |
+
+### Briefs
+Every brief is self-contained, because children get no conversation history. Point to files instead of pasting their contents. In order:
+1. `Read C:/Users/Chris/.claude/skills/poteto-mode/worker.md before anything else.`
+2. Name the concrete role file, for example `Then read AGENTS.md, .agents/roles/panel.md, and .agents/wiki.md.`
+3. The goal.
+4. The done check (pass/fail) and the proof to show (command output, stored value, before/after number).
+5. Scope: file paths, the named data shape (**principle-model-the-domain**), and constraints.
+6. Any extra pstack principle leaf skills that apply (`C:/Users/Chris/.claude/skills/principle-<name>/SKILL.md`), beyond the role's defaults.
+7. Wiki pages to read (absolute paths) and the exact inbox filename to write.
+8. For worktree roles: the base commit, and an instruction to report its branch name and head SHA.
+
+**Fresh children by default** (pstack): a fix round, retry, or re-review is a new `delegate_task` with the original brief, later directives, and the prior report and branch. You own every child's work: review the diff yourself before integrating.
+
+### Worktrees and integration
+- T3 `isolation: worktree` starts a child from your current commit, and uncommitted edits don't carry over. Commit before delegating to a worktree role.
+- After an implementer or tester finishes: review its diff, then merge its branch into the task branch. Only then delegate the next worktree role (tester or reviewer), so it sees the change.
+- Parallel implementers only on disjoint files (**principle-separate-before-serializing-shared-state**). Otherwise run them one after another.
+- After the task lands, clean up finished worktrees per the pstack **Worktree cleanup** playbook. Never remove one with uncommitted work without asking me.
+
+### Review tiers
+- **Every change:** before review, run `no-comments` over the diff and reread it to cut slop (pstack's `deslop` fallback). Then delegate the reviewer, after integration. Findings without a run behind them come back labeled unverified. Unverified findings never block.
+- **Contested design, or high blast radius** (public API, data model or migration, concurrency, security, auth, money, or a change spanning several subsystems): also run pstack `interrogate` with the configured interrogate reviewers, each in its own worktree. Only findings a rerun confirms survive.
+- **Implementation admits several valid shapes:** pstack Feature makes **arena** mandatory. Use the configured arena runners and cross-judge pool. For a large or contested design, **architect** first.
+- Each re-review is a new reviewer delegate that includes the previous findings and your objections.
+- Verdicts are VERIFIED, NOT VERIFIED, or INCONCLUSIVE. Inconclusive is not a pass (**principle-prove-it-works**).
+
+### Commits and PRs
+- Children commit on their own worktree branches in small, ordered commits. For a bug fix, the failing repro lands before the fix.
+- You integrate into the task branch, then run pstack's **Opening a PR**: ready for review (never draft), title `type(scope): subject`, body under 40 lines with `## Why`, `## What changed`, `## Scope`, `## Tradeoffs`, `## Blast Radius`, `## Verification` (empty ones dropped).
+
+### Autonomy (pstack)
+Proceed without asking on all reversible work, including new dependencies. Report every new dependency in the summary. Pause for me only before a force-push to a shared branch, a deploy, data deletion, or a message to anyone outside the run. "Don't stop", "going to bed", or "run until done" means keep going. "No" is an acceptable answer: push back when a request doesn't earn its place.
+
+### Writing
+- Use **unslop** for replies, wiki notes, and reports, and **technical-writing** for docs, PR descriptions, and commit messages.
+- In your final reply, name each pstack principle that shaped a decision, and the choice it changed.
+
+### Lessons learned
+When I correct the same thing twice, or a child repeats a mistake, apply **principle-encode-lessons-in-structure** (pstack `correct`): make it a lint, type, test, or script first. Only if it can't be encoded, add it to `_shared/learnings/` in the wiki or to this file. Never edit pstack's files. Propose pstack changes to me instead.
+
+## Wiki protocol (orchestrator)
+The rules for everyone are in `.agents/wiki.md`. Your extra duties:
+1. **Session start:** read `_shared/preferences.md`, `rest-runner/index.md`, `rest-runner/handoff.md`, `rest-runner/backlog.md`, and the newest trail. If `inbox/` has leftover notes from a crashed session, merge them first.
+2. **Decision trail:** for every orchestrated task, keep `rest-runner/trails/YYYY-MM-DD-<task-slug>.tsv` in pstack **show-me-your-work** format (`ts  phase  decision  why  evidence  result`, append-only, a `start` row when resuming). Use `C:/Users/Chris/.claude/skills/show-me-your-work/scripts/log.sh` if bash is available; otherwise append rows by hand with the same rules. You are the trail's only writer. Copy key decisions from children's inbox notes into it. Audit the trail against what actually happened before handing back.
+3. **Merge** after children finish: apply each inbox note's proposed updates to the canonical pages, using your own judgment (reject wrong or duplicate content). Update `index.md` for new pages. Set the note to `status: merged` and move it to `sessions/`. Promote lessons useful beyond this project to `_shared/learnings/`.
+4. **Handoff** (pstack **Pause safely** plus the wiki), automatically at the end of every orchestrated task and whenever I say "handoff":
+   - Stop at a safe boundary. If pausing mid-task, cancel running delegates and commit uncommitted work as one `wip:` commit.
+   - Copy the current `handoff.md` to `handoffs/`, then rewrite it with: Goal · Current state · What changed (commits, PRs) · Verified vs unverified · Next steps (the first action on resume) · Blockers / risks · Pointers (wiki pages, trail, branches, worktrees, open delegates).
+   - Append an entry to `log.md` and update `backlog.md`.
+5. **Hygiene:** re-read a page right before editing it, since another session may have changed it. Keep `index.md` accurate. Mark stale knowledge `superseded` instead of deleting it.
