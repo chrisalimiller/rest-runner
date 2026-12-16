@@ -4,6 +4,7 @@ import { parsePath } from "../testing/jsonPath";
 import type { HttpMethod, ResponseResult } from "../types";
 import { callBody, pickRows } from "./engine";
 import { blankChart, chartAxes, chartListId, resetChartSource } from "./chartSpec";
+import { cleanCacheSeconds } from "./tools";
 import { cleanInput, emptySource, inputRefs, newToolInput, validateInput } from "./inputs";
 import { cleanRules } from "./formatRules";
 import { refBreadcrumb } from "./listText";
@@ -600,6 +601,12 @@ export function switchPaginateKind(p: Paginate, kind: Paginate["kind"]): Paginat
 
 export function setPaginate(tool: Tool, callId: string, paginate: Paginate | null): Tool {
   return { ...tool, calls: tool.calls.map((c) => (c.id !== callId ? c : paginate && !c.write ? { ...c, paginate } : without(c, "paginate"))) };
+}
+
+/** Sets how long a lookup call's answer is reused (see cleanCacheSeconds), or clears it. A write call never keeps one. */
+export function setCacheSeconds(tool: Tool, callId: string, seconds: number | undefined): Tool {
+  const clean = cleanCacheSeconds(seconds);
+  return { ...tool, calls: tool.calls.map((c) => (c.id !== callId ? c : clean && !c.write ? { ...c, cacheSeconds: clean } : without(c, "cacheSeconds"))) };
 }
 
 /** A good label to show when picking a row: the first of name, title, label, number, id, else the first text value. */

@@ -626,3 +626,20 @@ describe("colour rules and links in Use mode", () => {
     expect(card("b-subscriber", stateOf([done("c-subscriber", { url: "https://example.com" })]), t)).toContain('<a class="tool-badge tool-rule rule-info tool-link" href="https://example.com"');
   });
 });
+
+describe("a reused answer in a block's header", () => {
+  const at = new Date(Date.now() - 40_000).toISOString();
+  it("says a kept answer was reused and how long ago it was fetched", () => {
+    const html = card("b-subscriber", stateOf([{ ...subscriber, reused: "stored", sentAt: at }]));
+    expect(html).toMatch(/Reused · fetched (40|41) s ago/);
+    expect(html).toContain("Refresh sends it again");
+  });
+  it("marks an answer shared with an identical call sent at the same time", () => {
+    expect(card("b-subscriber", stateOf([{ ...subscriber, reused: "in-flight" }]))).toContain(">Shared<");
+  });
+  it("says nothing for an answer sent for this call", () => {
+    const html = card("b-subscriber", stateOf([{ ...subscriber, sentAt: at }]));
+    expect(html).not.toContain("Reused");
+    expect(html).not.toContain("Shared");
+  });
+});

@@ -284,6 +284,16 @@ A tool can look itself up again while it is open in Use mode, so it works as a s
 
 A tools file with a Refresh setting is written as `version: 6`; older versions refuse it. So is one with a number, date, date range, switch or dropdown-from-a-request input, or a derived value; text and dropdown inputs load unchanged, and a kind this app does not know is read as text. A setting that is not one of the four times is dropped on load or import.
 
+### Identical calls and reusing answers
+
+In Use mode, lookup calls that only read (GET, HEAD or OPTIONS, or a GraphQL request whose document holds queries only) and would send exactly the same request at the same time are sent once. Each call still runs its own pre- and post-request scripts. "Exactly the same" covers the method, the address, every header (so a different sign-in is a different request), the body, the tool's environment and the certificate settings. The block whose call did not send says **Shared** in its header. A write call, or a read call that POSTs something other than GraphQL, always sends.
+
+**Reuse answers** is off unless you turn it on for a call: Build mode → **Connect** (or **Fill in…**) → the **Values** step → **Reuse an answer for this many seconds** (1 to 86400, one day; not shown for write calls). Within that time, a Look up or a timed Refresh that would send the same request shows the answer already fetched instead, and the block's header says **Reused · fetched 40 s ago** (it counts up on its own; the tooltip has the exact time). Only a successful answer (status below 400, no GraphQL errors) is kept, at most 32 answers and 32 MB in all, in memory only, and nothing is kept across a restart.
+
+- **Always sends:** a block's ↻ button, Retry (of a call, an item, or the whole lookup) and Run with sample in Build mode. Build mode never shares or reuses anything.
+- **Emptied:** an Action button (any write call) empties every kept answer, and so do editing environments in the Variables panel and any change to certificates or CA settings. Changing the response size limit makes earlier answers not match.
+- A tools file with a Reuse answers time is written as `version: 7`; older versions refuse it.
+
 ### Trends and alerts
 
 A number can keep a short history, so the page shows how it moves, and can tell you when it crosses a line. Both are off until you turn them on for a field.
@@ -396,7 +406,7 @@ Each tool keeps its **last 20 lookups**, listed under **Recent lookups** on the 
 
 - **Export** (in the Tools sidebar for all tools, or **Export tool** in the tool's ⋯ menu) writes a `.json` file with the saved tools **and the saved requests they use**, together with the collection and folder they sat in. Unsaved Build changes are not in the file.
 - **Import** reads such a file. A tool or saved request with the same id **replaces** the one you have; everything else is added, and requests go back into a collection and folder with the same names (made if missing). A toast stays up for a minute (or until dismissed) and says what changed, such as "Added 2 tools and 5 requests; updated 1 tool (Billing)"; replaced tools are named when there are three or fewer. Import is a button in the Tools, Flows and Testing sidebars, so the keyboard reaches it. Unsaved Build edits of a tool that was replaced are discarded, since they were made against the old version. Imports are checked, and anything that cannot be read as a tool is skipped.
-- **Export workspace…** includes tools (a workspace whose tools use lists is marked `toolsVersion` 2 or 3, one with a Text or Image block, a paginated call, a hidden table column or a list with Transform steps `toolsVersion` 5, one with a colour rule, a newer format, a Refresh setting, a Chart block, a field that keeps history or has an alert, an input of a kind other than text or dropdown, a derived value, or flexible layout (block widths, sections, or tabs) `toolsVersion` 6, and an older REST Runner refuses it with "This file needs a newer REST Runner" instead of dropping the list fields), and importing a workspace file in the Import dialog lists its tools, and you choose which to bring in and what to do when a name already exists. Older workspace files without tools leave your tools alone.
+- **Export workspace…** includes tools (a workspace whose tools use lists is marked `toolsVersion` 2 or 3, one with a Text or Image block, a paginated call, a hidden table column or a list with Transform steps `toolsVersion` 5, one with a colour rule, a newer format, a Refresh setting, a Chart block, a field that keeps history or has an alert, an input of a kind other than text or dropdown, a derived value, or flexible layout (block widths, sections, or tabs) `toolsVersion` 6, one with a Reuse answers time `toolsVersion` 7, and an older REST Runner refuses it with "This file needs a newer REST Runner" instead of dropping the list fields), and importing a workspace file in the Import dialog lists its tools, and you choose which to bring in and what to do when a name already exists. Older workspace files without tools leave your tools alone.
 
 ### Sharing a tool (share bundle)
 

@@ -4,6 +4,7 @@ import {
   addBlock,
   defaultPaginate,
   paginatePathOptions,
+  setCacheSeconds,
   setPaginate,
   switchPaginateKind,
   addCall,
@@ -632,6 +633,20 @@ describe("paginatePathOptions", () => {
     expect(paginatePathOptions(res(items(2))).items).toEqual(["$"]);
     expect(paginatePathOptions(res("hello")).items).toEqual([]);
     expect(paginatePathOptions(undefined)).toEqual({ items: [], next: [] });
+  });
+});
+
+describe("setCacheSeconds", () => {
+  const tool = { ...newTool("T"), calls: [newCall("r1", "A", "GET"), { ...newCall("r2", "B", "POST"), write: true }] };
+  it("sets a whole number of seconds up to a day on a lookup call, and clears it otherwise", () => {
+    const on = setCacheSeconds(tool, tool.calls[0].id, 60);
+    expect(on.calls[0].cacheSeconds).toBe(60);
+    expect(setCacheSeconds(on, tool.calls[0].id, undefined).calls[0]).not.toHaveProperty("cacheSeconds");
+    for (const bad of [0, -5, 1.5, 86401]) expect(setCacheSeconds(on, tool.calls[0].id, bad).calls[0]).not.toHaveProperty("cacheSeconds");
+    expect(setCacheSeconds(tool, tool.calls[0].id, 86400).calls[0].cacheSeconds).toBe(86400);
+  });
+  it("never on a write call", () => {
+    expect(setCacheSeconds(tool, tool.calls[1].id, 60).calls[1]).not.toHaveProperty("cacheSeconds");
   });
 });
 

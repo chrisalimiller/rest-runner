@@ -141,6 +141,19 @@ export interface CallViewInput {
   lookingUp: boolean;
 }
 
+/**
+ * What a block header says about an answer that was not sent for this call. "stored": a kept answer (the call's Reuse answers
+ * time), with when it was fetched so the header can say how old it is. "in-flight": an identical call sent at the same time.
+ */
+export type ReuseNote = { kind: "stored"; fetchedAt: number | null } | { kind: "in-flight" };
+
+export function reuseNote(result: Pick<CallResult, "reused" | "sentAt"> | undefined): ReuseNote | null {
+  if (result?.reused === "in-flight") return { kind: "in-flight" };
+  if (result?.reused !== "stored") return null;
+  const at = result.sentAt ? Date.parse(result.sentAt) : NaN;
+  return { kind: "stored", fetchedAt: Number.isNaN(at) ? null : at };
+}
+
 function hasGraphqlData(result: CallResult): boolean {
   const json = callBody(result);
   return isRecord(json) && json.data !== undefined && json.data !== null;

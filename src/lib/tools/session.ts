@@ -4,7 +4,7 @@ import type { ScriptRunner } from "../testing/scriptRunner";
 import type { Vars } from "../template";
 import { requestPlaceholders } from "../request";
 import type { Environment } from "../environments";
-import { dependentCalls, effectiveInputs, listSource, resolveInputs, runEachItem, runLookup, runLookupCall, runWriteCall, ToolNotRunnableError, valueResolver, withEachResult, withPicks, writeCallGuard } from "./engine";
+import { type CallSharing, dependentCalls, effectiveInputs, listSource, resolveInputs, runEachItem, runLookup, runLookupCall, runWriteCall, ToolNotRunnableError, valueResolver, withEachResult, withPicks, writeCallGuard } from "./engine";
 import { callNeeds, descendantListIds, findList, pickOf, readList, rememberedIndex } from "./lists";
 import { saveLookup } from "./lookupStore";
 import { inputScope, type RecordMetrics } from "./metrics";
@@ -112,6 +112,8 @@ export interface LookupDeps {
    * is stored (Build mode's sample runs pass none). A failure here is ignored: it never touches the lookup.
    */
   record?: RecordMetrics;
+  /** Use mode's call sharing (with `fresh` for Refresh and Retry). Build mode's sample runs pass none, so they always send. */
+  share?: CallSharing;
 }
 
 const START: SessionState = {
@@ -340,6 +342,7 @@ export class ToolSession {
         envVars: deps.envVars,
         send: deps.send,
         scripts: deps.scripts,
+        share: deps.share,
         prior: this.state.results,
         environment: deps.environment,
         confirm: (guard) => deps.confirm(guard, callId),
@@ -428,7 +431,7 @@ export class ToolSession {
     this.set({ results, sending: [...this.state.sending, ...sequence], refreshFailed: this.state.refreshFailed.filter((x) => !affected.has(x)) });
     for (const id of sequence) {
       try {
-        const r = await runLookupCall(tool, id, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, prior: this.state.results });
+        const r = await runLookupCall(tool, id, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, share: deps.share, prior: this.state.results });
         this.set({ results: { ...this.state.results, [id]: r }, stamps: this.restamp(tool, [id]), sending: this.state.sending.filter((x) => x !== id) });
       } catch {
         this.set({ sending: this.state.sending.filter((x) => x !== id) });
@@ -471,6 +474,7 @@ export class ToolSession {
         envVars: deps.envVars,
         send: deps.send,
         scripts: deps.scripts,
+        share: deps.share,
         signal: controller.signal,
         pickRow: ({ call, rows }) => Promise.resolve(refreshPickRow(prior[call.id], rows)),
         pickItem: ({ call, list, items }) => Promise.resolve(refreshPickItem(list, items, prior[call.id]?.picks?.[list.id])),
@@ -517,7 +521,7 @@ export class ToolSession {
     if (this.busy || this.state.sending.includes(callId)) return null;
     this.set({ sending: [...this.state.sending, callId] });
     try {
-      const r = await runLookupCall(tool, callId, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, prior: this.state.results });
+      const r = await runLookupCall(tool, callId, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, share: deps.share, prior: this.state.results });
       this.set({ results: { ...this.state.results, [callId]: r }, stamps: this.restamp(tool, [callId]), sending: this.state.sending.filter((id) => id !== callId), refreshFailed: this.state.refreshFailed.filter((id) => id !== callId) });
       return r;
     } catch {
@@ -538,7 +542,7 @@ export class ToolSession {
     this.set({ results: { ...this.state.results, [callId]: withEachResult(prev, waiting) } });
     let entry;
     try {
-      entry = await runEachItem(tool, callId, index, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, prior: this.state.results });
+      entry = await runEachItem(tool, callId, index, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, share: deps.share, prior: this.state.results });
     } catch (e) {
       entry = { ...old, state: "network-error" as const, error: e instanceof Error ? e.message : String(e) };
     }
@@ -571,6 +575,7 @@ export class ToolSession {
         envVars: deps.envVars,
         send: deps.send,
         scripts: deps.scripts,
+        share: deps.share,
         signal: controller.signal,
         onCallStart: (id) => this.set({ sending: [...this.state.sending, id] }),
         onCall: (r) => this.set({ results: { ...this.state.results, [r.callId]: r }, stamps: { ...this.state.stamps, [r.callId]: { at: startedMs(startedAt), inputs } }, sending: this.state.sending.filter((id) => id !== r.callId) }),
