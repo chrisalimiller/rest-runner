@@ -11,6 +11,8 @@ Releases are published from GitHub Actions. Installed apps read `latest.json` fr
 
 Pre-releases and drafts are never offered as updates (GitHub's "latest" skips them).
 
+If GitHub cancels the macOS job before a runner picks it up, retry the failed jobs. If the hosted arm64 queue is still unavailable, dispatch **Build** again with the same tag and set `macos_runner` to `macos-15-intel`. Both runners build the same universal installer.
+
 ## What gets offered
 
 - macOS: `REST-Runner.app.tar.gz`, for both Apple silicon and Intel.

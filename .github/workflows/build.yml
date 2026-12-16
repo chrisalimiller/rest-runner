@@ -11,6 +11,13 @@ on:
         description: "Publish a GitHub Release with this tag (e.g. v0.2.0). Leave empty to only build."
         required: false
         default: ""
+      macos_runner:
+        description: "Runner for the universal macOS installer. Use Intel if arm64 runners are unavailable."
+        type: choice
+        default: macos-latest
+        options:
+          - macos-latest
+          - macos-15-intel
 
 # Least privilege by default: every job gets a read-only token unless it
 # elevates its own permissions below.
@@ -62,7 +69,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
+          - platform: ${{ inputs.macos_runner || 'macos-latest' }}
             name: macos-universal
             args: --target universal-apple-darwin
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
