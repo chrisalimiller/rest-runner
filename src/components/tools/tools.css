@@ -23,6 +23,8 @@
   display: flex;
   flex-direction: column;
   background: var(--bg);
+  container-type: inline-size;
+  container-name: tool-pane;
 }
 
 .tool-tab-actions {
@@ -91,7 +93,8 @@
 .tool-input input,
 .tool-input select {
   height: calc(30px * var(--ui-scale));
-  min-width: 220px;
+  min-width: min(220px, 100%);
+  max-width: 100%;
 }
 
 .tool-input-block .tool-input input,
@@ -147,6 +150,24 @@
 
 .tool-head-actions .secondary {
   border: 1px solid var(--btn-border);
+}
+
+.tool-refresh {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+}
+
+.tool-refresh select {
+  height: calc(28px * var(--ui-scale));
+  padding: 0 8px;
+  font-size: var(--fs-sm);
+}
+
+.tool-use-head .tool-refresh-note {
+  margin: 0;
+  padding: 8px 0 0;
 }
 
 .tool-use-bar {
@@ -208,7 +229,8 @@
 .tool-scroll {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   /* Keep the width steady when the first results make the page tall enough to scroll. */
   scrollbar-gutter: stable;
   padding: 16px 20px 24px;
@@ -223,12 +245,131 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 .tool-row {
   display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 16px;
   align-items: start;
+  min-width: 0;
+}
+
+.tool-row > * {
+  min-width: 0;
+  grid-column: span var(--span, 12);
+}
+
+.tool-cell {
+  min-width: 0;
+}
+
+.tool-board[data-stacked="true"] .tool-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tool-board[data-stacked="true"] .tool-row > * {
+  grid-column: 1 / -1;
+}
+
+.tool-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tool-section-heading {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.tool-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  border: 0;
+  border-bottom: 1px solid var(--border-muted);
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--display);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tool-section-toggle:hover {
+  background: var(--bg-hover);
+}
+
+.tool-section-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.tool-section-chev {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.tool-section-chev.collapsed {
+  transform: rotate(-90deg);
+}
+
+.tool-section-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tool-section-count {
+  margin-left: auto;
+  font-family: var(--sans);
+  font-weight: 400;
+}
+
+.tool-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tool-tabs-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tool-tabs {
+  flex-wrap: wrap;
+}
+
+.tool-tabs button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.tool-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tool-tabpanel:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--r-sm);
 }
 
 .tool-empty-board {
@@ -281,6 +422,28 @@
 .tool-block-status.loud {
   font-size: var(--fs-sm);
   font-weight: 600;
+}
+
+/* Quiet until looked at: the block's own refresh. Hover is not the "delete red" of a plain icon button. */
+.tool-block-refresh {
+  flex: none;
+  font-size: var(--fs-md);
+  opacity: 0.55;
+}
+
+.tool-block-refresh:disabled {
+  opacity: 0.3;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tool-block-refresh:hover:not(:disabled) {
+    color: var(--text);
+    opacity: 1;
+  }
+}
+
+.tool-block-refresh:focus-visible {
+  opacity: 1;
 }
 
 .tool-block-body {
@@ -422,6 +585,34 @@
   font-size: var(--fs-md);
 }
 
+/* The change since the last reading, and a tiny line of the last readings. Neutral: a rise is not always good news. */
+.tool-number-trend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-feature-settings: "tnum" 1;
+}
+
+.tool-spark {
+  flex: none;
+  overflow: visible;
+}
+
+.tool-spark path {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tool-spark circle {
+  fill: var(--accent);
+}
+
 .tool-badge {
   display: inline-block;
   padding: 2px 12px;
@@ -435,6 +626,30 @@
 .tool-badge.badge-red { background: var(--bad-subtle); color: var(--danger-fg); }
 .tool-badge.badge-blue { background: var(--group-blue-bg); color: var(--group-blue-fg); }
 .tool-badge.badge-grey { background: var(--group-neutral-bg); color: var(--group-neutral-fg); }
+
+/* A value coloured by a rule. Same tokens as the status badges: good green, warning amber, critical red, info blue, muted grey. */
+.tool-badge.tool-rule {
+  padding: 1px 8px;
+  font-size: inherit;
+}
+
+.tool-badge.rule-good { background: var(--group-green-bg); color: var(--group-green-fg); }
+.tool-badge.rule-warning { background: var(--group-amber-bg); color: var(--group-amber-fg); }
+.tool-badge.rule-critical { background: var(--bad-subtle); color: var(--danger-fg); }
+.tool-badge.rule-info { background: var(--group-blue-bg); color: var(--group-blue-fg); }
+.tool-badge.rule-muted { background: var(--group-neutral-bg); color: var(--group-neutral-fg); }
+
+.tool-number-value.rule-good { color: var(--ok); }
+.tool-number-value.rule-warning { color: var(--warn); }
+.tool-number-value.rule-critical { color: var(--bad); }
+.tool-number-value.rule-info { color: var(--accent-fg); }
+.tool-number-value.rule-muted { color: var(--muted); }
+
+.tool-link {
+  color: var(--accent-fg);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
 
 .tool-json summary {
   cursor: pointer;
@@ -691,6 +906,10 @@
   .tool-skeleton span {
     animation: none;
   }
+
+  .tool-section-chev {
+    transition: none;
+  }
 }
 
 /* Sidebar */
@@ -769,9 +988,32 @@
   }
 }
 
-@media (max-width: 760px) {
+/* Under 720px of tool width, every block stacks to full width in source order; nothing scrolls sideways. */
+@container tool-pane (max-width: 719px) {
   .tool-row {
-    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tool-row > * {
+    grid-column: 1 / -1;
+  }
+
+  .tool-head-top {
+    flex-wrap: wrap;
+  }
+
+  .tool-head-actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 719px) {
+  .tool-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tool-row > * {
+    grid-column: 1 / -1;
   }
 }
 
@@ -845,4 +1087,46 @@
 
 .tool-row-inner p {
   margin: 6px 0 2px;
+}
+
+/* The inputs that are not a text box: a switch, two dates, a number or date field. */
+.tool-input-range {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.tool-input-range legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.tool-input-range-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tool-input input[type="date"] {
+  min-width: 150px;
+}
+
+.tool-input input[type="number"] {
+  min-width: 120px;
+}
+
+.tool-input-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: calc(30px * var(--ui-scale));
+}
+
+.tool-input .tool-input-switch input {
+  min-width: 0;
+  height: auto;
+}
+
+.tool-input [aria-invalid="true"] {
+  border-color: var(--bad, currentColor);
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ResponseResult } from "../types";
 import { connectSuggestion } from "./builder";
+import { listSourceOf } from "./chartSpec";
 import { newBlock, newCall, newTool } from "./tools";
 import { RULES, suggestViews, suggestionsForCall, TOP_SUGGESTIONS, type Suggestion } from "./suggest";
 import type { CallResult } from "./types";
@@ -66,6 +67,56 @@ describe("a list of records", () => {
     expect(of(csv, "table").fields.map((f) => f.path)).toEqual(["$.id", "$.name"]);
     const xml = suggestViews(response("<orders><order><id>1</id><total>5</total></order><order><id>2</id><total>6</total></order></orders>", "application/xml"));
     expect(of(xml, "table").list?.size).toBe(2);
+  });
+});
+
+describe("a list over time", () => {
+  const daily = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, day: `2026-12-${String(i + 1).padStart(2, "0")}`, requests: 100 + i * 7, errors: i % 4, host: "a" }));
+
+  it("is a line chart when the items have a date and numbers: the date is x, the numbers are the series, ids and text are not", () => {
+    const c = of(suggestViews(json({ days: daily })), "chart");
+    expect(c.chart).toEqual({
+      kind: "line",
+      source: {
+        kind: "list",
+        x: { path: "$.day", label: "Day", format: "date" },
+        y: [{ path: "$.requests", label: "Requests", format: "number" }, { path: "$.errors", label: "Errors", format: "number" }],
+      },
+    });
+    expect(c.title).toBe("Days by day");
+    expect(c.why).toBe("12 points over day");
+    expect(c.fields).toEqual([]);
+    expect(c.list).toEqual({ path: "$.days", size: 12 });
+  });
+
+  it("comes after the table of the same list, and a table is still offered", () => {
+    expect(types(suggestViews(json({ days: daily })))).toEqual(["table", "chart"]);
+  });
+
+  it("reads epoch seconds under a date-like key, and a number named like a position, as x", () => {
+    const epoch = Array.from({ length: 4 }, (_, i) => ({ createdAt: 1_700_000_000 + i * 60, load: i }));
+    expect(listSourceOf(of(suggestViews(json(epoch)), "chart").chart).x).toMatchObject({ path: "$.createdAt", format: "date" });
+    const years = [{ year: 2020, sales: 5 }, { year: 2021, sales: 7 }, { year: 2022, sales: 6 }];
+    expect(listSourceOf(of(suggestViews(json(years)), "chart").chart).x.path).toBe("$.year");
+  });
+
+  it("is not offered with fewer than three points, with no numbers, with an x that does not run one way or is one value, or for plain lists", () => {
+    const few = daily.slice(0, 2);
+    expect(types(suggestViews(json(few)))).not.toContain("chart");
+    expect(types(suggestViews(json(daily.map(({ day, host }) => ({ day, host })))))).not.toContain("chart");
+    const shuffled = [daily[3], daily[0], daily[7], daily[1]];
+    expect(types(suggestViews(json(shuffled)))).not.toContain("chart");
+    expect(types(suggestViews(json(orders)))).not.toContain("chart");
+    expect(types(suggestViews(json([1, 2, 3, 4])))).not.toContain("chart");
+  });
+
+  it("makes a connected chart block with no fields", () => {
+    const t = newTool();
+    const call = newCall("r1", "Daily", "GET");
+    t.calls = [call];
+    const c = of(suggestViews(json(daily)), "chart");
+    const { block } = connectSuggestion(t, call.id, c);
+    expect(block).toMatchObject({ type: "chart", callId: call.id, fields: [], chart: c.chart });
   });
 });
 
@@ -182,7 +233,7 @@ describe("ranking", () => {
   });
 
   it("has a rule table whose order is the ranking, so a new rule is one more entry", () => {
-    expect(RULES.map((r) => r.id)).toEqual(["image", "table", "fields", "status", "number", "text"]);
+    expect(RULES.map((r) => r.id)).toEqual(["image", "table", "chart", "fields", "status", "number", "text"]);
   });
 });
 

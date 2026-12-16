@@ -28,6 +28,7 @@ import {
   sampleValue,
   setCallWrite,
   setMappingSource,
+  setCacheSeconds,
   setPaginate,
   setPickRow,
   switchPaginateKind,
@@ -35,20 +36,26 @@ import {
   togglePath,
   uniqueName,
   updateField,
+  setFieldRules,
   usesFields,
   type SourceKind,
 } from "../../lib/tools/builder";
+import { chartAxes, chartListId, chartStarted, resetChartSource, setChartList } from "../../lib/tools/chartSpec";
+import { blockTakesRules } from "../../lib/tools/formatRules";
 import { listSource, resolveInputs, valueResolver } from "../../lib/tools/engine";
+import { inputRefs } from "../../lib/tools/inputs";
 import { cleanPaginate } from "../../lib/tools/paginate";
 import { suggestionsForCall, type Suggestion } from "../../lib/tools/suggest";
 import { convertPickRow, eachPlaceholders, itemNoun, listItems, listItemsBeforeTransforms, MAX_EACH_ITEMS } from "../../lib/tools/lists";
 import { addFoundList, addTypedField, fieldIsPicked, findLists, listOutline, mappingIsPicked, perItemCallsFor, perItemColumnPicked, perItemSample, pickMappingPath, reshapedKeyIsPicked, reshapedLists, setListTransforms, toggleListEntry, toggleListField, togglePerItemColumn, toggleReshapedKey, updateList } from "../../lib/tools/listBuilder";
 import type { SessionState } from "../../lib/tools/session";
-import { DEFAULT_MAX_PAGES, FIELD_FORMATS, MAX_PAGES_CAP, type BlockField, type CallResult, type FieldFormat, type ListItemChoice, type Paginate, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "../../lib/tools/types";
-import { BADGE_COLOURS, requestLine, formatFieldValue, pagesLabel, type BadgeColour } from "../../lib/tools/view";
+import { DEFAULT_MAX_PAGES, FIELD_FORMATS, MAX_CACHE_SECONDS, MAX_PAGES_CAP, type BlockField, type CallResult, type FieldFormat, type ListItemChoice, type Paginate, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "../../lib/tools/types";
+import { BADGE_COLOURS, FORMAT_LABELS, requestLine, formatFieldValue, pagesLabel, type BadgeColour } from "../../lib/tools/view";
 import { listPickableRequests } from "../../lib/testing/requestSources";
 import { Modal } from "../shell/Modal";
 import { JsonTree } from "./JsonTree";
+import { FormatRulesEditor } from "./FormatRulesEditor";
+import { StepChartFields, StepChartLabels } from "./ChartConnect";
 import { ListEntryControls, hasShowAs } from "./ListEntryControls";
 import { ChoiceEditor, RuleEditor, TransformEditor } from "./ListControls";
 import { RefBreadcrumb, RefSample, sampleOfRef } from "./ListValue";
@@ -120,7 +127,7 @@ export function ConnectDialog({ tool, target, findRequest, state, onRunSample, o
   };
   const done = () => finish(work);
   const [byHand, setByHand] = useState(false);
-  const fresh = block ? block.fields.length === 0 && block.title === "" && block.type !== "action" : !work.blocks.some((b) => b.callId === callId);
+  const fresh = block ? block.fields.length === 0 && block.title === "" && block.type !== "action" && !chartStarted(block) : !work.blocks.some((b) => b.callId === callId);
   const suggestions = call && fresh && !byHand ? suggestionsForCall(call, state.results[call.id], block?.type) : [];
   const useSuggestion = (s: Suggestion) => {
     if (call) finish(connectSuggestion(work, call.id, s, block?.id).tool);
@@ -162,7 +169,8 @@ export function ConnectDialog({ tool, target, findRequest, state, onRunSample, o
         {suggestions.length > 0 && (step === "fill" || step === "fields") && <SuggestionCards suggestions={suggestions} onChoose={useSuggestion} onByHand={() => setByHand(true)} />}
         {step === "request" && block && <StepRequest work={work} setWork={setWork} block={block} setBlock={setBlock} findRequest={findRequest} />}
         {step === "fill" && call && <StepFill work={work} setWork={setWork} call={call} findRequest={findRequest} state={state} onRunSample={() => onRunSample(work)} />}
-        {step === "fields" && block && call && <StepFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
+        {step === "fields" && block?.type === "chart" && call && <ChartFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
+        {step === "fields" && block && block.type !== "chart" && call && <StepFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
         {step === "format" && block && <StepFormat work={work} block={block} setBlock={setBlock} call={call} state={state} />}
         {step === "input" && block && <StepInput work={work} setWork={setWork} block={block} setBlock={setBlock} />}
         {step === "note" && block && <StepNote block={block} setBlock={setBlock} />}
@@ -213,7 +221,7 @@ function SuggestionCards({ suggestions, onChoose, onByHand }: { suggestions: Sug
             <button type="button" className="cd-suggest-card" onClick={() => onChoose(s)}>
               <span className="cd-suggest-type">{blockLabel(s.type)}</span>
               <span className="cd-suggest-why">{s.why}</span>
-              {s.fields.length > 0 && <span className="cd-suggest-fields muted small">{s.fields.map((f) => f.label).join(", ")}</span>}
+              {(s.chart ?? s.fields.length > 0) && <span className="cd-suggest-fields muted small">{(s.chart ? chartAxes(s.chart) : s.fields).map((f) => f.label).join(", ")}</span>}
             </button>
           </li>
         ))}
@@ -241,10 +249,12 @@ function StepRequest({ work, setWork, block, setBlock, findRequest }: WorkProps 
   const action = block.type === "action";
   const call = work.calls.find((c) => c.id === block.callId);
 
-  const choose = (c: ToolCall) => setBlock({ ...block, callId: c.id, fields: block.callId === c.id ? block.fields : [] });
+  // The paths a chart or a table picked belong to the answer of its call, so another call starts them again.
+  const forCall = (b: ToolBlock, callId: string): ToolBlock => (b.callId === callId ? b : resetChartSource({ ...b, callId, fields: [] }));
+  const choose = (c: ToolCall) => setBlock(forCall(block, c.id));
   const addRequest = (r: (typeof all)[number]) => {
     const { tool, call: added } = addCall(work, { id: r.id, name: r.request.name || r.path[r.path.length - 1], method: r.request.method });
-    setWork({ ...tool, blocks: tool.blocks.map((b) => (b.id === block.id ? { ...b, callId: added.id, fields: [] } : b)) });
+    setWork({ ...tool, blocks: tool.blocks.map((b) => (b.id === block.id ? forCall(b, added.id) : b)) });
     setAdding(false);
   };
 
@@ -357,6 +367,7 @@ function StepFill({ work, setWork, call, findRequest, state, onRunSample }: Work
         ))}
       </ul>
       {!call.write && <PaginateEditor setWork={setWork} call={call} state={state} onRunSample={onRunSample} />}
+      {!call.write && <ReuseEditor setWork={setWork} call={call} />}
     </div>
   );
 }
@@ -507,17 +518,30 @@ export function PaginateEditor({ setWork, call, state, onRunSample }: { setWork:
   );
 }
 
+/** How long Use mode may show this call's answer again instead of sending it. Off unless a time is typed. */
+export function ReuseEditor({ setWork, call }: { setWork: WorkProps["setWork"]; call: ToolCall }) {
+  return (
+    <section className="cd-paginate" aria-label="Reuse answers">
+      <NumberField label={`Reuse an answer for this many seconds (up to ${MAX_CACHE_SECONDS}, one day)`} value={call.cacheSeconds} min={1} max={MAX_CACHE_SECONDS} hint="Off" onChange={(n) => setWork((w) => setCacheSeconds(w, call.id, n))} />
+      <p className="small muted">
+        Use mode only. A lookup with the same request and environment within that time shows the answer already fetched, and the block says how old it is. Refresh, Retry and Run with sample always send, and an Action button clears every kept answer. Empty: every lookup sends.
+      </p>
+    </section>
+  );
+}
+
 function MappingEditor({ work, setWork, call, placeholder, findRequest, state, onRunSample }: WorkProps & { call: ToolCall; placeholder: string; findRequest: RequestLookup; state: SessionState; onRunSample: () => void }) {
   const m = call.mappings[placeholder];
   const kinds = mappingSources(m);
   const sources = sourceCalls(work, call.id, findRequest);
+  const refs = inputRefs(work);
   const [picking, setPicking] = useState(false);
   const patch = (next: ToolCall) => setWork((w) => ({ ...w, calls: w.calls.map((c) => (c.id === call.id ? next : c)) }));
   const setSource = (kind: SourceKind, value: string | { callId: string; path: string } | null) =>
     patch(setMappingSource(call, placeholder, kind, value));
 
   const newInput = () => {
-    const name = uniqueName(placeholder, work.inputs.map((i) => i.name));
+    const name = uniqueName(placeholder, [...work.inputs.map((i) => i.name), ...(work.derived ?? []).map((d) => d.name)]);
     setWork({
       ...work,
       inputs: [...work.inputs, { name, label: humanize(placeholder), kind: "text" }],
@@ -526,8 +550,8 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
   };
   const addSource = (kind: SourceKind) => {
     if (kind === "input") {
-      if (work.inputs.length === 0) newInput();
-      else setSource("input", (work.inputs.find((i) => i.name === placeholder) ?? work.inputs[0]).name);
+      if (refs.length === 0) newInput();
+      else setSource("input", (refs.find((r) => r.ref === placeholder) ?? refs[0]).ref);
     } else if (kind === "call") setSource("call", { callId: sources[0].id, path: "" });
     else setSource("fixed", "");
   };
@@ -551,10 +575,10 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
               aria-label={`Input for ${placeholder}`}
               onChange={(e) => (e.target.value === "__new" ? newInput() : setSource("input", e.target.value))}
             >
-              {!work.inputs.some((x) => x.name === m!.input) && <option value={m!.input}>{m!.input || "(choose an input)"}</option>}
-              {work.inputs.map((x) => (
-                <option key={x.name} value={x.name}>
-                  Input: {x.label || x.name}
+              {!refs.some((x) => x.ref === m!.input) && <option value={m!.input}>{m!.input || "(choose an input)"}</option>}
+              {refs.map((x) => (
+                <option key={x.ref} value={x.ref}>
+                  {work.derived?.some((d) => d.name === x.ref) ? "Value" : "Input"}: {x.label}
                 </option>
               ))}
               <option value="__new">New input named {placeholder}…</option>
@@ -910,15 +934,52 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
   );
 }
 
+/** The Fields step of a Chart block: the sample item to click, and the list the chart reads. */
+function ChartFields({ work, setWork, block, setBlock, call, state, onRunSample, onStop }: WorkProps & { block: ToolBlock; setBlock: (b: ToolBlock) => void; call: ToolCall; state: SessionState; onRunSample: () => void; onStop: () => void }) {
+  const result = state.results[call.id];
+  const sample = blockSample(block, call, result, valueResolver(work, resolveInputs(work, state.inputs), state.results));
+  const help =
+    result && result.state !== "done" ? (
+      <div className="cd-sample-help">
+        <p className="small tone-warn">{result.message ?? result.error ?? "No response."}</p>
+        <button className="secondary" onClick={onRunSample} disabled={state.running}>
+          Run with sample again
+        </button>
+      </div>
+    ) : state.running ? (
+      <div className="cd-sample-help">
+        <p className="small muted" role="status">
+          Running with sample values…
+        </p>
+        <button className="secondary" onClick={onStop}>
+          Stop
+        </button>
+      </div>
+    ) : result?.state === "done" ? (
+      <p className="small muted">The response has no list to read items from. A chart needs a JSON list.</p>
+    ) : (
+      <div className="cd-sample-help">
+        <p className="small muted">No sample response yet. Run with sample, then click the values you want.</p>
+        <button className="secondary" onClick={onRunSample}>
+          Run with sample
+        </button>
+      </div>
+    );
+  return <StepChartFields block={block} setBlock={setBlock} sample={sample} sampleHelp={help} lists={!call.pickRow ? <TableList work={work} setWork={setWork} block={block} call={call} state={state} /> : null} />;
+}
+
 /** A table block's list: which list of the call it shows, and which item that list hands on. */
 function TableList({ work, setWork, block, call, state }: WorkProps & { block: ToolBlock; call: ToolCall; state: SessionState }) {
   const result = state.results[call.id];
   const json = result?.state === "done" ? callBody(result) : undefined;
   const outline = listOutline(call, findLists(json));
-  const list = block.listId !== undefined ? call.lists?.find((l) => l.id === block.listId) : undefined;
+  const chart = block.type === "chart";
+  const listId = chart ? chartListId(block.chart) : block.listId;
+  const list = listId !== undefined ? call.lists?.find((l) => l.id === listId) : undefined;
   const items = list ? sampleItemsOf(call, list.id, result, work, state) : [];
-  const setBlockList = (listId: string | undefined) =>
-    setWork((w) => ({ ...w, blocks: w.blocks.map((b) => (b.id === block.id ? withListId(b, listId) : b)) }));
+  const withList = (b: ToolBlock, id: string | undefined) => (chart ? setChartList(b, id) : withListId(b, id));
+  const setBlockList = (id: string | undefined) =>
+    setWork((w) => ({ ...w, blocks: w.blocks.map((b) => (b.id === block.id ? withList(b, id) : b)) }));
   const choose = (value: string) => {
     if (value === "") return setBlockList(undefined);
     if (value.startsWith("found:")) {
@@ -926,7 +987,7 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
       if (!f) return;
       setWork((w) => {
         const r = addFoundList(w, call.id, f);
-        return r.list ? { ...r.tool, blocks: r.tool.blocks.map((b) => (b.id === block.id ? withListId(b, r.list!.id) : b)) } : w;
+        return r.list ? { ...r.tool, blocks: r.tool.blocks.map((b) => (b.id === block.id ? withList(b, r.list!.id) : b)) } : w;
       });
       return;
     }
@@ -937,7 +998,7 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
     <div className="cd-table-list">
       <label className="field small">
         List
-        <select value={block.listId !== undefined && list ? block.listId : ""} aria-label="List this table shows" onChange={(e) => choose(e.target.value)}>
+        <select value={listId !== undefined && list ? listId : ""} aria-label={`List this ${chart ? "chart" : "table"} shows`} onChange={(e) => choose(e.target.value)}>
           <option value="">First list in the response (as before)</option>
           {(call.lists ?? []).map((l) => (
             <option key={l.id} value={l.id}>
@@ -951,7 +1012,7 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
           ))}
         </select>
       </label>
-      {block.listId !== undefined && !list && <p className="small tone-bad">The list this table showed was removed. Choose another.</p>}
+      {listId !== undefined && !list && <p className="small tone-bad">The list this {chart ? "chart" : "table"} showed was removed. Choose another.</p>}
       {list && (
         <div className="cd-list-rule">
           <span className="small muted">Item to use</span>
@@ -1027,7 +1088,7 @@ function FieldListChoice({ work, setWork, block, index, call, state }: WorkProps
   const setItem = (item: ListItemChoice | undefined) =>
     setWork((w) => ({
       ...w,
-      blocks: w.blocks.map((b) => (b.id === block.id ? { ...b, fields: b.fields.map((x, i) => (i === index ? { ...x, list: item ? { listId: ref.listId, item } : { listId: ref.listId } } : x)) } : b)),
+      blocks: w.blocks.map((b) => (b.id === block.id ? updateField(b, index, { list: item ? { listId: ref.listId, item } : { listId: ref.listId } }) : b)),
     }));
   return (
     <div className="cd-list-choice">
@@ -1048,8 +1109,6 @@ function FieldListChoice({ work, setWork, block, index, call, state }: WorkProps
 }
 
 // ---- 4. label and format ----
-
-const FORMAT_LABELS: Record<FieldFormat, string> = { text: "Text", number: "Number", money: "Money", date: "Date", "yes-no": "Yes / no" };
 
 function StepFormat({ work, block, setBlock, call, state }: { work: Tool; block: ToolBlock; setBlock: (b: ToolBlock) => void; call: ToolCall | undefined; state: SessionState }) {
   const resolve = valueResolver(work, resolveInputs(work, state.inputs), state.results);
@@ -1091,6 +1150,7 @@ function StepFormat({ work, block, setBlock, call, state }: { work: Tool; block:
         </>
       )}
       {block.type === "status" && <ColourMapEditor block={block} setBlock={setBlock} sample={sample} />}
+      {block.type === "chart" && <StepChartLabels block={block} setBlock={setBlock} sample={sample} />}
     </div>
   );
 }
@@ -1156,6 +1216,7 @@ function FieldRow({ f, i, count, sample, value, block, setBlock, from }: { f: Bl
           <span className="muted"> Hidden columns stay here and are left out of the table. An expanded row still shows the value.</span>
         </label>
       )}
+      {f.list?.item?.kind !== "rows" && blockTakesRules(block.type) && <FormatRulesEditor rules={f.rules ?? []} onChange={(next) => setBlock(setFieldRules(block, i, next))} name={f.label || f.path} />}
       {f.list?.item?.kind === "rows" && <RowsColumnFormat f={f} i={i} block={block} setBlock={setBlock} />}
     </li>
   );

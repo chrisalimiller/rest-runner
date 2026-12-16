@@ -1,4 +1,5 @@
 import { parsePath, readPath } from "../testing/jsonPath";
+import { addDays, formatDate, localIsoDate, startOfMonth } from "./dates";
 import type { EmptyReason } from "./responseValue";
 import { AGGREGATE_FNS, TRANSFORM_OPS, type Aggregate, type Transform, type TransformOp } from "./types";
 import { valueText } from "./valueText";
@@ -50,9 +51,20 @@ type Expr =
   | { t: "str"; v: string }
   | { t: "path"; path: string }
   | { t: "neg"; e: Expr }
-  | { t: "bin"; op: "+" | "-" | "*" | "/"; l: Expr; r: Expr };
+  | { t: "bin"; op: "+" | "-" | "*" | "/"; l: Expr; r: Expr }
+  | { t: "call"; name: string; args: Expr[] };
 
-type Token = { k: "num"; v: number; at: number } | { k: "str"; v: string; at: number } | { k: "path"; v: string; at: number } | { k: "op"; v: "+" | "-" | "*" | "/" | "(" | ")"; at: number };
+type Token = { k: "num"; v: number; at: number } | { k: "str"; v: string; at: number } | { k: "path"; v: string; at: number } | { k: "op"; v: "+" | "-" | "*" | "/" | "(" | ")" | ","; at: number };
+
+/** The functions an expression may call, with how many arguments each takes (`min` to `max`). See callFunction for what they do. */
+const FUNCTIONS = new Map<string, { min: number; max: number; usage: string }>([
+  ["today", { min: 0, max: 0, usage: "today()" }],
+  ["daysAgo", { min: 1, max: 1, usage: "daysAgo(n)" }],
+  ["startOfMonth", { min: 0, max: 1, usage: "startOfMonth() or startOfMonth(date)" }],
+  ["format", { min: 2, max: 2, usage: 'format(date, "yyyy-MM-dd")' }],
+]);
+
+const PLAIN_NAME = /^[A-Za-z_$][\w$]*$/;
 
 class ExprError extends Error {}
 
@@ -81,7 +93,7 @@ function tokenize(src: string): Token[] {
       if (j >= src.length) throw new ExprError(`The text starting at position ${i + 1} is not closed`);
       out.push({ k: "str", v: text, at: i });
       i = j + 1;
-    } else if ("+-*/()".includes(ch)) {
+    } else if ("+-*/(),".includes(ch)) {
       out.push({ k: "op", v: ch as Extract<Token, { k: "op" }>["v"], at: i });
       i += 1;
     } else if (/[A-Za-z_$]/.test(ch)) {
@@ -122,7 +134,25 @@ function parseTokens(tokens: Token[]): Expr {
     if (!t) throw new ExprError("The expression ends too soon");
     if (t.k === "num") return { t: "num", v: t.v };
     if (t.k === "str") return { t: "str", v: t.v };
-    if (t.k === "path") return { t: "path", path: t.v };
+    if (t.k === "path") {
+      if (!isOp(tokens[pos], "(")) return { t: "path", path: t.v };
+      const fn = FUNCTIONS.get(t.v);
+      if (!PLAIN_NAME.test(t.v) || !fn) throw new ExprError(`"${t.v}" is not a function. Functions: ${[...FUNCTIONS.values()].map((f) => f.usage).join(", ")}`);
+      if (depth >= MAX_EXPR_DEPTH) throw new ExprError("Brackets nest too deeply");
+      pos += 1;
+      const args: Expr[] = [];
+      if (!isOp(tokens[pos], ")")) {
+        for (;;) {
+          args.push(sum(depth + 1));
+          if (isOp(tokens[pos], ",")) pos += 1;
+          else break;
+        }
+      }
+      if (!isOp(tokens[pos], ")")) throw new ExprError(`Missing ) after the values of ${t.v}( at position ${t.at + 1}`);
+      pos += 1;
+      if (args.length < fn.min || args.length > fn.max) throw new ExprError(`${t.v} is written ${fn.usage}`);
+      return { t: "call", name: t.v, args };
+    }
     if (t.v === "(") {
       if (depth >= MAX_EXPR_DEPTH) throw new ExprError("Brackets nest too deeply");
       const inner = sum(depth + 1);
@@ -180,7 +210,37 @@ export function expressionError(src: string): string | null {
 
 type Val = number | string | undefined;
 
-function evaluate(e: Expr, item: unknown): Val {
+/** What an expression may ask about the world: today, as an ISO date. Tests pass a fixed day. */
+export interface EvalContext {
+  today: string;
+}
+
+function defaultContext(): EvalContext {
+  return { today: localIsoDate(new Date()) };
+}
+
+function callFunction(name: string, args: Val[], ctx: EvalContext): Val {
+  if (args.some((a) => a === undefined)) return undefined;
+  const text = (v: Val) => (typeof v === "string" ? v : undefined);
+  switch (name) {
+    case "today":
+      return ctx.today;
+    case "daysAgo": {
+      const n = asNumber(args[0]);
+      return n === undefined ? undefined : (addDays(ctx.today, -n) ?? undefined);
+    }
+    case "startOfMonth":
+      return startOfMonth(args.length === 0 ? ctx.today : (text(args[0]) ?? "")) ?? undefined;
+    case "format": {
+      const pattern = text(args[1]);
+      return pattern === undefined ? undefined : (formatDate(text(args[0]) ?? "", pattern) ?? undefined);
+    }
+    default:
+      return undefined;
+  }
+}
+
+function evaluate(e: Expr, item: unknown, ctx: EvalContext): Val {
   switch (e.t) {
     case "num":
     case "str":
@@ -192,12 +252,14 @@ function evaluate(e: Expr, item: unknown): Val {
       return typeof v === "boolean" ? String(v) : undefined;
     }
     case "neg": {
-      const n = asNumber(evaluate(e.e, item));
+      const n = asNumber(evaluate(e.e, item, ctx));
       return n === undefined ? undefined : roundFloatNoise(-n);
     }
+    case "call":
+      return callFunction(e.name, e.args.map((a) => evaluate(a, item, ctx)), ctx);
     case "bin": {
-      const l = evaluate(e.l, item);
-      const r = evaluate(e.r, item);
+      const l = evaluate(e.l, item, ctx);
+      const r = evaluate(e.r, item, ctx);
       if (l === undefined || r === undefined) return undefined;
       if (e.op === "+" && (typeof l === "string" || typeof r === "string")) return `${l}${r}`;
       const a = asNumber(l);
@@ -335,12 +397,13 @@ function compile(step: Transform): Step | string {
       if (name === "") return "The new field has no name";
       const parsed = parseExpression(step.expr);
       if (!parsed.ok) return parsed.message;
+      const ctx = defaultContext();
       return (items) =>
         items.map((it) => {
           if (!isRecord(it)) return it;
           const { [name]: _replaced, ...rest } = it;
           void _replaced;
-          const value = evaluate(parsed.expr, it);
+          const value = evaluate(parsed.expr, it, ctx);
           return value === undefined ? rest : { ...rest, [name]: value };
         });
     }
@@ -427,4 +490,53 @@ export function parseTransform(v: unknown): Transform | null {
 
 export function cleanTransforms(v: unknown): Transform[] {
   return (Array.isArray(v) ? v : []).map(parseTransform).filter((t): t is Transform => t !== null).slice(0, MAX_TRANSFORMS);
+}
+
+// ---- one expression on its own (a derived value of a tool) ----
+
+function namesIn(e: Expr, out: Set<string>): void {
+  if (e.t === "path") out.add(e.path);
+  else if (e.t === "neg") namesIn(e.e, out);
+  else if (e.t === "bin") {
+    namesIn(e.l, out);
+    namesIn(e.r, out);
+  } else if (e.t === "call") e.args.forEach((a) => namesIn(a, out));
+}
+
+/** The names (inputs and other values, with their paths: `dates.from`) an expression reads. Null when it cannot be read. */
+export function expressionNames(src: string): string[] | null {
+  const parsed = parseExpression(src);
+  if (!parsed.ok) return null;
+  const out = new Set<string>();
+  namesIn(parsed.expr, out);
+  return [...out];
+}
+
+function usesCall(e: Expr): boolean {
+  return e.t === "call" || (e.t === "neg" && usesCall(e.e)) || (e.t === "bin" && (usesCall(e.l) || usesCall(e.r)));
+}
+
+/** Whether the expression calls a function (today(), daysAgo(n), ...), which a tools file older than version 6 cannot read. */
+export function expressionCallsFunction(src: string): boolean {
+  const parsed = parseExpression(src);
+  return parsed.ok && usesCall(parsed.expr);
+}
+
+export type ExpressionResult = { ok: true; value: string } | { ok: false; message: string };
+
+/**
+ * Works out one expression against `scope` (names to text, or to `{ from, to }` for a range: `dates.from`), as text.
+ * A name the scope does not have, or a value the expression cannot use (a number that is not one, a date that is not one), says so.
+ */
+export function evaluateExpression(src: string, scope: Record<string, unknown>, today: string = defaultContext().today): ExpressionResult {
+  const parsed = parseExpression(src);
+  if (!parsed.ok) return { ok: false, message: parsed.message };
+  const names = new Set<string>();
+  namesIn(parsed.expr, names);
+  for (const name of names) {
+    if (safeRead(scope, name) === undefined) return { ok: false, message: `${name} has no value (it is not an input or an earlier derived value, or it is empty)` };
+  }
+  const value = evaluate(parsed.expr, scope, { today });
+  if (value === undefined) return { ok: false, message: "It has no value: a number or date it uses is not valid" };
+  return { ok: true, value: typeof value === "number" ? String(value) : value };
 }

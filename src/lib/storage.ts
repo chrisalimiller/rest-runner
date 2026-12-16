@@ -73,6 +73,8 @@ export const VIEW_STATE_KEYS = [
   "rest-runner.tool-open",
   "rest-runner.tools-mode",
   "rest-runner.tools-nav-collapsed",
+  "rest-runner.tools-collapsed-sections",
+  "rest-runner.tools-active-tab",
   "rest-runner.curl-open",
   "rest-runner.flows-nav-collapsed",
   "rest-runner.testing-nav-collapsed",

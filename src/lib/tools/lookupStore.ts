@@ -1,5 +1,5 @@
 import { redactRunForStorage } from "../redactStorage";
-import { done, openDb, result, TOOL_LOOKUPS } from "../testing/testRunStore";
+import { done, LOOKUPS_BY_TOOL, openDb, result, TOOL_LOOKUPS } from "../testing/testRunStore";
 import { base64ToBytes, lossyText, textOnly } from "../responseBody";
 import type { ResponseResult } from "../types";
 import { isImageResponse } from "./responseValue";
@@ -105,26 +105,48 @@ export function expiredLookupIds(records: readonly Pick<LookupRecord, "id" | "st
   return [...records].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(max).map((r) => r.id);
 }
 
-/** Newest first. */
+/** Every index key of one tool: `[toolId, startedAt]` for any startedAt (an array key sorts after every string). */
+function ofTool(toolId: string): IDBKeyRange {
+  return IDBKeyRange.bound([toolId], [toolId, []]);
+}
+
+/** Newest first. Reads only this tool's lookups, through the tool/time index. */
 export async function listLookups(toolId: string): Promise<LookupRecord[]> {
   const db = await openDb();
-  const all = await result(db.transaction(TOOL_LOOKUPS).objectStore(TOOL_LOOKUPS).getAll() as IDBRequest<LookupRecord[]>);
-  return all.filter((r) => r.toolId === toolId).map(restoreBodies).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const index = db.transaction(TOOL_LOOKUPS).objectStore(TOOL_LOOKUPS).index(LOOKUPS_BY_TOOL);
+  const all = await result(index.getAll(ofTool(toolId)) as IDBRequest<LookupRecord[]>);
+  // Index order is oldest first with ties by id, the order a filtered getAll gave, so this stable sort orders ties as before.
+  return all.map(restoreBodies).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+/** The id and startedAt of each of one tool's lookups, read from index keys alone (no bodies). */
+function trimLookups(store: IDBObjectStore, toolId: string): void {
+  const keys: Pick<LookupRecord, "id" | "startedAt">[] = [];
+  const req = store.index(LOOKUPS_BY_TOOL).openKeyCursor(ofTool(toolId));
+  req.onsuccess = () => {
+    const cursor = req.result;
+    if (cursor) {
+      keys.push({ id: cursor.primaryKey as string, startedAt: (cursor.key as [string, string])[1] });
+      cursor.continue();
+    } else {
+      for (const id of expiredLookupIds(keys)) store.delete(id);
+    }
+  };
 }
 
 /**
- * Saves a lookup and removes the tool's oldest ones past MAX_LOOKUPS_PER_TOOL.
- * With `keepHistory` false (the tool's keep-nothing switch) nothing is written. Returns whether it was saved.
+ * Saves a lookup and removes the tool's oldest ones past MAX_LOOKUPS_PER_TOOL, in one transaction that reads only
+ * this tool's index keys. With `keepHistory` false (the tool's keep-nothing switch) nothing is written. Returns whether it was saved.
  */
 export async function saveLookup(live: LookupRecord, keepHistory = true): Promise<boolean> {
   if (!keepHistory) return false;
   const record = lookupForStorage(live);
   const db = await openDb();
   const tx = db.transaction(TOOL_LOOKUPS, "readwrite");
-  tx.objectStore(TOOL_LOOKUPS).put(record);
+  const store = tx.objectStore(TOOL_LOOKUPS);
+  store.put(record);
+  trimLookups(store, record.toolId);
   await done(tx);
-  const old = expiredLookupIds(await listLookups(record.toolId));
-  if (old.length > 0) await deleteLookups(old);
   return true;
 }
 
@@ -137,5 +159,19 @@ export async function deleteLookups(ids: string[]): Promise<void> {
 
 /** Clear history: removes every saved lookup of one tool (also used when the tool is deleted or set to keep nothing). */
 export async function clearLookups(toolId: string): Promise<void> {
-  await deleteLookups((await listLookups(toolId)).map((r) => r.id));
+  const db = await openDb();
+  const tx = db.transaction(TOOL_LOOKUPS, "readwrite");
+  const store = tx.objectStore(TOOL_LOOKUPS);
+  const req = store.index(LOOKUPS_BY_TOOL).getAllKeys(ofTool(toolId));
+  req.onsuccess = () => {
+    for (const id of req.result) store.delete(id);
+  };
+  await done(tx);
+}
+
+/** One saved lookup by its id, with its bodies made ready to show (see restoreBodies); undefined when it is not stored. */
+export async function getLookup(id: string): Promise<LookupRecord | undefined> {
+  const db = await openDb();
+  const record = await result(db.transaction(TOOL_LOOKUPS).objectStore(TOOL_LOOKUPS).get(id) as IDBRequest<LookupRecord | undefined>);
+  return record ? restoreBodies(record) : undefined;
 }

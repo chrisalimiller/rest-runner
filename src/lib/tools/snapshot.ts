@@ -1,10 +1,16 @@
 import type { RequestLookup } from "../flows/flows";
 import { redactReport } from "../secrets";
 import { prettyBody } from "../format";
+import { chartEmptyMessage, chartSummary, chartView } from "./chartData";
+import { chartLayout } from "./chartLayout";
+import { metricChartData, metricEmptyMessage, metricSourceOf, resolveMetric } from "./chartMetric";
+import { CHART_PAGE_CSS, SAVED_CHART_SIZE, SAVED_SPARKLINE_SIZE, chartMarkup } from "./chartSvg";
+import { layoutPage, sectionTitle, type LayoutRow } from "./layout";
 import { searchPattern } from "./patternSearch";
 import { emptyMessage, responseImage, responseText, type EmptyReason, type PatternSearch } from "./responseValue";
 import { type FieldTable, type RowDetail, callView, eachCapNote, eachLabel, eachStatusText, fieldRows, inputsSummary, jsonText, numberView, perItemListName, rawResponseText, requestLine, statusBadgeView, statusLabel, tableView } from "./view";
-import type { CallResult, Tool, ToolBlock, ToolCall } from "./types";
+import { seriesFor } from "./metricsStore";
+import type { CallResult, MetricPoint, Tool, ToolBlock, ToolCall } from "./types";
 
 /** "Save as HTML": one self-contained page with the blocks as they look, to send to someone. Pure; every value is escaped. */
 
@@ -33,6 +39,27 @@ export interface SnapshotInput {
   secrets?: readonly string[];
   /** How a Text block's pattern is searched: in a worker, stopped at a time limit. Tests give their own. */
   search?: PatternSearch;
+  /** The stored readings of one value, for a Chart block of history. The real store by default; a store that cannot be read gives none. */
+  history?: (toolId: string, metricKey: string) => Promise<MetricPoint[]>;
+  metricInputsByCall?: Readonly<Record<string, Record<string, string>>>;
+  metricInputFallback?: Record<string, string>;
+}
+
+/** A Chart block of stored history, drawn from the readings of the inputs the page was saved with. */
+async function metricChartHtml(block: ToolBlock, input: SnapshotInput, head: string): Promise<string> {
+  const found = metricSourceOf(block);
+  if (!found) return "";
+  const { tool } = input;
+  const title = block.title || "History";
+  const callId = tool.blocks.find((candidate) => candidate.id === found.source.blockId)?.callId;
+  const inputs = (callId ? input.metricInputsByCall?.[callId] : undefined) ?? input.metricInputFallback ?? input.inputs;
+  const resolved = resolveMetric(tool, found.source, inputs);
+  const section = (body: string) => `<section class="block">${head || `<h3>${esc(title)}</h3>`}${body}</section>`;
+  if (!resolved.ok) return section(`<p class="muted">${esc(metricEmptyMessage(resolved.reason, resolved.label, tool.inputs.length > 0))}</p>`);
+  const points = await (input.history ?? seriesFor)(tool.id, resolved.key);
+  if (points.length === 0) return section(`<p class="muted">${esc(metricEmptyMessage("no-history", resolved.label, tool.inputs.length > 0))}</p>`);
+  const data = metricChartData(found.spec.kind, resolved.label, resolved.format, points);
+  return section(chartMarkup(chartLayout(data, data.kind === "sparkline" ? SAVED_SPARKLINE_SIZE : SAVED_CHART_SIZE), data, chartSummary(data, title)));
 }
 
 async function blockHtml(block: ToolBlock, input: SnapshotInput): Promise<string> {
@@ -46,6 +73,7 @@ async function blockHtml(block: ToolBlock, input: SnapshotInput): Promise<string
     const name = block.inputName ?? "";
     return `<section class="block">${head}<p class="mono">${esc(name)}: ${esc(input.inputs[name] ?? "")}</p></section>`;
   }
+  if (block.type === "chart" && block.chart?.source.kind === "metric") return metricChartHtml(block, input, head);
   if (block.type === "action" || !call) return "";
   const view = callView({ result, sending: false, lookingUp: false });
   const line = requestLine(findRequest(call.requestId));
@@ -88,6 +116,11 @@ async function blockHtml(block: ToolBlock, input: SnapshotInput): Promise<string
         body = img.ok ? `<img src="${esc(String(img.value))}" alt="${esc(block.title || call.name)}">` : `<p>${valueHtml("", img.reason)}</p>`;
         break;
       }
+      case "chart": {
+        const c = chartView(block, call, result);
+        body = c.ok ? chartMarkup(chartLayout(c.data, c.data.kind === "sparkline" ? SAVED_SPARKLINE_SIZE : SAVED_CHART_SIZE), c.data, chartSummary(c.data, title)) : `<p class="muted">${esc(chartEmptyMessage(c.reason))}</p>`;
+        break;
+      }
       case "table": {
         const t = tableView(block, call, result, undefined, results);
         body = t.rows.length
@@ -127,16 +160,36 @@ function eachHtml(tool: Tool, call: ToolCall, result: CallResult): string {
   return `<ul class="each">${items}</ul>${note ? `<p class="muted">${esc(note)}</p>` : ""}`;
 }
 
-/** The blocks of a row side by side, rows in order. */
-async function boardHtml(input: SnapshotInput): Promise<string> {
-  const rows = new Map<number, ToolBlock[]>();
-  for (const b of input.tool.blocks) rows.set(b.row, [...(rows.get(b.row) ?? []), b]);
+/** The blocks of a row side by side on the 12-column grid, grouped by section when the tool has any. */
+async function rowsHtml(rows: readonly LayoutRow[], input: SnapshotInput): Promise<string> {
   const html = await Promise.all(
-    [...rows.entries()]
-      .sort((a, b) => a[0] - b[0])
-      .map(async ([, list]) => `<div class="row" style="grid-template-columns:repeat(${list.length},minmax(0,1fr))">${(await Promise.all(list.map((b) => blockHtml(b, input)))).join("")}</div>`),
+    rows.map(async (row) => {
+      const cells = await Promise.all(
+        row.cells.map(async (cell) => {
+          const inner = await blockHtml(cell.block, input);
+          return inner ? `<div class="cell" style="--span:${cell.span}">${inner}</div>` : "";
+        }),
+      );
+      const joined = cells.join("");
+      return joined ? `<div class="row">${joined}</div>` : "";
+    }),
   );
-  return html.join("\n");
+  return html.filter(Boolean).join("\n");
+}
+
+async function boardHtml(input: SnapshotInput): Promise<string> {
+  const groups = layoutPage(input.tool, { includeEmpty: false });
+  let secIdx = 0;
+  const parts = await Promise.all(
+    groups.map(async (group) => {
+      const idx = group.section ? secIdx++ : 0;
+      const body = await rowsHtml(group.rows, input);
+      if (!body) return "";
+      if (!group.section) return body;
+      return `<section class="group"><h2>${esc(sectionTitle(group.section, idx))}</h2>\n${body}</section>`;
+    }),
+  );
+  return parts.filter(Boolean).join("\n");
 }
 
 const STYLE = `:root { --bg:#fff; --soft:#f6f7f9; --border:#e1e4e8; --text:#1f2328; --muted:#6b7280; --ok:#16a34a; --bad:#dc2626; --accent:#ff6c37; color-scheme: light dark; }
@@ -144,10 +197,12 @@ const STYLE = `:root { --bg:#fff; --soft:#f6f7f9; --border:#e1e4e8; --text:#1f23
 * { box-sizing: border-box; }
 body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 main { max-width: 1100px; margin: 0 auto; }
-h1 { font-size: 22px; margin: 0 0 4px; } h3 { font-size: 14px; margin: 0; }
+h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 20px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border); } h3 { font-size: 14px; margin: 0; }
 .muted { color: var(--muted); } .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--accent); }
 .mono, pre, td, .req { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
-.row { display: grid; gap: 12px; margin-top: 12px; }
+.row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.cell { grid-column: span var(--span, 12); min-width: 0; }
+@media (max-width: 719px) { .row { grid-template-columns: minmax(0, 1fr); } .cell { grid-column: 1 / -1; } }
 .block { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; min-width: 0; }
 .block header { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
 .req { color: var(--muted); flex: 1; } .status { font-weight: 600; } .status.muted { color: var(--muted); }
@@ -158,13 +213,14 @@ img { max-width: 100%; height: auto; }
 ul.each { list-style: none; margin: 0; padding: 0; } ul.each li { padding: 3px 0; border-bottom: 1px solid var(--border); } summary { cursor: pointer; }
 .number { font-size: 24px; font-weight: 700; margin: 0; }
 .badge { padding: 2px 8px; border-radius: 10px; font-weight: 600; background: var(--soft); } .badge.green { color: var(--ok); } .badge.red { color: var(--bad); } .badge.amber { color: var(--accent); } .badge.blue { color: #2563eb; }
-@media print { .block { break-inside: avoid; } }`;
+@media print { .block { break-inside: avoid; } }
+${CHART_PAGE_CSS}`;
 
 /** The page. Secrets are masked in everything shown (values, errors and response text) with the rules history and reports use. */
 export async function toToolSnapshot(input: SnapshotInput): Promise<string> {
   const safe = redactReport(input, input.secrets ?? []) as SnapshotInput;
   // redactReport copies plain data; the functions are kept as given.
-  const data: SnapshotInput = { ...safe, findRequest: input.findRequest, search: input.search };
+  const data: SnapshotInput = { ...safe, findRequest: input.findRequest, search: input.search, metricInputsByCall: input.metricInputsByCall, metricInputFallback: input.inputs };
   const summary = inputsSummary(data.inputs);
   const title = `${data.tool.name || "Tool"}${summary ? ` · ${summary}` : ""}`;
   return `<!doctype html>

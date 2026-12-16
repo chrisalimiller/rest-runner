@@ -133,7 +133,7 @@ describe("Image block value", () => {
 
 describe("Text and Image blocks on the page", () => {
   const actions: BoardActions = { onInput: () => {}, onRunKey: () => {}, onRetry: () => {}, onOpenRequest: () => {}, onCopy: () => {}, onPick: () => {}, onRunAction: () => {} };
-  const state = (r: CallResult): SessionState => ({ inputs: {}, results: { [r.callId]: r }, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true });
+  const state = (r: CallResult): SessionState => ({ inputs: {}, results: { [r.callId]: r }, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false });
   const withBlocks = (...blocks: Tool["blocks"]): Tool => ({ ...sampleTool(), blocks });
   const text = newBlock("text", 0, { id: "t", callId: "c-subscriber", title: "Page" });
   const image = newBlock("image", 1, { id: "i", callId: "c-subscriber", title: "Avatar" });
@@ -214,8 +214,9 @@ describe("tools file version 5", () => {
     const file = JSON.parse(toToolsFile([withImage], [newCollection("API")]));
     expect(file.version).toBe(5);
     expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].blocks.some((b) => b.type === "image")).toBe(true);
-    expect(() => assertToolsVersionReadable(5)).not.toThrow();
-    expect(() => assertToolsVersionReadable(6)).toThrow("This file needs a newer REST Runner.");
+    expect(() => assertToolsVersionReadable(6)).not.toThrow();
+    expect(() => assertToolsVersionReadable(7)).not.toThrow();
+    expect(() => assertToolsVersionReadable(8)).toThrow("This file needs a newer REST Runner.");
     expect(JSON.parse(toWorkspaceFile([], [], { tools: [withText] })).toolsVersion).toBe(5);
   });
 });

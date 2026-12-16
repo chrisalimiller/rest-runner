@@ -1,10 +1,11 @@
 import { newId } from "../ids";
 import { parsePath, readPath } from "../testing/jsonPath";
-import { addBlock, addFieldByPath, childPath, groupRows, guessFormat, guessLabelPath, isSingleField, keyIsPathSafe, labelForPath, normalizeBlocks, sampleValue, uniqueName } from "./builder";
+import { addBlock, addFieldByPath, childPath, guessFormat, guessLabelPath, isSingleField, keyIsPathSafe, labelForPath, normalizeBlocks, sampleValue, uniqueName } from "./builder";
+import { rowFits, sectionRows } from "./layout";
 import { eachPlan, findList, listItems, listsToAsk, nameFromPath, readList, type ListSource } from "./lists";
 import { responseJson } from "./responseValue";
 import { newBlock } from "./tools";
-import { MAX_BLOCKS_PER_ROW, type BlockField, type CallResult, type ItemRule, type ListItemChoice, type ListRef, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall, type ToolList, type Transform } from "./types";
+import { type BlockField, type CallResult, type ItemRule, type ListItemChoice, type ListRef, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall, type ToolList, type Transform } from "./types";
 
 /**
  * The logic of setting up lists in Build mode, as plain functions over a tool: finding the lists in a sample response,
@@ -770,13 +771,17 @@ export function addTableBesideEntry(tool: Tool, blockId: string, index: number, 
   const list = (counted.calls.find((c) => c.id === call.id)?.lists ?? []).find((l) => (entry.list ? l.id === entry.list.id : samePath(l.path, f.path)));
   if (!list) return null;
   const columns: BlockField[] = list.labelPath.trim() ? [{ path: list.labelPath, label: labelForPath(list.labelPath), format: "text" }] : [];
-  const table = newBlock("table", 0, { title: list.name, callId: call.id, listId: list.id, fields: columns, expandable: true });
-  const rows = groupRows(normalizeBlocks(counted.blocks));
+  const table = newBlock("table", 0, { title: list.name, callId: call.id, listId: list.id, fields: columns, expandable: true, ...(block.sectionId ? { sectionId: block.sectionId } : {}) });
+  const normalized = normalizeBlocks(counted.blocks, counted.layout?.sections);
+  const sec = block.sectionId;
+  const rows = sectionRows(normalized, sec);
   const r = rows.findIndex((row) => row.some((b) => b.id === blockId));
   if (r < 0) return null;
-  if (rows[r].length < MAX_BLOCKS_PER_ROW) rows[r].splice(rows[r].findIndex((b) => b.id === blockId) + 1, 0, table);
+  if (rowFits([...rows[r], table])) rows[r].splice(rows[r].findIndex((b) => b.id === blockId) + 1, 0, table);
   else rows.splice(r + 1, 0, [table]);
-  return { tool: { ...counted, blocks: rows.flatMap((row, i) => row.map((b) => ({ ...b, row: i }))) }, tableId: table.id };
+  const updatedSection = rows.flatMap((row, i) => row.map((b) => ({ ...b, row: i })));
+  const others = normalized.filter((b) => b.sectionId !== sec);
+  return { tool: { ...counted, blocks: normalizeBlocks([...others, ...updatedSection], counted.layout?.sections) }, tableId: table.id };
 }
 
 /**

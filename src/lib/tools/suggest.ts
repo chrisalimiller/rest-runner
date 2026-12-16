@@ -1,7 +1,7 @@
 import type { ResponseResult } from "../types";
 import { childPath, guessFormat, humanize, keyIsPathSafe } from "./builder";
 import { parsedBody, responseImage, type ResponseKind } from "./responseValue";
-import type { BlockField, BlockType, CallResult, FieldFormat, ToolCall } from "./types";
+import type { BlockField, BlockType, CallResult, ChartSpec, FieldFormat, ToolCall } from "./types";
 import { firstListAt } from "./view";
 
 export interface SuggestedList {
@@ -15,6 +15,8 @@ export interface Suggestion {
   why: string;
   fields: BlockField[];
   list?: SuggestedList;
+  /** For a chart: what it draws. A chart picks its values itself, so `fields` is empty. */
+  chart?: ChartSpec;
 }
 
 interface Shape {
@@ -143,6 +145,51 @@ const tableRule: ShapeRule = {
   },
 };
 
+const MIN_CHART_POINTS = 3;
+const MAX_CHART_SERIES = 3;
+const DAY_VALUE = /^\d{4}-\d{2}-\d{2}/;
+/** Names of a number column that runs along the x axis. */
+const X_KEY = /^(x|t|ts|index|step|year|month|week|day|hour|minute|period|epoch)$/i;
+
+function isDayOrTime(c: Column): boolean {
+  if (typeof c.value === "string") return DAY_VALUE.test(c.value);
+  return typeof c.value === "number" && EPOCH_KEY.test(c.key) && Math.abs(c.value) >= 1e9;
+}
+
+/** Whether a column only ever goes up or only ever goes down through the rows (and is not one value throughout), so a line over it does not double back. */
+function runsOneWay(rows: readonly Rec[], key: string): boolean {
+  const v = rows.map((r) => r[key]);
+  const same = v.every((x) => typeof x === typeof v[0] && (typeof x === "number" || typeof x === "string"));
+  if (!same) return false;
+  if (new Set(v).size < 2) return false;
+  const up = v.every((x, i) => i === 0 || (x as number | string) >= (v[i - 1] as number | string));
+  const down = v.every((x, i) => i === 0 || (x as number | string) <= (v[i - 1] as number | string));
+  return up || down;
+}
+
+/** The column to put on the x axis: the first date or time, else a number named like a position (day, year, step). */
+function chartX(columns: readonly Column[], rows: readonly Rec[]): Column | undefined {
+  return columns.find((c) => isDayOrTime(c) && runsOneWay(rows, c.key)) ?? columns.find((c) => typeof c.value === "number" && X_KEY.test(c.key) && runsOneWay(rows, c.key));
+}
+
+/** A list over time or position with numbers to plot: a line of up to three of the numeric columns that are not ids or the x itself. */
+const chartRule: ShapeRule = {
+  id: "chart",
+  suggest: (s) => {
+    const t = isData(s) ? tableOf(s) : null;
+    if (!t || t.list.size < MIN_CHART_POINTS || t.rows.length < MIN_CHART_POINTS) return null;
+    const columns = scalarColumns(t.rows);
+    const x = chartX(columns, t.rows);
+    if (!x) return null;
+    const numeric = columns.filter((c) => c.key !== x.key && typeof c.value === "number" && Number.isFinite(c.value) && !ID_KEY.test(c.key) && t.rows.every((r) => r[c.key] === undefined || r[c.key] === null || typeof r[c.key] === "number"));
+    const y = numeric.slice(0, MAX_CHART_SERIES);
+    if (y.length === 0) return null;
+    const axis = (c: Column) => ({ path: childPath("$", c.key), label: labelFor(c.key), format: formatFor(c.value, c.key) });
+    const chart: ChartSpec = { kind: "line", source: { kind: "list", x: axis(x), y: y.map(axis) } };
+    return { type: "chart", title: `${t.title} by ${labelFor(x.key).toLowerCase()}`, why: `${t.list.size} points over ${labelFor(x.key).toLowerCase()}`, fields: [], list: t.list, chart };
+  },
+};
+
 const fieldsRule: ShapeRule = {
   id: "fields",
   suggest: (s) => {
@@ -192,7 +239,7 @@ const textRule: ShapeRule = {
   },
 };
 
-export const RULES: readonly ShapeRule[] = [imageRule, tableRule, fieldsRule, statusRule, numberRule, textRule];
+export const RULES: readonly ShapeRule[] = [imageRule, tableRule, chartRule, fieldsRule, statusRule, numberRule, textRule];
 
 const jsonFallback: ShapeRule = {
   id: "json",

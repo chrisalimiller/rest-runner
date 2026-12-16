@@ -22,7 +22,7 @@
 @keyframes rr-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rr-fade-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes rr-stagger-in { from { opacity: 0; transform: translateY(var(--rr-y, 8px)); } to { opacity: 1; transform: none; } }
-@keyframes rr-block-reveal { from { opacity: 0; filter: blur(2px); } to { opacity: 1; filter: blur(0); } }
+@keyframes rr-block-reveal { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rr-action-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes rr-opacity-in { from { opacity: 0; } to { opacity: 1; } }
 

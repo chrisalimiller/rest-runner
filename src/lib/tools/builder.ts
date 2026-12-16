@@ -3,16 +3,24 @@ import { requestPlaceholders } from "../request";
 import { parsePath } from "../testing/jsonPath";
 import type { HttpMethod, ResponseResult } from "../types";
 import { callBody, pickRows } from "./engine";
+import { blankChart, chartAxes, chartListId, resetChartSource } from "./chartSpec";
+import { cleanCacheSeconds } from "./tools";
+import { cleanInput, emptySource, inputRefs, newToolInput, validateInput } from "./inputs";
+import { cleanRules } from "./formatRules";
 import { refBreadcrumb } from "./listText";
 import { metaLabel, parsedBody } from "./responseValue";
 import { callDependencies, orderCalls } from "./order";
+import { addBlock, normalizeToolLayout } from "./layout";
 import { newBlock, newCall, validateTool } from "./tools";
+import { setFieldHistory } from "./trackable";
 import {
-  MAX_BLOCKS_PER_ROW,
   type BlockField,
   type BlockType,
   type CallResult,
+  type DerivedVariable,
   type FieldFormat,
+  type FormatRule,
+  type InputSource,
   type ListRef,
   type Paginate,
   type PickRowSetting,
@@ -21,6 +29,7 @@ import {
   type ToolBlock,
   type ToolCall,
   type ToolInput,
+  type ToolInputKind,
   type ToolProblem,
 } from "./types";
 import { BADGE_COLOURS, tableRows, visibleColumns, type BadgeColour } from "./view";
@@ -49,6 +58,7 @@ export const BLOCK_INFO: readonly BlockInfo[] = [
   { type: "json", label: "JSON", hint: "The response, or part of it, as it came" },
   { type: "text", label: "Text", hint: "A text or HTML response, or the part a pattern finds" },
   { type: "image", label: "Image", hint: "An image the request returns" },
+  { type: "chart", label: "Chart", hint: "A line, bar or area of a list over time" },
   { type: "note", label: "Note", hint: "Text you write, such as a tip" },
   { type: "action", label: "Action", hint: "A button that runs a write request" },
 ];
@@ -64,96 +74,18 @@ export function filterBlockTypes(query: string): BlockInfo[] {
   return BLOCK_INFO.filter((b) => b.type.startsWith(q) || b.label.toLowerCase().startsWith(q) || b.hint.toLowerCase().split(/\W+/).some((w) => w.startsWith(q)));
 }
 
-/** Blocks grouped by row, rows in order, blocks in array order. */
-export function groupRows(blocks: readonly ToolBlock[]): ToolBlock[][] {
-  const rows = new Map<number, ToolBlock[]>();
-  for (const b of blocks) rows.set(b.row, [...(rows.get(b.row) ?? []), b]);
-  return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([, list]) => list);
-}
-
-function flatten(rows: ToolBlock[][]): ToolBlock[] {
-  const out: ToolBlock[] = [];
-  let row = 0;
-  for (const r of rows) {
-    if (r.length === 0) continue;
-    for (let i = 0; i < r.length; i += MAX_BLOCKS_PER_ROW) {
-      for (const b of r.slice(i, i + MAX_BLOCKS_PER_ROW)) out.push(b.row === row ? b : { ...b, row });
-      row++;
-    }
-  }
-  return out;
-}
-
-/** Rows counted 0, 1, 2 with no gaps, in order, and none with more than MAX_BLOCKS_PER_ROW blocks (extra blocks start a new row). */
-export function normalizeBlocks(blocks: readonly ToolBlock[]): ToolBlock[] {
-  return flatten(groupRows(blocks));
-}
-
-export type DropTarget =
-  /** A row of its own, placed before row `index` (the number of rows puts it last). Rows are counted before the move. */
-  | { kind: "new-row"; index: number }
-  /** Into `row`, before the block at `position` (the row's length puts it last). Counted before the move. */
-  | { kind: "in-row"; row: number; position: number };
-
-function sameLayout(a: readonly ToolBlock[], b: readonly ToolBlock[]): boolean {
-  return a.length === b.length && a.every((x, i) => x.id === b[i].id && x.row === b[i].row);
-}
-
-/** Moves a block. Returns the same array when nothing changes (unknown block, a full row, or the block would land where it is). */
-export function moveBlock(blocks: readonly ToolBlock[], id: string, target: DropTarget): ToolBlock[] {
-  const same = blocks as ToolBlock[];
-  const start = normalizeBlocks(blocks);
-  const rows = groupRows(start);
-  const fromRow = rows.findIndex((r) => r.some((b) => b.id === id));
-  if (fromRow < 0) return same;
-  const block = rows[fromRow].find((b) => b.id === id)!;
-  const fromPos = rows[fromRow].indexOf(block);
-  const next: ToolBlock[][] = rows.map((r) => r.filter((b) => b.id !== id));
-  if (target.kind === "new-row") {
-    const at = Math.max(0, Math.min(rows.length, target.index));
-    next.splice(at, 0, [block]);
-    // The emptied row is dropped by flatten, which keeps the order of the rest.
-  } else {
-    const row = Math.max(0, Math.min(rows.length - 1, target.row));
-    let position = Math.max(0, Math.min(rows[row].length, target.position));
-    if (row === fromRow && fromPos < position) position -= 1;
-    if (next[row].length >= MAX_BLOCKS_PER_ROW) return same;
-    next[row].splice(position, 0, block);
-  }
-  const out = flatten(next);
-  return sameLayout(out, start) && sameLayout(start, blocks) ? same : out;
-}
-
-export type BlockStep = "up" | "down" | "left" | "right";
-
-/** The keyboard way to move a block: left and right inside a row, up and down between rows. */
-export function stepBlock(blocks: readonly ToolBlock[], id: string, step: BlockStep): ToolBlock[] {
-  const same = blocks as ToolBlock[];
-  const rows = groupRows(normalizeBlocks(blocks));
-  const r = rows.findIndex((row) => row.some((b) => b.id === id));
-  if (r < 0) return same;
-  const p = rows[r].findIndex((b) => b.id === id);
-  const alone = rows[r].length === 1;
-  switch (step) {
-    case "left":
-      return p === 0 ? same : moveBlock(blocks, id, { kind: "in-row", row: r, position: p - 1 });
-    case "right":
-      return p === rows[r].length - 1 ? same : moveBlock(blocks, id, { kind: "in-row", row: r, position: p + 2 });
-    case "up":
-      if (alone) return r === 0 ? same : moveBlock(blocks, id, { kind: "new-row", index: r - 1 });
-      return moveBlock(blocks, id, { kind: "new-row", index: r });
-    case "down":
-      if (alone) return r === rows.length - 1 ? same : moveBlock(blocks, id, { kind: "new-row", index: r + 2 });
-      return moveBlock(blocks, id, { kind: "new-row", index: r + 1 });
-  }
-}
-
-/** Whether a block can go into `row` (it is in that row already, or the row has room). */
-export function rowHasRoom(blocks: readonly ToolBlock[], row: number, movingId?: string): boolean {
-  const r = groupRows(normalizeBlocks(blocks))[row];
-  if (!r) return false;
-  return r.filter((b) => b.id !== movingId).length < MAX_BLOCKS_PER_ROW;
-}
+export {
+  addBlock,
+  deleteBlock,
+  duplicateBlock,
+  groupRows,
+  moveBlock,
+  normalizeBlocks,
+  rowHasRoom,
+  stepBlock,
+  type BlockStep,
+  type DropTarget,
+} from "./layout";
 
 /** A new block of a type, filled in with what is obvious: an input block shows the first input no block shows yet. */
 export function blankBlock(tool: Tool, type: BlockType): ToolBlock {
@@ -164,15 +96,7 @@ export function blankBlock(tool: Tool, type: BlockType): ToolBlock {
   }
   if (type === "note") return newBlock(type, 0, { text: "" });
   const call = type === "action" ? tool.calls.find((c) => c.write) : tool.calls.length === 1 ? tool.calls[0] : undefined;
-  return newBlock(type, 0, call ? { callId: call.id } : {});
-}
-
-/** Adds a block as a row of its own, last unless `atRow` says where. */
-export function addBlock(blocks: readonly ToolBlock[], block: ToolBlock, atRow?: number): ToolBlock[] {
-  const rows = groupRows(normalizeBlocks(blocks));
-  const at = atRow === undefined ? rows.length : Math.max(0, Math.min(rows.length, atRow));
-  rows.splice(at, 0, [{ ...block, row: at }]);
-  return flatten(rows);
+  return newBlock(type, 0, { ...(call ? { callId: call.id } : {}), ...(type === "chart" ? { chart: blankChart() } : {}) });
 }
 
 /**
@@ -180,31 +104,21 @@ export function addBlock(blocks: readonly ToolBlock[], block: ToolBlock, atRow?:
  * block (a blank one the person just added) becomes the suggestion and keeps its place; without, a new block goes last.
  */
 export function connectSuggestion(tool: Tool, callId: string, s: Suggestion, blockId?: string): { tool: Tool; block: ToolBlock } {
-  const filled = { type: s.type, title: s.title, callId, fields: s.fields.map((f) => ({ ...f })) };
+  const filled = { type: s.type, title: s.title, callId, fields: s.fields.map((f) => ({ ...f })), ...(s.chart ? { chart: s.chart } : {}) };
   const old = blockId ? tool.blocks.find((b) => b.id === blockId) : undefined;
   if (old) {
-    const block: ToolBlock = { id: old.id, row: old.row, ...filled };
+    const block: ToolBlock = {
+      id: old.id,
+      row: old.row,
+      ...(old.span !== undefined ? { span: old.span } : {}),
+      ...(old.sectionId !== undefined ? { sectionId: old.sectionId } : {}),
+      ...filled,
+    };
     return { tool: { ...tool, blocks: tool.blocks.map((b) => (b.id === old.id ? block : b)) }, block };
   }
   const made = newBlock(s.type, 0, filled);
-  const blocks = addBlock(tool.blocks, made);
+  const blocks = addBlock(tool.blocks, made, undefined, tool.layout?.sections);
   return { tool: { ...tool, blocks }, block: blocks.find((b) => b.id === made.id) ?? made };
-}
-
-export function deleteBlock(blocks: readonly ToolBlock[], id: string): ToolBlock[] {
-  return normalizeBlocks(blocks.filter((b) => b.id !== id));
-}
-
-/** A copy right after the block, in the same row when there is room, else in a row of its own below. */
-export function duplicateBlock(blocks: readonly ToolBlock[], id: string, newBlockId: string): ToolBlock[] {
-  const rows = groupRows(normalizeBlocks(blocks));
-  const r = rows.findIndex((row) => row.some((b) => b.id === id));
-  if (r < 0) return blocks as ToolBlock[];
-  const src = rows[r].find((b) => b.id === id)!;
-  const copy: ToolBlock = { ...src, id: newBlockId, fields: src.fields.map((f) => ({ ...f })) };
-  if (rows[r].length < MAX_BLOCKS_PER_ROW) rows[r].splice(rows[r].indexOf(src) + 1, 0, copy);
-  else rows.splice(r + 1, 0, [copy]);
-  return flatten(rows);
 }
 
 export function updateBlock(tool: Tool, id: string, patch: Partial<ToolBlock>): Tool {
@@ -259,7 +173,7 @@ export function removeCall(tool: Tool, callId: string): Tool {
     });
   // A table's columns from the removed call go with it.
   const blocks = tool.blocks.map((b) => {
-    if (b.callId === callId) return { ...without(b, "callId"), fields: [] };
+    if (b.callId === callId) return resetChartSource({ ...without(b, "callId"), fields: [] });
     return b.fields.some((f) => f.callId === callId) ? { ...b, fields: b.fields.filter((f) => f.callId !== callId) } : b;
   });
   return { ...tool, calls, blocks };
@@ -274,7 +188,10 @@ export function renameCall(tool: Tool, callId: string, name: string): Tool {
 }
 
 export function setCallWrite(tool: Tool, callId: string, write: boolean): Tool {
-  return updateCall(tool, callId, { write });
+  return {
+    ...tool,
+    calls: tool.calls.map((call) => call.id === callId ? { ...(write ? without(call, "cacheSeconds") : call), write } : call),
+  };
 }
 
 /** Sets or clears "ask me to pick a row". A call with lists keeps them and does not get a pick-a-row setting (a call has one or the other). */
@@ -340,7 +257,7 @@ export function dependentCallIds(tool: Tool, callId: string, findRequest?: Reque
     grew = false;
     for (const c of tool.calls) {
       if (out.has(c.id) || c.id === callId) continue;
-      const deps = callDependencies(c, placeholders(c), byId);
+      const deps = callDependencies(c, placeholders(c), byId, tool.inputs);
       if (deps.includes(callId) || deps.some((d) => out.has(d))) {
         out.add(c.id);
         grew = true;
@@ -367,10 +284,14 @@ export type CallGroups = { ok: true; groups: CallGroup[] } | { ok: false; messag
 
 /** Calls in run order: "Step 1" holds the calls that need only inputs, "Step 2" the calls that need Step 1, and so on. */
 export function callGroups(tool: Tool, findRequest: RequestLookup): CallGroups {
-  const order = orderCalls(tool.calls, (c) => {
-    const def = findRequest(c.requestId);
-    return def ? requestPlaceholders(def) : null;
-  });
+  const order = orderCalls(
+    tool.calls,
+    (c) => {
+      const def = findRequest(c.requestId);
+      return def ? requestPlaceholders(def) : null;
+    },
+    tool.inputs,
+  );
   if (!order.ok) return { ok: false, message: order.message, cycle: order.cycle, groups: tool.calls.length ? [{ label: "Calls", calls: tool.calls }] : [] };
   return { ok: true, groups: order.levels.map((calls, i) => ({ label: `Step ${i + 1}`, calls })) };
 }
@@ -382,8 +303,7 @@ export interface CallNeed {
 }
 
 function toolInputLabel(tool: Tool, name: string): string {
-  const i = tool.inputs.find((x) => x.name === name);
-  return i ? i.label || i.name : name;
+  return inputRefs(tool).find((r) => r.ref === name)?.label ?? name;
 }
 
 /** What a call needs: each placeholder of its request and where it is filled from. Null when the request is missing. */
@@ -414,6 +334,7 @@ export function callGives(tool: Tool, call: ToolCall): string[] {
     // A column from a per-item call is that call's, not this block's call's.
     for (const f of b.fields) if (f.callId === undefined && f.path.trim() && f.path !== "$") out.push(f.label || labelForPath(f.path));
     for (const f of b.fields) if (f.callId === undefined && f.list && (!f.path.trim() || f.path === "$")) out.push(f.label || "item");
+    if (b.type === "chart" && b.chart) for (const a of chartAxes(b.chart)) if (a.path.trim()) out.push(a.label || labelForPath(a.path));
     if (b.type === "json" && b.fields.length === 0) out.push("whole response");
     if (b.type === "text" || b.type === "image") out.push(b.type === "text" ? "response text" : "image");
   }
@@ -425,44 +346,44 @@ export function callGives(tool: Tool, call: ToolCall): string[] {
 
 // ---- tool inputs ----
 
-export function addInput(tool: Tool): { tool: Tool; input: ToolInput } {
-  const name = uniqueName("input", tool.inputs.map((i) => i.name));
-  const input: ToolInput = { name, label: name, kind: "text" };
+export function addInput(tool: Tool, kind: ToolInputKind = "text"): { tool: Tool; input: ToolInput } {
+  const name = uniqueName("input", [...tool.inputs.map((i) => i.name), ...(tool.derived ?? []).map((d) => d.name)]);
+  const input = newToolInput(name, kind);
   return { tool: { ...tool, inputs: [...tool.inputs, input] }, input };
 }
 
-/** Changes an input. Renaming it keeps the calls and blocks that use it pointing at it. */
-export function updateInput(tool: Tool, name: string, patch: Partial<ToolInput>): Tool {
-  const inputs = tool.inputs.map((i) => {
-    if (i.name !== name) return i;
-    const next: ToolInput = { ...i, ...patch };
-    if (next.kind === "dropdown" && !next.options) next.options = [];
-    if (next.kind === "text") delete next.options;
-    return next;
-  });
-  if (patch.name === undefined || patch.name === name) return { ...tool, inputs };
-  const to = patch.name;
-  return {
-    ...tool,
-    inputs,
-    calls: tool.calls.map((c) => {
-      if (!Object.values(c.mappings).some((m) => m.input === name)) return c;
-      return { ...c, mappings: Object.fromEntries(Object.entries(c.mappings).map(([k, m]) => [k, m.input === name ? { ...m, input: to } : m])) };
-    }),
-    blocks: tool.blocks.map((b) => (b.inputName === name ? { ...b, inputName: to } : b)),
-  };
+/** What an edit of an input may change. A field the input's kind does not have is ignored; `source` changes the parts it names. */
+export interface InputPatch {
+  name?: string;
+  label?: string;
+  kind?: ToolInputKind;
+  default?: string;
+  options?: string[];
+  min?: number;
+  max?: number;
+  step?: number;
+  onText?: string;
+  offText?: string;
+  source?: Partial<InputSource>;
 }
 
-/** Removes an input. What used it falls back: mappings lose the input source, input blocks lose their input. */
-export function removeInput(tool: Tool, name: string): Tool {
+/** The names a mapping may use for this input (a range is two). */
+function refsOf(input: ToolInput): string[] {
+  return input.kind === "date-range" ? [`${input.name}.from`, `${input.name}.to`] : [input.name];
+}
+
+/** Rewrites every mapping that names `ref` (`rewrite` gives its new name, or null to drop the input source) and every input block that shows it. */
+function remapRefs(tool: Tool, rewrite: (ref: string) => string | null | undefined): Tool {
+  const touched = (m: PlaceholderMapping) => m.input !== undefined && rewrite(m.input) !== undefined;
   return {
     ...tool,
-    inputs: tool.inputs.filter((i) => i.name !== name),
     calls: tool.calls.map((c) => {
-      if (!Object.values(c.mappings).some((m) => m.input === name)) return c;
+      if (!Object.values(c.mappings).some(touched)) return c;
       const mappings: Record<string, PlaceholderMapping> = {};
       for (const [k, m] of Object.entries(c.mappings)) {
-        if (m.input !== name) mappings[k] = m;
+        const to = m.input === undefined ? undefined : rewrite(m.input);
+        if (to === undefined) mappings[k] = m;
+        else if (to !== null) mappings[k] = { ...m, input: to };
         else {
           const rest = without(m, "input");
           if (!isEmptyMapping(rest)) mappings[k] = rest;
@@ -470,8 +391,72 @@ export function removeInput(tool: Tool, name: string): Tool {
       }
       return { ...c, mappings };
     }),
-    blocks: tool.blocks.map((b) => (b.inputName === name ? without(b, "inputName") : b)),
+    blocks: tool.blocks.map((b) => {
+      const to = b.inputName === undefined ? undefined : rewrite(b.inputName);
+      return to === undefined ? b : to === null ? without(b, "inputName") : { ...b, inputName: to };
+    }),
   };
+}
+
+/** `from` written as `to` wherever an expression reads it by name (`days`, and `dates.from` when `from` is `dates`). Text in quotes is left alone. */
+export function renameInExpression(expr: string, from: string, to: string): string {
+  return expr.replace(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|([A-Za-z_$][\w$.]*)/g, (match, quoted: string | undefined, name: string | undefined) =>
+    quoted !== undefined || name === undefined ? match : name === from || name.startsWith(`${from}.`) ? to + name.slice(from.length) : match,
+  );
+}
+
+/** Changes an input. Renaming it keeps the calls, blocks and derived values that use it pointing at it. */
+export function updateInput(tool: Tool, name: string, patch: InputPatch): Tool {
+  const old = tool.inputs.find((i) => i.name === name);
+  if (!old) return tool;
+  const { source, ...rest } = patch;
+  const candidate = cleanInput({ ...old, ...rest, ...(old.kind === "select-from-call" || patch.kind === "select-from-call" ? { source: { ...emptySource(), ...(old.kind === "select-from-call" ? old.source : {}), ...source } } : {}) }) ?? old;
+  // A default that is not good for the new kind is dropped rather than kept to fail later.
+  const next: ToolInput = candidate.default !== undefined && validateInput(candidate, candidate.default) !== null ? (({ default: _bad, ...keep }) => keep as ToolInput)(candidate) : candidate;
+  let out: Tool = { ...tool, inputs: tool.inputs.map((i) => (i === old ? next : i)) };
+  // A range is two values: a mapping to a name the input no longer has (the whole of a range, or a part of what is not one) would send nothing.
+  const kept = new Set(refsOf({ ...next, name }));
+  const lost = new Set(refsOf(old).filter((r) => !kept.has(r)));
+  if (lost.size > 0) out = remapRefs(out, (ref) => (lost.has(ref) ? null : undefined));
+  const to = next.name;
+  if (to !== name) {
+    out = remapRefs(out, (ref) => (ref === name ? to : ref.startsWith(`${name}.`) && old.kind === "date-range" && next.kind === "date-range" ? `${to}${ref.slice(name.length)}` : undefined));
+    if (out.derived) out = { ...out, derived: out.derived.map((d) => ({ ...d, expr: renameInExpression(d.expr, name, to) })) };
+  }
+  return out;
+}
+
+/** Removes an input. What used it falls back: mappings lose the input source, input blocks lose their input. */
+export function removeInput(tool: Tool, name: string): Tool {
+  const old = tool.inputs.find((i) => i.name === name);
+  // An input block names the input itself, a mapping names it or (for a range) one of its parts.
+  const refs = new Set([name, ...(old ? refsOf(old) : [])]);
+  return remapRefs({ ...tool, inputs: tool.inputs.filter((i) => i.name !== name) }, (ref) => (refs.has(ref) ? null : undefined));
+}
+
+// ---- derived values ----
+
+export function addDerived(tool: Tool): Tool {
+  const name = uniqueName("value", [...tool.inputs.map((i) => i.name), ...(tool.derived ?? []).map((d) => d.name)]);
+  return { ...tool, derived: [...(tool.derived ?? []), { name, expr: "" }] };
+}
+
+/** Changes a derived value. Renaming it keeps the mappings and later derived values that use it pointing at it. */
+export function updateDerived(tool: Tool, index: number, patch: Partial<DerivedVariable>): Tool {
+  const old = tool.derived?.[index];
+  if (!old) return tool;
+  const next = { ...old, ...patch };
+  let out: Tool = { ...tool, derived: (tool.derived ?? []).map((d, i) => (i === index ? next : { ...d, expr: next.name !== old.name && i > index ? renameInExpression(d.expr, old.name, next.name) : d.expr })) };
+  if (next.name !== old.name) out = remapRefs(out, (ref) => (ref === old.name ? next.name : undefined));
+  return out;
+}
+
+export function removeDerived(tool: Tool, index: number): Tool {
+  const old = tool.derived?.[index];
+  if (!old) return tool;
+  const derived = (tool.derived ?? []).filter((_, i) => i !== index);
+  const { derived: _gone, ...rest } = remapRefs(tool, (ref) => (ref === old.name ? null : undefined));
+  return derived.length > 0 ? { ...rest, derived } : rest;
 }
 
 /** Options typed one per line or separated by commas. */
@@ -621,6 +606,12 @@ export function setPaginate(tool: Tool, callId: string, paginate: Paginate | nul
   return { ...tool, calls: tool.calls.map((c) => (c.id !== callId ? c : paginate && !c.write ? { ...c, paginate } : without(c, "paginate"))) };
 }
 
+/** Sets how long a lookup call's answer is reused (see cleanCacheSeconds), or clears it. A write call never keeps one. */
+export function setCacheSeconds(tool: Tool, callId: string, seconds: number | undefined): Tool {
+  const clean = cleanCacheSeconds(seconds);
+  return { ...tool, calls: tool.calls.map((c) => (c.id !== callId ? c : clean && !c.write ? { ...c, cacheSeconds: clean } : without(c, "cacheSeconds"))) };
+}
+
 /** A good label to show when picking a row: the first of name, title, label, number, id, else the first text value. */
 export function guessLabelPath(row: unknown): string {
   if (!row || typeof row !== "object" || Array.isArray(row)) return "";
@@ -700,7 +691,8 @@ function readSample(sample: unknown, path: string): unknown {
   return cur;
 }
 
-function fieldFor(path: string, sample: unknown): BlockField {
+/** A field for a path clicked in a sample: the path, a label made from it, and the format its value suggests. */
+export function fieldFor(path: string, sample: unknown): BlockField {
   return { path, label: labelForPath(path), format: guessFormat(readSample(sample, path), path) };
 }
 
@@ -730,7 +722,15 @@ export function addFieldByPath(block: ToolBlock, path: string, sample: unknown):
 }
 
 export function updateField(block: ToolBlock, index: number, patch: Partial<BlockField>): ToolBlock {
-  return { ...block, fields: block.fields.map((f, i) => (i === index ? { ...f, ...patch } : f)) };
+  return tidyHistory({ ...block, fields: block.fields.map((f, i) => (i === index ? { ...f, ...patch } : f)) });
+}
+
+/**
+ * Keep history and Alert on only the fields that may keep one (see fieldCanTrack). A field changed to a date, a yes/no or a list joined into
+ * text may not, and the popover that sets them is not shown for it, so they would stay set where nobody can turn them off. The same block comes back when nothing changes.
+ */
+export function tidyHistory(block: ToolBlock): ToolBlock {
+  return block.fields.reduce((b, f, i) => setFieldHistory(b, i, { track: f.track === true, alert: f.alert === true }), block);
 }
 
 /** Hides a column of a table, or shows it again. The last shown column cannot be hidden: a table always has one. */
@@ -766,6 +766,8 @@ export function sampleFor(call: ToolCall, result: CallResult | undefined): unkno
 export function blockSample(block: ToolBlock, call: ToolCall | undefined, result: CallResult | undefined, resolve?: ValueResolver): unknown {
   if (!call || !result || result.state !== "done") return undefined;
   if (block.type === "table") return tableRows(call, result, block.listId, resolve)[0];
+  // A chart reads an item of its list the way a table reads a row: its x and series are paths inside one item.
+  if (block.type === "chart") return tableRows(call, result, chartListId(block.chart), resolve)[0];
   return sampleFor(call, result);
 }
 
@@ -813,9 +815,23 @@ export function isDirty(saved: Tool | undefined, draft: Tool | undefined): boole
   return !!draft && !!saved && !toolsEqual(saved, draft);
 }
 
-/** The tool as it is kept on Save: rows counted without gaps, mappings of unused placeholders dropped. */
+/** Rules still being typed (a comparison with no value yet) are dropped, and a field left with none has no `rules` at all. */
+export function tidyRules(block: ToolBlock): ToolBlock {
+  if (!block.fields.some((f) => f.rules !== undefined)) return block;
+  return {
+    ...block,
+    fields: block.fields.map((f) => {
+      const { rules, ...rest } = f;
+      const kept = cleanRules(rules);
+      return kept.length > 0 ? { ...rest, rules: kept } : rest;
+    }),
+  };
+}
+
+/** The tool as it is kept on Save: rows counted without gaps, mappings of unused placeholders dropped, unfinished colour rules dropped, history only where it can be kept. */
 export function tidyTool(tool: Tool, findRequest: RequestLookup): Tool {
-  return { ...pruneToolMappings(tool, findRequest), blocks: normalizeBlocks(tool.blocks) };
+  const normalized = normalizeToolLayout(pruneToolMappings(tool, findRequest));
+  return { ...normalized, blocks: normalized.blocks.map(tidyRules).map(tidyHistory) };
 }
 
 /** What stops a draft from being saved: errors such as a loop of calls. Warnings (a missing request) do not stop it. */
@@ -836,6 +852,14 @@ export function setFieldFormat(block: ToolBlock, index: number, format: FieldFor
   const f = block.fields[index];
   if (!f || f.format === format) return block;
   return updateField(block, index, { format });
+}
+
+/** A field's colour rules set in place. An empty list removes them. */
+export function setFieldRules(block: ToolBlock, index: number, rules: readonly FormatRule[]): ToolBlock {
+  const f = block.fields[index];
+  if (!f) return block;
+  const { rules: _was, ...rest } = f;
+  return { ...block, fields: block.fields.map((x, i) => (i === index ? (rules.length > 0 ? { ...rest, rules: [...rules] } : rest) : x)) };
 }
 
 /** A block's title typed in place. Trimmed; empty falls back to the call's name. The same block comes back when nothing changes. */

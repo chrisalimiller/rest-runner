@@ -4,6 +4,7 @@ import {
   addBlock,
   defaultPaginate,
   paginatePathOptions,
+  setCacheSeconds,
   setPaginate,
   switchPaginateKind,
   addCall,
@@ -40,6 +41,7 @@ import {
   removeCall,
   removeField,
   setFieldHidden,
+  setFieldRules,
   removeInput,
   rowHasRoom,
   saveBlockers,
@@ -47,6 +49,8 @@ import {
   setPickRow,
   sourceCalls,
   stepBlock,
+  tidyHistory,
+  tidyRules,
   tidyTool,
   togglePath,
   uniqueName,
@@ -57,7 +61,8 @@ import {
 import { sampleFindRequest, sampleTool } from "./sample";
 import { newBlock, newCall, newTool } from "./tools";
 import type { ResponseResult } from "../types";
-import { MAX_BLOCKS_PER_ROW, type CallResult, type ToolBlock } from "./types";
+import { toolsVersionNeeded } from "./toolsFile";
+import { MAX_BLOCKS_PER_ROW, type BlockField, type CallResult, type ToolBlock } from "./types";
 import { parseColourMap } from "./view";
 
 const find = sampleFindRequest();
@@ -198,7 +203,9 @@ describe("new blocks", () => {
   });
 
   it("the slash menu filters by name and hint", () => {
-    expect(filterBlockTypes("/").map((x) => x.type)).toHaveLength(10);
+    expect(filterBlockTypes("/").map((x) => x.type)).toHaveLength(11);
+    expect(filterBlockTypes("/ch").map((x) => x.type)).toEqual(["chart"]);
+    expect(filterBlockTypes("/line").map((x) => x.type)).toEqual(["chart"]);
     expect(filterBlockTypes("/ta").map((x) => x.type)).toEqual(["table"]);
     expect(filterBlockTypes("/num").map((x) => x.type)).toEqual(["number"]);
     expect(filterBlockTypes("/button").map((x) => x.type)).toEqual(["action"]);
@@ -232,6 +239,13 @@ describe("calls", () => {
     expect(sub.callId).toBeUndefined();
     expect(sub.fields).toEqual([]);
     expect(t.calls.find((c) => c.id === "c-devices")!.mappings.subscriberId).toEqual({ input: "subscriberId" });
+  });
+
+  it("removing a call empties a chart's paths and keeps how it is drawn", () => {
+    const t = sampleTool();
+    t.blocks = [newBlock("chart", 0, { id: "ch", callId: "c-subscriber", chart: { kind: "bar", stacked: true, source: { kind: "list", listId: "l", x: { path: "$.day", label: "Day", format: "date" }, y: [{ path: "$.n", label: "N", format: "number" }] } } })];
+    const chart = removeCall(t, "c-subscriber").blocks[0].chart!;
+    expect(chart).toEqual({ kind: "bar", stacked: true, source: { kind: "list", x: { path: "", label: "", format: "text" }, y: [] } });
   });
 
   it("removing a call keeps the other sources of a mapping", () => {
@@ -357,10 +371,10 @@ describe("tool inputs", () => {
 
   it("switching to text drops the options; to a dropdown gives an empty list", () => {
     let t = updateInput(sampleTool(), "subscriberId", { kind: "dropdown", options: ["a", "b"] });
-    expect(t.inputs[0].options).toEqual(["a", "b"]);
+    expect((t.inputs[0] as { options?: string[] }).options).toEqual(["a", "b"]);
     t = updateInput(t, "subscriberId", { kind: "text" });
-    expect(t.inputs[0].options).toBeUndefined();
-    expect(updateInput(sampleTool(), "subscriberId", { kind: "dropdown" }).inputs[0].options).toEqual([]);
+    expect((t.inputs[0] as { options?: string[] }).options).toBeUndefined();
+    expect((updateInput(sampleTool(), "subscriberId", { kind: "dropdown" }).inputs[0] as { options?: string[] }).options).toEqual([]);
   });
 
   it("removing an input falls back to the other sources", () => {
@@ -622,6 +636,20 @@ describe("paginatePathOptions", () => {
   });
 });
 
+describe("setCacheSeconds", () => {
+  const tool = { ...newTool("T"), calls: [newCall("r1", "A", "GET"), { ...newCall("r2", "B", "POST"), write: true }] };
+  it("sets a whole number of seconds up to a day on a lookup call, and clears it otherwise", () => {
+    const on = setCacheSeconds(tool, tool.calls[0].id, 60);
+    expect(on.calls[0].cacheSeconds).toBe(60);
+    expect(setCacheSeconds(on, tool.calls[0].id, undefined).calls[0]).not.toHaveProperty("cacheSeconds");
+    for (const bad of [0, -5, 1.5, 86401]) expect(setCacheSeconds(on, tool.calls[0].id, bad).calls[0]).not.toHaveProperty("cacheSeconds");
+    expect(setCacheSeconds(tool, tool.calls[0].id, 86400).calls[0].cacheSeconds).toBe(86400);
+  });
+  it("never on a write call", () => {
+    expect(setCacheSeconds(tool, tool.calls[1].id, 60).calls[1]).not.toHaveProperty("cacheSeconds");
+  });
+});
+
 describe("setPaginate", () => {
   const tool = { ...newTool("T"), calls: [newCall("r1", "A", "GET"), newCall("r2", "B", "POST")] };
   it("turns pagination on and off for one call, and never on a write call", () => {
@@ -722,5 +750,87 @@ describe("visibleFieldIndexes", () => {
   it("shows every field when all are hidden, and none for a block with no fields", () => {
     expect(visibleFieldIndexes(newBlock("table", 0, { fields: [field("a", true), field("b", true)] }))).toEqual([0, 1]);
     expect(visibleFieldIndexes(newBlock("table", 0, { fields: [] }))).toEqual([]);
+  });
+});
+
+describe("colour rules of a field", () => {
+  const rule = { when: { op: "gt" as const, value: "90" }, tone: "critical" as const };
+  const blockOf = () => newBlock("table", 0, { callId: "c-1", fields: [{ path: "$.a", label: "A", format: "percent" }, { path: "$.b", label: "B", format: "text" }] });
+
+  it("setFieldRules sets the rules of one field and leaves the others and the original alone", () => {
+    const blk = blockOf();
+    const next = setFieldRules(blk, 0, [rule]);
+    expect(next.fields[0].rules).toEqual([rule]);
+    expect(next.fields[1]).not.toHaveProperty("rules");
+    expect(blk.fields[0]).not.toHaveProperty("rules");
+  });
+
+  it("an empty list removes the key, so the tool does not need version 6 for it", () => {
+    const next = setFieldRules(setFieldRules(blockOf(), 0, [rule]), 0, []);
+    expect(next.fields[0]).not.toHaveProperty("rules");
+    expect(next.fields[0]).toEqual({ path: "$.a", label: "A", format: "percent" });
+  });
+
+  it("an unknown field changes nothing", () => {
+    const blk = blockOf();
+    expect(setFieldRules(blk, 5, [rule])).toBe(blk);
+  });
+
+  it("tidyRules drops a rule still waiting for its value and the key of a field left with none", () => {
+    const waiting = { when: { op: "eq" as const, value: "" }, tone: "good" as const };
+    const blk = setFieldRules(setFieldRules(blockOf(), 0, [waiting, rule]), 1, [waiting]);
+    const tidy = tidyRules(blk);
+    expect(tidy.fields[0].rules).toEqual([rule]);
+    expect(tidy.fields[1]).not.toHaveProperty("rules");
+  });
+
+  it("tidyRules returns a block without rules as it is, and tidyTool applies it on Save", () => {
+    const blk = blockOf();
+    expect(tidyRules(blk)).toBe(blk);
+    const waiting = { when: { op: "gt" as const, value: "" }, tone: "good" as const };
+    const tool = { ...newTool("T"), blocks: [setFieldRules(blk, 0, [waiting])] };
+    expect(tidyTool(tool, find).blocks[0].fields[0]).not.toHaveProperty("rules");
+  });
+});
+
+describe("Keep history and Alert follow what a field may keep", () => {
+  const tracked = (extra: Partial<BlockField> = {}) => newBlock("number", 0, { callId: "c-1", fields: [{ path: "$.n", label: "N", format: "number", track: true, alert: true, ...extra }] });
+
+  it("changing a tracked field to a date, a yes/no or a link clears both, and the tool needs no newer file version for it", () => {
+    for (const format of ["date", "relative", "yes-no", "link"] as const) {
+      const next = updateField(tracked(), 0, { format });
+      expect(next.fields[0]).toEqual({ path: "$.n", label: "N", format });
+    }
+    const tool = { ...newTool("T"), blocks: [updateField(tracked(), 0, { format: "date" })] };
+    expect(toolsVersionNeeded([tidyTool(tool, find)])).toBe(1);
+  });
+
+  it("changing it to another number format, or typing its label, keeps them", () => {
+    expect(updateField(tracked(), 0, { format: "money" }).fields[0]).toMatchObject({ track: true, alert: true });
+    expect(updateField(tracked(), 0, { label: "Count" }).fields[0]).toMatchObject({ track: true, alert: true });
+  });
+
+  it("reading the list joined into text, or all its rows, clears them", () => {
+    const joined = updateField(tracked(), 0, { list: { listId: "l1", item: { kind: "all", join: ", " } } });
+    expect(joined.fields[0]).not.toHaveProperty("track");
+    expect(joined.fields[0]).not.toHaveProperty("alert");
+    expect(updateField(tracked(), 0, { list: { listId: "l1", item: { kind: "count" } } }).fields[0]).toMatchObject({ track: true });
+  });
+
+  it("tidyTool clears what an earlier edit or a stored tool left on a field that cannot keep it, and leaves the rest as it is", () => {
+    const stale = { ...newTool("T"), blocks: [tracked({ format: "date" }), tracked({ format: "number" })] };
+    const tidy = tidyTool(stale, find);
+    expect(tidy.blocks[0].fields[0]).not.toHaveProperty("track");
+    expect(tidy.blocks[0].fields[0]).not.toHaveProperty("alert");
+    expect(tidy.blocks[1].fields[0]).toMatchObject({ track: true, alert: true });
+  });
+
+  it("an Alert with no history is cleared", () => {
+    expect(tidyHistory(tracked({ track: undefined })).fields[0]).not.toHaveProperty("alert");
+  });
+
+  it("tidyHistory returns the same block when nothing changes", () => {
+    const blk = tracked();
+    expect(tidyHistory(blk)).toBe(blk);
   });
 });

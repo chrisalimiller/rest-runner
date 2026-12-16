@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { listSourceOf } from "./chartSpec";
 import { sampleFindRequest, sampleTool } from "./sample";
 import { snapshotFileName, toToolSnapshot } from "./snapshot";
 import { newBlock } from "./tools";
@@ -109,5 +110,102 @@ describe("toToolSnapshot with a list shown as rows", () => {
     const html = await toToolSnapshot({ tool: t, results: { "c-subscriber": done("c-subscriber", { items }) }, inputs: {}, findRequest: sampleFindRequest(), at: "2026-01-02T03:04:05Z", secrets: [] });
     expect(html).toContain("<th>n</th>");
     expect(html).toContain("item-7");
+  });
+});
+
+describe("a Chart block in a saved page", () => {
+  const rows = Array.from({ length: 8 }, (_, i) => ({ day: `2026-12-0${i + 1}`, ok: 10 + i * 2, bad: 8 - i }));
+  const chartTool = (over: Partial<Tool["blocks"][number]> = {}): Tool => {
+    const t = sampleTool();
+    t.blocks = [
+      newBlock("chart", 0, {
+        callId: "c-invoices",
+        title: "Daily <trend>",
+        chart: { kind: "line", source: { kind: "list", x: { path: "$.day", label: "Day", format: "date" }, y: [{ path: "$.ok", label: "OK <b>", format: "number" }, { path: "$.bad", label: "Bad", format: "number" }] } },
+        ...over,
+      }),
+    ];
+    return t;
+  };
+  const page = (t: Tool, body: unknown) => toToolSnapshot({ tool: t, results: { "c-invoices": done("c-invoices", body) }, inputs: {}, findRequest: sampleFindRequest() });
+
+  it("is a static SVG with a path for each series, a legend, and the text summary, and nothing that runs", async () => {
+    const html = await page(chartTool(), { data: rows });
+    expect(html).toContain('<svg viewBox="0 0 640 260" role="img" aria-label="Line chart');
+    expect(html.match(/<path class="chart-line chart-s\d"/g)).toHaveLength(2);
+    expect(html).toContain('<ul class="chart-legend">');
+    expect(html).toContain("8 points from");
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("onpointermove");
+  });
+  it("carries the colours for both themes, from the same palette as the app", async () => {
+    const html = await page(chartTool(), { data: rows });
+    expect(html).toContain("--chart-1:#1f5fd0");
+    expect(html).toContain("prefers-color-scheme: dark");
+    expect(html).toContain("--chart-1:#58a6ff");
+  });
+  it("escapes the title and the series labels", async () => {
+    const html = await page(chartTool(), { data: rows });
+    expect(html).not.toContain("<trend>");
+    expect(html).not.toContain("OK <b>");
+    expect(html).toContain("OK &lt;b&gt;");
+  });
+  it("says why when there is nothing to draw, and draws bars as rects", async () => {
+    expect(await page(chartTool(), { nothing: 1 })).toContain("No list in the response to draw a chart from");
+    const bar = chartTool();
+    bar.blocks[0] = { ...bar.blocks[0], chart: { ...bar.blocks[0].chart!, kind: "bar" } };
+    expect(await page(bar, { data: rows })).toContain('<rect class="chart-bar chart-s1"');
+  });
+  it("keeps a 10 000 point chart small: the drawing is thinned, and the page says so", async () => {
+    const big = Array.from({ length: 10_000 }, (_, i) => ({ day: i, ok: Math.sin(i / 30), bad: Math.cos(i / 30) }));
+    const t = chartTool();
+    t.blocks[0] = { ...t.blocks[0], chart: { ...t.blocks[0].chart!, source: { ...listSourceOf(t.blocks[0].chart), x: { path: "$.day", label: "Day", format: "text" } } } };
+    const html = await page(t, { data: big });
+    expect(html.length).toBeLessThan(120_000);
+    expect(html).toContain("Drawn from 10,000 points.");
+  });
+  it("lists the points in a closed table, the first 500 of a longer set with how many there are", async () => {
+    const small = await page(chartTool(), { data: rows });
+    expect(small).toContain("<details class=\"chart-data\"><summary>Data table (8 points)</summary>");
+    expect(small.match(/<tr><td>/g)).toHaveLength(8);
+    expect(small).not.toContain("The first");
+    const big = Array.from({ length: 1200 }, (_, i) => ({ day: i, ok: i, bad: -i }));
+    const t = chartTool();
+    t.blocks[0] = { ...t.blocks[0], chart: { ...t.blocks[0].chart!, source: { ...listSourceOf(t.blocks[0].chart), x: { path: "$.day", label: "Day", format: "number" } } } };
+    const html = await page(t, { data: big });
+    expect(html.match(/<tr><td>/g)).toHaveLength(500);
+    expect(html).toContain("The first 500 of 1,200 points.");
+  });
+  it("draws a sparkline small, with no axes or legend", async () => {
+    const t = chartTool();
+    t.blocks[0] = { ...t.blocks[0], chart: { ...t.blocks[0].chart!, kind: "sparkline" } };
+    const html = await page(t, { data: rows });
+    expect(html).toContain('<figure class="chart-figure chart-figure-sparkline"');
+    expect(html).toContain('<svg viewBox="0 0 220 40"');
+    expect(html).not.toContain('<ul class="chart-legend">');
+    expect(html).not.toContain(`class="chart-tick"`);
+  });
+});
+
+describe("toToolSnapshot: flexible widths and sections", () => {
+  it("preserves 12-column spans, renders non-empty sections with escaped headings, and omits empty sections", async () => {
+    const t = sampleTool();
+    t.layout = {
+      sections: [
+        { id: "s1", title: "Billing & <Tax>" },
+        { id: "s2", title: "Empty" },
+      ],
+      tabs: true,
+    };
+    t.blocks = [
+      newBlock("note", 0, { id: "n1", title: "Wide", text: "Hello", span: 9, sectionId: "s1" }),
+      newBlock("note", 0, { id: "n2", title: "Narrow", text: "World", span: 3, sectionId: "s1" }),
+    ];
+    const html = await toToolSnapshot({ tool: t, results: {}, inputs: {}, findRequest: sampleFindRequest() });
+    expect(html).toContain("<h2>Billing &amp; &lt;Tax&gt;</h2>");
+    expect(html).not.toContain("<h2>Empty</h2>");
+    expect(html).toContain('style="--span:9"');
+    expect(html).toContain('style="--span:3"');
+    expect(html).toContain("@media (max-width: 719px)");
   });
 });

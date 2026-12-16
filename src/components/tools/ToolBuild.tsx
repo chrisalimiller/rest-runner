@@ -3,6 +3,7 @@ import type { Environment } from "../../lib/environments";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { newId } from "../../lib/ids";
 import { addBlock, blankBlock, blockLabel, deleteBlock, duplicateBlock, saveBlockers } from "../../lib/tools/builder";
+import { inputChoices } from "../../lib/tools/engine";
 import { captureDelete, isUndoShortcut, restoreDelete, type DeleteUndo } from "../../lib/tools/blockUndo";
 import type { PickableRequest } from "../../lib/testing/requestSources";
 import type { Suggestion } from "../../lib/tools/suggest";
@@ -90,7 +91,7 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
     const undo = undoRef.current;
     if (!undo || (expect && expect !== undo)) return;
     undoRef.current = null;
-    onChangeRef.current({ ...toolRef.current, blocks: restoreDelete(toolRef.current.blocks, undo) });
+    onChangeRef.current({ ...toolRef.current, blocks: restoreDelete(toolRef.current.blocks, undo, toolRef.current.layout?.sections) });
     setSelected(undo.block.id);
   }, []);
   useEffect(() => {
@@ -106,8 +107,9 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
     };
   }, [undoDelete]);
   const deleteWithUndo = (id: string) => {
-    const undo = captureDelete(tool.blocks, id);
-    onChange({ ...tool, blocks: deleteBlock(tool.blocks, id) });
+    const sections = tool.layout?.sections;
+    const undo = captureDelete(tool.blocks, id, sections);
+    onChange({ ...tool, blocks: deleteBlock(tool.blocks, id, sections) });
     if (selected === id) setSelected(null);
     if (!undo) return;
     undoRef.current = undo;
@@ -121,9 +123,10 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
     });
   };
   const setBlocks = (blocks: ToolBlock[]) => onChange({ ...tool, blocks });
-  const addBlockOfType = (type: BlockType) => {
-    const block = blankBlock(tool, type);
-    onChange({ ...tool, blocks: addBlock(tool.blocks, block) });
+  const addBlockOfType = (type: BlockType, sectionId?: string) => {
+    const base = blankBlock(tool, type);
+    const block: ToolBlock = sectionId ? { ...base, sectionId } : base;
+    onChange({ ...tool, blocks: addBlock(tool.blocks, block, undefined, tool.layout?.sections) });
     setSelected(block.id);
     setConnect({ blockId: block.id });
   };
@@ -171,7 +174,7 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
         aria-label="Run with sample"
       >
         {barInputs.map((i) => (
-          <InputControl key={i.name} input={i} value={state.inputs[i.name] ?? ""} onChange={(v) => actions.onInput(i.name, v)} onEnter={run} />
+          <InputControl key={i.name} input={i} value={state.inputs[i.name] ?? ""} onChange={(v) => actions.onInput(i.name, v)} onEnter={run} choices={inputChoices(i, state.results)} />
         ))}
         <button type="submit" className="send tool-lookup" disabled={state.running || blockers.length > 0 || noCalls} title={blockers[0]?.message ?? (noCalls ? "Add a lookup request first" : "Sends this tool's lookup requests with the sample values and fills every block")}>
           Run with sample
@@ -222,8 +225,9 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
           onSelect={setSelected}
           onConnect={(id) => setConnect({ blockId: id })}
           onBlocks={setBlocks}
+          onTool={onChange}
           onAdd={addBlockOfType}
-          onDuplicate={(id) => onChange({ ...tool, blocks: duplicateBlock(tool.blocks, id, newId()) })}
+          onDuplicate={(id) => onChange({ ...tool, blocks: duplicateBlock(tool.blocks, id, newId(), tool.layout?.sections) })}
           onDelete={deleteWithUndo}
           onStartFromRequest={onStartFromRequest}
         />

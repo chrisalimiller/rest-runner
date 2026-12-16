@@ -1,4 +1,5 @@
 import { blockLabel } from "../../lib/tools/builder";
+import { chartAxes } from "../../lib/tools/chartSpec";
 import type { Suggestion } from "../../lib/tools/suggest";
 import "./starterViews.css";
 
@@ -29,7 +30,7 @@ export function StarterViews({ views, shownIndex, onChoose, onDismiss }: Props) 
                 {i === shownIndex ? " · on the page" : ""}
               </span>
               <span className="cd-suggest-why">{s.why}</span>
-              {s.fields.length > 0 && <span className="cd-suggest-fields muted small">{s.fields.map((f) => f.label).join(", ")}</span>}
+              {(s.chart ?? s.fields.length > 0) && <span className="cd-suggest-fields muted small">{(s.chart ? chartAxes(s.chart) : s.fields).map((f) => f.label).join(", ")}</span>}
             </button>
           </li>
         ))}

@@ -1251,6 +1251,68 @@ button.call-request:hover {
   gap: 16px;
 }
 
+/* Colour rules of a field: "[is greater than] [90] [Critical] [x]", wrapping when the room is narrow (the field popover). */
+.rule-editor {
+  border: 1px solid var(--border-muted);
+  border-radius: var(--r-md);
+  margin: 0;
+  padding: 6px 8px 8px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rule-editor legend {
+  padding: 0 4px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.rule-editor-empty {
+  border: 0;
+  padding: 0;
+}
+
+.rule-editor-empty legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rule-hint {
+  margin: 0;
+}
+
+.rule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.rule-row .rule-op {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+
+.rule-row .rule-value {
+  flex: 1 1 80px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.rule-row .rule-tone {
+  flex: 0 0 96px;
+}
+
+.rule-add {
+  align-self: flex-start;
+}
+
 /* ---- sample JSON tree ---- */
 
 .json-tree {
@@ -1910,6 +1972,7 @@ button.call-request:hover {
   position: fixed;
   z-index: 70;
   width: 260px;
+  overflow-y: auto;
   box-sizing: border-box;
   display: grid;
   gap: 10px;
@@ -1932,6 +1995,20 @@ button.call-request:hover {
   width: 100%;
   box-sizing: border-box;
   color: var(--text);
+}
+
+/* Keep history and Alert: two plain checkboxes under the colour rules. */
+.block-edit-history {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.block-edit-history p {
+  margin: 0;
 }
 
 .block-edit-foot {
@@ -1988,6 +2065,202 @@ button.call-request:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .tool-edit-btn {
+    transition: none;
+  }
+}
+
+.ts-derived-main {
+  grid-template-columns: minmax(0, 0.5fr) minmax(0, 1.5fr) auto;
+}
+
+.ts-input-extra {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+.ts-input-extra p {
+  grid-column: 1 / -1;
+}
+
+
+.build-col-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.build-page-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.build-tabs-toggle {
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.build-span-pill {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  padding: 0 5px;
+  border-radius: var(--r-xs);
+  background: var(--bg-hover);
+}
+
+.build-block.is-resizing {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.build-resize-handle {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  right: -7px;
+  width: 12px;
+  z-index: 4;
+  cursor: col-resize;
+  border-radius: var(--r-xs);
+  outline: none;
+}
+
+.build-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 28px;
+  transform: translate(-50%, -50%);
+  border-radius: var(--r-pill);
+  background: var(--border);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.build-block:hover > .build-resize-handle::after,
+.build-block.selected > .build-resize-handle::after,
+.build-resize-handle:hover::after,
+.build-resize-handle:focus-visible::after,
+.build-resize-handle.active::after {
+  opacity: 1;
+}
+
+.build-resize-handle:hover::after,
+.build-resize-handle:focus-visible::after,
+.build-resize-handle.active::after {
+  background: var(--accent);
+}
+
+.build-resize-handle:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.build-unsectioned {
+  margin-bottom: 12px;
+}
+
+.build-unsectioned-label {
+  margin: 4px 0 0;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  font-size: var(--fs-xs);
+}
+
+.build-section {
+  margin-top: 12px;
+  padding: 10px 12px 6px;
+  border: 1px solid var(--border-muted);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--bg-inset) 45%, transparent);
+}
+
+.build-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.build-section-title {
+  flex: 1;
+  min-width: 0;
+  height: calc(28px * var(--ui-scale));
+  font-family: var(--display);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  border-color: transparent;
+  background: transparent;
+  padding: 0 6px;
+  margin-left: -6px;
+}
+
+.build-section-title:hover,
+.build-section-title:focus {
+  border-color: var(--border);
+  background: var(--bg-input);
+}
+
+.build-section-empty-tag {
+  flex: none;
+}
+
+.build-section-empty-drop {
+  margin: 10px 0 6px;
+  padding: 18px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--r-sm);
+  text-align: center;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.build-section-empty-drop.armed {
+  border-color: var(--accent);
+}
+
+.build-section-empty-drop.active {
+  background: var(--accent-subtle);
+  border-color: var(--accent);
+}
+
+.add-block-section {
+  flex: none;
+  height: calc(32px * var(--ui-scale));
+  max-width: 180px;
+}
+
+@container tool-pane (max-width: 719px) {
+  .build-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .build-calls {
+    border-right: 0;
+    border-bottom: 1px solid var(--border-muted);
+    max-height: 280px;
+  }
+
+  .build-resize-handle {
+    display: none;
+  }
+
+  .add-block-bar {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .build-resize-handle::after,
+  .build-section-empty-drop {
     transition: none;
   }
 }

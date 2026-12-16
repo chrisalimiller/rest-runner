@@ -3,6 +3,9 @@ import type { SendFn } from "../batch";
 import { guardFor, type Environment } from "../environments";
 import type { RequestLookup } from "../flows/flows";
 import { newId } from "../ids";
+import { shareKey, type CallShare, type ShareScope } from "./callShare";
+import { localIsoDate } from "./dates";
+import { chosenValue, inputProblems, mappingValues, readChoices, resolveInputs, type InputChoice } from "./inputs";
 import { requestPlaceholders } from "../request";
 import { sendWithScripts } from "../requestScripts";
 import type { Vars } from "../template";
@@ -13,9 +16,10 @@ import { callNeeds, eachPlan, findList, isEachMapping, itemLabel, itemNoun, list
 import { orderCalls } from "./order";
 import { applyPageChange, cleanPaginate, firstPageChange, mergePages, nextPage, pageItems } from "./paginate";
 import { parsedBody, readJsonValue, readResponseValue, responseJson, isMetaPath, type ValueResult } from "./responseValue";
-import type { CallResult, EachResult, ListPick, ListRef, LookupRun, PageRun, Paginate, PlaceholderMapping, Tool, ToolCall, ToolList } from "./types";
+import type { CallResult, EachResult, ListPick, ListRef, LookupRun, PageRun, Paginate, PlaceholderMapping, ShareReuse, Tool, ToolCall, ToolInput, ToolList } from "./types";
 
 export { valueText };
+export { resolveInputs };
 export { MAX_EACH_ITEMS };
 
 /** At most this many calls are in flight at once. */
@@ -52,6 +56,15 @@ export interface ToolRunContext {
   onCallStart?: (callId: string) => void;
   /** Called with each finished call, as it finishes, so blocks can fill in one by one. */
   onCall?: (result: CallResult) => void;
+  /** Sends identical read-only requests once, and reuses answers of calls with cacheSeconds. Without it every call sends. */
+  share?: CallSharing;
+}
+
+/** One CallShare per app instance, plus what this run's answers depend on beyond the request. */
+export interface CallSharing extends ShareScope {
+  cache: CallShare;
+  /** Skip stored answers (Refresh and Retry). Sends in flight are still joined. */
+  fresh?: boolean;
 }
 
 export interface LookupContext extends ToolRunContext {
@@ -80,16 +93,6 @@ export interface WriteCallContext extends ToolRunContext {
 /** The guard info when the environment is marked (coloured), so a write call must be confirmed first. */
 export function writeCallGuard(environment: Environment | null | undefined) {
   return guardFor(environment);
-}
-
-/** The inputs a lookup runs with: what was typed, else the input's default, else empty. */
-export function resolveInputs(tool: Tool, given: Record<string, string> = {}): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const i of tool.inputs) {
-    const v = given[i.name];
-    out[i.name] = v !== undefined && v !== "" ? v : (i.default ?? "");
-  }
-  return out;
 }
 
 // ---- reading values out of finished calls ----
@@ -163,6 +166,55 @@ export function readCallField(call: ToolCall, result: CallResult | undefined, pa
   return r.ok ? r.value : undefined;
 }
 
+// ---- inputs filled from a call ----
+
+/** The choices of a select-from-call input, read from its source call's answer. Null while that call has no answer (it has not run, or failed). */
+export function inputChoices(input: ToolInput, results: Results): InputChoice[] | null {
+  if (input.kind !== "select-from-call") return null;
+  const result = resultGetter(results)(input.source.callId);
+  return result?.state === "done" ? readChoices(input.source, callBody(result)) : null;
+}
+
+/** What each select-from-call input holds once its source call has answered: the value picked if it is still offered, else the first choice. */
+function callInputValues(tool: Pick<Tool, "inputs">, resolved: Record<string, string>, results: Results): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const i of tool.inputs) {
+    const choices = inputChoices(i, results);
+    if (choices) out[i.name] = chosenValue(choices, resolved[i.name] ?? "");
+  }
+  return out;
+}
+
+/** The inputs of a finished lookup: what was typed or defaulted, and for an input filled from a call the choice that was used. This is what history and the metric scope see. */
+export function effectiveInputs(tool: Tool, given: Record<string, string>, results: Results): Record<string, string> {
+  const resolved = resolveInputs(tool, given);
+  return { ...resolved, ...callInputValues(tool, resolved, results) };
+}
+
+/** Every value a placeholder can be mapped to: the inputs, the parts of a range, the derived values, and the inputs filled from a finished call. */
+export function lookupValues(tool: Tool, given: Record<string, string>, results: Results, today?: string): Record<string, string> {
+  return { ...mappingValues(tool, given, today), ...callInputValues(tool, resolveInputs(tool, given), results) };
+}
+
+/**
+ * A call that reads an input filled from another call, when that call has given no choices (it failed, or its list was empty):
+ * the sentence that says so. Without a choice there is no value, and sending the request without one would send "{{id}}".
+ */
+function noChoiceMessage(tool: Tool, call: ToolCall, values: Record<string, string>): string | null {
+  for (const m of Object.values(call.mappings)) {
+    const input = m.input === undefined ? undefined : tool.inputs.find((i) => i.name === m.input);
+    if (input?.kind !== "select-from-call" || (values[input.name] ?? "") !== "" || m.fixed || m.call) continue;
+    const source = tool.calls.find((c) => c.id === input.source.callId);
+    return `Needs ${input.label || input.name}: ${source?.name ?? "a removed call"} gave no choices`;
+  }
+  return null;
+}
+
+/** Why the inputs stop a lookup, as a sentence, or null when they do not. */
+function inputBlocker(tool: Tool, given: Record<string, string>): string | null {
+  return inputProblems(tool, given)[0]?.message ?? null;
+}
+
 // ---- placeholders ----
 
 export interface Resolution {
@@ -210,7 +262,7 @@ function readMapping(m: PlaceholderMapping, env: MappingEnv, depth = 0): { value
 
 /** What a "where" rule compares with: resolved the way a placeholder is, from the typed inputs and the finished calls. */
 export function valueResolver(tool: Tool, inputs: Record<string, string>, results: Results): ValueResolver {
-  const env: MappingEnv = { inputs, calls: new Map(tool.calls.map((c) => [c.id, c])), get: resultGetter(results) };
+  const env: MappingEnv = { inputs: lookupValues(tool, inputs, results), calls: new Map(tool.calls.map((c) => [c.id, c])), get: resultGetter(results) };
   return (m) => readMapping(m, env, 1).value;
 }
 
@@ -257,12 +309,29 @@ function needsMessage(r: Resolution): string {
   return [...new Set(r.missing.map((m) => m.reason ?? `Needs ${m.placeholder} from ${m.callName}`))].join("; ");
 }
 
+/**
+ * The send a call uses: through the share for a lookup call whose prepared request only reads, otherwise the plain send.
+ * Runs after the pre-request script, so scripts still run for every call and the identity covers what they changed.
+ */
+function callSend(call: ToolCall, ctx: ToolRunContext, onReuse: (how: ShareReuse) => void): SendFn {
+  const share = ctx.share;
+  if (!share || call.write) return ctx.send;
+  const options = { ttlMs: (call.cacheSeconds ?? 0) * 1000, fresh: share.fresh === true, onReuse };
+  return async (req, signal) => {
+    const key = await shareKey(share, req);
+    return key === null ? ctx.send(req, signal) : share.cache.send(key, ctx.send, req, signal, options);
+  };
+}
+
 async function sendOnce(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRunContext): Promise<CallResult> {
   try {
-    const sent = await sendWithScripts({ def, env: ctx.envVars, data, vars: {}, iteration: 0, send: ctx.send, scripts: ctx.scripts, signal: ctx.signal });
+    let reused: ShareReuse | undefined;
+    const send = callSend(call, ctx, (how) => (reused = how));
+    const sent = await sendWithScripts({ def, env: ctx.envVars, data, vars: {}, iteration: 0, send, scripts: ctx.scripts, signal: ctx.signal });
     if (sent === null || (ctx.signal?.aborted && !sent.outcome.ok)) return stopped(call);
     const { outcome } = sent;
     const request = { method: outcome.request.method, url: outcome.request.url };
+    const shared = reused ? { reused } : {};
     if (outcome.ok) {
       const gql = failingGraphqlErrors(outcome.request, outcome.response);
       return {
@@ -275,9 +344,10 @@ async function sendOnce(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRu
         request,
         sentAt: outcome.sentAt,
         durationMs: outcome.response.durationMs,
+        ...shared,
       };
     }
-    return { callId: call.id, name: call.name, state: "network-error", error: outcome.error, request, sentAt: outcome.sentAt, durationMs: outcome.durationMs };
+    return { callId: call.id, name: call.name, state: "network-error", error: outcome.error, request, sentAt: outcome.sentAt, durationMs: outcome.durationMs, ...shared };
   } catch (e) {
     if (ctx.signal?.aborted) return stopped(call);
     return { callId: call.id, name: call.name, state: "network-error", error: e instanceof Error ? e.message : String(e) };
@@ -332,9 +402,10 @@ async function sendPages(call: ToolCall, setting: Paginate, def: RequestDef, dat
   const pageRun: PageRun = { pages: pages.length, ...(reason ? { stoppedReason: reason } : {}) };
   const first = pages[0];
   if (pages.length === 1) return { ...first, pageRun };
-  const last = pages[pages.length - 1];
+  const { reused: lastReuse, ...last } = pages[pages.length - 1];
+  const shared = lastReuse && pages.every((page) => page.reused === lastReuse) ? { reused: lastReuse } : {};
   const response = mergePages(setting, pages.map((p) => p.response!));
-  return { ...last, response, status: response.status, request: first.request, sentAt: first.sentAt, durationMs: response.durationMs, pageRun };
+  return { ...last, ...shared, response, status: response.status, request: first.request, sentAt: first.sentAt, durationMs: response.durationMs, pageRun };
 }
 
 async function sendCall(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRunContext, announce = true): Promise<CallResult> {
@@ -477,11 +548,20 @@ function abortPromise(signal: AbortSignal | undefined): { promise: Promise<"abor
  */
 export async function runLookup(tool: Tool, rawInputs: Record<string, string>, ctx: LookupContext): Promise<LookupRun> {
   const inputs = resolveInputs(tool, rawInputs);
-  const order = orderCalls(tool.calls, (c) => {
-    const def = ctx.findRequest(c.requestId);
-    return def ? requestPlaceholders(def) : null;
-  });
+  const today = localIsoDate(new Date());
+  const blocked = inputProblems(tool, inputs, today)[0];
+  if (blocked) throw new ToolNotRunnableError(blocked.message);
+  const order = orderCalls(
+    tool.calls,
+    (c) => {
+      const def = ctx.findRequest(c.requestId);
+      return def ? requestPlaceholders(def) : null;
+    },
+    tool.inputs,
+  );
   if (!order.ok) throw new ToolNotRunnableError(order.message);
+  // Worked out once for the whole lookup, so every call sees the same today.
+  const fixedValues = mappingValues(tool, inputs, today);
 
   const startedAt = new Date().toISOString();
   const max = Math.max(1, ctx.maxConcurrent ?? MAX_CONCURRENT_CALLS);
@@ -495,7 +575,7 @@ export async function runLookup(tool: Tool, rawInputs: Record<string, string>, c
 
   const needsOf = (call: ToolCall): Need[] => {
     const def = ctx.findRequest(call.requestId);
-    return callNeeds(call, def ? requestPlaceholders(def) : [], byId).filter((n) => byId.has(n.callId));
+    return callNeeds(call, def ? requestPlaceholders(def) : [], byId, tool.inputs).filter((n) => byId.has(n.callId));
   };
 
   // Calls with lists finish as soon as their response is in. The lists the user is asked to pick in settle later,
@@ -510,7 +590,14 @@ export async function runLookup(tool: Tool, rawInputs: Record<string, string>, c
   let openAsks = 0;
   let askingNow = 0;
 
-  const env: MappingEnv = { inputs, calls: byId, get: (id) => results.get(id) };
+  const liveValues = () => ({ ...fixedValues, ...callInputValues(tool, inputs, results) });
+  const env: MappingEnv = {
+    get inputs() {
+      return liveValues();
+    },
+    calls: byId,
+    get: (id) => results.get(id),
+  };
   const resolve: ValueResolver = (m) => readMapping(m, env, 1).value;
   /** Calls that run once per item and still have items to send or answers to wait for. */
   const eachRuns = new Map<string, EachRun>();
@@ -708,7 +795,13 @@ export async function runLookup(tool: Tool, rawInputs: Record<string, string>, c
             again = true;
             continue;
           }
-          const r = resolvePlaceholders(call, def, inputs, byId, results);
+          const noChoice = noChoiceMessage(tool, call, liveValues());
+          if (noChoice) {
+            finish(call, skipped(call, "needs-value", noChoice));
+            again = true;
+            continue;
+          }
+          const r = resolvePlaceholders(call, def, liveValues(), byId, results);
           if (r.missing.length > 0) {
             finish(call, skipped(call, "needs-value", needsMessage(r)));
             again = true;
@@ -738,7 +831,7 @@ export async function runLookup(tool: Tool, rawInputs: Record<string, string>, c
           id: newId(),
           toolId: tool.id,
           startedAt,
-          inputs,
+          inputs: effectiveInputs(tool, inputs, results),
           results: tool.calls.map((c) => results.get(c.id)).filter((r): r is CallResult => !!r),
           stopped: wasStopped || !!ctx.signal?.aborted,
         });
@@ -761,8 +854,13 @@ export async function runWriteCall(tool: Tool, callId: string, rawInputs: Record
   const def = ctx.findRequest(call.requestId);
   if (!def) return skipped(call, "missing-request", "Request missing");
   if (eachPlan(call)) return skipped(call, "invalid", `${call.name} reads each item of a list, so it cannot run from an Action button.`);
+  const blocked = inputBlocker(tool, rawInputs);
+  if (blocked) return skipped(call, "invalid", blocked);
   const byId = new Map(tool.calls.map((c) => [c.id, c]));
-  const r = resolvePlaceholders(call, def, resolveInputs(tool, rawInputs), byId, ctx.prior ?? {});
+  const values = lookupValues(tool, rawInputs, ctx.prior ?? {});
+  const noChoice = noChoiceMessage(tool, call, values);
+  if (noChoice) return skipped(call, "needs-value", noChoice);
+  const r = resolvePlaceholders(call, def, values, byId, ctx.prior ?? {});
   if (r.missing.length > 0) return skipped(call, "needs-value", needsMessage(r));
   const guard = writeCallGuard(ctx.environment);
   if (guard) {
@@ -771,6 +869,8 @@ export async function runWriteCall(tool: Tool, callId: string, rawInputs: Record
   }
   if (ctx.signal?.aborted) return stopped(call);
   const result = await sendCall(call, def, r.data, ctx);
+  // The write may have changed what earlier reads returned: nothing stored before it is reused after it.
+  ctx.share?.cache.clear();
   ctx.onCall?.(result);
   return result;
 }
@@ -781,7 +881,7 @@ export function dependentCalls(tool: Tool, callId: string, findRequest: RequestL
   return tool.calls.filter((c) => {
     if (c.id === callId) return false;
     const def = findRequest(c.requestId);
-    return callNeeds(c, def ? requestPlaceholders(def) : [], byId).some((n) => n.callId === callId);
+    return callNeeds(c, def ? requestPlaceholders(def) : [], byId, tool.inputs).some((n) => n.callId === callId);
   });
 }
 
@@ -798,8 +898,13 @@ export async function runLookupCall(tool: Tool, callId: string, rawInputs: Recor
   if (call.write) throw new ToolNotRunnableError(`${call.name} is a write call; it runs from its Action button.`);
   const def = ctx.findRequest(call.requestId);
   if (!def) return skipped(call, "missing-request", "Request missing");
+  const blocked = inputBlocker(tool, rawInputs);
+  if (blocked) return skipped(call, "invalid", blocked);
   const byId = new Map(tool.calls.map((c) => [c.id, c]));
-  const r = resolvePlaceholders(call, def, resolveInputs(tool, rawInputs), byId, ctx.prior ?? {});
+  const values = lookupValues(tool, rawInputs, ctx.prior ?? {});
+  const noChoice = noChoiceMessage(tool, call, values);
+  if (noChoice) return skipped(call, "needs-value", noChoice);
+  const r = resolvePlaceholders(call, def, values, byId, ctx.prior ?? {});
   if (r.missing.length > 0) return skipped(call, "needs-value", needsMessage(r));
   const plan = eachPlan(call);
   if (plan) {
@@ -827,12 +932,14 @@ export async function runEachItem(tool: Tool, callId: string, index: number, raw
   const byId = new Map(tool.calls.map((c) => [c.id, c]));
   const prior = ctx.prior ?? {};
   const inputs = resolveInputs(tool, rawInputs);
+  const blocked = inputBlocker(tool, rawInputs);
   const prep = prepareEach(plan, byId, (id) => prior[id], valueResolver(tool, inputs, prior));
   const entry = prep.ok ? prep.entries.find((e) => e.index === index) : undefined;
   const base = { index, ...(entry?.key ? { key: entry.key } : {}) };
   if (!def) return { ...base, state: "skipped", reason: "missing-request", message: "Request missing" };
+  if (blocked) return { ...base, state: "skipped", reason: "invalid", message: blocked };
   if (!prep.ok || !entry) return { ...base, state: "skipped", reason: "needs-value", message: prep.ok ? "This item is no longer in the list" : prep.message };
-  const r = resolvePlaceholders(call, def, inputs, byId, prior);
+  const r = resolvePlaceholders(call, def, lookupValues(tool, rawInputs, prior), byId, prior);
   if (r.missing.length > 0) return { ...base, state: "skipped", reason: "needs-value", message: needsMessage(r) };
   if (entry.value === null) return pendingEach(entry, plan, prep.noun);
   return eachFrom(entry, await sendCall(call, def, { ...r.data, [plan.placeholder]: entry.value }, ctx, false));
