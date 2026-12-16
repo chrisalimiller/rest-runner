@@ -26,6 +26,7 @@ The app is a desktop window around a web view, and it keeps its data in that web
 | `rest-runner.test-open-suite`, `rest-runner.test-environment` | The open suite, and the environment selected in Testing |
 | `rest-runner.tools` | [Tools](tools.md): their inputs, calls, blocks and settings |
 | `rest-runner.tool-open`, `rest-runner.tools-mode` | The open tool, and whether Use or Build is shown |
+| `rest-runner.tools-collapsed-sections`, `rest-runner.tools-active-tab` | Per tool, which [sections](tools.md#layout) you collapsed and which tab is active in Use mode. Kept apart from the tool, so they are not in an export |
 | `rest-runner.flows` | [Flows](flows.md): their steps, wires, sticky notes and settings |
 | `rest-runner.flow-open`, `rest-runner.flow-environment` | The open flow, and the environment selected in Flows |
 | `rest-runner.flow-schedules` | For each [Schedule](flows.md#schedules) step: the last time it came due, the last run, and the last skipped run with its reason |
@@ -37,7 +38,7 @@ The app is a desktop window around a web view, and it keeps its data in that web
 | `rest-runner.certs-panel` | Whether the Certificates side panel is open |
 | `rest-runner.curl-open`, `rest-runner.curl-shell` | Whether the curl command is shown under the request, and its shell (Bash or Windows cmd) |
 | `rest-runner.script-export-language` | The language last picked in **Export script…** (Python or Bash) |
-| `rest-runner.testing-nav-collapsed`, `rest-runner.flows-nav-collapsed` | Whether the list on the left of Testing and of Flows is hidden |
+| `rest-runner.testing-nav-collapsed`, `rest-runner.flows-nav-collapsed`, `rest-runner.tools-nav-collapsed` | Whether the list on the left of Testing, of Flows and of Tools is hidden |
 | `rest-runner.requests-sidebar-collapsed` | Whether the collections sidebar on the left of Requests is hidden |
 
 **IndexedDB** (larger items):

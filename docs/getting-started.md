@@ -67,7 +67,7 @@ In Testing and Flows the list on the left (suites and runs, flows and runs) can 
 
 **Flows mode** has flows and flow runs on the left, the flow's canvas in the middle, and the selected step's settings (or the latest run) on the right. See [Flows](flows.md).
 
-**Tools mode** has your tools and a tool's recent lookups on the left and the tool's page in the middle, in Use or Build mode. See [Tools](tools.md).
+**Tools mode** has your tools and a tool's recent lookups on the left and the tool's page in the middle, in Use or Build mode. A tool's page can be laid out as a dashboard of sections and tabs. See [Tools](tools.md) and its [Layout](tools.md#layout).
 
 ## Your first request
 
