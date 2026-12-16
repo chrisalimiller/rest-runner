@@ -239,8 +239,9 @@ export function applyToolSetup(environments: readonly Environment[], needs: read
   for (const need of filledNeeds(needs, existing, setup.values)) {
     const value = setup.values[need.name];
     const at = vars.findIndex((v) => v.key.trim() === need.name);
-    if (at >= 0) vars[at] = { ...vars[at], value, enabled: true };
-    else vars.push({ id: newId(), key: need.name, value, enabled: true, ...(need.secret || looksSecret(need.name) ? { secret: true } : {}) });
+    const secret = need.secret || looksSecret(need.name) ? { secret: true as const } : {};
+    if (at >= 0) vars[at] = { ...vars[at], value, enabled: true, ...secret };
+    else vars.push({ id: newId(), key: need.name, value, enabled: true, ...secret });
   }
   const next: Environment = { ...base, vars: vars.length > 0 ? vars : base.vars };
   return { environments: existing ? environments.map((e) => (e.id === next.id ? next : e)) : [...environments, next], environmentId: next.id };

@@ -323,6 +323,14 @@ describe("importing with a setup", () => {
     expect(r.environmentId).toBe(r.environments[1].id);
   });
 
+  it("marks an existing blank variable secret when setup fills a required secret", () => {
+    const existing = env([["value", ""]]);
+    const needs = [{ name: "value", usedBy: [], secret: true }];
+    const setup: ToolSetup = { target: { kind: "existing", envId: existing.id }, values: { value: "sample-value" } };
+    const result = applyToolSetup([existing], needs, setup);
+    expect(result.environments[0].vars[0]).toMatchObject({ id: existing.vars[0].id, key: "value", value: "sample-value", secret: true, enabled: true });
+  });
+
   it("marks a secret-looking name secret even when the file did not", () => {
     const r = applyToolSetup([], [{ name: "clientSecret", usedBy: [], secret: false }], { target: { kind: "new", name: "X" }, values: { clientSecret: "abcd1234" } });
     expect(r.environments[0].vars[0].secret).toBe(true);
