@@ -15,7 +15,8 @@ export function openDatabase(
   indexedDb: IDBFactory,
   name: string,
   version: number,
-  upgrade: (db: IDBDatabase) => void,
+  /** `tx` is the upgrade's own transaction, so an upgrade can reach stores that already exist (to add an index, say). */
+  upgrade: (db: IDBDatabase, tx: IDBTransaction, oldVersion: number) => void,
   onClosed: () => void,
   timeoutMs = DB_TIMEOUT_MS,
 ): Promise<IDBDatabase> {
@@ -29,7 +30,7 @@ export function openDatabase(
     };
     const timer = setTimeout(() => fail(new Error(SLOW)), timeoutMs);
     const req = indexedDb.open(name, version);
-    req.onupgradeneeded = () => upgrade(req.result);
+    req.onupgradeneeded = (e) => upgrade(req.result, req.transaction!, e.oldVersion);
     req.onblocked = () => fail(new Error(BLOCKED));
     req.onsuccess = () => {
       const db = req.result;

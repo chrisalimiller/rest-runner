@@ -13,6 +13,8 @@ export const FLOW_SUMMARIES = "flow-summaries";
 export const FLOW_RUNS = "flow-runs";
 /** Tool lookups share this database too (added in version 3). */
 export const TOOL_LOOKUPS = "tool-lookups";
+/** Lists and trims one tool's lookups in time order without reading any other tool's (added in version 4). */
+export const LOOKUPS_BY_TOOL = "toolId-startedAt";
 const STORES = [SUMMARIES, RUNS, FLOW_SUMMARIES, FLOW_RUNS, TOOL_LOOKUPS];
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -22,9 +24,12 @@ export function openDb(): Promise<IDBDatabase> {
     dbPromise = openDatabase(
       indexedDB,
       DB_NAME,
-      3,
-      (db) => {
+      4,
+      (db, tx) => {
         for (const name of STORES) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: "id" });
+        // Creating the index indexes the lookups already stored, so older histories stay listed.
+        const lookups = tx.objectStore(TOOL_LOOKUPS);
+        if (!lookups.indexNames.contains(LOOKUPS_BY_TOOL)) lookups.createIndex(LOOKUPS_BY_TOOL, ["toolId", "startedAt"]);
       },
       () => {
         dbPromise = null;
