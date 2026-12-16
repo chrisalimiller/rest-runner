@@ -56,8 +56,9 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
   const errors = problems.filter((p) => p.level === "error");
   const guard = guardFor(environment);
   const counts = progressCounts(tool, state.results, state.sending);
+  const viewingLabel = state.viewing?.sample ? "Sample from the file" : "Saved lookup";
   const viewingText = state.viewing
-    ? `Saved lookup · ${whenLabel(state.viewing.startedAt)}${state.viewing.environmentName ? ` · ${state.viewing.environmentName}` : ""}${inputsSummary(state.viewing.inputs) ? ` · ${inputsSummary(state.viewing.inputs)}` : ""} · Nothing was sent`
+    ? `${viewingLabel} · ${whenLabel(state.viewing.startedAt)}${state.viewing.environmentName ? ` · ${state.viewing.environmentName}` : ""}${inputsSummary(state.viewing.inputs) ? ` · ${inputsSummary(state.viewing.inputs)}` : ""} · Nothing was sent`
     : "";
   const hasAny = Object.keys(state.results).length > 0 || state.running;
   const failedNote = refreshNote(tool, state.refreshFailed);
@@ -130,8 +131,8 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
           <div className={`tool-status ${state.viewing ? "saved" : ""}`} role="status" >
             {state.viewing && (
               <span className="tool-viewing" title={viewingText}>
-                <strong>Saved lookup</strong>
-                {viewingText.slice("Saved lookup".length)}
+                <strong>{viewingLabel}</strong>
+                {viewingText.slice(viewingLabel.length)}
               </span>
             )}
             {!state.viewing && state.startedAt && (

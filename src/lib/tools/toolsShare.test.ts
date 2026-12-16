@@ -116,6 +116,33 @@ describe("the tools file", () => {
     expect(text).toContain("••••••");
   });
 
+  it("drops credential headers from sample responses", () => {
+    const { collections, tool, call } = setup();
+    const result = good(call.id, '{"value":4}');
+    result.response!.headers.push(["X-Auth-Token", "sample-token"]);
+    const lookup = record(tool.id, "2026-12-14T10:00:00.000Z", [result]);
+    const { samples } = buildSamples([tool], { [tool.id]: [lookup] }, [], collections);
+    expect(samples[0].results[0].response?.headers).toEqual([["content-type", "application/json"]]);
+  });
+
+  it("omits responses containing credential fields", () => {
+    const { collections, tool, call } = setup();
+    const result = good(call.id, '{"data":[{"access_token":"sample-token"}]}');
+    const lookup = record(tool.id, "2026-12-14T10:00:00.000Z", [result]);
+    const { samples, omitted } = buildSamples([tool], { [tool.id]: [lookup] }, [], collections);
+    expect(samples).toEqual([]);
+    expect(omitted).toMatchObject([{ reason: "credential" }]);
+  });
+
+  it("keeps samples off when authentication depends on tool-supplied values", () => {
+    const { collections, tool, call } = setup();
+    call.mappings.apiToken = { input: "city" };
+    const lookup = record(tool.id, "2026-12-14T10:00:00.000Z", [good(call.id, '{"value":4}')]);
+    const { samples, omitted } = buildSamples([tool], { [tool.id]: [lookup] }, [], collections);
+    expect(samples).toEqual([]);
+    expect(omitted).toMatchObject([{ reason: "credential" }]);
+  });
+
   it("leaves the sample answers out unless they are given", () => {
     const { collections, tool } = setup();
     expect(JSON.parse(toToolsFile([tool], collections)).samples).toBeUndefined();

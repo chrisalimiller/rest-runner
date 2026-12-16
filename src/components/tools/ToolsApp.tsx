@@ -507,6 +507,7 @@ export function ToolsApp({ active, shell, command }: Props) {
         tool: t,
         results: st.results,
         inputs,
+        metricInputsByCall: Object.fromEntries(Object.entries(st.stamps).map(([id, stamp]) => [id, stamp.inputs])),
         findRequest: readRequests(),
         environmentName: st.viewing ? st.viewing.environmentName : environments.find((e) => e.id === t.settings.environmentId)?.name,
         at: st.startedAt ?? undefined,
@@ -528,12 +529,12 @@ export function ToolsApp({ active, shell, command }: Props) {
       let omitted = 0;
       if (withSamples) {
         const lookups = Object.fromEntries(await Promise.all(list.map(async (t) => [t.id, await listLookups(t.id)] as const)));
-        const built = buildSamples(list, lookups, storedSecrets());
+        const built = buildSamples(list, lookups, storedSecrets(), collections);
         samples = built.samples;
         omitted = built.omitted.length;
       }
       const result = await saveTextFile(fileName, toToolsFile(list, collections, { environments, samples }), "REST Runner tools", "json");
-      const extra = withSamples ? (samples?.length ? ` with sample answers${omitted ? ` (${omitted} too large or image answers left out)` : ""}` : ": no successful saved answers to include") : "";
+      const extra = withSamples ? (samples?.length ? ` with sample answers${omitted ? ` (${omitted} answers left out)` : ""}` : omitted ? ": saved answers could not be shared" : ": no successful saved answers to include") : "";
       if (result.saved) setNotice(result.path ? `Exported to ${result.path}${extra}` : `Export downloaded${extra}.`);
     } catch (e) {
       setNotice(`Could not export: ${e instanceof Error ? e.message : String(e)}`);

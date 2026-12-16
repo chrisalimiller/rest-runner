@@ -1,8 +1,10 @@
 import { locate, type Collection } from "../collections";
 import type { Environment } from "../environments";
 import { newId } from "../ids";
-import { redactRunForStorage } from "../redactStorage";
+import { looksSecret } from "../importFormats";
+import { isCredentialHeader, redactRunForStorage } from "../redactStorage";
 import { requestPlaceholders } from "../request";
+import { findPlaceholders } from "../template";
 import type { RequestDef, ResponseResult } from "../types";
 import { isInputRef } from "./inputs";
 import { isImageResponse } from "./responseValue";
@@ -102,7 +104,7 @@ export interface ToolSample {
 export interface OmittedSample {
   tool: string;
   call: string;
-  reason: "image" | "too-large";
+  reason: "image" | "too-large" | "credential";
 }
 
 const isSuccess = (status: number | undefined) => status !== undefined && status >= 200 && status < 300;
@@ -114,14 +116,54 @@ function hasGoodAnswer(r: CallResult): boolean {
 }
 
 /** Set-Cookie and credentials in response headers are not for sharing. */
-const PRIVATE_HEADER = /^(set-cookie|set-cookie2|cookie|authorization|proxy-authorization|x-api-key)$/i;
+const privateHeader = (name: string) => isCredentialHeader(name) || /^set-cookie2?$/i.test(name.trim());
 
 type Bodied = { response?: ResponseResult };
 
 /** The response as text only (a body kept as bytes is dropped: images are left out of a sample, other bytes are text already). */
 function plainResponse(res: ResponseResult): ResponseResult {
   const { bodyBase64: _bytes, addedHeaders: _added, ...rest } = res;
-  return { ...rest, headers: res.headers.filter(([k]) => !PRIVATE_HEADER.test(k)) };
+  return { ...rest, headers: res.headers.filter(([k]) => !privateHeader(k)) };
+}
+
+function hasCredentialFields(body: string): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return false;
+  }
+  const pending = [parsed];
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (Array.isArray(value)) {
+      for (const entry of value) pending.push(entry);
+    } else if (isObject(value)) {
+      for (const [name, entry] of Object.entries(value)) {
+        if (looksSecret(name)) return true;
+        pending.push(entry);
+      }
+    }
+  }
+  return false;
+}
+
+// A credential supplied by a tool input or response can be echoed by other calls in the lookup.
+function hasRuntimeCredentials(tool: Tool, collections: Collection[]): boolean {
+  return tool.calls.some((call) => {
+    const found = locate(collections, call.requestId);
+    const request = found?.kind === "request" ? found.node.request : found?.kind === "example" ? found.example.request : undefined;
+    if (!request) return false;
+    const auth = request.auth;
+    const templates = request.headers.filter((header) => header.enabled && (privateHeader(header.key) || findPlaceholders(header.key).length > 0)).map((header) => header.value);
+    if (auth?.type === "bearer") templates.push(auth.token);
+    if (auth?.type === "basic") templates.push(auth.username, auth.password);
+    if (auth?.type === "apikey") templates.push(auth.value);
+    return templates.flatMap(findPlaceholders).some((name) => {
+      const mapping = call.mappings[name];
+      return mapping?.input !== undefined || mapping?.call !== undefined || mapping?.fixed !== undefined || isInputRef(tool, name);
+    });
+  });
 }
 
 function bodyChars(item: Bodied): number {
@@ -130,7 +172,8 @@ function bodyChars(item: Bodied): number {
 
 /** Why this answer cannot go in a file, or null: it holds an image, or its bodies together are over the cap. */
 function unfit(result: CallResult): OmittedSample["reason"] | null {
-  const bodies: Bodied[] = result.each ?? [result];
+  const bodies: Bodied[] = result.each ? [result, ...result.each] : [result];
+  if (bodies.some((item) => item.response && hasCredentialFields(item.response.body))) return "credential";
   if (bodies.some((b) => b.response && isImageResponse(b.response))) return "image";
   return bodies.reduce((n, b) => n + bodyChars(b), 0) > SAMPLE_CALL_CAP ? "too-large" : null;
 }
@@ -147,18 +190,19 @@ function forFile(result: CallResult): CallResult {
  * An answer that is an image or too large is left out (and listed in `omitted`). Secrets are masked with the app's own redaction.
  * A tool with no usable answer gets no sample.
  */
-export function buildSamples(tools: readonly Tool[], lookups: Record<string, readonly LookupRecord[]>, secrets: readonly string[]): { samples: ToolSample[]; omitted: OmittedSample[] } {
+export function buildSamples(tools: readonly Tool[], lookups: Record<string, readonly LookupRecord[]>, secrets: readonly string[], collections: Collection[] = []): { samples: ToolSample[]; omitted: OmittedSample[] } {
   const samples: ToolSample[] = [];
   const omitted: OmittedSample[] = [];
   for (const tool of tools) {
     const records = [...(lookups[tool.id] ?? [])].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
     const results: CallResult[] = [];
     let from: LookupRecord | null = null;
+    const usesRuntimeCredentials = hasRuntimeCredentials(tool, collections);
     for (const call of tool.calls) {
       for (const record of records) {
         const found = record.results.find((r) => r.callId === call.id && hasGoodAnswer(r));
         if (!found) continue;
-        const reason = unfit(found);
+        const reason = usesRuntimeCredentials ? "credential" : unfit(found);
         if (reason) omitted.push({ tool: tool.name, call: call.name, reason });
         else {
           results.push(forFile(found));

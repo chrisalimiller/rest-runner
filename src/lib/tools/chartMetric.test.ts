@@ -179,5 +179,15 @@ describe("saving and loading", () => {
     expect(html).toContain("Balance over time");
     expect(await page({ subscriberId: "200" })).toContain("No history of Balance yet for these inputs");
     expect(new Set(asked).size).toBe(2);
+    const withRecordedInputs = await toToolSnapshot({
+      tool,
+      results: {},
+      inputs: { subscriberId: "200" },
+      metricInputsByCall: { c1: { subscriberId: "100" } },
+      findRequest: sampleFindRequest(),
+      history,
+    });
+    expect(withRecordedInputs).toContain("2 points from");
+    expect(asked.at(-1)).toBe(r.key);
   });
 });

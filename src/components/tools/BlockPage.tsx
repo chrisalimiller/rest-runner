@@ -160,7 +160,6 @@ export function BlockPage({ tool, state, findRequest, actions, selectedId, onSel
     const startSpan = nearestBlockSpan(effectiveBlockSpan(startBlocks, id, sections.length > 0 ? sections : undefined));
     let currentSpan: BlockSpan = startSpan;
 
-    setResizing({ id, span: startSpan, startBlocks });
     document.body.classList.add("dragging-split");
 
     const finish = (commit: boolean) => {
@@ -184,10 +183,10 @@ export function BlockPage({ tool, state, findRequest, actions, selectedId, onSel
       const nextSpan = spanForWidth(startWidth + (ev.clientX - startX), rowWidth, gapPx);
       if (nextSpan !== currentSpan) {
         currentSpan = nextSpan;
-        setResizing({ id, span: nextSpan, startBlocks });
+        setResizing(nextSpan === startSpan ? null : { id, span: nextSpan, startBlocks });
       }
     };
-    const onUp = () => finish(true);
+    const onUp = () => finish(currentSpan !== startSpan);
     const onCancel = () => finish(false);
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") {
