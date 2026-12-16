@@ -49,6 +49,19 @@ describe("tools file", () => {
     expect(g.kind === "folder" && (g.items[0] as RequestNode).request.name).toBe("Subscriber");
   });
 
+  it("supplies missing request defaults when reading a tools file", () => {
+    const request = { id: "r", name: "Lookup", url: "https://example.test", method: "GET", headers: [], params: [] };
+    const node = { kind: "request", id: "r", request, examples: [{ id: "example", name: "Sample", request }] };
+    const text = JSON.stringify({
+      app: "rest-runner", kind: "tools", version: 6, tools: [],
+      requests: [{ collectionName: "API", folderPath: [], node }],
+    });
+    const imported = importToolsFile(text, { tools: [], collections: [] });
+    const item = imported.collections[0].items[0] as RequestNode;
+    expect(item.request).toMatchObject({ auth: { type: "none" }, bodyMode: "none", body: "" });
+    expect(item.examples[0].request).toMatchObject({ id: "example", auth: { type: "none" }, bodyMode: "none" });
+  });
+
   it("cleans the tools it imports", () => {
     const text = JSON.stringify({ app: "rest-runner", kind: "tools", version: 1, tools: [{ id: "t1", name: 5, calls: "nope", blocks: [{ id: "b", type: "nonsense" }] }, "junk"], requests: [] });
     const r = importToolsFile(text, { tools: [], collections: [] });

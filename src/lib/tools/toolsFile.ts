@@ -1,4 +1,5 @@
 import { cleanCollections, locate, type Collection } from "../collections";
+import { completeRequest } from "../defaults";
 import type { Environment } from "../environments";
 import { addByPath, mergeById, replaceNode, type ExportedRequest } from "../flows/flowFile";
 import { validateImportedMethods } from "../importMethods";
@@ -147,8 +148,16 @@ export function mergeRequests(collections: Collection[], incoming: unknown): { c
   let replacedCount = 0;
   for (const r of Array.isArray(incoming) ? (incoming as Partial<ExportedRequest>[]) : []) {
     if (!r || typeof r !== "object") continue;
-    const [node] = cleanCollections([{ id: "import", name: "import", items: [r.node] }])[0].items;
-    if (!node || node.kind !== "request") continue;
+    const [incoming] = cleanCollections([{ id: "import", name: "import", items: [r.node] }])[0].items;
+    if (!incoming || incoming.kind !== "request") continue;
+    const node = {
+      ...incoming,
+      request: completeRequest(incoming.request) ?? incoming.request,
+      examples: incoming.examples.map((example) => ({
+        ...example,
+        request: completeRequest(example.request) ?? example.request,
+      })),
+    };
     const replaced = replaceNode(next, node);
     if (replaced) {
       next = replaced;
