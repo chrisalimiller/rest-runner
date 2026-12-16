@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Modal } from "./shell/Modal";
 import { AlertIcon, CheckIcon } from "./shell/Icons";
@@ -6,13 +6,14 @@ import { RevealButton } from "./shell/RevealButton";
 import { Segmented } from "./shell/Segmented";
 import { commitImport, type CommittedImport } from "../lib/importCommit";
 import { revealKey } from "../lib/envVars";
-import { ENV_COLOR_VARS } from "../lib/environments";
+import { ENV_COLOR_VARS, type Environment } from "../lib/environments";
 import { markSecretLooking } from "../lib/importFormats";
 import {
   applyToAllClashes,
   canImport,
   computeImport,
   defaultChoice,
+  defaultToolSetup,
   resolutionsFor,
   scanText,
   uniqueName,
@@ -21,7 +22,9 @@ import {
   type Resolution,
   type ScannedFile,
 } from "../lib/importFlow";
+import { takePendingImportFiles } from "../lib/importDialog";
 import { readWorkspace } from "../lib/workspaceStore";
+import { ToolNeedsSetup } from "./ToolNeedsSetup";
 import "./dlg.css";
 import "./importDialog.css";
 
@@ -83,7 +86,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
     counter.current += 1;
     const scan = scanText(name, text, `${counter.current}:${name}`);
     setScans((s) => [...s, scan]);
-    setChoices((c) => [...c, ...scan.items.map(defaultChoice)]);
+    setChoices((c) => [...c, ...scan.items.map((item) => ({ ...defaultChoice(item), setup: defaultToolSetup(item, current.environments, null) }))]);
   };
 
   const addFiles = async (files: FileList | File[]) => {
@@ -95,6 +98,14 @@ export function ImportDialog({ onClose, onChanged }: Props) {
       }
     }
   };
+
+  // A file chosen in the Tools sidebar arrives here already read, and goes straight to review.
+  useEffect(() => {
+    const files = takePendingImportFiles();
+    if (files.length === 0) return;
+    void addFiles(files).then(() => setStage("review"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const patch = (key: string, change: Partial<ImportChoice>) => setChoices((list) => list.map((c) => (c.item.key === key ? { ...c, ...change } : c)));
 
@@ -399,6 +410,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
             choice={selectedChoice}
             clash={selectedChoice.checked && outcome.clashes[selectedIndex]}
             takenName={uniqueName(selectedChoice.name.trim() || selectedChoice.item.name, new Set(namesOf(current, selectedChoice.item.kind).map((n) => n.trim().toLowerCase())))}
+            environments={current.environments}
             onChange={(change) => patch(selectedChoice.item.key, change)}
             revealed={revealed}
             onToggleReveal={toggleReveal}
@@ -503,12 +515,13 @@ interface DetailProps {
   choice: ImportChoice;
   clash: boolean;
   takenName: string;
+  environments: readonly Environment[];
   onChange: (c: Partial<ImportChoice>) => void;
   revealed: ReadonlySet<string>;
   onToggleReveal: (itemKey: string, rowId: string) => void;
 }
 
-function ItemDetail({ choice, clash, takenName, onChange, revealed, onToggleReveal }: DetailProps) {
+function ItemDetail({ choice, clash, takenName, environments, onChange, revealed, onToggleReveal }: DetailProps) {
   const { item } = choice;
   const note = originNote(item);
   const canRename = item.kind !== "certificates";
@@ -586,6 +599,9 @@ function ItemDetail({ choice, clash, takenName, onChange, revealed, onToggleReve
         </p>
         {note && <p className="dlg-hint">{note}</p>}
       </div>
+      {item.kind === "tool" && item.needs && item.needs.length > 0 && (
+        <ToolNeedsSetup toolName={choice.name.trim() || item.name} needs={item.needs} environments={environments} setup={choice.setup} disabled={!choice.checked} onChange={(setup) => onChange({ setup })} />
+      )}
       {choice.checked && item.warnings.length > 0 && (
         <div className="dlg-banner" role="status">
           <AlertIcon size={14} />

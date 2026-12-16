@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newCollection, requestNode, type Collection } from "../collections";
+import { newCollection, requestNode } from "../collections";
 import { newRequest } from "../defaults";
 import { newEnvironment, type Environment } from "../environments";
 import { applyToolSetup, computeImport, defaultChoice, defaultToolSetup, scanText, setupEnvironment, type ToolSetup } from "../importFlow";
@@ -384,4 +384,49 @@ describe("importing with a setup", () => {
     expect(out.workspace.tools[0].settings.environmentId).toBeNull();
   });
 
+  it("round-trips the saved layout, B6 inputs and derived values through export and the Import path, with no secret value on the way", () => {
+    const { collections, tool, call } = setup();
+    const full: Tool = {
+      ...tool,
+      inputs: [
+        { name: "city", label: "City", kind: "text" },
+        { name: "days", label: "Days", kind: "number", min: 1, max: 30, step: 1, default: "7" },
+        { name: "range", label: "Range", kind: "date-range", default: "2026-01-01/2026-01-31" },
+        { name: "live", label: "Live", kind: "toggle", default: "true", onText: "on", offText: "off" },
+      ],
+      derived: [{ name: "since", expr: "daysAgo(days)" }],
+      layout: { sections: [{ id: "now", title: "Now" }, { id: "later", title: "Later" }], tabs: true },
+      blocks: [
+        { id: "b1", type: "note", title: "Now", fields: [], row: 0, span: 8, sectionId: "now" },
+        { id: "b2", type: "note", title: "Side", fields: [], row: 0, span: 4, sectionId: "now" },
+        { id: "b3", type: "note", title: "Later", fields: [], row: 1, span: 12, sectionId: "later" },
+      ],
+    };
+    const environments = [env([["baseUrl", BASE], ["apiToken", SECRET, true]])];
+    const lookups = { [full.id]: [record(full.id, "2026-12-14T10:00:00.000Z", [good(call.id, JSON.stringify({ t: 4, echo: SECRET }))])] };
+    const { samples } = buildSamples([full], lookups, [SECRET]);
+    const text = toToolsFile([full], collections, { environments, samples });
+    expect(JSON.parse(text).version).toBe(6);
+    expect(text).not.toContain(SECRET);
+    expect(text).not.toContain(BASE);
+
+    const scanned = scanText("w.tool.json", text);
+    const typed = "typed-dummy-token-1";
+    const choices = scanned.items.map(defaultChoice).map((c) =>
+      c.item.kind === "tool" ? { ...c, setup: { target: { kind: "new", name: "Imported env" }, values: { apiToken: typed } } as ToolSetup } : c,
+    );
+    const out = computeImport({ collections: [], environments: [], suites: [], flows: [], tools: [] }, choices);
+    const back = out.workspace.tools[0];
+    expect(back.inputs).toEqual(full.inputs);
+    expect(back.derived).toEqual(full.derived);
+    expect(back.layout).toEqual(full.layout);
+    expect(back.blocks.map((b) => [b.id, b.row, b.span, b.sectionId])).toEqual(full.blocks.map((b) => [b.id, b.row, b.span, b.sectionId]));
+    expect(out.workspace.collections).toHaveLength(1);
+    expect(out.samples).toHaveLength(1);
+    // Only what was typed is in the new environment; the exporter's values are nowhere in what the import produces.
+    const result = JSON.stringify({ workspace: out.workspace, samples: out.samples });
+    expect(result).not.toContain(SECRET);
+    expect(result).not.toContain(BASE);
+    expect(out.workspace.environments[0].vars.map((v) => [v.key, v.value, v.secret])).toEqual([["apiToken", typed, true]]);
+  });
 });
