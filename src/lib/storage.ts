@@ -47,11 +47,15 @@ export const isPlainObject = (x: unknown): x is Record<string, unknown> => !!x &
 /** An object whose values are all strings, such as script variables. */
 export const isStringRecord = (x: unknown): x is Record<string, string> => isPlainObject(x) && Object.values(x).every(isString);
 
+/** The environment selected in Requests; Testing and Flows keep their own. */
+export const ACTIVE_ENV_KEY = "rest-runner.active-environment";
+
 /**
  * Keys that only remember how the screen looked (open sections, column split, what was open).
  * The crash screen offers to clear these; saved data (collections, environments, suites, flows,
  * history, runs) is never touched by it.
  */
+
 export const VIEW_STATE_KEYS = [
   "rest-runner.draft",
   "rest-runner.expanded",
@@ -61,7 +65,7 @@ export const VIEW_STATE_KEYS = [
   "rest-runner.case-request-details",
   "rest-runner.split",
   "rest-runner.section",
-  "rest-runner.active-environment",
+  ACTIVE_ENV_KEY,
   "rest-runner.test-open-suite",
   "rest-runner.test-environment",
   "rest-runner.flow-open",
@@ -69,6 +73,8 @@ export const VIEW_STATE_KEYS = [
   "rest-runner.tool-open",
   "rest-runner.tools-mode",
   "rest-runner.tools-nav-collapsed",
+  "rest-runner.tools-collapsed-sections",
+  "rest-runner.tools-active-tab",
   "rest-runner.curl-open",
   "rest-runner.flows-nav-collapsed",
   "rest-runner.testing-nav-collapsed",

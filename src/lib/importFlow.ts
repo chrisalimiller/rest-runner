@@ -1,5 +1,5 @@
 import { cloneWithNewIds, countRequests, type Collection, type FolderNode, type RequestNode, type TreeNode } from "./collections";
-import { defaultEnvColor, type Environment } from "./environments";
+import { defaultEnvColor, newEnvironment, type Environment } from "./environments";
 import { importWorkspace, type Workspace } from "./workspace";
 import { newId } from "./ids";
 import {
@@ -8,6 +8,7 @@ import {
   isInsomniaExport,
   looksLikeBrunoEnvironment,
   looksLikeDotEnv,
+  looksSecret,
   markSecretLooking,
   parseBrunoCollection,
   parseBrunoEnvironment,
@@ -16,7 +17,9 @@ import {
 } from "./importFormats";
 import { detectPostmanFile, importPostmanCollection, importPostmanEnvironment, isPostmanGlobals } from "./postman";
 import type { Flow } from "./flows/types";
-import type { Tool } from "./tools/types";
+import { readToolsShare } from "./tools/toolsFile";
+import { isDefinedIn, needsOfTool, sampleLookup, type ToolNeed, type ToolSample } from "./tools/toolsShare";
+import type { LookupRecord, Tool } from "./tools/types";
 import type { TestSuite } from "./testing/types";
 
 /**
@@ -49,6 +52,10 @@ export interface ImportItem {
   suite?: TestSuite;
   flow?: Flow;
   tool?: Tool;
+  /** A tool from a tools file: the environment variables it needs, as its file says. */
+  needs?: ToolNeed[];
+  /** A tool from a tools file: the answers the exporter included, shown as its saved lookup. */
+  sample?: ToolSample;
   /** Certificate rules from a workspace file (applied by the caller; they have no names to clash). */
   certificates?: unknown[];
 }
@@ -112,7 +119,12 @@ export function scanText(file: string, text: string, keyPrefix = file): ScannedF
       for (const e of ws.environments) items.push(envItem(b(), e));
       for (const s of ws.suites) items.push({ ...b(), kind: "suite", name: s.name, detail: plural(s.cases.length, "test case"), suite: s });
       for (const f of ws.flows) items.push({ ...b(), kind: "flow", name: f.name, detail: plural(f.nodes.length, "step"), flow: f, warnings: ["Imported flow schedules are off. Review and enable them in Flows."] });
-      for (const t of ws.tools) items.push({ ...b(), kind: "tool", name: t.name, detail: plural(t.blocks.length, "block"), tool: t });
+      const share = obj.kind === "tools" ? readToolsShare(trimmed) : { needs: [], samples: [] };
+      for (const t of ws.tools) {
+        const needs = needsOfTool(t, share.needs);
+        const sample = share.samples.find((x) => x.toolId === t.id);
+        items.push({ ...b(), kind: "tool", name: t.name, detail: plural(t.blocks.length, "block"), tool: t, ...(needs.length > 0 ? { needs } : {}), ...(sample ? { sample } : {}) });
+      }
       const certs = Array.isArray(obj.certificates) ? obj.certificates : [];
       if (certs.length > 0) items.push({ ...b(), kind: "certificates", name: "Certificate rules", detail: plural(certs.length, "rule"), certificates: certs });
       if (items.length === 0) return fail("This REST Runner file has nothing to import.");
@@ -175,10 +187,64 @@ export interface ImportChoice {
   markSecrets: boolean;
   /** How to settle a name clash. Null until the user picks; unresolved clashes block the import. */
   resolution: Resolution | null;
+  /** Tools only: which environment the tool needs variables in, and the values typed for the ones it lacks. */
+  setup: ToolSetup;
 }
 
+/** Where a tool's needed variables go: an environment that exists, a new one, or none (the tool is imported as it is). */
+export type ToolSetupTarget = { kind: "none" } | { kind: "existing"; envId: string } | { kind: "new"; name: string };
+
+export interface ToolSetup {
+  target: ToolSetupTarget;
+  /** What was typed for a variable, by its name. A blank value sets nothing. */
+  values: Record<string, string>;
+}
+
+export const NO_SETUP: ToolSetup = { target: { kind: "none" }, values: {} };
+
 export function defaultChoice(item: ImportItem): ImportChoice {
-  return { item, checked: item.defaultChecked, name: item.name, isProduction: false, markSecrets: true, resolution: null };
+  return { item, checked: item.defaultChecked, name: item.name, isProduction: false, markSecrets: true, resolution: null, setup: NO_SETUP };
+}
+
+/** The setup a tool starts with: the selected environment when there is one, else the first, else a new one named after the tool. */
+export function defaultToolSetup(item: ImportItem, environments: readonly Environment[], activeEnvId: string | null): ToolSetup {
+  if (!item.needs?.length) return NO_SETUP;
+  const env = environments.find((e) => e.id === activeEnvId) ?? environments[0];
+  return { target: env ? { kind: "existing", envId: env.id } : { kind: "new", name: item.name }, values: {} };
+}
+
+/** The environment a setup points at, or undefined for none or for a new one. */
+export function setupEnvironment(setup: ToolSetup, environments: readonly Environment[]): Environment | undefined {
+  return setup.target.kind === "existing" ? environments.find((e) => e.id === (setup.target as { envId: string }).envId) : undefined;
+}
+
+/** The names a setup fills in: needed variables the environment lacks and a value was typed for. */
+function filledNeeds(needs: readonly ToolNeed[], env: Environment | undefined, values: Record<string, string>): ToolNeed[] {
+  return needs.filter((n) => !isDefinedIn(env, n.name) && (values[n.name] ?? "") !== "");
+}
+
+/**
+ * Puts the typed values into the chosen environment (made new when asked) and returns the environments and the id the tool should use.
+ * A variable the environment already has with a value is left alone. A secret goes in as a secret variable, so saving the
+ * environment sends it to the keychain like any other. A variable nobody typed a value for is not added.
+ */
+export function applyToolSetup(environments: readonly Environment[], needs: readonly ToolNeed[], setup: ToolSetup): { environments: Environment[]; environmentId: string | null } {
+  const { target } = setup;
+  if (target.kind === "none") return { environments: [...environments], environmentId: null };
+  const existing = target.kind === "existing" ? environments.find((e) => e.id === target.envId) : undefined;
+  if (target.kind === "existing" && !existing) return { environments: [...environments], environmentId: null };
+  const taken = new Set(environments.map((e) => norm(e.name)));
+  const base: Environment = existing ?? { ...newEnvironment(uniqueName(target.kind === "new" && target.name.trim() ? target.name.trim() : "Imported", taken)), vars: [] };
+  const vars = base.vars.filter((v) => v.key.trim() !== "" || base.vars.length === 1);
+  for (const need of filledNeeds(needs, existing, setup.values)) {
+    const value = setup.values[need.name];
+    const at = vars.findIndex((v) => v.key.trim() === need.name);
+    const secret = need.secret || looksSecret(need.name) ? { secret: true as const } : {};
+    if (at >= 0) vars[at] = { ...vars[at], value, enabled: true, ...secret };
+    else vars.push({ id: newId(), key: need.name, value, enabled: true, ...secret });
+  }
+  const next: Environment = { ...base, vars: vars.length > 0 ? vars : base.vars };
+  return { environments: existing ? environments.map((e) => (e.id === next.id ? next : e)) : [...environments, next], environmentId: next.id };
 }
 
 /** The resolutions that make sense for a kind: suites and flows cannot be merged. */
@@ -209,6 +275,8 @@ export interface ImportOutcome {
   warnings: string[];
   /** Number of items added, merged into, replaced. */
   counts: { added: number; merged: number; replaced: number };
+  /** Sample answers of imported tools, as the saved lookups they become. */
+  samples: LookupRecord[];
 }
 
 function collectionIds(c: Collection): string[] {
@@ -286,6 +354,7 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
   const clashes: boolean[] = [];
   const lines: string[] = [];
   const warnings: string[] = [];
+  const samples: LookupRecord[] = [];
   const counts = { added: 0, merged: 0, replaced: 0 };
   let unresolved = 0;
   const warn = (w: string) => {
@@ -369,17 +438,28 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
         lines.push(`Added ${label}.`);
       }
     } else if (item.kind === "tool") {
-      const tool = { ...item.tool!, name: finalName };
+      let tool = { ...item.tool!, name: finalName };
+      if (item.needs?.length) {
+        const setup = applyToolSetup(ws.environments, item.needs, choice.setup);
+        ws = { ...ws, environments: setup.environments };
+        if (setup.environmentId !== null) tool = { ...tool, settings: { ...tool.settings, environmentId: setup.environmentId } };
+      }
       if (mode === "replace") {
         const old = clashing as Tool;
-        ws = { ...ws, tools: ws.tools.map((t) => (t.id === old.id ? { ...tool, id: old.id, name: old.name } : t)) };
+        tool = { ...tool, id: old.id, name: old.name };
+        ws = { ...ws, tools: ws.tools.map((t) => (t.id === old.id ? tool : t)) };
         counts.replaced += 1;
         lines.push(`Replaced ${label}.`);
       } else {
         const idTaken = ws.tools.some((t) => t.id === tool.id);
-        ws = { ...ws, tools: [...ws.tools, { ...tool, id: mode === "keep-both" || idTaken ? newId() : tool.id }] };
+        tool = { ...tool, id: mode === "keep-both" || idTaken ? newId() : tool.id };
+        ws = { ...ws, tools: [...ws.tools, tool] };
         counts.added += 1;
         lines.push(`Added ${label}.`);
+      }
+      if (item.sample && tool.settings.keepHistory) {
+        samples.push(sampleLookup(item.sample, tool.id, tool.name));
+        lines.push(`Kept the sample answers of "${tool.name}" as a saved lookup.`);
       }
     } else {
       const flow = { ...item.flow!, name: finalName };
@@ -396,7 +476,7 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
       }
     }
   }
-  return { workspace: ws, clashes, unresolved, lines, warnings, counts };
+  return { workspace: ws, clashes, unresolved, lines, warnings, counts, samples };
 }
 
 /** Sets the same resolution on every checked, clashing item that has none (the "apply to all clashes" shortcut). */

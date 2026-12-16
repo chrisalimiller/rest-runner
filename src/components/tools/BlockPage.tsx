@@ -1,12 +1,40 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { RequestLookup } from "../../lib/flows/flows";
-import { blockLabel, filterBlockTypes, groupRows, moveBlock, rowHasRoom, stepBlock, type BlockStep, type DropTarget } from "../../lib/tools/builder";
+import { isBlockDeleteKey } from "../../lib/tools/blockUndo";
+import { blockLabel, filterBlockTypes } from "../../lib/tools/builder";
+import {
+  addSection,
+  canResizeBlock,
+  canStepBlock,
+  deleteSection,
+  effectiveBlockSpan,
+  layoutPage,
+  moveBlock,
+  moveSection,
+  nearestBlockSpan,
+  renameSection,
+  resizeBlock,
+  rowHasRoom,
+  sectionRows,
+  sectionTitle,
+  setSectionsAsTabs,
+  SPAN_LABELS,
+  SPAN_SHORT_LABELS,
+  spanForWidth,
+  stepBlock,
+  stepBlockSpan,
+  type BlockStep,
+  type DropTarget,
+  type LayoutRow,
+} from "../../lib/tools/layout";
 import type { SessionState } from "../../lib/tools/session";
-import type { BlockType, Tool, ToolBlock } from "../../lib/tools/types";
+import { BLOCK_SPANS, type BlockSpan, type BlockType, type Tool, type ToolBlock, type ToolSection } from "../../lib/tools/types";
 import { TrashIcon } from "../shell/Icons";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
-import { BlockCard, type BoardActions } from "./ToolBlocks";
+import type { PickableRequest } from "../../lib/testing/requestSources";
+import { StartFromRequest } from "./StartFromRequest";
+import { BlockCard, useStableActions, type BoardActions } from "./ToolBlocks";
 import { playFlip, snapshotRects, type Rects } from "../../lib/flip";
 
 /** What a dragged block carries. */
@@ -22,9 +50,12 @@ interface Props {
   /** Opens the Connect dialog for a block. */
   onConnect: (id: string) => void;
   onBlocks: (blocks: ToolBlock[]) => void;
-  onAdd: (type: BlockType) => void;
+  /** Whole-tool update for section/layout edits. */
+  onTool?: (tool: Tool) => void;
+  onAdd: (type: BlockType, sectionId?: string) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
+  onStartFromRequest?: (r: PickableRequest) => void;
 }
 
 interface Drag {
@@ -32,15 +63,38 @@ interface Drag {
   target: DropTarget | null;
 }
 
-/** The block page in Build mode: rows of up to three blocks. Blocks move by their handle (drag), or with Alt + arrow keys. */
-export function BlockPage({ tool, state, findRequest, actions, selectedId, onSelect, onConnect, onBlocks, onAdd, onDuplicate, onDelete }: Props) {
-  const rows = groupRows(tool.blocks);
+interface ResizeState {
+  id: string;
+  span: BlockSpan;
+  startBlocks: ToolBlock[];
+}
+
+export function BlockPage({ tool, state, findRequest, actions: pageActions, selectedId, onSelect, onConnect, onBlocks, onTool, onAdd, onDuplicate, onDelete, onStartFromRequest }: Props) {
+  const actions = useStableActions(pageActions);
+  const sections = tool.layout?.sections ?? [];
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [resizing, setResizing] = useState<ResizeState | null>(null);
+  const [addSectionId, setAddSectionId] = useState<string>("");
   const [announce, setAnnounce] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const rectsRef = useRef<Rects>(new Map());
-  const order = tool.blocks.map((b) => `${b.id}@${b.row}`).join(",");
-  // FLIP: blocks glide from where they were to their new slot after a drop or an Alt + arrow step.
+  const cleanupResizeRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => cleanupResizeRef.current?.(), []);
+
+  // During a live pointer resize, compute the wrapped preview from startBlocks so dragging back un-wraps cleanly.
+  const displayBlocks = resizing ? resizeBlock(resizing.startBlocks, resizing.id, resizing.span, sections) : tool.blocks;
+  const displayTool: Tool = resizing ? { ...tool, blocks: displayBlocks } : tool;
+  const groups = layoutPage(displayTool, { includeEmpty: true });
+  const unsectionedGroup = groups.find((g) => g.section === null);
+  const sectionGroups = groups.filter((g): g is { section: ToolSection; rows: LayoutRow[] } => g.section !== null);
+
+  const order =
+    tool.blocks.map((b) => `${b.id}@${b.sectionId ?? ""}:${b.row}:${b.span ?? ""}`).join(",") +
+    "|" +
+    sections.map((s) => s.id).join(",");
+
+  // FLIP: blocks glide from where they were to their new slot after a drop, Alt + arrow step, or keyboard resize.
   useLayoutEffect(() => {
     const before = rectsRef.current;
     if (before.size === 0) return;
@@ -48,9 +102,13 @@ export function BlockPage({ tool, state, findRequest, actions, selectedId, onSel
     playFlip(scrollRef.current, "data-block-id", before, 200, "xy");
   }, [order]);
 
+  const effectiveAddSection = sections.some((s) => s.id === addSectionId)
+    ? addSectionId
+    : (selectedId ? tool.blocks.find((b) => b.id === selectedId)?.sectionId : undefined) ?? sections[sections.length - 1]?.id ?? "";
+
   const drop = (target: DropTarget) => {
     if (!drag) return;
-    const next = moveBlock(tool.blocks, drag.id, target);
+    const next = moveBlock(tool.blocks, drag.id, target, sections.length > 0 ? sections : undefined);
     setDrag(null);
     if (next !== tool.blocks) {
       rectsRef.current = snapshotRects(scrollRef.current, "data-block-id");
@@ -58,31 +116,113 @@ export function BlockPage({ tool, state, findRequest, actions, selectedId, onSel
       setAnnounce(`Moved ${blockName(tool.blocks.find((b) => b.id === drag.id))}.`);
     }
   };
+
   const step = (id: string, s: BlockStep) => {
-    const next = stepBlock(tool.blocks, id, s);
+    const next = stepBlock(tool.blocks, id, s, sections.length > 0 ? sections : undefined);
     if (next === tool.blocks) return;
     rectsRef.current = snapshotRects(scrollRef.current, "data-block-id");
     onBlocks(next);
     const moved = next.find((b) => b.id === id);
-    const r = groupRows(next);
+    const r = sectionRows(next, moved?.sectionId);
     const rowNo = moved ? moved.row + 1 : 0;
-    const pos = moved ? r[moved.row].findIndex((b) => b.id === id) + 1 : 0;
-    setAnnounce(`${blockName(moved)} is now in row ${rowNo} of ${r.length}, place ${pos} of ${r[moved?.row ?? 0]?.length ?? 1}.`);
+    const pos = moved ? (r[moved.row]?.findIndex((b) => b.id === id) ?? 0) + 1 : 0;
+    const sec = moved?.sectionId ? sections.find((x) => x.id === moved.sectionId) : undefined;
+    const where = sec ? ` in ${sectionTitle(sec, sections.indexOf(sec))}` : "";
+    setAnnounce(`${blockName(moved)} is now in row ${rowNo} of ${r.length}, place ${pos} of ${r[moved?.row ?? 0]?.length ?? 1}${where}.`);
   };
 
-  const gap = (index: number) => {
-    const target: DropTarget = { kind: "new-row", index };
-    const active = drag?.target?.kind === "new-row" && drag.target.index === index;
+  const applyResize = (id: string, next: ToolBlock[], label: string) => {
+    if (next === tool.blocks) return;
+    rectsRef.current = snapshotRects(scrollRef.current, "data-block-id");
+    onBlocks(next);
+    setAnnounce(`${blockName(next.find((b) => b.id === id))} width is now ${label}.`);
+  };
+
+  const resizeStep = (id: string, dir: "narrower" | "wider") => {
+    const next = stepBlockSpan(tool.blocks, id, dir, sections.length > 0 ? sections : undefined);
+    const span = next.find((b) => b.id === id)?.span;
+    if (span !== undefined) applyResize(id, next, SPAN_LABELS[span]);
+  };
+
+  const resizeSet = (id: string, span: BlockSpan | null) => {
+    const next = resizeBlock(tool.blocks, id, span, sections.length > 0 ? sections : undefined);
+    applyResize(id, next, span === null ? "auto" : SPAN_LABELS[span]);
+  };
+
+  const startPointerResize = (id: string, e: React.PointerEvent, blockEl: HTMLElement) => {
+    cleanupResizeRef.current?.();
+    const rowEl = blockEl.closest<HTMLElement>(".tool-row");
+    const blockRect = blockEl.getBoundingClientRect();
+    const rowWidth = rowEl?.getBoundingClientRect().width ?? blockRect.width;
+    const gapPx = rowEl ? Number.parseFloat(getComputedStyle(rowEl).columnGap) || 12 : 12;
+    const startX = e.clientX;
+    const startWidth = blockRect.width;
+    const startBlocks = tool.blocks;
+    const startSpan = nearestBlockSpan(effectiveBlockSpan(startBlocks, id, sections.length > 0 ? sections : undefined));
+    let currentSpan: BlockSpan = startSpan;
+    let dragging = false;
+
+    document.body.classList.add("dragging-split");
+
+    const finish = (commit: boolean) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKey);
+      document.body.classList.remove("dragging-split");
+      cleanupResizeRef.current = null;
+      setResizing(null);
+      if (commit) {
+        const next = resizeBlock(startBlocks, id, currentSpan, sections.length > 0 ? sections : undefined);
+        if (next !== startBlocks) {
+          onBlocks(next);
+          setAnnounce(`${blockName(next.find((b) => b.id === id))} width is now ${SPAN_LABELS[currentSpan]}.`);
+        }
+      }
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      const delta = ev.clientX - startX;
+      if (!dragging && Math.abs(delta) < 4) return;
+      dragging = true;
+      const nextSpan = spanForWidth(startWidth + delta, rowWidth, gapPx);
+      if (nextSpan !== currentSpan) {
+        currentSpan = nextSpan;
+        setResizing(nextSpan === startSpan ? null : { id, span: nextSpan, startBlocks });
+      }
+    };
+    const onUp = () => finish(currentSpan !== startSpan);
+    const onCancel = () => finish(false);
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        finish(false);
+      }
+    };
+
+    cleanupResizeRef.current = () => finish(false);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKey);
+  };
+
+  const gap = (index: number, sectionId?: string) => {
+    const target: DropTarget = sectionId !== undefined ? { kind: "new-row", index, sectionId } : { kind: "new-row", index };
+    const active = drag?.target?.kind === "new-row" && drag.target.index === index && drag.target.sectionId === sectionId;
     return (
       <div
-        key={`gap-${index}`}
+        key={`gap-${sectionId ?? "top"}-${index}`}
         className={`build-gap ${drag ? "armed" : ""} ${active ? "active" : ""}`}
         data-gap={index}
+        data-gap-section={sectionId}
         onDragOver={(e) => {
           if (!drag) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = "move";
-          if (!(drag.target?.kind === "new-row" && drag.target.index === index)) setDrag({ ...drag, target });
+          if (!(drag.target?.kind === "new-row" && drag.target.index === index && drag.target.sectionId === sectionId)) {
+            setDrag({ ...drag, target });
+          }
         }}
         onDrop={(e) => {
           e.preventDefault();
@@ -94,61 +234,193 @@ export function BlockPage({ tool, state, findRequest, actions, selectedId, onSel
     );
   };
 
-  return (
-    <div className={`build-page ${drag ? "dragging" : ""}`}>
-      <div className="build-col-head">
-        <h3>Page</h3>
-        <span className="muted small">Up to 3 blocks per row. Drag a block by its handle, or press Alt + an arrow key on it.</span>
-      </div>
-      <div className="build-page-scroll" ref={scrollRef} onClick={(e) => e.target === e.currentTarget && onSelect(null)}>
-        {rows.length === 0 && !drag && (
-          <p className="muted build-empty">
-            This page is empty. Type <kbd>/</kbd> below or press Add block to put the first block on it.
-          </p>
-        )}
-        {gap(0)}
-        {rows.map((row, ri) => (
-          <div key={ri} className="build-row-wrap">
-            <div className="tool-row build-row" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))` }} data-row={ri}>
-              {row.map((b, bi) => (
+  const renderRows = (rows: LayoutRow[], sectionId?: string) => (
+    <>
+      {gap(0, sectionId)}
+      {rows.map((row) => (
+        <div key={`${sectionId ?? "top"}-${row.row}`} className="build-row-wrap">
+          <div className="tool-row build-row" data-row={row.row} data-section={sectionId}>
+            {row.cells.map((cell, bi) => {
+              const b = cell.block;
+              return (
                 <BuildBlock
                   key={b.id}
                   block={b}
-                  tool={tool}
+                  span={cell.span}
+                  tool={displayTool}
                   state={state}
                   findRequest={findRequest}
                   actions={actions}
                   selected={selectedId === b.id}
                   dragging={drag?.id === b.id}
-                  dropSide={drag && drag.target?.kind === "in-row" && drag.target.row === ri ? (drag.target.position === bi ? "before" : drag.target.position === bi + 1 ? "after" : null) : null}
+                  resizing={resizing?.id === b.id}
+                  dropSide={
+                    drag && drag.target?.kind === "in-row" && drag.target.row === row.row && drag.target.sectionId === sectionId
+                      ? drag.target.position === bi
+                        ? "before"
+                        : drag.target.position === bi + 1
+                          ? "after"
+                          : null
+                      : null
+                  }
                   onSelect={() => onSelect(b.id)}
                   onConnect={() => onConnect(b.id)}
                   onDelete={() => onDelete(b.id)}
+                  onBlock={(next) => onBlocks(tool.blocks.map((x) => (x.id === next.id ? next : x)))}
                   onDuplicate={() => onDuplicate(b.id)}
                   onStep={(s) => step(b.id, s)}
+                  onResizeStep={(dir) => resizeStep(b.id, dir)}
+                  onResizeSet={(span) => resizeSet(b.id, span)}
+                  onResizeStart={(ev, el) => startPointerResize(b.id, ev, el)}
                   onDragStart={() => setDrag({ id: b.id, target: null })}
                   onDragEnd={() => setDrag(null)}
                   onOver={(side) => {
                     if (!drag) return false;
-                    if (drag.id === b.id || !rowHasRoom(tool.blocks, ri, drag.id)) return false;
+                    if (drag.id === b.id || !rowHasRoom(tool.blocks, row.row, drag.id, sectionId)) return false;
                     const position = side === "before" ? bi : bi + 1;
-                    if (!(drag.target?.kind === "in-row" && drag.target.row === ri && drag.target.position === position)) setDrag({ ...drag, target: { kind: "in-row", row: ri, position } });
+                    const nextTarget: DropTarget = sectionId !== undefined ? { kind: "in-row", row: row.row, position, sectionId } : { kind: "in-row", row: row.row, position };
+                    if (!(drag.target?.kind === "in-row" && drag.target.row === row.row && drag.target.position === position && drag.target.sectionId === sectionId)) {
+                      setDrag({ ...drag, target: nextTarget });
+                    }
                     return true;
                   }}
                   onDrop={() => drag?.target && drop(drag.target)}
-                  canStep={{
-                    up: ri > 0 || row.length > 1,
-                    down: ri < rows.length - 1 || row.length > 1,
-                    left: bi > 0,
-                    right: bi < row.length - 1,
-                  }}
+                  canStep={canStepBlock(tool.blocks, b.id, sections.length > 0 ? sections : undefined)}
+                  canResize={canResizeBlock(tool.blocks, b.id, sections.length > 0 ? sections : undefined)}
                 />
-              ))}
-            </div>
-            {gap(ri + 1)}
+              );
+            })}
           </div>
-        ))}
-        <AddBlockBar onAdd={onAdd} />
+          {gap(row.row + 1, sectionId)}
+        </div>
+      ))}
+    </>
+  );
+
+  const isEmpty = tool.blocks.length === 0 && sections.length === 0;
+
+  return (
+    <div className={`build-page ${drag ? "dragging" : ""} ${resizing ? "resizing" : ""}`}>
+      <div className="build-col-head">
+        <div className="build-col-title">
+          <h3>Page</h3>
+          <span className="muted small">Drag to move, drag a block&apos;s right edge (or Shift + ← →) to resize.</span>
+        </div>
+        {onTool && (
+          <div className="build-page-controls">
+            {sections.length > 0 && (
+              <label className="check small build-tabs-toggle" title="Show sections as tabs in Use mode instead of stacked collapsible sections">
+                <input type="checkbox" checked={tool.layout?.tabs === true} onChange={(e) => onTool(setSectionsAsTabs(tool, e.target.checked))} />
+                <span>Tabs in Use</span>
+              </label>
+            )}
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                const { tool: next, section } = addSection(tool);
+                onTool(next);
+                setAddSectionId(section.id);
+                setAnnounce(`Added section ${section.title}.`);
+              }}
+            >
+              Add section
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="build-page-scroll" ref={scrollRef} onClick={(e) => e.target === e.currentTarget && onSelect(null)}>
+        {isEmpty && !drag && (
+          <p className="muted build-empty">
+            This page is empty. Type <kbd>/</kbd> below or press Add block to put the first block on it.
+          </p>
+        )}
+        {isEmpty && !drag && tool.calls.length === 0 && onStartFromRequest && (
+          <p className="build-empty-start">
+            <StartFromRequest onPick={onStartFromRequest} />
+          </p>
+        )}
+
+        {sections.length === 0 ? (
+          renderRows(unsectionedGroup?.rows ?? [])
+        ) : (
+          <>
+            {(unsectionedGroup || drag) && (
+              <div className="build-unsectioned">
+                {unsectionedGroup && (
+                  <p className="build-unsectioned-label muted small">
+                    {tool.layout?.tabs ? "Pinned above tabs" : "Above sections"}
+                  </p>
+                )}
+                {renderRows(unsectionedGroup?.rows ?? [])}
+              </div>
+            )}
+            {sectionGroups.map((group, si) => {
+              const sec = group.section;
+              const label = sectionTitle(sec, si);
+              const emptyTarget: DropTarget = { kind: "new-row", index: 0, sectionId: sec.id };
+              const emptyActive = drag?.target?.kind === "new-row" && drag.target.sectionId === sec.id && group.rows.length === 0;
+              const secMenu: MenuItem[] = [
+                { label: "Move section up", disabled: si === 0, onSelect: () => onTool?.(moveSection(tool, sec.id, "up")) },
+                { label: "Move section down", disabled: si === sectionGroups.length - 1, onSelect: () => onTool?.(moveSection(tool, sec.id, "down")) },
+                {
+                  label: "Delete section",
+                  icon: <TrashIcon />,
+                  danger: true,
+                  separated: true,
+                  title: "Removes this section header and keeps its blocks",
+                  onSelect: () => {
+                    onTool?.(deleteSection(tool, sec.id));
+                    setAnnounce(`Removed section ${label}. Its blocks were kept.`);
+                  },
+                },
+              ];
+              return (
+                <section key={sec.id} className="build-section" data-section-id={sec.id} aria-label={`Section: ${label}`}>
+                  <div className="build-section-head">
+                    <input
+                      type="text"
+                      className="build-section-title"
+                      value={sec.title}
+                      placeholder={`Section ${si + 1}`}
+                      aria-label={`Section ${si + 1} title`}
+                      onChange={(e) => onTool?.(renameSection(tool, sec.id, e.target.value))}
+                    />
+                    {group.rows.length === 0 && <span className="muted small build-section-empty-tag">Empty · hidden in Use</span>}
+                    {onTool && <OverflowMenu label={`Section actions: ${label}`} items={secMenu} />}
+                  </div>
+                  {group.rows.length === 0 ? (
+                    <div
+                      className={`build-section-empty-drop${drag ? " armed" : ""}${emptyActive ? " active" : ""}`}
+                      data-section-drop={sec.id}
+                      onDragOver={(e) => {
+                        if (!drag) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = "move";
+                        if (!emptyActive) setDrag({ ...drag, target: emptyTarget });
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        drop(emptyTarget);
+                      }}
+                    >
+                      <span className="muted small">{emptyActive ? `Drop to add to ${label}` : "Empty section. Drag a block here or add one below."}</span>
+                    </div>
+                  ) : (
+                    renderRows(group.rows, sec.id)
+                  )}
+                </section>
+              );
+            })}
+          </>
+        )}
+
+        <AddBlockBar
+          sections={sections}
+          sectionId={effectiveAddSection}
+          onSectionChange={setAddSectionId}
+          onAdd={(type) => onAdd(type, sections.length > 0 && effectiveAddSection ? effectiveAddSection : undefined)}
+        />
       </div>
       <div className="visually-hidden" role="status" aria-live="polite">
         {announce}
@@ -164,19 +436,26 @@ function blockName(b: ToolBlock | undefined): string {
 
 interface BuildBlockProps {
   block: ToolBlock;
+  span: number;
   tool: Tool;
   state: SessionState;
   findRequest: RequestLookup;
   actions: BoardActions;
   selected: boolean;
   dragging: boolean;
+  resizing: boolean;
   dropSide: "before" | "after" | null;
   canStep: Record<BlockStep, boolean>;
+  canResize: { narrower: boolean; wider: boolean };
   onSelect: () => void;
   onConnect: () => void;
   onDelete: () => void;
+  onBlock: (next: ToolBlock) => void;
   onDuplicate: () => void;
   onStep: (s: BlockStep) => void;
+  onResizeStep: (dir: "narrower" | "wider") => void;
+  onResizeSet: (span: BlockSpan | null) => void;
+  onResizeStart: (e: React.PointerEvent, el: HTMLElement) => void;
   onDragStart: () => void;
   onDragEnd: () => void;
   /** Reports the side the pointer is on. Returns false when the block cannot take the drop. */
@@ -189,24 +468,33 @@ const STEP_GLYPHS: Record<BlockStep, string> = { up: "↑", down: "↓", left: "
 const STEP_KEYS: Record<string, BlockStep> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
 function BuildBlock(p: BuildBlockProps) {
+  // One editing handle for the block's life that calls the latest onBlock, so the card is not redrawn for a new closure alone.
+  const onBlock = useRef(p.onBlock);
+  onBlock.current = p.onBlock;
+  const edit = useMemo(() => ({ onBlock: (next: ToolBlock) => onBlock.current(next) }), []);
   const name = blockName(p.block);
   const ref = useRef<HTMLDivElement>(null);
+  const nearestSpan = nearestBlockSpan(p.span);
   const items: MenuItem[] = [
     ...(["left", "right", "up", "down"] as BlockStep[]).map((s) => ({ label: STEP_LABELS[s], hint: `Alt ${STEP_GLYPHS[s]}`, disabled: !p.canStep[s], onSelect: () => p.onStep(s) })),
+    { label: "Wider", hint: "Shift →", separated: true, disabled: !p.canResize.wider, onSelect: () => p.onResizeStep("wider") },
+    { label: "Narrower", hint: "Shift ←", disabled: !p.canResize.narrower, onSelect: () => p.onResizeStep("narrower") },
+    ...(p.block.span !== undefined ? [{ label: "Auto width", onSelect: () => p.onResizeSet(null) }] : []),
     { label: "Duplicate", icon: <span aria-hidden="true">⧉</span>, separated: true, onSelect: p.onDuplicate },
     { label: "Delete", icon: <TrashIcon />, danger: true, onSelect: p.onDelete },
   ];
   return (
     <div
       ref={ref}
-      className={`build-block ${p.selected ? "selected" : ""} ${p.dragging ? "is-dragging" : ""} ${p.dropSide ? `drop-${p.dropSide}` : ""}`}
+      className={`build-block ${p.selected ? "selected" : ""} ${p.dragging ? "is-dragging" : ""} ${p.resizing ? "is-resizing" : ""} ${p.dropSide ? `drop-${p.dropSide}` : ""}`}
+      style={{ "--span": p.span } as React.CSSProperties}
       data-block-id={p.block.id}
+      data-span={p.span}
       tabIndex={0}
       role="group"
       aria-label={`${blockLabel(p.block.type)} block: ${name}`}
       onClick={(e) => {
-        // Clicks on the block's own buttons and fields do their own thing.
-        if ((e.target as HTMLElement).closest("button, a, input, select, textarea, summary, label, [role=menu]")) return;
+        if ((e.target as HTMLElement).closest("button, a, input, select, textarea, summary, label, [role=menu], [role=separator]")) return;
         p.onSelect();
         p.onConnect();
       }}
@@ -219,7 +507,10 @@ function BuildBlock(p: BuildBlockProps) {
         } else if (e.altKey && STEP_KEYS[e.key]) {
           e.preventDefault();
           if (p.canStep[STEP_KEYS[e.key]]) p.onStep(STEP_KEYS[e.key]);
-        } else if (e.key === "Delete" || e.key === "Backspace") {
+        } else if (e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+          e.preventDefault();
+          p.onResizeStep(e.key === "ArrowRight" ? "wider" : "narrower");
+        } else if (isBlockDeleteKey(e)) {
           e.preventDefault();
           p.onDelete();
         }
@@ -264,6 +555,11 @@ function BuildBlock(p: BuildBlockProps) {
           <span aria-hidden="true">⠿</span>
         </span>
         <span className="build-kind">{blockLabel(p.block.type)}</span>
+        {(p.block.span !== undefined || p.resizing) && (
+          <span className="build-span-pill mono" title={SPAN_LABELS[nearestSpan]}>
+            {SPAN_SHORT_LABELS[nearestSpan]}
+          </span>
+        )}
         <span className="flex-gap" />
         <button type="button" className="secondary build-connect" onClick={() => (p.onSelect(), p.onConnect())} aria-label={`Connect ${name}`}>
           Connect…
@@ -273,20 +569,68 @@ function BuildBlock(p: BuildBlockProps) {
         </span>
       </div>
       <div className="build-block-body">
-        <BlockCard block={p.block} tool={p.tool} state={p.state} findRequest={p.findRequest} actions={p.actions} />
+        <BlockCard block={p.block} tool={p.tool} state={p.state} findRequest={p.findRequest} actions={p.actions} edit={edit} />
       </div>
+      <div
+        className={`build-resize-handle${p.resizing ? " active" : ""}`}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={`Resize ${name}, ${SPAN_LABELS[nearestSpan]}`}
+        aria-valuemin={BLOCK_SPANS[0]}
+        aria-valuemax={BLOCK_SPANS[BLOCK_SPANS.length - 1]}
+        aria-valuenow={p.span}
+        aria-valuetext={SPAN_LABELS[nearestSpan]}
+        tabIndex={0}
+        title={`Drag to resize (${SPAN_SHORT_LABELS[nearestSpan]}), or press ← / →`}
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          if (ref.current) p.onResizeStart(e, ref.current);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            e.stopPropagation();
+            p.onResizeStep("narrower");
+          } else if (e.key === "ArrowRight") {
+            e.preventDefault();
+            e.stopPropagation();
+            p.onResizeStep("wider");
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            e.stopPropagation();
+            p.onResizeSet(BLOCK_SPANS[0]);
+          } else if (e.key === "End") {
+            e.preventDefault();
+            e.stopPropagation();
+            p.onResizeSet(BLOCK_SPANS[BLOCK_SPANS.length - 1]);
+          }
+        }}
+      />
     </div>
   );
 }
 
 /** The line under the page: type "/" (or press Add block) to choose a block. */
-function AddBlockBar({ onAdd }: { onAdd: (type: BlockType) => void }) {
+function AddBlockBar({
+  sections,
+  sectionId,
+  onSectionChange,
+  onAdd,
+}: {
+  sections: readonly ToolSection[];
+  sectionId: string;
+  onSectionChange: (id: string) => void;
+  onAdd: (type: BlockType) => void;
+}) {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const listEl = useRef<HTMLUListElement>(null);
+  const listId = useId();
   const [place, setPlace] = useState<React.CSSProperties | null>(null);
   const slash = text.startsWith("/");
   const list = filterBlockTypes(slash ? text : "");
@@ -342,7 +686,7 @@ function AddBlockBar({ onAdd }: { onAdd: (type: BlockType) => void }) {
           aria-label="Add a block: type a slash, then the block's name"
           role="combobox"
           aria-expanded={shown}
-          aria-controls="add-block-list"
+          aria-controls={listId}
           spellCheck={false}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -361,6 +705,16 @@ function AddBlockBar({ onAdd }: { onAdd: (type: BlockType) => void }) {
             }
           }}
         />
+        {sections.length > 0 && (
+          <select className="add-block-section" aria-label="Section for new block" value={sectionId} onChange={(e) => onSectionChange(e.target.value)}>
+            <option value="">Above sections</option>
+            {sections.map((s, i) => (
+              <option key={s.id} value={s.id}>
+                in {sectionTitle(s, i)}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           type="button"
           className="secondary"
@@ -375,7 +729,7 @@ function AddBlockBar({ onAdd }: { onAdd: (type: BlockType) => void }) {
       </div>
       {shown &&
         createPortal(
-          <ul id="add-block-list" ref={listEl} className="add-block-list" role="listbox" aria-label="Blocks" style={place ?? { visibility: "hidden" }}>
+          <ul id={listId} ref={listEl} className="add-block-list" role="listbox" aria-label="Blocks" style={place ?? { visibility: "hidden" }}>
             {list.map((b, i) => (
               <li key={b.type} role="option" aria-selected={i === active}>
                 <button type="button" className={i === active ? "on" : ""} onMouseEnter={() => setActive(i)} onClick={() => choose(b.type)}>

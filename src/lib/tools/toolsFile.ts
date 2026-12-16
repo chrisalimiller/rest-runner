@@ -1,22 +1,33 @@
 import { cleanCollections, locate, type Collection } from "../collections";
+import { completeRequest } from "../defaults";
+import type { Environment } from "../environments";
 import { addByPath, mergeById, replaceNode, type ExportedRequest } from "../flows/flowFile";
 import { validateImportedMethods } from "../importMethods";
 import { containsGraphql } from "../graphql";
+import { usesLayoutV6 } from "./layout";
 import { toolUsesLists, toolUsesRows } from "./lists";
+import { isMetaPath } from "./responseValue";
 import { cleanTools } from "./tools";
-import type { Tool } from "./types";
+import { cleanNeeds, cleanSamples, toolsNeeds, type ToolNeed, type ToolSample, type ToolsNeeds } from "./toolsShare";
+import { expressionCallsFunction } from "./transforms";
+import { V6_FORMATS, V6_INPUT_KINDS, type BlockField, type Paginate, type Tool } from "./types";
 
-/** The newest tools file this version of the app reads. Version 2 is a file with a tool that uses lists, version 3 one with a Fields block that shows a list as a table, version 4 one with a GraphQL request. */
-export const TOOLS_FILE_VERSION = 4;
+export const TOOLS_FILE_VERSION = 7;
+
+export type ToolsVersion = 1 | 2 | 3 | 5 | 6 | 7;
 
 /** File format for exporting tools together with the saved requests they use. Same shape and rules as the flows file. */
 export interface ToolsFile {
   app: "rest-runner";
   kind: "tools";
-  version: 1 | 2 | 3 | 4;
+  version: ToolsVersion | 4;
   exportedAt: string;
   tools: Tool[];
   requests: ExportedRequest[];
+  /** The environment variables the requests need (names only, never values). Version 6. Missing when there are none. */
+  needs?: ToolsNeeds;
+  /** The last successful answer of each call, secrets masked. Version 6. Only when the exporter asked for them. */
+  samples?: ToolSample[];
 }
 
 /** The saved requests the given tools call. A call to an example brings its whole request along. */
@@ -32,14 +43,56 @@ export function requestsUsedBy(tools: Tool[], collections: Collection[]): Export
   return [...out.values()];
 }
 
-/** The oldest tools file version that can hold these tools: 1 unless a tool uses lists (2) or a list as a table (3). */
-export function toolsVersionNeeded(tools: Tool[]): 1 | 2 | 3 {
-  return tools.some(toolUsesRows) ? 3 : tools.some(toolUsesLists) ? 2 : 1;
+const pagePaths = (p: Paginate): string[] => [p.itemsPath, ...(p.kind === "next-link" ? [p.path] : p.kind === "cursor" ? [p.cursorPath] : [])];
+
+/** Every response path a tool holds. One that starts with @status, @duration or @header. reads the response itself; an app that predates that reads it as a JSON key and shows a blank. */
+function toolPaths(t: Tool): string[] {
+  return [
+    ...t.blocks.flatMap((b) => b.fields.map((f) => f.path)),
+    ...t.calls.flatMap((c) => [
+      ...Object.values(c.mappings).flatMap((m) => (m.call ? [m.call.path] : [])),
+      ...(c.lists ?? []).flatMap((l) => [l.path, l.labelPath]),
+      ...(c.pickRow ? [c.pickRow.listPath, c.pickRow.labelPath] : []),
+      ...(c.paginate ? pagePaths(c.paginate) : []),
+    ]),
+  ];
 }
 
-/** The version of a tools file: as `toolsVersionNeeded`, or 4 when one of its saved requests is GraphQL. */
-export function toolsFileVersionNeeded(tools: Tool[], requests: ExportedRequest[]): 1 | 2 | 3 | 4 {
-  return containsGraphql(requests) ? 4 : toolsVersionNeeded(tools);
+const usesV5 = (t: Tool) =>
+  t.blocks.some((b) => b.type === "text" || b.type === "image" || b.fields.some((f) => f.hidden)) ||
+  t.calls.some((c) => c.paginate !== undefined || c.lists?.some((l) => (l.transforms?.length ?? 0) > 0)) ||
+  toolPaths(t).some(isMetaPath);
+
+/** Colour rules, history (`track`, `alert`), and the formats a version 5 app does not know. A format inside a Fields block's own table counts too. */
+const fieldUsesV6 = (f: BlockField) =>
+  (f.rules?.length ?? 0) > 0 ||
+  f.track === true ||
+  f.alert === true ||
+  V6_FORMATS.includes(f.format) ||
+  (f.list?.item?.kind === "rows" && f.list.item.columns.some((c) => V6_FORMATS.includes(c.format)));
+
+/** A compute step that calls a function (today(), daysAgo(n), ...): an older app cannot read it and drops the step. */
+const computeCallsFunction = (t: Tool) => t.calls.some((c) => c.lists?.some((l) => l.transforms?.some((s) => s.kind === "compute" && expressionCallsFunction(s.expr))));
+
+/** An input of a kind added in version 6, or a derived value; also what an older app would drop or read as a text input. */
+const inputsUseV6 = (t: Tool) => (t.derived?.length ?? 0) > 0 || t.inputs.some((i) => V6_INPUT_KINDS.includes(i.kind));
+
+const usesV6 = (t: Tool) => t.refresh !== undefined || inputsUseV6(t) || usesLayoutV6(t) || computeCallsFunction(t) || t.blocks.some((b) => b.type === "chart" || b.fields.some(fieldUsesV6));
+
+/** A call that reuses answers (cacheSeconds): an older app would drop the setting and send every time. */
+const usesV7 = (t: Tool) => t.calls.some((c) => c.cacheSeconds !== undefined);
+
+export function toolsVersionNeeded(tools: Tool[]): ToolsVersion {
+  return tools.some(usesV7) ? 7 : tools.some(usesV6) ? 6 : tools.some(usesV5) ? 5 : tools.some(toolUsesRows) ? 3 : tools.some(toolUsesLists) ? 2 : 1;
+}
+
+/** A file that lists what its tools need, or carries sample answers, cannot be read by an older app: it would drop both without a word. */
+const usesV6Extras = (extras: { needs?: ToolsNeeds; samples?: ToolSample[] }) => (extras.needs?.variables.length ?? 0) > 0 || (extras.samples?.length ?? 0) > 0;
+
+export function toolsFileVersionNeeded(tools: Tool[], requests: ExportedRequest[], extras: { needs?: ToolsNeeds; samples?: ToolSample[] } = {}): ToolsFile["version"] {
+  const needed = toolsVersionNeeded(tools);
+  if (usesV6Extras(extras)) return Math.max(6, needed) as ToolsVersion;
+  return needed < 4 && containsGraphql(requests) ? 4 : needed;
 }
 
 /** Throws when a file says it needs a newer tools format than this app reads. */
@@ -47,12 +100,40 @@ export function assertToolsVersionReadable(version: unknown): void {
   if (typeof version === "number" && version > TOOLS_FILE_VERSION) throw new Error("This file needs a newer REST Runner.");
 }
 
-export function toToolsFile(tools: Tool[], collections: Collection[]): string {
-  // Stays version 1 or 2, byte for byte the same shape as before, unless a tool uses something only a newer version knows.
+export interface ToolsExportOptions {
+  /** The exporter's environments: only to tell which needed variables are secret. Their values never go in the file. */
+  environments?: readonly Environment[];
+  /** Sample answers to include (see buildSamples). Left out by default. */
+  samples?: ToolSample[];
+}
+
+export function toToolsFile(tools: Tool[], collections: Collection[], options: ToolsExportOptions = {}): string {
   const requests = requestsUsedBy(tools, collections);
-  const version = toolsFileVersionNeeded(tools, requests);
-  const file: ToolsFile = { app: "rest-runner", kind: "tools", version, exportedAt: new Date().toISOString(), tools, requests };
+  const needs = toolsNeeds(tools, collections, options.environments);
+  const samples = options.samples?.filter((s) => tools.some((t) => t.id === s.toolId));
+  const extras = { needs, samples };
+  const file: ToolsFile = {
+    app: "rest-runner",
+    kind: "tools",
+    version: toolsFileVersionNeeded(tools, requests, extras),
+    exportedAt: new Date().toISOString(),
+    tools,
+    requests,
+    ...(needs.variables.length > 0 ? { needs } : {}),
+    ...(samples?.length ? { samples } : {}),
+  };
   return JSON.stringify(file, null, 2);
+}
+
+/** What a tools file asks of the importer and offers it. Never throws: text that is not a tools file gives nothing. */
+export function readToolsShare(text: string): { needs: ToolNeed[]; samples: ToolSample[] } {
+  try {
+    const data = JSON.parse(text.replace(/^﻿/, "")) as Partial<ToolsFile> | null;
+    if (!data || typeof data !== "object" || data.app !== "rest-runner" || data.kind !== "tools") return { needs: [], samples: [] };
+    return { needs: cleanNeeds(data.needs), samples: cleanSamples(data.samples, cleanTools(data.tools)) };
+  } catch {
+    return { needs: [], samples: [] };
+  }
 }
 
 export interface ToolsImport {
@@ -70,8 +151,16 @@ export function mergeRequests(collections: Collection[], incoming: unknown): { c
   let replacedCount = 0;
   for (const r of Array.isArray(incoming) ? (incoming as Partial<ExportedRequest>[]) : []) {
     if (!r || typeof r !== "object") continue;
-    const [node] = cleanCollections([{ id: "import", name: "import", items: [r.node] }])[0].items;
-    if (!node || node.kind !== "request") continue;
+    const [incoming] = cleanCollections([{ id: "import", name: "import", items: [r.node] }])[0].items;
+    if (!incoming || incoming.kind !== "request") continue;
+    const node = {
+      ...incoming,
+      request: completeRequest(incoming.request) ?? incoming.request,
+      examples: incoming.examples.map((example) => ({
+        ...example,
+        request: completeRequest(example.request) ?? example.request,
+      })),
+    };
     const replaced = replaceNode(next, node);
     if (replaced) {
       next = replaced;

@@ -1,0 +1,17 @@
+[
+  { "name": "plain text, no type", "contentType": null, "hex": "612c620a312c32", "encoding": "utf8" },
+  { "name": "empty body ignores a binary type", "contentType": "image/png", "hex": "", "encoding": "utf8" },
+  { "name": "empty text body", "contentType": "text/csv", "hex": "", "encoding": "utf8" },
+  { "name": "invalid utf-8 under a text type", "contentType": "text/csv", "hex": "636166e9", "encoding": "base64" },
+  { "name": "gif magic is utf-8 but still an image", "contentType": null, "hex": "474946383961010001000000003b", "encoding": "base64" },
+  { "name": "gif magic under text/plain", "contentType": "text/plain", "hex": "474946383961010001000000003b", "encoding": "base64" },
+  { "name": "pdf type with parameters", "contentType": "application/pdf; charset=binary", "hex": "255044462d312e34", "encoding": "base64" },
+  { "name": "audio type is case-insensitive", "contentType": "Audio/Mpeg", "hex": "494433", "encoding": "base64" },
+  { "name": "svg is text", "contentType": "image/svg+xml", "hex": "3c7376672f3e", "encoding": "utf8" },
+  { "name": "json is text", "contentType": "application/json", "hex": "7b7d", "encoding": "utf8" },
+  { "name": "+xml suffix is text", "contentType": "application/atom+xml", "hex": "3c612f3e", "encoding": "utf8" },
+  { "name": "png magic", "contentType": null, "hex": "89504e470d0a1a0a", "encoding": "base64" },
+  { "name": "jpeg magic", "contentType": "text/plain", "hex": "ffd8ffe0", "encoding": "base64" },
+  { "name": "webp magic", "contentType": null, "hex": "52494646000000005745425000", "encoding": "base64" },
+  { "name": "riff without webp is text", "contentType": null, "hex": "524946460000000041564920", "encoding": "utf8" }
+]

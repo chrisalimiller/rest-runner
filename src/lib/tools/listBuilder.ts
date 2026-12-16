@@ -1,9 +1,11 @@
 import { newId } from "../ids";
 import { parsePath, readPath } from "../testing/jsonPath";
-import { addBlock, childPath, groupRows, guessFormat, guessLabelPath, isSingleField, keyIsPathSafe, labelForPath, normalizeBlocks, sampleValue, uniqueName } from "./builder";
-import { eachPlan, findList, listsToAsk, nameFromPath, readList, type ListSource } from "./lists";
+import { addBlock, addFieldByPath, childPath, guessFormat, guessLabelPath, isSingleField, keyIsPathSafe, labelForPath, normalizeBlocks, sampleValue, uniqueName } from "./builder";
+import { rowFits, sectionRows } from "./layout";
+import { eachPlan, findList, listItems, listsToAsk, nameFromPath, readList, type ListSource } from "./lists";
+import { responseJson } from "./responseValue";
 import { newBlock } from "./tools";
-import { MAX_BLOCKS_PER_ROW, type BlockField, type CallResult, type ItemRule, type ListItemChoice, type ListRef, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall, type ToolList } from "./types";
+import { type BlockField, type CallResult, type ItemRule, type ListItemChoice, type ListRef, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall, type ToolList, type Transform } from "./types";
 
 /**
  * The logic of setting up lists in Build mode, as plain functions over a tool: finding the lists in a sample response,
@@ -135,6 +137,17 @@ export function addListByPath(tool: Tool, callId: string, path: string, parentLi
 
 export function updateList(tool: Tool, callId: string, listId: string, patch: Partial<ToolList>): Tool {
   return updateCallLists(tool, callId, (ls) => ls.map((l) => (l.id === listId ? { ...l, ...patch } : l)));
+}
+
+export function setListTransforms(tool: Tool, callId: string, listId: string, transforms: Transform[]): Tool {
+  return updateCallLists(tool, callId, (ls) =>
+    ls.map((l) => {
+      if (l.id !== listId) return l;
+      const { transforms: _old, ...rest } = l;
+      void _old;
+      return transforms.length > 0 ? { ...rest, transforms } : rest;
+    }),
+  );
 }
 
 /** Removes a list and the lists inside it. What still reads them shows as a problem (unknown-list), and the lookup skips it with a reason. */
@@ -311,9 +324,19 @@ export function ensureLists(tool: Tool, callId: string, steps: readonly ListStep
     last = list;
   }
   if (!last) return null;
-  // An existing list that only shows has no item to read from, so this value asks for the row.
-  const ref: ListRef = !created && last.choose.kind === "none" ? { listId: last.id, item: { kind: "ask" } } : { listId: last.id };
-  return { tool: next, ref };
+  return { tool: next, ref: created ? { listId: last.id } : refToRead(last) };
+}
+
+/** How a value reads an item of a list that was there before: by the list's rule, or, when the list only shows, by asking for the row. */
+function refToRead(list: ToolList): ListRef {
+  return list.choose.kind === "none" ? { listId: list.id, item: { kind: "ask" } } : { listId: list.id };
+}
+
+/** The fields of a block after a click on `made`: a single-field block takes it in place of its one field, a clicked field goes. `at` is where the block has it now (-1 for not at all). */
+function toggledFields(block: ToolBlock, made: BlockField, at: number): BlockField[] {
+  if (block.type === "json") return at === 0 ? [] : [{ ...made, format: "text" }];
+  if (isSingleField(block.type)) return at === 0 && block.fields.length === 1 ? [] : [made];
+  return at >= 0 ? block.fields.filter((_, i) => i !== at) : [...block.fields, made];
 }
 
 /** The sample response of a call, as a click sees it. Undefined for a pick-a-row call, whose fields are read from the picked row. */
@@ -392,11 +415,62 @@ export function toggleListField(tool: Tool, blockId: string, json: unknown, path
   const { ref } = ensured;
   const at = block.fields.findIndex((f) => sameField(f, split.rest, ref));
   const made: BlockField = { path: split.rest, label: labelForPath(split.rest === "$" ? path : split.rest), format: guessFormat(sampleValue(json, path), split.rest), list: ref };
-  let fields: BlockField[];
-  if (block.type === "json") fields = at === 0 ? [] : [{ ...made, format: "text" }];
-  else if (isSingleField(block.type)) fields = at === 0 && block.fields.length === 1 ? [] : [made];
-  else fields = at >= 0 ? block.fields.filter((_, i) => i !== at) : [...block.fields, made];
-  return { ...ensured.tool, blocks: ensured.tool.blocks.map((b) => (b.id === blockId ? { ...b, fields } : b)) };
+  return { ...ensured.tool, blocks: ensured.tool.blocks.map((b) => (b.id === blockId ? { ...b, fields: toggledFields(b, made, at) } : b)) };
+}
+
+// ---- keys of a list that has steps ----
+
+/**
+ * A list of the call that has steps, and the first item they leave: the item a value at the rule First reads. Its keys (`key`, `count`)
+ * are what the steps made, which the response's own items do not have, so a click on the sample response can never reach them.
+ */
+export interface ReshapedList {
+  list: ToolList;
+  item: unknown;
+}
+
+/** The first item of a list after its steps. Undefined for a list with no steps, or when the steps leave nothing. */
+export function reshapedSample(src: ListSource, listId: string): unknown {
+  return findList(src.call, listId)?.transforms?.length ? listItems(src, listId)[0] : undefined;
+}
+
+export function reshapedLists(call: ToolCall, src: ListSource): ReshapedList[] {
+  return (call.lists ?? []).flatMap((list) => {
+    const item = reshapedSample(src, list.id);
+    return item === undefined ? [] : [{ list, item }];
+  });
+}
+
+export function reshapedKeyIsPicked(block: ToolBlock, listId: string, path: string): boolean {
+  return block.fields.some((f) => f.list?.listId === listId && samePath(f.path, path) && !showsWholeList(f));
+}
+
+/** A click on a key of the item `item` a list has after its steps: the block reads that key from an item of the list, or stops when it already did. */
+export function toggleReshapedKey(tool: Tool, blockId: string, listId: string, path: string, item: unknown): Tool {
+  const block = tool.blocks.find((b) => b.id === blockId);
+  const call = tool.calls.find((c) => c.id === block?.callId);
+  const list = call && !call.pickRow ? findList(call, listId) : undefined;
+  if (!block || !list) return tool;
+  const ref = refToRead(list);
+  const made: BlockField = { path, label: labelForPath(path), format: guessFormat(sampleValue(item, path), path), list: ref };
+  const at = block.fields.findIndex((f) => sameField(f, path, ref));
+  return withBlock(tool, { ...block, fields: toggledFields(block, made, at) });
+}
+
+/**
+ * A path typed in the Fields step. One the response does not have, and that the items of exactly one list have after their steps
+ * (`$.count` after a group), is read from that list. Any other path is a plain field, as before.
+ */
+export function addTypedField(tool: Tool, blockId: string, src: ListSource | null, sample: unknown, path: string): Tool {
+  const block = tool.blocks.find((b) => b.id === blockId);
+  const call = tool.calls.find((c) => c.id === block?.callId);
+  const p = path.trim();
+  if (!block || !call || !p) return tool;
+  if (src && !call.pickRow && sampleValue(sample, p) === undefined) {
+    const owners = reshapedLists(call, src).filter((r) => sampleValue(r.item, p) !== undefined);
+    if (owners.length === 1) return reshapedKeyIsPicked(block, owners[0].list.id, p) ? tool : toggleReshapedKey(tool, blockId, owners[0].list.id, p, owners[0].item);
+  }
+  return withBlock(tool, addFieldByPath(block, p, sample));
 }
 
 /** The first keys of an item as paths, for suggesting the field of a "where". */
@@ -451,15 +525,10 @@ export function perItemCallsFor(tool: Tool, callId: string, listId: string | und
   });
 }
 
-/** What to click on to add a column: the first item of a per-item call whose response is JSON. */
 export function perItemSample(result: CallResult | undefined): unknown {
   for (const e of result?.each ?? []) {
-    if (e.state !== "done" || !e.response) continue;
-    try {
-      return JSON.parse(e.response.body);
-    } catch {
-      // Not JSON: try the next item.
-    }
+    const body = responseJson(e);
+    if (body.ok) return body.value;
   }
   return undefined;
 }
@@ -702,13 +771,17 @@ export function addTableBesideEntry(tool: Tool, blockId: string, index: number, 
   const list = (counted.calls.find((c) => c.id === call.id)?.lists ?? []).find((l) => (entry.list ? l.id === entry.list.id : samePath(l.path, f.path)));
   if (!list) return null;
   const columns: BlockField[] = list.labelPath.trim() ? [{ path: list.labelPath, label: labelForPath(list.labelPath), format: "text" }] : [];
-  const table = newBlock("table", 0, { title: list.name, callId: call.id, listId: list.id, fields: columns, expandable: true });
-  const rows = groupRows(normalizeBlocks(counted.blocks));
+  const table = newBlock("table", 0, { title: list.name, callId: call.id, listId: list.id, fields: columns, expandable: true, ...(block.sectionId ? { sectionId: block.sectionId } : {}) });
+  const normalized = normalizeBlocks(counted.blocks, counted.layout?.sections);
+  const sec = block.sectionId;
+  const rows = sectionRows(normalized, sec);
   const r = rows.findIndex((row) => row.some((b) => b.id === blockId));
   if (r < 0) return null;
-  if (rows[r].length < MAX_BLOCKS_PER_ROW) rows[r].splice(rows[r].findIndex((b) => b.id === blockId) + 1, 0, table);
+  if (rowFits([...rows[r], table])) rows[r].splice(rows[r].findIndex((b) => b.id === blockId) + 1, 0, table);
   else rows.splice(r + 1, 0, [table]);
-  return { tool: { ...counted, blocks: rows.flatMap((row, i) => row.map((b) => ({ ...b, row: i }))) }, tableId: table.id };
+  const updatedSection = rows.flatMap((row, i) => row.map((b) => ({ ...b, row: i })));
+  const others = normalized.filter((b) => b.sectionId !== sec);
+  return { tool: { ...counted, blocks: normalizeBlocks([...others, ...updatedSection], counted.layout?.sections) }, tableId: table.id };
 }
 
 /**

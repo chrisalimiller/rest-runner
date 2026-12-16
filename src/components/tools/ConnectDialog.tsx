@@ -1,49 +1,65 @@
 import { useMemo, useState } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { requestPlaceholders } from "../../lib/request";
-import { callJson } from "../../lib/tools/engine";
+import { callBody } from "../../lib/tools/engine";
+import { emptyMessage, responseDetailPaths, responseJson } from "../../lib/tools/responseValue";
 import {
   addCall,
-  addFieldByPath,
+  connectSuggestion,
   deleteBlock,
   blockSample,
   blockLabel,
   colourEntries,
   colourMapText,
+  defaultPaginate,
   humanize,
   isPicked,
   isSingleField,
   listPathOptions,
+  paginatePathOptions,
   guessLabelPath,
   mappingSources,
   moveField,
   pruneMappings,
   removeField,
+  setFieldHidden,
   saveBlockers,
   sampleFor,
   sampleValue,
   setCallWrite,
   setMappingSource,
+  setCacheSeconds,
+  setPaginate,
   setPickRow,
+  switchPaginateKind,
   sourceCalls,
   togglePath,
   uniqueName,
   updateField,
+  setFieldRules,
   usesFields,
   type SourceKind,
 } from "../../lib/tools/builder";
+import { chartAxes, chartListId, chartStarted, resetChartSource, setChartList } from "../../lib/tools/chartSpec";
+import { blockTakesRules } from "../../lib/tools/formatRules";
 import { listSource, resolveInputs, valueResolver } from "../../lib/tools/engine";
-import { convertPickRow, eachPlaceholders, itemNoun, listItems, MAX_EACH_ITEMS } from "../../lib/tools/lists";
-import { addFoundList, fieldIsPicked, findLists, listOutline, mappingIsPicked, perItemCallsFor, perItemColumnPicked, perItemSample, pickMappingPath, toggleListEntry, toggleListField, togglePerItemColumn, updateList } from "../../lib/tools/listBuilder";
+import { inputRefs } from "../../lib/tools/inputs";
+import { cleanPaginate } from "../../lib/tools/paginate";
+import { suggestionsForCall, type Suggestion } from "../../lib/tools/suggest";
+import { convertPickRow, eachPlaceholders, itemNoun, listItems, listItemsBeforeTransforms, MAX_EACH_ITEMS } from "../../lib/tools/lists";
+import { addFoundList, addTypedField, fieldIsPicked, findLists, listOutline, mappingIsPicked, perItemCallsFor, perItemColumnPicked, perItemSample, pickMappingPath, reshapedKeyIsPicked, reshapedLists, setListTransforms, toggleListEntry, toggleListField, togglePerItemColumn, toggleReshapedKey, updateList } from "../../lib/tools/listBuilder";
 import type { SessionState } from "../../lib/tools/session";
-import { FIELD_FORMATS, type BlockField, type CallResult, type FieldFormat, type ListItemChoice, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "../../lib/tools/types";
-import { BADGE_COLOURS, requestLine, formatFieldValue, type BadgeColour } from "../../lib/tools/view";
+import { DEFAULT_MAX_PAGES, FIELD_FORMATS, MAX_CACHE_SECONDS, MAX_PAGES_CAP, type BlockField, type CallResult, type FieldFormat, type ListItemChoice, type Paginate, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "../../lib/tools/types";
+import { BADGE_COLOURS, FORMAT_LABELS, requestLine, formatFieldValue, pagesLabel, type BadgeColour } from "../../lib/tools/view";
 import { listPickableRequests } from "../../lib/testing/requestSources";
 import { Modal } from "../shell/Modal";
 import { JsonTree } from "./JsonTree";
+import { FormatRulesEditor } from "./FormatRulesEditor";
+import { StepChartFields, StepChartLabels } from "./ChartConnect";
 import { ListEntryControls, hasShowAs } from "./ListEntryControls";
-import { ChoiceEditor, RuleEditor } from "./ListControls";
+import { ChoiceEditor, RuleEditor, TransformEditor } from "./ListControls";
 import { RefBreadcrumb, RefSample, sampleOfRef } from "./ListValue";
+import { useResponseText } from "./useResponseText";
 
 /**
  * The Connect dialog: where a block gets its data, in four steps. 1. the saved request (a call), 2. where each
@@ -72,6 +88,8 @@ export function stepsFor(block: ToolBlock | undefined): StepKey[] {
     case "note":
       return ["note"];
     case "action":
+    case "text":
+    case "image":
       return ["request", "fill", "format"];
     default:
       return ["request", "fill", "fields", "format"];
@@ -101,11 +119,18 @@ export function ConnectDialog({ tool, target, findRequest, state, onRunSample, o
   const blockers = saveBlockers(work, findRequest);
 
   const setBlock = (b: ToolBlock) => setWork((w) => ({ ...w, blocks: w.blocks.map((x) => (x.id === b.id ? b : x)) }));
-  const done = () => {
-    let next = work;
+  const finish = (from: Tool) => {
+    let next = from;
     const def = call ? findRequest(call.requestId) : null;
     if (call && def) next = { ...next, calls: next.calls.map((c) => (c.id === call.id ? pruneMappings(c, requestPlaceholders(def)) : c)) };
     onDone(next);
+  };
+  const done = () => finish(work);
+  const [byHand, setByHand] = useState(false);
+  const fresh = block ? block.fields.length === 0 && block.title === "" && block.type !== "action" && !chartStarted(block) : !work.blocks.some((b) => b.callId === callId);
+  const suggestions = call && fresh && !byHand ? suggestionsForCall(call, state.results[call.id], block?.type) : [];
+  const useSuggestion = (s: Suggestion) => {
+    if (call) finish(connectSuggestion(work, call.id, s, block?.id).tool);
   };
 
   const title = block ? `Connect ${blockLabel(block.type).toLowerCase()} block` : `Fill in ${call?.name ?? "call"}`;
@@ -141,9 +166,11 @@ export function ConnectDialog({ tool, target, findRequest, state, onRunSample, o
         </div>
       )}
       <div className="cd-body">
+        {suggestions.length > 0 && (step === "fill" || step === "fields") && <SuggestionCards suggestions={suggestions} onChoose={useSuggestion} onByHand={() => setByHand(true)} />}
         {step === "request" && block && <StepRequest work={work} setWork={setWork} block={block} setBlock={setBlock} findRequest={findRequest} />}
         {step === "fill" && call && <StepFill work={work} setWork={setWork} call={call} findRequest={findRequest} state={state} onRunSample={() => onRunSample(work)} />}
-        {step === "fields" && block && call && <StepFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
+        {step === "fields" && block?.type === "chart" && call && <ChartFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
+        {step === "fields" && block && block.type !== "chart" && call && <StepFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
         {step === "format" && block && <StepFormat work={work} block={block} setBlock={setBlock} call={call} state={state} />}
         {step === "input" && block && <StepInput work={work} setWork={setWork} block={block} setBlock={setBlock} />}
         {step === "note" && block && <StepNote block={block} setBlock={setBlock} />}
@@ -184,6 +211,28 @@ export function ConnectDialog({ tool, target, findRequest, state, onRunSample, o
   );
 }
 
+function SuggestionCards({ suggestions, onChoose, onByHand }: { suggestions: Suggestion[]; onChoose: (s: Suggestion) => void; onByHand: () => void }) {
+  return (
+    <section className="cd-suggest" aria-label="Suggested views">
+      <p className="cd-lead">This response fits these views</p>
+      <ul className="cd-suggest-list">
+        {suggestions.map((s) => (
+          <li key={s.type}>
+            <button type="button" className="cd-suggest-card" onClick={() => onChoose(s)}>
+              <span className="cd-suggest-type">{blockLabel(s.type)}</span>
+              <span className="cd-suggest-why">{s.why}</span>
+              {(s.chart ?? s.fields.length > 0) && <span className="cd-suggest-fields muted small">{(s.chart ? chartAxes(s.chart) : s.fields).map((f) => f.label).join(", ")}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="link-btn small" onClick={onByHand}>
+        Set up by hand
+      </button>
+    </section>
+  );
+}
+
 // ---- 1. the request ----
 
 interface WorkProps {
@@ -200,10 +249,12 @@ function StepRequest({ work, setWork, block, setBlock, findRequest }: WorkProps 
   const action = block.type === "action";
   const call = work.calls.find((c) => c.id === block.callId);
 
-  const choose = (c: ToolCall) => setBlock({ ...block, callId: c.id, fields: block.callId === c.id ? block.fields : [] });
+  // The paths a chart or a table picked belong to the answer of its call, so another call starts them again.
+  const forCall = (b: ToolBlock, callId: string): ToolBlock => (b.callId === callId ? b : resetChartSource({ ...b, callId, fields: [] }));
+  const choose = (c: ToolCall) => setBlock(forCall(block, c.id));
   const addRequest = (r: (typeof all)[number]) => {
     const { tool, call: added } = addCall(work, { id: r.id, name: r.request.name || r.path[r.path.length - 1], method: r.request.method });
-    setWork({ ...tool, blocks: tool.blocks.map((b) => (b.id === block.id ? { ...b, callId: added.id, fields: [] } : b)) });
+    setWork({ ...tool, blocks: tool.blocks.map((b) => (b.id === block.id ? forCall(b, added.id) : b)) });
     setAdding(false);
   };
 
@@ -315,7 +366,167 @@ function StepFill({ work, setWork, call, findRequest, state, onRunSample }: Work
           </li>
         ))}
       </ul>
+      {!call.write && <PaginateEditor setWork={setWork} call={call} state={state} onRunSample={onRunSample} />}
+      {!call.write && <ReuseEditor setWork={setWork} call={call} />}
     </div>
+  );
+}
+
+const PAGINATE_STYLES: Record<Paginate["kind"], string> = {
+  "next-link": "A link to the next page",
+  cursor: "A cursor to send back",
+  page: "Page numbers",
+  offset: "Offsets",
+};
+
+function PathField({ label, value, onChange, suggestions, placeholder }: { label: string; value: string; onChange: (v: string) => void; suggestions: string[]; placeholder?: string }) {
+  return (
+    <div className="cd-path-field">
+      <label className="field small">
+        {label}
+        <input type="text" className="mono" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
+      </label>
+      {suggestions.length > 0 && (
+        <div className="cd-path-chips" role="group" aria-label={`Paths from the sample for ${label}`}>
+          {suggestions.slice(0, 8).map((path) => (
+            <button key={path} type="button" className={`link-btn small mono${path === value.trim() ? " on" : ""}`} aria-pressed={path === value.trim()} onClick={() => onChange(path)}>
+              {path}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NumberField({ label, value, min, max, onChange, hint }: { label: string; value: number | undefined; min: number; max?: number; onChange: (n: number | undefined) => void; hint?: string }) {
+  return (
+    <label className="field small">
+      {label}
+      <input
+        type="number"
+        className="cd-number"
+        min={min}
+        max={max}
+        step={1}
+        value={value ?? ""}
+        placeholder={hint}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          if (e.target.value === "") onChange(undefined);
+          else if (Number.isInteger(n) && n >= min && (max === undefined || n <= max)) onChange(n);
+        }}
+      />
+    </label>
+  );
+}
+
+export function PaginateEditor({ setWork, call, state, onRunSample }: { setWork: WorkProps["setWork"]; call: ToolCall; state: SessionState; onRunSample: () => void }) {
+  const p = call.paginate;
+  const result = state.results[call.id];
+  const sampled = result?.state === "done" ? result.response : undefined;
+  const options = paginatePathOptions(sampled);
+  const set = (next: Paginate | null) => setWork((w) => setPaginate(w, call.id, next));
+  const toggle = (on: boolean) => set(on ? defaultPaginate(options.next.includes("@header.link") ? "next-link" : "page", options.items[0] ?? "$") : null);
+  const run = result?.pageRun;
+  return (
+    <section className="cd-paginate" aria-label="Pages">
+      <label className="check">
+        <input type="checkbox" checked={!!p} onChange={(e) => toggle(e.target.checked)} />
+        <span>Fetch every page</span>
+      </label>
+      <p className="small muted">For an API that returns a long list a page at a time. The pages are put together as one response, so blocks, lists and values read it as before.</p>
+      {p && (
+        <div className="cd-pickrow">
+          <label className="field small">
+            The next page is asked for with
+            <select value={p.kind} onChange={(e) => set(switchPaginateKind(p, e.target.value as Paginate["kind"]))}>
+              {(Object.keys(PAGINATE_STYLES) as Paginate["kind"][]).map((k) => (
+                <option key={k} value={k}>
+                  {PAGINATE_STYLES[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {p.kind === "next-link" && <PathField label="Where the link is" value={p.path} onChange={(path) => set({ ...p, path })} suggestions={options.next} placeholder="@header.link or $.links.next" />}
+          {p.kind === "cursor" && (
+            <>
+              <PathField label="Where the cursor is" value={p.cursorPath} onChange={(cursorPath) => set({ ...p, cursorPath })} suggestions={options.next} placeholder="$.next_cursor" />
+              <label className="field small">
+                Send it as the query parameter
+                <input type="text" className="mono" value={p.param} placeholder="cursor" onChange={(e) => set({ ...p, param: e.target.value })} spellCheck={false} />
+              </label>
+            </>
+          )}
+          {p.kind === "page" && (
+            <>
+              <label className="field small">
+                Page number parameter
+                <input type="text" className="mono" value={p.param} placeholder="page" onChange={(e) => set({ ...p, param: e.target.value })} spellCheck={false} />
+              </label>
+              <NumberField label="First page is" value={p.start} min={0} onChange={(n) => n !== undefined && set({ ...p, start: n })} />
+              <NumberField
+                label="Items on a full page (optional)"
+                value={p.size}
+                min={1}
+                hint="Stops at an empty page"
+                onChange={(n) => {
+                  const { size: _drop, ...rest } = p;
+                  set(n === undefined ? rest : { ...rest, size: n });
+                }}
+              />
+            </>
+          )}
+          {p.kind === "offset" && (
+            <>
+              <label className="field small">
+                Offset parameter
+                <input type="text" className="mono" value={p.param} placeholder="offset" onChange={(e) => set({ ...p, param: e.target.value })} spellCheck={false} />
+              </label>
+              <NumberField label="Items on a full page" value={p.size} min={1} onChange={(n) => n !== undefined && set({ ...p, size: n })} />
+              <label className="field small">
+                Page size parameter (optional)
+                <input
+                  type="text"
+                  className="mono"
+                  value={p.sizeParam ?? ""}
+                  placeholder="limit"
+                  onChange={(e) => {
+                    const { sizeParam: _drop, ...rest } = p;
+                    set(e.target.value === "" ? rest : { ...rest, sizeParam: e.target.value });
+                  }}
+                  spellCheck={false}
+                />
+              </label>
+            </>
+          )}
+          <PathField label="Where the list is on each page" value={p.itemsPath} onChange={(itemsPath) => set({ ...p, itemsPath })} suggestions={options.items} placeholder="$.items, or $ when the page is the list" />
+          <NumberField label={`Most pages to fetch (up to ${MAX_PAGES_CAP})`} value={p.maxPages} min={1} max={MAX_PAGES_CAP} hint={`${DEFAULT_MAX_PAGES}`} onChange={(n) => set(n === undefined ? (({ maxPages: _drop, ...rest }) => rest)(p) : { ...p, maxPages: n })} />
+          {!cleanPaginate(p) && <p className="small tone-warn">Fill in every field above. Until then the request is sent once.</p>}
+          {!sampled && (
+            <div className="cd-sample-help">
+              <p className="small muted">Run with sample to pick the paths from a real response.</p>
+              <button type="button" className="secondary" onClick={onRunSample} disabled={state.running}>
+                Run with sample
+              </button>
+            </div>
+          )}
+          {run && <p className="small muted" role="status">The sample fetched {pagesLabel(run.pages)}{run.stoppedReason ? `. ${run.stoppedReason}` : ""}.</p>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** How long Use mode may show this call's answer again instead of sending it. Off unless a time is typed. */
+export function ReuseEditor({ setWork, call }: { setWork: WorkProps["setWork"]; call: ToolCall }) {
+  return (
+    <section className="cd-paginate" aria-label="Reuse answers">
+      <NumberField label={`Reuse an answer for this many seconds (up to ${MAX_CACHE_SECONDS}, one day)`} value={call.cacheSeconds} min={1} max={MAX_CACHE_SECONDS} hint="Off" onChange={(n) => setWork((w) => setCacheSeconds(w, call.id, n))} />
+      <p className="small muted">
+        Use mode only. A lookup with the same request and environment within that time shows the answer already fetched, and the block says how old it is. Refresh, Retry and Run with sample always send, and an Action button clears every kept answer. Empty: every lookup sends.
+      </p>
+    </section>
   );
 }
 
@@ -323,13 +534,14 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
   const m = call.mappings[placeholder];
   const kinds = mappingSources(m);
   const sources = sourceCalls(work, call.id, findRequest);
+  const refs = inputRefs(work);
   const [picking, setPicking] = useState(false);
   const patch = (next: ToolCall) => setWork((w) => ({ ...w, calls: w.calls.map((c) => (c.id === call.id ? next : c)) }));
   const setSource = (kind: SourceKind, value: string | { callId: string; path: string } | null) =>
     patch(setMappingSource(call, placeholder, kind, value));
 
   const newInput = () => {
-    const name = uniqueName(placeholder, work.inputs.map((i) => i.name));
+    const name = uniqueName(placeholder, [...work.inputs.map((i) => i.name), ...(work.derived ?? []).map((d) => d.name)]);
     setWork({
       ...work,
       inputs: [...work.inputs, { name, label: humanize(placeholder), kind: "text" }],
@@ -338,8 +550,8 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
   };
   const addSource = (kind: SourceKind) => {
     if (kind === "input") {
-      if (work.inputs.length === 0) newInput();
-      else setSource("input", (work.inputs.find((i) => i.name === placeholder) ?? work.inputs[0]).name);
+      if (refs.length === 0) newInput();
+      else setSource("input", (refs.find((r) => r.ref === placeholder) ?? refs[0]).ref);
     } else if (kind === "call") setSource("call", { callId: sources[0].id, path: "" });
     else setSource("fixed", "");
   };
@@ -363,10 +575,10 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
               aria-label={`Input for ${placeholder}`}
               onChange={(e) => (e.target.value === "__new" ? newInput() : setSource("input", e.target.value))}
             >
-              {!work.inputs.some((x) => x.name === m!.input) && <option value={m!.input}>{m!.input || "(choose an input)"}</option>}
-              {work.inputs.map((x) => (
-                <option key={x.name} value={x.name}>
-                  Input: {x.label || x.name}
+              {!refs.some((x) => x.ref === m!.input) && <option value={m!.input}>{m!.input || "(choose an input)"}</option>}
+              {refs.map((x) => (
+                <option key={x.ref} value={x.ref}>
+                  {work.derived?.some((d) => d.name === x.ref) ? "Value" : "Input"}: {x.label}
                 </option>
               ))}
               <option value="__new">New input named {placeholder}…</option>
@@ -416,6 +628,15 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
                   ) : (
                     <SampleStatus call={srcCall} state={state} onRunSample={onRunSample} />
                   )}
+                  <ResponseDetails
+                    result={state.results[srcCall.id]}
+                    label={`Response details of ${srcCall.name}`}
+                    isPicked={(p) => m!.call?.path === p && !m!.call.list}
+                    onPick={(p) => {
+                      setWork((w) => pickMappingPath(w, call.id, placeholder, srcCall.id, srcSample, p));
+                      setPicking(false);
+                    }}
+                  />
                 </div>
               )}
               {m!.call!.list && srcCall && (
@@ -437,6 +658,33 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+export function ResponseDetails({ result, label, isPicked, onPick }: { result: CallResult | undefined; label: string; isPicked: (path: string) => boolean; onPick: (path: string) => void }) {
+  const details = responseDetailPaths(result);
+  if (details.length === 0) return null;
+  return (
+    <div className="json-tree cd-response-details" role="group" aria-label={label}>
+      <p className="cd-lead small">Response details</p>
+      {details.map((d) => {
+        const picked = isPicked(d.path);
+        return (
+          <div key={d.path} className={`json-line ${picked ? "picked" : ""}`}>
+            <span className="json-twisty" aria-hidden="true" />
+            <button type="button" className="json-pick" onClick={() => onPick(d.path)} title={`${picked ? "Remove" : "Use"} ${d.path}`} data-path={d.path} aria-pressed={picked}>
+              <span className="json-key">{d.path}</span>
+              <span className="json-val kind-string">{d.preview}</span>
+              {picked && (
+                <span className="json-check" aria-hidden="true">
+                  ✓
+                </span>
+              )}
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -484,22 +732,32 @@ function sampleItemsOf(source: ToolCall, listId: string, result: CallResult | un
   return listItems(listSource(source, result, resolve), listId);
 }
 
+function rawSampleItemsOf(source: ToolCall, listId: string, result: CallResult | undefined, work: Tool, state: SessionState): unknown[] {
+  if (!result || result.state !== "done") return [];
+  const resolve = valueResolver(work, resolveInputs(work, state.inputs), state.results);
+  return listItemsBeforeTransforms(listSource(source, result, resolve), listId);
+}
+
 // ---- 3. the fields ----
 
-function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, onStop }: WorkProps & { block: ToolBlock; setBlock: (b: ToolBlock) => void; call: ToolCall; state: SessionState; onRunSample: () => void; onStop: () => void }) {
+export function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, onStop }: WorkProps & { block: ToolBlock; setBlock: (b: ToolBlock) => void; call: ToolCall; state: SessionState; onRunSample: () => void; onStop: () => void }) {
   const result = state.results[call.id];
   const resolve = valueResolver(work, resolveInputs(work, state.inputs), state.results);
   const sample = blockSample(block, call, result, resolve);
+  const body = responseJson(result);
   const [path, setPath] = useState("");
   const [reveal, setReveal] = useState<{ path: string } | undefined>();
   const [addedTable, setAddedTable] = useState<{ blockId: string; title: string } | null>(null);
   const pickingRow = state.pending.some((p) => p.callId === call.id);
   const table = block.type === "table";
-  const lists = result?.state === "done" ? listPathOptions(callJson(result)) : [];
+  const lists = result?.state === "done" ? listPathOptions(callBody(result)) : [];
   const single = isSingleField(block.type);
+  const src = result?.state === "done" ? listSource(call, result, resolve) : null;
+  // A list with steps hands on items the response does not hold (`count`, `key`), so they are offered as their own tree.
+  const reshaped = src && !table && block.type !== "json" ? reshapedLists(call, src) : [];
 
   const toggleAskRow = (on: boolean) => {
-    const json = result?.state === "done" ? callJson(result) : undefined;
+    const json = result?.state === "done" ? callBody(result) : undefined;
     const list = lists[0] ?? "$";
     const row = Array.isArray(json) ? json[0] : (json as Record<string, unknown> | undefined)?.[list.replace(/^\$\./, "")];
     setWork(setPickRow(work, call.id, on ? { listPath: call.pickRow?.listPath ?? list, labelPath: call.pickRow?.labelPath ?? guessLabelPath(Array.isArray(row) ? row[0] : row) } : null));
@@ -541,6 +799,8 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
               Stop
             </button>
           </div>
+        ) : result?.state === "done" && !body.ok ? (
+          <p className="small muted">{emptyMessage(body.reason)}. {table ? "A table needs a JSON list to read rows from." : "Only the response details below can be used."}</p>
         ) : result?.state === "done" && table ? (
           <p className="small muted">The response has no list to read rows from.</p>
         ) : (
@@ -551,6 +811,14 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
             </button>
           </div>
         )}
+        {reshaped.map(({ list, item }) => (
+          <div key={list.id} className="cd-reshaped">
+            <p className="cd-lead">{list.name}, after its steps</p>
+            <p className="small muted">Its first item. A value picked here is read from an item of {list.name}, as its rule says.</p>
+            <JsonTree sample={item} label={`${list.name} after its steps`} rootLabel="First item" isPicked={(p) => reshapedKeyIsPicked(block, list.id, p)} onPick={(p) => setWork(toggleReshapedKey(work, block.id, list.id, p, item))} />
+          </div>
+        ))}
+        {!table && result?.state === "done" && <ResponseDetails result={result} label="Response details" isPicked={(p) => isPicked(block, p)} onPick={(p) => setBlock(togglePath(block, p, sample))} />}
       </div>
       <div className="cd-fields-picked">
         <p className="cd-lead">{single ? "Showing" : `Showing ${block.fields.length === 0 ? "nothing yet" : block.fields.length === 1 ? "1 field" : `${block.fields.length} fields`}`}</p>
@@ -602,7 +870,7 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
             className="cd-add-path"
             onSubmit={(e) => {
               e.preventDefault();
-              setBlock(addFieldByPath(block, path, sample));
+              setWork(addTypedField(work, block.id, src, sample, path));
               setPath("");
             }}
           >
@@ -666,15 +934,52 @@ function StepFields({ work, setWork, block, setBlock, call, state, onRunSample, 
   );
 }
 
+/** The Fields step of a Chart block: the sample item to click, and the list the chart reads. */
+function ChartFields({ work, setWork, block, setBlock, call, state, onRunSample, onStop }: WorkProps & { block: ToolBlock; setBlock: (b: ToolBlock) => void; call: ToolCall; state: SessionState; onRunSample: () => void; onStop: () => void }) {
+  const result = state.results[call.id];
+  const sample = blockSample(block, call, result, valueResolver(work, resolveInputs(work, state.inputs), state.results));
+  const help =
+    result && result.state !== "done" ? (
+      <div className="cd-sample-help">
+        <p className="small tone-warn">{result.message ?? result.error ?? "No response."}</p>
+        <button className="secondary" onClick={onRunSample} disabled={state.running}>
+          Run with sample again
+        </button>
+      </div>
+    ) : state.running ? (
+      <div className="cd-sample-help">
+        <p className="small muted" role="status">
+          Running with sample values…
+        </p>
+        <button className="secondary" onClick={onStop}>
+          Stop
+        </button>
+      </div>
+    ) : result?.state === "done" ? (
+      <p className="small muted">The response has no list to read items from. A chart needs a JSON list.</p>
+    ) : (
+      <div className="cd-sample-help">
+        <p className="small muted">No sample response yet. Run with sample, then click the values you want.</p>
+        <button className="secondary" onClick={onRunSample}>
+          Run with sample
+        </button>
+      </div>
+    );
+  return <StepChartFields block={block} setBlock={setBlock} sample={sample} sampleHelp={help} lists={!call.pickRow ? <TableList work={work} setWork={setWork} block={block} call={call} state={state} /> : null} />;
+}
+
 /** A table block's list: which list of the call it shows, and which item that list hands on. */
 function TableList({ work, setWork, block, call, state }: WorkProps & { block: ToolBlock; call: ToolCall; state: SessionState }) {
   const result = state.results[call.id];
-  const json = result?.state === "done" ? callJson(result) : undefined;
+  const json = result?.state === "done" ? callBody(result) : undefined;
   const outline = listOutline(call, findLists(json));
-  const list = block.listId !== undefined ? call.lists?.find((l) => l.id === block.listId) : undefined;
+  const chart = block.type === "chart";
+  const listId = chart ? chartListId(block.chart) : block.listId;
+  const list = listId !== undefined ? call.lists?.find((l) => l.id === listId) : undefined;
   const items = list ? sampleItemsOf(call, list.id, result, work, state) : [];
-  const setBlockList = (listId: string | undefined) =>
-    setWork((w) => ({ ...w, blocks: w.blocks.map((b) => (b.id === block.id ? withListId(b, listId) : b)) }));
+  const withList = (b: ToolBlock, id: string | undefined) => (chart ? setChartList(b, id) : withListId(b, id));
+  const setBlockList = (id: string | undefined) =>
+    setWork((w) => ({ ...w, blocks: w.blocks.map((b) => (b.id === block.id ? withList(b, id) : b)) }));
   const choose = (value: string) => {
     if (value === "") return setBlockList(undefined);
     if (value.startsWith("found:")) {
@@ -682,7 +987,7 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
       if (!f) return;
       setWork((w) => {
         const r = addFoundList(w, call.id, f);
-        return r.list ? { ...r.tool, blocks: r.tool.blocks.map((b) => (b.id === block.id ? withListId(b, r.list!.id) : b)) } : w;
+        return r.list ? { ...r.tool, blocks: r.tool.blocks.map((b) => (b.id === block.id ? withList(b, r.list!.id) : b)) } : w;
       });
       return;
     }
@@ -693,7 +998,7 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
     <div className="cd-table-list">
       <label className="field small">
         List
-        <select value={block.listId !== undefined && list ? block.listId : ""} aria-label="List this table shows" onChange={(e) => choose(e.target.value)}>
+        <select value={listId !== undefined && list ? listId : ""} aria-label={`List this ${chart ? "chart" : "table"} shows`} onChange={(e) => choose(e.target.value)}>
           <option value="">First list in the response (as before)</option>
           {(call.lists ?? []).map((l) => (
             <option key={l.id} value={l.id}>
@@ -707,7 +1012,7 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
           ))}
         </select>
       </label>
-      {block.listId !== undefined && !list && <p className="small tone-bad">The list this table showed was removed. Choose another.</p>}
+      {listId !== undefined && !list && <p className="small tone-bad">The list this {chart ? "chart" : "table"} showed was removed. Choose another.</p>}
       {list && (
         <div className="cd-list-rule">
           <span className="small muted">Item to use</span>
@@ -715,6 +1020,7 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
           <p className="small muted">Other values can read from the item this picks. Ask me to pick shows a radio button on each row in Use mode.</p>
         </div>
       )}
+      {list && <TransformEditor steps={list.transforms ?? []} items={rawSampleItemsOf(call, list.id, result, work, state)} label={list.name} onChange={(steps) => setWork((w) => setListTransforms(w, call.id, list.id, steps))} />}
     </div>
   );
 }
@@ -782,7 +1088,7 @@ function FieldListChoice({ work, setWork, block, index, call, state }: WorkProps
   const setItem = (item: ListItemChoice | undefined) =>
     setWork((w) => ({
       ...w,
-      blocks: w.blocks.map((b) => (b.id === block.id ? { ...b, fields: b.fields.map((x, i) => (i === index ? { ...x, list: item ? { listId: ref.listId, item } : { listId: ref.listId } } : x)) } : b)),
+      blocks: w.blocks.map((b) => (b.id === block.id ? updateField(b, index, { list: item ? { listId: ref.listId, item } : { listId: ref.listId } }) : b)),
     }));
   return (
     <div className="cd-list-choice">
@@ -791,6 +1097,7 @@ function FieldListChoice({ work, setWork, block, index, call, state }: WorkProps
       ) : (
         <p className="small tone-bad">This list was removed. Pick the field again.</p>
       )}
+      {list && <TransformEditor steps={list.transforms ?? []} items={rawSampleItemsOf(call, list.id, result, work, state)} label={list.name} onChange={(steps) => setWork((w) => setListTransforms(w, call.id, list.id, steps))} />}
       <p className="cd-crumb">
         <RefBreadcrumb tool={work} call={call} list={ref} path={f.path} />
       </p>
@@ -802,8 +1109,6 @@ function FieldListChoice({ work, setWork, block, index, call, state }: WorkProps
 }
 
 // ---- 4. label and format ----
-
-const FORMAT_LABELS: Record<FieldFormat, string> = { text: "Text", number: "Number", money: "Money", date: "Date", "yes-no": "Yes / no" };
 
 function StepFormat({ work, block, setBlock, call, state }: { work: Tool; block: ToolBlock; setBlock: (b: ToolBlock) => void; call: ToolCall | undefined; state: SessionState }) {
   const resolve = valueResolver(work, resolveInputs(work, state.inputs), state.results);
@@ -826,6 +1131,8 @@ function StepFormat({ work, block, setBlock, call, state }: { work: Tool; block:
         </label>
       )}
       {block.type === "json" && <p className="small muted">A JSON block shows the response as it came. There is nothing to format.</p>}
+      {block.type === "image" && <p className="small muted">An Image block shows the image the request returns (a response whose Content-Type is image/…).</p>}
+      {block.type === "text" && <TextPattern block={block} setBlock={setBlock} result={call ? state.results[call.id] : undefined} />}
       {block.type === "number" && (
         <label className="field">
           Unit
@@ -843,7 +1150,33 @@ function StepFormat({ work, block, setBlock, call, state }: { work: Tool; block:
         </>
       )}
       {block.type === "status" && <ColourMapEditor block={block} setBlock={setBlock} sample={sample} />}
+      {block.type === "chart" && <StepChartLabels block={block} setBlock={setBlock} sample={sample} />}
     </div>
+  );
+}
+
+/** How long typing in the pattern has to pause before it is tried on the sample. */
+const PATTERN_PREVIEW_DELAY_MS = 300;
+
+function TextPattern({ block, setBlock, result }: { block: ToolBlock; setBlock: (b: ToolBlock) => void; result: CallResult | undefined }) {
+  const found = useResponseText(result, block.pattern, PATTERN_PREVIEW_DELAY_MS);
+  const shown = result ? found : undefined;
+  return (
+    <label className="field">
+      Pattern (optional)
+      <input type="text" className="mono" value={block.pattern ?? ""} placeholder="Order (\d+) shipped" onChange={(e) => setBlock({ ...block, pattern: e.target.value })} spellCheck={false} />
+      <span className="small muted">A regular expression; ^ and $ match at each line. The block shows its first match, or the part in its first ( ) when it has one. Empty shows the whole response.</span>
+      {shown === null && (
+        <span className="small muted" role="status">
+          Trying the pattern…
+        </span>
+      )}
+      {shown && (
+        <span className={`small ${shown.ok ? "" : "tone-warn"}`} role="status">
+          {shown.ok ? `Shows: ${String(shown.value).slice(0, 200)}` : emptyMessage(shown.reason)}
+        </span>
+      )}
+    </label>
   );
 }
 
@@ -876,6 +1209,14 @@ function FieldRow({ f, i, count, sample, value, block, setBlock, from }: { f: Bl
         <code className="mono">{f.path}</code>
         {sample !== undefined && <span> shows {value}</span>}
       </div>
+      {column && (
+        <label className="check small cd-column-show">
+          <input type="checkbox" checked={f.hidden !== true} disabled={f.hidden !== true && block.fields.filter((x) => x.hidden !== true).length <= 1} onChange={(e) => setBlock(setFieldHidden(block, i, !e.target.checked))} />
+          Show this column
+          <span className="muted"> Hidden columns stay here and are left out of the table. An expanded row still shows the value.</span>
+        </label>
+      )}
+      {f.list?.item?.kind !== "rows" && blockTakesRules(block.type) && <FormatRulesEditor rules={f.rules ?? []} onChange={(next) => setBlock(setFieldRules(block, i, next))} name={f.label || f.path} />}
       {f.list?.item?.kind === "rows" && <RowsColumnFormat f={f} i={i} block={block} setBlock={setBlock} />}
     </li>
   );

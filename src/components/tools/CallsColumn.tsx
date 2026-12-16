@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { addCall, callGives, callGroups, callNeeds, guessLabelPath, listPathOptions, removeCall, renameCall, setCallWrite, setPickRow } from "../../lib/tools/builder";
-import { callJson } from "../../lib/tools/engine";
+import { callBody } from "../../lib/tools/engine";
 import { convertPickRow, eachPlan, itemNoun, MAX_EACH_ITEMS } from "../../lib/tools/lists";
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
 import type { CallResult, Tool, ToolCall } from "../../lib/tools/types";
 import { requestLine } from "../../lib/tools/view";
+import { suggestionsForCall } from "../../lib/tools/suggest";
+import { inputRefs } from "../../lib/tools/inputs";
 import { defaultIsWrite } from "../../lib/tools/tools";
 import { Collapse } from "../Collapse";
 import { ChevronDownIcon, TrashIcon } from "../shell/Icons";
@@ -88,14 +90,14 @@ export function CallsColumn({ tool, findRequest, results, onChange, onEditInputs
         )}
         <section className="call-group" aria-label="Input">
           <h4>Input</h4>
-          {tool.inputs.length === 0 ? (
+          {inputRefs(tool).length === 0 ? (
             <p className="muted small">No inputs yet.</p>
           ) : (
             <ul className="call-inputs">
-              {tool.inputs.map((i) => (
-                <li key={i.name}>
-                  <span className="call-input-name">{i.label || i.name}</span>
-                  <span className="muted small mono">{`{{${i.name}}}`}</span>
+              {inputRefs(tool).map((r) => (
+                <li key={r.ref}>
+                  <span className="call-input-name">{r.label}</span>
+                  <span className="muted small mono">{`{{${r.ref}}}`}</span>
                 </li>
               ))}
             </ul>
@@ -147,14 +149,14 @@ function CallCard({ stepOf, tool, call, findRequest, result, onChange, onFillIn,
   const hasLists = (call.lists?.length ?? 0) > 0;
   const nonDefault = !!call.pickRow || hasLists || (def ? call.write !== defaultIsWrite(def.method) : call.write);
   const showOptions = optionsOpen || nonDefault;
-  const rowList = result?.state === "done" ? listPathOptions(callJson(result)) : [];
+  const rowList = result?.state === "done" ? listPathOptions(callBody(result)) : [];
   const plan = eachPlan(call);
   const planList = plan ? tool.calls.find((c) => c.id === plan.sourceId)?.lists?.find((l) => l.id === plan.listId) : undefined;
   const perItem = plan && !call.write ? (planList ? itemNoun(planList) : "item") : null;
 
   const togglePick = (on: boolean) => {
     if (!on) return onChange(setPickRow(tool, call.id, null));
-    const json = result?.state === "done" ? callJson(result) : undefined;
+    const json = result?.state === "done" ? callBody(result) : undefined;
     const list = rowList[0] ?? "$";
     const rows = Array.isArray(json) ? json : (json as Record<string, unknown> | undefined)?.[list.replace(/^\$\./, "")];
     onChange(setPickRow(tool, call.id, { listPath: list, labelPath: guessLabelPath(Array.isArray(rows) ? rows[0] : undefined) }));
@@ -229,6 +231,11 @@ function CallCard({ stepOf, tool, call, findRequest, result, onChange, onFillIn,
         {def && (
           <button type="button" className="link-btn small" onClick={onFillIn}>
             Fill in…
+          </button>
+        )}
+        {def && usedBy === 0 && suggestionsForCall(call, result).length > 0 && (
+          <button type="button" className="link-btn small" onClick={onFillIn} title="Offers the views that fit this response">
+            Suggest views…
           </button>
         )}
       </div>

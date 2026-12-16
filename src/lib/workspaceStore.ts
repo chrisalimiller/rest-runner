@@ -1,7 +1,7 @@
 import { cleanCollections } from "./collections";
 import { loadEnvironments, saveEnvironments } from "./environments";
 import { cleanFlows, FLOWS_KEY } from "./flows/flows";
-import { load, save } from "./storage";
+import { ACTIVE_ENV_KEY, load, save } from "./storage";
 import { loadTools, saveTools } from "./tools/tools";
 import { cleanSuites } from "./testing/suites";
 import type { Workspace } from "./workspace";
@@ -38,5 +38,5 @@ export function markOnboarded(): void {
 
 /** Makes an environment the selected one in Requests, Testing and Flows; each mode reads it again on reload. */
 export function selectEnvironmentEverywhere(id: string): void {
-  for (const key of ["rest-runner.active-environment", "rest-runner.test-environment", "rest-runner.flow-environment"]) save(key, id);
+  for (const key of [ACTIVE_ENV_KEY, "rest-runner.test-environment", "rest-runner.flow-environment"]) save(key, id);
 }

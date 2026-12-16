@@ -26,7 +26,7 @@ const customer: CallResult = { callId: "c", name: "C", state: "done", status: 20
 const ok = (index: number, expires: string): EachResult => ({ index, key: `d${index}`, state: "done", status: 200, durationMs: 5, response: { status: 200, statusText: "", headers: [], body: JSON.stringify({ expires }), sizeBytes: 10, durationMs: 5 } });
 
 function stateOf(w: CallResult | undefined, extra: Partial<SessionState> = {}): SessionState {
-  return { inputs: {}, results: { c: customer, ...(w ? { w } : {}) }, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, ...extra };
+  return { inputs: {}, results: { c: customer, ...(w ? { w } : {}) }, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false, ...extra };
 }
 const card = (id: string, state: SessionState, a: Partial<BoardActions> = {}) => renderToStaticMarkup(<BlockCard block={tool.blocks.find((b) => b.id === id)!} tool={tool} state={state} findRequest={find} actions={{ ...actions, ...a }} />);
 
@@ -34,7 +34,7 @@ describe("a table with a column from a per-item call", () => {
   it("shows each item's value, Running while it is out, and the failed item's status with a Retry", () => {
     const w: CallResult = { callId: "w", name: "W", state: "done", eachTotal: 3, each: [ok(0, "2027-05"), { index: 1, key: "d1", state: "done", status: 503 }, { index: 2, state: "pending" }] };
     const html = card("t", stateOf(w), { onRetryItem: vi.fn() });
-    expect(html).toContain("<th scope=\"col\">Warranty ends</th>");
+    expect(html).toContain('class="tool-th-sort">Warranty ends<');
     expect(html).toContain("2027-05");
     expect(html).toContain("HTTP 503");
     expect(html).toContain("Running");

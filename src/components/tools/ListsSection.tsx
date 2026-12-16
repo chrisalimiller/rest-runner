@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { callJson } from "../../lib/tools/engine";
+import { callBody } from "../../lib/tools/engine";
 import { addFoundList, addListByPath, addListTable, findLists, listOutline, pickHasNoTable, removeList, updateList, type FoundList, type ListNode } from "../../lib/tools/listBuilder";
 import type { CallResult, Tool, ToolCall } from "../../lib/tools/types";
 import { TrashIcon } from "../shell/Icons";
@@ -17,7 +17,7 @@ interface Props {
  * it hands on. Lists can be renamed; the text that names an item is guessed from the first item.
  */
 export function ListsSection({ tool, call, result, onChange }: Props) {
-  const json = result?.state === "done" ? callJson(result) : undefined;
+  const json = result?.state === "done" ? callBody(result) : undefined;
   const found = findLists(json);
   const outline = listOutline(call, found);
   const [path, setPath] = useState("");

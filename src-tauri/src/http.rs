@@ -10,6 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use reqwest::{redirect::Policy, Client, Identity, Method};
 use serde::{Deserialize, Serialize};
 use tokio::task::AbortHandle;
@@ -61,11 +62,65 @@ pub struct HttpResponse {
     pub status: u16,
     pub status_text: String,
     pub headers: Vec<(String, String)>,
+    /// The body as `body_encoding` says: the text itself, or base64 of bytes that are not text (an image, a zip, anything not UTF-8).
     pub body: String,
+    pub body_encoding: BodyEncoding,
     pub size_bytes: usize,
     pub duration_ms: u64,
     /// Headers this app added because the request had none of its own (User-Agent, Accept), so reports can list what was really sent.
     pub added_headers: Vec<(String, String)>,
+}
+
+/// How `HttpResponse::body` carries the bytes. Valid UTF-8 goes as text, so a text response crosses exactly as before;
+/// anything else goes as base64, so no byte is lost on the way to the web view (src/lib/responseBody.ts reads both).
+#[derive(Serialize, Debug, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum BodyEncoding {
+    Utf8,
+    Base64,
+}
+
+fn is_binary_mime(content_type: Option<&str>) -> bool {
+    let mime = content_type.unwrap_or("").split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    if mime.ends_with("+xml") || mime.ends_with("+json") {
+        return false;
+    }
+    ["image/", "audio/", "video/", "font/"].iter().any(|prefix| mime.starts_with(prefix))
+        || matches!(
+            mime.as_str(),
+            "application/octet-stream"
+                | "application/pdf"
+                | "application/zip"
+                | "application/gzip"
+                | "application/x-gzip"
+                | "application/x-tar"
+                | "application/x-7z-compressed"
+                | "application/x-protobuf"
+                | "application/protobuf"
+                | "application/msgpack"
+                | "application/wasm"
+        )
+}
+
+fn has_image_magic(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a])
+        || bytes.starts_with(&[0xff, 0xd8, 0xff])
+        || bytes.starts_with(b"GIF87a")
+        || bytes.starts_with(b"GIF89a")
+        || (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+}
+
+fn encode_body(content_type: Option<&str>, bytes: Vec<u8>) -> (String, BodyEncoding) {
+    if bytes.is_empty() {
+        return (String::new(), BodyEncoding::Utf8);
+    }
+    if is_binary_mime(content_type) || has_image_magic(&bytes) {
+        return (BASE64.encode(&bytes), BodyEncoding::Base64);
+    }
+    match String::from_utf8(bytes) {
+        Ok(text) => (text, BodyEncoding::Utf8),
+        Err(e) => (BASE64.encode(e.as_bytes()), BodyEncoding::Base64),
+    }
 }
 
 pub const CANCELLED: &str = "Request cancelled";
@@ -191,7 +246,7 @@ async fn perform(client: Client, req: HttpRequest) -> Result<HttpResponse, Strin
     }
     let mut res = builder.send().await.map_err(|e| describe(&e))?;
     let status = res.status();
-    let headers = res
+    let headers: Vec<(String, String)> = res
         .headers()
         .iter()
         .map(|(name, value)| (name.to_string(), String::from_utf8_lossy(value.as_bytes()).into_owned()))
@@ -203,12 +258,16 @@ async fn perform(client: Client, req: HttpRequest) -> Result<HttpResponse, Strin
         }
         bytes.extend_from_slice(&chunk);
     }
+    let size_bytes = bytes.len();
+    let content_type = headers.iter().find(|(name, _)| name.eq_ignore_ascii_case("content-type")).map(|(_, value)| value.as_str());
+    let (body, body_encoding) = encode_body(content_type, bytes);
     Ok(HttpResponse {
         status: status.as_u16(),
         status_text: status.canonical_reason().unwrap_or("").to_string(),
         headers,
-        body: String::from_utf8_lossy(&bytes).into_owned(),
-        size_bytes: bytes.len(),
+        body,
+        body_encoding,
+        size_bytes,
         duration_ms: start.elapsed().as_millis() as u64,
         added_headers: added.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect(),
     })
@@ -324,7 +383,76 @@ mod tests {
         assert_eq!(res.status_text, "Created");
         assert!(res.headers.contains(&("x-test".to_string(), "yes".to_string())));
         assert_eq!(res.body, "héll"); // Content-Length 5 counts the two bytes of é
+        assert_eq!(res.body_encoding, BodyEncoding::Utf8);
         assert_eq!(res.size_bytes, 5);
+    }
+
+    #[tokio::test]
+    async fn binary_body_arrives_as_base64_byte_for_byte() {
+        let bytes: &'static [u8] = &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff];
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0; 1024]).await;
+            let header = format!("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", bytes.len());
+            let _ = socket.write_all(header.as_bytes()).await;
+            let _ = socket.write_all(bytes).await;
+        });
+        let res = plain_state().send(request(&format!("http://{addr}/"))).await.unwrap();
+        assert_eq!(res.body_encoding, BodyEncoding::Base64);
+        assert_eq!(BASE64.decode(&res.body).unwrap(), bytes);
+        assert_eq!(res.size_bytes, bytes.len());
+    }
+
+    #[test]
+    fn body_goes_as_text_when_utf8_and_as_base64_otherwise() {
+        assert_eq!(encode_body(None, b"a,b\n1,2".to_vec()), ("a,b\n1,2".to_string(), BodyEncoding::Utf8));
+        assert_eq!(encode_body(Some("text/csv"), Vec::new()), (String::new(), BodyEncoding::Utf8));
+        assert_eq!(encode_body(Some("image/png"), Vec::new()), (String::new(), BodyEncoding::Utf8));
+        assert_eq!(encode_body(Some("text/csv"), b"caf\xe9".to_vec()), ("Y2Fm6Q==".to_string(), BodyEncoding::Base64));
+        let wire = serde_json::to_value(HttpResponse { status: 200, status_text: String::new(), headers: vec![], body: String::new(), body_encoding: BodyEncoding::Base64, size_bytes: 0, duration_ms: 0, added_headers: vec![] }).unwrap();
+        assert_eq!(wire["bodyEncoding"], "base64");
+        assert_eq!(serde_json::to_value(BodyEncoding::Utf8).unwrap(), "utf8");
+    }
+
+    #[test]
+    fn utf8_bytes_of_an_image_or_a_binary_type_still_go_as_base64() {
+        let gif: &[u8] = b"GIF89a\x01\x00\x01\x00\x00\x00\x00;";
+        assert!(std::str::from_utf8(gif).is_ok());
+        assert_eq!(encode_body(None, gif.to_vec()), (BASE64.encode(gif), BodyEncoding::Base64));
+        assert_eq!(encode_body(Some("text/plain"), gif.to_vec()).1, BodyEncoding::Base64);
+        assert_eq!(encode_body(Some("application/pdf; charset=binary"), b"%PDF-1.4".to_vec()).1, BodyEncoding::Base64);
+        assert_eq!(encode_body(Some("Audio/Mpeg"), b"ID3".to_vec()).1, BodyEncoding::Base64);
+        assert_eq!(encode_body(Some("image/svg+xml"), b"<svg/>".to_vec()), ("<svg/>".to_string(), BodyEncoding::Utf8));
+        assert_eq!(encode_body(Some("application/json"), b"{}".to_vec()).1, BodyEncoding::Utf8);
+        assert_eq!(encode_body(Some("application/atom+xml"), b"<a/>".to_vec()).1, BodyEncoding::Utf8);
+    }
+
+    #[test]
+    fn body_encoding_matches_the_shared_fixture() {
+        let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../src/lib/__fixtures__/bodyEncoding.json")).unwrap();
+        assert!(!cases.is_empty());
+        for case in cases {
+            let hex = case["hex"].as_str().unwrap();
+            let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+            let expected = if case["encoding"] == "base64" { BodyEncoding::Base64 } else { BodyEncoding::Utf8 };
+            assert_eq!(encode_body(case["contentType"].as_str(), bytes).1, expected, "{}", case["name"]);
+        }
+    }
+
+    #[test]
+    fn lossy_text_the_web_view_must_match() {
+        let cases: [(&[u8], &str); 5] = [
+            (b"caf\xe9", "caf\u{FFFD}"),
+            (b"\xf0\x9f\x98", "\u{FFFD}"),
+            (b"a\xc0\xafb", "a\u{FFFD}\u{FFFD}b"),
+            (b"\xed\xa0\x80x", "\u{FFFD}\u{FFFD}\u{FFFD}x"),
+            (b"\xef\xbb\xbfhi\xff", "\u{FEFF}hi\u{FFFD}"),
+        ];
+        for (bytes, text) in cases {
+            assert_eq!(String::from_utf8_lossy(bytes), text, "{bytes:?}");
+        }
     }
 
     /// Answers with the request it received, so a test can read the headers that were sent.

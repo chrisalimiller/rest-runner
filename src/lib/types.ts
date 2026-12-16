@@ -67,11 +67,14 @@ export interface PreparedRequest {
   error?: string;
 }
 
+export type Base64 = string & { readonly __brand: "base64" };
+
 export interface ResponseResult {
   status: number;
   statusText: string;
   headers: [string, string][];
   body: string;
+  bodyBase64?: Base64;
   sizeBytes: number;
   durationMs: number;
   /** Headers the desktop app added itself (User-Agent, Accept) because the request had none. */

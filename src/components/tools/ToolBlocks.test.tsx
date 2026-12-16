@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { sampleFindRequest, sampleTool } from "../../lib/tools/sample";
 import type { SessionState } from "../../lib/tools/session";
 import type { CallResult, Tool, ToolList } from "../../lib/tools/types";
+import { tableRows, tableView } from "../../lib/tools/view";
 import { BlockCard, ToolBoard, blockRows, headerStatus, nextRowIndex, pickBlocking, pickWaitingFor, type BoardActions } from "./ToolBlocks";
 import { InputControl } from "./InputControl";
 
@@ -16,7 +17,7 @@ function done(callId: string, body: unknown, status = 200): CallResult {
 }
 
 function stateOf(results: CallResult[], extra: Partial<SessionState> = {}): SessionState {
-  return { inputs: {}, results: Object.fromEntries(results.map((r) => [r.callId, r])), sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, ...extra };
+  return { inputs: {}, results: Object.fromEntries(results.map((r) => [r.callId, r])), sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false, ...extra };
 }
 
 function card(blockId: string, state: SessionState, t = tool, a: Partial<BoardActions> = {}): string {
@@ -25,6 +26,29 @@ function card(blockId: string, state: SessionState, t = tool, a: Partial<BoardAc
 }
 
 const subscriber = done("c-subscriber", { name: "Ada Lovelace", joined: "2021-03-14", autoPay: true, account: { id: "A-77", planId: "P-5" } });
+
+describe("the refresh button of a block", () => {
+  const live = stateOf([subscriber], { ranAt: Date.now() });
+  const withRefresh: Partial<BoardActions> = { onRefreshBlock: () => {} };
+  const button = (html: string) => html.match(/<button[^>]*tool-block-refresh[^>]*>/)?.[0];
+
+  it("is in a data block's header when the page can refresh blocks", () => {
+    expect(button(card("b-subscriber", live, tool, withRefresh))).toContain('aria-label="Refresh Subscriber"');
+    expect(button(card("b-subscriber", live, tool, withRefresh))).not.toContain("disabled");
+    expect(card("b-invoices", stateOf([]), tool, withRefresh)).toContain("tool-block-refresh");
+  });
+  it("is not there without a handler (Build mode), for a saved lookup, or for blocks that show no call", () => {
+    expect(card("b-subscriber", live)).not.toContain("tool-block-refresh");
+    expect(card("b-subscriber", { ...live, viewing: {} as never }, tool, withRefresh)).not.toContain("tool-block-refresh");
+    for (const id of ["b-note", "b-input", "b-suspend"]) expect(card(id, live, tool, withRefresh)).not.toContain("tool-block-refresh");
+  });
+  it("waits while a lookup, a refresh or its own call is running, and until there is something to refresh", () => {
+    expect(button(card("b-subscriber", { ...live, running: true }, tool, withRefresh))).toContain("disabled");
+    expect(button(card("b-subscriber", { ...live, refreshing: true }, tool, withRefresh))).toContain("disabled");
+    expect(button(card("b-subscriber", { ...live, sending: ["c-subscriber"] }, tool, withRefresh))).toContain("disabled");
+    expect(button(card("b-subscriber", stateOf([]), tool, withRefresh))).toContain("disabled");
+  });
+});
 
 describe("block types", () => {
   it("fields: label and value pairs, with only the time in the header and no request line", () => {
@@ -44,7 +68,7 @@ describe("block types", () => {
 
   it("table: a row per list item", () => {
     const html = card("b-invoices", stateOf([done("c-invoices", { invoices: [{ number: "INV-1", amount: 40, paid: true }, { number: "INV-2", amount: 40, paid: false }] })]));
-    expect(html).toContain("<th scope=\"col\">Invoice</th>");
+    expect(html).toContain('<th scope="col" aria-sort="none"><button type="button" class="tool-th-sort">Invoice<');
     expect(html.match(/<tr/g)).toHaveLength(3);
     expect(html).toContain("INV-2");
     expect(html).toContain("<td>No</td>");
@@ -61,7 +85,8 @@ describe("block types", () => {
     expect(html).toContain("<th>Name</th>");
     expect(html).toContain("<td>b</td>");
     expect(html).not.toContain("<td>c</td>");
-    expect(html).toContain("and 2 more");
+    expect(html).toContain("Show 2 more (2 left)");
+    expect(html).not.toContain("and 2 more");
   });
 
   it("number: the big number with its unit", () => {
@@ -188,6 +213,22 @@ describe("block states", () => {
     expect(headerStatus({ kind: "http-error", status: 500, ms: 80 })).toMatchObject({ text: "500 · 80 ms", tone: "bad", loud: true });
     expect(headerStatus({ kind: "ok", status: 304, ms: 80 })?.text).toBe("304 · 80 ms");
     expect(headerStatus({ kind: "idle" })).toBeNull();
+  });
+
+  it("a paginated call shows its page count next to the time", () => {
+    expect(headerStatus({ kind: "ok", status: 200, ms: 80, pages: 4 })).toMatchObject({ text: "4 pages · 80 ms", tone: "faint" });
+    expect(headerStatus({ kind: "ok", status: 200, ms: 80, pages: 1 })?.text).toBe("1 page · 80 ms");
+    expect(headerStatus({ kind: "http-error", status: 500, ms: 80, pages: 2 })?.text).toBe("500 · 2 pages · 80 ms");
+    const paged = { ...subscriber, pageRun: { pages: 4 } };
+    const html = card("b-subscriber", stateOf([paged]));
+    expect(html).toContain(">4 pages · 80 ms<");
+    expect(html).not.toContain("tool-page-note");
+  });
+
+  it("a paginated call that stopped short says why, in view", () => {
+    const html = card("b-subscriber", stateOf([{ ...subscriber, pageRun: { pages: 3, stoppedReason: "Stopped after page 3: 500" } }]));
+    expect(html).toContain(">3 pages · 80 ms<");
+    expect(html).toContain("Stopped after page 3: 500");
   });
 
   it("a skipped call shows the engine's message", () => {
@@ -360,16 +401,28 @@ describe("tables on lists you pick in", () => {
     expect(html).toContain("No devices");
   });
 
-  it("tables of more than 50 rows on a list get a filter box; shorter ones and pick-a-row tables do not", () => {
-    const many = { devices: Array.from({ length: 51 }, (_, i) => ({ model: `Phone ${i}`, imei: String(i) })), services: [] };
-    const html = card("b-devices", stateOf([done("c-devices", many)]), listTool());
+  it("tables of more than 10 rows get a filter box, on a list or a pick-a-row call; shorter ones do not", () => {
+    const rows = (n: number) => ({ devices: Array.from({ length: n }, (_, i) => ({ model: `Phone ${i}`, imei: String(i) })), services: [] });
+    const html = card("b-devices", stateOf([done("c-devices", rows(11))]), listTool());
     expect(html).toContain('type="search"');
     expect(html).toContain("Filter Devices rows");
     expect(card("b-devices", stateOf([answer()]), listTool())).not.toContain('type="search"');
-    const fifty = { devices: many.devices.slice(0, 50), services: [] };
-    expect(card("b-devices", stateOf([done("c-devices", fifty)]), listTool())).not.toContain('type="search"');
+    expect(card("b-devices", stateOf([done("c-devices", rows(10))]), listTool())).not.toContain('type="search"');
     const legacy = { ...tool, calls: tool.calls.map((c) => (c.id === "c-devices" ? { ...c, pickRow: { listPath: "$.devices", labelPath: "$.model" } } : c)) };
-    expect(card("b-devices", stateOf([done("c-devices", many)]), legacy)).not.toContain('type="search"');
+    expect(card("b-devices", stateOf([done("c-devices", rows(11))]), legacy)).toContain('type="search"');
+    expect(card("b-devices", stateOf([done("c-devices", rows(10))]), legacy)).not.toContain('type="search"');
+  });
+
+  it("a table draws 100 rows and a button for the rest; every column heading sorts", () => {
+    const many = { devices: Array.from({ length: 250 }, (_, i) => ({ model: `Phone ${i}`, imei: String(i) })), services: [] };
+    const html = card("b-devices", stateOf([done("c-devices", many)]), listTool());
+    expect(html.match(/<tr role="radio"/g)).toHaveLength(100);
+    expect(html).toContain("Show 100 more (150 left)");
+    expect(html).toContain("Phone 99<");
+    expect(html).not.toContain("Phone 100<");
+    expect(html).toContain('class="tool-th-sort"');
+    const few = card("b-devices", stateOf([done("c-devices", { devices: many.devices.slice(0, 100), services: [] })]), listTool());
+    expect(few).not.toContain("tool-show-more");
   });
 
   const expandBody = { devices: [{ model: "iPhone", imei: "1", colour: "black", features: [{ name: "5G", on: true }] }, { model: "Pixel" }], services: [] };
@@ -387,8 +440,42 @@ describe("tables on lists you pick in", () => {
     expect(html).not.toContain("tool-row-detail");
   });
 
+  it("builds no row's details while every row is closed", () => {
+    const result = done("c-devices", expandBody);
+    const t = expandTool(true);
+    const tableBlock = t.blocks.find((b) => b.id === "b-devices")!;
+    const call = t.calls.find((c) => c.id === "c-devices")!;
+    // The parsed body is cached per response, so these are the items the card reads. Only building a row's details reads `secret`.
+    let reads = 0;
+    for (const item of tableRows(call, result, tableBlock.listId)) Object.defineProperty(item, "secret", { enumerable: true, get: () => (reads++, "s") });
+    const html = card("b-devices", stateOf([result]), t);
+    expect(html.match(/class="tool-row-toggle"/g)).toHaveLength(2);
+    expect(reads).toBe(0);
+    expect(tableView(tableBlock, call, result).details?.[1].pairs).toEqual([{ label: "secret", value: "s" }]);
+    expect(reads).toBe(2);
+  });
+
   it("without the option the table is as before", () => {
     expect(card("b-devices", stateOf([done("c-devices", expandBody)]), expandTool(false))).not.toContain("tool-row-toggle");
+  });
+});
+
+describe("when a block draws again", () => {
+  type Compare = (a: Parameters<typeof BlockCard>[0], b: Parameters<typeof BlockCard>[0]) => boolean;
+  const skips = (BlockCard as unknown as { compare: Compare }).compare;
+  const props = (blockId: string, state: SessionState) => ({ block: tool.blocks.find((b) => b.id === blockId)!, tool, state, findRequest, actions });
+  const before = stateOf([subscriber], { running: true, sending: ["c-devices"] });
+  const landed = (r: CallResult) => ({ ...before, results: { ...before.results, [r.callId]: r }, sending: before.sending.filter((id) => id !== r.callId) });
+
+  it("not when another call's answer lands", () => {
+    const after = landed(done("c-devices", []));
+    for (const id of ["b-subscriber", "b-invoices", "b-balance", "b-note", "b-suspend"]) expect(skips(props(id, before), props(id, after)), id).toBe(true);
+  });
+  it("when its own answer lands, the lookup ends, or a prop changes", () => {
+    expect(skips(props("b-devices", before), props("b-devices", landed(done("c-devices", []))))).toBe(false);
+    expect(skips(props("b-subscriber", before), props("b-subscriber", { ...before, running: false }))).toBe(false);
+    expect(skips(props("b-subscriber", before), { ...props("b-subscriber", before), actions: { ...actions } })).toBe(false);
+    expect(skips(props("b-subscriber", before), { ...props("b-subscriber", before), tool: { ...tool } })).toBe(false);
   });
 });
 
@@ -411,5 +498,148 @@ describe("InputControl", () => {
     expect(html).toContain("<select");
     expect(html).toContain("<option value=\"EU\"");
     expect(html).toContain("selected");
+  });
+});
+
+function raw(callId: string, body: string, headers: [string, string][] = [], status = 200): CallResult {
+  return { callId, name: callId, state: "done", status, durationMs: 80, response: { status, statusText: "OK", headers, body, sizeBytes: body.length, durationMs: 80 } };
+}
+
+describe("an empty value says why", () => {
+  it("Fields: names the kind of a response that is not JSON, and the first missing step of a path", () => {
+    const page = card("b-subscriber", stateOf([raw("c-subscriber", "<html><body>hi</body></html>", [["content-type", "text/html"]])]));
+    expect(page).toContain("Response is HTML, not JSON");
+    expect(page).toContain('data-empty="not-json"');
+    expect(page).not.toContain("<dd>—</dd>");
+    const miss = card("b-subscriber", stateOf([done("c-subscriber", { other: 1 })]));
+    expect(miss).toContain("No field &quot;name&quot; in the response");
+    expect(miss).toContain('data-empty="path-missing"');
+  });
+
+  it("Fields: a value that was found and is empty keeps the dash", () => {
+    const html = card("b-subscriber", stateOf([done("c-subscriber", { name: null, joined: "2021-03-14", autoPay: false })]));
+    expect(html).toContain("<dt>Name</dt><dd>—</dd>");
+    expect(html).not.toContain("tool-empty");
+  });
+
+  it("Number and Status: the reason replaces the big dash and the badge", () => {
+    const num = card("b-balance", stateOf([raw("c-account", "all fine", [["content-type", "text/plain"]])]));
+    expect(num).toContain("Response is text, not JSON");
+    expect(num).not.toContain("tool-number-value");
+    const status = card("b-status", stateOf([done("c-account", { nothing: true })]));
+    expect(status).toContain("No field &quot;status&quot; in the response");
+    expect(status).not.toContain("tool-badge");
+  });
+
+  it("Table: not JSON, or no list, instead of \"No rows.\"", () => {
+    const html = card("b-invoices", stateOf([raw("c-invoices", "<html></html>", [["content-type", "text/html"]])]));
+    expect(html).toContain("Response is HTML, not JSON");
+    expect(html).not.toContain("No rows.");
+    expect(card("b-invoices", stateOf([done("c-invoices", { total: 3 })]))).toContain("No list in the response to show as rows");
+    expect(card("b-invoices", stateOf([done("c-invoices", { invoices: [] })]))).toContain("No rows.");
+  });
+
+  it("shows the status, time and a header of any response, JSON or not", () => {
+    const t: Tool = {
+      ...tool,
+      blocks: tool.blocks.map((b) => (b.id === "b-subscriber" ? { ...b, fields: ["@status", "@duration", "@header.x-total-count"].map((path) => ({ path, label: path, format: "text" as const })) } : b)),
+    };
+    const html = card("b-subscriber", stateOf([raw("c-subscriber", "<a/>", [["X-Total-Count", "42"]], 206)]), t);
+    expect(html).toContain("<dt>@status</dt><dd>206</dd>");
+    expect(html).toContain("<dt>@duration</dt><dd>80</dd>");
+    expect(html).toContain("<dt>@header.x-total-count</dt><dd>42</dd>");
+  });
+});
+
+describe("a GraphQL answer with errors and data", () => {
+  const t: Tool = {
+    ...tool,
+    blocks: tool.blocks.map((b) => (b.id === "b-subscriber" ? { ...b, fields: [{ path: "$.data.name", label: "Name", format: "text" as const }] } : b)),
+  };
+
+  it("shows the errors and still fills the blocks from the data", () => {
+    const body = JSON.stringify({ data: { name: "Ada" }, errors: [{ message: "Field x is not allowed" }] });
+    const result: CallResult = { ...raw("c-subscriber", body), graphqlErrors: ["Field x is not allowed"] };
+    const html = card("b-subscriber", stateOf([result]), t);
+    expect(html).toContain("GraphQL errors");
+    expect(html).toContain("Field x is not allowed");
+    expect(html).toContain("<dt>Name</dt><dd>Ada</dd>");
+    expect(html).toContain('data-state="http-error"');
+  });
+
+  it("shows only the errors when there is no data", () => {
+    const body = JSON.stringify({ data: null, errors: [{ message: "boom" }] });
+    const result: CallResult = { ...raw("c-subscriber", body), graphqlErrors: ["boom"] };
+    const html = card("b-subscriber", stateOf([result]), t);
+    expect(html).toContain("boom");
+    expect(html).not.toContain("<dt>Name</dt>");
+  });
+});
+
+describe("Use mode has no edit controls", () => {
+  it("shows no pencil and no title button on the board", () => {
+    const html = renderToStaticMarkup(<ToolBoard tool={tool} state={stateOf([subscriber])} findRequest={findRequest} actions={actions} />);
+    expect(html).toContain("<dd>Ada Lovelace</dd>");
+    expect(html).not.toContain("tool-edit-btn");
+    expect(html).not.toContain("tool-title-btn");
+    expect(html).toContain('<h3 class="tool-block-title">Subscriber</h3>');
+  });
+});
+
+describe("colour rules and links in Use mode", () => {
+  /** The sample tool with the first field of one block changed. */
+  function withField(blockId: string, patch: Partial<Tool["blocks"][number]["fields"][number]>): Tool {
+    return { ...tool, blocks: tool.blocks.map((b) => (b.id === blockId ? { ...b, fields: b.fields.map((f, i) => (i === 0 ? { ...f, ...patch } : f)) } : b)) };
+  }
+  const critical = { when: { op: "eq" as const, value: "suspended" }, tone: "critical" as const };
+
+  it("a Fields value is a pill in its tone, and a value no rule matches stays plain text", () => {
+    const t = withField("b-subscriber", { path: "$.state", rules: [critical] });
+    expect(card("b-subscriber", stateOf([done("c-subscriber", { state: "suspended" })]), t)).toContain('<dd><span class="tool-badge tool-rule rule-critical">suspended</span></dd>');
+    expect(card("b-subscriber", stateOf([done("c-subscriber", { state: "active" })]), t)).toContain("<dd>active</dd>");
+  });
+
+  it("a Table cell is a pill in its tone", () => {
+    const t = withField("b-invoices", { rules: [{ when: { op: "contains" as const, value: "INV-2" }, tone: "warning" as const }] });
+    const html = card("b-invoices", stateOf([done("c-invoices", { invoices: [{ number: "INV-1", amount: 40, paid: true }, { number: "INV-2", amount: 40, paid: false }] })]), t);
+    expect(html).toContain('<span class="tool-badge tool-rule rule-warning">INV-2</span>');
+    expect(html).toContain("<td>INV-1</td>");
+  });
+
+  it("a Number value takes the tone as a colour of its text", () => {
+    const t = withField("b-balance", { rules: [{ when: { op: "gt" as const, value: "1000" }, tone: "good" as const }] });
+    expect(card("b-balance", stateOf([done("c-account", { balance: 1250 })]), t)).toContain('class="tool-number-value rule-good"');
+    expect(card("b-balance", stateOf([done("c-account", { balance: 5 })]), t)).toContain('class="tool-number-value"');
+  });
+
+  it("a link value is an anchor that opens outside the app, and only for http and https", () => {
+    const t = withField("b-subscriber", { path: "$.url", format: "link" });
+    const html = card("b-subscriber", stateOf([done("c-subscriber", { url: "https://example.com/a?b=1&c=2" })]), t);
+    expect(html).toContain('<a class="tool-link" href="https://example.com/a?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">https://example.com/a?b=1&amp;c=2</a>');
+    const bad = card("b-subscriber", stateOf([done("c-subscriber", { url: "javascript:alert(1)" })]), t);
+    expect(bad).toContain("<dd>javascript:alert(1)</dd>");
+    expect(bad).not.toContain("<a ");
+  });
+
+  it("a link that also has a rule is one pill link", () => {
+    const t = withField("b-subscriber", { path: "$.url", format: "link", rules: [{ when: { op: "not-empty" as const }, tone: "info" as const }] });
+    expect(card("b-subscriber", stateOf([done("c-subscriber", { url: "https://example.com" })]), t)).toContain('<a class="tool-badge tool-rule rule-info tool-link" href="https://example.com"');
+  });
+});
+
+describe("a reused answer in a block's header", () => {
+  const at = new Date(Date.now() - 40_000).toISOString();
+  it("says a kept answer was reused and how long ago it was fetched", () => {
+    const html = card("b-subscriber", stateOf([{ ...subscriber, reused: "stored", sentAt: at }]));
+    expect(html).toMatch(/Reused · fetched (40|41) s ago/);
+    expect(html).toContain("Refresh sends it again");
+  });
+  it("marks an answer shared with an identical call sent at the same time", () => {
+    expect(card("b-subscriber", stateOf([{ ...subscriber, reused: "in-flight" }]))).toContain(">Shared<");
+  });
+  it("says nothing for an answer sent for this call", () => {
+    const html = card("b-subscriber", stateOf([{ ...subscriber, sentAt: at }]));
+    expect(html).not.toContain("Reused");
+    expect(html).not.toContain("Shared");
   });
 });

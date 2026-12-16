@@ -73,7 +73,7 @@ export function ToolsSidebar({ collapsed, onToggleCollapsed, tools, activeToolId
         }}
         title={`${new Date(r.startedAt).toLocaleString()}${r.environmentName ? ` · ${r.environmentName}` : ""}`}
       >
-        <span className="nav-row-name">{inputsSummary(r.inputs) || "(no inputs)"}</span>
+        <span className="nav-row-name">{r.sample ? "Sample from the file" : inputsSummary(r.inputs) || "(no inputs)"}</span>
         <span className="muted">{whenLabel(r.startedAt)}</span>
       </button>
     ));

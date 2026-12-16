@@ -33,9 +33,10 @@ export function parsePath(path: string): (string | number)[] {
   return steps;
 }
 
-export function readPath(value: unknown, path: string): unknown {
+/** Reads a path that is already split (see parsePath), so a loop over many items splits it once. */
+export function readSteps(value: unknown, steps: readonly (string | number)[]): unknown {
   let current: unknown = value;
-  for (const step of parsePath(path)) {
+  for (const step of steps) {
     if (current === null || current === undefined) return undefined;
     if (typeof step === "number") {
       if (!Array.isArray(current)) return undefined;
@@ -49,4 +50,8 @@ export function readPath(value: unknown, path: string): unknown {
     }
   }
   return current;
+}
+
+export function readPath(value: unknown, path: string): unknown {
+  return readSteps(value, parsePath(path));
 }

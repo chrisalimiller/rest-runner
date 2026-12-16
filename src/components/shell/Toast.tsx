@@ -100,9 +100,18 @@ function ToastView({
   );
 }
 
+/** How many notices show at once. A new one past this pushes the oldest out. */
+const MAX_SHOWN = 4;
+
 /** Messages with an optional Undo, shown bottom right for eight seconds. */
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<Item[]>([]);
+  /** What `items` holds, readable between renders, so a new notice can tell which one it pushes out. */
+  const shown = useRef<Item[]>([]);
+  const setShown = useCallback((list: Item[]) => {
+    shown.current = list;
+    setItems(list);
+  }, []);
   const next = useRef(1);
   const live = useRef(new Map<number, Item>());
   const [hovered, setHovered] = useState(false);
@@ -120,10 +129,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     const item = live.current.get(id);
     if (!item) return;
     live.current.delete(id);
-    setItems((list) => list.filter((i) => i.id !== id));
+    setShown(shown.current.filter((i) => i.id !== id));
     if (undone) item.onUndo?.();
     else item.onExpire?.();
-  }, []);
+  }, [setShown]);
 
   // Anything still waiting when the app closes counts as expired.
   useEffect(() => {
@@ -140,10 +149,17 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       show: (options) => {
         const item = { ...options, id: next.current++ };
         live.current.set(item.id, item);
-        setItems((list) => [...list.slice(-3), item]);
+        const kept = shown.current.slice(1 - MAX_SHOWN);
+        const pushedOut = shown.current.slice(0, shown.current.length - kept.length);
+        setShown([...kept, item]);
+        // A notice pushed out of the stack has no Undo left to click and no timer left to end it, so it ends now: what waited for it (a delete) goes ahead.
+        for (const out of pushedOut) {
+          live.current.delete(out.id);
+          out.onExpire?.();
+        }
       },
     }),
-    [],
+    [setShown],
   );
 
   return (

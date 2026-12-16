@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { chartListId } from "./chartSpec";
 import type { SendFn } from "../batch";
 import { newRequest } from "../defaults";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
@@ -382,9 +383,12 @@ describe("tools with lists: saving and files", () => {
     expect(JSON.parse(toToolsFile([toolOf([mk("c", "customer")])], [])).version).toBe(1);
   });
 
-  it("refuses a file from a newer version, and still reads versions 1 to 4", () => {
+  it("refuses a file from a newer version, and still reads versions 1 to 7", () => {
     const file = (version: number) => JSON.stringify({ app: "rest-runner", kind: "tools", version, tools: [], requests: [] });
-    expect(() => importToolsFile(file(5), { tools: [], collections: [] })).toThrow("This file needs a newer REST Runner");
+    expect(() => importToolsFile(file(8), { tools: [], collections: [] })).toThrow("This file needs a newer REST Runner");
+    expect(() => importToolsFile(file(7), { tools: [], collections: [] })).not.toThrow();
+    expect(() => importToolsFile(file(6), { tools: [], collections: [] })).not.toThrow();
+    expect(() => importToolsFile(file(5), { tools: [], collections: [] })).not.toThrow();
     expect(() => importToolsFile(file(1), { tools: [], collections: [] })).not.toThrow();
     expect(() => importToolsFile(file(2), { tools: [], collections: [] })).not.toThrow();
     expect(() => importToolsFile(file(3), { tools: [], collections: [] })).not.toThrow();
@@ -405,6 +409,15 @@ describe("convertPickRow", () => {
       newBlock("json", 1, { id: "j", callId: "d", fields: [] }),
       newBlock("status", 1, { id: "s", callId: "w", fields: [{ path: "$.x", label: "", format: "text" }] }),
     ],
+  });
+
+  it("points a chart on the call at the list it made, so it still reads the same rows", () => {
+    const old = legacy();
+    old.blocks.push(newBlock("chart", 2, { id: "ch", callId: "d", chart: { kind: "bar", stacked: true, source: { kind: "list", x: { path: "$.serial", label: "", format: "text" }, y: [{ path: "$.n", label: "", format: "number" }] } } }));
+    const converted = convertPickRow(old, "d");
+    const chart = converted.blocks.find((b) => b.id === "ch")!.chart!;
+    expect(chartListId(chart)).toBe(converted.calls[0].lists![0].id);
+    expect(chart).toMatchObject({ kind: "bar", stacked: true, source: { x: { path: "$.serial" } } });
   });
 
   it("gives the same URLs and the same values as the pick-a-row call, for every row", async () => {

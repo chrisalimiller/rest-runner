@@ -16,7 +16,7 @@ import { importFlowsFile } from "./flows/flowFile";
 import { cleanImportedFlows } from "./flows/flows";
 import type { Flow } from "./flows/types";
 import { cleanTools } from "./tools/tools";
-import { assertToolsVersionReadable, mergeToolsAndRequests, toolsVersionNeeded } from "./tools/toolsFile";
+import { assertToolsVersionReadable, mergeToolsAndRequests, toolsVersionNeeded, type ToolsVersion } from "./tools/toolsFile";
 import type { Tool } from "./tools/types";
 import { importSuitesFile } from "./testing/suiteFile";
 import { cleanSuites } from "./testing/suites";
@@ -48,8 +48,7 @@ export interface WorkspaceFile {
   flows: Flow[];
   /** Tools. Files from before Tools existed have none. */
   tools?: Tool[];
-  /** The tools format the tools need (2 for lists, 3 for lists shown as tables). Missing when they need nothing newer than the first one. */
-  toolsVersion?: 2 | 3;
+  toolsVersion?: Exclude<ToolsVersion, 1>;
   /** Certificate rules, without key material unless the export included the files. Version 4 and later. */
   certificates?: ExportedCertificate[];
 }
@@ -94,7 +93,7 @@ export function toWorkspaceFile(
     suites: options.suites ?? [],
     flows: options.flows ?? [],
     ...(options.tools?.length ? { tools: options.tools } : {}),
-    ...(options.tools?.length && toolsVersionNeeded(options.tools) > 1 ? { toolsVersion: toolsVersionNeeded(options.tools) as 2 | 3 } : {}),
+    ...(options.tools?.length && toolsVersionNeeded(options.tools) > 1 ? { toolsVersion: toolsVersionNeeded(options.tools) as Exclude<ToolsVersion, 1> } : {}),
     ...(options.certificates?.length ? { certificates: options.certificates } : {}),
   };
   return JSON.stringify(file, null, 2);

@@ -71,6 +71,7 @@ import { setRequestStatus, setSectionStatus } from "./lib/sectionStatus";
 import { resolvedUrl } from "./lib/requestSummary";
 import { certificatesForExport } from "./lib/certificatesFile";
 import { isTauri, sendRequest } from "./lib/http";
+import { textOnly } from "./lib/responseBody";
 import { newId } from "./lib/ids";
 import { prepareRequest, requestPlaceholders, unresolvedPlaceholders } from "./lib/request";
 import { secretValues } from "./lib/secrets";
@@ -117,7 +118,7 @@ import {
   type RequestTab,
   type TabsState,
 } from "./lib/requestTabs";
-import { isArray, isString, isStringArray, isStringRecord, load, save } from "./lib/storage";
+import { ACTIVE_ENV_KEY, isArray, isString, isStringArray, isStringRecord, load, save } from "./lib/storage";
 import { loadConfirmProduction, productionToConfirm } from "./lib/productionGuard";
 import { matchesShortcut } from "./lib/shortcuts";
 import { ExitDiv } from "./components/ExitDiv";
@@ -161,7 +162,6 @@ const MAX_HISTORY = 50;
 const SAVED_KEY = "rest-runner.saved";
 const COLLECTIONS_KEY = "rest-runner.collections";
 const EXPANDED_KEY = "rest-runner.expanded";
-const ACTIVE_ENV_KEY = "rest-runner.active-environment";
 const DETAILS_KEY = "rest-runner.request-details";
 const SPLIT_KEY = "rest-runner.split";
 /** Variables set by request scripts (rr.vars.set), kept between sends. */
@@ -740,7 +740,7 @@ export default function App({ active = true, shell, command }: Props) {
           environmentName: activeEnv?.name ?? "",
           durationMs: result.ok ? result.response.durationMs : result.durationMs,
           ...(result.ok
-            ? { response: { ...result.response, body: result.response.body.slice(0, MAX_HISTORY_BODY) } }
+            ? { response: textOnly(result.response, MAX_HISTORY_BODY) }
             : { error: result.error }),
           ...(scripts ? { preScript: scripts.pre, postScript: scripts.post } : {}),
         },
@@ -1208,6 +1208,7 @@ export default function App({ active = true, shell, command }: Props) {
         afterOpen();
       }}
       onAction={onTreeAction}
+      onMakeTool={shell.onMakeTool}
       toolsUsing={(ids) => toolsUsingRequests(loadTools(), ids).map((t) => t.name || "(unnamed)")}
     />
   );

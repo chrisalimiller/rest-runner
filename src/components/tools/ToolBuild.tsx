@@ -1,18 +1,30 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Environment } from "../../lib/environments";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { newId } from "../../lib/ids";
-import { addBlock, blankBlock, deleteBlock, duplicateBlock, saveBlockers } from "../../lib/tools/builder";
+import { addBlock, blankBlock, blockLabel, deleteBlock, duplicateBlock, saveBlockers } from "../../lib/tools/builder";
+import { inputChoices } from "../../lib/tools/engine";
+import { captureDelete, isUndoShortcut, restoreDelete, type DeleteUndo } from "../../lib/tools/blockUndo";
+import type { PickableRequest } from "../../lib/testing/requestSources";
+import type { Suggestion } from "../../lib/tools/suggest";
 import type { SessionState } from "../../lib/tools/session";
 import type { BlockType, Tool, ToolBlock } from "../../lib/tools/types";
 import { progressCounts } from "../../lib/tools/view";
+import { useToast } from "../shell/Toast";
 import { BlockPage } from "./BlockPage";
 import { CallsColumn } from "./CallsColumn";
 import { ConnectDialog, type ConnectTarget } from "./ConnectDialog";
 import { InputControl } from "./InputControl";
+import { StarterViews } from "./StarterViews";
 import { ToolSettingsDialog } from "./ToolSettingsDialog";
 import type { BoardActions } from "./ToolBlocks";
 import "./toolBuild.css";
+
+export interface StarterHints {
+  focusKey: number;
+  askFor: string[];
+  views: { list: Suggestion[]; shownIndex: number } | null;
+}
 
 interface Props {
   /** The tool being edited: the draft, or the saved tool when nothing was changed. */
@@ -30,14 +42,20 @@ interface Props {
   onRunSample: (tool: Tool) => void;
   onStop: () => void;
   actions: Omit<BoardActions, "onRunKey">;
+  starter?: StarterHints | null;
+  onStarterView?: (index: number) => void;
+  onStarterDismiss?: () => void;
+  onStartFromRequest?: (r: PickableRequest) => void;
 }
+
+const UNDO_MS = 6000;
 
 /**
  * Build mode: a Calls list next to the block page. Edits go to a draft (see ToolsApp) and are kept by Save.
  * Run with sample runs the lookup with the sample inputs typed here, so every block fills with a real answer and
  * the Connect dialog can offer them to click.
  */
-export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environments, state, onChange, onSave, onDiscard, onRunSample, onStop, actions }: Props) {
+export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environments, state, onChange, onSave, onDiscard, onRunSample, onStop, actions, starter, onStarterView, onStarterDismiss, onStartFromRequest }: Props) {
   const [selected, setSelected] = useState<string | null>(initialSelectedId ?? null);
   const [connect, setConnect] = useState<ConnectTarget | null>(null);
   const [settings, setSettings] = useState<"inputs" | "settings" | null>(null);
@@ -50,11 +68,65 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
   const run = () => onRunSample(tool);
   const boardActions: BoardActions = { ...actions, onRunKey: run };
   const noCalls = tool.calls.filter((c) => !c.write).length === 0;
+  const sampleForm = useRef<HTMLFormElement>(null);
+  const focusKey = starter?.focusKey;
+  useEffect(() => {
+    if (focusKey === undefined) return;
+    sampleForm.current?.querySelector<HTMLElement>("input, select")?.focus();
+  }, [focusKey]);
+  const asking = !!starter && starter.askFor.length > 0 && !hasAny;
 
+  const toast = useToast();
+  const undoRef = useRef<DeleteUndo | null>(null);
+  const toolRef = useRef(tool);
+  const onChangeRef = useRef(onChange);
+  const dialogOpenRef = useRef(false);
+  toolRef.current = tool;
+  onChangeRef.current = onChange;
+  dialogOpenRef.current = connect !== null || settings !== null;
+  useEffect(() => {
+    undoRef.current = null;
+  }, [tool.id]);
+  const undoDelete = useCallback((expect?: DeleteUndo) => {
+    const undo = undoRef.current;
+    if (!undo || (expect && expect !== undo)) return;
+    undoRef.current = null;
+    onChangeRef.current({ ...toolRef.current, blocks: restoreDelete(toolRef.current.blocks, undo, toolRef.current.layout?.sections) });
+    setSelected(undo.block.id);
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!undoRef.current || dialogOpenRef.current || !isUndoShortcut(e)) return;
+      e.preventDefault();
+      undoDelete();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      undoRef.current = null;
+    };
+  }, [undoDelete]);
+  const deleteWithUndo = (id: string) => {
+    const sections = tool.layout?.sections;
+    const undo = captureDelete(tool.blocks, id, sections);
+    onChange({ ...tool, blocks: deleteBlock(tool.blocks, id, sections) });
+    if (selected === id) setSelected(null);
+    if (!undo) return;
+    undoRef.current = undo;
+    toast.show({
+      message: `Deleted ${undo.block.title || blockLabel(undo.block.type)}`,
+      ms: UNDO_MS,
+      onUndo: () => undoDelete(undo),
+      onExpire: () => {
+        if (undoRef.current === undo) undoRef.current = null;
+      },
+    });
+  };
   const setBlocks = (blocks: ToolBlock[]) => onChange({ ...tool, blocks });
-  const addBlockOfType = (type: BlockType) => {
-    const block = blankBlock(tool, type);
-    onChange({ ...tool, blocks: addBlock(tool.blocks, block) });
+  const addBlockOfType = (type: BlockType, sectionId?: string) => {
+    const base = blankBlock(tool, type);
+    const block: ToolBlock = sectionId ? { ...base, sectionId } : base;
+    onChange({ ...tool, blocks: addBlock(tool.blocks, block, undefined, tool.layout?.sections) });
     setSelected(block.id);
     setConnect({ blockId: block.id });
   };
@@ -93,6 +165,7 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
         </ul>
       )}
       <form
+        ref={sampleForm}
         className="tool-inputs build-sample"
         onSubmit={(e) => {
           e.preventDefault();
@@ -101,7 +174,7 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
         aria-label="Run with sample"
       >
         {barInputs.map((i) => (
-          <InputControl key={i.name} input={i} value={state.inputs[i.name] ?? ""} onChange={(v) => actions.onInput(i.name, v)} onEnter={run} />
+          <InputControl key={i.name} input={i} value={state.inputs[i.name] ?? ""} onChange={(v) => actions.onInput(i.name, v)} onEnter={run} choices={inputChoices(i, state.results)} />
         ))}
         <button type="submit" className="send tool-lookup" disabled={state.running || blockers.length > 0 || noCalls} title={blockers[0]?.message ?? (noCalls ? "Add a lookup request first" : "Sends this tool's lookup requests with the sample values and fills every block")}>
           Run with sample
@@ -112,7 +185,9 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
           </button>
         )}
         <span className="muted small build-sample-note" role="status">
-          {state.running
+          {asking && !state.running
+            ? `Type ${starter.askFor.join(", ")}, then press Run with sample. This tool is not saved yet.`
+            : state.running
             ? state.pending.length > 0
               ? "Waiting for you to pick a row in the table, or press Stop."
               : "Running…"
@@ -125,6 +200,11 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
         <p className="tool-error tone-bad" role="alert">
           {state.error}
         </p>
+      )}
+      {starter?.views && onStarterView && onStarterDismiss && (
+        <div className="starter-views-wrap">
+          <StarterViews views={starter.views.list} shownIndex={starter.views.shownIndex} onChoose={onStarterView} onDismiss={onStarterDismiss} />
+        </div>
       )}
       <div className="build-body">
         <CallsColumn
@@ -145,12 +225,11 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
           onSelect={setSelected}
           onConnect={(id) => setConnect({ blockId: id })}
           onBlocks={setBlocks}
+          onTool={onChange}
           onAdd={addBlockOfType}
-          onDuplicate={(id) => onChange({ ...tool, blocks: duplicateBlock(tool.blocks, id, newId()) })}
-          onDelete={(id) => {
-            onChange({ ...tool, blocks: deleteBlock(tool.blocks, id) });
-            if (selected === id) setSelected(null);
-          }}
+          onDuplicate={(id) => onChange({ ...tool, blocks: duplicateBlock(tool.blocks, id, newId(), tool.layout?.sections) })}
+          onDelete={deleteWithUndo}
+          onStartFromRequest={onStartFromRequest}
         />
       </div>
       {connect && (

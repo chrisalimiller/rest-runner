@@ -11,16 +11,21 @@ import {
   inputsSummary,
   jsonText,
   lookupAsText,
+  NO_VALUE,
   numberView,
   parseColourMap,
   progressCounts,
   requestLine,
   rowDetail,
+  rowHasDetail,
   runsOnEnter,
+  sortKey,
   statusBadgeView,
   statusLabel,
   statusTone,
+  tableSortKeys,
   tableView,
+  visibleColumns,
 } from "./view";
 
 function done(callId: string, body: unknown, status = 200, extra: Partial<CallResult> = {}): CallResult {
@@ -121,6 +126,16 @@ describe("callView", () => {
   });
 });
 
+describe("callView: pages", () => {
+  const response = { status: 200, statusText: "OK", headers: [], body: "{}", sizeBytes: 2, durationMs: 5 };
+  it("carries the page count of a paginated call into its status", () => {
+    const v = callView({ result: { callId: "a", name: "A", state: "done", status: 200, durationMs: 90, response, pageRun: { pages: 4 } }, sending: false, lookingUp: false });
+    expect(v).toEqual({ kind: "ok", status: 200, ms: 90, pages: 4 });
+    expect(statusLabel(v)).toBe("200 · 4 pages · 90 ms");
+    expect(callView({ result: { callId: "a", name: "A", state: "done", status: 200, response }, sending: false, lookingUp: false })).not.toHaveProperty("pages");
+  });
+});
+
 describe("block views", () => {
   const body = { name: "Ada", balance: 40, active: true, account: { id: "A-77" }, status: "suspended", items: [{ n: "INV-1", amt: 40 }, { n: "INV-2", amt: 5.5 }] };
   const result = done("c1", body);
@@ -130,7 +145,7 @@ describe("block views", () => {
     expect(fieldRows(b, call, result)).toEqual([
       { label: "Name", value: "Ada" },
       { label: "Active", value: "Yes" },
-      { label: "Gone", value: "—" },
+      { label: "Gone", value: "—", empty: { kind: "path-missing", step: "missing", at: "$" } },
     ]);
   });
 
@@ -246,5 +261,182 @@ describe("callView with GraphQL errors", () => {
     const v = callView({ result: done("c1", {}, 200, { graphqlErrors: ["Nope"] }), sending: false, lookingUp: false });
     expect(v).toMatchObject({ kind: "http-error", status: 200, graphqlErrors: ["Nope"] });
     expect(statusLabel(v)).toBe("GraphQL errors · 120 ms");
+  });
+});
+
+describe("a table with hidden columns", () => {
+  const cols = [
+    { path: "$.name", label: "Name", format: "text" as const },
+    { path: "$.amt", label: "Amount", format: "money" as const, hidden: true as const },
+    { path: "$.when", label: "When", format: "date" as const },
+  ];
+  const r = done("c1", [
+    { name: "a", amt: "1200", when: "2024-03-05" },
+    { name: "b", amt: 5, when: "2024-01-02" },
+  ]);
+
+  it("leaves out the hidden column, in its place in the order", () => {
+    const t = tableView(block("table", { fields: cols }), call, r);
+    expect(t.columns).toEqual(["Name", "When"]);
+    expect(t.rows.every((row) => row.length === 2)).toBe(true);
+  });
+
+  it("shows every column when all are hidden, so a table never has none", () => {
+    const allHidden = cols.map((c) => ({ ...c, hidden: true as const }));
+    expect(visibleColumns(block("table", { fields: allHidden }))).toHaveLength(3);
+    expect(tableView(block("table", { fields: allHidden }), call, r).columns).toEqual(["Name", "Amount", "When"]);
+  });
+
+  it("follows the order of the fields", () => {
+    const t = tableView(block("table", { fields: [cols[2], cols[0]] }), call, r);
+    expect(t.columns).toEqual(["When", "Name"]);
+    expect(t.rows[0][1]).toBe("a");
+  });
+
+  it("gives an expanded row the value of a hidden column", () => {
+    const t = tableView(block("table", { fields: cols, expandable: true }), call, r);
+    expect(t.details?.[0].pairs.map((p) => p.label)).toEqual(["amt"]);
+  });
+
+  it("asked for lazily, gives the same details row by row and no list of them", () => {
+    const b = block("table", { fields: cols, expandable: true });
+    const eager = tableView(b, call, r);
+    const lazy = tableView(b, call, r, undefined, undefined, { lazyDetails: true });
+    expect(lazy.details).toBeUndefined();
+    expect({ ...lazy, lazyDetails: undefined }).toEqual({ ...eager, details: undefined });
+    eager.details!.forEach((d, i) => {
+      expect(lazy.lazyDetails!.get(i)).toEqual(d);
+      expect(lazy.lazyDetails!.has(i)).toBe(d.pairs.length + d.tables.length > 0);
+    });
+  });
+
+  it("gives sort keys for the visible columns only, from the values and not the shown text", () => {
+    const b = block("table", { fields: cols });
+    const keys = tableSortKeys(b, call, r);
+    expect(keys).toEqual([
+      ["a", new Date(2024, 2, 5).getTime()],
+      ["b", new Date(2024, 0, 2).getTime()],
+    ]);
+    expect(keys[0]).toHaveLength(tableView(b, call, r).columns.length);
+    const money = tableSortKeys(block("table", { fields: [cols[1]].map((c) => ({ ...c, hidden: undefined })) }), call, r);
+    expect(money).toEqual([[1200], [5]]);
+  });
+});
+
+describe("formatFieldValue: percent, bytes, duration, time ago and link", () => {
+  const now = Date.UTC(2026, 11, 14, 12, 0, 0);
+
+  it("formats a number or numeric text, and shows anything else as it is", () => {
+    expect(formatFieldValue(0.42, "percent")).toBe("42%");
+    expect(formatFieldValue("42", "percent")).toBe("42%");
+    expect(formatFieldValue(1536, "bytes")).toBe("1.5 KB");
+    expect(formatFieldValue(1234, "duration")).toBe("1.2 s");
+    expect(formatFieldValue("n/a", "percent")).toBe("n/a");
+    expect(formatFieldValue("n/a", "bytes")).toBe("n/a");
+    expect(formatFieldValue(true, "duration")).toBe("true");
+  });
+
+  it("shows a dash for nothing, whatever the format", () => {
+    for (const f of ["percent", "bytes", "duration", "relative", "link"] as const) {
+      expect(formatFieldValue(undefined, f)).toBe(NO_VALUE);
+      expect(formatFieldValue(null, f)).toBe(NO_VALUE);
+      expect(formatFieldValue("", f)).toBe(NO_VALUE);
+    }
+  });
+
+  it("counts a date from the moment it is given", () => {
+    expect(formatFieldValue("2026-12-14T09:00:00Z", "relative", now)).toBe("3 h ago");
+    expect(formatFieldValue(new Date(now + 2 * 86_400_000).toISOString(), "relative", now)).toBe("in 2 days");
+    expect(formatFieldValue(Math.floor(now / 1000) - 600, "relative", now)).toBe("10 min ago");
+    expect(formatFieldValue("last week", "relative", now)).toBe("last week");
+  });
+
+  it("shows a link as its address", () => {
+    expect(formatFieldValue("https://example.com/x", "link")).toBe("https://example.com/x");
+    expect(formatFieldValue("javascript:alert(1)", "link")).toBe("javascript:alert(1)");
+  });
+
+  it("sorts time ago by the moment, not the words", () => {
+    expect(sortKey("2026-12-14T09:00:00Z", "relative")).toBe(Date.parse("2026-12-14T09:00:00Z"));
+  });
+});
+
+describe("colour rules and links in block content", () => {
+  const rules = [{ when: { op: "gt" as const, value: "90" }, tone: "critical" as const }, { when: { op: "gt" as const, value: "70" }, tone: "warning" as const }, { when: { op: "lte" as const, value: "70" }, tone: "good" as const }];
+
+  it("a Fields value takes the tone of the first matching rule, from the raw value", () => {
+    const b = block("fields", { fields: [{ path: "$.cpu", label: "CPU", format: "percent", rules }, { path: "$.plain", label: "Plain", format: "text" }] });
+    const [cpu, plain] = fieldRows(b, call, done("c1", { cpu: 95, plain: 95 }));
+    expect(cpu).toMatchObject({ value: "95%", mark: { tone: "critical" } });
+    expect(plain).not.toHaveProperty("mark");
+    expect(fieldRows(b, call, done("c1", { cpu: 0.5 }))[0].mark).toEqual({ tone: "good" });
+    expect(fieldRows(b, call, done("c1", { cpu: 80 }))[0].mark).toEqual({ tone: "warning" });
+  });
+
+  it("a value no rule matches has no mark", () => {
+    const b = block("fields", { fields: [{ path: "$.n", label: "N", format: "number", rules: [{ when: { op: "gt", value: "10" }, tone: "critical" }] }] });
+    expect(fieldRows(b, call, done("c1", { n: 3 }))[0]).not.toHaveProperty("mark");
+  });
+
+  it("a null value can match an empty rule, and still shows a dash", () => {
+    const b = block("fields", { fields: [{ path: "$.n", label: "N", format: "text", rules: [{ when: { op: "empty" }, tone: "muted" }] }] });
+    expect(fieldRows(b, call, done("c1", { n: null }))[0]).toMatchObject({ value: "—", mark: { tone: "muted" } });
+  });
+
+  it("a value that is not in the response gets no tone, only its reason", () => {
+    const b = block("fields", { fields: [{ path: "$.gone", label: "Gone", format: "text", rules: [{ when: { op: "empty" }, tone: "muted" }] }] });
+    const [row] = fieldRows(b, call, done("c1", { other: 1 }));
+    expect(row.empty).toBeDefined();
+    expect(row).not.toHaveProperty("mark");
+  });
+
+  it("a link value carries its address, and only an http or https one", () => {
+    const b = block("fields", { fields: [{ path: "$.a", label: "A", format: "link" }, { path: "$.b", label: "B", format: "link" }, { path: "$.c", label: "C", format: "text" }] });
+    const [a, bad, text] = fieldRows(b, call, done("c1", { a: "https://example.com/x", b: "javascript:alert(1)", c: "https://example.com" }));
+    expect(a).toMatchObject({ value: "https://example.com/x", mark: { href: "https://example.com/x" } });
+    expect(bad).toMatchObject({ value: "javascript:alert(1)" });
+    expect(bad).not.toHaveProperty("mark");
+    expect(text).not.toHaveProperty("mark");
+  });
+
+  it("a Table marks the cells it colours and leaves the rest null, and has no marks at all without rules", () => {
+    const fields = [{ path: "$.name", label: "Name", format: "text" as const }, { path: "$.used", label: "Used", format: "percent" as const, rules }];
+    const r = done("c1", [{ name: "a", used: 95 }, { name: "b", used: 50 }]);
+    const t = tableView(block("table", { fields }), call, r);
+    expect(t.rows).toEqual([["a", "95%"], ["b", "50%"]]);
+    expect(t.marks).toEqual([[null, { tone: "critical" }], [null, { tone: "good" }]]);
+    expect(tableView(block("table", { fields: fields.map(({ rules: _r, ...f }) => f) }), call, r)).not.toHaveProperty("marks");
+  });
+
+  it("a Table cell from a per-item call is marked too, and a failed one is not", () => {
+    const each = (index: number, body: unknown, status = 200) => ({ index, state: "done" as const, status, response: { status, statusText: "", headers: [], body: JSON.stringify(body), sizeBytes: 1, durationMs: 1 } });
+    const list = { id: "l", name: "Devices", path: "$.d", labelPath: "", choose: { kind: "none" as const } };
+    const src = { ...call, lists: [list] };
+    const b = block("table", { listId: "l", fields: [{ path: "$.id", label: "Id", format: "text" }, { path: "$.score", label: "Score", format: "number", callId: "c2", rules }] });
+    const results = { c1: done("c1", { d: [{ id: 1 }, { id: 2 }] }), c2: { ...done("c2", {}), each: [each(0, { score: 99 }), each(1, {}, 500)] } };
+    const t = tableView(b, src, results.c1, undefined, results);
+    expect(t.rows[0][1]).toBe("99");
+    expect(t.marks?.[0]).toEqual([null, { tone: "critical" }]);
+    expect(t.marks?.[1]).toEqual([null, null]);
+  });
+
+  it("a Number takes a tone from its value", () => {
+    const b = block("number", { fields: [{ path: "$.free", label: "Free", format: "bytes", rules: [{ when: { op: "lt", value: "1024" }, tone: "critical" }] }] });
+    expect(numberView(b, call, done("c1", { free: 512 }))).toMatchObject({ value: "512 B", tone: "critical" });
+    expect(numberView(b, call, done("c1", { free: 4096 }))).toMatchObject({ value: "4 KB" });
+    expect(numberView(b, call, done("c1", { free: 4096 }))).not.toHaveProperty("tone");
+  });
+});
+
+describe("rowHasDetail", () => {
+  it("is true exactly when rowDetail has something to show", () => {
+    const items: unknown[] = [undefined, null, 0, "", false, "x", 7, [], [1, 2], {}, { name: "a" }, { name: "a", amt: 2 }, { $: 1 }, { name: "a", tags: [] }, { name: "a", lines: [{ sku: "s" }] }, { name: "a", nested: { deep: 1 } }];
+    const columnSets = [[], ["$.name"], ["name", "$.amt"], ["$.lines[0].sku"], ["$"]];
+    for (const cols of columnSets) {
+      for (const item of items) {
+        const d = rowDetail(item, cols);
+        expect(rowHasDetail(item, cols), JSON.stringify({ item, cols })).toBe(d.pairs.length + d.tables.length > 0);
+      }
+    }
   });
 });

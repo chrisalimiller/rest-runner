@@ -1,6 +1,10 @@
 import { newId } from "../ids";
+import { chartListId } from "./chartSpec";
 import { readPath } from "../testing/jsonPath";
-import type { BlockField, ItemRule, ListItemChoice, ListPick, ListRef, PlaceholderMapping, Tool, ToolCall, ToolList, Where } from "./types";
+import { applyTransforms } from "./transforms";
+import { valueText } from "./valueText";
+import { emptyMessage } from "./responseValue";
+import type { BlockField, ItemRule, ListItemChoice, ListPick, ListRef, PlaceholderMapping, Tool, ToolCall, ToolInput, ToolList, Where } from "./types";
 
 /**
  * Lists inside one call's response (a customer's services and devices): finding their items, choosing one item
@@ -11,13 +15,7 @@ import type { BlockField, ItemRule, ListItemChoice, ListPick, ListRef, Placehold
 /** Longest chain of parent lists, and deepest chain of "where" values reading other lists. Stops a rule that loops back on itself. */
 const MAX_DEPTH = 8;
 
-/** A value as the text that goes into a request. Null for nothing there (missing, null, empty text). */
-export function valueText(v: unknown): string | null {
-  if (v === undefined || v === null || v === "") return null;
-  if (typeof v === "string") return v;
-  if (typeof v === "number" || typeof v === "boolean" || typeof v === "bigint") return String(v);
-  return JSON.stringify(v);
-}
+export { valueText };
 
 /** The text a "where" rule compares with, or null when it is not known (yet). */
 export type ValueResolver = (m: PlaceholderMapping) => string | null;
@@ -32,7 +30,7 @@ export interface ListSource {
   resolve: ValueResolver;
 }
 
-export type ListFailureKind = "unknown-list" | "not-a-list" | "empty" | "no-item" | "not-picked" | "no-value" | "no-match" | "out-of-range";
+export type ListFailureKind = "unknown-list" | "not-a-list" | "empty" | "no-item" | "not-picked" | "no-value" | "no-match" | "out-of-range" | "bad-transform";
 
 /** Why a list could not give what was asked. `message` is ready to show. */
 export interface ListFailure {
@@ -80,7 +78,6 @@ function whereText(list: ToolList, field: string, op: "eq" | "ne", value: string
   return `No ${singular(list.name)} where ${field.replace(/^\$\.?/, "")} ${op === "eq" ? "=" : "≠"} ${value} in ${callName}`;
 }
 
-/** The items of a list. A list inside another list reads its path from the parent's chosen item. */
 export function readList(src: ListSource, listId: string, depth = 0): ItemsRead {
   const list = findList(src.call, listId);
   if (!list) return fail("unknown-list", `${src.call.name}: a list that was removed is still used`);
@@ -92,7 +89,19 @@ export function readList(src: ListSource, listId: string, depth = 0): ItemsRead 
     base = parent.item;
   }
   const items = readPath(base, normPath(list.path));
-  return Array.isArray(items) ? { ok: true, items } : fail("not-a-list", `${list.name} is not a list in this response`);
+  if (!Array.isArray(items)) return fail("not-a-list", `${list.name} is not a list in this response`);
+  if (!list.transforms?.length) return { ok: true, items };
+  const shaped = applyTransforms(items, list.transforms);
+  return shaped.ok ? { ok: true, items: shaped.items } : fail("bad-transform", `${list.name}: ${emptyMessage(shaped.reason)}`);
+}
+
+export function listItemsBeforeTransforms(src: ListSource, listId: string): unknown[] {
+  const bare = (l: ToolList): ToolList => {
+    const { transforms: _steps, ...rest } = l;
+    void _steps;
+    return rest;
+  };
+  return listItems({ ...src, call: { ...src.call, lists: src.call.lists?.map((l) => (l.id === listId ? bare(l) : l)) } }, listId);
 }
 
 /** The items of a list, empty when it cannot be read. */
@@ -325,12 +334,20 @@ export function mappingNeeds(m: PlaceholderMapping, calls: ReadonlyMap<string, T
   return merge(out);
 }
 
-/** Everything a call has to wait for. Only placeholders in `only` count when given. */
-export function callNeeds(call: ToolCall, only: readonly string[] | null | undefined, calls: ReadonlyMap<string, ToolCall>): Need[] {
+/**
+ * Everything a call has to wait for. Only placeholders in `only` count when given. With `inputs`, a value read from an input
+ * whose choices come from another call (select-from-call) waits for that call too.
+ */
+export function callNeeds(call: ToolCall, only: readonly string[] | null | undefined, calls: ReadonlyMap<string, ToolCall>, inputs?: readonly ToolInput[]): Need[] {
   const out: Need[] = [];
   for (const [placeholder, m] of Object.entries(call.mappings)) {
     if (only && !only.includes(placeholder)) continue;
     out.push(...mappingNeeds(m, calls));
+    if (!inputs) continue;
+    for (const x of mappingsIn(m)) {
+      const input = x.input === undefined ? undefined : inputs.find((i) => i.name === x.input);
+      if (input?.kind === "select-from-call" && input.source.callId !== "") out.push({ callId: input.source.callId, lists: [] });
+    }
   }
   return merge(out);
 }
@@ -374,7 +391,7 @@ export function listsToAsk(tool: Tool, call: ToolCall): string[] {
 export function toolUsesLists(tool: Tool): boolean {
   return (
     tool.calls.some((c) => (c.lists?.length ?? 0) > 0 || Object.values(c.mappings).some((m) => m.call?.list !== undefined)) ||
-    tool.blocks.some((b) => b.listId !== undefined || b.expandable === true || b.fields.some((f) => f.list !== undefined || f.callId !== undefined))
+    tool.blocks.some((b) => b.listId !== undefined || chartListId(b.chart) !== undefined || b.expandable === true || b.fields.some((f) => f.list !== undefined || f.callId !== undefined))
   );
 }
 
@@ -432,6 +449,8 @@ export function convertPickRow(tool: Tool, callId: string): Tool {
     switch (b.type) {
       case "table":
         return { ...b, listId, fields: b.fields.map(rewriteField) };
+      case "chart":
+        return b.chart?.source.kind === "list" ? { ...b, chart: { ...b.chart, source: { ...b.chart.source, listId } } } : b;
       case "fields":
       case "number":
       case "status":
