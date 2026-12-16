@@ -167,14 +167,15 @@ export function ToolsApp({ active, shell, command }: Props) {
   const tool = tools.find((t) => t.id === openToolId) ?? null;
   const session = registry.get(tool?.id ?? "");
   const state = useToolSession(session);
-  useEffect(() => registry.open(tool?.id ?? null), [registry, tool?.id]);
+  const visibleUseToolId = active && mode === "use" ? tool?.id ?? null : null;
+  useEffect(() => registry.open(visibleUseToolId), [registry, visibleUseToolId]);
   useEffect(() => {
     const id = window.setInterval(() => void registry.releaseHidden(getLookup), RELEASE_HIDDEN_AFTER_MS);
     return () => window.clearInterval(id);
   }, [registry]);
   useEffect(() => {
-    if (state.releasedFrom !== null) void session.restore(getLookup);
-  }, [session, state.releasedFrom]);
+    if (visibleUseToolId !== null && state.releasedFrom !== null) void session.restore(getLookup);
+  }, [session, state.releasedFrom, visibleUseToolId]);
   const buildSession = buildRegistry.get(tool?.id ?? "");
   const buildState = useToolSession(buildSession);
   const draft = tool ? drafts[tool.id] : undefined;
