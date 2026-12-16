@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { listSourceOf } from "./chartSpec";
 import { sampleFindRequest, sampleTool } from "./sample";
 import { snapshotFileName, toToolSnapshot } from "./snapshot";
 import { newBlock } from "./tools";
@@ -158,7 +159,7 @@ describe("a Chart block in a saved page", () => {
   it("keeps a 10 000 point chart small: the drawing is thinned, and the page says so", async () => {
     const big = Array.from({ length: 10_000 }, (_, i) => ({ day: i, ok: Math.sin(i / 30), bad: Math.cos(i / 30) }));
     const t = chartTool();
-    t.blocks[0] = { ...t.blocks[0], chart: { ...t.blocks[0].chart!, source: { ...t.blocks[0].chart!.source, x: { path: "$.day", label: "Day", format: "text" } } } };
+    t.blocks[0] = { ...t.blocks[0], chart: { ...t.blocks[0].chart!, source: { ...listSourceOf(t.blocks[0].chart), x: { path: "$.day", label: "Day", format: "text" } } } };
     const html = await page(t, { data: big });
     expect(html.length).toBeLessThan(120_000);
     expect(html).toContain("Drawn from 10,000 points.");
@@ -170,7 +171,7 @@ describe("a Chart block in a saved page", () => {
     expect(small).not.toContain("The first");
     const big = Array.from({ length: 1200 }, (_, i) => ({ day: i, ok: i, bad: -i }));
     const t = chartTool();
-    t.blocks[0] = { ...t.blocks[0], chart: { ...t.blocks[0].chart!, source: { ...t.blocks[0].chart!.source, x: { path: "$.day", label: "Day", format: "number" } } } };
+    t.blocks[0] = { ...t.blocks[0], chart: { ...t.blocks[0].chart!, source: { ...listSourceOf(t.blocks[0].chart), x: { path: "$.day", label: "Day", format: "number" } } } };
     const html = await page(t, { data: big });
     expect(html.match(/<tr><td>/g)).toHaveLength(500);
     expect(html).toContain("The first 500 of 1,200 points.");

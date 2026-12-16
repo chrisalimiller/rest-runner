@@ -49,7 +49,7 @@ import { RainbowText } from "../RainbowText";
 import { ChevronDownIcon } from "../shell/Icons";
 import { OverflowMenu } from "../shell/OverflowMenu";
 import { BlockTitle, FieldEdit, type BlockEditing } from "./BlockEdit";
-import { ChartBody } from "./ToolChart";
+import { ChartBody, MetricChartBody } from "./ToolChart";
 import { ChartEdit } from "./ChartEdit";
 import { InputControl } from "./InputControl";
 import { NumberTrend } from "./NumberTrend";
@@ -276,6 +276,18 @@ export function BlockCard({ block, tool, state, findRequest, actions, edit, onRe
         ) : (
           <p className="muted small">This block's input was removed.</p>
         )}
+      </section>
+    );
+  }
+  if (block.type === "chart" && block.chart?.source.kind === "metric") {
+    const metricTitle = block.title || "History";
+    return (
+      <section className="tool-block tool-data" data-block="chart" data-source="metric">
+        <header className="tool-block-head">{edit ? heading : <h3 className="tool-block-title">{metricTitle}</h3>}</header>
+        <div className="tool-block-body">
+          {edit && <ChartEdit block={block} tool={tool} edit={edit} />}
+          <MetricChartBody block={block} tool={tool} state={state} title={metricTitle} />
+        </div>
       </section>
     );
   }
@@ -770,7 +782,7 @@ function OkBody({ block, tool, call, result, state, actions, tableUi, edit, onRe
     case "chart":
       return (
         <>
-          {edit && <ChartEdit block={block} edit={edit} />}
+          {edit && <ChartEdit block={block} tool={tool} edit={edit} />}
           <ChartBody block={block} tool={tool} call={call} result={result} results={state.results} inputs={state.inputs} title={block.title || call.name} />
         </>
       );

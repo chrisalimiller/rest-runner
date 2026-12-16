@@ -1,4 +1,4 @@
-import { CHART_KINDS, CHART_SLOTS, FIELD_FORMATS, type ChartAxis, type ChartKind, type ChartSeries, type ChartSource, type ChartSpec, type FieldFormat, type ToolBlock } from "./types";
+import { CHART_KINDS, CHART_SLOTS, FIELD_FORMATS, type ChartAxis, type ChartKind, type ChartSeries, type ChartSource, type ChartSpec, type FieldFormat, type ListChartSource, type ToolBlock } from "./types";
 
 /** What a Chart block keeps (`ToolBlock.chart`): cleaning what is loaded, and the small edits Build mode makes to it. */
 
@@ -20,6 +20,9 @@ function cleanSeries(v: unknown): ChartSeries | null {
 }
 
 function cleanSource(v: unknown): ChartSource | null {
+  if (isObject(v) && v.kind === "metric") {
+    return typeof v.blockId === "string" && v.blockId !== "" && typeof v.fieldKey === "string" && v.fieldKey !== "" ? { kind: "metric", blockId: v.blockId, fieldKey: v.fieldKey } : null;
+  }
   if (!isObject(v) || v.kind !== "list") return null;
   const x = cleanAxis(v.x);
   if (!x) return null;
@@ -33,12 +36,27 @@ export function cleanChart(v: unknown): ChartSpec | undefined {
   const source = cleanSource(v.source);
   if (!source) return undefined;
   const kind: ChartKind = CHART_KINDS.includes(v.kind as never) ? (v.kind as ChartKind) : "line";
-  return { kind, ...(v.stacked === true && kind !== "line" && kind !== "sparkline" ? { stacked: true as const } : {}), source };
+  return { kind, ...(v.stacked === true && source.kind === "list" && kind !== "line" && kind !== "sparkline" ? { stacked: true as const } : {}), source };
 }
 
 /** A chart with nothing chosen yet: a line over the response's list, no x and no series. */
 export function blankChart(kind: ChartKind = "line"): ChartSpec {
   return { kind, source: { kind: "list", x: { path: "", label: "", format: "text" }, y: [] } };
+}
+
+/** The list source of a chart: what its source is when it is a list, else nothing chosen yet (the list edits below start from a blank chart). */
+export function listSourceOf(chart: ChartSpec | undefined): ListChartSource {
+  return chart?.source.kind === "list" ? chart.source : blankChart().source as ListChartSource;
+}
+
+/** The paths a list chart reads from each item (x first), none for a chart of stored history. */
+export function chartAxes(chart: ChartSpec | undefined): ChartAxis[] {
+  return chart?.source.kind === "list" ? [chart.source.x, ...chart.source.y] : [];
+}
+
+/** The list a chart reads, when it reads one of a call's lists. */
+export function chartListId(chart: ChartSpec | undefined): string | undefined {
+  return chart?.source.kind === "list" ? chart.source.listId : undefined;
 }
 
 /** A chart whose call changed: the same kind, but the paths belonged to the old call's answer, so nothing is chosen yet. */
@@ -49,7 +67,8 @@ export function resetChartSource(block: ToolBlock): ToolBlock {
 
 /** The x and y paths of a source that point at something: a chart needs an x and at least one series to draw. */
 export function chartIsReady(chart: ChartSpec | undefined): boolean {
-  return !!chart && chart.source.x.path.trim() !== "" && chart.source.y.some((s) => s.path.trim() !== "");
+  const s = chart?.source;
+  return !!s && s.kind === "list" && s.x.path.trim() !== "" && s.y.some((v) => v.path.trim() !== "");
 }
 
 /** The colour slot a series gets: the one it chose, else its place (a seventh series starts the colours over). */
@@ -79,45 +98,46 @@ export function setChartStacked(block: ToolBlock, stacked: boolean): ToolBlock {
   return withChart(block, stacked && canStack ? { ...rest, stacked: true } : rest);
 }
 
-export function setChartList(block: ToolBlock, listId: string | undefined): ToolBlock {
+/** The chart with its list source changed. A chart of stored history becomes a list chart again, with nothing chosen. */
+function withListSource(block: ToolBlock, change: (source: ListChartSource) => ListChartSource): ToolBlock {
   const c = block.chart ?? blankChart();
-  const { listId: _was, ...rest } = c.source;
-  return withChart(block, { ...c, source: listId === undefined ? rest : { ...rest, listId } });
+  return withChart(block, { ...c, source: change(listSourceOf(c)) });
+}
+
+export function setChartList(block: ToolBlock, listId: string | undefined): ToolBlock {
+  return withListSource(block, ({ listId: _was, ...rest }) => (listId === undefined ? rest : { ...rest, listId }));
 }
 
 export function setChartX(block: ToolBlock, axis: ChartAxis): ToolBlock {
-  const c = block.chart ?? blankChart();
-  return withChart(block, { ...c, source: { ...c.source, x: axis } });
+  return withListSource(block, (source) => ({ ...source, x: axis }));
 }
 
 /** Adds a series, or removes it when its path is already one. */
 export function toggleChartSeries(block: ToolBlock, series: ChartSeries): ToolBlock {
-  const c = block.chart ?? blankChart();
-  const has = c.source.y.some((s) => s.path === series.path);
-  const y = has ? c.source.y.filter((s) => s.path !== series.path) : [...c.source.y, series];
-  return withChart(block, { ...c, source: { ...c.source, y } });
+  return withListSource(block, (source) => ({ ...source, y: source.y.some((s) => s.path === series.path) ? source.y.filter((s) => s.path !== series.path) : [...source.y, series] }));
 }
 
 export function updateChartSeries(block: ToolBlock, index: number, patch: Partial<ChartSeries>): ToolBlock {
-  const c = block.chart;
-  if (!c || !c.source.y[index]) return block;
-  return withChart(block, { ...c, source: { ...c.source, y: c.source.y.map((s, i) => (i === index ? { ...s, ...patch } : s)) } });
+  if (!listSourceOf(block.chart).y[index]) return block;
+  return withListSource(block, (source) => ({ ...source, y: source.y.map((s, i) => (i === index ? { ...s, ...patch } : s)) }));
 }
 
 /** Gives a series a colour slot, or, with no slot, lets its place in the order choose. */
 export function setSeriesSlot(block: ToolBlock, index: number, slot: number | undefined): ToolBlock {
-  const c = block.chart;
-  const s = c?.source.y[index];
-  if (!c || !s) return block;
-  const { slot: _was, ...rest } = s;
-  const next = slot === undefined ? rest : { ...rest, slot };
-  return withChart(block, { ...c, source: { ...c.source, y: c.source.y.map((v, i) => (i === index ? next : v)) } });
+  if (!listSourceOf(block.chart).y[index]) return block;
+  return withListSource(block, (source) => ({
+    ...source,
+    y: source.y.map((v, i) => {
+      if (i !== index) return v;
+      const { slot: _was, ...rest } = v;
+      return slot === undefined ? rest : { ...rest, slot };
+    }),
+  }));
 }
 
 export function removeChartSeries(block: ToolBlock, index: number): ToolBlock {
-  const c = block.chart;
-  if (!c || !c.source.y[index]) return block;
-  return withChart(block, { ...c, source: { ...c.source, y: c.source.y.filter((_, i) => i !== index) } });
+  if (!listSourceOf(block.chart).y[index]) return block;
+  return withListSource(block, (source) => ({ ...source, y: source.y.filter((_, i) => i !== index) }));
 }
 
 /**
@@ -125,14 +145,14 @@ export function removeChartSeries(block: ToolBlock, index: number): ToolBlock {
  * that is already used is taken off again. `field` is what Connect worked out for the path (label and format).
  */
 export function pickChartPath(block: ToolBlock, field: ChartAxis): ToolBlock {
-  const c = block.chart ?? blankChart();
-  if (c.source.x.path === field.path) return setChartX(block, { path: "", label: "", format: "text" });
-  if (c.source.y.some((s) => s.path === field.path)) return toggleChartSeries(block, field);
-  return c.source.x.path.trim() === "" ? setChartX(block, field) : toggleChartSeries(block, field);
+  const { x, y } = listSourceOf(block.chart);
+  if (x.path === field.path) return setChartX(block, { path: "", label: "", format: "text" });
+  if (y.some((s) => s.path === field.path)) return toggleChartSeries(block, field);
+  return x.path.trim() === "" ? setChartX(block, field) : toggleChartSeries(block, field);
 }
 
 /** Whether the person has started setting the chart up (so Connect stops offering ready-made views). */
 export function chartStarted(block: ToolBlock): boolean {
   const c = block.chart;
-  return !!c && (c.source.x.path.trim() !== "" || c.source.y.length > 0);
+  return !!c && (c.source.kind === "metric" || c.source.x.path.trim() !== "" || c.source.y.length > 0);
 }

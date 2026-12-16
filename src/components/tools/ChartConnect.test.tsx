@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { blankBlock, blockSample, connectSuggestion } from "../../lib/tools/builder";
-import { pickChartPath, setChartList } from "../../lib/tools/chartSpec";
+import { listSourceOf, pickChartPath, setChartList } from "../../lib/tools/chartSpec";
 import { suggestViews } from "../../lib/tools/suggest";
 import { newBlock, newCall, newTool, validateTool } from "../../lib/tools/tools";
 import type { CallResult } from "../../lib/tools/types";
@@ -38,7 +38,7 @@ describe("Connect for a Chart block", () => {
     expect(html).toContain("Series: 1 number");
     expect(html).toContain("LISTS");
     expect(html).not.toContain("Stack the series");
-    expect(renderToStaticMarkup(<StepChartFields block={{ ...b, chart: { ...b.chart!, kind: "bar", source: { ...b.chart!.source, y: [...b.chart!.source.y, { path: "$.bad", label: "Bad", format: "number" }] } } }} setBlock={noop} sample={days[0]} lists={null} sampleHelp={null} />)).toContain("Stack the series");
+    expect(renderToStaticMarkup(<StepChartFields block={{ ...b, chart: { ...b.chart!, kind: "bar", source: { ...listSourceOf(b.chart), y: [...listSourceOf(b.chart).y, { path: "$.bad", label: "Bad", format: "number" }] } } }} setBlock={noop} sample={days[0]} lists={null} sampleHelp={null} />)).toContain("Stack the series");
   });
 
   it("without a sample it shows the help it was given instead of the tree", () => {
@@ -65,7 +65,7 @@ describe("Connect for a Chart block", () => {
     t.calls = [call];
     const s = suggestViews({ days }, "json").find((x) => x.type === "chart")!;
     const { tool, block } = connectSuggestion(t, call.id, s);
-    expect(block.chart?.source.x.path).toBe("$.day");
+    expect(listSourceOf(block.chart).x.path).toBe("$.day");
     expect(validateTool(tool, () => null).filter((p) => p.code === "unknown-list")).toEqual([]);
     const gone = { ...tool, blocks: tool.blocks.map((x) => (x.id === block.id ? setChartList(x, "removed") : x)) };
     expect(validateTool(gone, () => null).some((p) => p.code === "unknown-list" && p.blockId === block.id)).toBe(true);

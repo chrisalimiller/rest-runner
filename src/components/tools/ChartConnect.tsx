@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { fieldFor, sampleValue } from "../../lib/tools/builder";
-import { blankChart, pickChartPath, removeChartSeries, setChartKind, setChartStacked, setChartX, setSeriesSlot, updateChartSeries } from "../../lib/tools/chartSpec";
+import { blankChart, listSourceOf, pickChartPath, removeChartSeries, setChartKind, setChartStacked, setChartX, setSeriesSlot, updateChartSeries } from "../../lib/tools/chartSpec";
 import { CHART_KINDS, CHART_SLOTS, FIELD_FORMATS, type ChartAxis, type ChartKind, type FieldFormat, type ToolBlock } from "../../lib/tools/types";
 import { FORMAT_LABELS, formatFieldValue } from "../../lib/tools/view";
 import { JsonTree } from "./JsonTree";
@@ -20,7 +20,7 @@ export function StepChartFields({ block, setBlock, sample, lists, sampleHelp }: 
   // A chart block whose settings could not be read starts over from a blank chart.
   const chart = block.chart ?? blankChart();
   const [path, setPath] = useState("");
-  const { x, y } = chart.source;
+  const { x, y } = listSourceOf(chart);
   const picked = (p: string) => x.path === p || y.some((s) => s.path === p);
   const pick = (p: string) => setBlock(pickChartPath(block, fieldFor(p, sample)));
   const canStack = (chart.kind === "bar" || chart.kind === "area") && y.length > 1;
@@ -117,7 +117,7 @@ function AxisHint({ axis, sample }: { axis: ChartAxis; sample: unknown }) {
 /** Label and format of the x axis and of every series, and which of the chart's colours a series takes. */
 export function StepChartLabels({ block, setBlock, sample }: Props) {
   const chart = block.chart ?? blankChart();
-  const { x, y } = chart.source;
+  const { x, y } = listSourceOf(chart);
   const none = x.path.trim() === "" && y.length === 0;
   return (
     <>

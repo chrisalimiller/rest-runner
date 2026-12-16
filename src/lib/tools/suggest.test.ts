@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ResponseResult } from "../types";
 import { connectSuggestion } from "./builder";
+import { listSourceOf } from "./chartSpec";
 import { newBlock, newCall, newTool } from "./tools";
 import { RULES, suggestViews, suggestionsForCall, TOP_SUGGESTIONS, type Suggestion } from "./suggest";
 import type { CallResult } from "./types";
@@ -94,9 +95,9 @@ describe("a list over time", () => {
 
   it("reads epoch seconds under a date-like key, and a number named like a position, as x", () => {
     const epoch = Array.from({ length: 4 }, (_, i) => ({ createdAt: 1_700_000_000 + i * 60, load: i }));
-    expect(of(suggestViews(json(epoch)), "chart").chart?.source.x).toMatchObject({ path: "$.createdAt", format: "date" });
+    expect(listSourceOf(of(suggestViews(json(epoch)), "chart").chart).x).toMatchObject({ path: "$.createdAt", format: "date" });
     const years = [{ year: 2020, sales: 5 }, { year: 2021, sales: 7 }, { year: 2022, sales: 6 }];
-    expect(of(suggestViews(json(years)), "chart").chart?.source.x.path).toBe("$.year");
+    expect(listSourceOf(of(suggestViews(json(years)), "chart").chart).x.path).toBe("$.year");
   });
 
   it("is not offered with fewer than three points, with no numbers, with an x that does not run one way or is one value, or for plain lists", () => {
