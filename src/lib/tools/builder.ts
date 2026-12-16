@@ -188,7 +188,10 @@ export function renameCall(tool: Tool, callId: string, name: string): Tool {
 }
 
 export function setCallWrite(tool: Tool, callId: string, write: boolean): Tool {
-  return updateCall(tool, callId, { write });
+  return {
+    ...tool,
+    calls: tool.calls.map((call) => call.id === callId ? { ...(write ? without(call, "cacheSeconds") : call), write } : call),
+  };
 }
 
 /** Sets or clears "ask me to pick a row". A call with lists keeps them and does not get a pick-a-row setting (a call has one or the other). */

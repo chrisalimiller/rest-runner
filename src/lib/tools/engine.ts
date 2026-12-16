@@ -402,9 +402,10 @@ async function sendPages(call: ToolCall, setting: Paginate, def: RequestDef, dat
   const pageRun: PageRun = { pages: pages.length, ...(reason ? { stoppedReason: reason } : {}) };
   const first = pages[0];
   if (pages.length === 1) return { ...first, pageRun };
-  const last = pages[pages.length - 1];
+  const { reused: lastReuse, ...last } = pages[pages.length - 1];
+  const shared = lastReuse && pages.every((page) => page.reused === lastReuse) ? { reused: lastReuse } : {};
   const response = mergePages(setting, pages.map((p) => p.response!));
-  return { ...last, response, status: response.status, request: first.request, sentAt: first.sentAt, durationMs: response.durationMs, pageRun };
+  return { ...last, ...shared, response, status: response.status, request: first.request, sentAt: first.sentAt, durationMs: response.durationMs, pageRun };
 }
 
 async function sendCall(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRunContext, announce = true): Promise<CallResult> {

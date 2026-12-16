@@ -74,7 +74,7 @@ describe("a lookup stores the readings of tracked values", () => {
     const store = memorySink();
     const session = new ToolSession("t");
     const tracked = trackedTool();
-    const cachedCallId = tracked.blocks.find((b) => b.id === "b-balance")!.callId;
+    const cachedCallId = "c-account";
     const tool = { ...tracked, calls: tracked.calls.map((c) => c.id === cachedCallId ? { ...c, cacheSeconds: 60 } : c) };
     const deps = depsOf(server().send, {
       record: store.record,
@@ -83,7 +83,7 @@ describe("a lookup stores the readings of tracked values", () => {
     await session.lookup(tool, deps, INPUTS);
     await session.lookup(tool, deps, INPUTS);
     await session.refreshAll(tool, deps);
-    expect(session.getState().results[cachedCallId!].reused).toBe("stored");
+    expect(session.getState().results[cachedCallId].reused).toBe("stored");
     expect(store.points.filter((point) => point.metricKey === BALANCE)).toHaveLength(1);
     expect(store.points.filter((point) => point.metricKey === USAGE)).toHaveLength(3);
   });
