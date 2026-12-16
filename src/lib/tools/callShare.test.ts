@@ -49,6 +49,14 @@ describe("which requests may be shared", () => {
     expect(isReadOnlyRequest(gql("mutation { x }"))).toBe(false);
     expect(isReadOnlyRequest({ ...gql("{ me }"), body: "not json" })).toBe(false);
   });
+
+  it("classifies GraphQL operations by their declaration, even when names are keywords", () => {
+    expect(isReadOnlyRequest(gql("query subscription { items }"))).toBe(true);
+    expect(isReadOnlyRequest(gql("query fragment { items }"))).toBe(true);
+    expect(isReadOnlyRequest(gql("query List { ...mutation } fragment mutation on Query { items }"))).toBe(true);
+    expect(isReadOnlyRequest(gql("query List { items } mutation query { updateItem }"))).toBe(false);
+    expect(isReadOnlyRequest(gql("subscription query { ticks }"))).toBe(false);
+  });
 });
 
 describe("shareKey", () => {
