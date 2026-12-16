@@ -1,7 +1,6 @@
 import { locate, type Collection } from "../collections";
 import type { Environment } from "../environments";
 import { newId } from "../ids";
-import { looksSecret } from "../importFormats";
 import { isCredentialHeader, redactRunForStorage } from "../redactStorage";
 import { requestPlaceholders } from "../request";
 import { findPlaceholders } from "../template";
@@ -126,6 +125,8 @@ function plainResponse(res: ResponseResult): ResponseResult {
   return { ...rest, headers: res.headers.filter(([k]) => !privateHeader(k)) };
 }
 
+const CREDENTIAL_FIELDS = /^(?:(?:access|refresh|id|session|auth|bearer|client|csrf|xsrf)?token|authorization|proxyauthorization|cookie|setcookie|sessionid|password|passwd|clientsecret|secret|apikey|privatekey|credential|credentials|passphrase)$/i;
+
 function hasCredentialFields(body: string): boolean {
   let parsed: unknown;
   try {
@@ -140,7 +141,7 @@ function hasCredentialFields(body: string): boolean {
       for (const entry of value) pending.push(entry);
     } else if (isObject(value)) {
       for (const [name, entry] of Object.entries(value)) {
-        if (looksSecret(name)) return true;
+        if (CREDENTIAL_FIELDS.test(name.replace(/[^a-z0-9]/gi, ""))) return true;
         pending.push(entry);
       }
     }
@@ -153,7 +154,7 @@ function hasRuntimeCredentials(tool: Tool, collections: Collection[]): boolean {
   return tool.calls.some((call) => {
     const found = locate(collections, call.requestId);
     const request = found?.kind === "request" ? found.node.request : found?.kind === "example" ? found.example.request : undefined;
-    if (!request) return false;
+    if (!request) return true;
     const auth = request.auth;
     const templates = request.headers.filter((header) => header.enabled && (privateHeader(header.key) || findPlaceholders(header.key).length > 0)).map((header) => header.value);
     if (auth?.type === "bearer") templates.push(auth.token);
@@ -190,14 +191,14 @@ function forFile(result: CallResult): CallResult {
  * An answer that is an image or too large is left out (and listed in `omitted`). Secrets are masked with the app's own redaction.
  * A tool with no usable answer gets no sample.
  */
-export function buildSamples(tools: readonly Tool[], lookups: Record<string, readonly LookupRecord[]>, secrets: readonly string[], collections: Collection[] = []): { samples: ToolSample[]; omitted: OmittedSample[] } {
+export function buildSamples(tools: readonly Tool[], lookups: Record<string, readonly LookupRecord[]>, secrets: readonly string[], collections?: Collection[]): { samples: ToolSample[]; omitted: OmittedSample[] } {
   const samples: ToolSample[] = [];
   const omitted: OmittedSample[] = [];
   for (const tool of tools) {
     const records = [...(lookups[tool.id] ?? [])].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
     const results: CallResult[] = [];
     let from: LookupRecord | null = null;
-    const usesRuntimeCredentials = hasRuntimeCredentials(tool, collections);
+    const usesRuntimeCredentials = collections !== undefined && hasRuntimeCredentials(tool, collections);
     for (const call of tool.calls) {
       for (const record of records) {
         const found = record.results.find((r) => r.callId === call.id && hasGoodAnswer(r));

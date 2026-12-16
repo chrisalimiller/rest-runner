@@ -159,6 +159,7 @@ export function BlockPage({ tool, state, findRequest, actions, selectedId, onSel
     const startBlocks = tool.blocks;
     const startSpan = nearestBlockSpan(effectiveBlockSpan(startBlocks, id, sections.length > 0 ? sections : undefined));
     let currentSpan: BlockSpan = startSpan;
+    let dragging = false;
 
     document.body.classList.add("dragging-split");
 
@@ -180,7 +181,10 @@ export function BlockPage({ tool, state, findRequest, actions, selectedId, onSel
     };
 
     const onMove = (ev: PointerEvent) => {
-      const nextSpan = spanForWidth(startWidth + (ev.clientX - startX), rowWidth, gapPx);
+      const delta = ev.clientX - startX;
+      if (!dragging && Math.abs(delta) < 4) return;
+      dragging = true;
+      const nextSpan = spanForWidth(startWidth + delta, rowWidth, gapPx);
       if (nextSpan !== currentSpan) {
         currentSpan = nextSpan;
         setResizing(nextSpan === startSpan ? null : { id, span: nextSpan, startBlocks });

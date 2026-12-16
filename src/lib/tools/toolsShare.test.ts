@@ -134,6 +134,15 @@ describe("the tools file", () => {
     expect(omitted).toMatchObject([{ reason: "credential" }]);
   });
 
+  it("keeps ordinary record identifiers, cursor tokens, and URLs in samples", () => {
+    const { collections, tool, call } = setup();
+    const body = '{"key":"RR-1","nextPageToken":"page-2","keys_url":"https://example.test/keys"}';
+    const lookup = record(tool.id, "2026-12-14T10:00:00.000Z", [good(call.id, body)]);
+    const { samples, omitted } = buildSamples([tool], { [tool.id]: [lookup] }, [], collections);
+    expect(omitted).toEqual([]);
+    expect(samples[0].results[0].response?.body).toBe(body);
+  });
+
   it("keeps samples off when authentication depends on tool-supplied values", () => {
     const { collections, tool, call } = setup();
     tool.calls = [{ ...call, mappings: { ...call.mappings, apiToken: { input: "city" } } }];
