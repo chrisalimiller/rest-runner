@@ -5,11 +5,6 @@ import type { ChartData } from "./chartData";
 import type { BlockField, ChartKind, ChartSpec, FieldFormat, MetricChartSource, MetricPoint, Tool, ToolBlock } from "./types";
 import { formatFieldValue } from "./view";
 
-/**
- * A Chart block of stored history: it plots the readings Keep history stored for one value of the tool, by the time each was taken.
- * It needs no call. The value is named by the block that shows it and the key of its field (the same metricKey the history is stored
- * under, without a typed input); which of the stored series to read (this lookup's inputs) is decided when the page draws it.
- */
 
 /** The value a metric chart may plot: a tracked number of a Number or Fields block that is one value (not one of a list's items or a table's rows). */
 export interface MetricChoice {
@@ -25,7 +20,6 @@ export function chartFieldKey(blockId: string, field: Pick<BlockField, "path" | 
   return metricKey(blockId, field);
 }
 
-/** Whether a field is read as one value, so that its history has no item or row in its key. */
 function isSingleValue(tool: Tool, block: ToolBlock, f: BlockField): boolean {
   if (isMetaPath(f.path)) return true;
   if (f.list) return f.list.item?.kind === "count";
@@ -43,7 +37,6 @@ function nameOf(block: ToolBlock, f: BlockField): string {
 export function metricChoices(tool: Tool): MetricChoice[] {
   return tool.blocks.flatMap((b) => {
     if (!SOURCE_TYPES.includes(b.type) || !blockTakesTrack(b.type)) return [];
-    // A Number block tracks its first field only.
     const fields = b.type === "number" ? b.fields.slice(0, 1) : b.fields;
     return fields.flatMap((f) =>
       f.track === true && fieldCanTrack(b.type, f) && isSingleValue(tool, b, f)

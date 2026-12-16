@@ -83,12 +83,10 @@ describe("legacy migration and byte-for-byte preservation", () => {
     expect(usesLayoutV6(withSpan)).toBe(true);
     expect(toolsVersionNeeded([withSpan])).toBe(6);
 
-    // Resetting span back to auto drops the version requirement back to 1.
     const resetSpan: Tool = { ...withSpan, blocks: resizeBlock(withSpan.blocks, "a", null) };
     expect(usesLayoutV6(resetSpan)).toBe(false);
     expect(toolsVersionNeeded([resetSpan])).toBe(1);
 
-    // Adding a section needs version 6; deleting the last section returns to version 1.
     const { tool: withSec, section } = addSection(plain, "Summary");
     expect(usesLayoutV6(withSec)).toBe(true);
     expect(toolsVersionNeeded([withSec])).toBe(6);
@@ -196,13 +194,12 @@ describe("12-column row capacity, wrapping, and resizing", () => {
     const full = resizeBlock(wide, "chart", 12);
     expect(summarize({ blocks: full })).toBe("[top] chart:12 | num:12");
 
-    // Two explicit halves: widening the first to 3/4 wraps the second onto its own row.
     const halves = [blk("a", 0, { span: 6 }), blk("b", 0, { span: 6 })];
     expect(summarize({ blocks: resizeBlock(halves, "a", 9) })).toBe("[top] a:9 | b:6");
   });
 
   it("steps through BLOCK_SPANS cleanly from any starting effective span and stops at the ends", () => {
-    const row = [blk("a", 0), blk("b", 0), blk("c", 0)]; // each 4
+    const row = [blk("a", 0), blk("b", 0), blk("c", 0)];
     expect(effectiveBlockSpan(row, "a")).toBe(4);
     expect(canResizeBlock(row, "a")).toEqual({ narrower: true, wider: true });
 
@@ -243,7 +240,6 @@ describe("12-column row capacity, wrapping, and resizing", () => {
     const moved = moveBlock(quarters, "d", { kind: "in-row", row: 0, position: 3 });
     expect(summarize({ blocks: moved })).toBe("[top] a:3,b:3,c:3,d:3 | e:6");
 
-    // Duplicating a span-9 block places the copy on a new row below, keeping its span.
     const dup = duplicateBlock([blk("a", 0, { span: 9 })], "a", "a2");
     expect(summarize({ blocks: dup })).toBe("[top] a:9 | a2:9");
   });
@@ -289,12 +285,10 @@ describe("sections, tabs, cross-section drag/step/undo, and inline suggestions",
     t = moveSection(t, "s2", "up");
     expect(t.layout!.sections.map((s) => s.id)).toEqual(["s2", "s1"]);
 
-    // Deleting the second section moves its blocks to the end of the preceding section.
     t = deleteSection(t, "s1");
     expect(t.layout!.sections.map((s) => s.id)).toEqual(["s2"]);
     expect(summarize(t)).toBe("[top] top:12 / [s2] b:12 | a:12");
 
-    // Deleting the last section moves remaining blocks to unsectioned and removes layout completely.
     t = setSectionsAsTabs(t, true);
     expect(t.layout?.tabs).toBe(true);
     t = deleteSection(t, "s2");
@@ -309,22 +303,18 @@ describe("sections, tabs, cross-section drag/step/undo, and inline suggestions",
 
   it("drags and steps blocks across sections and into empty sections", () => {
     const blocks = [blk("top", 0), blk("a", 0, { sectionId: "s1" }), blk("b", 0, { sectionId: "s2" })];
-    // Drag into empty section s3
     const intoEmpty = moveBlock(blocks, "a", { kind: "new-row", index: 0, sectionId: "s3" }, sections);
     expect(summarize({ blocks: intoEmpty, layout: { sections } }, true)).toBe("[top] top:12 / [s1] (empty) / [s2] b:12 / [s3] a:12");
 
-    // Drag beside a block in another section
     const beside = moveBlock(blocks, "top", { kind: "in-row", row: 0, position: 1, sectionId: "s2" }, sections);
     expect(summarize({ blocks: beside, layout: { sections } })).toBe("[s1] a:12 / [s2] b:6,top:6");
 
-    // Step down from top -> s1 -> s2 -> s3 and back up
     expect(canStepBlock(blocks, "top", sections)).toEqual({ up: false, down: true, left: false, right: false });
     const down1 = stepBlock(blocks, "top", "down", sections);
     expect(down1.find((b) => b.id === "top")?.sectionId).toBe("s1");
     const up1 = stepBlock(down1, "top", "up", sections);
     expect(up1.find((b) => b.id === "top")?.sectionId).toBeUndefined();
 
-    // Move helper places block at end of target section
     const moved = moveBlockToSection(blocks, "top", "s2", sections);
     expect(summarize({ blocks: moved, layout: { sections } })).toBe("[s1] a:12 / [s2] b:12 | top:12");
   });
@@ -340,7 +330,6 @@ describe("sections, tabs, cross-section drag/step/undo, and inline suggestions",
     const restored = restoreDelete(after, undo, sections);
     expect(summarize({ blocks: restored, layout: { sections } })).toBe("[s1] a:9,b:3 / [s2] c:12");
 
-    // If s1 was deleted before undo, the restored block lands unsectioned with its span intact.
     const remainingSections = [sections[1]];
     const withoutS1 = normalizeBlocks([blk("c", 0, { sectionId: "s2" })], remainingSections);
     const restoredNoSec = restoreDelete(withoutS1, undo, remainingSections);
@@ -428,7 +417,6 @@ describe("page projection, empty section hiding, tab mode, and narrow-width stac
       [["tbl", 12]],
     ]);
 
-    // At 720px and above, multi-column rows stay side by side.
     const wide = resolveBoardMode(tool, { widthPx: STACK_BELOW_PX });
     expect(wide.stacked).toBe(false);
     expect(wide.sections[0].rows[0].cells.map((c) => [c.block.id, c.span])).toEqual([

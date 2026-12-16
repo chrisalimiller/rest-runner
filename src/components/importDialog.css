@@ -254,7 +254,6 @@
   color: var(--danger);
 }
 
-/* A tool's needed variables: which environment, and the values the environment lacks. */
 .imp-needs-line {
   margin: 0;
   overflow-wrap: anywhere;

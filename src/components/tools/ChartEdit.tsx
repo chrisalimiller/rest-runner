@@ -9,10 +9,6 @@ const FROM_REQUEST = "";
 /** A choice is "block id, a tab, field key": neither holds a tab. */
 const choiceValue = (c: { blockId: string; fieldKey: string }) => `${c.blockId}\t${c.fieldKey}`;
 
-/**
- * The quick settings of a Chart block while editing the page: its drawing, whether bars and areas stack, and what it plots. A request's
- * list is chosen in Connect; here the chart can instead plot the stored history of a value that keeps one.
- */
 export function ChartEdit({ block, tool, edit }: { block: ToolBlock; tool: Tool; edit: BlockEditing }) {
   const chart = block.chart;
   if (!chart) return null;
@@ -42,7 +38,6 @@ export function ChartEdit({ block, tool, edit }: { block: ToolBlock; tool: Tool;
           onChange={(e) => {
             const choice = choices.find((c) => choiceValue(c) === e.target.value);
             if (choice) edit.onBlock(setChartMetric(block, choice));
-            // Back to a request's list: nothing is chosen yet; Connect picks the request and the values.
             else if (e.target.value === FROM_REQUEST) edit.onBlock({ ...block, chart: blankChart(chart.kind) });
           }}
         >

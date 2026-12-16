@@ -77,7 +77,6 @@ export interface BoardLayout {
   stacked: boolean;
 }
 
-// ---- cleaning and versioning ----
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
@@ -114,7 +113,6 @@ export function usesLayoutV6(tool: Tool): boolean {
   return (tool.layout?.sections.length ?? 0) > 0 || tool.blocks.some((b) => b.span !== undefined || b.sectionId !== undefined);
 }
 
-// ---- row fit, wrapping, and span resolution ----
 
 /**
  * Whether a sequence of blocks fits in a single 12-column row.
@@ -176,7 +174,6 @@ export function resolveRowSpans(row: readonly Pick<ToolBlock, "span">[]): number
   });
 }
 
-// ---- grouping and normalization ----
 
 /** Blocks grouped by row, rows in ascending order, blocks in array order. */
 export function groupRows(blocks: readonly ToolBlock[]): ToolBlock[][] {
@@ -266,7 +263,6 @@ export function normalizeToolLayout(tool: Tool): Tool {
   return { ...tool, layout, blocks: normalizeBlocks(tool.blocks, trimmed) };
 }
 
-// ---- page layout projection (for Build, Use, and Save as HTML) ----
 
 function buildRows(blocks: readonly ToolBlock[], stacked: boolean): LayoutRow[] {
   const wrapped = groupRows(blocks).flatMap((r) => wrapRow(r));
@@ -319,7 +315,6 @@ export function sectionTitle(section: ToolSection, index = 0): string {
   return t || `Section ${index + 1}`;
 }
 
-// ---- moving, stepping, adding, deleting, duplicating blocks ----
 
 export type DropTarget =
   /** A row of its own, placed before row `index` in `sectionId` (the row count puts it last). Counted before the move. */
@@ -491,7 +486,6 @@ export function duplicateBlock(blocks: readonly ToolBlock[], id: string, newBloc
   return out;
 }
 
-// ---- resizing block widths ----
 
 /** Resolved 12-column span currently occupied by `id` (explicit `span`, or computed equal share). */
 export function effectiveBlockSpan(blocks: readonly ToolBlock[], id: string, sections?: readonly ToolSection[]): number {
@@ -554,7 +548,6 @@ export function spanForWidth(targetWidthPx: number, rowWidthPx: number, gapPx = 
   return nearestBlockSpan(rawCols);
 }
 
-// ---- sections and tab display ----
 
 function nextSectionTitle(existing: readonly ToolSection[]): string {
   const taken = new Set(existing.map((s) => s.title.trim().toLowerCase()));

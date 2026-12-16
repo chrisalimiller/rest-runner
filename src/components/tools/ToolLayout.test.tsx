@@ -100,7 +100,6 @@ describe("Use mode layout: widths, sections, tabs, and narrow-width stacking", (
     expect(html).toContain("2 blocks");
     expect(html).not.toContain("Chart slot");
     expect(html).not.toContain("Count slot");
-    // Uncollapsed section and pinned top block still render.
     expect(html).toContain("Always shown");
     expect(html).toContain("Secret tab body");
   });
@@ -110,19 +109,14 @@ describe("Use mode layout: widths, sections, tabs, and narrow-width stacking", (
     const first = renderToStaticMarkup(<ToolBoard tool={t} state={emptyState} findRequest={findRequest} actions={actions} />);
     expect(first).toContain('role="tablist"');
     expect(first).toContain('role="tabpanel"');
-    // Only the 2 non-empty sections become tabs (empty section omitted).
     expect(first.match(/role="tab"/g)).toHaveLength(2);
     expect(first).not.toContain("Draft only");
-    // First tab active (tabIndex 0, aria-selected true), second tab inactive (tabIndex -1, aria-selected false).
     expect(first).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*tabindex="0"[^>]*>Overview<\/button>/);
     expect(first).toMatch(/role="tab"[^>]*aria-selected="false"[^>]*tabindex="-1"[^>]*>Logs<\/button>/);
-    // Active tab's blocks render; hidden tab's blocks do NOT render.
     expect(first).toContain("Chart slot");
     expect(first).not.toContain("Secret tab body");
-    // Pinned unsectioned block stays visible above tabs.
     expect(first).toContain("Always shown");
 
-    // Saved active tab survives a reload/refresh and switches which tab's blocks mount.
     saveActiveTab("ops-1", "s-logs");
     const second = renderToStaticMarkup(<ToolBoard tool={t} state={emptyState} findRequest={findRequest} actions={actions} />);
     expect(second).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*tabindex="0"[^>]*>Logs<\/button>/);
@@ -137,7 +131,6 @@ describe("Use mode layout: widths, sections, tabs, and narrow-width stacking", (
     expect(html).not.toContain('data-span="9"');
     expect(html).not.toContain('data-span="3"');
     expect(html.match(/data-span="12"/g)).toHaveLength(4);
-    // Source order preserved: Pinned -> Traffic -> Errors -> Recent logs.
     const pos = (s: string) => html.indexOf(s);
     expect(pos("Pinned")).toBeLessThan(pos("Traffic"));
     expect(pos("Traffic")).toBeLessThan(pos("Errors"));

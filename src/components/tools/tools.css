@@ -273,7 +273,6 @@
   grid-column: 1 / -1;
 }
 
-/* Collapsible sections in Use mode. */
 .tool-section {
   display: flex;
   flex-direction: column;
@@ -344,7 +343,6 @@
   min-width: 0;
 }
 
-/* Sections displayed as ARIA tabs in Use mode. */
 .tool-tabs-wrap {
   display: flex;
   flex-direction: column;

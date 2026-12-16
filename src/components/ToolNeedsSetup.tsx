@@ -18,7 +18,6 @@ interface Props {
 const NEW = "new";
 const NONE = "none";
 
-/** What an imported tool needs from an environment: pick or create one, see which variables it already has, type the missing ones. */
 export function ToolNeedsSetup({ toolName, needs, environments, setup, disabled, onChange }: Props) {
   const [shown, setShown] = useState<ReadonlySet<string>>(new Set());
   const { target } = setup;

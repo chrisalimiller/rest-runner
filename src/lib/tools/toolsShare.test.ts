@@ -132,7 +132,6 @@ describe("the tools file", () => {
     ]);
     expect(share.samples).toHaveLength(1);
     expect(share.samples[0].results[0].response?.body).toBe('{"temp":4}');
-    // The direct import of the same file still adds the tool and its request.
     expect(importToolsFile(text, { tools: [], collections: [] }).counts).toEqual({ tools: [1, 0], requests: [1, 0] });
   });
 });
@@ -431,7 +430,6 @@ describe("importing with a setup", () => {
     expect(back.blocks.map((b) => [b.id, b.row, b.span, b.sectionId])).toEqual(full.blocks.map((b) => [b.id, b.row, b.span, b.sectionId]));
     expect(out.workspace.collections).toHaveLength(1);
     expect(out.samples).toHaveLength(1);
-    // Only what was typed is in the new environment; the exporter's values are nowhere in what the import produces.
     const result = JSON.stringify({ workspace: out.workspace, samples: out.samples });
     expect(result).not.toContain(SECRET);
     expect(result).not.toContain(BASE);

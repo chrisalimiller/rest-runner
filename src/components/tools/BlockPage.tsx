@@ -69,7 +69,6 @@ interface ResizeState {
   startBlocks: ToolBlock[];
 }
 
-/** The block page in Build mode: 12-column rows, optional titled sections, pointer & keyboard resize, drag and Alt+arrow move. */
 export function BlockPage({ tool, state, findRequest, actions, selectedId, onSelect, onConnect, onBlocks, onTool, onAdd, onDuplicate, onDelete, onStartFromRequest }: Props) {
   const sections = tool.layout?.sections ?? [];
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -487,7 +486,6 @@ function BuildBlock(p: BuildBlockProps) {
       role="group"
       aria-label={`${blockLabel(p.block.type)} block: ${name}`}
       onClick={(e) => {
-        // Clicks on the block's own buttons, fields and resize handle do their own thing.
         if ((e.target as HTMLElement).closest("button, a, input, select, textarea, summary, label, [role=menu], [role=separator]")) return;
         p.onSelect();
         p.onConnect();

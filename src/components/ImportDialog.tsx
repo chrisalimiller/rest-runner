@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Modal } from "./shell/Modal";
 import { AlertIcon, CheckIcon } from "./shell/Icons";
@@ -82,14 +82,14 @@ export function ImportDialog({ onClose, onChanged }: Props) {
   const clashCount = outcome.clashes.filter((c, i) => c && choices[i].checked).length;
   const unresolved = clashCount > 0 ? outcome.unresolved : 0;
 
-  const addText = (name: string, text: string) => {
+  const addText = useCallback((name: string, text: string) => {
     counter.current += 1;
     const scan = scanText(name, text, `${counter.current}:${name}`);
     setScans((s) => [...s, scan]);
     setChoices((c) => [...c, ...scan.items.map((item) => ({ ...defaultChoice(item), setup: defaultToolSetup(item, current.environments, null) }))]);
-  };
+  }, [current.environments]);
 
-  const addFiles = async (files: FileList | File[]) => {
+  const addFiles = useCallback(async (files: FileList | File[]) => {
     for (const f of Array.from(files)) {
       try {
         addText(f.name, await f.text());
@@ -97,15 +97,13 @@ export function ImportDialog({ onClose, onChanged }: Props) {
         setScans((s) => [...s, { file: f.name, format: "", items: [], error: e instanceof Error ? e.message : String(e) }]);
       }
     }
-  };
+  }, [addText]);
 
-  // A file chosen in the Tools sidebar arrives here already read, and goes straight to review.
   useEffect(() => {
     const files = takePendingImportFiles();
     if (files.length === 0) return;
     void addFiles(files).then(() => setStage("review"));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [addFiles]);
 
   const patch = (key: string, change: Partial<ImportChoice>) => setChoices((list) => list.map((c) => (c.item.key === key ? { ...c, ...change } : c)));
 

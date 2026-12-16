@@ -8,12 +8,6 @@ import { isInputRef } from "./inputs";
 import { isImageResponse } from "./responseValue";
 import type { CallResult, CallState, EachResult, ListPick, LookupRecord, PageRun, Tool } from "./types";
 
-/**
- * What a tools file carries so a teammate can use it right away: the names of the environment variables the requests need
- * (never their values), and, when asked, the last successful answer of each call so the blocks have something to show.
- */
-
-// ---- what the tools need from an environment ----
 
 export interface ToolNeed {
   /** The variable's name, as written in `{{name}}`. */
@@ -90,7 +84,6 @@ export function isDefinedIn(env: Environment | undefined | null, name: string): 
   return !!env && env.vars.some((v) => v.enabled && v.key.trim() === name && v.value !== "");
 }
 
-// ---- sample answers ----
 
 /** One call's saved answer is dropped when its bodies together are longer than this many characters. */
 export const SAMPLE_CALL_CAP = 256 * 1024;
@@ -180,7 +173,6 @@ export function buildSamples(tools: readonly Tool[], lookups: Record<string, rea
   return { samples, omitted };
 }
 
-// ---- reading a file's samples ----
 
 const CALL_STATES: readonly string[] = ["done", "skipped", "network-error", "stopped"] satisfies CallState[];
 const MAX_HEADERS = 200;

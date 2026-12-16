@@ -2084,7 +2084,6 @@ button.call-request:hover {
   grid-column: 1 / -1;
 }
 
-/* ---- flexible widths, resize handle, and sections in Build mode ---- */
 
 .build-col-title {
   display: flex;

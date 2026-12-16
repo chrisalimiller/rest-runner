@@ -544,7 +544,6 @@ export function ToolsApp({ active, shell, command }: Props) {
   const importTools = async (file: File) => {
     try {
       const text = await file.text();
-      // A file that lists what its tools need, or brings sample answers, goes through the Import dialog: it asks where the variables go.
       const share = readToolsShare(text);
       if (share.needs.length > 0 || share.samples.length > 0) {
         openImportDialogWith([file]);

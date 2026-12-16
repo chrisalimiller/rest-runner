@@ -15,7 +15,6 @@ function done(callId: string, body: unknown): CallResult {
 }
 const tracked = (path: string, extra: Partial<BlockField> = {}): BlockField => ({ path, label: "", format: "number", track: true, ...extra });
 
-/** A lookup of a subscriber's balance with a Number block that keeps its history, and a chart block with no call that plots it. */
 function dashboard(): { tool: Tool; chart: ToolBlock; source: MetricChartSource } {
   const call = { ...newCall("r", "Account"), id: "c1" };
   const number = newBlock("number", 0, { id: "n1", callId: "c1", title: "Balance", fields: [tracked("$.balance")] });
@@ -144,7 +143,6 @@ describe("choosing the source in Build", () => {
     const next = setChartMetric(listChart, choice);
     expect(next.callId).toBeUndefined();
     expect(next.chart).toEqual({ kind: "bar", source: { kind: "metric", blockId: "n1", fieldKey: choice.fieldKey } });
-    // The original block is not touched.
     expect(listChart.callId).toBe("c1");
     expect(listChart.chart?.source.kind).toBe("list");
   });
