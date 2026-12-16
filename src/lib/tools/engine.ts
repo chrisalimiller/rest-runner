@@ -3,6 +3,7 @@ import type { SendFn } from "../batch";
 import { guardFor, type Environment } from "../environments";
 import type { RequestLookup } from "../flows/flows";
 import { newId } from "../ids";
+import { shareKey, type CallShare, type ShareScope } from "./callShare";
 import { localIsoDate } from "./dates";
 import { chosenValue, inputProblems, mappingValues, readChoices, resolveInputs, type InputChoice } from "./inputs";
 import { requestPlaceholders } from "../request";
@@ -15,7 +16,7 @@ import { callNeeds, eachPlan, findList, isEachMapping, itemLabel, itemNoun, list
 import { orderCalls } from "./order";
 import { applyPageChange, cleanPaginate, firstPageChange, mergePages, nextPage, pageItems } from "./paginate";
 import { parsedBody, readJsonValue, readResponseValue, responseJson, isMetaPath, type ValueResult } from "./responseValue";
-import type { CallResult, EachResult, ListPick, ListRef, LookupRun, PageRun, Paginate, PlaceholderMapping, Tool, ToolCall, ToolInput, ToolList } from "./types";
+import type { CallResult, EachResult, ListPick, ListRef, LookupRun, PageRun, Paginate, PlaceholderMapping, ShareReuse, Tool, ToolCall, ToolInput, ToolList } from "./types";
 
 export { valueText };
 export { resolveInputs };
@@ -55,6 +56,15 @@ export interface ToolRunContext {
   onCallStart?: (callId: string) => void;
   /** Called with each finished call, as it finishes, so blocks can fill in one by one. */
   onCall?: (result: CallResult) => void;
+  /** Sends identical read-only requests once, and reuses answers of calls with cacheSeconds. Without it every call sends. */
+  share?: CallSharing;
+}
+
+/** One CallShare per app instance, plus what this run's answers depend on beyond the request. */
+export interface CallSharing extends ShareScope {
+  cache: CallShare;
+  /** Skip stored answers (Refresh and Retry). Sends in flight are still joined. */
+  fresh?: boolean;
 }
 
 export interface LookupContext extends ToolRunContext {
@@ -299,12 +309,29 @@ function needsMessage(r: Resolution): string {
   return [...new Set(r.missing.map((m) => m.reason ?? `Needs ${m.placeholder} from ${m.callName}`))].join("; ");
 }
 
+/**
+ * The send a call uses: through the share for a lookup call whose prepared request only reads, otherwise the plain send.
+ * Runs after the pre-request script, so scripts still run for every call and the identity covers what they changed.
+ */
+function callSend(call: ToolCall, ctx: ToolRunContext, onReuse: (how: ShareReuse) => void): SendFn {
+  const share = ctx.share;
+  if (!share || call.write) return ctx.send;
+  const options = { ttlMs: (call.cacheSeconds ?? 0) * 1000, fresh: share.fresh === true, onReuse };
+  return async (req, signal) => {
+    const key = await shareKey(share, req);
+    return key === null ? ctx.send(req, signal) : share.cache.send(key, ctx.send, req, signal, options);
+  };
+}
+
 async function sendOnce(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRunContext): Promise<CallResult> {
   try {
-    const sent = await sendWithScripts({ def, env: ctx.envVars, data, vars: {}, iteration: 0, send: ctx.send, scripts: ctx.scripts, signal: ctx.signal });
+    let reused: ShareReuse | undefined;
+    const send = callSend(call, ctx, (how) => (reused = how));
+    const sent = await sendWithScripts({ def, env: ctx.envVars, data, vars: {}, iteration: 0, send, scripts: ctx.scripts, signal: ctx.signal });
     if (sent === null || (ctx.signal?.aborted && !sent.outcome.ok)) return stopped(call);
     const { outcome } = sent;
     const request = { method: outcome.request.method, url: outcome.request.url };
+    const shared = reused ? { reused } : {};
     if (outcome.ok) {
       const gql = failingGraphqlErrors(outcome.request, outcome.response);
       return {
@@ -317,9 +344,10 @@ async function sendOnce(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRu
         request,
         sentAt: outcome.sentAt,
         durationMs: outcome.response.durationMs,
+        ...shared,
       };
     }
-    return { callId: call.id, name: call.name, state: "network-error", error: outcome.error, request, sentAt: outcome.sentAt, durationMs: outcome.durationMs };
+    return { callId: call.id, name: call.name, state: "network-error", error: outcome.error, request, sentAt: outcome.sentAt, durationMs: outcome.durationMs, ...shared };
   } catch (e) {
     if (ctx.signal?.aborted) return stopped(call);
     return { callId: call.id, name: call.name, state: "network-error", error: e instanceof Error ? e.message : String(e) };
@@ -840,6 +868,8 @@ export async function runWriteCall(tool: Tool, callId: string, rawInputs: Record
   }
   if (ctx.signal?.aborted) return stopped(call);
   const result = await sendCall(call, def, r.data, ctx);
+  // The write may have changed what earlier reads returned: nothing stored before it is reused after it.
+  ctx.share?.cache.clear();
   ctx.onCall?.(result);
   return result;
 }

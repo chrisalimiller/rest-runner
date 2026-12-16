@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newCollection, newFolder, requestNode, type Collection, type RequestNode } from "../collections";
 import { newRequest } from "../defaults";
+import { importWorkspace, toWorkspaceFile } from "../workspace";
 import { assertToolsVersionReadable, describeToolsImport, importToolsFile, requestsUsedBy, toolsFileVersionNeeded, toolsVersionNeeded, toToolsFile } from "./toolsFile";
 import { newBlock, newCall, newTool } from "./tools";
 import type { BlockField, Transform } from "./types";
@@ -195,7 +196,7 @@ describe("list transforms in a tools file", () => {
   });
 
   it("refuses a file from a newer version", () => {
-    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 7, tools: [], requests: [] }), { tools: [], collections: [] })).toThrow(/newer/);
+    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 8, tools: [], requests: [] }), { tools: [], collections: [] })).toThrow(/newer/);
   });
 });
 
@@ -251,7 +252,8 @@ describe("colour rules and the newer formats in a tools file", () => {
     expect(file.version).toBe(6);
     expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].blocks[0].fields[0]).toMatchObject({ format: "bytes", rules: [{ when: { op: "gt", value: "5" }, tone: "critical" }] });
     expect(() => assertToolsVersionReadable(6)).not.toThrow();
-    expect(() => assertToolsVersionReadable(7)).toThrow("This file needs a newer REST Runner.");
+    expect(() => assertToolsVersionReadable(7)).not.toThrow();
+    expect(() => assertToolsVersionReadable(8)).toThrow("This file needs a newer REST Runner.");
   });
 });
 
@@ -283,5 +285,39 @@ describe("response paths (@status, @duration, @header.x) in a tools file", () =>
     const { collections, tool } = setup();
     const gated = first(tool, () => ({ mappings: { id: { call: { callId: "x", path: "@status" } } } }));
     expect(JSON.parse(toToolsFile([gated], collections)).version).toBe(5);
+  });
+});
+
+describe("answer reuse (cacheSeconds) in a tools file", () => {
+  const withCache = (cacheSeconds: unknown, write = false) => {
+    const tool = newTool("Cached");
+    return { ...tool, calls: [{ ...newCall("r1", "Get"), id: "c1", write, cacheSeconds: cacheSeconds as number }] };
+  };
+
+  it("needs version 7 only when a call reuses answers, and the setting survives a round trip", () => {
+    const plain = newTool("Plain");
+    expect(toolsVersionNeeded([plain])).toBe(1);
+    expect(toolsVersionNeeded([withCache(30)])).toBe(7);
+    expect(toolsFileVersionNeeded([withCache(30)], [], { samples: [{ toolId: "t", takenAt: "", inputs: {}, results: [] }] })).toBe(7);
+    const file = JSON.parse(toToolsFile([withCache(30)], []));
+    expect(file.version).toBe(7);
+    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].calls[0].cacheSeconds).toBe(30);
+  });
+
+  it("drops cacheSeconds on a write call and on values that are not whole seconds from 1 to a day", () => {
+    const read = (tool: ReturnType<typeof withCache>) => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 7, tools: [tool], requests: [] }), { tools: [], collections: [] }).tools[0].calls[0];
+    expect(read(withCache(30, true))).not.toHaveProperty("cacheSeconds");
+    for (const bad of [0, -5, 1.5, "30", 86401, null]) expect(read(withCache(bad))).not.toHaveProperty("cacheSeconds");
+    expect(read(withCache(86400)).cacheSeconds).toBe(86400);
+  });
+
+  it("a workspace file records tools version 7 and still reads a version 6 one", () => {
+    const text = toWorkspaceFile([], [], { tools: [withCache(30)] });
+    expect(JSON.parse(text).toolsVersion).toBe(7);
+    const back = importWorkspace(text, { collections: [], environments: [], suites: [], flows: [], tools: [] });
+    expect(back.tools[0].calls[0].cacheSeconds).toBe(30);
+    const v6 = JSON.stringify({ ...JSON.parse(text), toolsVersion: 6, tools: [newTool("Old")] });
+    expect(() => importWorkspace(v6, { collections: [], environments: [], suites: [], flows: [], tools: [] })).not.toThrow();
+    expect(() => importWorkspace(JSON.stringify({ ...JSON.parse(text), toolsVersion: 8 }), { collections: [], environments: [], suites: [], flows: [], tools: [] })).toThrow(/newer/);
   });
 });

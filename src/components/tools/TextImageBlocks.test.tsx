@@ -215,7 +215,8 @@ describe("tools file version 5", () => {
     expect(file.version).toBe(5);
     expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].blocks.some((b) => b.type === "image")).toBe(true);
     expect(() => assertToolsVersionReadable(6)).not.toThrow();
-    expect(() => assertToolsVersionReadable(7)).toThrow("This file needs a newer REST Runner.");
+    expect(() => assertToolsVersionReadable(7)).not.toThrow();
+    expect(() => assertToolsVersionReadable(8)).toThrow("This file needs a newer REST Runner.");
     expect(JSON.parse(toWorkspaceFile([], [], { tools: [withText] })).toolsVersion).toBe(5);
   });
 });

@@ -95,8 +95,8 @@ describe("the tools file", () => {
     expect(file.version).toBe(6);
     expect(toolsFileVersionNeeded([tool], [], { needs: { variables: [{ name: "a", usedBy: [], secret: false }] } })).toBe(6);
     expect(toolsFileVersionNeeded([tool], [], { samples: [{ toolId: "t", takenAt: "", inputs: {}, results: [] }] })).toBe(6);
-    expect(TOOLS_FILE_VERSION).toBe(6);
-    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 7, tools: [], requests: [] }), { tools: [], collections: [] })).toThrow(/newer REST Runner/);
+    expect(TOOLS_FILE_VERSION).toBe(7);
+    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 8, tools: [], requests: [] }), { tools: [], collections: [] })).toThrow(/newer REST Runner/);
   });
 
   it("never writes a variable value, secret or not, anywhere in the file", () => {
