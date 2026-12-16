@@ -29,6 +29,7 @@ import {
   numberView,
   rawResponseText,
   requestLine,
+  reuseNote,
   statusBadgeView,
   pagesLabel,
   statusLabel,
@@ -49,6 +50,7 @@ import { BodyView } from "../BodyView";
 import { RainbowText } from "../RainbowText";
 import { ChevronDownIcon } from "../shell/Icons";
 import { OverflowMenu } from "../shell/OverflowMenu";
+import { Ago } from "./Ago";
 import { BlockTitle, FieldEdit, type BlockEditing } from "./BlockEdit";
 import { ChartBody, MetricChartBody } from "./ToolChart";
 import { ChartEdit } from "./ChartEdit";
@@ -378,6 +380,7 @@ function BlockCardView({ block, tool, state, findRequest, actions, edit, onRevea
             {head.text}
           </span>
         )}
+        <ReusedLabel result={result} />
         {actions.onRefreshBlock && !edit && call && !state.viewing && (
           <button
             type="button"
@@ -415,6 +418,28 @@ function BlockCardView({ block, tool, state, findRequest, actions, edit, onRevea
  * tooltip of this status, in ⋯ → Show raw response and in Open request. A 2xx is the normal case, so it shows only
  * the time, faint; anything else says its status plainly.
  */
+/** Says in the header when this answer was not sent for this call, and for a kept one how long ago it was fetched. */
+function ReusedLabel({ result }: { result: CallResult | undefined }) {
+  const note = reuseNote(result);
+  if (!note) return null;
+  if (note.kind === "in-flight") {
+    return (
+      <span className="tool-block-status tone-faint" title="Sent once for this call and an identical call that ran at the same time">
+        Shared
+      </span>
+    );
+  }
+  const title = "Not sent again: the answer kept by this call's Reuse answers time. Refresh sends it again.";
+  if (note.fetchedAt === null) {
+    return (
+      <span className="tool-block-status tone-faint" title={title}>
+        Reused
+      </span>
+    );
+  }
+  return <Ago className="tool-block-status tone-faint" at={note.fetchedAt} prefix="Reused · fetched " title={`${title} Fetched ${new Date(note.fetchedAt).toLocaleString()}.`} />;
+}
+
 export function headerStatus(view: CallView): { text: string; tone: string; loud: boolean } | null {
   if ((view.kind === "ok" || view.kind === "http-error") && view.status >= 200 && view.status < 300 && !(view.kind === "http-error" && view.graphqlErrors)) {
     const text = [...(view.pages !== undefined ? [pagesLabel(view.pages)] : []), ...(view.ms !== undefined ? [formatMs(view.ms)] : [])].join(" · ");

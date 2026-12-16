@@ -28,6 +28,7 @@ import {
   sampleValue,
   setCallWrite,
   setMappingSource,
+  setCacheSeconds,
   setPaginate,
   setPickRow,
   switchPaginateKind,
@@ -48,7 +49,7 @@ import { suggestionsForCall, type Suggestion } from "../../lib/tools/suggest";
 import { convertPickRow, eachPlaceholders, itemNoun, listItems, listItemsBeforeTransforms, MAX_EACH_ITEMS } from "../../lib/tools/lists";
 import { addFoundList, addTypedField, fieldIsPicked, findLists, listOutline, mappingIsPicked, perItemCallsFor, perItemColumnPicked, perItemSample, pickMappingPath, reshapedKeyIsPicked, reshapedLists, setListTransforms, toggleListEntry, toggleListField, togglePerItemColumn, toggleReshapedKey, updateList } from "../../lib/tools/listBuilder";
 import type { SessionState } from "../../lib/tools/session";
-import { DEFAULT_MAX_PAGES, FIELD_FORMATS, MAX_PAGES_CAP, type BlockField, type CallResult, type FieldFormat, type ListItemChoice, type Paginate, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "../../lib/tools/types";
+import { DEFAULT_MAX_PAGES, FIELD_FORMATS, MAX_CACHE_SECONDS, MAX_PAGES_CAP, type BlockField, type CallResult, type FieldFormat, type ListItemChoice, type Paginate, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "../../lib/tools/types";
 import { BADGE_COLOURS, FORMAT_LABELS, requestLine, formatFieldValue, pagesLabel, type BadgeColour } from "../../lib/tools/view";
 import { listPickableRequests } from "../../lib/testing/requestSources";
 import { Modal } from "../shell/Modal";
@@ -366,6 +367,7 @@ function StepFill({ work, setWork, call, findRequest, state, onRunSample }: Work
         ))}
       </ul>
       {!call.write && <PaginateEditor setWork={setWork} call={call} state={state} onRunSample={onRunSample} />}
+      {!call.write && <ReuseEditor setWork={setWork} call={call} />}
     </div>
   );
 }
@@ -512,6 +514,18 @@ export function PaginateEditor({ setWork, call, state, onRunSample }: { setWork:
           {run && <p className="small muted" role="status">The sample fetched {pagesLabel(run.pages)}{run.stoppedReason ? `. ${run.stoppedReason}` : ""}.</p>}
         </div>
       )}
+    </section>
+  );
+}
+
+/** How long Use mode may show this call's answer again instead of sending it. Off unless a time is typed. */
+export function ReuseEditor({ setWork, call }: { setWork: WorkProps["setWork"]; call: ToolCall }) {
+  return (
+    <section className="cd-paginate" aria-label="Reuse answers">
+      <NumberField label={`Reuse an answer for this many seconds (up to ${MAX_CACHE_SECONDS}, one day)`} value={call.cacheSeconds} min={1} max={MAX_CACHE_SECONDS} hint="Off" onChange={(n) => setWork((w) => setCacheSeconds(w, call.id, n))} />
+      <p className="small muted">
+        Use mode only. A lookup with the same request and environment within that time shows the answer already fetched, and the block says how old it is. Refresh, Retry and Run with sample always send, and an Action button clears every kept answer. Empty: every lookup sends.
+      </p>
     </section>
   );
 }

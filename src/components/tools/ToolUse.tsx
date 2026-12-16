@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { whenLabel } from "../../lib/earlierSends";
 import { inputChoices } from "../../lib/tools/engine";
-import { agoLabel, agoTickMs, refreshFromValue, refreshLabel, refreshNote } from "../../lib/tools/refresh";
+import { refreshFromValue, refreshLabel, refreshNote } from "../../lib/tools/refresh";
 import type { SessionState } from "../../lib/tools/session";
 import { REFRESH_SECONDS, type Tool, type ToolProblem, type ToolRefresh } from "../../lib/tools/types";
 import { inputsSummary, progressCounts } from "../../lib/tools/view";
 import { guardFor, type Environment } from "../../lib/environments";
+import { Ago } from "./Ago";
 import { ToolBoard, type BoardActions } from "./ToolBlocks";
 import { InputControl } from "./InputControl";
 
@@ -36,16 +37,6 @@ export function mayTakeFocus(active: { tagName: string; isContentEditable?: bool
   if (!active || insideTool || active.tagName === "BODY") return true;
   if (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT") return false;
   return !active.isContentEditable;
-}
-
-/** "Updated 40 s ago", counting on its own so the blocks below do not render again every second. */
-function UpdatedAgo({ at }: { at: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = window.setTimeout(() => setNow(Date.now()), agoTickMs(Date.now() - at));
-    return () => window.clearTimeout(id);
-  }, [at, now]);
-  return <span title={new Date(at).toLocaleString()}>Updated {agoLabel(now - at)}</span>;
 }
 
 /** Use mode: the inputs and a Look up button in one header row, then the blocks. Nothing is sent until Look up (or Enter) is pressed. */
@@ -140,7 +131,7 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
             )}
             {!state.viewing && state.startedAt && (
               <span className="muted">
-                {state.running ? "Looking up…" : state.refreshing ? "Refreshing…" : state.ranAt !== null ? <UpdatedAgo at={state.ranAt} /> : `Looked up ${whenLabel(state.startedAt)}`}
+                {state.running ? "Looking up…" : state.refreshing ? "Refreshing…" : state.ranAt !== null ? <Ago at={state.ranAt} prefix="Updated " /> : `Looked up ${whenLabel(state.startedAt)}`}
                 {state.stopped ? " · stopped" : ""}
               </span>
             )}
