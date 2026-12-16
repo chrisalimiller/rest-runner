@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { newCollection, newFolder, requestNode, type Collection, type RequestNode } from "../collections";
 import { newRequest } from "../defaults";
 import { importWorkspace, toWorkspaceFile } from "../workspace";
+import { setCallWrite } from "./builder";
 import { assertToolsVersionReadable, describeToolsImport, importToolsFile, requestsUsedBy, toolsFileVersionNeeded, toolsVersionNeeded, toToolsFile } from "./toolsFile";
 import { newBlock, newCall, newTool } from "./tools";
 import type { BlockField, Transform } from "./types";
@@ -309,6 +310,14 @@ describe("answer reuse (cacheSeconds) in a tools file", () => {
     expect(read(withCache(30, true))).not.toHaveProperty("cacheSeconds");
     for (const bad of [0, -5, 1.5, "30", 86401, null]) expect(read(withCache(bad))).not.toHaveProperty("cacheSeconds");
     expect(read(withCache(86400)).cacheSeconds).toBe(86400);
+  });
+
+  it("exports a call that becomes a write without its former reuse time", () => {
+    const write = setCallWrite(withCache(30), "c1", true);
+    const file = JSON.parse(toToolsFile([write], []));
+    expect(file.tools[0].calls[0]).toMatchObject({ write: true });
+    expect(file.tools[0].calls[0]).not.toHaveProperty("cacheSeconds");
+    expect(file.version).toBe(1);
   });
 
   it("a workspace file records tools version 7 and still reads a version 6 one", () => {
