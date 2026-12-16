@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { chartData, chartSummary, chartView } from "./chartData";
 import { newBlock, newCall } from "./tools";
-import type { CallResult, ChartSpec, ToolCall } from "./types";
+import type { CallResult, ChartSpec, ListChartSource, ToolCall } from "./types";
 
-const spec = (over: Partial<ChartSpec["source"]> = {}, kind: ChartSpec["kind"] = "line"): ChartSpec => ({
+const spec = (over: Partial<ListChartSource> = {}, kind: ChartSpec["kind"] = "line"): ChartSpec => ({
   kind,
   source: { kind: "list", x: { path: "$.t", label: "Time", format: "text" }, y: [{ path: "$.v", label: "Value", format: "number" }], ...over },
 });

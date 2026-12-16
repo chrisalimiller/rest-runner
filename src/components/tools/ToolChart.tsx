@@ -4,7 +4,10 @@ import { chartEmptyMessage, chartSummary, chartView, type ChartData } from "../.
 import { resolveInputs, valueResolver } from "../../lib/tools/engine";
 import { chartLayout, keyActive, markersAt, nearestIndex, pointText, tooltipAt } from "../../lib/tools/chartLayout";
 import { chartScene, type SceneEl } from "../../lib/tools/chartSvg";
+import { metricChartData, metricEmptyMessage, metricSourceOf, resolveMetric } from "../../lib/tools/chartMetric";
+import type { SessionState } from "../../lib/tools/session";
 import type { CallResult, Tool, ToolBlock, ToolCall } from "../../lib/tools/types";
+import { useMetricHistory } from "./useMetricHistory";
 
 /** A Chart block in Use mode. It only draws what chartLayout worked out; the geometry is tested in lib/tools/chartLayout.test.ts. */
 
@@ -201,4 +204,24 @@ export function ChartBody({ block, tool, call, result, results, inputs, title }:
   const view = useMemo(() => chartView(block, call, result, valueResolver(tool, resolveInputs(tool, inputs), results)), [block.chart, tool, call, result, results, inputs]);
   if (!view.ok) return <p className="muted small">{chartEmptyMessage(view.reason)}</p>;
   return <Chart data={view.data} title={title} />;
+}
+
+/**
+ * A Chart block of stored history: the readings of one tracked value, by time. It needs no request and sends none. The series read is the
+ * one of the lookup on screen (the inputs it ran with, as a Number block's history is), else of what is typed now.
+ */
+export function MetricChartBody({ block, tool, state, title }: { block: ToolBlock; tool: Tool; state: SessionState; title: string }) {
+  const found = metricSourceOf(block);
+  const source = found?.source;
+  const sourceCall = source ? tool.blocks.find((b) => b.id === source.blockId)?.callId : undefined;
+  const inputs = (sourceCall !== undefined ? state.stamps[sourceCall]?.inputs : undefined) ?? state.inputs;
+  const resolved = useMemo(() => (source ? resolveMetric(tool, source, inputs) : null), [tool, source, inputs]);
+  const points = useMetricHistory(tool.id, resolved?.ok ? resolved.key : null);
+  const kind = found?.spec.kind;
+  const data = useMemo(() => (resolved?.ok && kind && points && points.length > 0 ? metricChartData(kind, resolved.label, resolved.format, points) : null), [resolved, kind, points]);
+  if (!resolved) return null;
+  if (!resolved.ok) return <p className="muted small">{metricEmptyMessage(resolved.reason, resolved.label, tool.inputs.length > 0)}</p>;
+  if (points === null) return <p className="muted small" role="status">Reading the history…</p>;
+  if (!data) return <p className="muted small">{metricEmptyMessage("no-history", resolved.label, tool.inputs.length > 0)}</p>;
+  return <Chart data={data} title={title} />;
 }

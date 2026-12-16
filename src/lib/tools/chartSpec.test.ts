@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blankChart, chartIsReady, chartStarted, cleanChart, pickChartPath, removeChartSeries, resetChartSource, seriesSlot, setChartKind, setChartList, setChartStacked, setChartX, setSeriesSlot, toggleChartSeries, updateChartSeries } from "./chartSpec";
+import { blankChart, chartIsReady, listSourceOf, chartStarted, cleanChart, pickChartPath, removeChartSeries, resetChartSource, seriesSlot, setChartKind, setChartList, setChartStacked, setChartX, setSeriesSlot, toggleChartSeries, updateChartSeries } from "./chartSpec";
 import { importToolsFile, toToolsFile, toolsVersionNeeded } from "./toolsFile";
 import { cleanTools, newBlock, newCall, newTool } from "./tools";
 import type { ChartSpec } from "./types";
@@ -52,13 +52,13 @@ describe("chart edits", () => {
     b = setChartX(b, { path: "$.t", label: "T", format: "date" });
     b = toggleChartSeries(b, { path: "$.v", label: "V", format: "number" });
     expect(chartIsReady(b.chart)).toBe(true);
-    expect(toggleChartSeries(b, { path: "$.v", label: "V", format: "number" }).chart?.source.y).toEqual([]);
+    expect(listSourceOf(toggleChartSeries(b, { path: "$.v", label: "V", format: "number" }).chart).y).toEqual([]);
     expect(chartIsReady(blankChart())).toBe(false);
   });
   it("edits and removes a series by place, and sets or clears the list", () => {
-    expect(updateChartSeries(block, 1, { label: "Errors" }).chart?.source.y[1].label).toBe("Errors");
+    expect(listSourceOf(updateChartSeries(block, 1, { label: "Errors" }).chart).y[1].label).toBe("Errors");
     expect(updateChartSeries(block, 7, { label: "x" })).toBe(block);
-    expect(removeChartSeries(block, 0).chart?.source.y.map((s) => s.path)).toEqual(["$.bad"]);
+    expect(listSourceOf(removeChartSeries(block, 0).chart).y.map((s) => s.path)).toEqual(["$.bad"]);
     expect(setChartList(block, undefined).chart?.source).not.toHaveProperty("listId");
     expect(setChartList(block, "l2").chart?.source).toMatchObject({ listId: "l2" });
   });
@@ -75,23 +75,23 @@ describe("picking values in the sample", () => {
     let b = newBlock("chart", 0);
     expect(chartStarted(b)).toBe(false);
     b = pickChartPath(b, f("$.day"));
-    expect(b.chart?.source.x.path).toBe("$.day");
+    expect(listSourceOf(b.chart).x.path).toBe("$.day");
     expect(chartStarted(b)).toBe(true);
     b = pickChartPath(pickChartPath(b, f("$.a")), f("$.b"));
-    expect(b.chart?.source.y.map((s) => s.path)).toEqual(["$.a", "$.b"]);
+    expect(listSourceOf(b.chart).y.map((s) => s.path)).toEqual(["$.a", "$.b"]);
     b = pickChartPath(b, f("$.a"));
-    expect(b.chart?.source.y.map((s) => s.path)).toEqual(["$.b"]);
+    expect(listSourceOf(b.chart).y.map((s) => s.path)).toEqual(["$.b"]);
     b = pickChartPath(b, f("$.day"));
-    expect(b.chart?.source.x.path).toBe("");
+    expect(listSourceOf(b.chart).x.path).toBe("");
     expect(chartIsReady(b.chart)).toBe(false);
     // With the x gone, the next click is the x again.
-    expect(pickChartPath(b, f("$.other")).chart?.source.x.path).toBe("$.other");
+    expect(listSourceOf(pickChartPath(b, f("$.other")).chart).x.path).toBe("$.other");
   });
   it("sets and clears a series' colour slot", () => {
     const b = pickChartPath(pickChartPath(newBlock("chart", 0), f("$.day")), f("$.a"));
     const coloured = setSeriesSlot(b, 0, 4);
-    expect(coloured.chart?.source.y[0].slot).toBe(4);
-    expect(setSeriesSlot(coloured, 0, undefined).chart?.source.y[0]).not.toHaveProperty("slot");
+    expect(listSourceOf(coloured.chart).y[0].slot).toBe(4);
+    expect(listSourceOf(setSeriesSlot(coloured, 0, undefined).chart).y[0]).not.toHaveProperty("slot");
     expect(setSeriesSlot(b, 5, 2)).toBe(b);
   });
 });

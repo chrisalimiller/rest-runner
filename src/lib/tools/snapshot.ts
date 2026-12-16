@@ -3,12 +3,14 @@ import { redactReport } from "../secrets";
 import { prettyBody } from "../format";
 import { chartEmptyMessage, chartSummary, chartView } from "./chartData";
 import { chartLayout } from "./chartLayout";
+import { metricChartData, metricEmptyMessage, metricSourceOf, resolveMetric } from "./chartMetric";
 import { CHART_PAGE_CSS, SAVED_CHART_SIZE, SAVED_SPARKLINE_SIZE, chartMarkup } from "./chartSvg";
 import { layoutPage, sectionTitle, type LayoutRow } from "./layout";
 import { searchPattern } from "./patternSearch";
 import { emptyMessage, responseImage, responseText, type EmptyReason, type PatternSearch } from "./responseValue";
 import { type FieldTable, type RowDetail, callView, eachCapNote, eachLabel, eachStatusText, fieldRows, inputsSummary, jsonText, numberView, perItemListName, rawResponseText, requestLine, statusBadgeView, statusLabel, tableView } from "./view";
-import type { CallResult, Tool, ToolBlock, ToolCall } from "./types";
+import { seriesFor } from "./metricsStore";
+import type { CallResult, MetricPoint, Tool, ToolBlock, ToolCall } from "./types";
 
 /** "Save as HTML": one self-contained page with the blocks as they look, to send to someone. Pure; every value is escaped. */
 
@@ -37,6 +39,23 @@ export interface SnapshotInput {
   secrets?: readonly string[];
   /** How a Text block's pattern is searched: in a worker, stopped at a time limit. Tests give their own. */
   search?: PatternSearch;
+  /** The stored readings of one value, for a Chart block of history. The real store by default; a store that cannot be read gives none. */
+  history?: (toolId: string, metricKey: string) => Promise<MetricPoint[]>;
+}
+
+/** A Chart block of stored history, drawn from the readings of the inputs the page was saved with. */
+async function metricChartHtml(block: ToolBlock, input: SnapshotInput, head: string): Promise<string> {
+  const found = metricSourceOf(block);
+  if (!found) return "";
+  const { tool } = input;
+  const title = block.title || "History";
+  const resolved = resolveMetric(tool, found.source, input.inputs);
+  const section = (body: string) => `<section class="block">${head || `<h3>${esc(title)}</h3>`}${body}</section>`;
+  if (!resolved.ok) return section(`<p class="muted">${esc(metricEmptyMessage(resolved.reason, resolved.label, tool.inputs.length > 0))}</p>`);
+  const points = await (input.history ?? seriesFor)(tool.id, resolved.key);
+  if (points.length === 0) return section(`<p class="muted">${esc(metricEmptyMessage("no-history", resolved.label, tool.inputs.length > 0))}</p>`);
+  const data = metricChartData(found.spec.kind, resolved.label, resolved.format, points);
+  return section(chartMarkup(chartLayout(data, data.kind === "sparkline" ? SAVED_SPARKLINE_SIZE : SAVED_CHART_SIZE), data, chartSummary(data, title)));
 }
 
 async function blockHtml(block: ToolBlock, input: SnapshotInput): Promise<string> {
@@ -50,6 +69,7 @@ async function blockHtml(block: ToolBlock, input: SnapshotInput): Promise<string
     const name = block.inputName ?? "";
     return `<section class="block">${head}<p class="mono">${esc(name)}: ${esc(input.inputs[name] ?? "")}</p></section>`;
   }
+  if (block.type === "chart" && block.chart?.source.kind === "metric") return metricChartHtml(block, input, head);
   if (block.type === "action" || !call) return "";
   const view = callView({ result, sending: false, lookingUp: false });
   const line = requestLine(findRequest(call.requestId));

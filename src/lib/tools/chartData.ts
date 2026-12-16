@@ -1,6 +1,6 @@
 import { parsePath, readSteps } from "../testing/jsonPath";
 import { listSource } from "./engine";
-import { chartIsReady, seriesSlot } from "./chartSpec";
+import { chartIsReady, chartListId, listSourceOf, seriesSlot } from "./chartSpec";
 import { readList, type ValueResolver } from "./lists";
 import { emptyMessage, responseJson, type EmptyReason } from "./responseValue";
 import type { CallResult, ChartAxis, ChartKind, ChartSpec, FieldFormat, ToolBlock, ToolCall } from "./types";
@@ -151,7 +151,7 @@ function orderBy(keys: readonly number[]): number[] | null {
 
 /** The points of a chart from the items of its list. Pure: what is in `items` is what is drawn. */
 export function chartData(spec: ChartSpec, items: readonly unknown[]): ChartData {
-  const { x, y } = spec.source;
+  const { x, y } = listSourceOf(spec);
   const series = y.filter((s) => s.path.trim() !== "");
   // Each path is split once and each value read once; nothing is formatted here (see ChartData.xText).
   const xSteps = compilePath(x.path);
@@ -186,7 +186,7 @@ export function chartData(spec: ChartSpec, items: readonly unknown[]): ChartData
 function chartItems(spec: ChartSpec, call: ToolCall, result: CallResult | undefined, resolve?: ValueResolver): { ok: true; items: unknown[] } | { ok: false; reason: EmptyReason } {
   const body = responseJson(result);
   if (!body.ok || !result) return { ok: false, reason: body.ok ? { kind: "no-list" } : body.reason };
-  const listId = spec.source.listId;
+  const listId = chartListId(spec);
   if (listId === undefined) {
     const items = tableRows(call, result, undefined, resolve);
     // A response that holds a list with nothing in it is a chart with no points; one with no list at all is a problem to name.

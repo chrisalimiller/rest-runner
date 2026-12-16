@@ -39,7 +39,7 @@ import {
   usesFields,
   type SourceKind,
 } from "../../lib/tools/builder";
-import { chartStarted, resetChartSource, setChartList } from "../../lib/tools/chartSpec";
+import { chartAxes, chartListId, chartStarted, resetChartSource, setChartList } from "../../lib/tools/chartSpec";
 import { blockTakesRules } from "../../lib/tools/formatRules";
 import { listSource, resolveInputs, valueResolver } from "../../lib/tools/engine";
 import { inputRefs } from "../../lib/tools/inputs";
@@ -220,7 +220,7 @@ function SuggestionCards({ suggestions, onChoose, onByHand }: { suggestions: Sug
             <button type="button" className="cd-suggest-card" onClick={() => onChoose(s)}>
               <span className="cd-suggest-type">{blockLabel(s.type)}</span>
               <span className="cd-suggest-why">{s.why}</span>
-              {(s.chart ?? s.fields.length > 0) && <span className="cd-suggest-fields muted small">{(s.chart ? [s.chart.source.x, ...s.chart.source.y] : s.fields).map((f) => f.label).join(", ")}</span>}
+              {(s.chart ?? s.fields.length > 0) && <span className="cd-suggest-fields muted small">{(s.chart ? chartAxes(s.chart) : s.fields).map((f) => f.label).join(", ")}</span>}
             </button>
           </li>
         ))}
@@ -960,7 +960,7 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
   const json = result?.state === "done" ? callBody(result) : undefined;
   const outline = listOutline(call, findLists(json));
   const chart = block.type === "chart";
-  const listId = chart ? block.chart?.source.listId : block.listId;
+  const listId = chart ? chartListId(block.chart) : block.listId;
   const list = listId !== undefined ? call.lists?.find((l) => l.id === listId) : undefined;
   const items = list ? sampleItemsOf(call, list.id, result, work, state) : [];
   const withList = (b: ToolBlock, id: string | undefined) => (chart ? setChartList(b, id) : withListId(b, id));

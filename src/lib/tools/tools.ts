@@ -3,7 +3,7 @@ import { newId } from "../ids";
 import { requestPlaceholders } from "../request";
 import { isArray, load, save } from "../storage";
 import type { HttpMethod } from "../types";
-import { cleanChart } from "./chartSpec";
+import { chartListId, cleanChart } from "./chartSpec";
 import { blockTakesRules, cleanRules } from "./formatRules";
 import { cleanBlockSection, cleanBlockSpan, cleanLayout, rowFits } from "./layout";
 import { eachPlaceholders, eachPlan, findList, itemNoun, mappingsIn } from "./lists";
@@ -338,7 +338,7 @@ function unknownListProblems(tool: Tool): ToolProblem[] {
   }
   for (const b of tool.blocks) {
     if (!b.callId || !calls.has(b.callId)) continue;
-    const listId = b.type === "chart" ? b.chart?.source.listId : b.listId;
+    const listId = b.type === "chart" ? chartListId(b.chart) : b.listId;
     const bad = (listId !== undefined && !has(b.callId, listId)) || b.fields.some((f) => f.list && !has(b.callId, f.list.listId));
     if (bad) out.push({ level: "warning", code: "unknown-list", message: `${b.title || "A block"} shows a list that was removed.`, blockId: b.id });
   }

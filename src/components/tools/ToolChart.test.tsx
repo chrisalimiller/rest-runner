@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { chartData } from "../../lib/tools/chartData";
+import { chartFieldKey, metricChartData } from "../../lib/tools/chartMetric";
+import { listSourceOf } from "../../lib/tools/chartSpec";
 import { sampleFindRequest } from "../../lib/tools/sample";
 import type { SessionState } from "../../lib/tools/session";
 import { newBlock, newCall, newInput, newTool } from "../../lib/tools/tools";
@@ -79,7 +81,7 @@ describe("a Chart block", () => {
   });
   it("draws 10 000 points as a bounded number of marks", () => {
     const big = Array.from({ length: 10_000 }, (_, i) => ({ day: i, ok: Math.sin(i / 40), bad: Math.cos(i / 40) }));
-    const t = chartTool({ ...spec("line"), source: { ...spec("line").source, x: { path: "$.day", label: "Day", format: "text" } } });
+    const t = chartTool({ ...spec("line"), source: { ...listSourceOf(spec("line")), x: { path: "$.day", label: "Day", format: "text" } } });
     const html = render(t, { data: big });
     expect(html.length).toBeLessThan(120_000);
     expect(html).toContain("Drawn from 10,000 points");
@@ -113,5 +115,47 @@ describe("Chart", () => {
   it("renders from data alone, with the tooltip hidden from assistive tech when shown", () => {
     const data = chartData(spec("line"), rows);
     expect(renderToStaticMarkup(<Chart data={data} title="T" />)).toContain("chart-box");
+  });
+});
+
+describe("a Chart block of stored history", () => {
+  function historyTool(track = true): Tool {
+    const tool = newTool("Account");
+    tool.inputs = [newInput("subscriberId")];
+    tool.calls = [{ ...newCall("r1", "Account", "GET"), id: "c1" }];
+    const number = newBlock("number", 0, { id: "n1", callId: "c1", title: "Balance", fields: [{ path: "$.balance", label: "", format: "number", ...(track ? { track: true as const } : {}) }] });
+    const source = { kind: "metric" as const, blockId: "n1", fieldKey: chartFieldKey("n1", number.fields[0]) };
+    tool.blocks = [number, newBlock("chart", 1, { id: "ch", title: "Balance trend", chart: { kind: "line", source } })];
+    return tool;
+  }
+  const show = (t: Tool, edit = false) => renderToStaticMarkup(<BlockCard block={t.blocks[1]} tool={t} state={{ ...state({}), results: {} }} findRequest={sampleFindRequest()} actions={actions} edit={edit ? { onBlock: () => {} } : undefined} />);
+
+  it("needs no request: no 'choose a request' notice, and it reads its history", () => {
+    const html = show(historyTool());
+    expect(html).toContain('data-source="metric"');
+    expect(html).toContain("Balance trend");
+    expect(html).toContain("Reading the history");
+    expect(html).not.toContain("No request chosen");
+  });
+  it("says so when the value it plotted was removed or stopped keeping a history", () => {
+    const gone = historyTool();
+    gone.blocks = [gone.blocks[1]];
+    expect(renderToStaticMarkup(<BlockCard block={gone.blocks[0]} tool={gone} state={state({})} findRequest={sampleFindRequest()} actions={actions} />)).toContain("no longer in the tool");
+    const off = historyTool(false);
+    expect(show(off)).toContain("Balance no longer keeps a history");
+  });
+  it("Build mode offers the tracked values to plot, and the request's list as before", () => {
+    const html = show(historyTool(), true);
+    expect(html).toContain('aria-label="What the chart plots"');
+    expect(html).toContain("History of Balance");
+    expect(html).toContain("A request&#x27;s list (use Connect)");
+    expect(html).not.toContain("Stack the series");
+  });
+  it("draws what was stored: epoch times on a time axis", () => {
+    const data = metricChartData("line", "Balance", "number", [{ toolId: "t", metricKey: "k", at: Date.UTC(2026, 11, 1), value: 10 }, { toolId: "t", metricKey: "k", at: Date.UTC(2026, 11, 3), value: 14 }]);
+    const html = renderToStaticMarkup(<Chart data={data} title="Balance trend" />);
+    expect(html).toContain('data-chart="line"');
+    expect(html).toContain("2 points");
+    expect(html).toContain("highest 14");
   });
 });

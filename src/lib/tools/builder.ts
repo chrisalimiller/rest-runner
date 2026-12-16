@@ -3,7 +3,7 @@ import { requestPlaceholders } from "../request";
 import { parsePath } from "../testing/jsonPath";
 import type { HttpMethod, ResponseResult } from "../types";
 import { callBody, pickRows } from "./engine";
-import { blankChart, resetChartSource } from "./chartSpec";
+import { blankChart, chartAxes, chartListId, resetChartSource } from "./chartSpec";
 import { cleanInput, emptySource, inputRefs, newToolInput, validateInput } from "./inputs";
 import { cleanRules } from "./formatRules";
 import { refBreadcrumb } from "./listText";
@@ -330,7 +330,7 @@ export function callGives(tool: Tool, call: ToolCall): string[] {
     // A column from a per-item call is that call's, not this block's call's.
     for (const f of b.fields) if (f.callId === undefined && f.path.trim() && f.path !== "$") out.push(f.label || labelForPath(f.path));
     for (const f of b.fields) if (f.callId === undefined && f.list && (!f.path.trim() || f.path === "$")) out.push(f.label || "item");
-    if (b.type === "chart" && b.chart) for (const a of [b.chart.source.x, ...b.chart.source.y]) if (a.path.trim()) out.push(a.label || labelForPath(a.path));
+    if (b.type === "chart" && b.chart) for (const a of chartAxes(b.chart)) if (a.path.trim()) out.push(a.label || labelForPath(a.path));
     if (b.type === "json" && b.fields.length === 0) out.push("whole response");
     if (b.type === "text" || b.type === "image") out.push(b.type === "text" ? "response text" : "image");
   }
@@ -757,7 +757,7 @@ export function blockSample(block: ToolBlock, call: ToolCall | undefined, result
   if (!call || !result || result.state !== "done") return undefined;
   if (block.type === "table") return tableRows(call, result, block.listId, resolve)[0];
   // A chart reads an item of its list the way a table reads a row: its x and series are paths inside one item.
-  if (block.type === "chart") return tableRows(call, result, block.chart?.source.listId, resolve)[0];
+  if (block.type === "chart") return tableRows(call, result, chartListId(block.chart), resolve)[0];
   return sampleFor(call, result);
 }
 

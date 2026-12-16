@@ -328,8 +328,13 @@ export interface ChartSeries extends ChartAxis {
 /**
  * Where a chart's points come from. A union so another source can be added without reshaping the block:
  * - list: the items of a list of the block's call, read the same way a table reads them. One point per item.
+ * - metric: the stored history of one tracked value (Keep history) of another block of the same tool, plotted by time. It needs no
+ *   call of its own. `fieldKey` is that value's metricKey without an item or an input scope (see chartMetricKey in chartSpec.ts), so
+ *   it survives a reorder of the fields; it holds no typed input, which the page adds when it reads the history.
  */
-export type ChartSource = { kind: "list"; listId?: string; x: ChartAxis; y: ChartSeries[] };
+export type ListChartSource = { kind: "list"; listId?: string; x: ChartAxis; y: ChartSeries[] };
+export type MetricChartSource = { kind: "metric"; blockId: string; fieldKey: string };
+export type ChartSource = ListChartSource | MetricChartSource;
 
 export interface ChartSpec {
   kind: ChartKind;
