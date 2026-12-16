@@ -1,6 +1,7 @@
 import { loadCertificates, saveCertificates } from "./certificates";
 import { describeCertificateImport, importCertificates } from "./certificatesFile";
 import { canImport, computeImport, type ImportChoice, type ImportOutcome } from "./importFlow";
+import { deleteLookups, saveLookup } from "./tools/lookupStore";
 import { readWorkspace, writeWorkspace } from "./workspaceStore";
 
 export interface CommittedImport {
@@ -25,13 +26,17 @@ export async function commitImport(choices: readonly ImportChoice[]): Promise<Co
     writeWorkspace(before);
     throw new Error("local storage is full");
   }
+  const sampleIds = outcome.samples.map((r) => r.id);
   const undo = () => {
     const ok = writeWorkspace(before);
     saveCertificates(certificatesBefore);
+    if (sampleIds.length > 0) void deleteLookups(sampleIds).catch(() => {});
     return ok;
   };
   let certificates: string | null = null;
   try {
+    // Sample answers of an imported tool become its saved lookup, so its blocks show something before the first real one.
+    for (const record of outcome.samples) await saveLookup(record);
     const rules = choices.filter((c) => c.checked && c.item.kind === "certificates").flatMap((c) => c.item.certificates ?? []);
     if (rules.length > 0) {
       const r = await importCertificates(rules, certificatesBefore);

@@ -475,6 +475,8 @@ export interface LookupRun {
 export interface LookupRecord extends LookupRun {
   toolName: string;
   environmentName?: string;
+  /** Came with an imported tools file ("Sample from the file"): answers someone else got, not a lookup made here. */
+  sample?: true;
 }
 
 export interface ToolProblem {

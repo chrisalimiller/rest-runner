@@ -253,3 +253,32 @@
   margin: 0;
   color: var(--danger);
 }
+
+/* A tool's needed variables: which environment, and the values the environment lacks. */
+.imp-needs-line {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.imp-needs-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ok);
+  font-size: var(--fs-sm);
+}
+
+.imp-needs-state.missing {
+  color: var(--muted);
+}
+
+.imp-needs-value {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.imp-needs-value input {
+  flex: 1;
+  min-width: 0;
+}
