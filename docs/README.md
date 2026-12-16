@@ -12,7 +12,7 @@ REST Runner is a desktop app (macOS and Windows) for sending REST requests, runn
 | [CSV batch runs and reports](batch-runs.md) | Run a request once per CSV row, export it as a Python or Bash script, the run explorer, HTML and CSV reports |
 | [Testing](testing.md) | Test suites, cases, assertions, run modes, CSV data, test reports |
 | [Flows](flows.md) | Chaining test cases, suites and saved requests into one run, with branches and retries |
-| [Tools](tools.md) | Small lookup pages: type an ID, see the answers of several saved requests side by side. Use and Build modes, placeholders, Action buttons, history and privacy, export and import |
+| [Tools](tools.md) | Small lookup pages: type an ID, see the answers of several saved requests side by side. Use and Build modes, inputs and derived values, dashboard layout, charts and history trends, response reuse, Action buttons, privacy, sharing, export and import |
 | [Scripting reference (`rr`)](scripting.md) | Every method and property available in pre-request and post-response scripts, with examples, timeouts and variable scoping |
 | [Quick open and keyboard shortcuts](shortcuts.md) | Ctrl/Cmd + K search and every shortcut |
 | [Where your data is stored](data-and-storage.md) | What is saved on your computer, limits, backups, and how to clear it |

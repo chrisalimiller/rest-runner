@@ -34,7 +34,16 @@ Chain cases, suites and saved requests on a canvas with branches, loops, retries
 <p align="center"><img src="docs/images/flows.png" alt="A flow on the canvas that ran a suite and then a request, with each step's result" width="760"></p>
 
 ### Tools
-Turn saved requests into small lookup pages: type an ID, press Look up, and see the answers of several requests side by side. Pick a row from a list, run Action buttons (with a confirm on production-marked environments), save a lookup as an HTML page, and share tools as files. See [docs/tools.md](docs/tools.md).
+Turn saved requests into small lookup pages: type an ID, press Look up, and see the answers of several requests side by side. Start from a single saved request, or build a page from blocks:
+
+- **Response views.** Tables (sortable, filterable, with expandable rows), fields, numbers, status badges, line, bar and area charts, text and images. CSV and XML responses read as data, and a call can follow API pagination.
+- **Dashboard layout.** Size blocks on a 12-column grid and group them into collapsible sections or tabs.
+- **Interactive inputs.** Number, date, date range, switch and dropdown inputs (a dropdown can be filled from another request), plus derived values such as "7 days ago". Pick a row from a list to drive the requests that follow.
+- **Refresh and trends.** Refresh a page on a timer, keep the history of a number to see its trend and chart it, and get an alert when a warning or critical colour rule starts to match.
+- **Action buttons.** Action buttons run write requests only when clicked, with a confirm on production-marked environments.
+- **Share tools.** Save a lookup as an HTML page, or export tools as a file that lists the variables they need (never their secret values) and can carry sample answers.
+
+See [docs/tools.md](docs/tools.md).
 
 <p align="center"><img src="docs/images/tools.png" alt="The Tools section: a Subscriber 360 lookup page with several answers side by side" width="760"></p>
 

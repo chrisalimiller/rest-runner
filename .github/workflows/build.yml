@@ -140,8 +140,14 @@ jobs:
       # The same notes go on the release page and into latest.json, where the app shows them.
       - name: Write release notes
         run: |
-          gh api "repos/${{ github.repository }}/releases/generate-notes" \
-            -f tag_name="$TAG" -f target_commitish="${{ github.sha }}" --jq .body > release-notes.md
+          if [ -f "docs/releases/$TAG.md" ]; then
+            echo "Using curated notes for $TAG."
+            cp "docs/releases/$TAG.md" release-notes.md
+          else
+            echo "Generating GitHub notes for $TAG."
+            gh api "repos/${{ github.repository }}/releases/generate-notes" \
+              -f tag_name="$TAG" -f target_commitish="${{ github.sha }}" --jq .body > release-notes.md
+          fi
       - name: Write latest.json
         run: |
           node scripts/updater-manifest.mjs build --dir installers --tag "$TAG" \

@@ -54,7 +54,7 @@ The bar along the bottom holds the four sections, a slot for what is running or 
 | --- | --- |
 | **Requests**, **Testing**, **Flows**, **Tools** | Switch section. The open one has a purple icon and a purple line on its top edge. Press `Mod + 1` to `Mod + 4`; with focus in this group the arrow keys move between them. Below 1000 px wide only the open section keeps its name. Testing shows `N✕` after a run with failed cases until you open Testing, and a blue dot while a suite runs. Flows shows a green dot while a flow runs, and `✕` after a failed run until you open Flows. Tools shows an accent dot while a lookup runs, and `✕` when a lookup that finished while you were elsewhere had calls with an error until you open Tools. |
 | **Activity** (middle of the bar) | Says "Testing running" (or Flows, Tools, or two of them) while work continues in a section you are not looking at, or "✕ Testing: 3 failed" after a run that failed until you open that section. Click it to go there. Otherwise it says "Nothing running". |
-| **{x}** Variables (Requests only) | Opens the [Variables sidebar](requests.md#variables). The badge counts placeholders in the open request that have no value. |
+| **{x}** Variables (Requests only) | Opens the [Variables sidebar](requests.md#placeholders-and-variables). The badge counts placeholders in the open request that have no value. |
 | **Lock** Certificates | Opens the Certificates panel: the certificate this request uses (with **Send without a certificate**), and every imported certificate. A green dot means the open request uses a certificate; amber means one expires within 30 days. **Manage…** opens the full dialog. |
 
 Both panels open the same way: beside the content, never over it, with a ✕ button and Escape to close and the status bar button to toggle. Only one is open at a time, and each is remembered for the next start.
@@ -67,7 +67,7 @@ In Testing and Flows the list on the left (suites and runs, flows and runs) can 
 
 **Flows mode** has flows and flow runs on the left, the flow's canvas in the middle, and the selected step's settings (or the latest run) on the right. See [Flows](flows.md).
 
-**Tools mode** has your tools and a tool's recent lookups on the left and the tool's page in the middle, in Use or Build mode. See [Tools](tools.md).
+**Tools mode** has your tools and a tool's recent lookups on the left and the tool's page in the middle, in Use or Build mode. A tool's page can be laid out as a dashboard of sections and tabs. See [Tools](tools.md) and its [Layout](tools.md#layout).
 
 ## Your first request
 
