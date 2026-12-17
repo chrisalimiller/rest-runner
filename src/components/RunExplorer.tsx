@@ -1,5 +1,6 @@
 import { currentMasker, storedSecrets } from "../lib/secrets";
 import { useEffect, useMemo, useState } from "react";
+import { alignCells, cellDisplay, displayLabels } from "../lib/capture";
 import { statusClass } from "../lib/format";
 import { toCsvReport, toHtmlReport, reportFileName } from "../lib/report";
 import { durationOf, runStats, statusLabel, type Run } from "../lib/run";
@@ -94,6 +95,8 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
   if (comparing) return <RunCompare run={run} onClose={() => setComparing(false)} />;
 
   const visible = filtered.slice(0, limit);
+  const captured = run.capture?.columns ?? [];
+  const capturedLabels = displayLabels(captured);
   const entry = run.entries.find((e) => e.index === selected) ?? null;
 
   const exportReport = async (kind: "html" | "csv") => {
@@ -246,6 +249,11 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
                   <th>Status</th>
                   <th>Time</th>
                   <th>URL</th>
+                  {captured.map((c, i) => (
+                    <th key={c.ruleId} title={c.path}>
+                      {capturedLabels[i]}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -262,6 +270,14 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
                     <td className="url-cell" title={mask(e.outcome.request.url)}>
                       {mask(e.outcome.request.url)}
                     </td>
+                    {alignCells(captured, e.captures).map((c, i) => {
+                      const d = cellDisplay(c);
+                      return (
+                        <td key={captured[i].ruleId} className={`capture-cell cap-${d.tone}`} title={mask(d.text)}>
+                          {mask(d.text)}
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))}
               </tbody>

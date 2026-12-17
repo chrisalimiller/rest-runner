@@ -1,0 +1,75 @@
+.capture-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.capture-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+
+.capture-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-end;
+}
+
+.capture-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 150px;
+}
+
+.capture-path {
+  flex: 1;
+  min-width: 220px;
+}
+
+.capture-path input {
+  font-family: var(--mono);
+}
+
+.capture-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.capture-sample {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.capture-sample .json-tree {
+  max-height: 220px;
+}
+
+.capture-preview {
+  margin: 0;
+}
+
+.cap-null,
+.cap-empty,
+.cap-problem {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.capture-summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.capture-cell {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
