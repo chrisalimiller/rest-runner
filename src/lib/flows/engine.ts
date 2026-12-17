@@ -1,5 +1,5 @@
 import type { SendFn } from "../batch";
-import { captureColumns, compileCaptureRules, evaluateCaptures, problemCells, type CaptureCell, type CompiledCapture } from "../capture";
+import { captureColumns, compileCaptureRules, evaluateCaptures, type CaptureCell, type CompiledCapture } from "../capture";
 import { parseCsv } from "../csv";
 import { newId } from "../ids";
 import { applyTemplate, type Vars } from "../template";
@@ -85,8 +85,7 @@ interface Lane {
   lastResponse: ResponseResult | null;
   branch: string;
   row?: number;
-  /** The innermost Loop row the lane is in. A nested loop replaces it, so inner steps never write outer cells. */
-  frame?: CaptureFrame;
+  innermostLoopCapture?: CaptureFrame;
 }
 
 interface Engine {
@@ -277,8 +276,7 @@ async function runSimpleNode(e: Engine, lane: Lane, node: FlowNode): Promise<Ste
       if (!last.passed && last.reason) notes.push(last.reason + ".");
       lane.lastResult = last.passed ? "passed" : "failed";
       lane.lastResponse = last.lastResponse;
-      // Read the final try's live response now: the saved step report cuts its bodies.
-      const frame = node.type === "run-request" ? lane.frame : undefined;
+      const frame = node.type === "run-request" ? lane.innermostLoopCapture : undefined;
       if (frame) {
         const wanted = frame.compiled.flatMap((c, i) => (c.rule.sourceNodeId === node.id ? [i] : []));
         const cells = evaluateCaptures(wanted.map((i) => frame.compiled[i]), last.lastResponse, e.ctx.captureSecrets);
@@ -405,7 +403,7 @@ async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "l
   const delayMs = node.data?.delayMs ?? 0;
   const stopOnFail = node.data?.stopOnFail === true;
   const body = e.flow.edges.find((w) => w.source === node.id && w.sourceHandle === "row")?.target;
-  const outer = { data: lane.data, row: lane.row, frame: lane.frame };
+  const outer = { data: lane.data, row: lane.row, frame: lane.innermostLoopCapture };
   const compiled = compileCaptureRules(node.captures ?? [], (id) => {
     const source = e.byId.get(id);
     return source ? nodeLabel(source, e.suites, e.ctx.findRequest) : undefined;
@@ -431,9 +429,8 @@ async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "l
       }
       lane.data = { ...outer.data, ...rows[i] };
       lane.row = i;
-      // Always replaced, even with no rules, so a step in a nested loop cannot write to this loop's cells.
       const frame: CaptureFrame = { compiled, cells: compiled.map(() => undefined) };
-      lane.frame = frame;
+      lane.innermostLoopCapture = frame;
       const firstStep = e.steps.length;
       const rowStart = Date.now();
       const r = await walk(e, body, lane, { inParallel: false, loopId: node.id });
@@ -450,7 +447,7 @@ async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "l
         ...(r.kind === "end" && (failedRow || skippedRow || r.reason) ? { reason: r.reason ?? (failedRow ? "failed" : undefined) } : {}),
         durationMs: Date.now() - rowStart,
         stepRange: [firstStep, e.steps.length],
-        ...(compiled.length ? { captures: frame.cells.map((c): CaptureCell => c ?? problemCells(1, "skipped")[0]) } : {}),
+        ...(compiled.length ? { captures: frame.cells.map((c): CaptureCell => c ?? { status: "skipped" }) } : {}),
       };
       if (outcome.reason === undefined) delete outcome.reason;
       outcomes.push(outcome);
@@ -472,7 +469,7 @@ async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "l
   }
   lane.data = outer.data;
   lane.row = outer.row;
-  lane.frame = outer.frame;
+  lane.innermostLoopCapture = outer.frame;
 
   const plural = (n: number) => `${n} row${n === 1 ? "" : "s"}`;
   const skipped = outcomes.filter((o) => o.result === "skipped").length;
