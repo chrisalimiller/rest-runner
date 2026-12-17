@@ -62,6 +62,16 @@ The re-run is saved as a **new run**; the original is not changed. Row numbers s
 
 Rows that were never sent because a run was stopped are not re-run by this button.
 
+### Capturing response values
+
+**Capture response values** (below the options) saves a value from each response into the run. Click **Add column**, name it (for example **Account status**) and enter a path into the response body, such as `$.data.account.status` or `$.items[0].id`. The path syntax is the one used in checks and Tools: dots, `[0]` indexes, `["quoted names"]`. Wildcards, headers and paths that end on an object or list are not supported. Up to 20 columns per request; the columns are remembered per request on this computer.
+
+**Pick from sample** shows a response of the same request as a tree: the row on screen, else the newest saved run. Click a value to use its path. It sends nothing. A saved body that was cut at 1 MB may not be valid JSON; type the path instead.
+
+Values are read from each live response, before the body is cut for saving, so a value past the 1 MB cut is still captured and the saved run keeps it with no stored body. Each cell records what it found: a value (string, number, true/false), JSON `null`, or one of **Not in the response**, **An object or list**, **Not JSON**, **Response too large** (over 8 MB), **No response**, **Invalid path**. Text over 2,000 characters is cut, and known secrets are masked before the cut. A capture never changes whether a call passed. **Re-run N failed** captures with the same columns as the run on screen.
+
+The run explorer shows one column per capture, and both reports carry them (see Reports). A run with no columns, and runs saved before this feature, open and export exactly as before.
+
 ### Scripts in a batch
 
 If the request has scripts they run for every row. See [Scripting](scripting.md#csv-batch-runs-in-requests-mode). In short: `rr.data` is the row, `rr.iteration` is the 0-based row number, each row starts with its own copy of the script variables, and a row fails if its script errors or one of its `rr.test` checks fails. If the pre-request script fails the row is shown as not sent.
@@ -163,7 +173,7 @@ Both exports open the native Save dialog in the app (in a plain browser they dow
 
 **CSV report** has one line per call with these columns, in order:
 
-`row`, `result` (PASS or FAIL), `status`, `status_text`, `duration_ms`, `sent_at`, `method`, `url`, `request_headers`, `request_body`, `response_headers`, `response_body`, `response_size_bytes`, `error`, `notes`, `script_tests`, `script_log`, then one `var:<column>` column per CSV column.
+`row`, `result` (PASS or FAIL), `status`, `status_text`, `duration_ms`, `sent_at`, `method`, `url`, `request_headers`, `request_body`, `response_headers`, `response_body`, `response_size_bytes`, `error`, `notes`, `script_tests`, `script_log`, then one `var:<column>` column per CSV column. When the run captured values, each capture adds two columns after those: `<name>` and `<name> status`. The status is `ok`, `null` (JSON null; the value is blank, like an empty string, but the status differs), `cut`, or the problem (`missing`, `no-response`, …). The HTML report gets a **Captured values** table.
 
 It is written with a UTF-8 byte-order mark so Excel opens it correctly. Environment values are not copied into the `var:` columns, so tokens do not end up in reports through them (a token that appears in a request header or body still does).
 

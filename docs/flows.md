@@ -122,6 +122,8 @@ A Run request step keeps its own **4xx/5xx counts as failed** setting; the Loop 
 - The Loop step's notes read for example `1 row passed, 1 failed, 1 skipped.` and list each failed and skipped row with its reason.
 - The HTML report has a **Rows** section with a table per loop (row, result, time, reason). The CSV report gets two columns at the end, **row_result** and **row_reason**, filled on every step that ran inside a loop row. The existing columns keep their names and order.
 
+**Capturing response values.** In the Loop's settings, **Capture response values** saves a value from a Run request step's response for every row. Each column has a name, the Run request step it comes from, and a path into the response body such as `$.data.account.status` (see [CSV batch runs](batch-runs.md#capturing-response-values) for the path rules, cell states and limits). The step must be inside the loop's own rows: a step inside a Loop nested in it belongs to that inner loop, and the flow will not start until it is moved or captured there. Values come from the last time the step finished in that row, from its final try, and are read before the response is cut for the saved report. A step the row never ran (for example after an If) shows **Step skipped**. Captures never change a row's result. Parallel branches in a row share that row's columns.
+
 **Rows view.** Once a Loop over CSV has finished, the run panel and the saved run report (**Steps / Rows** switch) can show its rows:
 
 - Tiles for **Rows**, **Passed**, **Skipped**, **Failed**, **Elapsed** (the whole loop, delays included) and **Average** time per row.
@@ -174,6 +176,7 @@ Open a run from **Flow runs** (or **Open report** after a run) to see:
 - **Open full report** on a Run step opens its whole test report, with every case, check, request and response. **← Back to the flow run** returns.
 - **Show on canvas** shows the flow **as it was when it ran**, read-only, with each step's result. **Back to editing** returns to the flow.
 - **Export HTML report** saves one file you can open in any browser: the summary, the run log, every step, and each Run step's full test report inside it. It has a search box and a "failed only" filter, and needs no internet.
+- **Export captured values CSV** (shown only when a loop captured values) saves one line per row of each loop execution: `loop_run`, `loop_name`, `branch`, `outer_row`, `row`, `row_result`, `row_reason`, then `<name>` and `<name> status` for each column. JSON null is a blank value with status `null`. The step CSV below is unchanged. The HTML report's Rows tables and the Rows view carry the same columns.
 - **Export CSV report** saves one line per step, plus one line per case result inside each Run step (the step's columns repeat on those lines, so the file filters well in Excel).
 - **Delete run** (in the ⋯ menu) removes the saved run. It does not ask; an **Undo** toast appears for 8 seconds. Exported files are not affected. Reports always mask [secret values](requests.md#secret-values).
 
@@ -200,7 +203,7 @@ Each skip is noted in the Schedule step's settings and under the flow in the lis
 
 **Export** in the Flows list saves every flow to one JSON file; **Export** above the canvas saves only the open flow. The file also carries the suites and saved requests the flows run, so it works on another computer.
 
-**Import** reads such a file. A flow, suite or saved request with the same id as one you have replaces it; everything else is added. Saved requests go back into a collection and folders with the same names, made if they are missing. The message after the import says how many of each were added and updated. Imported schedules are turned off, including when an existing flow is replaced. Review the flow, then enable each schedule locally. A schedule keeps the environment it pinned; if no environment with that id exists on this computer, the step shows an error until you pick a local one. Schedule history is not in the file.
+**Import** reads such a file. A flow, suite or saved request with the same id as one you have replaces it; everything else is added. Saved requests go back into a collection and folders with the same names, made if they are missing. The message after the import says how many of each were added and updated. Imported schedules are turned off, including when an existing flow is replaced. A flow with captured values is written as file version 4, which older app versions cannot import. Review the flow, then enable each schedule locally. A schedule keeps the environment it pinned; if no environment with that id exists on this computer, the step shows an error until you pick a local one. Schedule history is not in the file.
 
 ## Quick open
 
