@@ -1,3 +1,4 @@
+import { cleanCaptureRules } from "../capture";
 import { newId } from "../ids";
 import { load, save } from "../storage";
 import { DEFAULT_SCHEDULE, describeSchedule, type Schedule } from "./schedule";
@@ -198,7 +199,8 @@ function cleanNode(v: unknown): FlowNode | null {
       return { ...base, type };
     case "loop": {
       const d = n.data as Partial<LoopData> | null | undefined;
-      return { ...base, type, data: d && typeof d.name === "string" && typeof d.text === "string" ? cleanLoopData(d as LoopData) : null };
+      const captures = cleanCaptureRules(n.captures, { sourceRequired: true });
+      return { ...base, type, data: d && typeof d.name === "string" && typeof d.text === "string" ? cleanLoopData(d as LoopData) : null, ...(captures.length ? { captures } : {}) };
     }
     case "wait":
       return { ...base, type, ms: num(n.ms, 1000) };

@@ -4,6 +4,7 @@ import type { TestSuite } from "../testing/types";
 import { nodeLabel, type RequestLookup } from "./flows";
 import { parseCsv } from "../csv";
 import { scheduleProblem } from "./schedule";
+import { checkCaptureLabel, checkCapturePath } from "../capture";
 import { MULTI_WIRE_OUTPUTS, NODE_OUTPUTS, type Flow, type FlowNode } from "./types";
 
 export interface FlowProblem {
@@ -152,6 +153,30 @@ export function validateFlow(flow: Flow, suites: TestSuite[], findRequest: Reque
     }
     if (node.type === "loop" && !out.some((e) => e.sourceHandle === "row")) {
       problems.push({ level: "warning", nodeId: node.id, message: `Nothing is wired to the "each row" output of "${label()}", so it does nothing per row.` });
+    }
+  }
+
+  for (const node of flow.nodes) {
+    if (node.type !== "loop" || !node.captures?.length) continue;
+    const body = loopBodyIds(flow, node.id);
+    // A step inside a Loop nested in this one belongs to the inner loop's rows, not to these rows.
+    const nested = new Set<string>();
+    for (const id of body) if (byId.get(id)?.type === "loop") for (const inner of loopBodyIds(flow, id)) nested.add(inner);
+    for (const rule of node.captures) {
+      if (rule.label.trim() === "" && rule.path.trim() === "") continue; // a column added and not filled in yet is left out
+      const name = rule.label.trim() || "a captured column";
+      const source = rule.sourceNodeId ? byId.get(rule.sourceNodeId) : undefined;
+      const problem =
+        checkCaptureLabel(rule.label) ??
+        checkCapturePath(rule.path) ??
+        (!source || source.type !== "run-request"
+          ? "Pick the Run request step this value comes from."
+          : !body.has(source.id)
+            ? `"${nodeLabel(source, suites, findRequest)}" is not inside this loop.`
+            : nested.has(source.id)
+              ? `"${nodeLabel(source, suites, findRequest)}" is inside a loop nested in this one. Capture it on that loop instead.`
+              : null);
+      if (problem) problems.push({ level: "error", nodeId: node.id, message: `Captured column "${name}": ${problem}` });
     }
   }
 
