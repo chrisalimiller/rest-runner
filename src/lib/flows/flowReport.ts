@@ -1,3 +1,4 @@
+import { alignCells, captureCsvCells, captureCsvHeaders, cellDisplay, displayLabels, type CaptureColumn } from "../capture";
 import { redactReport } from "../secrets";
 import { GRAPHQL_REPORT_CSS } from "../graphqlErrors";
 import { anyGraphql, callCellsFor, callColumnsFor, csvFile, emptyCallCells, type CsvOptions } from "../reportCsv";
@@ -168,6 +169,37 @@ export function toFlowCsvReport(run: FlowRun, options?: CsvOptions): string {
   return csvFile(rows, options);
 }
 
+/** Loop steps that captured values, in run order. Each loop execution is its own step, so repeated loops stay apart. */
+export function captureLoops(run: Pick<FlowRun, "stepList">): FlowStep[] {
+  return [...run.stepList].sort((a, b) => a.index - b.index).filter((s) => s.capture && s.capture.columns.length > 0 && s.rowOutcomes && s.rowOutcomes.length > 0);
+}
+
+/**
+ * The captured values: one line per row of each loop execution, with the loop's run number so repeated loops stay apart.
+ * Columns are those of every loop that captured, by rule; a loop leaves the other loops' columns blank.
+ * The step CSV (toFlowCsvReport) is unchanged.
+ */
+export function toFlowCaptureCsv(run: FlowRun, options?: CsvOptions): string {
+  run = redactReport(run, options?.secrets ?? []);
+  const loops = captureLoops(run);
+  const columns: CaptureColumn[] = [];
+  for (const l of loops) for (const c of l.capture!.columns) if (!columns.some((x) => x.ruleId === c.ruleId)) columns.push(c);
+  const head = ["loop_run", "loop_name", "branch", "outer_row", "row", "row_result", "row_reason"];
+  const rows: (string | number)[][] = [[...head, ...captureCsvHeaders(columns, head)]];
+  for (const l of loops) {
+    const own = l.capture!.columns;
+    for (const o of l.rowOutcomes!) {
+      const mine = alignCells(own, o.captures);
+      const cells = columns.flatMap((c) => {
+        const i = own.findIndex((x) => x.ruleId === c.ruleId);
+        return i === -1 ? ["", ""] : captureCsvCells([c], [mine[i]]);
+      });
+      rows.push([l.index + 1, l.label, l.branch ?? "", l.row !== undefined ? l.row + 1 : "", o.row + 1, o.result, o.reason ?? "", ...cells]);
+    }
+  }
+  return csvFile(rows, options);
+}
+
 /* ---------- HTML ---------- */
 
 function esc(value: string | number): string {
@@ -184,9 +216,11 @@ ${loops
     const o = s.rowOutcomes!;
     const count = (r: string) => o.filter((x) => x.result === r).length;
     const where = stepWhere(s);
+    const columns = s.capture?.columns ?? [];
+    const labels = displayLabels(columns);
     return `<h4>${esc(s.label)}${where ? ` (${esc(where)})` : ""}: ${o.length} row${o.length === 1 ? "" : "s"}, <span class="ok">${count("passed")} passed</span>, <span class="${count("failed") ? "bad" : ""}">${count("failed")} failed</span>, <span class="warn">${count("skipped")} skipped</span></h4>
-<table class="kv"><tr><th>Row</th><th>Result</th><th>Time</th><th>Reason</th></tr>
-${o.map((x) => `<tr><td>${x.row + 1}</td><td class="${x.result === "failed" ? "bad" : x.result === "skipped" ? "warn" : "ok"}">${x.result}</td><td>${esc(formatDuration(x.durationMs))}</td><td>${x.reason ? esc(x.reason) : ""}</td></tr>`).join("\n")}
+<table class="kv"><tr><th>Row</th><th>Result</th><th>Time</th><th>Reason</th>${labels.map((l, i) => `<th title="${esc(columns[i].path)}">${esc(l)}</th>`).join("")}</tr>
+${o.map((x) => `<tr><td>${x.row + 1}</td><td class="${x.result === "failed" ? "bad" : x.result === "skipped" ? "warn" : "ok"}">${x.result}</td><td>${esc(formatDuration(x.durationMs))}</td><td>${x.reason ? esc(x.reason) : ""}</td>${alignCells(columns, x.captures).map((c) => `<td class="cap-${cellDisplay(c).tone}">${esc(cellDisplay(c).text)}</td>`).join("")}</tr>`).join("\n")}
 </table>`;
   })
   .join("\n")}`;
@@ -245,6 +279,7 @@ h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 28px 0 8p
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 16px; }
 .card { background: var(--soft); border-radius: 6px; padding: 10px 12px; } .card b { display: block; font-size: 20px; } .card span { color: var(--muted); font-size: 12px; }
 .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--accent); }
+.cap-null, .cap-empty, .cap-problem { color: var(--muted); font-style: italic; }
 table { border-collapse: collapse; } .info td, .info th { text-align: left; padding: 3px 14px 3px 0; vertical-align: top; } .info th { color: var(--muted); font-weight: 500; }
 .log { list-style: none; padding: 0; margin: 0; } .log li { padding: 2px 0; } .log time { color: var(--muted); margin-right: 8px; font-size: 12px; }
 .toolbar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; position: sticky; top: 0; background: var(--bg); padding: 8px 0; z-index: 1; }

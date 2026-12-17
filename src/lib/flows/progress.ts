@@ -3,24 +3,31 @@ import { loopRowIndices } from "./loopRows";
 import type { Flow, FlowStep } from "./types";
 
 /** Every node a wire path leads to from a node, not counting the node itself unless a loop leads back to it. */
-function reachableFrom(flow: Flow, startIds: string[]): Set<string> {
+function reachableFrom(flow: Flow, startIds: string[], stopId: string, skipNestedRows: boolean): Set<string> {
   const seen = new Set<string>();
+  const loops = new Set(flow.nodes.filter((node) => node.type === "loop").map((node) => node.id));
   const queue = [...startIds];
   while (queue.length > 0) {
     const id = queue.pop()!;
-    if (seen.has(id)) continue;
+    if (id === stopId || seen.has(id)) continue;
     seen.add(id);
-    for (const e of flow.edges) if (e.source === id) queue.push(e.target);
+    for (const e of flow.edges) {
+      if (e.source === id && (!skipNestedRows || !loops.has(id) || e.sourceHandle === "done")) queue.push(e.target);
+    }
   }
   return seen;
 }
 
 /** The steps wired (directly or further on) to a Loop's "each row" output, not counting the Loop itself. */
-export function loopBodyIds(flow: Flow, loopId: string): Set<string> {
+export function loopBodyIds(flow: Flow, loopId: string, skipNestedRows = false): Set<string> {
   const first = flow.edges.filter((e) => e.source === loopId && e.sourceHandle === "row").map((e) => e.target);
-  const body = reachableFrom(flow, first);
-  body.delete(loopId);
-  return body;
+  return reachableFrom(flow, first, loopId, skipNestedRows);
+}
+
+/** The Run request steps whose responses a Loop can capture: its own rows' steps, not those of a Loop nested in it. */
+export function loopCaptureSourceIds(flow: Flow, loopId: string): string[] {
+  const body = loopBodyIds(flow, loopId, true);
+  return flow.nodes.filter((n) => n.type === "run-request" && body.has(n.id)).map((n) => n.id);
 }
 
 export interface LoopProgress {

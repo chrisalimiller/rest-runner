@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { alignCells, cellDisplay, displayLabels } from "../../lib/capture";
+import { currentMasker } from "../../lib/secrets";
 import { formatMs } from "../../lib/earlierSends";
 import { singleCall, stepResultLabel } from "../../lib/flows/flowReport";
 import { filterRows, loopForStep, loopSteps, rowTiles, stepsForRow, type RowFilter } from "../../lib/flows/rowsView";
@@ -80,6 +82,9 @@ export function FlowRowsView({ steps, selectedStep, onOpenChild, onRerunFailed, 
   const rowSteps = picked ? stepsForRow(steps, loop, picked) : [];
   const dur = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
   const notPassed = t.failed + t.skipped;
+  const captured = loop.capture?.columns ?? [];
+  const capturedLabels = displayLabels(captured);
+  const mask = currentMasker();
 
   return (
     <div className="flow-rows">
@@ -162,6 +167,11 @@ export function FlowRowsView({ steps, selectedStep, onOpenChild, onRerunFailed, 
               <th>Result</th>
               <th>Time</th>
               <th>Reason</th>
+              {captured.map((c, i) => (
+                <th key={c.ruleId} title={c.path}>
+                  {capturedLabels[i]}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -173,6 +183,14 @@ export function FlowRowsView({ steps, selectedStep, onOpenChild, onRerunFailed, 
                 </td>
                 <td className="muted">{formatMs(o.durationMs)}</td>
                 <td className="small">{o.reason ?? ""}</td>
+                {alignCells(captured, o.captures).map((c, i) => {
+                  const d = cellDisplay(c);
+                  return (
+                    <td key={captured[i].ruleId} className={`capture-cell cap-${d.tone}`} title={mask(d.text)}>
+                      {mask(d.text)}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildRerunInput, DEFAULT_BATCH_OPTIONS,rerunDisabledReason, rerunLabel, runBatch, type BatchEnd, type BatchItemResult, type BatchOptions } from "../lib/batch";
 import { RunnerMark } from "./shell/RunnerMark";
+import { cleanCaptureRules, loadRequestCaptures, parseSample, saveRequestCaptures, type CaptureRule } from "../lib/capture";
+import { usableSecrets } from "../lib/redactStorage";
+import { storedSecrets } from "../lib/secrets";
+import { CaptureEditor, type CaptureSample } from "./CaptureEditor";
 import { checkCsvFile, parseCsv, type CsvData } from "../lib/csv";
 import { statusClass } from "../lib/format";
 import { sendRequest } from "../lib/http";
@@ -86,7 +90,9 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirm
   /** Rows sent by the current run: all CSV rows, or just the failed ones in a re-run. */
   const [total, setTotal] = useState(0);
   /** The request and options a run started with, to write notes for the call detail. */
-  const snapshotRef = useRef<{ def: RequestDef; options: BatchOptions } | null>(null);
+  const snapshotRef = useRef<{ def: RequestDef; options: BatchOptions; rules: CaptureRule[] } | null>(null);
+  /** Values to read from each response of the next run. Remembered per request. */
+  const [captureRules, setCaptureRules] = useState<CaptureRule[]>(() => loadRequestCaptures(def.id));
   const abortRef = useRef<AbortController | null>(null);
   const bufferRef = useRef<BatchItemResult[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -94,6 +100,11 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirm
   useEffect(() => {
     save(OPTIONS_KEY, options);
   }, [options]);
+  useEffect(() => setCaptureRules(loadRequestCaptures(def.id)), [def.id]);
+  const changeCaptures = (next: CaptureRule[]) => {
+    setCaptureRules(next);
+    saveRequestCaptures(def.id, next);
+  };
   useEffect(() => onRunningChange(running), [running, onRunningChange]);
   const wide = running || results.length > 0;
   useEffect(() => onWideChange?.(wide), [wide, onWideChange]);
@@ -191,7 +202,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirm
   const start = () => {
     if (!file || chosen.length === 0 || running) return;
     const runRows = chosen.map((i) => rows[i]);
-    guarded(`Run ${chosen.length} ${chosen.length === 1 ? "request" : "requests"}`, () => void execute(def, options, runRows, chosen));
+    guarded(`Run ${chosen.length} ${chosen.length === 1 ? "request" : "requests"}`, () => void execute(def, options, runRows, chosen, undefined, cleanCaptureRules(captureRules)));
   };
 
   /** Sends only the failed rows again with the request and options of the run on screen. */
@@ -200,10 +211,10 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirm
     if (!snap || running) return;
     const input = buildRerunInput(results);
     if (input.rows.length === 0) return;
-    guarded(`Run ${input.rows.length} failed ${input.rows.length === 1 ? "request" : "requests"} again`, () => void execute(snap.def, snap.options, input.rows, input.indices, savedRunId ?? undefined));
+    guarded(`Run ${input.rows.length} failed ${input.rows.length === 1 ? "request" : "requests"} again`, () => void execute(snap.def, snap.options, input.rows, input.indices, savedRunId ?? undefined, snap.rules));
   };
 
-  const execute = async (runDef: RequestDef, runOpts: BatchOptions, runRows: Vars[], indices?: number[], rerunOf?: string) => {
+  const execute = async (runDef: RequestDef, runOpts: BatchOptions, runRows: Vars[], indices?: number[], rerunOf?: string, runRules: CaptureRule[] = []) => {
     if (!file) return;
     const controller = new AbortController();
     abortRef.current = controller;
@@ -222,7 +233,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirm
     setTotal(runRows.length);
     const snapshot = structuredClone(runDef);
     const runOptions = { ...runOpts };
-    snapshotRef.current = { def: snapshot, options: runOptions };
+    snapshotRef.current = { def: snapshot, options: runOptions, rules: runRules };
     const startVars = { ...scriptVars };
     const all: BatchItemResult[] = [];
     const result = await runBatch(
@@ -262,6 +273,8 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirm
         missingPlaceholders: missing,
         environmentName: envName,
         rerunOf,
+        captureRules: runRules,
+        captureSecrets: usableSecrets(storedSecrets()),
       });
       try {
         await saveRun(run);
@@ -306,6 +319,25 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirm
     : null;
 
   const rerunReason = rerunDisabledReason(failed, running);
+
+  const loadSample = async (): Promise<CaptureSample> => {
+    for (const live of sorted) {
+      if (!live.outcome.ok) continue;
+      const s = parseSample(live.outcome.response);
+      if (s.ok) return { ...s, from: `Row ${live.index + 1} of the run on screen.` };
+    }
+    const mine = (await listRuns()).filter((r) => r.requestId === def.id);
+    for (const summary of mine.slice(0, 3)) {
+      const run = await getRun(summary.id);
+      if (!run) continue;
+      for (const hit of run.entries) {
+        if (!hit.outcome.ok) continue;
+        const s = parseSample(hit.outcome.response);
+        if (s.ok) return { ...s, from: `Row ${hit.index + 1} of the run saved ${new Date(run.startedAt).toLocaleString()}.` };
+      }
+    }
+    return { ok: false, reason: "No usable JSON response for this request yet. Type the path, or run the batch once." };
+  };
 
 
   return (
@@ -466,6 +498,17 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirm
           </div>
         </div>
       </div>
+
+      <details className="batch-capture" open={captureRules.length > 0}>
+        <summary className="capture-summary small">Capture response values{captureRules.length > 0 ? ` (${captureRules.length})` : ""}</summary>
+        <CaptureEditor
+          rules={captureRules}
+          onChange={changeCaptures}
+          disabled={running}
+          hint="Add a column to save a value from each response, such as $.data.account.status, with the run. It appears in the run report and both exports."
+          loadSample={loadSample}
+        />
+      </details>
 
       {showExport && !running && <ScriptExportPanel input={exportInput} />}
 

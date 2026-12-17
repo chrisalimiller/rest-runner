@@ -1,3 +1,4 @@
+import type { CaptureCell, CaptureColumn, CaptureRule } from "../capture";
 import type { Vars } from "../template";
 import type { Schedule } from "./schedule";
 import type { TestRun } from "../testing/testRun";
@@ -121,6 +122,8 @@ export interface LoopData {
 export interface LoopNode extends NodeBase {
   type: "loop";
   data: LoopData | null;
+  /** Values to read from a Run request step inside the loop, once per row. Each rule names its step in `sourceNodeId`. */
+  captures?: CaptureRule[];
 }
 
 /** Ends the current Loop row with a chosen result and a reason. Outside a Loop it ends the flow the same way. */
@@ -212,6 +215,8 @@ export interface RowOutcome {
   durationMs: number;
   /** [first, end) positions in the run of the steps this row ran. Missing in runs saved before the Rows view. */
   stepRange?: [number, number];
+  /** Captured values for this row, one per column of the loop step's `capture`. Missing when the loop captured nothing. */
+  captures?: CaptureCell[];
 }
 
 export interface FlowStep {
@@ -242,6 +247,8 @@ export interface FlowStep {
   check?: Check;
   /** Loop over CSV steps: how each row that ran ended, in order. */
   rowOutcomes?: RowOutcome[];
+  /** Loop over CSV steps with captures: the columns as they were when the loop ran. */
+  capture?: { columns: CaptureColumn[] };
   /** Steps inside a loop row: how that row ended (the innermost loop's row). */
   rowResult?: RowResult;
   rowReason?: string;

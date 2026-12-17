@@ -1,4 +1,5 @@
 import { redactReport } from "./secrets";
+import { alignCells, captureCsvCells, captureCsvHeaders, cellDisplay, displayLabels } from "./capture";
 import { GRAPHQL_REPORT_CSS, graphqlErrorsHtml } from "./graphqlErrors";
 import { certificateLabel } from "./certificates";
 import { durationOf, runStats, statusLabel, type Run, type RunEntry } from "./run";
@@ -30,8 +31,9 @@ function scriptLogText(e: RunEntry): string {
 export function toCsvReport(run: Run, options?: CsvOptions): string {
   run = redactReport(run, options?.secrets ?? []);
   const gql = anyGraphql(run.entries.map((e) => e.outcome));
+  const captured = run.capture?.columns ?? [];
   const head = ["row", "result", ...callColumnsFor(gql), "notes", "script_tests", "script_log", ...run.columns.map((c) => `var:${c}`)];
-  const rows: (string | number)[][] = [head];
+  const rows: (string | number)[][] = [[...head, ...captureCsvHeaders(captured, head)]];
   for (const e of run.entries) {
     rows.push([
       e.index + 1,
@@ -41,6 +43,7 @@ export function toCsvReport(run: Run, options?: CsvOptions): string {
       scriptTestsText(e),
       scriptLogText(e),
       ...run.columns.map((c) => e.vars[c] ?? ""),
+      ...captureCsvCells(captured, e.captures),
     ]);
   }
   return csvFile(rows, options);
@@ -73,6 +76,27 @@ function statusClass(e: Run["entries"][number]): string {
 function headerTable(headers: [string, string][]): string {
   if (!headers.length) return `<p class="muted">None</p>`;
   return `<table class="kv">${headers.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table>`;
+}
+
+/** The captured values of a run, one row per call, or nothing when the run captured none. */
+function capturedHtml(run: Run): string {
+  const columns = run.capture?.columns ?? [];
+  if (columns.length === 0) return "";
+  const labels = displayLabels(columns);
+  const rows = run.entries
+    .map((e) => {
+      const cells = alignCells(columns, e.captures).map((c) => {
+        const d = cellDisplay(c);
+        return `<td class="cap-${d.tone}">${esc(d.text)}</td>`;
+      });
+      return `<tr><td>${e.index + 1}</td><td class="status ${e.failed ? "bad" : "ok"}">${e.failed ? "FAIL" : "PASS"}</td>${cells.join("")}</tr>`;
+    })
+    .join("\n");
+  return `<h2>Captured values</h2>
+<table class="kv captured"><tr><th>Row</th><th>Result</th>${labels.map((l, i) => `<th title="${esc(columns[i].path)}">${esc(l)}</th>`).join("")}</tr>
+${rows}
+</table>
+`;
 }
 
 function formatTime(iso: string): string {
@@ -167,6 +191,7 @@ summary .row { width: 56px; color: var(--muted); } summary .status { width: 48px
 .call-body { padding: 0 12px 12px; border-top: 1px solid var(--border); }
 pre { background: var(--soft); padding: 10px; border-radius: 4px; white-space: pre-wrap; word-break: break-word; max-height: 480px; overflow: auto; }
 .notes { margin: 0; padding-left: 18px; }
+.captured th, .captured td { width: auto; } .cap-null, .cap-empty, .cap-problem { color: var(--muted); font-style: italic; }
 .tests { list-style: none; margin: 0 0 6px; padding: 0; } .tests span { color: var(--text); font-weight: 400; }
 .bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--soft); margin-top: 14px; } .bar .p { background: var(--ok); } .bar .f { background: var(--bad); }
 @media print { .toolbar { display: none; } details.call { break-inside: avoid; } }
@@ -202,7 +227,7 @@ pre { background: var(--soft); padding: 10px; border-radius: 4px; white-space: p
 <h2>Run log</h2>
 <ul class="log">${run.log.map((l) => `<li><time>${esc(formatTime(l.at))}</time>${esc(l.message)}</li>`).join("")}</ul>
 
-<h2>Calls</h2>
+${capturedHtml(run)}<h2>Calls</h2>
 <div class="toolbar">
   <label><input type="radio" name="f" value="all" checked> All (${st.completed})</label>
   <label><input type="radio" name="f" value="failed"> Failed (${st.failed})</label>
