@@ -31,6 +31,11 @@ describe("evaluateCaptures", () => {
     expect(captureCsvHeaders(columns)).toEqual(["n", "n status", "s", "s status", "e", "e status", "x", "x status"]);
   });
 
+  it("never saves an overflowing JSON number as null", () => {
+    const cells = run([rule("a", "$.a"), rule("b", "$.b")], '{"a":1e999,"b":null}');
+    expect(JSON.parse(JSON.stringify(cells))).toEqual([{ status: "not-scalar" }, { status: "ok", value: null }]);
+  });
+
   it("reads arrays, quoted names and nested paths, and flags objects and lists", () => {
     const cells = run([rule("a", "$.data.items[1].id"), rule("b", '$["a b"]'), rule("c", "$.data"), rule("d", "$.data.items")], '{"a b":7,"data":{"items":[{"id":1},{"id":2}]}}');
     expect(cells.map((c) => c.status)).toEqual(["ok", "ok", "not-scalar", "not-scalar"]);
