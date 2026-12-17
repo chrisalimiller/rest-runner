@@ -1,5 +1,5 @@
 # Wiki rules
-Project wiki: `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/`  ·  Shared wiki: `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/_shared/`
+Project wiki: `$REST_RUNNER_WIKI/rest-runner/`  ·  Shared wiki: `$REST_RUNNER_WIKI/_shared/`
 Obsidian vault notes, accessed directly as files. They are the project's long-term memory and the handoff channel between agents and sessions.
 
 ## Layout

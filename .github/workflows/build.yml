@@ -22,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Check for local Windows user paths
+        run: sh scripts/check-local-paths.sh
       - uses: actions/setup-node@v5
         with:
           node-version: 22

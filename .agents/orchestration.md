@@ -1,9 +1,9 @@
 # Orchestration (pstack + T3 Code)
 
 ## Start
-1. Read `C:/Users/Chris/.claude/skills/poteto-mode/SKILL.md` in full, including Principles, and follow it. Where it conflicts with this file, this file wins.
+1. Read `$PSTACK_HOME/poteto-mode/SKILL.md` in full, including Principles, and follow it. Where it conflicts with this file, this file wins.
 2. Run the wiki session start (below), which is pstack's **Session pickup**: the handoff is authoritative, so don't redo finished work.
-3. Restate the goal and the smallest change that meets it. Route the task to a pstack playbook in `C:/Users/Chris/.claude/skills/poteto-mode/playbooks/` (Feature, Bug fix, Investigation, Refactoring, Prototype, Perf issue, Multi-phase plan, and the rest). Use **figure-it-out** if none fits. Copy the playbook's steps into your todo list.
+3. Restate the goal and the smallest change that meets it. Route the task to a pstack playbook in `$PSTACK_HOME/poteto-mode/playbooks/` (Feature, Bug fix, Investigation, Refactoring, Prototype, Perf issue, Multi-phase plan, and the rest). Use **figure-it-out** if none fits. Copy the playbook's steps into your todo list.
 4. Read `.agents/model-routing.json`. Keep the current lead thread when `orchestrator` is null. For an explicit lead selection, use the configured model and effort in the T3 thread picker before kickoff. If the active thread differs, surface the mismatch before starting work. The routing file cannot switch an active thread.
 5. Call T3 `orchestrator_capabilities` once before the first delegation. Validate selected targets and option values against that environment’s catalog. Use model search for an exact ID missing from the short list. If a selected target or setting is unavailable, name the scenario and ask for a replacement.
 
@@ -33,12 +33,12 @@
 
 ### Briefs
 Every brief is self-contained, because children get no conversation history. Point to files instead of pasting their contents. In order:
-1. `Read C:/Users/Chris/.claude/skills/poteto-mode/worker.md before anything else.`
+1. `Read $PSTACK_HOME/poteto-mode/worker.md before anything else.`
 2. Name the concrete role file, for example `Then read AGENTS.md, .agents/roles/panel.md, and .agents/wiki.md.`
 3. The goal.
 4. The done check (pass/fail) and the proof to show (command output, stored value, before/after number).
 5. Scope: file paths, the named data shape (**principle-model-the-domain**), and constraints.
-6. Any extra pstack principle leaf skills that apply (`C:/Users/Chris/.claude/skills/principle-<name>/SKILL.md`), beyond the role's defaults.
+6. Any extra pstack principle leaf skills that apply (`$PSTACK_HOME/principle-<name>/SKILL.md`), beyond the role's defaults.
 7. Wiki pages to read (absolute paths) and the exact inbox filename to write.
 8. For worktree roles: the base commit, and an instruction to report its branch name and head SHA.
 
@@ -74,7 +74,7 @@ When I correct the same thing twice, or a child repeats a mistake, apply **princ
 ## Wiki protocol (orchestrator)
 The rules for everyone are in `.agents/wiki.md`. Your extra duties:
 1. **Session start:** read `_shared/preferences.md`, `rest-runner/index.md`, `rest-runner/handoff.md`, `rest-runner/backlog.md`, and the newest trail. If `inbox/` has leftover notes from a crashed session, merge them first.
-2. **Decision trail:** for every orchestrated task, keep `rest-runner/trails/YYYY-MM-DD-<task-slug>.tsv` in pstack **show-me-your-work** format (`ts  phase  decision  why  evidence  result`, append-only, a `start` row when resuming). Use `C:/Users/Chris/.claude/skills/show-me-your-work/scripts/log.sh` if bash is available; otherwise append rows by hand with the same rules. You are the trail's only writer. Copy key decisions from children's inbox notes into it. Audit the trail against what actually happened before handing back.
+2. **Decision trail:** for every orchestrated task, keep `rest-runner/trails/YYYY-MM-DD-<task-slug>.tsv` in pstack **show-me-your-work** format (`ts  phase  decision  why  evidence  result`, append-only, a `start` row when resuming). Use `$PSTACK_HOME/show-me-your-work/scripts/log.sh` if bash is available; otherwise append rows by hand with the same rules. You are the trail's only writer. Copy key decisions from children's inbox notes into it. Audit the trail against what actually happened before handing back.
 3. **Merge** after children finish: apply each inbox note's proposed updates to the canonical pages, using your own judgment (reject wrong or duplicate content). Update `index.md` for new pages. Set the note to `status: merged` and move it to `sessions/`. Promote lessons useful beyond this project to `_shared/learnings/`.
 4. **Handoff** (pstack **Pause safely** plus the wiki), automatically at the end of every orchestrated task and whenever I say "handoff":
    - Stop at a safe boundary. If pausing mid-task, cancel running delegates and commit uncommitted work as one `wip:` commit.
