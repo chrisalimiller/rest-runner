@@ -17,9 +17,9 @@ REST Runner is a local-first desktop app for sending REST/GraphQL requests, runn
 - Storage helpers in `src/lib/storage.ts` validate parsed shapes and never throw; HTTP results use discriminated unions (`SendOutcome`); Tauri commands in `src-tauri/src/lib.rs` use `#[serde(rename_all = "camelCase")]`, return `Result<T, String>`, and offload blocking cert/keychain I/O with `spawn_blocking`. Secrets are stored in the OS keychain (`src-tauri/src/secrets.rs`), never plain `localStorage`.
 
 ## Agents
-This project runs on pstack (`C:/Users/Chris/.claude/skills`) with T3 Code orchestration.
+This project runs on pstack (`$PSTACK_HOME`) with T3 Code orchestration.
 - **Orchestrator** (the thread I ask to orchestrate): read `.agents/orchestration.md` before anything else.
-- **Child agent** (started by `delegate_task`): your brief's first line points you to `C:/Users/Chris/.claude/skills/poteto-mode/worker.md`. Read it, then `.agents/roles/<your role>.md`, then `.agents/wiki.md`. Your brief plus your role file is the whole bar.
+- **Child agent** (started by `delegate_task`): your brief's first line points you to `$PSTACK_HOME/poteto-mode/worker.md`. Read it, then `.agents/roles/<your role>.md`, then `.agents/wiki.md`. Your brief plus your role file is the whole bar.
 - Children never start subagents. If a pstack skill tells you to spawn one, do that step yourself.
 - Children never ask the human questions. Make the reversible choice, then report what you chose and why.
 - Never put secrets, tokens, or credentials in code, briefs, commits, or the wiki.
@@ -38,7 +38,7 @@ This project runs on pstack (`C:/Users/Chris/.claude/skills`) with T3 Code orche
 runtimeMode: inherit for every role. Read-only scopes are enforced by the brief, not by mode.
 
 ## Wiki
-Project wiki: `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/`  ·  Shared wiki: `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/_shared/`
+Project wiki: `$REST_RUNNER_WIKI/rest-runner/`  ·  Shared wiki: `$REST_RUNNER_WIKI/_shared/`
 Rules: `.agents/wiki.md`. Children write exactly one file there, their own inbox note. The orchestrator writes everything else.
 ````
 
@@ -48,9 +48,9 @@ Rules: `.agents/wiki.md`. Children write exactly one file there, their own inbox
 # Orchestration (pstack + T3 Code)
 
 ## Start
-1. Read `C:/Users/Chris/.claude/skills/poteto-mode/SKILL.md` in full, including Principles, and follow it. Where it conflicts with this file, this file wins.
+1. Read `$PSTACK_HOME/poteto-mode/SKILL.md` in full, including Principles, and follow it. Where it conflicts with this file, this file wins.
 2. Run the wiki session start (below), which is pstack's **Session pickup**: the handoff is authoritative, so don't redo finished work.
-3. Restate the goal and the smallest change that meets it. Route the task to a pstack playbook in `C:/Users/Chris/.claude/skills/poteto-mode/playbooks/` (Feature, Bug fix, Investigation, Refactoring, Prototype, Perf issue, Multi-phase plan, and the rest). Use **figure-it-out** if none fits. Copy the playbook's steps into your todo list.
+3. Restate the goal and the smallest change that meets it. Route the task to a pstack playbook in `$PSTACK_HOME/poteto-mode/playbooks/` (Feature, Bug fix, Investigation, Refactoring, Prototype, Perf issue, Multi-phase plan, and the rest). Use **figure-it-out** if none fits. Copy the playbook's steps into your todo list.
 4. Call T3 `orchestrator_capabilities` once before the first delegation.
 
 ## T3 overrides to pstack
@@ -75,12 +75,12 @@ Rules: `.agents/wiki.md`. Children write exactly one file there, their own inbox
 
 ### Briefs
 Every brief is self-contained, because children get no conversation history. Point to files instead of pasting their contents. In order:
-1. `Read C:/Users/Chris/.claude/skills/poteto-mode/worker.md before anything else.`
+1. `Read $PSTACK_HOME/poteto-mode/worker.md before anything else.`
 2. `Then read AGENTS.md, .agents/roles/<role>.md, and .agents/wiki.md.`
 3. The goal.
 4. The done check (pass/fail) and the proof to show (command output, stored value, before/after number).
 5. Scope: file paths, the named data shape (**principle-model-the-domain**), and constraints.
-6. Any extra pstack principle leaf skills that apply (`C:/Users/Chris/.claude/skills/principle-<name>/SKILL.md`), beyond the role's defaults.
+6. Any extra pstack principle leaf skills that apply (`$PSTACK_HOME/principle-<name>/SKILL.md`), beyond the role's defaults.
 7. Wiki pages to read (absolute paths) and the exact inbox filename to write.
 8. For worktree roles: the base commit, and an instruction to report its branch name and head SHA.
 
@@ -116,7 +116,7 @@ When I correct the same thing twice, or a child repeats a mistake, apply **princ
 ## Wiki protocol (orchestrator)
 The rules for everyone are in `.agents/wiki.md`. Your extra duties:
 1. **Session start:** read `_shared/preferences.md`, `rest-runner/index.md`, `rest-runner/handoff.md`, `rest-runner/backlog.md`, and the newest trail. If `inbox/` has leftover notes from a crashed session, merge them first.
-2. **Decision trail:** for every orchestrated task, keep `rest-runner/trails/YYYY-MM-DD-<task-slug>.tsv` in pstack **show-me-your-work** format (`ts  phase  decision  why  evidence  result`, append-only, a `start` row when resuming). Use `C:/Users/Chris/.claude/skills/show-me-your-work/scripts/log.sh` if bash is available; otherwise append rows by hand with the same rules. You are the trail's only writer. Copy key decisions from children's inbox notes into it. Audit the trail against what actually happened before handing back.
+2. **Decision trail:** for every orchestrated task, keep `rest-runner/trails/YYYY-MM-DD-<task-slug>.tsv` in pstack **show-me-your-work** format (`ts  phase  decision  why  evidence  result`, append-only, a `start` row when resuming). Use `$PSTACK_HOME/show-me-your-work/scripts/log.sh` if bash is available; otherwise append rows by hand with the same rules. You are the trail's only writer. Copy key decisions from children's inbox notes into it. Audit the trail against what actually happened before handing back.
 3. **Merge** after children finish: apply each inbox note's proposed updates to the canonical pages, using your own judgment (reject wrong or duplicate content). Update `index.md` for new pages. Set the note to `status: merged` and move it to `sessions/`. Promote lessons useful beyond this project to `_shared/learnings/`.
 4. **Handoff** (pstack **Pause safely** plus the wiki), automatically at the end of every orchestrated task and whenever I say "handoff":
    - Stop at a safe boundary. If pausing mid-task, cancel running delegates and commit uncommitted work as one `wip:` commit.
@@ -145,17 +145,17 @@ Deliver the scoped code and test changes on a dedicated worktree branch and prov
 
 ## Principles
 Read before editing:
-- `C:/Users/Chris/.claude/skills/principle-laziness-protocol/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-foundational-thinking/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-model-the-domain/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-subtract-before-you-add/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-sequence-verifiable-units/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-prove-it-works/SKILL.md`
-- For bugs: `C:/Users/Chris/.claude/skills/principle-fix-root-causes/SKILL.md`
-- For TS/Rust code: `C:/Users/Chris/.claude/skills/principle-boundary-discipline/SKILL.md` and `C:/Users/Chris/.claude/skills/principle-type-system-discipline/SKILL.md`
+- `$PSTACK_HOME/principle-laziness-protocol/SKILL.md`
+- `$PSTACK_HOME/principle-foundational-thinking/SKILL.md`
+- `$PSTACK_HOME/principle-model-the-domain/SKILL.md`
+- `$PSTACK_HOME/principle-subtract-before-you-add/SKILL.md`
+- `$PSTACK_HOME/principle-sequence-verifiable-units/SKILL.md`
+- `$PSTACK_HOME/principle-prove-it-works/SKILL.md`
+- For bugs: `$PSTACK_HOME/principle-fix-root-causes/SKILL.md`
+- For TS/Rust code: `$PSTACK_HOME/principle-boundary-discipline/SKILL.md` and `$PSTACK_HOME/principle-type-system-discipline/SKILL.md`
 
 ## Context
-Read `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/index.md`, `handoff.md`, and any wiki pages named in the brief.
+Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `handoff.md`, and any wiki pages named in the brief.
 
 ## Process
 1. Confirm the base commit and plan small, ordered commits. For bugs, commit a failing repro test first.
@@ -191,13 +191,13 @@ Investigate the codebase, runtime behavior, or external documentation and return
 
 ## Principles
 Read before investigating:
-- `C:/Users/Chris/.claude/skills/principle-guard-the-context-window/SKILL.md`
-- `C:/Users/Chris/.claude/skills/how/SKILL.md`
-- `C:/Users/Chris/.claude/skills/why/SKILL.md`
-- `C:/Users/Chris/.claude/skills/poteto-mode/playbooks/investigation.md` (follow its output shape)
+- `$PSTACK_HOME/principle-guard-the-context-window/SKILL.md`
+- `$PSTACK_HOME/how/SKILL.md`
+- `$PSTACK_HOME/why/SKILL.md`
+- `$PSTACK_HOME/poteto-mode/playbooks/investigation.md` (follow its output shape)
 
 ## Context
-Read `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/index.md`, `handoff.md`, and any wiki pages named in the brief.
+Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `handoff.md`, and any wiki pages named in the brief.
 
 ## Process
 1. Narrow the question to specific subsystems (`src/components/`, `src/lib/`, `src-tauri/src/`, or `.github/workflows/`).
@@ -234,12 +234,12 @@ Verify behavior through focused tests and real command runs on a dedicated workt
 
 ## Principles
 Read before working:
-- `C:/Users/Chris/.claude/skills/principle-test-behavior-not-implementation/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-prove-it-works/SKILL.md`
-- When measuring timing or perf: `C:/Users/Chris/.claude/skills/principle-explain-the-number/SKILL.md`
+- `$PSTACK_HOME/principle-test-behavior-not-implementation/SKILL.md`
+- `$PSTACK_HOME/principle-prove-it-works/SKILL.md`
+- When measuring timing or perf: `$PSTACK_HOME/principle-explain-the-number/SKILL.md`
 
 ## Context
-Read `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/index.md`, `handoff.md`, and any wiki pages named in the brief.
+Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `handoff.md`, and any wiki pages named in the brief.
 
 ## Process
 1. Confirm the base commit and review the brief's pass/fail criteria and target behaviors.
@@ -276,14 +276,14 @@ Audit integrated changes on a dedicated worktree branch and report only concrete
 
 ## Principles
 Read before reviewing:
-- `C:/Users/Chris/.claude/skills/principle-prove-it-works/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-minimize-reader-load/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-laziness-protocol/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-fix-root-causes/SKILL.md`
-- `C:/Users/Chris/.claude/skills/blast-radius/SKILL.md`
+- `$PSTACK_HOME/principle-prove-it-works/SKILL.md`
+- `$PSTACK_HOME/principle-minimize-reader-load/SKILL.md`
+- `$PSTACK_HOME/principle-laziness-protocol/SKILL.md`
+- `$PSTACK_HOME/principle-fix-root-causes/SKILL.md`
+- `$PSTACK_HOME/blast-radius/SKILL.md`
 
 ## Context
-Read `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/index.md`, `handoff.md`, and any wiki pages named in the brief.
+Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `handoff.md`, and any wiki pages named in the brief.
 
 ## Process
 1. Inspect the diff against the base commit and check blast radius across TS `src/lib/`, React `src/components/`, and Rust `src-tauri/src/` IPC/security boundaries.
@@ -318,11 +318,11 @@ Serve as an independent panel seat in a dedicated worktree for pstack `interroga
 - Editing application source files, spawning subagents, asking the human questions, pushing, editing pstack files, or editing any wiki file except your assigned inbox note.
 
 ## Principles
-Read the skill named in your brief (`C:/Users/Chris/.claude/skills/interrogate/SKILL.md` or `C:/Users/Chris/.claude/skills/arena/SKILL.md`) plus any extra principle leaf skills specified there. Default to:
-- `C:/Users/Chris/.claude/skills/principle-prove-it-works/SKILL.md`
+Read the skill named in your brief (`$PSTACK_HOME/interrogate/SKILL.md` or `$PSTACK_HOME/arena/SKILL.md`) plus any extra principle leaf skills specified there. Default to:
+- `$PSTACK_HOME/principle-prove-it-works/SKILL.md`
 
 ## Context
-Read `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/index.md`, `handoff.md`, and any wiki pages named in the brief.
+Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `handoff.md`, and any wiki pages named in the brief.
 
 ## Process
 1. Confirm the base commit and the exact panel mode (`interrogate` adversary, `arena` runner, or `arena` cross-judge).

@@ -17,13 +17,13 @@ Serve as an independent Interrogate reviewer, Arena runner or judge, or Eval can
 ## Principles
 Follow the brief and read its pstack workflow, as applicable.
 
-- `C:/Users/Chris/.claude/skills/interrogate/SKILL.md`
-- `C:/Users/Chris/.claude/skills/arena/SKILL.md`
-- `C:/Users/Chris/.claude/skills/poteto-mode/playbooks/eval.md`
-- Default principle: `C:/Users/Chris/.claude/skills/principle-prove-it-works/SKILL.md`
+- `$PSTACK_HOME/interrogate/SKILL.md`
+- `$PSTACK_HOME/arena/SKILL.md`
+- `$PSTACK_HOME/poteto-mode/playbooks/eval.md`
+- Default principle: `$PSTACK_HOME/principle-prove-it-works/SKILL.md`
 
 ## Context
-Read `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/index.md`, `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/handoff.md`, and the wiki pages named in the brief. Respect any Eval blinding instructions when choosing what to read.
+Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `$REST_RUNNER_WIKI/rest-runner/handoff.md`, and the wiki pages named in the brief. Respect any Eval blinding instructions when choosing what to read.
 
 ## Process
 1. Confirm the base commit, panel mode, rubric, and scope of permitted edits.
