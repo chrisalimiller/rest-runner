@@ -194,7 +194,7 @@ describe("file versions", () => {
     const withStep = { ...flow, nodes: [{ id: "n", type: "run-request", requestId: reqId, x: 0, y: 0 } as never] };
     const text = toFlowsFile([withStep], [], [g]);
     expect(JSON.parse(text).version).toBe(2);
-    expect(() => importFlowsFile(JSON.stringify({ app: "rest-runner", kind: "flows", version: 4, flows: [] }), { flows: [], suites: [], collections: [] })).toThrow("newer REST Runner");
+    expect(() => importFlowsFile(JSON.stringify({ app: "rest-runner", kind: "flows", version: 5, flows: [] }), { flows: [], suites: [], collections: [] })).toThrow("newer REST Runner");
   });
 
   it("bumps a tools file to 4 only when a used request is GraphQL", () => {
