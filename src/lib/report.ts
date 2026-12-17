@@ -32,8 +32,8 @@ export function toCsvReport(run: Run, options?: CsvOptions): string {
   run = redactReport(run, options?.secrets ?? []);
   const gql = anyGraphql(run.entries.map((e) => e.outcome));
   const captured = run.capture?.columns ?? [];
-  const head = ["row", "result", ...callColumnsFor(gql), "notes", "script_tests", "script_log", ...run.columns.map((c) => `var:${c}`), ...captureCsvHeaders(captured)];
-  const rows: (string | number)[][] = [head];
+  const head = ["row", "result", ...callColumnsFor(gql), "notes", "script_tests", "script_log", ...run.columns.map((c) => `var:${c}`)];
+  const rows: (string | number)[][] = [[...head, ...captureCsvHeaders(captured, head)]];
   for (const e of run.entries) {
     rows.push([
       e.index + 1,

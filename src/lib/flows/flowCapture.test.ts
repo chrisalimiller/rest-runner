@@ -3,11 +3,13 @@ import type { SendFn } from "../batch";
 import { MAX_SAVED_BODY } from "../run";
 import { newRequest } from "../defaults";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
+import { toWorkspaceFile } from "../workspace";
 import type { CaptureRule } from "../capture";
 import type { PreparedRequest, RequestDef, SendOutcome } from "../types";
 import { runFlow, type FlowRunContext } from "./engine";
 import { cleanFlows, newEdge, newFlow, newNode } from "./flows";
 import { toFlowsFile } from "./flowFile";
+import { loopCaptureSourceIds } from "./progress";
 import { captureLoops, toFlowCaptureCsv, toFlowCsvReport, toFlowHtmlReport } from "./flowReport";
 import { validateFlow } from "./validate";
 import type { Flow, FlowNode, FlowOutput } from "./types";
@@ -47,6 +49,25 @@ const csv = (rows: number) => ({ name: "ids.csv", text: `id\n${Array.from({ leng
 const loopSteps = (run: Awaited<ReturnType<typeof runFlow>>) => run.stepList.filter((s) => s.nodeType === "loop").sort((a, b) => a.index - b.index);
 
 describe("Flows capture", () => {
+  it("keeps the step after an inner loop in the outer row and excludes the outer done path", async () => {
+    const request = saved("Get account", "https://x.test/account");
+    const innerRequest = req(request);
+    const outerRequest = req(request);
+    const afterOuter = req(request);
+    const inner = node("loop", { data: csv(1) });
+    const outer = node("loop", { data: csv(1), captures: [rule("value", "Value", "$.value", outerRequest)] });
+    const flow = flowOf([outer, inner, innerRequest, outerRequest, afterOuter], [
+      [outer, "row", inner], [inner, "row", innerRequest], [innerRequest, "passed", inner],
+      [inner, "done", outerRequest], [outerRequest, "passed", outer], [outer, "done", afterOuter],
+    ]);
+    expect(JSON.parse(toWorkspaceFile([], [], { flows: [flow] })).version).toBe(7);
+    expect(loopCaptureSourceIds(flow, outer.id)).toEqual([outerRequest.id]);
+    expect(loopCaptureSourceIds(flow, inner.id)).toEqual([innerRequest.id]);
+    const s = server((_r, n) => ({ status: 200, body: JSON.stringify({ value: n }) }));
+    const run = await runFlow(flow, ctx(s.send, [request]));
+    expect(loopSteps(run)[0].rowOutcomes?.[0].captures).toEqual([{ status: "ok", value: 2 }]);
+  });
+
   it("captures a value for each row and keeps the row verdicts", async () => {
     const get = saved("Get account", "https://x.test/a/{{id}}");
     const s = server((r) => (r.url.endsWith("/2") ? { status: 500, body: '{"status":"locked"}' } : { status: 200, body: `{"status":"open","n":${r.url.slice(-1)}}` }));

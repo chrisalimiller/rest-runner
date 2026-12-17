@@ -179,6 +179,9 @@ function scalarCell(value: unknown, secrets: readonly string[]): CaptureCell {
     return { status: "ok", ...cutText(masked), ...(masked !== value ? { redacted: true as const } : {}) };
   }
   if (typeof value === "number" && !Number.isFinite(value)) return { status: "not-scalar" };
+  if (typeof value === "number" && secrets.some((secret) => secret.trim() !== "" && Number(secret) === value)) {
+    return { status: "ok", value: "••••••", redacted: true };
+  }
   if (typeof value === "number" || typeof value === "boolean") {
     const text = String(value);
     const masked = secrets.length ? maskSecrets(text, secrets) : text;
@@ -273,8 +276,17 @@ export function cellCsvValue(cell: CaptureCell): string | number {
 }
 
 /** Header cells for the capture columns: the name, then `<name> status`. */
-export function captureCsvHeaders(columns: readonly CaptureColumn[]): string[] {
-  return displayLabels(columns).flatMap((l) => [l, `${l} status`]);
+export function captureCsvHeaders(columns: readonly CaptureColumn[], reserved: readonly string[] = []): string[] {
+  const used = new Set(reserved);
+  return columns.flatMap(({ label }) => {
+    let name = label;
+    let suffix = 2;
+    while (used.has(name) || used.has(`${name} status`)) name = `${label} (${suffix++})`;
+    const status = `${name} status`;
+    used.add(name);
+    used.add(status);
+    return [name, status];
+  });
 }
 
 export function captureCsvCells(columns: readonly CaptureColumn[], cells: readonly unknown[] | undefined): (string | number)[] {

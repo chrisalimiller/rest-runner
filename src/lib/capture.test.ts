@@ -36,6 +36,13 @@ describe("evaluateCaptures", () => {
     expect(JSON.parse(JSON.stringify(cells))).toEqual([{ status: "not-scalar" }, { status: "ok", value: null }]);
   });
 
+  it("masks a numeric secret after JSON number rounding", () => {
+    const secret = "98765432109876543210";
+    expect(run([rule("a", "$.a")], `{"a":${secret}}`, [secret])).toEqual([
+      { status: "ok", value: "••••••", redacted: true },
+    ]);
+  });
+
   it("reads arrays, quoted names and nested paths, and flags objects and lists", () => {
     const cells = run([rule("a", "$.data.items[1].id"), rule("b", '$["a b"]'), rule("c", "$.data"), rule("d", "$.data.items")], '{"a b":7,"data":{"items":[{"id":1},{"id":2}]}}');
     expect(cells.map((c) => c.status)).toEqual(["ok", "ok", "not-scalar", "not-scalar"]);

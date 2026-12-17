@@ -1,5 +1,5 @@
 import { loopRowIndices } from "./loopRows";
-import { loopBodyIds } from "./progress";
+import { loopBodyIds, loopCaptureSourceIds } from "./progress";
 import type { TestSuite } from "../testing/types";
 import { nodeLabel, type RequestLookup } from "./flows";
 import { parseCsv } from "../csv";
@@ -159,9 +159,7 @@ export function validateFlow(flow: Flow, suites: TestSuite[], findRequest: Reque
   for (const node of flow.nodes) {
     if (node.type !== "loop" || !node.captures?.length) continue;
     const body = loopBodyIds(flow, node.id);
-    // A step inside a Loop nested in this one belongs to the inner loop's rows, not to these rows.
-    const nested = new Set<string>();
-    for (const id of body) if (byId.get(id)?.type === "loop") for (const inner of loopBodyIds(flow, id)) nested.add(inner);
+    const sources = new Set(loopCaptureSourceIds(flow, node.id));
     for (const rule of node.captures) {
       if (rule.label.trim() === "" && rule.path.trim() === "") continue; // a column added and not filled in yet is left out
       const name = rule.label.trim() || "a captured column";
@@ -173,7 +171,7 @@ export function validateFlow(flow: Flow, suites: TestSuite[], findRequest: Reque
           ? "Pick the Run request step this value comes from."
           : !body.has(source.id)
             ? `"${nodeLabel(source, suites, findRequest)}" is not inside this loop.`
-            : nested.has(source.id)
+            : !sources.has(source.id)
               ? `"${nodeLabel(source, suites, findRequest)}" is inside a loop nested in this one. Capture it on that loop instead.`
               : null);
       if (problem) problems.push({ level: "error", nodeId: node.id, message: `Captured column "${name}": ${problem}` });

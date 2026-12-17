@@ -320,23 +320,23 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirm
 
   const rerunReason = rerunDisabledReason(failed, running);
 
-  /** A response of this request to pick a path from: the one on screen, else the newest saved run. No request is sent. */
   const loadSample = async (): Promise<CaptureSample> => {
-    const live = sorted.find((r) => r.outcome.ok);
-    if (live?.outcome.ok) {
+    for (const live of sorted) {
+      if (!live.outcome.ok) continue;
       const s = parseSample(live.outcome.response);
-      return s.ok ? { ok: true, value: s.value, from: `Row ${live.index + 1} of the run on screen.` } : s;
+      if (s.ok) return { ...s, from: `Row ${live.index + 1} of the run on screen.` };
     }
     const mine = (await listRuns()).filter((r) => r.requestId === def.id);
     for (const summary of mine.slice(0, 3)) {
       const run = await getRun(summary.id);
-      const hit = run?.entries.find((e) => e.outcome.ok);
-      if (run && hit?.outcome.ok) {
+      if (!run) continue;
+      for (const hit of run.entries) {
+        if (!hit.outcome.ok) continue;
         const s = parseSample(hit.outcome.response);
-        return s.ok ? { ok: true, value: s.value, from: `Row ${hit.index + 1} of the run saved ${new Date(run.startedAt).toLocaleString()}.` } : s;
+        if (s.ok) return { ...s, from: `Row ${hit.index + 1} of the run saved ${new Date(run.startedAt).toLocaleString()}.` };
       }
     }
-    return { ok: false, reason: "No response of this request is available yet. Type the path, or run the batch once." };
+    return { ok: false, reason: "No usable JSON response for this request yet. Type the path, or run the batch once." };
   };
 
 

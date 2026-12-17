@@ -58,7 +58,7 @@ export function CaptureEditor({ rules, onChange, disabled, sources, loadSample, 
       {rules.length === 0 && hint && <p className="muted small">{hint}</p>}
       {rules.map((r, i) => {
         const labelProblem = r.label !== "" || r.path !== "" ? checkCaptureLabel(r.label) : null;
-        const pathProblem = r.path !== "" ? checkCapturePath(r.path) : null;
+        const pathProblem = r.label !== "" || r.path !== "" ? checkCapturePath(r.path) : null;
         const sourceMissing = sources !== undefined && !sources.some((s) => s.id === r.sourceNodeId);
         return (
           <div key={r.id} className="capture-rule">
@@ -104,7 +104,7 @@ export function CaptureEditor({ rules, onChange, disabled, sources, loadSample, 
               </div>
             </div>
             {(labelProblem || pathProblem || sourceMissing) && (
-              <p className="warning small">{labelProblem ?? pathProblem ?? "Pick the Run request step inside this loop that supplies the value."} This column is left out until it is fixed.</p>
+              <p className="warning small">{labelProblem ?? pathProblem ?? "Pick the Run request step inside this loop that supplies the value."}</p>
             )}
             {picking === r.id && (
               <div className="capture-sample">

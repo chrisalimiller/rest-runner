@@ -170,7 +170,7 @@ describe("file versions", () => {
   });
 
   it("refuses a workspace file from a newer app", () => {
-    const text = JSON.stringify({ app: "rest-runner", kind: "workspace", version: 7, collections: [] });
+    const text = JSON.stringify({ app: "rest-runner", kind: "workspace", version: 8, collections: [] });
     expect(() => importWorkspace(text, { collections: [], environments: [], suites: [], flows: [], tools: [] })).toThrow("This file needs a newer REST Runner.");
   });
 

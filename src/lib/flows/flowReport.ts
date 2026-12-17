@@ -184,7 +184,8 @@ export function toFlowCaptureCsv(run: FlowRun, options?: CsvOptions): string {
   const loops = captureLoops(run);
   const columns: CaptureColumn[] = [];
   for (const l of loops) for (const c of l.capture!.columns) if (!columns.some((x) => x.ruleId === c.ruleId)) columns.push(c);
-  const rows: (string | number)[][] = [["loop_run", "loop_name", "branch", "outer_row", "row", "row_result", "row_reason", ...captureCsvHeaders(columns)]];
+  const head = ["loop_run", "loop_name", "branch", "outer_row", "row", "row_result", "row_reason"];
+  const rows: (string | number)[][] = [[...head, ...captureCsvHeaders(columns, head)]];
   for (const l of loops) {
     const own = l.capture!.columns;
     for (const o of l.rowOutcomes!) {
