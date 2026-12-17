@@ -1,4 +1,5 @@
 import type { BatchEnd, BatchItemResult, BatchOptions } from "./batch";
+import { captureColumns, compileCaptureRules, evaluateCaptures, type CaptureCell, type CaptureColumn, type CaptureRule } from "./capture";
 import { graphqlErrorsOf, summarizeGraphqlErrors } from "./graphqlErrors";
 import { scriptNotes } from "./requestScripts";
 import { findPlaceholders, type Vars } from "./template";
@@ -23,6 +24,8 @@ export interface RunEntry {
   preScript?: ScriptOutput;
   postScript?: ScriptOutput;
   scriptVars?: Vars;
+  /** Values captured from this call's response, one per column of `Run.capture`. Missing when the run captured nothing. */
+  captures?: CaptureCell[];
 }
 
 export interface RunLogLine {
@@ -57,6 +60,8 @@ export interface Run extends RunSummary {
   columns: string[];
   log: RunLogLine[];
   entries: RunEntry[];
+  /** The capture columns the run was made with, as they were then. Missing on runs without captures. */
+  capture?: { columns: CaptureColumn[] };
 }
 
 export interface RunStats {
@@ -193,6 +198,10 @@ export interface RunInput {
   environmentName?: string;
   /** Id of the run whose failed rows were sent again, if this is a re-run. */
   rerunOf?: string;
+  /** Values to read from each live response, before its body is cut for saving. */
+  captureRules?: readonly CaptureRule[];
+  /** Secret values to mask in captured values. */
+  captureSecrets?: readonly string[];
 }
 
 function describeOptions(o: BatchOptions): string {
@@ -206,9 +215,16 @@ function describeOptions(o: BatchOptions): string {
 
 /** Turns the raw results of a batch into a saved run with notes and a run log. */
 export function buildRun(input: RunInput): Run {
+  const compiled = compileCaptureRules(input.captureRules ?? []);
   const entries: RunEntry[] = [...input.results]
     .sort((a, b) => a.index - b.index)
-    .map((r) => ({ ...r, outcome: trimBody(r.outcome), notes: entryNotes(r, input.options, input.request) }));
+    .map((r) => ({
+      ...r,
+      // Read before trimBody: the saved body is cut, the live one is not.
+      ...(compiled.length ? { captures: evaluateCaptures(compiled, r.outcome.ok ? r.outcome.response : null, input.captureSecrets) } : {}),
+      outcome: trimBody(r.outcome),
+      notes: entryNotes(r, input.options, input.request),
+    }));
   const passed = entries.filter((e) => !e.failed).length;
   const failed = entries.length - passed;
 
@@ -276,10 +292,11 @@ export function buildRun(input: RunInput): Run {
     columns: input.columns,
     log,
     entries,
+    ...(compiled.length ? { capture: { columns: captureColumns(compiled) } } : {}),
   };
 }
 
 export function summaryOf(run: Run): RunSummary {
-  const { request: _r, columns: _c, log: _l, entries: _e, ...summary } = run;
+  const { request: _r, columns: _c, log: _l, entries: _e, capture: _cap, ...summary } = run;
   return summary;
 }
