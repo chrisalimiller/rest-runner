@@ -178,6 +178,7 @@ function scalarCell(value: unknown, secrets: readonly string[]): CaptureCell {
     const masked = secrets.length ? maskSecrets(value, secrets) : value;
     return { status: "ok", ...cutText(masked), ...(masked !== value ? { redacted: true as const } : {}) };
   }
+  if (typeof value === "number" && !Number.isFinite(value)) return { status: "not-scalar" };
   if (typeof value === "number" || typeof value === "boolean") {
     const text = String(value);
     const masked = secrets.length ? maskSecrets(text, secrets) : text;
