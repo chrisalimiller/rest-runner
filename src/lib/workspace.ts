@@ -40,7 +40,7 @@ export const WORKSPACE_FILE_VERSION = 7;
 export interface WorkspaceFile {
   app: "rest-runner";
   kind: "workspace";
-  version: 4 | 5 | 6;
+  version: 4 | 5 | 6 | 7;
   exportedAt: string;
   collections: Collection[];
   environments: Environment[];
