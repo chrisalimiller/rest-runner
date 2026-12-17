@@ -21,6 +21,8 @@ import { decide, nextDueAfter, type ScheduleState } from "../../lib/flows/schedu
 import type { Flow, FlowNode, FlowRun, FlowRunSummary } from "../../lib/flows/types";
 import { hasErrors, validateFlow } from "../../lib/flows/validate";
 import { sendRequest } from "../../lib/http";
+import { usableSecrets } from "../../lib/redactStorage";
+import { storedSecrets } from "../../lib/secrets";
 import { newId } from "../../lib/ids";
 import { saveTextFile } from "../../lib/saveFile";
 import { isPlainObject, isString, load, save } from "../../lib/storage";
@@ -277,6 +279,7 @@ export function FlowsApp({ active, shell, command }: Props) {
         findRequest: fresh.findRequest,
         envVars: environmentVars(runEnv),
         environmentName: runEnv?.name,
+        captureSecrets: usableSecrets(storedSecrets()),
         send: sendRequest,
         scripts: scripts.run,
         signal: controller.signal,

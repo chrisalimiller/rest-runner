@@ -8,6 +8,7 @@ import type { PreparedRequest, RequestDef, SendOutcome } from "../types";
 import { runFlow, type FlowRunContext } from "./engine";
 import { cleanFlows, newEdge, newFlow, newNode } from "./flows";
 import { toFlowsFile } from "./flowFile";
+import { captureLoops, toFlowCaptureCsv, toFlowCsvReport, toFlowHtmlReport } from "./flowReport";
 import { validateFlow } from "./validate";
 import type { Flow, FlowNode, FlowOutput } from "./types";
 
@@ -200,5 +201,60 @@ describe("Flows capture rules in flows", () => {
     const bad = JSON.parse(JSON.stringify([flow]));
     bad[0].nodes.find((n: FlowNode) => n.type === "loop").captures = [{ id: "x", label: "S", path: "$.s" }, 5, { id: "y", label: "L", path: "$.l", sourceNodeId: a.id }];
     expect((cleanFlows(bad)[0].nodes.find((n) => n.type === "loop") as { captures: CaptureRule[] }).captures.map((c) => c.id)).toEqual(["y"]);
+  });
+});
+
+describe("Flows capture reports", () => {
+  const getA = saved("Get A", "https://x.test/a/{{id}}");
+  const getB = saved("Get B", "https://x.test/b/{{id}}");
+
+  async function nestedRun(secrets: string[] = []) {
+    const a = req(getA);
+    const b = req(getB);
+    const inner = node("loop", { data: { name: "k.csv", text: "k\n1\n2" } });
+    (inner as { captures?: CaptureRule[] }).captures = [rule("iv", "Inner", "$.v", b)];
+    const outer = node("loop", { data: csv(2) });
+    (outer as { captures?: CaptureRule[] }).captures = [rule("ov", "Outer", "$.v", a), rule("on", "Nothing", "$.n", a), rule("oe", "=Evil", "$.e", a)];
+    const s = server((r) => (r.url.includes("/a/") ? { status: 200, body: `{"v":"<i>${r.url.slice(-1)}</i>","n":null,"e":"=1+1"}` } : { status: 200, body: `{"v":"secret-${r.url.slice(-1)}"}` }));
+    const f = flowOf([outer, a, inner, b], [[outer, "row", a], [a, "passed", inner], [inner, "row", b]]);
+    return runFlow(f, ctx(s.send, [getA, getB], { captureSecrets: secrets }));
+  }
+
+  it("writes one captured-values line per row of every loop execution, with null kept apart", async () => {
+    const run = await nestedRun();
+    const lines = toFlowCaptureCsv(run).replace(/^\uFEFF/, "").split("\r\n").filter(Boolean);
+    expect(lines[0]).toBe("loop_run,loop_name,branch,outer_row,row,row_result,row_reason,Outer,Outer status,Nothing,Nothing status,'=Evil,'=Evil status,Inner,Inner status");
+    expect(lines).toHaveLength(1 + 2 + 4);
+    expect(lines[1]).toMatch(/^\d+,Loop over ids\.csv,,,1,passed,,<i>1<\/i>,ok,,null,'=1\+1,ok,,$/);
+    const innerLines = lines.filter((l) => l.includes("Loop over k.csv"));
+    expect(innerLines.map((l) => l.split(",").slice(0, 5).join(","))).toHaveLength(4);
+    expect(new Set(innerLines.map((l) => l.split(",")[0])).size).toBe(2);
+    expect(innerLines[0]).toMatch(/,,,,secret-1,ok$/);
+  });
+
+  it("shows captured columns in the Rows HTML, escaped, and leaves the step CSV header as it was", async () => {
+    const run = await nestedRun();
+    const html = toFlowHtmlReport(run);
+    expect(html).toContain("&lt;i&gt;1&lt;/i&gt;");
+    expect(html).not.toContain("<i>1</i>");
+    expect(html).toContain("<th");
+    const plain = toFlowCsvReport(run).replace(/^\uFEFF/, "").split("\r\n")[0];
+    expect(plain.endsWith(",flow_result,row_result,row_reason")).toBe(true);
+  });
+
+  it("masks secrets in the HTML and captured CSV", async () => {
+    const run = await nestedRun(["secret-1"]);
+    expect(toFlowCaptureCsv(run, { secrets: ["secret-1"] })).not.toContain("secret-1");
+    expect(toFlowHtmlReport(run, { secrets: ["secret-1"] })).not.toContain("secret-1");
+  });
+
+  it("reads runs saved before capture as before", async () => {
+    const a = req(getA);
+    const loop = node("loop", { data: csv(1) });
+    const run = await runFlow(flowOf([loop, a], [[loop, "row", a]]), ctx(server(() => ({ status: 200 })).send, [getA]));
+    expect(captureLoops(run)).toEqual([]);
+    expect(toFlowCaptureCsv(run).replace(/^\uFEFF/, "").trim()).toBe("loop_run,loop_name,branch,outer_row,row,row_result,row_reason");
+    const html = toFlowHtmlReport(run);
+    expect(html).toContain("<tr><th>Row</th><th>Result</th><th>Time</th><th>Reason</th></tr>");
   });
 });

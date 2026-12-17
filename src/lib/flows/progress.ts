@@ -23,6 +23,14 @@ export function loopBodyIds(flow: Flow, loopId: string): Set<string> {
   return body;
 }
 
+/** The Run request steps whose responses a Loop can capture: its own rows' steps, not those of a Loop nested in it. */
+export function loopCaptureSourceIds(flow: Flow, loopId: string): string[] {
+  const body = loopBodyIds(flow, loopId);
+  const nested = new Set<string>();
+  for (const id of body) if (flow.nodes.find((n) => n.id === id)?.type === "loop") for (const inner of loopBodyIds(flow, id)) nested.add(inner);
+  return flow.nodes.filter((n) => n.type === "run-request" && body.has(n.id) && !nested.has(n.id)).map((n) => n.id);
+}
+
 export interface LoopProgress {
   /** 1-based position of the row being run among the rows the loop goes through. */
   row: number;

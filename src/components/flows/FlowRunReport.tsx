@@ -5,7 +5,7 @@ import { currentMasker, storedSecrets } from "../../lib/secrets";
 import { useEffect, useMemo, useState } from "react";
 import { formatMs } from "../../lib/earlierSends";
 import { getFlowRun } from "../../lib/flows/flowRunStore";
-import { END_LABELS, flowReportFileName, flowRunWallMs, orderedSteps, singleCall, stepResultLabel, stepWhere, toFlowCsvReport, toFlowHtmlReport, variableRows } from "../../lib/flows/flowReport";
+import { captureLoops, END_LABELS, flowReportFileName, flowRunWallMs, orderedSteps, singleCall, stepResultLabel, stepWhere, toFlowCaptureCsv, toFlowCsvReport, toFlowHtmlReport, variableRows } from "../../lib/flows/flowReport";
 import { NODE_TYPE_LABELS } from "../../lib/flows/flows";
 import type { FlowRun, FlowStep } from "../../lib/flows/types";
 import { saveTextFile } from "../../lib/saveFile";
@@ -163,12 +163,12 @@ export function FlowRunReport({ runId, onBack, onDelete, onShowCanvas, onRerunFa
 
   const hasRows = loopSteps(steps).length > 0;
   const picked = selected !== null ? steps.find((s) => s.index === selected) : undefined;
-  const exportReport = async (kind: "html" | "csv") => {
+  const exportReport = async (kind: "html" | "csv" | "captures") => {
     setMessage(null);
     try {
       const secrets = storedSecrets();
-      const content = kind === "html" ? toFlowHtmlReport(run, { secrets }) : toFlowCsvReport(run, { secrets });
-      const result = await saveTextFile(flowReportFileName(run, kind), content, kind === "html" ? "HTML report" : "CSV report", kind);
+      const content = kind === "html" ? toFlowHtmlReport(run, { secrets }) : kind === "captures" ? toFlowCaptureCsv(run, { secrets }) : toFlowCsvReport(run, { secrets });
+      const result = await saveTextFile(kind === "captures" ? flowReportFileName(run, "csv").replace(/\.csv$/, " captured values.csv") : flowReportFileName(run, kind), content, kind === "html" ? "HTML report" : kind === "captures" ? "Captured values CSV" : "CSV report", kind === "html" ? "html" : "csv");
       if (result.saved) setMessage(result.path ? `Saved to ${result.path}` : "Report downloaded.");
     } catch (e) {
       setMessage(`Could not save the report: ${e instanceof Error ? e.message : String(e)}`);
@@ -198,6 +198,11 @@ export function FlowRunReport({ runId, onBack, onDelete, onShowCanvas, onRerunFa
           <button className="secondary" onClick={() => void exportReport("csv")}>
             Export CSV report
           </button>
+          {captureLoops(run).length > 0 && (
+            <button className="secondary" onClick={() => void exportReport("captures")} title="One line per loop row with the captured values and a status for each">
+              Export captured values CSV
+            </button>
+          )}
           <OverflowMenu
             label="Run actions"
             items={[{ label: "Delete run", icon: <TrashIcon />, onSelect: () => onDelete(run.id), danger: true, title: "Exported reports are not affected" }]}
