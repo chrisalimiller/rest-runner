@@ -10,7 +10,9 @@ import { nextDueAfter, scheduleProblem, WEEKDAY_NAMES, type Schedule, type Sched
 import type { ConditionSource, Flow, FlowCondition, FlowNode, LoopNode, ScheduleNode } from "../../lib/flows/types";
 import { loopRowIndices, withLoopRows } from "../../lib/flows/loopRows";
 import { loopCaptureSourceIds } from "../../lib/flows/progress";
-import { CaptureEditor } from "../CaptureEditor";
+import { CaptureEditor, type CaptureSample } from "../CaptureEditor";
+import { parseSample, type CaptureRule } from "../../lib/capture";
+import { getFlowRun, listFlowRuns } from "../../lib/flows/flowRunStore";
 import { loopColumnUsage } from "../../lib/flows/loopSettings";
 import type { Vars } from "../../lib/template";
 import type { RowStatus } from "../../lib/rowSelection";
@@ -188,6 +190,24 @@ function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: Lo
   const selected = useMemo(() => new Set(node.data && csv ? loopRowIndices(node.data, csv.rows.length) : []), [node.data, csv]);
   const usage = useMemo(() => (node.data ? loopColumnUsage(flow, node, items, envVars) : null), [flow, node, items, envVars]);
   const captureSources = useMemo(() => loopCaptureSourceIds(flow, node.id).map((id) => ({ id, label: nodeLabel(flow.nodes.find((n) => n.id === id)!, items.suites, items.findRequest) })), [flow, node.id, items]);
+  const loadCaptureSample = async (rule: CaptureRule): Promise<CaptureSample> => {
+    const source = flow.nodes.find((step) => step.id === rule.sourceNodeId);
+    if (source?.type === "run-request") {
+      const summaries = (await listFlowRuns()).filter((run) => run.flowId === flow.id);
+      for (const summary of summaries.slice(0, 3)) {
+        const run = await getFlowRun(summary.id);
+        if (!run?.flow.nodes.some((step) => step.id === source.id && step.type === "run-request" && step.requestId === source.requestId)) continue;
+        for (const step of run.stepList) {
+          if (step.nodeId !== source.id) continue;
+          const outcome = step.child?.results.find((result) => result.outcome?.ok)?.outcome;
+          if (!outcome?.ok) continue;
+          const sample = parseSample(outcome.response);
+          if (sample.ok) return { ...sample, from: `Saved response from ${step.label}.` };
+        }
+      }
+    }
+    return { ok: false, reason: "No usable saved response for this step yet. Type the path or run the flow once." };
+  };
   const setData = (patch: Partial<NonNullable<LoopNode["data"]>>) => node.data && onChange({ ...node, data: { ...node.data, ...patch } });
   const load = async (file: File) => {
     setError(null);
@@ -324,6 +344,7 @@ function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: Lo
             onChange={(captures) => onChange({ ...node, captures: captures.length ? captures : undefined })}
             disabled={locked}
             sources={captureSources}
+            loadSample={loadCaptureSample}
             hint={captureSources.length === 0 ? "Wire a Run request step to \"each row\" first. Its response can then be captured into the run report and exports." : "Save a value from a Run request step's response for every row, such as $.data.account.status. It appears in Rows, the HTML report and the captured values CSV."}
           />
         </details>

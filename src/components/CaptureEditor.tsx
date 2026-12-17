@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cellDisplay, checkCaptureLabel, checkCapturePath, compileCaptureRules, evaluateCaptures, MAX_CAPTURE_LABEL, MAX_CAPTURE_RULES, newCaptureRule, type CaptureRule } from "../lib/capture";
 import { JsonTree } from "./tools/JsonTree";
 import "./captureEditor.css";
@@ -13,7 +13,7 @@ interface Props {
   /** Flows: the Run request steps inside the loop that can supply a value. */
   sources?: { id: string; label: string }[];
   /** Offers "Pick from sample". Called when a picker is opened. */
-  loadSample?: () => Promise<CaptureSample>;
+  loadSample?: (rule: CaptureRule) => Promise<CaptureSample>;
   /** Shown when there are no rules yet. */
   hint?: string;
 }
@@ -32,19 +32,22 @@ function Preview({ rule, sample }: { rule: CaptureRule; sample: unknown }) {
 export function CaptureEditor({ rules, onChange, disabled, sources, loadSample, hint }: Props) {
   const [picking, setPicking] = useState<string | null>(null);
   const [sample, setSample] = useState<CaptureSample | "loading" | null>(null);
+  const sampleRequest = useRef(0);
   const set = (id: string, patch: Partial<CaptureRule>) => onChange(rules.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
-  const togglePick = async (id: string) => {
-    if (picking === id) {
+  const togglePick = async (rule: CaptureRule) => {
+    const request = ++sampleRequest.current;
+    if (picking === rule.id) {
       setPicking(null);
       return;
     }
-    setPicking(id);
-    if (sample === null || (sample !== "loading" && !sample.ok)) {
-      setSample("loading");
-      try {
-        setSample(await loadSample!());
-      } catch {
+    setPicking(rule.id);
+    setSample("loading");
+    try {
+      const next = await loadSample!(rule);
+      if (request === sampleRequest.current) setSample(next);
+    } catch {
+      if (request === sampleRequest.current) {
         setSample({ ok: false, reason: "The sample could not be read." });
       }
     }
@@ -67,7 +70,13 @@ export function CaptureEditor({ rules, onChange, disabled, sources, loadSample, 
               {sources && (
                 <label className="capture-field">
                   <span className="muted small">From step</span>
-                  <select value={sourceMissing ? "" : r.sourceNodeId} disabled={disabled} aria-invalid={sourceMissing} onChange={(e) => set(r.id, { sourceNodeId: e.target.value })}>
+                  <select value={sourceMissing ? "" : r.sourceNodeId} disabled={disabled} aria-invalid={sourceMissing} onChange={(e) => {
+                    if (picking === r.id) {
+                      sampleRequest.current++;
+                      setPicking(null);
+                    }
+                    set(r.id, { sourceNodeId: e.target.value });
+                  }}>
                     <option value="" disabled>
                       Pick a Run request step
                     </option>
@@ -85,7 +94,7 @@ export function CaptureEditor({ rules, onChange, disabled, sources, loadSample, 
               </label>
               <div className="capture-actions">
                 {loadSample && (
-                  <button type="button" className="secondary" disabled={disabled} aria-expanded={picking === r.id} onClick={() => void togglePick(r.id)}>
+                  <button type="button" className="secondary" disabled={disabled || sourceMissing} aria-expanded={picking === r.id} onClick={() => void togglePick(r)}>
                     Pick from sample
                   </button>
                 )}
