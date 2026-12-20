@@ -15,17 +15,17 @@ Deliver the scoped code and test changes on a dedicated worktree branch and prov
 
 ## Principles
 Read before editing:
-- `C:/Users/Chris/.claude/skills/principle-laziness-protocol/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-foundational-thinking/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-model-the-domain/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-subtract-before-you-add/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-sequence-verifiable-units/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-prove-it-works/SKILL.md`
-- For bugs: `C:/Users/Chris/.claude/skills/principle-fix-root-causes/SKILL.md`
-- For TS/Rust code: `C:/Users/Chris/.claude/skills/principle-boundary-discipline/SKILL.md` and `C:/Users/Chris/.claude/skills/principle-type-system-discipline/SKILL.md`
+- `$PSTACK_HOME/principle-laziness-protocol/SKILL.md`
+- `$PSTACK_HOME/principle-foundational-thinking/SKILL.md`
+- `$PSTACK_HOME/principle-model-the-domain/SKILL.md`
+- `$PSTACK_HOME/principle-subtract-before-you-add/SKILL.md`
+- `$PSTACK_HOME/principle-sequence-verifiable-units/SKILL.md`
+- `$PSTACK_HOME/principle-prove-it-works/SKILL.md`
+- For bugs: `$PSTACK_HOME/principle-fix-root-causes/SKILL.md`
+- For TS/Rust code: `$PSTACK_HOME/principle-boundary-discipline/SKILL.md` and `$PSTACK_HOME/principle-type-system-discipline/SKILL.md`
 
 ## Context
-Read `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/index.md`, `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/handoff.md`, and any wiki pages named in the brief.
+Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `$REST_RUNNER_WIKI/rest-runner/handoff.md`, and any wiki pages named in the brief.
 
 ## Process
 1. Confirm the base commit and plan small, ordered commits. For bugs, commit a failing repro test first.

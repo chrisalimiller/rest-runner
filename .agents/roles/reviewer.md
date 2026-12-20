@@ -14,14 +14,14 @@ Audit integrated changes on a dedicated worktree branch and report severity-rank
 
 ## Principles
 Read before reviewing:
-- `C:/Users/Chris/.claude/skills/principle-prove-it-works/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-minimize-reader-load/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-laziness-protocol/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-fix-root-causes/SKILL.md`
-- `C:/Users/Chris/.claude/skills/blast-radius/SKILL.md`
+- `$PSTACK_HOME/principle-prove-it-works/SKILL.md`
+- `$PSTACK_HOME/principle-minimize-reader-load/SKILL.md`
+- `$PSTACK_HOME/principle-laziness-protocol/SKILL.md`
+- `$PSTACK_HOME/principle-fix-root-causes/SKILL.md`
+- `$PSTACK_HOME/blast-radius/SKILL.md`
 
 ## Context
-Read `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/index.md`, `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/handoff.md`, and any wiki pages named in the brief.
+Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `$REST_RUNNER_WIKI/rest-runner/handoff.md`, and any wiki pages named in the brief.
 
 ## Process
 1. Inspect the diff against the base commit and check blast radius across TS `src/lib/`, React `src/components/`, and Rust `src-tauri/src/` IPC/security boundaries.

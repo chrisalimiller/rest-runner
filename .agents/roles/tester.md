@@ -14,12 +14,12 @@ Verify behavior through focused tests and real command runs on a dedicated workt
 
 ## Principles
 Read before working:
-- `C:/Users/Chris/.claude/skills/principle-test-behavior-not-implementation/SKILL.md`
-- `C:/Users/Chris/.claude/skills/principle-prove-it-works/SKILL.md`
-- When measuring timing or perf: `C:/Users/Chris/.claude/skills/principle-explain-the-number/SKILL.md`
+- `$PSTACK_HOME/principle-test-behavior-not-implementation/SKILL.md`
+- `$PSTACK_HOME/principle-prove-it-works/SKILL.md`
+- When measuring timing or perf: `$PSTACK_HOME/principle-explain-the-number/SKILL.md`
 
 ## Context
-Read `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/index.md`, `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/handoff.md`, and any wiki pages named in the brief.
+Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `$REST_RUNNER_WIKI/rest-runner/handoff.md`, and any wiki pages named in the brief.
 
 ## Process
 1. Confirm the base commit and review the brief's pass/fail criteria and target behaviors.

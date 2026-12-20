@@ -13,13 +13,13 @@ Investigate the codebase, runtime behavior, or external documentation and return
 
 ## Principles
 Read before investigating:
-- `C:/Users/Chris/.claude/skills/principle-guard-the-context-window/SKILL.md`
-- `C:/Users/Chris/.claude/skills/how/SKILL.md`
-- `C:/Users/Chris/.claude/skills/why/SKILL.md`
-- `C:/Users/Chris/.claude/skills/poteto-mode/playbooks/investigation.md` (follow its output shape)
+- `$PSTACK_HOME/principle-guard-the-context-window/SKILL.md`
+- `$PSTACK_HOME/how/SKILL.md`
+- `$PSTACK_HOME/why/SKILL.md`
+- `$PSTACK_HOME/poteto-mode/playbooks/investigation.md` (follow its output shape)
 
 ## Context
-Read `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/index.md`, `C:/Users/Chris/OneDrive/Documents/Obsidian Vault/llm-wiki/rest-runner/handoff.md`, and any wiki pages named in the brief.
+Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `$REST_RUNNER_WIKI/rest-runner/handoff.md`, and any wiki pages named in the brief.
 
 ## Process
 1. Narrow the question to specific subsystems (`src/components/`, `src/lib/`, `src-tauri/src/`, or `.github/workflows/`).
