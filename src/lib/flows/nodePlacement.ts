@@ -5,10 +5,15 @@ type Size = { width: number; height: number };
 type Bounds = FlowPosition & Size;
 
 export function addedNodePosition(node: FlowNode, nodes: FlowNode[], measured: ReadonlyMap<string, Partial<Size> | undefined>): FlowPosition {
-  const occupied = nodes.map((other) => {
+  if (node.type === "note") return node.position;
+  const occupied = nodes.filter((other) => other.type !== "note").map((other) => {
     const estimate = nodeSize(other);
     const size = measured.get(other.id);
-    return { ...other.position, width: size?.width ?? estimate.width, height: size?.height ?? estimate.height };
+    return {
+      ...other.position,
+      width: Math.max(estimate.width, size?.width ?? 0),
+      height: Math.max(estimate.height, size?.height ?? 0),
+    };
   });
   return freeNodePosition(node.position, nodeSize(node), occupied);
 }

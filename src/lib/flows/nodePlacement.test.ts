@@ -28,7 +28,7 @@ it("moves a step below a card that overlaps the edge of its proposed position", 
   ])).toEqual({ x: 340, y: 250 });
 });
 
-it("clears a tall note and checks for another card at the new position", () => {
+it("clears a tall obstacle and checks for another card at the new position", () => {
   expect(freeNodePosition({ x: 340, y: 160 }, { width: 220, height: 100 }, [
     { x: 0, y: 100, width: 390, height: 200 },
     { x: 340, y: 390, width: 220, height: 100 },

@@ -21,8 +21,8 @@ import {
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addStepAfter, addStepFromPalette, newEdge, newNode, NODE_TYPE_LABELS, nodeLabel, outputIsFree, STEP_GROUPS } from "../../lib/flows/flows";
-import { nodeSize, tidyFlow } from "../../lib/flows/layout";
-import { freeNodePosition } from "../../lib/flows/nodePlacement";
+import { tidyFlow } from "../../lib/flows/layout";
+import { addedNodePosition } from "../../lib/flows/nodePlacement";
 import { flowNodeAccessibleName, type CanvasStatus } from "../../lib/flows/nodeAccessibility";
 import { chooseView, FIT_PADDING, MIN_ZOOM, READABLE_ZOOM } from "../../lib/flows/view";
 import { nodeDetail, type FlowItems } from "../../lib/flows/items";
@@ -302,12 +302,7 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
 
   const placeNew = useCallback((next: Flow, node: FlowNode) => {
     const measured = new Map(rfNodesRef.current.map((n) => [n.id, n.measured]));
-    const occupied = flowRef.current.nodes.map((n) => {
-      const estimate = nodeSize(n);
-      const size = measured.get(n.id);
-      return { ...n.position, width: size?.width ?? estimate.width, height: size?.height ?? estimate.height };
-    });
-    const position = freeNodePosition(node.position, nodeSize(node), occupied);
+    const position = addedNodePosition(node, flowRef.current.nodes, measured);
     onChange({ ...next, nodes: next.nodes.map((n) => n.id === node.id ? { ...n, position } : n) });
     selectNew(node.id);
   }, [onChange, selectNew]);
