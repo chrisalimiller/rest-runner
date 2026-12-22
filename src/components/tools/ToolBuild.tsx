@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Environment } from "../../lib/environments";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { newId } from "../../lib/ids";
@@ -12,6 +12,7 @@ import type { BlockType, Tool, ToolBlock } from "../../lib/tools/types";
 import { progressCounts } from "../../lib/tools/view";
 import { useToast } from "../shell/Toast";
 import { BlockPage } from "./BlockPage";
+import { BuildBody, type BuildTab } from "./BuildBody";
 import { CallsColumn } from "./CallsColumn";
 import { ConnectDialog, type ConnectTarget } from "./ConnectDialog";
 import { InputControl } from "./InputControl";
@@ -50,6 +51,15 @@ interface Props {
 
 const UNDO_MS = 6000;
 
+/** Below this window height the two Build columns become tabs. */
+const SHORT_WINDOW = "(max-height: 649px)";
+
+function watchShortWindow(onChange: () => void) {
+  const query = window.matchMedia(SHORT_WINDOW);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
 /**
  * Build mode: a Calls list next to the block page. Edits go to a draft (see ToolsApp) and are kept by Save.
  * Run with sample runs the lookup with the sample inputs typed here, so every block fills with a real answer and
@@ -59,6 +69,8 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
   const [selected, setSelected] = useState<string | null>(initialSelectedId ?? null);
   const [connect, setConnect] = useState<ConnectTarget | null>(null);
   const [settings, setSettings] = useState<"inputs" | "settings" | null>(null);
+  const short = useSyncExternalStore(watchShortWindow, () => window.matchMedia(SHORT_WINDOW).matches, () => false);
+  const [tab, setTab] = useState<BuildTab>(initialSelectedId ? "page" : "calls");
 
   const blockers = saveBlockers(tool, findRequest);
   const counts = progressCounts(tool, state.results, state.sending);
@@ -206,32 +218,39 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
           <StarterViews views={starter.views.list} shownIndex={starter.views.shownIndex} onChoose={onStarterView} onDismiss={onStarterDismiss} />
         </div>
       )}
-      <div className="build-body">
-        <CallsColumn
-          tool={tool}
-          findRequest={findRequest}
-          results={state.results}
-          onChange={onChange}
-          onEditInputs={() => setSettings("inputs")}
-          onFillIn={(callId) => setConnect({ callId })}
-          onOpenRequest={actions.onOpenRequest}
-        />
-        <BlockPage
-          tool={tool}
-          state={state}
-          findRequest={findRequest}
-          actions={boardActions}
-          selectedId={selected}
-          onSelect={setSelected}
-          onConnect={(id) => setConnect({ blockId: id })}
-          onBlocks={setBlocks}
-          onTool={onChange}
-          onAdd={addBlockOfType}
-          onDuplicate={(id) => onChange({ ...tool, blocks: duplicateBlock(tool.blocks, id, newId(), tool.layout?.sections) })}
-          onDelete={deleteWithUndo}
-          onStartFromRequest={onStartFromRequest}
-        />
-      </div>
+      <BuildBody
+        tabbed={short}
+        tab={tab}
+        onTab={setTab}
+        calls={
+          <CallsColumn
+            tool={tool}
+            findRequest={findRequest}
+            results={state.results}
+            onChange={onChange}
+            onEditInputs={() => setSettings("inputs")}
+            onFillIn={(callId) => setConnect({ callId })}
+            onOpenRequest={actions.onOpenRequest}
+          />
+        }
+        page={
+          <BlockPage
+            tool={tool}
+            state={state}
+            findRequest={findRequest}
+            actions={boardActions}
+            selectedId={selected}
+            onSelect={setSelected}
+            onConnect={(id) => setConnect({ blockId: id })}
+            onBlocks={setBlocks}
+            onTool={onChange}
+            onAdd={addBlockOfType}
+            onDuplicate={(id) => onChange({ ...tool, blocks: duplicateBlock(tool.blocks, id, newId(), tool.layout?.sections) })}
+            onDelete={deleteWithUndo}
+            onStartFromRequest={onStartFromRequest}
+          />
+        }
+      />
       {connect && (
         <ConnectDialog
           tool={tool}

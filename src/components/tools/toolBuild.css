@@ -55,6 +55,46 @@
   grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
 }
 
+/* Out of the way in tall windows, so each column is a grid item of .build-body itself. */
+.build-panel {
+  display: contents;
+}
+
+/* Short windows (ToolBuild adds .tabbed): Calls and Page share one cell. The hidden one keeps its
+   layout, so its scroll position survives a switch, and visibility takes it out of the tab order. */
+.build-body.tabbed {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.build-tabs {
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.build-body.tabbed .build-panel {
+  display: flex;
+  flex-direction: column;
+  grid-area: 2 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.build-body.tabbed .build-panel > * {
+  flex: 1;
+  min-height: 0;
+}
+
+.build-body.tabbed .build-panel.inactive {
+  visibility: hidden;
+}
+
+.build-body.tabbed .build-calls {
+  max-height: none;
+  border: 0;
+}
+
 .build-col-head {
   display: flex;
   align-items: center;
