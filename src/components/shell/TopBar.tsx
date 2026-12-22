@@ -10,6 +10,7 @@ import { InfoIcon, PencilIcon, SearchIcon } from "./Icons";
 import { useTopBarFit } from "./useTopBarFit";
 import { EnvPicker } from "./EnvPicker";
 import { WindowControls } from "./WindowControls";
+import "./envUnused.css";
 
 export type Mode = "requests" | "testing" | "flows" | "tools";
 
@@ -77,7 +78,7 @@ function useCenterFits(ref: RefObject<HTMLElement | null>, enabled: boolean): bo
 export function TopBar(props: Props) {
   const width = useViewportWidth();
   const headerRef = useRef<HTMLElement>(null);
-  const fit = useTopBarFit(headerRef, `${props.mode}|${props.environments.length}`);
+  const fit = useTopBarFit(headerRef, `${props.mode}|${props.environments.length}|${!!props.envUnused}`);
   // The width rule is the minimum; the measured level can only collapse more.
   const rule = topBarLayout(width, props.environments.length);
   const centered = useCenterFits(headerRef, !props.switcher);
@@ -106,14 +107,17 @@ export function TopBar(props: Props) {
         <kbd>{MOD_KEY} K</kbd>
       </button>
       <span className="topbar-gap" />
-      <EnvSwitch
-        environments={props.environments}
-        activeId={props.activeEnvId}
-        onChange={props.onEnvChange}
-        onEdit={props.onEditEnvironments}
-        title={props.envTitle}
-        dropdown={layout.envDropdown}
-      />
+      <div className={props.envUnused ? "env-unused" : "env-used"}>
+        {props.envUnused && <span className="env-unused-note">Not used by this tool</span>}
+        <EnvSwitch
+          environments={props.environments}
+          activeId={props.activeEnvId}
+          onChange={props.onEnvChange}
+          onEdit={props.onEditEnvironments}
+          title={props.envTitle}
+          dropdown={layout.envDropdown}
+        />
+      </div>
       <button className="icon-btn topbar-about" onClick={openUpdateDialog} aria-label="Settings and about" title="Settings and about">
         <InfoIcon />
       </button>
