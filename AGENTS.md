@@ -10,22 +10,22 @@ REST Runner is a local-first desktop app for sending REST/GraphQL requests, runn
 - Storage helpers in `src/lib/storage.ts` validate parsed shapes and never throw; HTTP results use discriminated unions (`SendOutcome`); Tauri commands in `src-tauri/src/lib.rs` use `#[serde(rename_all = "camelCase")]`, return `Result<T, String>`, and offload blocking cert/keychain I/O with `spawn_blocking`. Secrets are stored in the OS keychain (`src-tauri/src/secrets.rs`), never plain `localStorage`.
 
 ## Setup
-This project runs on pstack with Orca orchestration. `PSTACK_HOME` is the skills directory containing `poteto-mode/`; `REST_RUNNER_WIKI` is the wiki directory containing `rest-runner/` and `_shared/`. Resolve both before opening files or briefing a worker. On Windows use `$env:NAME`, or `[Environment]::GetEnvironmentVariable("NAME", "User")` in an already-running process.
+This project runs on pstack with Orca orchestration. Before using the pstack workflow, set two local environment variables: `PSTACK_HOME` is the skills directory containing `poteto-mode/`; `REST_RUNNER_WIKI` is the wiki directory containing `rest-runner/` and `_shared/`. Resolve them before opening those files or briefing a worker. On Windows use `$env:NAME`, or `[Environment]::GetEnvironmentVariable("NAME", "User")` in an already-running process.
 Install the local Git hooks with `git config --local core.hooksPath .githooks`. The pre-commit hook and CI reject Windows user-directory paths.
 
 ## Who are you
 Take the first that matches.
-- **Worker**: your prompt has Task and Dispatch IDs. Follow that preamble. Read `$PSTACK_HOME/poteto-mode/worker.md`, then `.agents/roles/<your role>.md`, then `.agents/wiki.md`. Your brief plus your role file is the whole bar.
+- **Worker**: your prompt has Task and Dispatch IDs. Follow that preamble. Read `$PSTACK_HOME/poteto-mode/worker.md`, then `.agents/roles/<your role>.md` if your brief names a role, then `.agents/wiki.md`. Your brief plus your role file is the whole bar.
   - Never start agents, by subagent tools or any Orca command. If a pstack skill says to spawn one, do that step yourself.
   - Never ask the human. Make the reversible choice and report what you chose and why. If truly blocked, ask your coordinator.
   - The role's Return format is your report: write it as your reply before sending `worker_done`.
-- **Bot**: you are running as an Orca bot. Your bot instructions apply first, then this file. Read the wiki's `rest-runner/handoff.md` before work. The wiki is the project memory; keep only your own habits in bot memory.
-- **Coordinator**: you are asked to orchestrate. Read `.agents/orchestration.md` before anything else. A bot or chat that orchestrates follows this too.
+- **Bot**: you are running as an Orca bot. Your bot instructions apply first, then this file. Read the wiki's `rest-runner/handoff.md` before work. The wiki is the project memory; keep only your own habits in bot memory. If asked to orchestrate, also follow Coordinator.
+- **Coordinator**: you are asked to orchestrate. Read `.agents/orchestration.md` before anything else. A chat or bot asked to orchestrate follows this.
 - **Chat**: none of the above. Work directly; do not start agents unless asked.
 
 ## Safety
 - Never put secrets, tokens or credentials in code, briefs, commits or the wiki.
-- Ask the user before a force-push to a shared branch, a deploy, data deletion, or a message to anyone outside the run.
+- Get the user's approval before a force-push to a shared branch, a deploy, data deletion, or a message to anyone outside the run; a worker asks its coordinator.
 - Every PR carries artifacts that prove the change, such as before and after screenshots for UI. Follow the Artifacts rule under Commits and PRs in `.agents/orchestration.md`, even outside orchestration.
 
 ## Agent roles
@@ -41,4 +41,4 @@ Role and isolation come from this table. Agent, model, and effort come from `.ag
 
 ## Wiki
 Project wiki: `$REST_RUNNER_WIKI/rest-runner/`  ·  Shared wiki: `$REST_RUNNER_WIKI/_shared/`
-Rules: `.agents/wiki.md`. Children write exactly one file there, their own inbox note. The orchestrator writes everything else.
+Rules: `.agents/wiki.md`. Workers write exactly one file there, their own inbox note. The coordinator writes everything else; a chat or bot that is not coordinating only reads it unless asked.

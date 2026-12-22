@@ -33,7 +33,7 @@
 | `judgment-prose` | lead or researcher | Null means the lead drafts and decides. An explicit target delegates analysis or a draft in the return message. The lead owns the decision and final text. |
 
 ### Briefs
-Children get no conversation history. Point to files instead of pasting their contents. Write it to a file outside the repo's tracked files and pass it with `--spec-file`. Always pass `--task-title`; otherwise the first line becomes the Task title. In order:
+Children get no conversation history. Point to files instead of pasting their contents. Write each brief to a file outside the repo's tracked files and pass it with `--spec-file`. Always pass `--task-title`; otherwise the first line becomes the Task title. In order:
 1. `Read $PSTACK_HOME/poteto-mode/worker.md before anything else.`
 2. Name the concrete role file, for example `Then read AGENTS.md, .agents/roles/panel.md, and .agents/wiki.md.`
 3. The goal.
@@ -49,6 +49,7 @@ Children get no conversation history. Point to files instead of pasting their co
 Starting, messaging, reading and stopping workers follow the Orca guide. For failures and retries, load `orca skills get orchestration --reference references/recovery-and-cleanup.md`.
 
 ### Worktrees and integration
+- When a bot coordinates, `current` is the bot's home, not this repo: give a current-worktree role a rest-runner workspace selector, and add `--repo name:rest-runner` to a new child.
 - New child worktree roles use `--worktree new-child --name <slug> --base-branch <task-branch>`; current worktree roles use `--worktree current` with neither `--name` nor `--base-branch`. Always pass `--base-branch` for a new child, so it starts from the task branch's commits rather than the repo default base. Uncommitted edits don't carry over, so commit before delegating. A fix round that needs the prior worker's branch passes that branch as `--base-branch`.
 - After an implementer or tester finishes: review its diff, then merge its branch into the task branch. Only then delegate the next worktree role (tester or reviewer), so it sees the change.
 - Parallel implementers only on disjoint files (**principle-separate-before-serializing-shared-state**). Otherwise run them one after another.
