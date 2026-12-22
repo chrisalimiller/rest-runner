@@ -25,6 +25,7 @@ import {
   pinMonograms,
   promote,
   reopenClosed,
+  restoreTabs,
   serializeTabs,
   stepTab,
   tabMonogram,
@@ -647,5 +648,66 @@ describe("close others keeping unsaved tabs", () => {
     const r = closeOthersKeepingUnsaved(s, keep, edited, protectedName);
     expect(names(closeKept(pin(r.state, r.kept.ids[0]), r.kept, edited))).toContain("Draft");
     expect(names(closeKept(r.state, r.kept, edited, () => true))).toContain("Draft");
+  });
+});
+
+describe("restoreTabs (undo of a bulk close)", () => {
+  const shape = (s: TabsState) => s.tabs.map((t) => [t.id, t.pinned, t.def]);
+  const gone = (before: TabsState, after: TabsState) => before.tabs.filter((t) => !after.tabs.some((x) => x.id === t.id)).map((t) => t.id);
+
+  it("brings back every removed tab, more than 10, where it was", () => {
+    let before = withTabs(...Array.from({ length: 30 }, (_, i) => req(`T${i}`, i % 2 ? { url: "x" } : {})));
+    before = pin(before, before.tabs[0].id);
+    before = activate(before, before.tabs[7].id);
+    const after = closeSaved(before, () => false);
+    const undone = restoreTabs(after, before, gone(before, after));
+    expect(shape(undone)).toEqual(shape(before));
+    expect(undone.activeId).toBe(before.activeId);
+    expect(undone.closed).toEqual([]);
+  });
+
+  it("restores a Close others followed by Close anyway", () => {
+    const before = withTabs(req("A"), req("Draft", { url: "x" }), req("B"), req("Anchor"));
+    const r = closeOthersKeepingUnsaved(before, before.tabs[3].id, edited);
+    const after = closeKept(r.state, r.kept, edited);
+    expect(shape(restoreTabs(after, before, gone(before, after)))).toEqual(shape(before));
+  });
+
+  it("keeps tabs opened since, and leaves tabs that were not asked for closed", () => {
+    const before = withTabs(req("A"), req("B"), req("C"));
+    let after = closeTab(before, before.tabs[0].id);
+    after = closeTab(after, before.tabs[1].id);
+    after = openInTab(after, req("New"), { preview: false });
+    const undone = restoreTabs(after, before, [before.tabs[1].id]);
+    expect(names(undone)).toEqual(["B", "C", "New"]);
+    expect(undone.closed.map((t) => t.def.name)).toEqual(["A"]);
+  });
+});
+
+describe("reopening a draft whose request is already open", () => {
+  const saved = req("A", { url: "saved" });
+  const closedDraft = () => {
+    let s = withTabs(req("Other"), saved);
+    s = updateActiveDef(s, { url: "draft" });
+    const draftId = s.activeId;
+    s = closeTab(s, draftId, undefined, () => true);
+    return { s: openInTab(s, saved, { preview: false }), draftId };
+  };
+
+  it("opens a different draft as its own tab and keeps both", () => {
+    const { s, draftId } = closedDraft();
+    const r = reopenClosed(s);
+    expect(r.tabs.map((t) => t.def.url)).toEqual(["", "saved", "draft"]);
+    expect(r.activeId).toBe(draftId);
+    expect(r.closed).toEqual([]);
+  });
+
+  it("only activates the open tab when the copy is identical", () => {
+    const { s } = closedDraft();
+    const same = updateActiveDef(s, { url: "draft" });
+    const r = reopenClosed(activate(same, same.tabs[0].id));
+    expect(r.tabs).toHaveLength(2);
+    expect(r.activeId).toBe(same.activeId);
+    expect(r.closed).toEqual([]);
   });
 });

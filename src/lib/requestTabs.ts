@@ -235,16 +235,46 @@ export function closeSaved(s: TabsState, isDirty: (t: RequestTab) => boolean, or
   return removeTabs(s, new Set(s.tabs.filter((t) => !t.pinned && !isDirty(t)).map((t) => t.id)), never, order);
 }
 
-/** Reopens the most recently closed tab (or the closed tab with this tab id) at the end. */
+/**
+ * Reopens the most recently closed tab (or the closed tab with this tab id) at the end. When an open tab already
+ * holds an identical copy it is activated instead; a copy that differs opens as its own tab, so both are kept.
+ */
 export function reopenClosed(s: TabsState, tabId?: string): TabsState {
   const at = tabId === undefined ? 0 : s.closed.findIndex((t) => t.id === tabId);
   const tab = s.closed[at];
   if (!tab) return s;
   const rest = s.closed.filter((_, i) => i !== at);
-  const reopened = s.tabs.some((t) => t.def.id === tab.def.id) ? null : { ...tab, preview: false };
-  if (!reopened) return { ...s, closed: rest, activeId: s.tabs.find((t) => t.def.id === tab.def.id)!.id };
+  const same = s.tabs.find((t) => JSON.stringify(t.def) === JSON.stringify(tab.def));
+  if (same) return { ...s, closed: rest, activeId: same.id };
+  const { unsaved: _, ...open } = tab;
+  const reopened = { ...open, preview: false };
   const tabs = reopened.pinned ? insertPinned(s.tabs, reopened) : [...s.tabs, reopened];
   return { tabs, activeId: reopened.id, closed: rest };
+}
+
+/**
+ * Undoes a bulk close: puts back the tabs of `before` named in `ids`, however many, with their ids, places, pins
+ * and definitions. It does not use the capped closed list. Tabs opened or changed since stay as they are.
+ */
+export function restoreTabs(s: TabsState, before: TabsState, ids: string[]): TabsState {
+  const wanted = new Set(ids);
+  const had = new Set(before.tabs.map((t) => t.id));
+  // Closing everything leaves a new blank tab behind; the restore takes it away again.
+  const placeholder = s.tabs.length === 1 && !had.has(s.tabs[0].id) && isBlankRequest(s.tabs[0].def);
+  const tabs = placeholder ? [] : [...s.tabs];
+  let at = 0;
+  for (const t of before.tabs) {
+    const open = tabs.findIndex((x) => x.id === t.id);
+    if (open >= 0) at = open + 1;
+    else if (wanted.has(t.id)) tabs.splice(at++, 0, t.preview && tabs.some((x) => x.preview) ? { ...t, preview: false } : t);
+  }
+  if (tabs.length === 0) return s;
+  const activeId = wanted.has(before.activeId) || !tabs.some((t) => t.id === s.activeId) ? before.activeId : s.activeId;
+  return {
+    tabs: [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)],
+    activeId: tabs.some((t) => t.id === activeId) ? activeId : tabs[0].id,
+    closed: s.closed.filter((t) => !wanted.has(t.id)),
+  };
 }
 
 function insertPinned(tabs: RequestTab[], tab: RequestTab): RequestTab[] {
