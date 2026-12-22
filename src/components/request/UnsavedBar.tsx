@@ -129,7 +129,7 @@ export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
           </span>
         </button>
       )}
-      <button className="send" onClick={onSave} title={`Save (${shortcut})`}>
+      <button className="secondary" onClick={onSave} title={`Save (${shortcut})`}>
         Save
         <span className="kbd-hint">{shortcut}</span>
       </button>

@@ -66,7 +66,7 @@ export function AssertionEditor({ assertions, onChange, results }: Props) {
               <td className="kv-check">
                 <input type="checkbox" checked={a.enabled} onChange={(e) => update(a.id, { enabled: e.target.checked })} aria-label="Enabled" />
               </td>
-              <td>
+              <td data-label="Check">
                 <select value={a.source} onChange={(e) => update(a.id, { source: e.target.value as AssertionSource })} aria-label="Check">
                   {SOURCES.map((s) => (
                     <option key={s} value={s}>
@@ -75,14 +75,14 @@ export function AssertionEditor({ assertions, onChange, results }: Props) {
                   ))}
                 </select>
               </td>
-              <td>
+              <td data-label="Property">
                 {PROPERTY_HINT[a.source] ? (
                   <input value={a.property} onChange={(e) => update(a.id, { property: e.target.value })} placeholder={PROPERTY_HINT[a.source]} spellCheck={false} aria-label="Property" />
                 ) : (
                   <span className="muted small">—</span>
                 )}
               </td>
-              <td>
+              <td data-label="Condition">
                 <select value={a.op} onChange={(e) => update(a.id, { op: e.target.value as Assertion["op"] })} aria-label="Condition">
                   {OPS_FOR_SOURCE[a.source].map((op) => (
                     <option key={op} value={op}>
@@ -91,7 +91,7 @@ export function AssertionEditor({ assertions, onChange, results }: Props) {
                   ))}
                 </select>
               </td>
-              <td className="expected-cell">
+              <td className="expected-cell" data-label="Expected">
                 {opNeedsValue(a.op) ? (
                   <input
                     value={a.expected}
@@ -106,7 +106,7 @@ export function AssertionEditor({ assertions, onChange, results }: Props) {
                 )}
                 {results && <div className="last-result-inline small">{lastResult(a)}</div>}
               </td>
-              {results && <td className="last-result">{lastResult(a)}</td>}
+              {results && <td className="last-result" data-label="Last result">{lastResult(a)}</td>}
               <td className="kv-del">
                 <button className="icon-btn" onClick={() => onChange(assertions.filter((x) => x.id !== a.id))} aria-label="Remove assertion" title="Remove">
                   ×

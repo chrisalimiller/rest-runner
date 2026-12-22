@@ -4,6 +4,7 @@ import { filterEnvs, loadRecentEnvs, pushRecent, recentEnvs, saveRecentEnvs } fr
 import { moveIndex } from "../../lib/listbox";
 import { ChevronDownIcon, SearchIcon } from "./Icons";
 import { ExitDiv } from "../ExitDiv";
+import { nameFromVisible } from "./accessibleName";
 
 interface Props {
   environments: Environment[];
@@ -140,7 +141,7 @@ export function EnvPicker({ environments, activeId, onChange }: Props) {
         className="env-picker-btn"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`Environment: ${currentName}`}
+        aria-label={nameFromVisible(currentName, "Environment")}
         title={`Environment: ${currentName}`}
         onClick={() => (open ? close() : show())}
         onKeyDown={(e) => {

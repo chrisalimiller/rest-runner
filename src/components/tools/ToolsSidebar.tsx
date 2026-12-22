@@ -4,6 +4,7 @@ import type { LookupRecord, Tool } from "../../lib/tools/types";
 import { inputsSummary } from "../../lib/tools/view";
 import { CollapseIcon } from "../shell/Icons";
 import { ImportButton } from "../shell/ImportButton";
+import { useEscape } from "../useEscape";
 
 interface Props {
   /** The list is folded to a thin rail; the choice is remembered. */
@@ -36,19 +37,13 @@ export function ToolsSidebar({ collapsed, onToggleCollapsed, tools, activeToolId
     const away = (e: MouseEvent) => {
       if (!recentBox.current?.contains(e.target as Node)) setRecentOpen(false);
     };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setRecentOpen(false);
-        recentBox.current?.querySelector<HTMLButtonElement>(".recent-toggle")?.focus();
-      }
-    };
     document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
-    };
+    return () => document.removeEventListener("mousedown", away);
   }, [recentOpen]);
+  useEscape(() => {
+    setRecentOpen(false);
+    recentBox.current?.querySelector<HTMLButtonElement>(".recent-toggle")?.focus();
+  }, recentOpen);
 
   const keepSwitch = (id: string) => (
     <div className="tool-keep-wrap">

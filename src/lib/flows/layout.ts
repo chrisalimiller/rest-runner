@@ -9,7 +9,9 @@ export const NODE_WIDTH = 220;
 /** Card size before it has been measured: a fixed width, and a height that grows with its outputs. */
 export function nodeSize(node: FlowNode): { width: number; height: number } {
   if (node.type === "note") return { width: node.width, height: node.height };
-  return { width: NODE_WIDTH, height: 62 + 16 * NODE_OUTPUTS[node.type].length };
+  // Comfortable density is the tallest. Each output is 16px high, with a 2px gap.
+  const outputs = NODE_OUTPUTS[node.type].length;
+  return { width: NODE_WIDTH, height: 79 + Math.max(0, 18 * outputs - 2) };
 }
 
 const centre = (p: FlowPosition, s: { width: number; height: number }) => ({ x: p.x + s.width / 2, y: p.y + s.height / 2 });

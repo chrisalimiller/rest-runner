@@ -1,15 +1,22 @@
-/* Plan 006: right panels slide over the content on the compositor (transform + opacity, no reflow);
-   the four left sidebars share one drawer curve; secondary disclosures reveal instead of snapping. */
+/* Right panels slide in on the compositor (transform + opacity); the four left sidebars share one drawer
+   curve; secondary disclosures reveal instead of snapping. */
 
 /* ---------- Right panels: Variables, Certificates ---------- */
-/* The slot no longer takes width beside the sections: it floats over their right edge. */
+/* The slot sits below the top bar, over the sections' right edge, so the window buttons, environment picker
+   and drag area never move. From 1100px the sections make room for it; narrower, and in Flows, it floats. */
+.variables-panel.rr-overlay-panel,
+.certs-panel.rr-overlay-panel {
+  width: 320px;
+  max-width: calc(100vw - 24px);
+}
+
 .app-body {
   position: relative;
 }
 
 .app-body > .side-panel-slot {
   position: absolute;
-  top: 0;
+  top: var(--topbar-h);
   right: 0;
   bottom: 0;
   z-index: 65;
@@ -18,16 +25,26 @@
 
 .app-body > .side-panel-slot > * {
   pointer-events: auto;
-}
-
-.variables-panel.rr-overlay-panel,
-.certs-panel.rr-overlay-panel {
-  width: 320px;
-  max-width: calc(100vw - 24px);
   box-shadow: -12px 0 32px var(--shadow-pop);
 }
 
-/* Flows: NodeSettings covers the right column (still reserved by the grid, so the canvas never moves). */
+/* Docked: only what is under the top bar gives up the panel's width. Flows stays floating, because its
+   right column does not shrink and a docked panel would leave no canvas. */
+@media (min-width: 1100px) {
+  .app-body:has(> .side-panel-slot > *) .mode:not(:has(.flows-layout)) {
+    padding-right: 320px;
+  }
+
+  .app-body:has(> .side-panel-slot > *) .mode:not(:has(.flows-layout)) > .topbar {
+    margin-right: -320px;
+  }
+
+  .app-body:not(:has(.root-section:not([hidden]) .flows-layout)) > .side-panel-slot > * {
+    box-shadow: none;
+  }
+}
+
+/* Flows: NodeSettings overlays the reserved right column without changing its width on selection. */
 .flows-layout > .flow-panel.rr-overlay-panel {
   position: absolute;
   top: 0;

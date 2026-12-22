@@ -10,7 +10,7 @@ It searches these groups in one list:
 | --- | --- |
 | **Requests** | The request in the Requests editor |
 | **Examples** | The example (and its sample response) |
-| **History** | An earlier send, with its response, as a sample. A **Clear history** button sits in this group's header |
+| **History** | An earlier send, with its response, as a sample. A **Clear history** button sits at the bottom of Quick open while the group is listed |
 | **Batch runs** | The run in the [run explorer](batch-runs.md#the-run-explorer) |
 | **Suites** | The suite in Testing |
 | **Test cases** | The case, inside its suite |

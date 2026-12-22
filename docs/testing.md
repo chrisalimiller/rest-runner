@@ -4,10 +4,10 @@ Testing mode (the **Testing** tab at the top right) runs **test suites**. A suit
 
 ## The Testing window
 
-- **Left:** your **Suites** (with **New**, **Import** and **Export**) and your **Test runs**. Below 800 px wide this becomes a drop-down.
+- **Left:** your **Suites** (with **New**, **Import** and **Export**) and your **Test runs**. When Testing has less than 800 px of width (an open Variables or Certificates panel takes 320 px from 1100 px up) this becomes a drop-down.
 - **Name in the top bar:** click the suite name to switch suites. The list on the left can be hidden with **«**; this is remembered.
 - **Middle:** the open suite, read as a runbook: one step per case, each with a status disc (✓ passed, ✕ failed, a number when it has not run, a grey number when skipped, a spinner while running). One case is open at a time.
-- **Right:** the **Last run** panel, then live progress while a suite runs. Below 1200 px wide it moves under the suite.
+- **Right:** the **Last run** panel, then live progress while a suite runs. When Testing has 1200 px of width or less it moves under the suite.
 - **Top bar:** Quick open, and an environment switch of its own. The pencil is not shown here: environments are edited in Requests mode, and this switch picks them up when you come back to Testing.
 
 ## Suites

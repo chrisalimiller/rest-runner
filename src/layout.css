@@ -13,7 +13,7 @@
   position: relative;
 }
 
-/* Everything above the status bar: the sections, then the Variables or Certificates panel to their right. */
+/* Everything above the status bar: the sections, and the Variables or Certificates panel on their right. */
 .app-body {
   flex: 1;
   min-height: 0;
@@ -27,10 +27,7 @@
 }
 
 .side-panel-slot {
-  flex: 0 0 auto;
   display: flex;
-  height: 100%;
-  min-width: 0;
 }
 
 .root-section {
@@ -216,13 +213,14 @@ body.dragging-split {
   flex-wrap: nowrap;
   align-items: center;
   gap: 16px;
-  height: calc(52px * var(--ui-scale));
+  height: var(--topbar-h);
   padding: 10px 20px;
   background: var(--bg-inset);
   border-bottom: 1px solid var(--border-muted);
   flex: none;
   position: relative;
-  z-index: 5;
+  /* Above a side panel (65), so the bar's popovers open over it; below dialogs (100). */
+  z-index: 66;
 }
 
 /* Windows: the top bar is the title bar. The window buttons sit flush at the right edge. */
@@ -669,7 +667,6 @@ body.dragging-split {
 .quick-open-backdrop {
   align-items: flex-start;
   padding-top: 10vh;
-  z-index: 40;
 }
 
 .quick-open {
@@ -720,9 +717,6 @@ body.dragging-split {
 }
 
 .quick-open-group-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
   padding: 6px 8px 4px;
   font-size: var(--fs-xs);
   font-weight: 500;
@@ -731,10 +725,8 @@ body.dragging-split {
   color: var(--muted);
 }
 
-.quick-open-group-head .link-btn {
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 400;
+.quick-open-foot .link-btn {
+  margin-left: auto;
 }
 
 .quick-open-item {
@@ -2086,6 +2078,11 @@ button.unfilled-dot:hover {
 
 /* ---------- Testing: layout C ---------- */
 
+/* Columns follow the section's own width, not the window's, since a side panel can take 320px of it. */
+.testing-mode {
+  container: testing / inline-size;
+}
+
 .runbook {
   flex: 1;
   min-height: 0;
@@ -2140,12 +2137,15 @@ button.unfilled-dot:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   padding: 0 6px 4px;
 }
 
 .nav-group-head .sidebar-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -2627,6 +2627,66 @@ body.dragging-case {
   border-bottom: 0;
 }
 
+.assertions {
+  container: checks / inline-size;
+}
+
+/* Too narrow for the table's 600px (plus its border): each check becomes a labelled two-column block. */
+@container checks (width < 602px) {
+  .assertions .table-scroll .assertion-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .assertions .assertion-table thead {
+    display: none;
+  }
+
+  .assertions .assertion-table tbody {
+    display: block;
+  }
+
+  .assertions .assertion-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .assertions .assertion-table tr + tr {
+    border-top: 1px solid var(--border-muted);
+  }
+
+  .assertions .assertion-table td {
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .assertions .assertion-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
+
+  .assertions .assertion-table td.kv-check {
+    grid-column: 1 / -1;
+  }
+
+  .assertions .assertion-table td.kv-del {
+    justify-self: end;
+    align-self: end;
+  }
+
+  .assertions .assertion-table .last-result {
+    overflow-wrap: anywhere;
+  }
+}
+
 .assertion-table input.has-ph {
   color: var(--placeholder-fg);
 }
@@ -2913,7 +2973,7 @@ details.case-try .call-detail {
   position: fixed;
   inset: 0;
   background: var(--scrim-soft);
-  z-index: 20;
+  z-index: 100;
   display: flex;
   justify-content: flex-end;
 }
@@ -2939,7 +2999,7 @@ details.case-try .call-detail {
   flex-wrap: wrap;
 }
 
-@media (max-width: 1200px) {
+@container testing (max-width: 1200px) {
   .runbook {
     grid-template-columns: var(--nav-w, 240px) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
@@ -2967,7 +3027,7 @@ details.case-try .call-detail {
   }
 }
 
-@media (max-width: 800px) {
+@container testing (max-width: 800px) {
   .runbook,
   .runbook.with-report {
     grid-template-columns: minmax(0, 1fr);
@@ -3046,7 +3106,7 @@ details.case-try .call-detail {
   grid-template-columns: minmax(0, 1fr);
 }
 
-@media (max-width: 1200px) {
+@container testing (max-width: 1200px) {
   .last-run {
     max-height: 32vh;
   }
@@ -3775,7 +3835,6 @@ select:focus-visible,
 .unsaved-bar .kbd-hint {
   margin-left: 6px;
   color: inherit;
-  opacity: 0.7;
   font-size: var(--fs-xs);
 }
 
@@ -4065,7 +4124,7 @@ select:focus-visible,
 
 @container (max-width: 440px) {
   .editor-strip .json-status-text,
-  .editor-strip .copy-split-main span {
+  .editor-strip .copy-split-label {
     display: none;
   }
 
@@ -4106,7 +4165,7 @@ select:focus-visible,
 }
 
 .copy-split-caret {
-  width: calc(20px * var(--ui-scale));
+  width: max(24px, calc(24px * var(--ui-scale)));
   padding: 0;
   border-left: 0;
   border-radius: 0 var(--r-sm) var(--r-sm) 0;
@@ -4201,7 +4260,7 @@ body.dragging-split .side-slot {
   }
 }
 
-@media (max-width: 800px) {
+@container testing (max-width: 800px) {
   .runbook > .nav-resize {
     display: none;
   }
