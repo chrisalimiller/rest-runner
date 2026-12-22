@@ -30,10 +30,13 @@ export function useSidePanelEscape(): void {
     let dragging = false;
     const press = () => (dragging = true);
     const release = () => (dragging = false);
-    const releases = ["pointerup", "pointercancel", "dragend", "blur"];
+    const releases = ["pointerup", "pointercancel", "dragend"];
     // Capture phase: some drag handlers stop the event from bubbling.
     window.addEventListener("pointerdown", press, true);
     releases.forEach((type) => window.addEventListener(type, release, true));
+    // Not in the capture phase, which would also hear every element losing focus: the release can be missed
+    // only when the whole window does.
+    window.addEventListener("blur", release);
     const onKey = (e: KeyboardEvent) => {
       const target = e.target instanceof Element ? e.target : null;
       const inPopup = !!target?.closest(POPUP);
@@ -54,6 +57,7 @@ export function useSidePanelEscape(): void {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pointerdown", press, true);
       releases.forEach((type) => window.removeEventListener(type, release, true));
+      window.removeEventListener("blur", release);
     };
   }, []);
 }
