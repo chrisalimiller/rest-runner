@@ -445,7 +445,7 @@ export interface Tool {
  */
 export type CallState = "done" | "skipped" | "network-error" | "stopped";
 
-export type SkipReason = "missing-request" | "needs-value" | "not-confirmed" | "invalid";
+export type SkipReason = "missing-request" | "needs-value" | "not-confirmed" | "invalid" | "other-environment";
 
 export interface CallResult {
   callId: string;
@@ -521,6 +521,8 @@ export interface LookupRun {
 export interface LookupRecord extends LookupRun {
   toolName: string;
   environmentName?: string;
+  /** Null: "No environment". Missing on lookups saved before it was kept, and on samples from a file. */
+  environmentId?: string | null;
   /** Came with an imported tools file ("Sample from the file"): answers someone else got, not a lookup made here. */
   sample?: true;
 }

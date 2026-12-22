@@ -27,6 +27,8 @@ interface Props {
   /** Shows the pencil that opens the environment editor. */
   onEditEnvironments?: () => void;
   envTitle?: string;
+  /** The screen below does not run on the selected environment (a locked tool): the picker is dimmed and says so. */
+  envUnused?: boolean;
 }
 
 export const MODE_LABELS: Record<Mode, string> = { requests: "Requests", testing: "Testing", flows: "Flows", tools: "Tools" };

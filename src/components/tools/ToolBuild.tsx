@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Environment } from "../../lib/environments";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { newId } from "../../lib/ids";
 import { addBlock, blankBlock, blockLabel, deleteBlock, duplicateBlock, saveBlockers } from "../../lib/tools/builder";
@@ -36,7 +35,6 @@ interface Props {
   initialSelectedId?: string | null;
   dirty: boolean;
   findRequest: RequestLookup;
-  environments: Environment[];
   /** The Build mode session: sample input values and the answers of Run with sample. */
   state: SessionState;
   onChange: (tool: Tool) => void;
@@ -63,7 +61,7 @@ const NARROW_WINDOW = "(max-width: 1099px)";
  * Run with sample runs the lookup with the sample inputs typed here, so every block fills with a real answer and
  * the Connect dialog can offer them to click.
  */
-export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environments, state, onChange, onSave, onDiscard, onRunSample, onStop, actions, starter, onStarterView, onStarterDismiss, onStartFromRequest }: Props) {
+export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, state, onChange, onSave, onDiscard, onRunSample, onStop, actions, starter, onStarterView, onStarterDismiss, onStartFromRequest }: Props) {
   const [selected, setSelected] = useState<string | null>(initialSelectedId ?? null);
   const [connect, setConnect] = useState<ConnectTarget | null>(null);
   const [settings, setSettings] = useState<"inputs" | "settings" | null>(null);
@@ -315,7 +313,7 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
           }}
         />
       )}
-      {settings && <ToolSettingsDialog tool={tool} environments={environments} focus={settings} onChange={onChange} onClose={() => setSettings(null)} />}
+      {settings && <ToolSettingsDialog tool={tool} focus={settings} onChange={onChange} onClose={() => setSettings(null)} />}
     </main>
   );
 }

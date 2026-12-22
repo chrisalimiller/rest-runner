@@ -25,7 +25,7 @@ function done(callId: string, body: unknown): CallResult {
 }
 
 function stateOf(results: CallResult[] = [], extra: Partial<SessionState> = {}): SessionState {
-  return { inputs: {}, results: Object.fromEntries(results.map((r) => [r.callId, r])), sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false, ...extra };
+  return { inputs: {}, results: Object.fromEntries(results.map((r) => [r.callId, r])), sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, answersFrom: null, lateAction: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false, ...extra };
 }
 
 const subscriber = done("c-subscriber", { name: "Ada", autoPay: true, account: { id: "A-77", planId: "P-5" } });
@@ -358,15 +358,14 @@ describe("tree and settings", () => {
   });
 
   it("the settings dialog shows inputs and lookup settings", () => {
-    const html = renderToStaticMarkup(<ToolSettingsDialog tool={sampleTool()} environments={[{ id: "e1", name: "Staging", variables: [] } as never]} onChange={noop} onClose={noop} />);
+    const html = renderToStaticMarkup(<ToolSettingsDialog tool={sampleTool()} onChange={noop} onClose={noop} />);
     expect(html).toContain("Subscriber ID");
     expect(html).toContain("Add input");
     expect(html).toContain("Look up when the tool is opened");
-    expect(html).toContain("Staging");
   });
 
   it("the settings dialog offers the refresh choices, with the tool's own selected", () => {
-    const render = (t: Tool) => renderToStaticMarkup(<ToolSettingsDialog tool={t} environments={[]} onChange={noop} onClose={noop} />);
+    const render = (t: Tool) => renderToStaticMarkup(<ToolSettingsDialog tool={t} onChange={noop} onClose={noop} />);
     const html = render({ ...sampleTool(), refresh: { everySeconds: 900 } });
     expect(html).toContain("Refresh by itself");
     for (const label of ["Off", "Every 30 s", "Every 1 min", "Every 5 min", "Every 15 min"]) expect(html).toContain(`>${label}<`);
@@ -375,12 +374,12 @@ describe("tree and settings", () => {
   });
 
   it("the settings dialog includes the Layout tabs option, disabled until a section exists", () => {
-    const plain = renderToStaticMarkup(<ToolSettingsDialog tool={sampleTool()} environments={[]} onChange={noop} onClose={noop} />);
+    const plain = renderToStaticMarkup(<ToolSettingsDialog tool={sampleTool()} onChange={noop} onClose={noop} />);
     expect(plain).toContain("Show sections as tabs in Use mode");
     expect(plain).toMatch(/<input type="checkbox" disabled=""\/><span>Show sections as tabs in Use mode/);
 
     const withTabs: Tool = { ...sampleTool(), layout: { sections: [{ id: "s1", title: "Main" }], tabs: true } };
-    const enabled = renderToStaticMarkup(<ToolSettingsDialog tool={withTabs} environments={[]} onChange={noop} onClose={noop} />);
+    const enabled = renderToStaticMarkup(<ToolSettingsDialog tool={withTabs} onChange={noop} onClose={noop} />);
     expect(enabled).toMatch(/<input type="checkbox" checked=""\/><span>Show sections as tabs in Use mode/);
   });
 
@@ -404,7 +403,7 @@ describe("Build page", () => {
     expect(html).toContain("A request&#x27;s list (use Connect)");
   });
 
-  const props = { findRequest: find, environments: [], onChange: noop, onSave: noop, onDiscard: noop, onRunSample: noop, onStop: noop, actions: { onInput: noop, onOpenRequest: noop, onCopy: noop, onPick: noop, onRetry: noop, onRunAction: noop } };
+  const props = { findRequest: find, onChange: noop, onSave: noop, onDiscard: noop, onRunSample: noop, onStop: noop, actions: { onInput: noop, onOpenRequest: noop, onCopy: noop, onPick: noop, onRetry: noop, onRunAction: noop } };
 
   it("clean tool: Save and Discard are off", () => {
     const html = renderToStaticMarkup(<ToolBuild tool={sampleTool()} dirty={false} state={stateOf()} {...props} />);
