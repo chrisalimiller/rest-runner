@@ -1008,19 +1008,24 @@ export default function App({ active = true, shell, command }: Props) {
     }, target);
   };
 
-  /** Tries everything storage refused again. True when nothing is left waiting. */
+  /** Tries everything storage refused again. */
   const retrySaves = () => {
     const stored = saveFailures.map((store) => [store, write(store)] as const);
-    // The other sections read them again, so what they show next includes what was just stored.
-    if (stored.some(([store, ok]) => store === "environments" && ok)) shell.onDataChanged(["environments"]);
     pendingSaves.retry();
     setHasPendingSaves(pendingSaves.hasPending);
-    return stored.every(([, ok]) => ok) && !pendingSaves.hasPending;
+    return {
+      all: stored.every(([, ok]) => ok) && !pendingSaves.hasPending,
+      environments: stored.some(([store, ok]) => store === "environments" && ok),
+    };
+  };
+  const onRetry = () => {
+    // The other sections read them again, so what they show next includes what was just stored.
+    if (retrySaves().environments) shell.onDataChanged(["environments"]);
   };
   const retrySavesRef = useRef(retrySaves);
   retrySavesRef.current = retrySaves;
   useEffect(() => {
-    setPendingWrites(() => retrySavesRef.current());
+    setPendingWrites(() => retrySavesRef.current().all);
     return () => setPendingWrites(null);
   }, []);
   /** Reads what other sections and imports stored since; anything refused here is applied on top. */
@@ -1963,7 +1968,7 @@ export default function App({ active = true, shell, command }: Props) {
           }}
         />
       )}
-      <SaveFailureNotice message={saveFailureMessage(hasPendingSaves ? recordSave(saveFailures, "collections", false) : saveFailures)} onRetry={retrySaves} />
+      <SaveFailureNotice message={saveFailureMessage(hasPendingSaves ? recordSave(saveFailures, "collections", false) : saveFailures)} onRetry={onRetry} />
     </div>
     </VariablesProvider>
   );
