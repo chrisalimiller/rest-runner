@@ -10,6 +10,8 @@ export interface ToastOptions {
   message: string;
   /** Shows an Undo button; clicking it runs this and dismisses the toast. */
   onUndo?: () => void;
+  /** A second button beside Undo; clicking it runs this and dismisses the toast. */
+  action?: { label: string; onAction: () => void };
   /** Runs when the toast goes away without Undo (use it for deletes that must wait, such as saved runs). */
   onExpire?: () => void;
   ms?: number;
@@ -88,6 +90,17 @@ function ToastView({
       }}
     >
       <span className="toast-text">{item.message}</span>
+      {item.action && (
+        <button
+          className="toast-undo"
+          onClick={() => {
+            item.action?.onAction();
+            onDone(item.id, false);
+          }}
+        >
+          {item.action.label}
+        </button>
+      )}
       {item.onUndo && (
         <button className="toast-undo" onClick={() => onDone(item.id, true)}>
           Undo

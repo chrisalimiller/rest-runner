@@ -142,7 +142,7 @@ Each call gets plain-language **notes** when something is worth knowing: a place
 Buttons at the top of the explorer:
 
 - **← Back to request**
-- **Load this request**: opens the request as it was when the run started, on the Batch run tab.
+- **Load this request**: opens the request as it was when the run started, on the Batch run tab. If the tab for that request has unsaved changes or something running, it opens in a tab of its own instead.
 - **Compare with…**: see [Comparing two runs](#comparing-two-runs).
 - **Export HTML report**, **Export CSV report**
 - **Delete**: removes the run (exported reports are not affected).

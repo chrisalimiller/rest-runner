@@ -30,6 +30,7 @@ If you had requests saved before collections existed, they were moved into a col
 ## Saving
 
 - **Save** (in the ⋯ menu next to Send, or Ctrl/Cmd + S) updates the open request where it already lives. The path above the URL bar says **Unsaved changes** (or **Not saved**) in amber.
+- If storage refuses a save, nothing is saved: the request stays unsaved, a dialog keeps what you typed, and a notice with **Retry** stays until storing works again.
 - The first time you save a new request, a dialog asks for a name and where it goes: an existing collection or folder, or a new collection.
 - The path above the URL bar shows Collection › Folder › request name. Click a collection or folder to open the sidebar at it. Double-click the name, click its pencil, or press F2 to rename the request.
 
@@ -37,9 +38,10 @@ If you had requests saved before collections existed, they were moved into a col
 
 An example is a named copy of a request's payload (URL, params, headers, body, auth and scripts), like Postman's examples, optionally with the response it got.
 
-- **Save as example** (⋯ menu) keeps the current payload as a named example of the open request. The dialog lets you include the last live response as the example's **sample response**.
+- **Save as example** (⋯ menu) makes a named example of the open request. After a send, the example keeps the request and its response as its **sample response**. If you changed the request since sending it, the dialog asks which to keep: **the request as sent, with its response** (the default) or **your current edits, without a response**. Without a response to keep, the example holds the current payload.
 - Examples are listed under their request in the tree. Opening one loads its payload, and shows its sample response if it has one.
-- With an example open, **Set sample response** replaces its sample with the last live response, and Ctrl/Cmd + S saves your edits to the example.
+- With an example open, **Set sample response** replaces its sample with the last live response. If that response came from a different request than the one saved in the example, the example takes the request as sent too, so the two stay a pair. Edits you made after sending stay in the tab as unsaved changes.
+- Ctrl/Cmd + S saves your edits to the example and keeps its sample. If the edits would send something else, the message says the sample is from an earlier version and offers **Remove sample**.
 - You can also use **Add example** in a request's menu.
 
 ## Export and import
