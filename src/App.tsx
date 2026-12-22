@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BatchPane } from "./components/BatchPane";
-import { ExampleDialog, ExportWorkspaceDialog, MoveDialog, SaveRequestDialog, type DestinationChoice } from "./components/CollectionDialogs";
+import { ExampleDialog, ExportWorkspaceDialog, MoveDialog, SaveRequestDialog } from "./components/CollectionDialogs";
 import { CollectionTree, type TreeAction } from "./components/CollectionTree";
 import { EnvironmentEditor } from "./components/EnvironmentEditor";
 import { CurlBanner } from "./components/request/CurlBanner";
@@ -27,7 +27,6 @@ import { VariablesProvider } from "./components/variables/VariablesContext";
 import { showAllVariables, showOwnVariables, VariablesPanel } from "./components/variables/VariablesPanel";
 import type { ShellCommand, ShellProps } from "./Root";
 import {
-  addExample,
   canMove,
   COLLECTIONS_KEY,
   cleanCollections,
@@ -48,11 +47,7 @@ import {
   rename,
   requestDiffers,
   requestNode,
-  sampleFromResponse,
   setExampleResponse,
-  setExampleSample,
-  updateExample,
-  updateRequest,
   type Collection,
   type Destination,
   type RequestExample,
@@ -130,7 +125,8 @@ import {
   type TabsState,
 } from "./lib/requestTabs";
 import { exampleChoice, followSample, restoredSends, runtimesAfterRestore, staleSample, undoLoad, type ExampleChoice } from "./lib/requestWiring";
-import { commitSave, PendingSaves, recordSave, reloadAfterSaveFailure, saveFailureMessage, type SaveFailures, type SaveStore } from "./lib/saveStatus";
+import { commitSave, PendingSaves, recordSave, reloadAfterSaveFailure, saveFailureMessage, type SaveAttempt, type SaveFailures, type SaveStore, type SaveTarget } from "./lib/saveStatus";
+import { planExample, planInsert, planRemoveSample, planSave, planSetSample, resolveDest, sampleKey, saveKey, storedVersion } from "./lib/requestSaves";
 import { applySendChanges, changeByHand, initScriptVars, startSend, undoByHand, type ManualChange, type ScriptVarsState } from "./lib/scriptVars";
 import { SaveFailureNotice } from "./components/request/SaveFailureNotice";
 import { ACTIVE_ENV_KEY, isArray, isString, isStringArray, isStringRecord, load, save } from "./lib/storage";
@@ -345,8 +341,8 @@ export default function App({ active = true, shell, command }: Props) {
   const [saveFailures, setSaveFailures] = useState<SaveFailures>([]);
   const [pendingSaves] = useState(() => new PendingSaves());
   const [hasPendingSaves, setHasPendingSaves] = useState(false);
-  const attemptSave = (key: string, save: (latest: Collection[]) => boolean) => {
-    pendingSaves.attempt(key, () => save(collectionsRef.current));
+  const attemptSave = (key: string, save: (latest: Collection[]) => SaveAttempt, target?: SaveTarget) => {
+    pendingSaves.attempt(key, () => save(collectionsRef.current), target);
     setHasPendingSaves(pendingSaves.hasPending);
   };
   const cancelSave = (key: string) => {
@@ -374,6 +370,13 @@ export default function App({ active = true, shell, command }: Props) {
   const [exportDialog, setExportDialog] = useState(false);
   const toast = useToast();
   const notify = useCallback((message: string) => toast.show({ message }), [toast]);
+  const notSaved = (name: string, why: string) => notify(`"${name}" was not saved: ${why}.`);
+  /** The request a save of `name` writes over, so that a Retry never puts it over a newer copy. */
+  const saveTarget = (id: string, name: string): SaveTarget => ({
+    id,
+    version: () => storedVersion(collectionsRef.current, id),
+    lost: () => notSaved(name, "it was changed or deleted since"),
+  });
   const certificateList = useCertificates();
   const [curlBanners, setCurlBanners] = useState<Record<string, CurlBannerState>>({});
   const [curlDialog, showCurlDialog] = useState<CurlDialogState | null>(null);
@@ -656,13 +659,16 @@ export default function App({ active = true, shell, command }: Props) {
       const { placed, literal, withVars, swaps } = planCurl(command, choice.save ? "new" : choice.openIn, useVars);
       const requested = placed.state.tabs.find((t) => t.id === placed.tabId)!.def;
       const saveChoice = choice.save;
-      const complete = (latest: Collection[]): boolean => {
+      const complete = (latest: Collection[]): SaveAttempt => {
         let saved: CurlBannerState["saved"];
         if (saveChoice) {
-          const destination = resolveDest(latest, saveChoice);
-          if (!destination) return false;
-          const { cols, dest } = destination;
-          if (!commitCollections(insertAt(cols, dest, [requestNode(structuredClone(requested))]))) return false;
+          const plan = planInsert(latest, saveChoice, [requestNode(structuredClone(requested))]);
+          if ("gone" in plan) {
+            notSaved(requested.name, plan.gone);
+            return "gone";
+          }
+          if (!commitCollections(plan.next)) return "refused";
+          const { dest } = plan;
           expand(dest.collectionId, dest.folderId);
           saved = { requestId: requested.id, collectionId: "newCollection" in saveChoice ? dest.collectionId : undefined };
           notify(`Saved "${requested.name}".`);
@@ -678,7 +684,7 @@ export default function App({ active = true, shell, command }: Props) {
             notes: command.notes, summary: command.summary, saved,
           },
         }));
-        return true;
+        return "saved";
       };
       if (saveChoice) attemptSave("curl", complete);
       else complete(collectionsRef.current);
@@ -700,11 +706,13 @@ export default function App({ active = true, shell, command }: Props) {
     const folder = choice.folderName !== "" ? newFolder(choice.folderName) : null;
     const nodes = defs.map((d) => requestNode(d));
     attemptSave("curl", (latest) => {
-      const destination = resolveDest(latest, choice.destination);
-      if (!destination) return false;
-      const { cols, dest } = destination;
-      const next = insertAt(cols, dest, folder ? [{ ...folder, items: nodes }] : nodes);
-      if (!commitCollections(next)) return false;
+      const plan = planInsert(latest, choice.destination, folder ? [{ ...folder, items: nodes }] : nodes);
+      if ("gone" in plan) {
+        notify(`${defs.length} requests from cURL, starting with "${defs[0].name}", were not saved: ${plan.gone}.`);
+        return "gone";
+      }
+      const { next, dest } = plan;
+      if (!commitCollections(next)) return "refused";
       setCurlDialog(null);
       expand(dest.collectionId, dest.folderId, folder?.id);
       applyTabs((s) => openInTab(s, defs[0], { preview: false }));
@@ -724,7 +732,7 @@ export default function App({ active = true, shell, command }: Props) {
           applyTabs((s) => s.tabs.filter((t) => ids.includes(t.def.id)).reduce((acc, t) => discardTab(acc, t.id, displayOrder(acc.tabs, collections)), s));
         },
       });
-      return true;
+      return "saved";
     });
   };
   const dropCurlBanner = (tabId: string) =>
@@ -916,16 +924,16 @@ export default function App({ active = true, shell, command }: Props) {
   const cancel = () => aborts.current.get(activeId)?.abort();
 
   /** Takes back the sample response a save left behind, unless it has been replaced since. */
-  const removeSample = (tabId: string, exampleId: string, sample: SampleResponse) => attemptSave(`tab:${tabId}`, (latest) => {
-    const found = locate(latest, exampleId);
-    if (found?.kind !== "example" || JSON.stringify(found.example.response) !== JSON.stringify(sample)) return false;
-    if (!commitCollections(setExampleResponse(latest, exampleId, undefined))) return false;
+  const removeSample = (exampleId: string, sample: SampleResponse) => attemptSave(sampleKey(exampleId), (latest) => {
+    const plan = planRemoveSample(latest, exampleId, sample);
+    if ("gone" in plan) return "gone";
+    if (!commitCollections(plan.next)) return "refused";
     for (const t of tabsRef.current.tabs) {
       const shown = runtimeRef.current[t.id];
       if (t.def.id === exampleId && shown?.outcomeIsSample && !shown.shownHistoryId) patchRuntime(t.id, { outcome: null, outcomeIsSample: false });
     }
     toast.show({ message: "Removed the sample response.", onUndo: () => setCollections((c) => setExampleResponse(c, exampleId, sample)) });
-    return true;
+    return "saved";
   });
 
   /** Saves a tab's request or example where it already lives. */
@@ -933,39 +941,54 @@ export default function App({ active = true, shell, command }: Props) {
     const tab = tabsRef.current.tabs.find((t) => t.id === tabId);
     if (!tab) return;
     const copy = structuredClone(tab.def);
-    attemptSave(`tab:${tabId}`, (latest) => {
-      const found = locate(latest, copy.id);
-      if (found?.kind !== "request" && found?.kind !== "example") return false;
+    const submitted = collectionsRef.current;
+    attemptSave(saveKey(copy.id), (latest) => {
+      const plan = planSave(latest, submitted, copy);
+      if ("gone" in plan) {
+        if (plan.gone) notSaved(copy.name, plan.gone);
+        return "gone";
+      }
       const stale = staleSample(latest, copy);
-      if (!commitCollections(found.kind === "request" ? updateRequest(latest, copy) : updateExample(latest, copy))) return false;
-      const message = found.kind === "request" ? `Saved "${copy.name}".` : `Saved example "${copy.name}".`;
+      if (!commitCollections(plan.next)) return "refused";
+      const message = locate(latest, copy.id)?.kind === "request" ? `Saved "${copy.name}".` : `Saved example "${copy.name}".`;
       if (stale) {
-        toast.show({ message: `${message} Its sample response is from an earlier version of the request.`, action: { label: "Remove sample", onAction: () => removeSample(tabId, copy.id, stale) } });
+        toast.show({ message: `${message} Its sample response is from an earlier version of the request.`, action: { label: "Remove sample", onAction: () => removeSample(copy.id, stale) } });
       } else notify(message);
-      return true;
-    });
+      return "saved";
+    }, saveTarget(copy.id, copy.name));
   };
 
   const saveCurrent = () => {
     if (located?.kind === "request" || located?.kind === "example") saveTab(activeId);
     else {
-      cancelSave(`tab:${activeId}`);
+      cancelSave(saveKey(def.id));
       setDialog({ type: "save", dest: null });
     }
   };
 
   /** Keeps the live response as the open example's sample, with the request that got it when that differs. */
-  const setSample = (sample: SentSample) => attemptSave(`tab:${activeId}`, (latest) => {
-    const found = locate(latest, def.id);
-    if (found?.kind !== "example") return false;
-    const differs = requestDiffers(found.example.request, sample.def);
-    const next = differs ? setExampleSample(latest, def.id, sample) : setExampleResponse(latest, def.id, sampleFromResponse(sample.response));
-    if (!commitCollections(next)) return false;
-    const replaced = locate(next, def.id);
-    if (differs && replaced?.kind === "example") applyTabs((s) => updateTabDef(s, activeId, (d) => followSample(d, found.example.request, sample.def, replaced.example.request)));
-    notify(differs ? "Saved the request as sent with its response as the sample." : "Saved the response as the sample.");
-    return true;
-  });
+  const setSample = (sample: SentSample) => {
+    const { id, name } = def;
+    const found = locate(collectionsRef.current, id);
+    const differs = found?.kind === "example" && requestDiffers(found.example.request, sample.def);
+    // Only a sample that brings its request with it is a save of the definition.
+    attemptSave(differs ? saveKey(id) : sampleKey(id), (latest) => {
+      const before = locate(latest, id);
+      const plan = planSetSample(latest, id, sample);
+      if ("gone" in plan) {
+        if (plan.gone) notSaved(name, plan.gone);
+        return "gone";
+      }
+      if (!commitCollections(plan.next)) return "refused";
+      const replaced = locate(plan.next, id);
+      const changed = before?.kind === "example" && requestDiffers(before.example.request, sample.def);
+      if (changed && replaced?.kind === "example") {
+        applyTabs((s) => s.tabs.reduce((acc, t) => t.def.id === id ? updateTabDef(acc, t.id, (d) => followSample(d, before.example.request, sample.def, replaced.example.request)) : acc, s));
+      }
+      notify(changed ? "Saved the request as sent with its response as the sample." : "Saved the response as the sample.");
+      return "saved";
+    }, saveTarget(id, name));
+  };
 
   const retrySaves = () => {
     saveFailures.forEach(write);
@@ -1075,18 +1098,6 @@ export default function App({ active = true, shell, command }: Props) {
     applyTabs((s) => promote(s, id));
     patchRuntime(id, showBatch);
     notify(`Loaded the request from the batch run of ${run.csvName}.`);
-  };
-
-  /** Resolves a destination choice, creating a new collection if asked. */
-  const resolveDest = (cols: Collection[], choice: DestinationChoice): { cols: Collection[]; dest: Destination } | null => {
-    if ("dest" in choice) {
-      if (!destinations(cols).some(({ dest }) => dest.collectionId === choice.dest.collectionId && dest.folderId === choice.dest.folderId)) return null;
-      if (!choice.newFolder) return { cols, dest: choice.dest };
-      const f = newFolder(choice.newFolder);
-      return { cols: insertAt(cols, choice.dest, [f]), dest: { collectionId: choice.dest.collectionId, folderId: f.id } };
-    }
-    const c = newCollection(choice.newCollection);
-    return { cols: [...cols, c], dest: { collectionId: c.id, folderId: null } };
   };
 
   const sent = sentSample(rt);
@@ -1647,7 +1658,12 @@ export default function App({ active = true, shell, command }: Props) {
               kind={savedVersion ? "changed" : "new"}
               shortcut={`${MOD_KEY} S`}
               onSave={saveCurrent}
-              onDiscard={() => savedVersion && applyTabs((s) => updateActiveDef(s, () => structuredClone(savedVersion)))}
+              onDiscard={() => {
+                if (!savedVersion) return;
+                pendingSaves.discard(def.id);
+                setHasPendingSaves(pendingSaves.hasPending);
+                applyTabs((s) => updateActiveDef(s, () => structuredClone(savedVersion)));
+              }}
             />
           )}
         </section>
@@ -1768,16 +1784,19 @@ export default function App({ active = true, shell, command }: Props) {
           onClose={() => setDialog(null)}
           onEdit={() => cancelSave("dialog")}
           onSave={(name, choice) => attemptSave("dialog", (latest) => {
-            const destination = resolveDest(latest, choice);
-            if (!destination) return false;
-            const { cols, dest } = destination;
             const copy = { ...structuredClone(def), name };
-            if (locate(latest, copy.id) || !commitCollections(insertAt(cols, dest, [requestNode(copy)]))) return false;
+            const plan = planInsert(latest, choice, [requestNode(copy)]);
+            if ("gone" in plan) {
+              notSaved(name, plan.gone);
+              return "gone";
+            }
+            if (!commitCollections(plan.next)) return "refused";
+            const { dest } = plan;
             applyTabs((t) => updateTabDef(t, activeId, (current) => current === def ? copy : current));
             expand(dest.collectionId, dest.folderId);
             setDialog(null);
             notify(`Saved "${name}".`);
-            return true;
+            return "saved";
           })}
         />
       )}
@@ -1865,17 +1884,20 @@ export default function App({ active = true, shell, command }: Props) {
           onClose={() => setDialog(null)}
           onEdit={() => cancelSave("dialog")}
           onSave={(name, keepResponse) => attemptSave("dialog", (latest) => {
-            if (locate(latest, dialog.requestId)?.kind !== "request") return false;
             const content = exampleContent(dialog.base, keepResponse && dialog.choice.kind !== "none" ? dialog.choice.sample : null);
-            const r = addExample(latest, dialog.requestId, name, content.request, content.response);
-            if (!commitCollections(r.collections)) return false;
+            const r = planExample(latest, dialog.requestId, name, content);
+            if ("gone" in r) {
+              notify(`"${name}" was not saved: the request "${dialog.requestName}" was deleted.`);
+              return "gone";
+            }
+            if (!commitCollections(r.next)) return "refused";
             expand(dialog.requestId);
             // The new example opens in its own tab; with a sample kept, that tab shows it.
             const { id } = openTab(r.example.request, { permanent: true });
             if (content.response) patchRuntime(id, { outcome: sampleOutcome(r.example, content.response, envVars), outcomeIsSample: true });
             setDialog(null);
             notify(`Saved example "${name}".`);
-            return true;
+            return "saved";
           })}
         />
       )}

@@ -83,9 +83,9 @@ it("retries each refused save until it succeeds or is cancelled", () => {
   let writable = false;
   const applied: string[] = [];
   const write = (name: string) => () => {
-    if (!writable) return false;
+    if (!writable) return "refused" as const;
     applied.push(name);
-    return true;
+    return "saved" as const;
   };
   pending.attempt("tab:1", write("original"));
   pending.attempt("tab:2", write("second"));
@@ -96,7 +96,7 @@ it("retries each refused save until it succeeds or is cancelled", () => {
   expect(pending.hasPending).toBe(true);
   writable = true;
   pending.retry();
-  expect(applied).toEqual(["replacement", "second"]);
+  expect(applied).toEqual(["second", "replacement"]);
   expect(pending.hasPending).toBe(false);
 });
 

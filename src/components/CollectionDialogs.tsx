@@ -1,3 +1,4 @@
+import type { DestinationChoice } from "../lib/requestSaves";
 import { useState } from "react";
 import { destinations, type Collection, type Destination } from "../lib/collections";
 import { Modal } from "./shell/Modal";
@@ -86,7 +87,7 @@ export function DestinationPicker({
 }
 
 /** Where to put something. `newFolder` (Move only) creates a folder with that name inside `dest` and puts the item there. */
-export type DestinationChoice = { dest: Destination; newFolder?: string } | { newCollection: string };
+export type { DestinationChoice };
 
 interface SaveProps {
   collections: Collection[];
