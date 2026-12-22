@@ -21,9 +21,12 @@ import {
   mergeCurl,
   newTab,
   openInTab,
+  openSnapshot,
+  planSnapshotOpen,
   pin,
   pinMonograms,
   promote,
+  releaseSavedSnapshots,
   reopenClosed,
   restoreTabs,
   serializeTabs,
@@ -757,5 +760,88 @@ describe("closed drafts across a restart", () => {
       expect(names(back)).toEqual(["Untitled request"]);
       expect(back.closed.map((t) => t.def.name)).toEqual(["Draft"]);
     }
+  });
+});
+
+describe("snapshot tabs", () => {
+  const source = req("A", { url: "current" });
+  const sent = { ...source, url: "as sent" };
+  const key = { kind: "history", id: "h1" } as const;
+  const no = () => false;
+  const opts = { preview: false, isDirty: no, isBusy: no };
+  const saved = () => {
+    const c = newCollection("C");
+    return insertAt([c], { collectionId: c.id, folderId: null }, [requestNode(source)]);
+  };
+
+  it("loads in place only when the matching tab is clean and idle", () => {
+    const s = initialTabs(source);
+    expect(planSnapshotOpen(s, key, sent, no, no)).toBe("load");
+    expect(planSnapshotOpen(s, key, sent, () => true, no)).toBe("snapshot");
+    expect(planSnapshotOpen(s, key, sent, no, () => true)).toBe("snapshot");
+    expect(planSnapshotOpen(initialTabs(req("B")), key, sent, () => true, () => true)).toBe("load");
+  });
+
+  it("opens a separate tab with a fresh request id and leaves the original alone", () => {
+    const s = initialTabs(source);
+    const r = openSnapshot(s, key, sent, opts);
+    expect(r.isNew).toBe(true);
+    expect(r.state.tabs[0]).toBe(s.tabs[0]);
+    expect(r.state.activeId).toBe(r.tabId);
+    expect(active(r.state).def).toEqual({ ...sent, id: active(r.state).def.id });
+    expect(active(r.state).def.id).not.toBe(source.id);
+  });
+
+  it("activates the tab already holding the same snapshot, even beside a clean tab", () => {
+    let s = openSnapshot(initialTabs(source), key, sent, opts).state;
+    const tabId = s.activeId;
+    s = activate(updateActiveDef(s, { url: "my edit" }), s.tabs[0].id);
+    expect(planSnapshotOpen(s, key, sent, no, no)).toBe("snapshot");
+    const again = openSnapshot(s, key, sent, opts);
+    expect(again).toMatchObject({ tabId, isNew: false });
+    expect(again.state.tabs).toHaveLength(2);
+    expect(active(again.state).def.url).toBe("my edit");
+    const otherKind = openSnapshot(again.state, { kind: "run", id: "h1" }, sent, opts);
+    expect(otherKind.isNew).toBe(true);
+  });
+
+  it("a single click reuses the preview tab, unless that tab is busy or has edits", () => {
+    const first = openSnapshot(initialTabs(source), key, sent, { ...opts, preview: true });
+    const next = (over: Partial<typeof opts>) => openSnapshot(first.state, { kind: "history", id: "h2" }, sent, { ...opts, preview: true, ...over }).state;
+    expect(next({}).tabs).toHaveLength(2);
+    expect(next({ isBusy: () => true }).tabs).toHaveLength(3);
+    expect(next({ isDirty: () => true }).tabs).toHaveLength(3);
+  });
+
+  it("counts as unsaved only after an edit, and against the saved version once saved", () => {
+    let s = openSnapshot(initialTabs(source), key, sent, opts).state;
+    expect(isTabDirty(active(s), saved())).toBe(false);
+    s = updateActiveDef(s, { url: "edit" });
+    expect(isTabDirty(active(s), saved())).toBe(true);
+    s = updateActiveDef(s, { url: "as sent" });
+    expect(isTabDirty(active(s), saved())).toBe(false);
+  });
+
+  it("is not persisted while unedited; the source tab is selected on reload", () => {
+    const s = openSnapshot(withTabs(req("First"), source), key, sent, opts).state;
+    const back = loadTabs(JSON.stringify(serializeTabs(s)), null);
+    expect(names(back)).toEqual(["First", "A"]);
+    expect(active(back).def.id).toBe(source.id);
+  });
+
+  it("persists as a normal unsaved tab once edited", () => {
+    const s = updateActiveDef(openSnapshot(initialTabs(source), key, sent, opts).state, { url: "edit" });
+    const back = loadTabs(JSON.stringify(serializeTabs(s)), null);
+    expect(back.tabs.map((t) => t.def.url)).toEqual(["current", "edit"]);
+    expect(isTabDirty(back.tabs[1], saved())).toBe(true);
+  });
+
+  it("is kept, as an ordinary tab, once saved without an edit", () => {
+    const s = openSnapshot(initialTabs(source), key, sent, opts).state;
+    const cols = saved();
+    const withCopy = [{ ...cols[0], items: [...cols[0].items, requestNode(active(s).def)] }];
+    const released = releaseSavedSnapshots(s, withCopy);
+    expect(serializeTabs(released).tabs).toHaveLength(2);
+    expect(releaseSavedSnapshots(s, saved())).toBe(s);
   });
 });
