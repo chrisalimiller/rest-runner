@@ -72,8 +72,9 @@ it("prioritizes open tabs and the newest closed drafts under quota", () => {
   const closed = ["recent", "older", "oldest"].map((id) => ({ ...tab(id, def(id, "/" + id)), unsaved: true }));
   const stored: T.StoredTabs[] = [];
   expect(T.fitTabs({ ...state([open]), closed }, (value) => {
-    stored.push(value);
-    return (value.closed?.length ?? 0) <= 1;
+    const fits = (value.closed?.length ?? 0) <= 1;
+    if (fits) stored.push(value);
+    return fits;
   })).toBe(true);
   expect(stored.at(-1)).toMatchObject({ tabs: [open], closed: [tab("recent", closed[0].def)] });
 });

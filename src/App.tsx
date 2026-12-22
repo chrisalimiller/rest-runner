@@ -116,6 +116,8 @@ import {
   goToTab,
   savedVersionOf,
   fitTabs,
+  saveOverDrafts,
+  type StoredTabs,
   tabHasWork,
   stepTab,
   tabShortcut,
@@ -480,7 +482,8 @@ export default function App({ active = true, shell, command }: Props) {
   };
   /** For explicit saves: the collections change on screen only once storage has taken them. */
   const commitCollections = (next: Collection[]): boolean => {
-    const result = commitSave(next, (value) => save(COLLECTIONS_KEY, value));
+    // The save matters more than closed drafts, which stay reopenable until the app closes.
+    const result = commitSave(next, (value) => saveOverDrafts(() => save(COLLECTIONS_KEY, value), load<StoredTabs | null>(TABS_KEY, null), (t) => save(TABS_KEY, t)));
     if (!result.saved) return false;
     collectionsRef.current = result.value;
     setCollections(result.value);
