@@ -29,6 +29,14 @@
   background: var(--bg);
 }
 
+.flows-empty {
+  grid-column: span 2;
+}
+
+.flows-empty > div {
+  max-width: 480px;
+}
+
 .flow-head {
   display: flex;
   align-items: center;

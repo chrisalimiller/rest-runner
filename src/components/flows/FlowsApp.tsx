@@ -791,7 +791,7 @@ export function FlowsApp({ active, shell, command }: Props) {
             />
           </>
         ) : (
-          <main className="suite-doc testing-empty">
+          <main className="suite-doc testing-empty flows-empty">
             <div>
               <h2>Flows</h2>
               <p className="muted">Order, branching and schedules live here. Checks live in Testing suites, or on a Run request step.</p>
