@@ -4,19 +4,19 @@
   "implementation": {
     "vendor": "anthropic",
     "agent": "claude",
-    "model": "claude-sonnet-5-5",
+    "model": "claude-sonnet-5-6",
     "effort": "medium"
   },
   "feature": {
     "vendor": "anthropic",
     "agent": "claude",
-    "model": "claude-sonnet-5-5",
+    "model": "claude-sonnet-5-6",
     "effort": "medium"
   },
   "refactoring": {
     "vendor": "anthropic",
     "agent": "claude",
-    "model": "claude-sonnet-5-5",
+    "model": "claude-sonnet-5-6",
     "effort": "medium"
   },
   "bug-fix": {
@@ -28,13 +28,13 @@
   "perf-issue": {
     "vendor": "anthropic",
     "agent": "claude",
-    "model": "claude-sonnet-5-5",
+    "model": "claude-sonnet-5-6",
     "effort": "medium"
   },
   "hillclimb": {
     "vendor": "anthropic",
     "agent": "claude",
-    "model": "claude-sonnet-5-5",
+    "model": "claude-sonnet-5-6",
     "effort": "medium"
   },
   "prototype": {
@@ -76,19 +76,19 @@
   "architecture": {
     "vendor": "anthropic",
     "agent": "claude",
-    "model": "claude-opus-5-5",
+    "model": "claude-opus-5-6",
     "effort": "medium"
   },
   "watcher": {
     "vendor": "anthropic",
     "agent": "claude",
-    "model": "claude-sonnet-5-5",
+    "model": "claude-sonnet-5-6",
     "effort": "medium"
   },
   "verification": {
     "vendor": "anthropic",
     "agent": "claude",
-    "model": "claude-sonnet-5-5",
+    "model": "claude-sonnet-5-6",
     "effort": "medium"
   },
   "swarm-verify": {
@@ -106,7 +106,7 @@
   "review": {
     "vendor": "anthropic",
     "agent": "claude",
-    "model": "claude-opus-5-5",
+    "model": "claude-opus-5-6",
     "effort": "xhigh"
   },
   "no-comments": {
@@ -119,7 +119,7 @@
     {
       "vendor": "anthropic",
       "agent": "claude",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "effort": "medium"
     },
     {
@@ -139,7 +139,7 @@
     {
       "vendor": "anthropic",
       "agent": "claude",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "effort": "medium"
     },
     {
@@ -159,7 +159,7 @@
     {
       "vendor": "anthropic",
       "agent": "claude",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "effort": "medium"
     },
     {
@@ -179,7 +179,7 @@
     {
       "vendor": "anthropic",
       "agent": "claude",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "effort": "medium"
     },
     {
@@ -199,7 +199,7 @@
     {
       "vendor": "anthropic",
       "agent": "claude",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "effort": "medium"
     },
     {
