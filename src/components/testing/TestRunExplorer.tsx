@@ -6,7 +6,8 @@ import { saveTextFile } from "../../lib/saveFile";
 import { describeMode } from "../../lib/testing/describe";
 import { iterationText } from "../../lib/testing/caseStatus";
 import { buildGrid } from "../../lib/testing/grid";
-import { failureCheckLabel, failureCheckNames, testReportFileName, toTestCsvReport, toTestHtmlReport } from "../../lib/testing/testReport";
+import { clearReportCheck, matchesReportSelection, reportSelection, toggleReportCase, type ReportSelection } from "../../lib/testing/reportSelection";
+import { failureCheckLabel, testReportFileName, toTestCsvReport, toTestHtmlReport } from "../../lib/testing/testReport";
 import { caseStats, iterationsLabel, sourceLabel, testRunTimes, type TestRun } from "../../lib/testing/testRun";
 import { getTestRun } from "../../lib/testing/testRunStore";
 import { keepSelected } from "../../lib/selection";
@@ -44,8 +45,9 @@ function formatDuration(ms: number): string {
 export function TestRunExplorer({ runId, preloaded, onBack, onOpenFlowRun, backLabel = "← Back to suite", onDelete, initialCaseId, initialCheck, initialIndex }: Props) {
   const [run, setRun] = useState<TestRun | null | undefined>(undefined);
   const [filter, setFilter] = useState<Filter>("all");
-  const [caseFilter, setCaseFilter] = useState<string | null>(null);
-  const [checkFilter, setCheckFilter] = useState<string | null>(initialCheck ?? null);
+  const [selection, setSelection] = useState<ReportSelection>(null);
+  const caseFilter = selection?.caseId;
+  const checkFilter = selection?.check;
   const [failuresFirst, setFailuresFirst] = useState(true);
   const [view, setView] = useState<"list" | "grid">("list");
   const [query, setQuery] = useState("");
@@ -58,13 +60,13 @@ export function TestRunExplorer({ runId, preloaded, onBack, onOpenFlowRun, backL
     let live = true;
     setRun(undefined);
     setMessage(null);
-    setCaseFilter(initialCaseId ?? null);
-    setCheckFilter(initialCheck ?? null);
+    const initialSelection = reportSelection(initialCaseId, initialCheck);
+    setSelection(initialSelection);
     (preloaded ? Promise.resolve(preloaded) : runId ? getTestRun(runId) : Promise.resolve(undefined))
       .then((r) => {
         if (!live) return;
         setRun(r ?? null);
-        const firstFail = r?.results.findIndex((x) => !x.passed && (!initialCheck || failureCheckNames(x).includes(initialCheck)) && (!initialCaseId || x.caseId === initialCaseId)) ?? -1;
+        const firstFail = r?.results.findIndex((x) => !x.passed && matchesReportSelection(x, initialSelection)) ?? -1;
         const wanted = initialIndex !== undefined && r && initialIndex < r.results.length ? initialIndex : null;
         setSelected(r && r.results.length ? (wanted ?? Math.max(0, firstFail)) : null);
       })
@@ -78,8 +80,8 @@ export function TestRunExplorer({ runId, preloaded, onBack, onOpenFlowRun, backL
   const perCase = useMemo(() => (run ? caseStats(run) : []), [run]);
   const times = useMemo(() => (run ? testRunTimes(run) : null), [run]);
   const checkLabel = useMemo(
-    () => run && initialCaseId && checkFilter ? failureCheckLabel(run, initialCaseId, checkFilter) : undefined,
-    [run, initialCaseId, checkFilter],
+    () => run && caseFilter && checkFilter ? failureCheckLabel(run, caseFilter, checkFilter) : undefined,
+    [run, caseFilter, checkFilter],
   );
 
   const filtered = useMemo(() => {
@@ -90,8 +92,7 @@ export function TestRunExplorer({ runId, preloaded, onBack, onOpenFlowRun, backL
       .filter(({ r }) => {
         if (filter === "passed" && !r.passed) return false;
         if (filter === "failed" && r.passed) return false;
-        if (caseFilter && r.caseId !== caseFilter) return false;
-        if (checkFilter && !failureCheckNames(r).includes(checkFilter)) return false;
+        if (!matchesReportSelection(r, selection)) return false;
         if (!q) return true;
         const hay = `${iterationText(r)} ${r.caseName} ${resultStatus(r).label} ${r.outcome?.request.url ?? ""} ${Object.values(r.vars).join(" ")} ${r.checks
           .map((c) => `${c.name} ${c.message ?? ""}`)
@@ -100,7 +101,7 @@ export function TestRunExplorer({ runId, preloaded, onBack, onOpenFlowRun, backL
       });
     // With CSV data, the rows that failed come first so they are not buried under hundreds of passes.
     return run.csvName && failuresFirst ? [...list.filter(({ r }) => !r.passed), ...list.filter(({ r }) => r.passed)] : list;
-  }, [run, filter, caseFilter, checkFilter, failuresFirst, query]);
+  }, [run, filter, selection, failuresFirst, query]);
 
   useEffect(() => setLimit(PAGE_SIZE), [filter, caseFilter, checkFilter, query]);
   // In the list, a filter that hides the selected result moves the selection, so the detail matches the list.
@@ -241,7 +242,7 @@ export function TestRunExplorer({ runId, preloaded, onBack, onOpenFlowRun, backL
               <tr
                 key={c.caseId}
                 className={caseFilter === c.caseId ? "selected" : ""}
-                onClick={() => setCaseFilter(caseFilter === c.caseId ? null : c.caseId)}
+                onClick={() => setSelection((current) => toggleReportCase(current, c.caseId))}
                 title="Show only this case's results"
               >
                 <td>{c.caseIndex + 1}</td>
@@ -260,7 +261,7 @@ export function TestRunExplorer({ runId, preloaded, onBack, onOpenFlowRun, backL
 
       <div className="explorer-meta small">
         {caseFilter && (
-          <button className="chip active" onClick={() => setCaseFilter(null)}>
+          <button className="chip active" onClick={() => setSelection(null)}>
             Case: {perCase.find((c) => c.caseId === caseFilter)?.caseName} ×
           </button>
         )}
@@ -268,7 +269,7 @@ export function TestRunExplorer({ runId, preloaded, onBack, onOpenFlowRun, backL
           <button
             className="chip active"
             style={{ display: "inline-flex", alignItems: "center", gap: 4, minWidth: 0, maxWidth: "min(100%, 36rem)" }}
-            onClick={() => setCheckFilter(null)}
+            onClick={() => setSelection(clearReportCheck)}
             title={checkLabel ? `${checkLabel.caseName} · ${checkLabel.checkName}` : undefined}
             aria-label={checkLabel ? `Remove check filter: ${checkLabel.checkName}` : "Remove check filter"}
           >

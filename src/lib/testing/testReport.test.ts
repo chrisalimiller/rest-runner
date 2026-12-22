@@ -7,6 +7,7 @@ import { CALL_COLUMNS } from "../reportCsv";
 import { failureCheckLabel, failureCheckNames, groupFailures, toTestCsvReport, toTestHtmlReport } from "./testReport";
 import type { CaseResult } from "./types";
 import { evaluateAssertion } from "./assertions";
+import { clearReportCheck, matchesReportSelection, reportSelection, toggleReportCase, type ReportSelection } from "./reportSelection";
 
 const suite = { ...newSuite("Smoke <tests>"), cases: [newTestCase()] };
 suite.cases[0].name = "Get user";
@@ -114,13 +115,17 @@ describe("groupFailures", () => {
     const group = groupFailures(results, cases).find((g) => g.caseName === "Get user")!;
     expect(group).toMatchObject({ checkFilter: "Assertion 1", checkName: "Body contains ok" });
 
-    // Mirror the explorer's independent filters to reproduce the case transitions.
-    const shown = (caseId: string | null) => results
-      .filter((r) => (!caseId || r.caseId === caseId) && failureCheckNames(r).includes(group.checkFilter))
+    const selected = reportSelection(group.caseId, group.checkFilter);
+    const shown = (selection: ReportSelection) => results
+      .filter((r) => matchesReportSelection(r, selection))
       .map((r) => r.caseName);
-    expect(shown(group.caseId)).toEqual(Array(3).fill("Get user"));
-    expect(shown(null)).toEqual(results.map((r) => r.caseName));
-    expect(shown(cases[2].id)).toEqual(Array(3).fill("List orders"));
+    expect(shown(selected)).toEqual(Array(3).fill("Get user"));
+    expect(shown(toggleReportCase(selected, group.caseId))).toEqual(results.map((r) => r.caseName));
+    const changedCase = toggleReportCase(selected, cases[2].id);
+    expect(changedCase?.check).toBeUndefined();
+    expect(shown(changedCase)).toEqual(Array(3).fill("List orders"));
+    expect(clearReportCheck(selected)).toEqual(reportSelection(group.caseId));
+    expect(reportSelection(undefined, group.checkFilter)).toBeNull();
   });
 
   it("recovers assertion identity and its template from a saved run with resolved check names", () => {
