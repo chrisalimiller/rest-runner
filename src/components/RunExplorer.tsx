@@ -6,7 +6,7 @@ import { toCsvReport, toHtmlReport, reportFileName } from "../lib/report";
 import { durationOf, runStats, statusLabel, type Run } from "../lib/run";
 import { getRun } from "../lib/runStore";
 import { saveTextFile } from "../lib/saveFile";
-import { runUrlLabels, type UrlLabel } from "../lib/runUrl";
+import { urlLabel, urlValueColumns, type UrlLabel } from "../lib/runUrl";
 import { keepSelected } from "../lib/selection";
 import { CallDetail } from "./CallDetail";
 import { RunCompare } from "./RunCompare";
@@ -72,6 +72,9 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
 
   const stats = useMemo(() => (run ? runStats(run) : null), [run]);
 
+  // Over every row, not the filtered ones, so a cell does not change while you search.
+  const valueColumns = useMemo(() => (run ? urlValueColumns(run) : null), [run]);
+
   const filtered = useMemo(() => {
     if (!run) return [];
     const q = query.trim().toLowerCase();
@@ -93,11 +96,8 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
     if (next !== selected) setSelected(next);
   }, [filtered]);
 
-  // Over every row, not the filtered ones, so a cell does not change while you search.
-  const urlLabels = run ? runUrlLabels(run, mask) : null;
-
   if (run === undefined) return <section className="explorer muted">Loading run…</section>;
-  if (run === null || !stats || !urlLabels)
+  if (run === null || !stats)
     return (
       <section className="explorer">
         <button className="link-btn" onClick={onBack}>
@@ -111,7 +111,6 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
 
   const visible = filtered.slice(0, limit);
   const captured = run.capture?.columns ?? [];
-  const showsValues = [...urlLabels.values()].some((l) => l.values);
   const capturedLabels = displayLabels(captured);
   const entry = run.entries.find((e) => e.index === selected) ?? null;
 
@@ -264,7 +263,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
                   <th>Row</th>
                   <th>Status</th>
                   <th>Time</th>
-                  <th>{showsValues ? "CSV values" : "URL"}</th>
+                  <th>{valueColumns ? "CSV values" : "URL"}</th>
                   {captured.map((c, i) => (
                     <th key={c.ruleId} className="capture-col" title={c.path}>
                       {capturedLabels[i]}
@@ -283,7 +282,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
                       <span className={`status ${e.outcome.ok ? statusClass(e.outcome.response.status) : "bad"}`}>{statusLabel(e.outcome)}</span>
                     </td>
                     <td>{durationOf(e.outcome)} ms</td>
-                    <UrlCell label={urlLabels.get(e.index)!} />
+                    <UrlCell label={urlLabel(e, valueColumns, mask)} />
                     {alignCells(captured, e.captures).map((c, i) => {
                       const d = cellDisplay(c);
                       return (

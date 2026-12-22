@@ -25,26 +25,29 @@ export function urlPathAndQuery(url: string): string {
   return rest.startsWith("/") ? rest : `/${rest}`;
 }
 
-/** What the URL column shows for each row of a run, by row index. */
-export function runUrlLabels(run: LabelledRun, mask: (text: string) => string): Map<number, UrlLabel> {
+/**
+ * The CSV columns to show instead of each row's URL, or null when the URLs tell rows apart.
+ * Reads every row and masks nothing, so work it out once per loaded run. Never display its input.
+ */
+export function urlValueColumns(run: LabelledRun): string[] | null {
   // Columns the request reads anywhere (URL, headers, body, auth) whose value differs between rows.
   const substituted = findPlaceholders(JSON.stringify(run.request)).filter(
     (name) => run.columns.includes(name) && new Set(run.entries.map((e) => e.vars[name])).size > 1,
   );
-  const rows = run.entries.map((e) => {
-    const url = mask(e.outcome.request.url);
-    const values = substituted.map((name): [string, string] => [name, mask(e.vars[name] ?? "")]);
-    return { index: e.index, url, path: urlPathAndQuery(url), values };
-  });
-
   const valuesByVisible = new Map<string, string>();
-  const alike = rows.some((r) => {
-    const visible = r.path.slice(0, VISIBLE_URL_CHARS);
-    const values = JSON.stringify(r.values);
+  const alike = run.entries.some((e) => {
+    const visible = urlPathAndQuery(e.outcome.request.url).slice(0, VISIBLE_URL_CHARS);
+    const values = JSON.stringify(substituted.map((name) => e.vars[name] ?? ""));
     const earlier = valuesByVisible.get(visible);
     valuesByVisible.set(visible, values);
     return earlier !== undefined && earlier !== values;
   });
+  return alike ? substituted : null;
+}
 
-  return new Map(rows.map(({ index, url, path, values }) => [index, { url, path, values: alike ? values : null }]));
+/** What the URL column shows for one row, masked. */
+export function urlLabel(entry: LabelledRun["entries"][number], valueColumns: string[] | null, mask: (text: string) => string): UrlLabel {
+  const url = mask(entry.outcome.request.url);
+  const values = valueColumns?.map((name): [string, string] => [name, mask(entry.vars[name] ?? "")]) ?? null;
+  return { url, path: urlPathAndQuery(url), values };
 }

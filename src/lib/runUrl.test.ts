@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newRequest } from "./defaults";
 import type { Vars } from "./template";
-import { runUrlLabels, urlPathAndQuery, VISIBLE_URL_CHARS } from "./runUrl";
+import { urlLabel, urlPathAndQuery, urlValueColumns, VISIBLE_URL_CHARS } from "./runUrl";
 
 describe("urlPathAndQuery", () => {
   it("drops the scheme and host", () => {
@@ -27,10 +27,15 @@ function labels(template: string, urlOf: (v: Vars) => string, rows: Vars[], mask
     columns: Object.keys(rows[0]),
     entries: rows.map((vars, index) => ({ index, vars, outcome: { request: { url: urlOf(vars) } } })),
   };
-  return [...runUrlLabels(run, mask).values()];
+  return labelsOf(run, mask);
 }
 
-describe("runUrlLabels", () => {
+function labelsOf(run: Parameters<typeof urlValueColumns>[0], mask: (text: string) => string) {
+  const columns = urlValueColumns(run);
+  return run.entries.map((e) => urlLabel(e, columns, mask));
+}
+
+describe("run URL labels", () => {
   const long = "/api/v2/organisations/acme/subscribers/search?region=eu&name={{name}}";
   const longUrl = (v: Vars) => `http://h${long.replace("{{name}}", v.name)}`;
 
@@ -59,7 +64,7 @@ describe("runUrlLabels", () => {
       columns: ["name"],
       entries: ["Ada", "Grace"].map((name, index) => ({ index, vars: { name }, outcome: { request: { url: "http://h/search" } } })),
     };
-    expect([...runUrlLabels(run, plain).values()].map((l) => l.values)).toEqual([[["name", "Ada"]], [["name", "Grace"]]]);
+    expect(labelsOf(run, plain).map((l) => l.values)).toEqual([[["name", "Ada"]], [["name", "Grace"]]]);
   });
 
   it("keeps the URL when two rows are truly the same", () => {
@@ -73,5 +78,35 @@ describe("runUrlLabels", () => {
     expect(out[0].url).not.toContain("hunter2");
     expect(out[0].path).not.toContain("hunter2");
     expect(out[0].values).toEqual([["name", "••••"]]);
+  });
+});
+
+describe("masking split", () => {
+  const mask = (s: string) => s.replace(/hunter2|s3cr3t/g, "••••");
+  const rows = ["Ada", "s3cr3t", "Grace"].map((name, index) => ({
+    index,
+    vars: { name },
+    outcome: { request: { url: `http://h/api/v2/organisations/acme/search?key=hunter2&name=${name}` } },
+  }));
+  const run = { request: { ...newRequest(), url: "http://h/?name={{name}}" }, columns: ["name"], entries: rows };
+
+  it("chooses the value columns without a masker, once for the whole run", () => {
+    expect(urlValueColumns(run)).toEqual(["name"]);
+  });
+
+  it("masks only the row asked for, including a secret in the URL and in a CSV value", () => {
+    const seen: string[] = [];
+    const out = urlLabel(rows[1], ["name"], (s) => (seen.push(s), mask(s)));
+    expect(seen).toEqual([rows[1].outcome.request.url, "s3cr3t"]);
+    expect(out).toEqual({
+      url: "http://h/api/v2/organisations/acme/search?key=••••&name=••••",
+      path: "/api/v2/organisations/acme/search?key=••••&name=••••",
+      values: [["name", "••••"]],
+    });
+  });
+
+  it("uses the masker it is given each time", () => {
+    expect(urlLabel(rows[1], ["name"], plain).values).toEqual([["name", "s3cr3t"]]);
+    expect(urlLabel(rows[1], ["name"], mask).values).toEqual([["name", "••••"]]);
   });
 });
