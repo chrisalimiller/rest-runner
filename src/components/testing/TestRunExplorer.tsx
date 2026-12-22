@@ -6,7 +6,7 @@ import { saveTextFile } from "../../lib/saveFile";
 import { describeMode } from "../../lib/testing/describe";
 import { iterationText } from "../../lib/testing/caseStatus";
 import { buildGrid } from "../../lib/testing/grid";
-import { failureCheckNames, testReportFileName, toTestCsvReport, toTestHtmlReport } from "../../lib/testing/testReport";
+import { failureCheckLabel, failureCheckNames, testReportFileName, toTestCsvReport, toTestHtmlReport } from "../../lib/testing/testReport";
 import { caseStats, iterationsLabel, sourceLabel, testRunTimes, type TestRun } from "../../lib/testing/testRun";
 import { getTestRun } from "../../lib/testing/testRunStore";
 import { keepSelected } from "../../lib/selection";
@@ -77,6 +77,10 @@ export function TestRunExplorer({ runId, preloaded, onBack, onOpenFlowRun, backL
   const grid = useMemo(() => (run && run.csvName ? buildGrid(run, failuresFirst) : null), [run, failuresFirst]);
   const perCase = useMemo(() => (run ? caseStats(run) : []), [run]);
   const times = useMemo(() => (run ? testRunTimes(run) : null), [run]);
+  const checkLabel = useMemo(
+    () => run && initialCaseId && checkFilter ? failureCheckLabel(run, initialCaseId, checkFilter) : undefined,
+    [run, initialCaseId, checkFilter],
+  );
 
   const filtered = useMemo(() => {
     if (!run) return [];
@@ -261,8 +265,17 @@ export function TestRunExplorer({ runId, preloaded, onBack, onOpenFlowRun, backL
           </button>
         )}
         {checkFilter && (
-          <button className="chip active" onClick={() => setCheckFilter(null)}>
-            Check: {checkFilter} ×
+          <button
+            className="chip active"
+            style={{ display: "inline-flex", alignItems: "center", gap: 4, minWidth: 0, maxWidth: "min(100%, 36rem)" }}
+            onClick={() => setCheckFilter(null)}
+            title={checkLabel ? `${checkLabel.caseName} · ${checkLabel.checkName}` : undefined}
+            aria-label={checkLabel ? `Remove check filter: ${checkLabel.checkName}` : "Remove check filter"}
+          >
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              Check: {checkLabel?.checkName ?? "Failed check"}
+            </span>
+            <span aria-hidden="true" style={{ flexShrink: 0 }}>×</span>
           </button>
         )}
         {grid && (

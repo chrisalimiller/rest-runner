@@ -59,6 +59,16 @@ export function failureCheckNames(r: CaseResult): string[] {
   return failureEntries(r).map((entry) => entry.filter);
 }
 
+/** Resolve a case-scoped filter to the same label shown in the failure summary. */
+export function failureCheckLabel(run: TestRun, caseId: string, filter: string) {
+  const assertions = run.suite.cases.find((tc) => tc.id === caseId)?.assertions.filter((a) => a.enabled);
+  for (const result of run.results) {
+    if (result.caseId !== caseId) continue;
+    const entry = failureEntries(result, assertions).find((entry) => entry.filter === filter);
+    if (entry) return { caseName: result.caseName, checkName: entry.name };
+  }
+}
+
 /** Failed results grouped by case and failing check, most frequent first, so 40 failures of one check read as one line. */
 export function groupFailures(results: CaseResult[], cases: readonly TestCase[] = []): FailureGroup[] {
   const assertionsByCase = new Map(cases.map((tc) => [tc.id, tc.assertions.filter((a) => a.enabled)]));

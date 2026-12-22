@@ -4,7 +4,7 @@ import { newAssertion, newSuite, newTestCase } from "./suites";
 import { buildTestRun } from "./testRun";
 import { parseRecords } from "../csv";
 import { CALL_COLUMNS } from "../reportCsv";
-import { failureCheckNames, groupFailures, toTestCsvReport, toTestHtmlReport } from "./testReport";
+import { failureCheckLabel, failureCheckNames, groupFailures, toTestCsvReport, toTestHtmlReport } from "./testReport";
 import type { CaseResult } from "./types";
 import { evaluateAssertion } from "./assertions";
 
@@ -121,6 +121,10 @@ describe("groupFailures", () => {
       { caseName: "First case", checkName: "JSON path $.id equals {{id}}", rows: [0] },
     ]);
     for (const group of groups) {
+      expect(failureCheckLabel(saved, group.caseId, group.checkFilter)).toEqual({
+        caseName: group.caseName,
+        checkName: group.checkName,
+      });
       const matchedRows = saved.results
         .filter((r) => r.caseId === group.caseId && failureCheckNames(r).includes(group.checkFilter))
         .map((r) => r.rowIndex);
@@ -164,6 +168,26 @@ describe("groupFailures", () => {
     const groups = groupFailures([noResponse, notSent]);
     expect(groups.map((g) => g.checkName).sort()).toEqual(["No response", "Not sent"]);
     expect(groups.find((g) => g.checkName === "No response")?.worstActual).toBe("timeout");
+    expect(failureCheckLabel({ ...run, results: [noResponse, notSent] }, noResponse.caseId, "No response"))
+      .toEqual({ caseName: "Get user", checkName: "No response" });
+    expect(failureCheckNames(noResponse)).toEqual(["No response"]);
+  });
+
+  it("looks up script failures by their source and name", () => {
+    const pre = { ...result(false, 0), checks: [{ name: "Validate user", passed: false, source: "pre-script" as const }] };
+    const post = { ...result(false, 1), checks: [{ name: "Validate user", passed: false, source: "post-script" as const }] };
+    const scriptRun = { ...run, results: [pre, post] };
+    const groups = groupFailures(scriptRun.results, scriptRun.suite.cases);
+    expect(groups.map((group) => group.checkFilter)).toEqual([
+      "Pre-request script · Validate user",
+      "Post-response script · Validate user",
+    ]);
+    for (const [index, group] of groups.entries()) {
+      expect(failureCheckLabel(scriptRun, group.caseId, group.checkFilter))
+        .toEqual({ caseName: "Get user", checkName: "Validate user" });
+      expect(scriptRun.results.filter((row) => failureCheckNames(row).includes(group.checkFilter)))
+        .toEqual([scriptRun.results[index]]);
+    }
   });
 
   it("uses the iteration when there is no CSV", () => {

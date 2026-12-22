@@ -122,7 +122,7 @@ export function LastRunPanel({ live, run, onOpenReport }: Props) {
                   key={JSON.stringify([g.caseId, g.checkFilter])}
                   className="failure-row failure-group"
                   onClick={() => onOpenReport(run.id, g.caseId, undefined, g.checkFilter)}
-                  title={`${g.caseName} · ${g.checkName} · ${summary} (${g.checkFilter})`}
+                  title={`${g.caseName} · ${g.checkName} · ${summary}`}
                 >
                   <span className="failure-case">{g.caseName}</span>
                   <span className="tone-bad failure-reason">{g.checkName}</span>
