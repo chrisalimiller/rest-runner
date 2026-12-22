@@ -213,7 +213,7 @@ describe("tools file version 5", () => {
   it("is written to the file, read back by this app, and refused by an older one", () => {
     const file = JSON.parse(toToolsFile([withImage], [newCollection("API")]));
     expect(file.version).toBe(5);
-    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].blocks.some((b) => b.type === "image")).toBe(true);
+    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [], environments: [] }).tools[0].blocks.some((b) => b.type === "image")).toBe(true);
     expect(() => assertToolsVersionReadable(6)).not.toThrow();
     expect(() => assertToolsVersionReadable(7)).not.toThrow();
     expect(() => assertToolsVersionReadable(8)).toThrow("This file needs a newer REST Runner.");

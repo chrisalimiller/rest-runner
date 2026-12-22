@@ -402,9 +402,11 @@ export interface ToolBlock {
   sectionId?: string;
 }
 
+/** Where a tool runs: on the app's selected environment, or always on one (null: "No environment"). Read it with resolveToolEnvironment. */
+export type ToolEnvironment = { kind: "follow" } | { kind: "locked"; environmentId: string | null };
+
 export interface ToolSettings {
-  /** Environment used for lookups. Null means none. */
-  environmentId: string | null;
+  environment: ToolEnvironment;
   runOnOpen: boolean;
   /** Off means this tool keeps no recent lookups. */
   keepHistory: boolean;

@@ -107,7 +107,7 @@ describe("legacy migration and byte-for-byte preservation", () => {
     );
     const json = toToolsFile([withTabs], []);
     expect(JSON.parse(json).version).toBe(6);
-    const imported = importToolsFile(json, { tools: [], collections: [] }).tools[0];
+    const imported = importToolsFile(json, { tools: [], collections: [], environments: [] }).tools[0];
     expect(imported.layout).toEqual({ sections: [{ id: "s1", title: "KPIs" }, { id: "s2", title: "Details" }], tabs: true });
     expect(imported.blocks.map((b) => [b.id, b.span, b.sectionId])).toEqual([
       ["a", 9, "s1"],

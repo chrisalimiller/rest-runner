@@ -159,7 +159,7 @@ describe("saving and loading", () => {
     const legacy = newBlock("chart", 5, { id: "legacy", callId: "c1", chart: { kind: "bar", stacked: true, source: { kind: "list", listId: "l1", x: { path: "$.d", label: "D", format: "date" }, y: [{ path: "$.v", label: "V", format: "number", slot: 3 }] } } });
     const t = { ...tool, blocks: [...tool.blocks, legacy] };
     expect(toolsVersionNeeded([t])).toBe(6);
-    const back = importToolsFile(toToolsFile([t], []), { tools: [], collections: [] }).tools[0];
+    const back = importToolsFile(toToolsFile([t], []), { tools: [], collections: [], environments: [] }).tools[0];
     expect(back.blocks.find((b) => b.id === "ch1")?.chart).toEqual(t.blocks[1].chart);
     expect(back.blocks.find((b) => b.id === "ch1")?.callId).toBeUndefined();
     expect(back.blocks.find((b) => b.id === "legacy")).toEqual(legacy);

@@ -36,12 +36,12 @@ describe("toolFromRequest", () => {
     expect(made.tool.calls[0].mappings).toEqual({ baseUrl: { input: "baseUrl" }, orderId: { input: "orderId" } });
   });
 
-  it("leaves a placeholder the environment answers as an environment value, and keeps the environment", () => {
+  it("leaves a placeholder the environment answers as an environment value, and makes a tool that follows the app", () => {
     const dev = env({ baseUrl: "https://api.test" });
     const made = toolFromRequest(request(), dev);
     expect(made.inputs).toEqual(["orderId"]);
     expect(made.tool.calls[0].mappings).toEqual({ orderId: { input: "orderId" } });
-    expect(made.tool.settings.environmentId).toBe(dev.id);
+    expect(made.tool.settings.environment).toEqual({ kind: "follow" });
   });
 
   it("counts a disabled variable, and a variable of another name, as not answering", () => {
@@ -104,7 +104,7 @@ describe("toolFromRequest", () => {
 
 describe("fillBlankTool", () => {
   it("puts the request into the open blank tool: same id, takes the request's name, keeps what it had", () => {
-    const blank = { ...newTool(), description: "Mine", inputs: [newInput("region")], settings: { environmentId: "e1", runOnOpen: true, keepHistory: false } };
+    const blank = { ...newTool(), description: "Mine", inputs: [newInput("region")], settings: { environment: { kind: "locked" as const, environmentId: "e1" }, runOnOpen: true, keepHistory: false } };
     const made = fillBlankTool(blank, toolFromRequest(request(), null));
     expect(made.tool.id).toBe(blank.id);
     expect(made.tool.name).toBe("Get order");
@@ -114,10 +114,10 @@ describe("fillBlankTool", () => {
     expect(made.tool.calls).toHaveLength(1);
   });
 
-  it("gives a tool with no environment the one the request was read against", () => {
+  it("leaves a following tool following, with inputs for what the environment it was read against lacks", () => {
     const dev = env({ baseUrl: "https://api.test" });
     const made = fillBlankTool(newTool(), toolFromRequest(request(), dev));
-    expect(made.tool.settings.environmentId).toBe(dev.id);
+    expect(made.tool.settings.environment).toEqual({ kind: "follow" });
     expect(made.inputs).toEqual(["orderId"]);
   });
 
