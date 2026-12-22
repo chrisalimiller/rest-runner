@@ -127,11 +127,16 @@ export interface Check {
   source: "assertion" | "pre-script" | "post-script" | "status";
 }
 
+/** One change a script made to the script variables. */
+export type VarChange = { op: "set"; name: string; value: string } | { op: "unset"; name: string };
+
 export interface ScriptOutput {
   tests: { name: string; passed: boolean; error?: string }[];
   logs: string[];
   /** Run variables after the script finished. */
   vars: Vars;
+  /** Set only when the context asked for it. Never saved: sendWithScripts removes it. */
+  changes?: VarChange[];
   /** Set when the script threw or timed out. */
   error?: string;
   durationMs: number;
