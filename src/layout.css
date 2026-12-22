@@ -2135,12 +2135,15 @@ button.unfilled-dot:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   padding: 0 6px 4px;
 }
 
 .nav-group-head .sidebar-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 

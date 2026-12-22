@@ -40,6 +40,7 @@ import { Modal } from "../shell/Modal";
 import { TitleSwitcher } from "../shell/TitleSwitcher";
 import { useCollapsed } from "../shell/useCollapsed";
 import { navHandleProps, useNavWidth } from "../useNavWidth";
+import { useViewportWidth } from "../useViewportWidth";
 import { TestRunExplorer } from "./TestRunExplorer";
 import "../panelsSidebarMotion.css";
 
@@ -78,7 +79,6 @@ interface OpenReport {
 export function TestingApp({ active, shell, command }: Props) {
   const [navCollapsed, toggleNav, navAnimating] = useCollapsed("rest-runner.testing-nav-collapsed");
   const layoutRef = useRef<HTMLDivElement>(null);
-  const nav = useNavWidth("rest-runner.testing-nav-width", layoutRef, 240, 280);
   const [suites, setSuites] = useState<TestSuite[]>(() => cleanSuites(load(SUITES_KEY, [])));
   const [openSuiteId, setOpenSuiteId] = useState<string | null>(() => load<string | null>(OPEN_SUITE_KEY, null, isString));
   /** The open case of each suite; null means all collapsed. Missing means the first case. */
@@ -148,6 +148,10 @@ export function TestingApp({ active, shell, command }: Props) {
     if (active) setFlows(loadFlows());
   }, [active]);
   const suite = suites.find((s) => s.id === openSuiteId) ?? null;
+  const viewportWidth = useViewportWidth();
+  // Match the Last run column's breakpoint in layout.css.
+  const lastRunBesideSuite = viewportWidth > 1200 && suite !== null && openRunId === null;
+  const nav = useNavWidth("rest-runner.testing-nav-width", layoutRef, 240, lastRunBesideSuite ? 280 : 0);
   const usedNames = useMemo(() => (suite ? suitePlaceholders(suite) : []), [suite]);
   const openCaseId = suite ? (suite.id in openCases ? openCases[suite.id] : (suite.cases[0]?.id ?? null)) : null;
   const latestRunId = suite ? (runs.find((r) => r.suiteId === suite.id)?.id ?? null) : null;

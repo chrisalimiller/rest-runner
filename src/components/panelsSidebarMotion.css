@@ -53,7 +53,7 @@
   box-shadow: -12px 0 32px var(--shadow-pop);
 }
 
-/* Flows: NodeSettings covers the right column (still reserved by the grid, so the canvas never moves). */
+/* Flows: NodeSettings overlays the reserved right column without changing its width on selection. */
 .flows-layout > .flow-panel.rr-overlay-panel {
   position: absolute;
   top: 0;
