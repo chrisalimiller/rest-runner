@@ -1,3 +1,4 @@
+import type { DestinationChoice } from "../lib/requestSaves";
 import { useState } from "react";
 import { destinations, type Collection, type Destination } from "../lib/collections";
 import { Modal } from "./shell/Modal";
@@ -86,7 +87,7 @@ export function DestinationPicker({
 }
 
 /** Where to put something. `newFolder` (Move only) creates a folder with that name inside `dest` and puts the item there. */
-export type DestinationChoice = { dest: Destination; newFolder?: string } | { newCollection: string };
+export type { DestinationChoice };
 
 interface SaveProps {
   collections: Collection[];
@@ -94,10 +95,11 @@ interface SaveProps {
   initialDest: Destination | null;
   onSave: (name: string, choice: DestinationChoice) => void;
   onClose: () => void;
+  onEdit: () => void;
 }
 
 /** Asks where to save a request that is not in a collection yet. */
-export function SaveRequestDialog({ collections, initialName, initialDest, onSave, onClose }: SaveProps) {
+export function SaveRequestDialog({ collections, initialName, initialDest, onSave, onClose, onEdit }: SaveProps) {
   const first = initialDest ?? (collections[0] ? { collectionId: collections[0].id, folderId: null } : null);
   const [name, setName] = useState(initialName);
   const [target, setTarget] = useState(first ? destKey(first) : NEW_COLLECTION);
@@ -113,6 +115,7 @@ export function SaveRequestDialog({ collections, initialName, initialDest, onSav
     <SmallModal title="Save request" onClose={onClose}>
       <form
         className="dialog-body"
+        onChange={onEdit}
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -190,16 +193,18 @@ interface ExampleProps {
   responseLabel: string;
   onSave: (name: string, keepResponse: boolean) => void;
   onClose: () => void;
+  onEdit: () => void;
 }
 
 /** Names a new example. With a response to keep, it holds the request that got it; only a changed request asks which to keep. */
-export function ExampleDialog({ requestName, initialName, choice, responseLabel, onSave, onClose }: ExampleProps) {
+export function ExampleDialog({ requestName, initialName, choice, responseLabel, onSave, onClose, onEdit }: ExampleProps) {
   const [name, setName] = useState(initialName);
   const [keepResponse, setKeepResponse] = useState(true);
   return (
     <SmallModal title={`New example of "${requestName}"`} onClose={onClose}>
       <form
         className="dialog-body"
+        onChange={onEdit}
         onSubmit={(e) => {
           e.preventDefault();
           if (name.trim()) onSave(name.trim(), keepResponse && choice !== "none");

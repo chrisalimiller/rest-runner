@@ -1,0 +1,81 @@
+/** What an explicit save would write, or why it no longer applies to the collections as they are now. */
+import {
+  addExample, destinations, insertAt, locate, newCollection, newFolder, requestDiffers, setExampleResponse, setExampleSample,
+  sampleFromResponse, updateExample, updateRequest, type Collection, type Destination, type SampleResponse, type SentSample, type TreeNode,
+} from "./collections";
+import type { RequestDef } from "./types";
+
+/** `gone` says why nothing can be written any more; null means there is nothing to tell. */
+export type SavePlan = { next: Collection[] } | { gone: string | null };
+
+export type DestinationChoice = { dest: Destination; newFolder?: string } | { newCollection: string };
+
+/** Pending-save keys: one per request for its definition and one for its sample, whatever tab it is in. */
+export const saveKey = (requestId: string) => `save:${requestId}`;
+export const sampleKey = (requestId: string) => `sample:${requestId}`;
+
+const stored = (collections: Collection[], id: string): RequestDef | undefined => {
+  const found = locate(collections, id);
+  return found?.kind === "request" ? found.node.request : found?.kind === "example" ? found.example.request : undefined;
+};
+
+const sortKeys = (_key: string, value: unknown) =>
+  value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value;
+
+/** The stored definition as a comparable string, empty once deleted. A rename alone does not change it. */
+export function storedVersion(collections: Collection[], id: string): string {
+  const def = stored(collections, id);
+  return def ? JSON.stringify({ ...def, name: "" }, sortKeys) : "";
+}
+
+/** Saves `copy` where its request or example lives. A rename made since it was submitted is kept. */
+export function planSave(latest: Collection[], submitted: Collection[], copy: RequestDef): SavePlan {
+  const found = locate(latest, copy.id);
+  if (found?.kind !== "request" && found?.kind !== "example") return { gone: "it was deleted" };
+  const name = stored(latest, copy.id)!.name;
+  const def = name === stored(submitted, copy.id)?.name ? copy : { ...copy, name };
+  return { next: found.kind === "request" ? updateRequest(latest, def) : updateExample(latest, def) };
+}
+
+export function planSetSample(latest: Collection[], exampleId: string, sample: SentSample): SavePlan {
+  const found = locate(latest, exampleId);
+  if (found?.kind !== "example") return { gone: "it was deleted" };
+  return {
+    next: requestDiffers(found.example.request, sample.def)
+      ? setExampleSample(latest, exampleId, sample)
+      : setExampleResponse(latest, exampleId, sampleFromResponse(sample.response)),
+  };
+}
+
+/** Quietly gone once the sample has been replaced or removed. */
+export function planRemoveSample(latest: Collection[], exampleId: string, sample: SampleResponse): SavePlan {
+  const found = locate(latest, exampleId);
+  if (found?.kind !== "example" || JSON.stringify(found.example.response) !== JSON.stringify(sample)) return { gone: null };
+  return { next: setExampleResponse(latest, exampleId, undefined) };
+}
+
+/** Resolves a destination choice, creating a new collection if asked. */
+export function resolveDest(cols: Collection[], choice: DestinationChoice): { cols: Collection[]; dest: Destination } | null {
+  if ("dest" in choice) {
+    if (!destinations(cols).some(({ dest }) => dest.collectionId === choice.dest.collectionId && dest.folderId === choice.dest.folderId)) return null;
+    if (!choice.newFolder) return { cols, dest: choice.dest };
+    const f = newFolder(choice.newFolder);
+    return { cols: insertAt(cols, choice.dest, [f]), dest: { collectionId: choice.dest.collectionId, folderId: f.id } };
+  }
+  const c = newCollection(choice.newCollection);
+  return { cols: [...cols, c], dest: { collectionId: c.id, folderId: null } };
+}
+
+/** Adds new requests (or a folder of them) at the chosen place. */
+export function planInsert(latest: Collection[], choice: DestinationChoice, nodes: TreeNode[]): { gone: string } | { next: Collection[]; dest: Destination } {
+  const resolved = resolveDest(latest, choice);
+  if (!resolved) return { gone: "the place it was going to was deleted" };
+  if (nodes.some((n) => locate(latest, n.kind === "request" ? n.request.id : n.id))) return { gone: "it is already saved" };
+  return { next: insertAt(resolved.cols, resolved.dest, nodes), dest: resolved.dest };
+}
+
+export function planExample(latest: Collection[], requestId: string, name: string, content: { request: RequestDef; response?: SampleResponse }) {
+  if (locate(latest, requestId)?.kind !== "request") return { gone: "its request was deleted" };
+  const { collections: next, example } = addExample(latest, requestId, name, content.request, content.response);
+  return { next, example };
+}

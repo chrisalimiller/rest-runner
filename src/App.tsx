@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BatchPane } from "./components/BatchPane";
-import { ExampleDialog, ExportWorkspaceDialog, MoveDialog, SaveRequestDialog, type DestinationChoice } from "./components/CollectionDialogs";
+import { ExampleDialog, ExportWorkspaceDialog, MoveDialog, SaveRequestDialog } from "./components/CollectionDialogs";
 import { CollectionTree, type TreeAction } from "./components/CollectionTree";
 import { EnvironmentEditor } from "./components/EnvironmentEditor";
 import { CurlBanner } from "./components/request/CurlBanner";
@@ -27,7 +27,6 @@ import { VariablesProvider } from "./components/variables/VariablesContext";
 import { showAllVariables, showOwnVariables, VariablesPanel } from "./components/variables/VariablesPanel";
 import type { ShellCommand, ShellProps } from "./Root";
 import {
-  addExample,
   canMove,
   COLLECTIONS_KEY,
   cleanCollections,
@@ -48,11 +47,7 @@ import {
   rename,
   requestDiffers,
   requestNode,
-  sampleFromResponse,
   setExampleResponse,
-  setExampleSample,
-  updateExample,
-  updateRequest,
   type Collection,
   type Destination,
   type RequestExample,
@@ -62,7 +57,7 @@ import {
 import { setBusy } from "./lib/busyWork";
 import { openSidePanel } from "./lib/sidePanels";
 import { newRequest } from "./lib/defaults";
-import { earlierSends, whenLabel } from "./lib/earlierSends";
+import { earlierSends, sentWhen } from "./lib/earlierSends";
 import { cleanHistory, fitHistory, historyLabel, historyOutcome, historyPreview, responseNotKept } from "./lib/history";
 import { graphqlToJsonRequest } from "./lib/graphql";
 import { looksLikeCurl, parseCurl, type CurlCommand, type CurlNote } from "./lib/curlImport";
@@ -118,7 +113,8 @@ import {
   promote,
   goToTab,
   savedVersionOf,
-  serializeTabs,
+  fitTabs,
+  tabHasWork,
   stepTab,
   tabShortcut,
   type CurlTarget,
@@ -129,7 +125,8 @@ import {
   type TabsState,
 } from "./lib/requestTabs";
 import { exampleChoice, followSample, restoredSends, runtimesAfterRestore, staleSample, undoLoad, type ExampleChoice } from "./lib/requestWiring";
-import { commitSave, recordSave, saveFailureMessage, type SaveFailures, type SaveStore } from "./lib/saveStatus";
+import { commitSave, PendingSaves, recordSave, reloadAfterSaveFailure, saveFailureMessage, type SaveAttempt, type SaveFailures, type SaveStore, type SaveTarget } from "./lib/saveStatus";
+import { planExample, planInsert, planRemoveSample, planSave, planSetSample, resolveDest, sampleKey, saveKey, storedVersion } from "./lib/requestSaves";
 import { applySendChanges, changeByHand, initScriptVars, startSend, undoByHand, type ManualChange, type ScriptVarsState } from "./lib/scriptVars";
 import { SaveFailureNotice } from "./components/request/SaveFailureNotice";
 import { ACTIVE_ENV_KEY, isArray, isString, isStringArray, isStringRecord, load, save } from "./lib/storage";
@@ -342,13 +339,25 @@ export default function App({ active = true, shell, command }: Props) {
   const collectionsRef = useRef(collections);
   collectionsRef.current = collections;
   const [saveFailures, setSaveFailures] = useState<SaveFailures>([]);
-  /** An explicit save storage refused, for Retry to do again. */
-  const [failedSaveTab, setFailedSaveTab] = useState<string | null>(null);
+  const [pendingSaves] = useState(() => new PendingSaves());
+  const [hasPendingSaves, setHasPendingSaves] = useState(false);
+  const attemptSave = (key: string, save: (latest: Collection[]) => SaveAttempt, target?: SaveTarget) => {
+    pendingSaves.attempt(key, () => save(collectionsRef.current), target);
+    setHasPendingSaves(pendingSaves.hasPending);
+  };
+  const cancelSave = (key: string) => {
+    pendingSaves.cancel(key);
+    setHasPendingSaves(pendingSaves.hasPending);
+  };
   const [expanded, setExpanded] = useState<Set<string>>(
     () => new Set(load<string[] | null>(EXPANDED_KEY, null, isStringArray) ?? collections.map((c) => c.id)),
   );
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [dialog, showDialog] = useState<Dialog | null>(null);
+  const setDialog = (next: Dialog | null) => {
+    cancelSave("dialog");
+    showDialog(next);
+  };
   const [environments, setEnvironments] = useState<Environment[]>(loadEnvironments);
   // The keychain can finish loading (or be retried) after first render: fill in secrets without losing edits.
   useEffect(() => onSecretsHydrated(() => {
@@ -361,9 +370,20 @@ export default function App({ active = true, shell, command }: Props) {
   const [exportDialog, setExportDialog] = useState(false);
   const toast = useToast();
   const notify = useCallback((message: string) => toast.show({ message }), [toast]);
+  const notSaved = (name: string, why: string) => notify(`"${name}" was not saved: ${why}.`);
+  /** The request a save of `name` writes over, so that a Retry never puts it over a newer copy. */
+  const saveTarget = (id: string, name: string): SaveTarget => ({
+    id,
+    version: () => storedVersion(collectionsRef.current, id),
+    lost: () => notSaved(name, "it was changed or deleted since"),
+  });
   const certificateList = useCertificates();
   const [curlBanners, setCurlBanners] = useState<Record<string, CurlBannerState>>({});
-  const [curlDialog, setCurlDialog] = useState<CurlDialogState | null>(null);
+  const [curlDialog, showCurlDialog] = useState<CurlDialogState | null>(null);
+  const setCurlDialog = (next: CurlDialogState | null) => {
+    cancelSave("curl");
+    showCurlDialog(next);
+  };
   // The collections sidebar: docked at the left when the window is wide, floating over the panes (with a scrim) when it is not.
   const [sideCollapsed, toggleSideCollapsed, sideAnimating] = useCollapsed("rest-runner.requests-sidebar-collapsed");
   const viewportWidth = useViewportWidth();
@@ -446,13 +466,11 @@ export default function App({ active = true, shell, command }: Props) {
 
   const recordStore = useCallback((store: SaveStore, ok: boolean) => {
     setSaveFailures((f) => recordSave(f, store, ok));
-    // Once collections store again, a save refused earlier is no longer Retry's to repeat.
-    if (ok && store === "collections") setFailedSaveTab(null);
   }, []);
   /** How each store is written from the current state; the effects below and Retry both use these. */
   const writers: Record<SaveStore, () => boolean> = {
     collections: () => save(COLLECTIONS_KEY, collections),
-    tabs: () => save(TABS_KEY, serializeTabs(tabs)),
+    tabs: () => fitTabs(tabsRef.current, (value) => save(TABS_KEY, value)),
     // Responses make history larger; if storage is full, drop the oldest responses until it fits.
     history: () => fitHistory(history, (h) => save(HISTORY_KEY, h)) !== null,
     scriptVars: () => save(SCRIPT_VARS_KEY, scriptVars),
@@ -461,10 +479,11 @@ export default function App({ active = true, shell, command }: Props) {
   const write = (store: SaveStore) => recordStore(store, writers[store]());
   /** For explicit saves: the collections change on screen only once storage has taken them. */
   const commitCollections = (next: Collection[]): boolean => {
-    const { saved } = commitSave(next, (c) => save(COLLECTIONS_KEY, c));
-    recordStore("collections", saved);
-    if (saved) setCollections(next);
-    return saved;
+    const result = commitSave(next, (value) => save(COLLECTIONS_KEY, value));
+    if (!result.saved) return false;
+    collectionsRef.current = result.value;
+    setCollections(result.value);
+    return true;
   };
 
   useEffect(() => {
@@ -502,9 +521,10 @@ export default function App({ active = true, shell, command }: Props) {
     // Ready to type: the new tab's URL box takes focus once it has rendered.
     window.setTimeout(() => document.querySelector<HTMLElement>(".requests-main .url-input")?.focus(), 0);
   };
+  const hasWork = (t: RequestTab) => tabHasWork(t, collectionsRef.current, isBusy(t));
   const isUnsaved = (t: RequestTab) => isTabDirty(t, collectionsRef.current);
   const isBatchRunning = (t: RequestTab) => !!runtimeRef.current[t.id]?.batchRunning;
-  const isBusy = (t: RequestTab) => !!runtimeRef.current[t.id]?.sending || isBatchRunning(t);
+  const isBusy = (t: RequestTab) => aborts.current.has(t.id) || !!runtimeRef.current[t.id]?.sending || isBatchRunning(t);
   /** Closes a tab. Unsaved changes are not asked about: the toast offers Undo instead. */
   const closeTabById = (id: string) => {
     const t = tabsRef.current.tabs.find((x) => x.id === id);
@@ -519,21 +539,22 @@ export default function App({ active = true, shell, command }: Props) {
     }
     const dirty = isUnsaved(t);
     applyTabs((s) => closeTab(s, id, displayOrder(s.tabs, collections), isUnsaved));
-    if (dirty) toast.show({ message: `Closed ${tabName(t)} with unsaved changes`, onUndo: () => applyTabs((s) => reopenClosed(s, id)) });
+    if (dirty) toast.show({ message: `Closed ${tabName(t)} with unsaved changes`, onUndo: () => applyTabs((s) => reopenClosed(s, id, t.def)) });
   };
   /** Applies a bulk close and returns the ids it removed with the way to put them back. */
   const bulkClose = (change: (s: TabsState) => TabsState) => {
     const before = tabsRef.current;
     const beforeRuntime = runtimeRef.current;
     const gone = removedIds(before, applyTabs(change));
+    const unsaved = before.tabs.filter((t) => gone.includes(t.id) && isUnsaved(t)).length;
     const restore = () => {
       applyTabs((s) => restoreTabs(s, before, gone));
       setRuntime((r) => runtimesAfterRestore(r, beforeRuntime, gone));
     };
-    return { gone, restore };
+    return { gone, unsaved, restore };
   };
   const closeOtherTabs = (id: string) => {
-    const { state, kept } = closeOthersKeepingUnsaved(tabsRef.current, id, isUnsaved, isBatchRunning);
+    const { state, kept } = closeOthersKeepingUnsaved(tabsRef.current, id, isUnsaved, isBusy);
     const first = bulkClose(() => state);
     const onUndo = first.gone.length > 0 ? first.restore : undefined;
     if (kept.ids.length === 0) {
@@ -546,9 +567,13 @@ export default function App({ active = true, shell, command }: Props) {
       action: {
         label: "Close anyway",
         onAction: () => {
-          const second = bulkClose((s) => closeKept(s, kept, isUnsaved, isBatchRunning));
+          const second = bulkClose((s) => closeKept(s, kept, isUnsaved, isBusy));
+          if (second.gone.length === 0) {
+            if (onUndo) toast.show({ message: `Closed ${tabCount(first.gone.length)}`, onUndo });
+            return;
+          }
           toast.show({
-            message: `Closed ${tabCount(second.gone.length)} with unsaved changes`,
+            message: second.unsaved > 0 ? `Closed ${tabCount(second.unsaved)} with unsaved changes` : `Closed ${tabCount(second.gone.length)}`,
             // Both steps, the later one first: it holds any edits made between them.
             onUndo: () => {
               second.restore();
@@ -560,7 +585,7 @@ export default function App({ active = true, shell, command }: Props) {
     });
   };
   const closeSavedTabs = () => {
-    const { gone, restore } = bulkClose((s) => closeSaved(s, (t) => isUnsaved(t) || isBatchRunning(t), displayOrder(s.tabs, collections)));
+    const { gone, restore } = bulkClose((s) => closeSaved(s, isUnsaved, displayOrder(s.tabs, collectionsRef.current), isBusy));
     if (gone.length > 0) toast.show({ message: `Closed ${tabCount(gone.length)}`, onUndo: restore });
   };
   const reopenLast = () => applyTabs((s) => reopenClosed(s));
@@ -574,7 +599,9 @@ export default function App({ active = true, shell, command }: Props) {
   /** Works out where a command goes and what the tabs would hold, without changing anything yet. */
   const planCurl = (command: CurlCommand, target: CurlTarget, useVars = true) => {
     const versions = curlVersions(command, useVars);
-    const plan = curlPlan(tabsRef.current, target, (t) => !!savedVersionOf(t.def, collections));
+    const current = tabsRef.current;
+    const active = current.tabs.find((t) => t.id === current.activeId);
+    const plan = curlPlan(current, active && isBusy(active) ? "new" : target, (t) => hasWork(t) || !!savedVersionOf(t.def, collectionsRef.current));
     const base = tabsRef.current.tabs.find((t) => t.id === plan.tabId)?.def;
     const literal = mergeCurl(plan, base, versions.literal);
     const withVars = versions.withVars ? mergeCurl(plan, base, versions.withVars) : null;
@@ -629,24 +656,38 @@ export default function App({ active = true, shell, command }: Props) {
     const { commands, useVars } = choice;
     if (commands.length === 1) {
       const command = commands[0];
-      const { placed, literal, withVars, swaps } = planCurl(command, choice.openIn, useVars);
-      const tabDef = placed.state.tabs.find((t) => t.id === placed.tabId)!.def;
-      let saved: CurlBannerState["saved"];
-      if (choice.save) {
-        const { cols, dest } = resolveDest(collections, choice.save);
-        // Refused by storage: nothing is placed and the dialog keeps what was pasted.
-        if (!commitCollections(insertAt(cols, dest, [requestNode(structuredClone(tabDef))]))) return;
-        expand(dest.collectionId, dest.folderId);
-        saved = { requestId: tabDef.id, collectionId: "newCollection" in choice.save ? dest.collectionId : undefined };
-        notify(`Saved "${tabDef.name}".`);
-      }
-      setCurlDialog(null);
-      applyTabs(() => placed.state);
-      setOpenRun(null);
-      setCurlBanners((b) => ({
-        ...b,
-        [placed.tabId]: { before: placed.before, literal, withVars, swaps, envName: activeEnv?.name ?? "", notes: command.notes, summary: command.summary, saved },
-      }));
+      const { placed, literal, withVars, swaps } = planCurl(command, choice.save ? "new" : choice.openIn, useVars);
+      const requested = placed.state.tabs.find((t) => t.id === placed.tabId)!.def;
+      const saveChoice = choice.save;
+      const complete = (latest: Collection[]): SaveAttempt => {
+        let saved: CurlBannerState["saved"];
+        if (saveChoice) {
+          const plan = planInsert(latest, saveChoice, [requestNode(structuredClone(requested))]);
+          if ("gone" in plan) {
+            notSaved(requested.name, plan.gone);
+            return "gone";
+          }
+          if (!commitCollections(plan.next)) return "refused";
+          const { dest } = plan;
+          expand(dest.collectionId, dest.folderId);
+          saved = { requestId: requested.id, collectionId: "newCollection" in saveChoice ? dest.collectionId : undefined };
+          notify(`Saved "${requested.name}".`);
+        }
+        const imported = saveChoice ? applyCurl(tabsRef.current, { mode: "new", tabId: "" }, requested) : placed;
+        setCurlDialog(null);
+        applyTabs(() => imported.state);
+        setOpenRun(null);
+        setCurlBanners((b) => ({
+          ...b,
+          [imported.tabId]: {
+            before: imported.before, literal, withVars, swaps, envName: activeEnv?.name ?? "",
+            notes: command.notes, summary: command.summary, saved,
+          },
+        }));
+        return "saved";
+      };
+      if (saveChoice) attemptSave("curl", complete);
+      else complete(collectionsRef.current);
       return;
     }
     if (choice.place === "tabs") {
@@ -662,29 +703,36 @@ export default function App({ active = true, shell, command }: Props) {
       const v = curlVersions(c, useVars);
       return v.withVars ?? v.literal;
     });
-    const { cols, dest } = resolveDest(collections, choice.destination);
     const folder = choice.folderName !== "" ? newFolder(choice.folderName) : null;
     const nodes = defs.map((d) => requestNode(d));
-    const next = insertAt(cols, dest, folder ? [{ ...folder, items: nodes }] : nodes);
-    if (!commitCollections(next)) return;
-    setCurlDialog(null);
-    expand(dest.collectionId, dest.folderId, folder?.id);
-    applyTabs((s) => openInTab(s, defs[0], { preview: false }));
-    setOpenRun(null);
-    const place = [destinations(next).find((d) => d.dest.collectionId === dest.collectionId && d.dest.folderId === dest.folderId)?.label.replace(/ \/ /g, " › ") ?? "", folder?.name]
-      .filter(Boolean)
-      .join(" › ");
-    const ids = defs.map((d) => d.id);
-    toast.show({
-      message: `Saved ${defs.length} requests to ${place}`,
-      onUndo: () => {
-        setCollections((c) => {
-          let out = ids.reduce((acc, id) => remove(acc, id), c);
-          if (folder) out = remove(out, folder.id);
-          return "newCollection" in choice.destination ? remove(out, dest.collectionId) : out;
-        });
-        applyTabs((s) => s.tabs.filter((t) => ids.includes(t.def.id)).reduce((acc, t) => discardTab(acc, t.id, displayOrder(acc.tabs, collections)), s));
-      },
+    attemptSave("curl", (latest) => {
+      const plan = planInsert(latest, choice.destination, folder ? [{ ...folder, items: nodes }] : nodes);
+      if ("gone" in plan) {
+        notify(`${defs.length} requests from cURL, starting with "${defs[0].name}", were not saved: ${plan.gone}.`);
+        return "gone";
+      }
+      const { next, dest } = plan;
+      if (!commitCollections(next)) return "refused";
+      setCurlDialog(null);
+      expand(dest.collectionId, dest.folderId, folder?.id);
+      applyTabs((s) => openInTab(s, defs[0], { preview: false }));
+      setOpenRun(null);
+      const place = [destinations(next).find((d) => d.dest.collectionId === dest.collectionId && d.dest.folderId === dest.folderId)?.label.replace(/ \/ /g, " › ") ?? "", folder?.name]
+        .filter(Boolean)
+        .join(" › ");
+      const ids = defs.map((d) => d.id);
+      toast.show({
+        message: `Saved ${defs.length} requests to ${place}`,
+        onUndo: () => {
+          setCollections((c) => {
+            let out = ids.reduce((acc, id) => remove(acc, id), c);
+            if (folder) out = remove(out, folder.id);
+            return "newCollection" in choice.destination ? remove(out, dest.collectionId) : out;
+          });
+          applyTabs((s) => s.tabs.filter((t) => ids.includes(t.def.id)).reduce((acc, t) => discardTab(acc, t.id, displayOrder(acc.tabs, collections)), s));
+        },
+      });
+      return "saved";
     });
   };
   const dropCurlBanner = (tabId: string) =>
@@ -876,52 +924,80 @@ export default function App({ active = true, shell, command }: Props) {
   const cancel = () => aborts.current.get(activeId)?.abort();
 
   /** Takes back the sample response a save left behind, unless it has been replaced since. */
-  const removeSample = (exampleId: string, sample: SampleResponse) => {
-    const found = locate(collectionsRef.current, exampleId);
-    if (found?.kind !== "example" || found.example.response !== sample) return;
-    if (!commitCollections(setExampleResponse(collectionsRef.current, exampleId, undefined))) return;
+  const removeSample = (exampleId: string, sample: SampleResponse) => attemptSave(sampleKey(exampleId), (latest) => {
+    const plan = planRemoveSample(latest, exampleId, sample);
+    if ("gone" in plan) return "gone";
+    if (!commitCollections(plan.next)) return "refused";
     for (const t of tabsRef.current.tabs) {
       const shown = runtimeRef.current[t.id];
       if (t.def.id === exampleId && shown?.outcomeIsSample && !shown.shownHistoryId) patchRuntime(t.id, { outcome: null, outcomeIsSample: false });
     }
     toast.show({ message: "Removed the sample response.", onUndo: () => setCollections((c) => setExampleResponse(c, exampleId, sample)) });
-  };
+    return "saved";
+  });
 
   /** Saves a tab's request or example where it already lives. */
   const saveTab = (tabId: string) => {
     const tab = tabsRef.current.tabs.find((t) => t.id === tabId);
-    const found = tab && locate(collections, tab.def.id);
-    if (!tab || (found?.kind !== "request" && found?.kind !== "example")) return;
+    if (!tab) return;
     const copy = structuredClone(tab.def);
-    const stale = staleSample(collections, copy);
-    const saved = commitCollections(found.kind === "request" ? updateRequest(collections, copy) : updateExample(collections, copy));
-    if (!saved) return setFailedSaveTab(tabId);
-    const message = found.kind === "request" ? `Saved "${copy.name}".` : `Saved example "${copy.name}".`;
-    if (!stale) return notify(message);
-    toast.show({ message: `${message} Its sample response is from an earlier version of the request.`, action: { label: "Remove sample", onAction: () => removeSample(copy.id, stale) } });
+    const submitted = collectionsRef.current;
+    attemptSave(saveKey(copy.id), (latest) => {
+      const plan = planSave(latest, submitted, copy);
+      if ("gone" in plan) {
+        if (plan.gone) notSaved(copy.name, plan.gone);
+        return "gone";
+      }
+      const stale = staleSample(latest, copy);
+      if (!commitCollections(plan.next)) return "refused";
+      const message = locate(latest, copy.id)?.kind === "request" ? `Saved "${copy.name}".` : `Saved example "${copy.name}".`;
+      if (stale) {
+        toast.show({ message: `${message} Its sample response is from an earlier version of the request.`, action: { label: "Remove sample", onAction: () => removeSample(copy.id, stale) } });
+      } else notify(message);
+      return "saved";
+    }, saveTarget(copy.id, copy.name));
   };
 
   const saveCurrent = () => {
     if (located?.kind === "request" || located?.kind === "example") saveTab(activeId);
-    else setDialog({ type: "save", dest: null });
+    else {
+      cancelSave(saveKey(def.id));
+      setDialog({ type: "save", dest: null });
+    }
   };
 
   /** Keeps the live response as the open example's sample, with the request that got it when that differs. */
   const setSample = (sample: SentSample) => {
-    const found = locate(collections, def.id);
-    if (found?.kind !== "example") return;
-    const differs = requestDiffers(found.example.request, sample.def);
-    const next = differs ? setExampleSample(collections, def.id, sample) : setExampleResponse(collections, def.id, sampleFromResponse(sample.response));
-    if (!commitCollections(next)) return;
-    const replaced = locate(next, def.id);
-    if (differs && replaced?.kind === "example") applyTabs((s) => updateTabDef(s, activeId, (d) => followSample(d, found.example.request, sample.def, replaced.example.request)));
-    notify(differs ? "Saved the request as sent with its response as the sample." : "Saved the response as the sample.");
+    const { id, name } = def;
+    const found = locate(collectionsRef.current, id);
+    const differs = found?.kind === "example" && requestDiffers(found.example.request, sample.def);
+    // Only a sample that brings its request with it is a save of the definition.
+    attemptSave(differs ? saveKey(id) : sampleKey(id), (latest) => {
+      const before = locate(latest, id);
+      const plan = planSetSample(latest, id, sample);
+      if ("gone" in plan) {
+        if (plan.gone) notSaved(name, plan.gone);
+        return "gone";
+      }
+      if (!commitCollections(plan.next)) return "refused";
+      const replaced = locate(plan.next, id);
+      const changed = before?.kind === "example" && requestDiffers(before.example.request, sample.def);
+      if (changed && replaced?.kind === "example") {
+        applyTabs((s) => s.tabs.reduce((acc, t) => t.def.id === id ? updateTabDef(acc, t.id, (d) => followSample(d, before.example.request, sample.def, replaced.example.request)) : acc, s));
+      }
+      notify(changed ? "Saved the request as sent with its response as the sample." : "Saved the response as the sample.");
+      return "saved";
+    }, saveTarget(id, name));
   };
 
   const retrySaves = () => {
     saveFailures.forEach(write);
-    if (failedSaveTab) saveTab(failedSaveTab);
+    pendingSaves.retry();
+    setHasPendingSaves(pendingSaves.hasPending);
   };
+  const reloadEnvironments = () => reloadAfterSaveFailure(
+    saveFailures.includes("environments"), () => write("environments"), () => setEnvironments(loadEnvironments()),
+  );
 
   const expand = (...ids: (string | null | undefined)[]) =>
     setExpanded((set) => {
@@ -944,7 +1020,7 @@ export default function App({ active = true, shell, command }: Props) {
    */
   const openTab = (d: RequestDef, o: { permanent?: boolean; load?: boolean } = {}) => {
     const before = tabsRef.current;
-    const next = applyTabs((s) => openInTab(s, d, { preview: !o.permanent, load: o.load, mayReplaceBlank: (t) => !savedVersionOf(t.def, collections) && !runtime[t.id]?.outcome }));
+    const next = applyTabs((s) => openInTab(s, d, { preview: !o.permanent, load: o.load, hasWork, mayReplaceBlank: (t) => !savedVersionOf(t.def, collections) && !runtime[t.id]?.outcome }));
     const isNew = !before.tabs.some((t) => t.id === next.activeId);
     if (isNew) setRuntime((r) => ({ ...r, [next.activeId]: INITIAL_RUNTIME }));
     else if (o.load)
@@ -973,15 +1049,15 @@ export default function App({ active = true, shell, command }: Props) {
    * Returns null when it should load in place instead.
    */
   const openAside = (key: SnapshotKey, request: RequestDef, preview: boolean) => {
-    if (planSnapshotOpen(tabsRef.current, key, request, isUnsaved, isBusy) === "load") return null;
-    const opened = openSnapshot(tabsRef.current, key, request, { preview, isDirty: isUnsaved, isBusy });
+    if (planSnapshotOpen(tabsRef.current, key, request, hasWork) === "load") return null;
+    const opened = openSnapshot(tabsRef.current, key, request, { preview, hasWork });
     applyTabs(() => opened.state);
     setOpenRun(null);
     return opened;
   };
 
   const openHistory = (h: HistoryEntry, permanent = false) => {
-    const when = whenLabel(h.sentAt) === "now" ? "just now" : `at ${whenLabel(h.sentAt) || "an earlier time"}`;
+    const when = sentWhen(h.sentAt);
     const aside = openAside({ kind: "history", id: h.id }, h.def, !permanent);
     if (aside) {
       if (aside.isNew) patchRuntime(aside.tabId, { ...shownSend(h), pane: "response" });
@@ -992,7 +1068,7 @@ export default function App({ active = true, shell, command }: Props) {
     const open = tabsRef.current.tabs.find((t) => t.def.id === h.def.id);
     const kept =
       open && JSON.stringify(open.def) !== JSON.stringify(h.def)
-        ? { tabId: open.id, def: structuredClone(open.def), loaded: structuredClone(h.def), response: shownResponse(runtime[open.id] ?? INITIAL_RUNTIME) }
+        ? { tabId: open.id, def: open.def, previousLoad: open.loaded, loaded: h.def, response: shownResponse(runtime[open.id] ?? INITIAL_RUNTIME) }
         : null;
     const { id } = openTab(h.def, { permanent, load: true });
     patchRuntime(id, { ...shownSend(h), pane: "response" });
@@ -1022,17 +1098,6 @@ export default function App({ active = true, shell, command }: Props) {
     applyTabs((s) => promote(s, id));
     patchRuntime(id, showBatch);
     notify(`Loaded the request from the batch run of ${run.csvName}.`);
-  };
-
-  /** Resolves a destination choice, creating a new collection if asked. */
-  const resolveDest = (cols: Collection[], choice: DestinationChoice): { cols: Collection[]; dest: Destination } => {
-    if ("dest" in choice) {
-      if (!choice.newFolder) return { cols, dest: choice.dest };
-      const f = newFolder(choice.newFolder);
-      return { cols: insertAt(cols, choice.dest, [f]), dest: { collectionId: choice.dest.collectionId, folderId: f.id } };
-    }
-    const c = newCollection(choice.newCollection);
-    return { cols: [...cols, c], dest: { collectionId: c.id, folderId: null } };
   };
 
   const sent = sentSample(rt);
@@ -1120,7 +1185,9 @@ export default function App({ active = true, shell, command }: Props) {
     if (!taken) return;
     setCollections(taken.collections);
     // Tabs showing what was deleted stay open, now unsaved (and Undo makes them saved again).
-    const orphaned = tabsRef.current.tabs.filter((t) => locate(collections, t.def.id) && !locate(taken.collections, t.def.id)).length;
+    const isOrphaned = (t: RequestTab) => locate(collections, t.def.id) && !locate(taken.collections, t.def.id);
+    const orphaned = tabsRef.current.tabs.filter(isOrphaned).length;
+    if (orphaned) applyTabs((s) => ({ ...s, tabs: s.tabs.map((t) => isOrphaned(t) ? { ...t, loaded: undefined } : t) }));
     const note = orphaned === 0 ? "" : `. ${orphaned === 1 ? "Its open tab stays" : `${orphaned} open tabs stay`} as unsaved ${orphaned === 1 ? "request" : "requests"}`;
     toast.show({ message: `Deleted ${a.label}${note}`, onUndo: () => setCollections((c) => taken.restore(c)) });
   };
@@ -1189,7 +1256,7 @@ export default function App({ active = true, shell, command }: Props) {
 
   // Testing and Flows can edit environments too (in their Variables panel), so read them again on coming back.
   useEffect(() => {
-    if (shell.section === "requests") setEnvironments(loadEnvironments());
+    if (shell.section === "requests") reloadEnvironments();
   }, [shell.section]);
 
   const lastCommand = useRef<number | null>(null);
@@ -1198,12 +1265,12 @@ export default function App({ active = true, shell, command }: Props) {
     lastCommand.current = command.nonce;
     if (command.type === "clear-history") clearHistory();
     else if (command.type === "edit-environments") {
-      setEnvironments(loadEnvironments());
+      reloadEnvironments();
       setFocusVarId(command.varId);
       setShowEnvEditor(true);
     } else if (command.type === "reload") {
       setCollections(loadCollections());
-      setEnvironments(loadEnvironments());
+      reloadEnvironments();
       setActiveEnvId(load<string | null>(ACTIVE_ENV_KEY, null, isString));
     } else if (command.type === "action") {
       const a = command.action;
@@ -1591,7 +1658,12 @@ export default function App({ active = true, shell, command }: Props) {
               kind={savedVersion ? "changed" : "new"}
               shortcut={`${MOD_KEY} S`}
               onSave={saveCurrent}
-              onDiscard={() => savedVersion && applyTabs((s) => updateActiveDef(s, () => structuredClone(savedVersion)))}
+              onDiscard={() => {
+                if (!savedVersion) return;
+                pendingSaves.discard(def.id);
+                setHasPendingSaves(pendingSaves.hasPending);
+                applyTabs((s) => updateActiveDef(s, () => structuredClone(savedVersion)));
+              }}
             />
           )}
         </section>
@@ -1700,6 +1772,7 @@ export default function App({ active = true, shell, command }: Props) {
           environment={activeEnv}
           certificates={certificateList}
           onCreate={createFromCurl}
+          onEdit={() => cancelSave("curl")}
           onClose={() => setCurlDialog(null)}
         />
       )}
@@ -1709,15 +1782,22 @@ export default function App({ active = true, shell, command }: Props) {
           initialName={def.name}
           initialDest={dialog.dest}
           onClose={() => setDialog(null)}
-          onSave={(name, choice) => {
-            const { cols, dest } = resolveDest(collections, choice);
+          onEdit={() => cancelSave("dialog")}
+          onSave={(name, choice) => attemptSave("dialog", (latest) => {
             const copy = { ...structuredClone(def), name };
-            if (!commitCollections(insertAt(cols, dest, [requestNode(copy)]))) return;
-            applyTabs((t) => updateTabDef(t, activeId, () => copy));
+            const plan = planInsert(latest, choice, [requestNode(copy)]);
+            if ("gone" in plan) {
+              notSaved(name, plan.gone);
+              return "gone";
+            }
+            if (!commitCollections(plan.next)) return "refused";
+            const { dest } = plan;
+            applyTabs((t) => updateTabDef(t, activeId, (current) => current === def ? copy : current));
             expand(dest.collectionId, dest.folderId);
             setDialog(null);
             notify(`Saved "${name}".`);
-          }}
+            return "saved";
+          })}
         />
       )}
       {dialog?.type === "delete-many" && (
@@ -1786,7 +1866,9 @@ export default function App({ active = true, shell, command }: Props) {
           allow={(d) => canMove(collections, dialog.id, d)}
           onClose={() => setDialog(null)}
           onMove={(choice) => {
-            const { cols, dest } = resolveDest(collections, choice);
+            const destination = resolveDest(collections, choice);
+            if (!destination) return;
+            const { cols, dest } = destination;
             setCollections(move(cols, dialog.id, dest));
             expand(dest.collectionId, dest.folderId);
             setDialog(null);
@@ -1800,17 +1882,23 @@ export default function App({ active = true, shell, command }: Props) {
           choice={dialog.choice.kind}
           responseLabel={dialog.choice.kind === "none" ? "" : `${dialog.choice.sample.response.status} ${dialog.choice.sample.response.statusText}`.trim()}
           onClose={() => setDialog(null)}
-          onSave={(name, keepResponse) => {
+          onEdit={() => cancelSave("dialog")}
+          onSave={(name, keepResponse) => attemptSave("dialog", (latest) => {
             const content = exampleContent(dialog.base, keepResponse && dialog.choice.kind !== "none" ? dialog.choice.sample : null);
-            const r = addExample(collections, dialog.requestId, name, content.request, content.response);
-            if (!commitCollections(r.collections)) return;
+            const r = planExample(latest, dialog.requestId, name, content);
+            if ("gone" in r) {
+              notify(`"${name}" was not saved: the request "${dialog.requestName}" was deleted.`);
+              return "gone";
+            }
+            if (!commitCollections(r.next)) return "refused";
             expand(dialog.requestId);
             // The new example opens in its own tab; with a sample kept, that tab shows it.
             const { id } = openTab(r.example.request, { permanent: true });
             if (content.response) patchRuntime(id, { outcome: sampleOutcome(r.example, content.response, envVars), outcomeIsSample: true });
             setDialog(null);
             notify(`Saved example "${name}".`);
-          }}
+            return "saved";
+          })}
         />
       )}
       {prodConfirm && (
@@ -1848,7 +1936,7 @@ export default function App({ active = true, shell, command }: Props) {
           }}
         />
       )}
-      <SaveFailureNotice message={saveFailureMessage(saveFailures)} onRetry={retrySaves} />
+      <SaveFailureNotice message={saveFailureMessage(hasPendingSaves ? recordSave(saveFailures, "collections", false) : saveFailures)} onRetry={retrySaves} />
     </div>
     </VariablesProvider>
   );
