@@ -462,19 +462,67 @@ export function isTabDirty(tab: RequestTab, collections: Collection[]): boolean 
 
 // ---- Storage ----
 
+export interface StoredTab {
+  id: string;
+  def: RequestDef;
+  pinned: boolean;
+  preview: boolean;
+}
+
 export interface StoredTabs {
   v: number;
   activeId: string;
-  tabs: { id: string; def: RequestDef; pinned: boolean; preview: boolean }[];
+  tabs: StoredTab[];
+  /** Closed tabs that had unsaved edits, most recent first. Older app versions ignore this. */
+  closed?: StoredTab[];
 }
 
+const storedTab = (t: RequestTab): StoredTab => ({ id: t.id, def: t.def, pinned: t.pinned, preview: t.preview });
+
 export function serializeTabs(s: TabsState): StoredTabs {
-  return { v: TABS_VERSION, activeId: s.activeId, tabs: s.tabs.map((t) => ({ id: t.id, def: t.def, pinned: t.pinned, preview: t.preview })) };
+  const drafts = s.closed.filter((t) => t.unsaved).map(storedTab);
+  return { v: TABS_VERSION, activeId: s.activeId, tabs: s.tabs.map(storedTab), ...(drafts.length > 0 ? { closed: drafts } : {}) };
+}
+
+function parseTab(x: unknown): RequestTab | null {
+  const t = x as Partial<StoredTab> | null;
+  // A def that passes the basic check can still miss newer parts (auth, form body): fill them in.
+  const def = t && isRequestDef(t.def) ? completeRequest(t.def) : null;
+  return t && typeof t.id === "string" && def ? { id: t.id, def, pinned: t.pinned === true, preview: t.preview === true } : null;
+}
+
+/** The stored closed drafts. A bad record, or one whose id is taken, is dropped on its own. */
+function parseClosed(x: unknown, taken: Set<string>): ClosedTab[] {
+  if (!Array.isArray(x)) return [];
+  const ids = new Set(taken);
+  const out: ClosedTab[] = [];
+  for (const record of x) {
+    const t = parseTab(record);
+    if (!t || ids.has(t.id)) continue;
+    ids.add(t.id);
+    out.push({ ...t, preview: false, unsaved: true });
+  }
+  return capClosed(out);
+}
+
+/** The open tabs, all of them or none: null when any is bad. */
+function parseOpen(x: unknown): RequestTab[] | null {
+  if (!Array.isArray(x)) return null;
+  const tabs: RequestTab[] = [];
+  const seen = new Set<string>();
+  for (const record of x) {
+    const t = parseTab(record);
+    if (!t || seen.has(t.id)) return null;
+    seen.add(t.id);
+    tabs.push(t);
+  }
+  return tabs.length > 0 ? tabs : null;
 }
 
 /**
  * Reads `rest-runner.tabs` (raw JSON text, or null). When it is missing, the old single
- * draft (`rest-runner.draft`, already parsed) becomes the one tab. Bad data gives one new tab.
+ * draft (`rest-runner.draft`, already parsed) becomes the one tab. Bad open tabs give one
+ * new tab; the closed drafts are read on their own.
  */
 export function loadTabs(raw: string | null, legacyDraft: unknown): TabsState {
   if (raw === null || raw === undefined) {
@@ -483,17 +531,9 @@ export function loadTabs(raw: string | null, legacyDraft: unknown): TabsState {
   }
   try {
     const data = JSON.parse(raw) as Partial<StoredTabs> | null;
-    if (!data || data.v !== TABS_VERSION || !Array.isArray(data.tabs)) return initialTabs();
-    const seen = new Set<string>();
-    const tabs: RequestTab[] = [];
-    for (const t of data.tabs) {
-      // A def that passes the basic check can still miss newer parts (auth, form body): fill them in.
-      const def = t && isRequestDef(t.def) ? completeRequest(t.def) : null;
-      if (!t || typeof t.id !== "string" || !def || seen.has(t.id)) return initialTabs();
-      seen.add(t.id);
-      tabs.push({ id: t.id, def, pinned: t.pinned === true, preview: t.preview === true });
-    }
-    if (tabs.length === 0) return initialTabs();
+    if (!data || data.v !== TABS_VERSION) return initialTabs();
+    const tabs = parseOpen(data.tabs);
+    if (!tabs) return { ...initialTabs(), closed: parseClosed(data.closed, new Set()) };
     // Pinned tabs keep to the front, and only one preview survives.
     const sorted = [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)];
     let previewSeen = false;
@@ -503,8 +543,8 @@ export function loadTabs(raw: string | null, legacyDraft: unknown): TabsState {
       previewSeen = true;
       return t;
     });
-    const activeId = typeof data.activeId === "string" && seen.has(data.activeId) ? data.activeId : clean[0].id;
-    return { tabs: clean, activeId, closed: [] };
+    const activeId = clean.some((t) => t.id === data.activeId) ? data.activeId! : clean[0].id;
+    return { tabs: clean, activeId, closed: parseClosed(data.closed, new Set(clean.map((t) => t.id))) };
   } catch {
     return initialTabs();
   }

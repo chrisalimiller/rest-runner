@@ -711,3 +711,51 @@ describe("reopening a draft whose request is already open", () => {
     expect(r.closed).toEqual([]);
   });
 });
+
+describe("closed drafts across a restart", () => {
+  const closedOne = () => {
+    let s = withTabs(req("Open"), req("Draft", { url: "x" }), req("Clean"));
+    s = closeTab(s, s.tabs[1].id, undefined, edited);
+    s = closeTab(s, s.tabs[1].id, undefined, edited);
+    return s;
+  };
+  const reload = (stored: unknown) => loadTabs(JSON.stringify(stored), null);
+
+  it("persists the unsaved closed records, not the clean ones, and can reopen them", () => {
+    const s = closedOne();
+    const stored = serializeTabs(s);
+    expect(stored.v).toBe(1);
+    const back = reload(stored);
+    expect(back.closed).toEqual([s.closed.find((t) => t.def.name === "Draft")]);
+    expect(names(reopenClosed(back))).toEqual(["Open", "Draft"]);
+  });
+
+  it("writes no closed field when there are no drafts", () => {
+    let s = withTabs(req("A"), req("B"));
+    s = closeTab(s, s.tabs[0].id);
+    expect(serializeTabs(s)).not.toHaveProperty("closed");
+  });
+
+  it("drops a bad record alone", () => {
+    const stored = serializeTabs(closedOne());
+    const good = stored.closed![0];
+    const bad = [null, 7, "x", {}, { id: "n" }, { id: "n", def: { id: 1 } }, { id: 5, def: good.def }, good, { ...good, id: stored.tabs[0].id }];
+    const back = reload({ ...stored, closed: [...bad.slice(0, 7), ...bad.slice(7)] });
+    expect(back.closed.map((t) => t.id)).toEqual([good.id]);
+    expect(names(back)).toEqual(["Open"]);
+    for (const closed of ["garbage", { a: 1 }, null]) {
+      const r = reload({ ...stored, closed });
+      expect(r.closed).toEqual([]);
+      expect(names(r)).toEqual(["Open"]);
+    }
+  });
+
+  it("keeps the drafts when the open tabs cannot be read", () => {
+    const stored = serializeTabs(closedOne());
+    for (const tabs of [[], [{ id: "bad" }]]) {
+      const back = reload({ ...stored, tabs });
+      expect(names(back)).toEqual(["Untitled request"]);
+      expect(back.closed.map((t) => t.def.name)).toEqual(["Draft"]);
+    }
+  });
+});
