@@ -27,6 +27,7 @@ Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `$REST_RUNNER_WIKI/rest-runner/ha
 1. Inspect the diff against the base commit and check blast radius across TS `src/lib/`, React `src/components/`, and Rust `src-tauri/src/` IPC/security boundaries.
 2. Run `npm run typecheck`, `npm test`, and if Rust or bundling is affected, `npm run build` and `cargo test --manifest-path src-tauri/Cargo.toml`.
 3. Prove each suspected defect with a run. Keep the failing test, repro script, or command output in your worktree. Label any finding you did not run as `unverified`.
+4. Check the artifacts against the Artifacts rule under Commits and PRs in `.agents/orchestration.md`: report one that is missing, misleading, or does not match the change at this head.
 
 ## Definition of done
 Every finding includes `file:line`, severity (`blocker` / `major` / `minor` / `nit`), the proving command and verbatim output (or `unverified`), and a suggested fix. Only proven findings a user would hit, or that fail at this head, may be marked `blocker`.

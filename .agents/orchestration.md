@@ -42,7 +42,7 @@ Every brief is self-contained, because children get no conversation history. Poi
 1. `Read $PSTACK_HOME/poteto-mode/worker.md before anything else.`
 2. Name the concrete role file, for example `Then read AGENTS.md, .agents/roles/panel.md, and .agents/wiki.md.`
 3. The goal.
-4. The done check (pass/fail) and the proof to show (command output, stored value, before/after number).
+4. The done check (pass/fail) and the proof to show (command output, stored value, before/after number). For a change headed to a PR, name the artifacts it needs (see Commits and PRs) and an output folder for them outside the repo.
 5. Scope: file paths, the named data shape (**principle-model-the-domain**), and constraints.
 6. Any extra pstack principle leaf skills that apply (`$PSTACK_HOME/principle-<name>/SKILL.md`), beyond the role's defaults.
 7. Wiki pages to read (absolute paths) and the exact inbox filename to write.
@@ -70,7 +70,24 @@ Every brief is self-contained, because children get no conversation history. Poi
 
 ### Commits and PRs
 - Children commit on their own worktree branches in small, ordered commits. For a bug fix, the failing repro lands before the fix.
-- You integrate into the task branch, then run pstack's **Opening a PR**: ready for review (never draft), title `type(scope): subject`, body under 40 lines with `## Why`, `## What changed`, `## Scope`, `## Tradeoffs`, `## Blast Radius`, `## Verification` (empty ones dropped).
+- You integrate into the task branch, then run pstack's **Opening a PR**: ready for review (never draft), title `type(scope): subject`, body under 40 lines with `## Why`, `## What changed`, `## Screenshots`, `## Scope`, `## Tradeoffs`, `## Blast Radius`, `## Verification` (empty ones dropped).
+- **Artifacts:** every PR, orchestrated or not, carries what someone needs to judge the change from the PR page. A change of several types needs each one's artifact.
+
+  | Change | Required artifact |
+  |---|---|
+  | Visible UI change | Before and after screenshots of the same screen, window size, theme, and data. Include each window size or theme the change is about, both themes for color changes, and the failing state for a fix. New UI has no before; say so. |
+  | Motion or a multi-step interaction | A short video or GIF, or ordered screenshots when a recording is not possible. |
+  | Bug fix | The failing then passing output, or before and after screenshots when the bug is visible. |
+  | Performance | Baseline and new numbers, with the method and workload. |
+  | Stored data, exports, or file formats | A small before and after sample. |
+  | Docs, config, or refactoring with no visible effect | No image. `## Verification` says why none applies. |
+
+- Whoever makes the change captures the before state from the base commit before editing, and keeps artifact files in a folder outside the repo.
+- An artifact must show the claim it supports, with a caption that says what to look at. Crop or annotate when the change is small. Do not add images that prove nothing.
+- UI PRs put `## Screenshots` after `## What changed`, with before and after side by side in a table. Images and tables do not count toward the 40 lines. This heading list overrides pstack's. Long logs still go in a PR comment.
+- Attach files with `gh pr create --attach '<file>#<alt text>'`; `gh pr edit` and `gh pr comment` take `--attach` too. Video takes no alt text. When the body references an attached file, `gh` rewrites the link. Never commit PR images to the repo.
+- The repo is public. Artifacts use synthetic data only: no real hosts, tokens, names, emails, or user-directory paths, including in window titles and file paths on screen.
+- Before merging, the lead opens the PR and confirms the artifacts are there, load, and match the final commit. If a later commit changes what an image shows, replace it. A missing required artifact blocks the merge.
 
 ### Autonomy (pstack)
 Proceed without asking on all reversible work, including new dependencies. Report every new dependency in the summary. Pause for me only before a force-push to a shared branch, a deploy, data deletion, or a message to anyone outside the run. "Don't stop", "going to bed", or "run until done" means keep going. "No" is an acceptable answer: push back when a request doesn't earn its place.

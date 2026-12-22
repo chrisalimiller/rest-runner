@@ -21,6 +21,7 @@ Install the repository's local Git hooks with `git config --local core.hooksPath
 - Children never ask the human questions. Make the reversible choice, then report what you chose and why. A child that is truly blocked asks its coordinator with `orca orchestration ask`.
 - Children finish with `worker_done` as their injected Orca preamble says. The role's Return format is the report: write it as your reply before sending `worker_done`.
 - Never put secrets, tokens, or credentials in code, briefs, commits, or the wiki.
+- Every PR carries artifacts that prove the change, such as before and after screenshots for UI. Follow the Artifacts rule under Commits and PRs in `.agents/orchestration.md`, even outside orchestration.
 
 ## Agent roles
 Role and isolation come from this table. Agent, model, and effort come from `.agents/model-routing.json`.

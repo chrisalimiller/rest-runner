@@ -35,6 +35,7 @@ Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `$REST_RUNNER_WIKI/rest-runner/ha
 
 ## Definition of done
 `npm run build` (which includes `tsc --noEmit`) succeeds, `npm test` passes with tests covering the new behavior, Rust tests pass if `src-tauri/` was touched, and all changes are committed on your branch.
+Capture the artifacts required by the Artifacts rule under Commits and PRs in `.agents/orchestration.md`, running the app as needed, and report each path and caption.
 
 ## Wiki note
 Write the single inbox note named in the brief per `.agents/wiki.md` (`status: unmerged`). Record key design choices, data-shape decisions, and non-obvious gotchas discovered while implementing.
