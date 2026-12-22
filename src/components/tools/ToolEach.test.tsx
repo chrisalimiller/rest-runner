@@ -26,7 +26,7 @@ const customer: CallResult = { callId: "c", name: "C", state: "done", status: 20
 const ok = (index: number, expires: string): EachResult => ({ index, key: `d${index}`, state: "done", status: 200, durationMs: 5, response: { status: 200, statusText: "", headers: [], body: JSON.stringify({ expires }), sizeBytes: 10, durationMs: 5 } });
 
 function stateOf(w: CallResult | undefined, extra: Partial<SessionState> = {}): SessionState {
-  return { inputs: {}, results: { c: customer, ...(w ? { w } : {}) }, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false, ...extra };
+  return { inputs: {}, results: { c: customer, ...(w ? { w } : {}) }, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, answersFrom: null, lateAction: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false, ...extra };
 }
 const card = (id: string, state: SessionState, a: Partial<BoardActions> = {}) => renderToStaticMarkup(<BlockCard block={tool.blocks.find((b) => b.id === id)!} tool={tool} state={state} findRequest={find} actions={{ ...actions, ...a }} />);
 

@@ -4,6 +4,7 @@ import type { ScriptRunner } from "../testing/scriptRunner";
 import type { Vars } from "../template";
 import { requestPlaceholders } from "../request";
 import type { Environment } from "../environments";
+import { recordEnvironmentId } from "./environment";
 import { type CallSharing, dependentCalls, effectiveInputs, listSource, resolveInputs, runEachItem, runLookup, runLookupCall, runWriteCall, ToolNotRunnableError, valueResolver, withEachResult, withPicks, writeCallGuard } from "./engine";
 import { callNeeds, descendantListIds, findList, pickOf, readList, rememberedIndex } from "./lists";
 import { saveLookup } from "./lookupStore";
@@ -43,6 +44,33 @@ export interface RunStamp {
   inputs: Record<string, string>;
 }
 
+/** The environment answers came from. `id` is undefined when only the name of a saved lookup's environment is known. */
+export interface AnswersFrom {
+  id: string | null | undefined;
+  name?: string;
+}
+
+/**
+ * The name of the environment the answers on screen came from, when that is not the one the tool runs on now; null when they
+ * match or nothing is on screen. No follow-up call runs while it is set, so one page never holds answers of two environments.
+ */
+export function answersElsewhere(state: Pick<SessionState, "results" | "writes" | "answersFrom">, now: { id: string | null; name?: string }): string | null {
+  const from = state.answersFrom;
+  if (!from || (Object.keys(state.results).length === 0 && Object.keys(state.writes).length === 0)) return null;
+  const same = from.id === undefined ? from.name === now.name : from.id === now.id;
+  return same ? null : from.name || (from.id === null ? "No environment" : "(unnamed)");
+}
+
+/**
+ * The environment whose history goes with what is on screen: that of the answers, else `current` (where the tool runs now).
+ * "" matches no stored reading: a saved lookup whose environment is not known.
+ */
+export function historyEnvironment(state: Pick<SessionState, "answersFrom">, current: string | null): string | null {
+  const from = state.answersFrom;
+  if (!from) return current;
+  return from.id === undefined ? "" : from.id;
+}
+
 /** The time a run started as ms; the clock when the text is not a date. */
 function startedMs(startedAt: string): number {
   const at = Date.parse(startedAt);
@@ -65,6 +93,8 @@ export interface SessionState {
    * refresh and kept its old answer, so a Number block's trend is read against the readings before its own run, not before the last one.
    */
   stamps: Record<string, RunStamp>;
+  answersFrom: AnswersFrom | null;
+  lateAction: string | null;
   /** The saved lookup being viewed, or null when the answers come from a lookup made now. */
   viewing: LookupRecord | null;
   /** Id of the saved lookup the answers on screen are (viewed, or just made and saved). Null while a lookup runs. */
@@ -102,6 +132,7 @@ export interface LookupDeps {
   findRequest: RequestLookup;
   /** Environment variables as name to value (use environmentVars()). */
   envVars: Vars;
+  environmentId?: string | null;
   environmentName?: string;
   send: SendFn;
   scripts: ScriptRunner;
@@ -125,6 +156,8 @@ const START: SessionState = {
   running: false,
   startedAt: null,
   stamps: {},
+  answersFrom: null,
+  lateAction: null,
   viewing: null,
   recordId: null,
   pending: [],
@@ -211,6 +244,8 @@ export class ToolSession {
   private picks = new Map<string, (index: number | null) => void>();
   /** The inputs the answers on screen were made with (a lookup made now, or a saved one being viewed). */
   private shownInputs: Record<string, string> | null = null;
+  /** Rejects results from follow-ups started before the page was replaced. */
+  private page = 0;
 
   constructor(readonly toolId: string) {}
 
@@ -236,15 +271,17 @@ export class ToolSession {
 
   /**
    * Shows a saved lookup: its answers and the inputs it was made with. Nothing is sent.
-   * Ignored while a lookup is running.
+   * Ignored while a lookup is running. `environments` name the environment of a lookup saved before its id was kept.
    */
-  show(record: LookupRecord) {
+  show(record: LookupRecord, environments: readonly Environment[] = []) {
     if (this.state.running) return;
+    this.page++;
     const results: Record<string, CallResult> = {};
     for (const r of record.results) results[r.callId] = r;
     this.shownInputs = { ...record.inputs };
+    const answersFrom = { id: recordEnvironmentId(record, environments), name: record.environmentName };
     const stamp = { at: startedMs(record.startedAt), inputs: { ...record.inputs } };
-    this.set({ inputs: { ...record.inputs }, results, sending: [], writes: {}, writing: [], startedAt: record.startedAt, stamps: Object.fromEntries(record.results.map((r) => [r.callId, stamp])), viewing: record, recordId: record.id, pending: [], error: null, stopped: record.stopped, ranAt: null, refreshFailed: [], releasedFrom: null, answersLost: false });
+    this.set({ inputs: { ...record.inputs }, results, sending: [], writes: {}, writing: [], startedAt: record.startedAt, stamps: Object.fromEntries(record.results.map((r) => [r.callId, stamp])), viewing: record, recordId: record.id, answersFrom, lateAction: null, pending: [], error: null, stopped: record.stopped, ranAt: null, refreshFailed: [], releasedFrom: null, answersLost: false });
   }
 
   /**
@@ -253,6 +290,10 @@ export class ToolSession {
    */
   private get busy(): boolean {
     return this.state.running || this.state.refreshing || this.state.recording || this.state.releasedFrom !== null;
+  }
+
+  private elsewhere(deps: Pick<LookupDeps, "environmentId" | "environmentName">): string | null {
+    return answersElsewhere(this.state, { id: deps.environmentId ?? null, name: deps.environmentName });
   }
 
   /** Nothing is running, waiting or being written, so nothing will read or change the answers on screen until the user acts. */
@@ -301,7 +342,7 @@ export class ToolSession {
     if (this.state.releasedFrom !== id) return;
     const swapped = saved && swapBodies(this.state.results, saved, (live, kept) => (kept ? withBody(live, kept) : null));
     if (swapped) this.set({ results: swapped.results, viewing: withViewed(this.state.viewing, swapped.results), releasedFrom: null });
-    else this.set({ results: {}, stamps: {}, viewing: null, recordId: null, startedAt: null, ranAt: null, stopped: false, refreshFailed: [], releasedFrom: null, answersLost: true });
+    else this.set({ results: {}, stamps: {}, answersFrom: null, viewing: null, recordId: null, startedAt: null, ranAt: null, stopped: false, refreshFailed: [], releasedFrom: null, answersLost: true });
   }
 
   /** The answers of these calls were made again with the inputs typed now (a block's refresh, a changed pick): their history is the one of those inputs. */
@@ -333,6 +374,19 @@ export class ToolSession {
       return r;
     };
     const name = tool.calls.find((c) => c.id === callId)?.name ?? "";
+    const from = this.elsewhere(deps);
+    if (from !== null) return finish({ callId, name, state: "skipped", reason: "other-environment", message: `Not sent: the answers on this page are from ${from}. Look up again first.` });
+    const page = this.page;
+    // If an intervening lookup changed environments, report the Action separately.
+    const land = (r: CallResult) => {
+      if (page === this.page || this.elsewhere(deps) === null) {
+        if (Object.keys(this.state.results).length === 0) this.set({ answersFrom: { id: deps.environmentId ?? null, name: deps.environmentName } });
+        return finish(r);
+      }
+      const outcome = r.response ? `answered ${r.response.status}` : r.state === "skipped" ? "was not sent" : "failed";
+      this.set({ writing: this.state.writing.filter((id) => id !== callId), lateAction: `${name || "The action"} on ${deps.environmentName ?? "No environment"} ${outcome}.` });
+      return r;
+    };
     try {
       if (confirmAlways && !writeCallGuard(deps.environment) && !(await deps.confirm(null, callId))) {
         return finish({ callId, name, state: "skipped", reason: "not-confirmed", message: "Not sent: not confirmed." });
@@ -347,9 +401,9 @@ export class ToolSession {
         environment: deps.environment,
         confirm: (guard) => deps.confirm(guard, callId),
       });
-      return finish(result);
+      return land(result);
     } catch (e) {
-      return finish({ callId, name, state: "network-error", error: e instanceof Error ? e.message : String(e) });
+      return land({ callId, name, state: "network-error", error: e instanceof Error ? e.message : String(e) });
     }
   }
 
@@ -360,7 +414,7 @@ export class ToolSession {
    */
   async changePick(tool: Tool, callId: string, index: number | null, deps: Omit<LookupDeps, "save">): Promise<void> {
     const prev = this.state.results[callId];
-    if (this.busy || !prev || prev.state !== "done") return;
+    if (this.busy || this.elsewhere(deps) !== null || !prev || prev.state !== "done") return;
     const { picked: _old, ...rest } = prev;
     const next: CallResult = index === null ? rest : { ...rest, picked: { index } };
     const seeds = dependentCalls(tool, callId, deps.findRequest).filter((c) => !c.write).map((c) => c.id);
@@ -377,7 +431,7 @@ export class ToolSession {
     const prev = this.state.results[callId];
     const call = tool.calls.find((c) => c.id === callId);
     const list = call ? findList(call, listId) : undefined;
-    if (this.busy || !prev || prev.state !== "done" || !call || !list) return;
+    if (this.busy || this.elsewhere(deps) !== null || !prev || prev.state !== "done" || !call || !list) return;
     const resolve = valueResolver(tool, resolveInputs(tool, this.state.inputs), this.state.results);
     const read = readList(listSource(call, prev, resolve), listId);
     if (!read.ok) return;
@@ -429,9 +483,12 @@ export class ToolSession {
     const results = { ...this.state.results, [callId]: next };
     for (const id of sequence) delete results[id];
     this.set({ results, sending: [...this.state.sending, ...sequence], refreshFailed: this.state.refreshFailed.filter((x) => !affected.has(x)) });
+    const page = this.page;
     for (const id of sequence) {
+      if (page !== this.page) return;
       try {
         const r = await runLookupCall(tool, id, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, share: deps.share, prior: this.state.results });
+        if (page !== this.page) return;
         this.set({ results: { ...this.state.results, [id]: r }, stamps: this.restamp(tool, [id]), sending: this.state.sending.filter((x) => x !== id) });
       } catch {
         this.set({ sending: this.state.sending.filter((x) => x !== id) });
@@ -447,7 +504,7 @@ export class ToolSession {
   async refreshCall(tool: Tool, callId: string, deps: Omit<LookupDeps, "save">): Promise<void> {
     const call = tool.calls.find((c) => c.id === callId);
     const prev = this.state.results[callId];
-    if (!call || call.write || !prev || this.busy || this.state.viewing) return;
+    if (!call || call.write || !prev || this.busy || this.elsewhere(deps) !== null || this.state.viewing) return;
     const affected = this.affectedBy(tool, callId, [callId], deps);
     if (tool.calls.some((c) => affected.has(c.id) && (c.pickRow || c.lists?.length))) return this.refreshAll(tool, deps);
     if (affected.size === 1) await this.retryCall(tool, callId, deps);
@@ -463,7 +520,7 @@ export class ToolSession {
    */
   async refreshAll(tool: Tool, deps: Omit<LookupDeps, "save">): Promise<void> {
     const before = this.state;
-    if (this.busy || before.viewing || before.ranAt === null) return;
+    if (this.busy || this.elsewhere(deps) !== null || before.viewing || before.ranAt === null) return;
     const controller = new AbortController();
     this.refreshAbort = controller;
     this.set({ refreshing: true });
@@ -504,11 +561,11 @@ export class ToolSession {
    * Hands the answers of a finished run to the metrics store, with when the run started and the inputs it ran with. The session stays busy
    * until they are stored. Never throws: history is a convenience.
    */
-  private async record(tool: Tool, results: Record<string, CallResult>, run: RunStamp, deps: Pick<LookupDeps, "record">): Promise<void> {
+  private async record(tool: Tool, results: Record<string, CallResult>, run: RunStamp, deps: Pick<LookupDeps, "record" | "environmentId">): Promise<void> {
     if (!deps.record) return;
     this.set({ recording: true });
     try {
-      await deps.record(tool, results, run.at, inputScope(tool, run.inputs));
+      await deps.record(tool, results, run.at, inputScope(tool, run.inputs), deps.environmentId ?? null);
     } catch {
       // The readings could not be stored; the answers on screen are still good.
     } finally {
@@ -518,10 +575,12 @@ export class ToolSession {
 
   /** Runs one lookup call again and puts its answer in place. The saved lookup is not changed. */
   async retryCall(tool: Tool, callId: string, deps: Omit<LookupDeps, "save">): Promise<CallResult | null> {
-    if (this.busy || this.state.sending.includes(callId)) return null;
+    if (this.busy || this.elsewhere(deps) !== null || this.state.sending.includes(callId)) return null;
+    const page = this.page;
     this.set({ sending: [...this.state.sending, callId] });
     try {
       const r = await runLookupCall(tool, callId, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, share: deps.share, prior: this.state.results });
+      if (page !== this.page) return null;
       this.set({ results: { ...this.state.results, [callId]: r }, stamps: this.restamp(tool, [callId]), sending: this.state.sending.filter((id) => id !== callId), refreshFailed: this.state.refreshFailed.filter((id) => id !== callId) });
       return r;
     } catch {
@@ -537,7 +596,8 @@ export class ToolSession {
   async retryItem(tool: Tool, callId: string, index: number, deps: Omit<LookupDeps, "save">): Promise<void> {
     const prev = this.state.results[callId];
     const old = prev?.each?.find((e) => e.index === index);
-    if (this.busy || !prev || !old || old.state === "pending") return;
+    if (this.busy || this.elsewhere(deps) !== null || !prev || !old || old.state === "pending") return;
+    const page = this.page;
     const waiting = { index, ...(old.key ? { key: old.key } : {}), state: "pending" as const };
     this.set({ results: { ...this.state.results, [callId]: withEachResult(prev, waiting) } });
     let entry;
@@ -547,7 +607,7 @@ export class ToolSession {
       entry = { ...old, state: "network-error" as const, error: e instanceof Error ? e.message : String(e) };
     }
     const now = this.state.results[callId];
-    if (!now) return;
+    if (!now || page !== this.page) return;
     this.set({ results: { ...this.state.results, [callId]: withEachResult(now, entry) } });
   }
 
@@ -564,11 +624,12 @@ export class ToolSession {
     this.refreshAbort = null;
     const inputs = resolveInputs(tool, rawInputs);
     // Looking up again with the same inputs: an item picked before is picked again when a row with the same label comes back.
-    const earlier = sameInputs(this.shownInputs, inputs) ? this.state.results : {};
+    const earlier = sameInputs(this.shownInputs, inputs) && this.elsewhere(deps) === null ? this.state.results : {};
+    this.page++;
     this.shownInputs = inputs;
     this.picks.clear();
     const startedAt = new Date().toISOString();
-    this.set({ results: {}, sending: [], writes: {}, running: true, startedAt, stamps: {}, viewing: null, recordId: null, pending: [], error: null, stopped: false, refreshing: false, refreshFailed: [], releasedFrom: null, answersLost: false });
+    this.set({ results: {}, sending: [], writes: {}, running: true, startedAt, stamps: {}, answersFrom: { id: deps.environmentId ?? null, name: deps.environmentName }, lateAction: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, refreshing: false, refreshFailed: [], releasedFrom: null, answersLost: false });
     try {
       const run = await runLookup(tool, rawInputs, {
         findRequest: deps.findRequest,
@@ -609,7 +670,7 @@ export class ToolSession {
       });
       const results: Record<string, CallResult> = {};
       for (const r of run.results) results[r.callId] = r;
-      const record: LookupRecord = { ...run, toolName: tool.name, environmentName: deps.environmentName };
+      const record: LookupRecord = { ...run, toolName: tool.name, environmentName: deps.environmentName, environmentId: deps.environmentId ?? null };
       const stamp = { at: startedMs(run.startedAt), inputs: run.inputs };
       this.set({ results, sending: [], running: false, startedAt: run.startedAt, stamps: Object.fromEntries(run.results.map((r) => [r.callId, stamp])), recordId: tool.settings.keepHistory ? run.id : null, pending: [], stopped: run.stopped, ranAt: Date.now() });
       if (!run.stopped) await this.record(tool, results, stamp, deps);

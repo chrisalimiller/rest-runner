@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { whenLabel } from "../../lib/earlierSends";
+import type { ResolvedToolEnvironment } from "../../lib/tools/environment";
 import type { LookupRecord, Tool } from "../../lib/tools/types";
 import { inputsSummary } from "../../lib/tools/view";
-import { CollapseIcon } from "../shell/Icons";
+import { CollapseIcon, LockIcon } from "../shell/Icons";
+import { environmentLabel, lockColor } from "./EnvironmentBar";
 import { ImportButton } from "../shell/ImportButton";
 import { useEscape } from "../useEscape";
 
@@ -12,6 +14,7 @@ interface Props {
   onToggleCollapsed: () => void;
   tools: Tool[];
   activeToolId: string | null;
+  environmentOf: (tool: Tool) => ResolvedToolEnvironment;
   onOpenTool: (id: string) => void;
   onNewTool: () => void;
   runningToolIds: string[];
@@ -28,7 +31,7 @@ interface Props {
 }
 
 /** Tools and the open tool's recent lookups on the left of Tools mode. Below 1100px wide (where the Requests sidebar floats too) it turns into a row at the top, with Recent lookups in a menu. */
-export function ToolsSidebar({ collapsed, onToggleCollapsed, tools, activeToolId, onOpenTool, onNewTool, runningToolIds, recents, activeRecordId, onOpenRecord, onClearHistory, onExport, onImport, keepsHistory, onKeepHistory }: Props) {
+export function ToolsSidebar({ collapsed, onToggleCollapsed, tools, activeToolId, environmentOf, onOpenTool, onNewTool, runningToolIds, recents, activeRecordId, onOpenRecord, onClearHistory, onExport, onImport, keepsHistory, onKeepHistory }: Props) {
   const importLink = <ImportButton title="Import tools from a file" onImport={onImport} />;
   const [recentOpen, setRecentOpen] = useState(false);
   const recentBox = useRef<HTMLDivElement>(null);
@@ -72,6 +75,7 @@ export function ToolsSidebar({ collapsed, onToggleCollapsed, tools, activeToolId
         <span className="muted">{whenLabel(r.startedAt)}</span>
       </button>
     ));
+  const lockName = (on: ResolvedToolEnvironment) => (on.usable ? environmentLabel(on.environment) : "Deleted environment");
   const exportLink = (
     <button className="link-btn" onClick={onExport} title="Save every tool, with the saved requests they use, to a file">
       Export
@@ -82,11 +86,15 @@ export function ToolsSidebar({ collapsed, onToggleCollapsed, tools, activeToolId
       <div className="runbook-nav-compact">
         <select value={activeToolId ?? ""} onChange={(e) => e.target.value && onOpenTool(e.target.value)} aria-label="Tool">
           {!activeToolId && <option value="">Pick a tool…</option>}
-          {tools.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name || "(unnamed)"}
-            </option>
-          ))}
+          {tools.map((t) => {
+            const on = environmentOf(t);
+            return (
+              <option key={t.id} value={t.id}>
+                {t.name || "(unnamed)"}
+                {on.locked ? ` (locked: ${lockName(on)})` : ""}
+              </option>
+            );
+          })}
         </select>
         <button className="link-btn small" onClick={onNewTool}>
           New
@@ -143,18 +151,32 @@ export function ToolsSidebar({ collapsed, onToggleCollapsed, tools, activeToolId
             </span>
           </div>
           {tools.length === 0 && <p className="muted small nav-empty">A tool is a small lookup page: type an ID, see the answers from several requests.</p>}
-          {tools.map((t) => (
-            <button
-              key={t.id}
-              className={`nav-row ${activeToolId === t.id ? "active" : ""}`}
-              aria-current={activeToolId === t.id ? "page" : undefined}
-              onClick={() => onOpenTool(t.id)}
-              title={t.description || t.name}
-            >
-              {runningToolIds.includes(t.id) && <span className="pulse-dot" aria-label="Running" />}
-              <span className="nav-row-name">{t.name || "(unnamed)"}</span>
-            </button>
-          ))}
+          {tools.map((t) => {
+            const on = environmentOf(t);
+            return (
+              <button
+                key={t.id}
+                className={`nav-row tool-row ${activeToolId === t.id ? "active" : ""}`}
+                aria-current={activeToolId === t.id ? "page" : undefined}
+                onClick={() => onOpenTool(t.id)}
+                title={t.description || t.name}
+              >
+                {runningToolIds.includes(t.id) && <span className="pulse-dot" aria-label="Running" />}
+                <span className="tool-row-text">
+                  <span className="nav-row-name">{t.name || "(unnamed)"}</span>
+                  {on.locked ? (
+                    <span className="tool-row-env locked" style={{ "--lock": lockColor(on) } as React.CSSProperties}>
+                      <LockIcon size={11} />
+                      <span className="visually-hidden">Locked to </span>
+                      <span>{lockName(on)}</span>
+                    </span>
+                  ) : (
+                    <span className="tool-row-env">Follows app</span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
         </div>
         {activeToolId && (
           <div className="nav-group">

@@ -1130,3 +1130,35 @@
 .tool-input [aria-invalid="true"] {
   border-color: var(--bad, currentColor);
 }
+
+.tool-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+}
+
+.tool-row-env {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tool-row-env.locked {
+  color: var(--lock);
+}
+
+.tool-row-env > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tools-layout .nav-row.tool-row {
+  flex: none;
+  height: auto;
+  padding-block: 4px;
+}

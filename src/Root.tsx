@@ -54,7 +54,6 @@ export type ShellCommand =
   | { type: "environments-changed"; nonce: number }
   /** Another mode's Variables panel asked for the environment editor, which only Requests has. */
   | { type: "edit-environments"; nonce: number; varId?: string }
-  /** A palette command for Requests (send, new request and so on). */
   | { type: "action"; nonce: number; action: RequestsAction }
   /** Flows: read flows from storage, open one, and select a step (its settings open). */
   | { type: "open-flow"; nonce: number; flowId: string; nodeId?: string }
@@ -98,7 +97,7 @@ export default function Root() {
   const certificates = useCertificatesDialog();
   const updateOpen = useUpdateDialog();
   const importOpen = useImportDialog();
-  // Before the sections mount, so none of them reads a flow that has not been upgraded.
+  // Upgrade before any section reads saved flows.
   const [firstRun, setFirstRun] = useState(() => {
     upgradeEnvironmentStorage();
     return isFirstRun();

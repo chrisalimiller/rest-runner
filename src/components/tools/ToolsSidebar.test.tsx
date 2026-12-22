@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { resolveToolEnvironment } from "../../lib/tools/environment";
 import { sampleTool } from "../../lib/tools/sample";
 import { ToolsSidebar } from "./ToolsSidebar";
 
@@ -8,7 +9,7 @@ const tool = sampleTool();
 
 function html(keepsHistory: boolean) {
   return renderToStaticMarkup(
-    <ToolsSidebar collapsed={false} onToggleCollapsed={noop} tools={[tool]} activeToolId={tool.id} onOpenTool={noop} onNewTool={noop} runningToolIds={[]} recents={[]} activeRecordId={null} onOpenRecord={noop} onClearHistory={noop} onExport={noop} onImport={noop} keepsHistory={keepsHistory} onKeepHistory={noop} />,
+    <ToolsSidebar collapsed={false} onToggleCollapsed={noop} tools={[tool]} activeToolId={tool.id} environmentOf={(t) => resolveToolEnvironment(t, [], null)} onOpenTool={noop} onNewTool={noop} runningToolIds={[]} recents={[]} activeRecordId={null} onOpenRecord={noop} onClearHistory={noop} onExport={noop} onImport={noop} keepsHistory={keepsHistory} onKeepHistory={noop} />,
   );
 }
 

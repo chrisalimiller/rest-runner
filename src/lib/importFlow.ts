@@ -1,6 +1,7 @@
 import { cloneWithNewIds, countRequests, type Collection, type FolderNode, type RequestNode, type TreeNode } from "./collections";
 import { defaultEnvColor, newEnvironment, type Environment } from "./environments";
 import { importWorkspace, type Workspace } from "./workspace";
+import { arriveTool } from "./tools/environment";
 import { newId } from "./ids";
 import {
   envNameFromFile,
@@ -112,7 +113,7 @@ export function scanText(file: string, text: string, keyPrefix = file): ScannedF
 
     const obj = data as Record<string, unknown> | null;
     if (obj && typeof obj === "object" && obj.app === "rest-runner") {
-      const ws = importWorkspace(trimmed, { collections: [], environments: [], suites: [], flows: [], tools: [] });
+      const ws = importWorkspace(trimmed, { collections: [], environments: [], suites: [], flows: [], tools: [] }, { keepLocks: true });
       const items: ImportItem[] = [];
       const b = () => base("REST Runner file", "file", true, []);
       for (const c of ws.collections) items.push(collectionItem(b(), c));
@@ -355,6 +356,9 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
   const lines: string[] = [];
   const warnings: string[] = [];
   const samples: LookupRecord[] = [];
+  // Resolve tool locks after import has assigned the final environment IDs.
+  const environmentIds = new Map<string, string>();
+  const imported = new Map<string, string | null>();
   const counts = { added: 0, merged: 0, replaced: 0 };
   let unresolved = 0;
   const warn = (w: string) => {
@@ -390,17 +394,20 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
         const merged = mergeEnvironment(clashing as Environment, env);
         const next = { ...merged, isProduction: merged.isProduction || prod };
         ws = { ...ws, environments: ws.environments.map((e) => (e.id === merged.id ? next : e)) };
+        environmentIds.set(item.environment!.id, next.id);
         counts.merged += 1;
         lines.push(`Merged variables into environment "${next.name}".`);
       } else if (mode === "replace") {
         const old = clashing as Environment;
         const next: Environment = { ...keepBlankSecrets(env, old), id: old.id, name: old.name, color: old.color, isProduction: old.isProduction || prod };
         ws = { ...ws, environments: ws.environments.map((e) => (e.id === old.id ? next : e)) };
+        environmentIds.set(item.environment!.id, next.id);
         counts.replaced += 1;
         lines.push(`Replaced ${label}.`);
       } else {
         const next: Environment = { ...env, id: mode === "keep-both" || idTaken ? newId() : env.id, color: env.color ?? defaultEnvColor(finalName), isProduction: prod };
         ws = { ...ws, environments: [...ws.environments, next] };
+        environmentIds.set(item.environment!.id, next.id);
         counts.added += 1;
         lines.push(`Added ${label}${prod ? " (production)" : ""}.`);
       }
@@ -439,21 +446,24 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
       }
     } else if (item.kind === "tool") {
       let tool = { ...item.tool!, name: finalName };
+      let chosen: string | null = null;
       if (item.needs?.length) {
         const setup = applyToolSetup(ws.environments, item.needs, choice.setup);
         ws = { ...ws, environments: setup.environments };
-        if (setup.environmentId !== null) tool = { ...tool, settings: { ...tool.settings, environmentId: setup.environmentId } };
+        chosen = setup.environmentId;
       }
       if (mode === "replace") {
         const old = clashing as Tool;
         tool = { ...tool, id: old.id, name: old.name };
         ws = { ...ws, tools: ws.tools.map((t) => (t.id === old.id ? tool : t)) };
+        imported.set(tool.id, chosen);
         counts.replaced += 1;
         lines.push(`Replaced ${label}.`);
       } else {
         const idTaken = ws.tools.some((t) => t.id === tool.id);
         tool = { ...tool, id: mode === "keep-both" || idTaken ? newId() : tool.id };
         ws = { ...ws, tools: [...ws.tools, tool] };
+        imported.set(tool.id, chosen);
         counts.added += 1;
         lines.push(`Added ${label}.`);
       }
@@ -476,6 +486,14 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
       }
     }
   }
+  ws = {
+    ...ws,
+    tools: ws.tools.map((t) => {
+      const chosen = imported.get(t.id);
+      if (chosen === undefined) return t;
+      return chosen === null ? arriveTool(t, ws.environments, environmentIds) : { ...t, settings: { ...t.settings, environment: { kind: "locked", environmentId: chosen } } };
+    }),
+  };
   return { workspace: ws, clashes, unresolved, lines, warnings, counts, samples };
 }
 

@@ -585,7 +585,6 @@ export function FlowsApp({ active, shell, command }: Props) {
   const onlySchedule = !hasStart ? flow?.nodes.filter((n) => n.type === "schedule") : undefined;
   const runEntry = onlySchedule?.length === 1 ? onlySchedule[0] : undefined;
   const appEnv = environments.find((e) => e.id === envId);
-  // The Run button is coloured for the environment the run will use, which a Schedule step may pin.
   const guard = guardFor(flowRunEnvironment(flow ?? { nodes: [] }, runEntry?.id, environments, envId));
 
   return (

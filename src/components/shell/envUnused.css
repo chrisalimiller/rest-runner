@@ -1,0 +1,29 @@
+.env-unused-note {
+  color: var(--muted);
+  font-size: var(--fs-sm, 12px);
+  white-space: nowrap;
+}
+
+.env-unused .env-switch {
+  border-style: dashed;
+}
+
+.env-unused .env-picker-btn {
+  color: var(--muted);
+}
+
+.env-unused .env-picker-btn .env-dot {
+  opacity: 0.5;
+}
+
+.env-unused {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .env-unused-note {
+    display: none;
+  }
+}

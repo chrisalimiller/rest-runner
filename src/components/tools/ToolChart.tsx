@@ -210,12 +210,12 @@ export function ChartBody({ block, tool, call, result, results, inputs, title }:
  * A Chart block of stored history: the readings of one tracked value, by time. It needs no request and sends none. The series read is the
  * one of the lookup on screen (the inputs it ran with, as a Number block's history is), else of what is typed now.
  */
-export function MetricChartBody({ block, tool, state, title }: { block: ToolBlock; tool: Tool; state: SessionState; title: string }) {
+export function MetricChartBody({ block, tool, state, title, environmentId }: { block: ToolBlock; tool: Tool; state: SessionState; title: string; environmentId: string | null }) {
   const found = metricSourceOf(block);
   const source = found?.source;
   const sourceCall = source ? tool.blocks.find((b) => b.id === source.blockId)?.callId : undefined;
   const inputs = (sourceCall !== undefined ? state.stamps[sourceCall]?.inputs : undefined) ?? state.inputs;
-  const resolved = useMemo(() => (source ? resolveMetric(tool, source, inputs) : null), [tool, source, inputs]);
+  const resolved = useMemo(() => (source ? resolveMetric(tool, source, inputs, environmentId) : null), [tool, source, inputs, environmentId]);
   const points = useMetricHistory(tool.id, resolved?.ok ? resolved.key : null);
   const kind = found?.spec.kind;
   const data = useMemo(() => (resolved?.ok && kind && points && points.length > 0 ? metricChartData(kind, resolved.label, resolved.format, points) : null), [resolved, kind, points]);

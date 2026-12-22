@@ -4,6 +4,7 @@ import { Modal } from "./shell/Modal";
 import { AlertIcon, CheckIcon } from "./shell/Icons";
 import { RevealButton } from "./shell/RevealButton";
 import { Segmented } from "./shell/Segmented";
+import { getActiveEnvironmentId } from "../lib/activeEnvironment";
 import { commitImport, type CommittedImport } from "../lib/importCommit";
 import { revealKey } from "../lib/envVars";
 import { ENV_COLOR_VARS, type Environment } from "../lib/environments";
@@ -87,7 +88,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
     counter.current += 1;
     const scan = scanText(name, text, `${counter.current}:${name}`);
     setScans((s) => [...s, scan]);
-    setChoices((c) => [...c, ...scan.items.map((item) => ({ ...defaultChoice(item), setup: defaultToolSetup(item, current.environments, null) }))]);
+    setChoices((c) => [...c, ...scan.items.map((item) => ({ ...defaultChoice(item), setup: defaultToolSetup(item, current.environments, getActiveEnvironmentId()) }))]);
   }, [current.environments]);
 
   const addFiles = useCallback(async (files: FileList | File[]) => {

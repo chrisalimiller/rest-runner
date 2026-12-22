@@ -43,7 +43,6 @@ export function newNode(type: FlowNodeType, position: FlowPosition = { x: 0, y: 
     case "start":
       return { ...base, type };
     case "schedule":
-      // A new schedule pins the app's selected environment (when given), so it keeps running there.
       return { ...base, type, schedule: { ...DEFAULT_SCHEDULE }, enabled: true, ...(environmentId !== undefined ? { environmentId } : {}) };
     case "run-case":
       return { ...base, type, suiteId: "", caseId: "", retry: { ...NO_RETRY } };

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Environment } from "../../lib/environments";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { newId } from "../../lib/ids";
 import { addBlock, blankBlock, blockLabel, deleteBlock, duplicateBlock, saveBlockers } from "../../lib/tools/builder";
@@ -36,13 +35,13 @@ interface Props {
   initialSelectedId?: string | null;
   dirty: boolean;
   findRequest: RequestLookup;
-  environments: Environment[];
   /** The Build mode session: sample input values and the answers of Run with sample. */
   state: SessionState;
   onChange: (tool: Tool) => void;
   onSave: () => void;
   onDiscard: () => void;
   onRunSample: (tool: Tool) => void;
+  blocked?: string;
   onStop: () => void;
   actions: Omit<BoardActions, "onRunKey">;
   starter?: StarterHints | null;
@@ -63,7 +62,7 @@ const NARROW_WINDOW = "(max-width: 1099px)";
  * Run with sample runs the lookup with the sample inputs typed here, so every block fills with a real answer and
  * the Connect dialog can offer them to click.
  */
-export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environments, state, onChange, onSave, onDiscard, onRunSample, onStop, actions, starter, onStarterView, onStarterDismiss, onStartFromRequest }: Props) {
+export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, state, onChange, onSave, onDiscard, onRunSample, blocked, onStop, actions, starter, onStarterView, onStarterDismiss, onStartFromRequest }: Props) {
   const [selected, setSelected] = useState<string | null>(initialSelectedId ?? null);
   const [connect, setConnect] = useState<ConnectTarget | null>(null);
   const [settings, setSettings] = useState<"inputs" | "settings" | null>(null);
@@ -229,7 +228,7 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
         {barInputs.map((i) => (
           <InputControl key={i.name} input={i} value={state.inputs[i.name] ?? ""} onChange={(v) => actions.onInput(i.name, v)} onEnter={run} choices={inputChoices(i, state.results)} />
         ))}
-        <button type="submit" className="send tool-lookup" disabled={state.running || blockers.length > 0 || noCalls} title={blockers[0]?.message ?? (noCalls ? "Add a lookup request first" : "Sends this tool's lookup requests with the sample values and fills every block")}>
+        <button type="submit" className="send tool-lookup" disabled={!!blocked || state.running || blockers.length > 0 || noCalls} title={blocked ?? blockers[0]?.message ?? (noCalls ? "Add a lookup request first" : "Sends this tool's lookup requests with the sample values and fills every block")}>
           Run with sample
         </button>
         {state.running && (
@@ -315,7 +314,7 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
           }}
         />
       )}
-      {settings && <ToolSettingsDialog tool={tool} environments={environments} focus={settings} onChange={onChange} onClose={() => setSettings(null)} />}
+      {settings && <ToolSettingsDialog tool={tool} focus={settings} onChange={onChange} onClose={() => setSettings(null)} />}
     </main>
   );
 }
