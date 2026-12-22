@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useState } from "react";
-import { fittedColumnWidth } from "../lib/columnWidth";
+import { draggedColumnWidth, fittedColumnWidth } from "../lib/columnWidth";
 import { load, save } from "../lib/storage";
 
 export const NAV_DEFAULT = 240;
@@ -52,11 +52,11 @@ export function useNavWidth(key: string, layoutRef: React.RefObject<HTMLElement 
       const el = layoutRef.current;
       if (!el) return;
       e.preventDefault();
-      const left = el.getBoundingClientRect().left;
+      const startX = e.clientX;
       let last: number | undefined;
       const onMove = (ev: PointerEvent) => {
-        last = clamp(ev.clientX - left);
-        setPreferred(last);
+        last = draggedColumnWidth(width, clamp(width + ev.clientX - startX));
+        setPreferred(last ?? preferred);
       };
       const onUp = () => {
         window.removeEventListener("pointermove", onMove);
@@ -68,7 +68,7 @@ export function useNavWidth(key: string, layoutRef: React.RefObject<HTMLElement 
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
     },
-    [layoutRef, clamp, key],
+    [layoutRef, clamp, key, preferred, width],
   );
 
   const onKeyDown = useCallback(

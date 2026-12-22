@@ -46,6 +46,7 @@ import { FlowRunReport } from "./FlowRunReport";
 import { FlowsSidebar, type ScheduleInfo } from "./FlowsSidebar";
 import { NodeSettings } from "./NodeSettings";
 import { NAV_MAIN_MIN, navHandleProps, useNavWidth } from "../useNavWidth";
+import { useViewportWidth } from "../useViewportWidth";
 import { useFlowPanelWidth } from "./useFlowPanelWidth";
 import "./flows.css";
 import "../panelsSidebarMotion.css";
@@ -564,7 +565,10 @@ export function FlowsApp({ active, shell, command }: Props) {
   const palette = readOnly ? 0 : FLOW_PALETTE_WIDTH;
   const reserved = flow && !reportId ? FLOW_CANVAS_MIN + palette + FLOW_PANEL_MIN - NAV_MAIN_MIN : 0;
   const nav = useNavWidth("rest-runner.flows-nav-width", layoutRef, 240, reserved);
-  const panel = useFlowPanelWidth(layoutRef, navCollapsed, palette, Boolean(shownRun && (!selected || readOnly)));
+  const viewportWidth = useViewportWidth();
+  // Match the compact sidebar breakpoint in flows.css and the collapsed track in layout.css.
+  const sidebarWidth = viewportWidth <= 1000 ? 0 : navCollapsed ? 40 : nav.width;
+  const panel = useFlowPanelWidth(layoutRef, sidebarWidth, palette);
   const labelFor = (id: string) => {
     const n = flow?.nodes.find((x) => x.id === id);
     return n ? nodeLabel(n, items.suites, items.findRequest) : "";
@@ -779,7 +783,7 @@ export function FlowsApp({ active, shell, command }: Props) {
                 locked={flowRunning}
               />
             ) : null}
-            {/* Stays mounted under the NodeSettings overlay, so the right column never goes empty or moves. */}
+            {/* Settings overlay the run panel in the same reserved column. */}
             <FlowRunPanel
               problems={problems}
               run={shownRun}
