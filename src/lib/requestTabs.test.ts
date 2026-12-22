@@ -4,7 +4,9 @@ import { newRequest } from "./defaults";
 import {
   activate,
   applyCurl,
+  closeKept,
   closeOthers,
+  closeOthersKeepingUnsaved,
   closeSaved,
   closeTab,
   curlPlan,
@@ -590,5 +592,60 @@ describe("pinMonograms", () => {
   it("numbers identical names", () => {
     const m = pins("Same name", "Same name", "Same name");
     expect(new Set(m).size).toBe(3);
+  });
+});
+
+/** A tab has unsaved edits when its URL was typed into. */
+const edited = (t: { def: RequestDef }) => t.def.url !== "";
+
+describe("closed records", () => {
+  it("say whether the tab was unsaved when it closed", () => {
+    let s = withTabs(req("A", { url: "x" }), req("B"), req("C"));
+    s = closeTab(s, s.tabs[0].id, undefined, edited);
+    s = closeTab(s, s.tabs[0].id, undefined, edited);
+    expect(s.closed.map((t) => [t.def.name, t.unsaved])).toEqual([["B", false], ["A", true]]);
+  });
+
+  it("keep the last 10 unsaved and the last 10 clean, so clean closes never evict drafts", () => {
+    const drafts = Array.from({ length: 11 }, (_, i) => req(`D${i}`, { url: "x" }));
+    const clean = Array.from({ length: 12 }, (_, i) => req(`C${i}`));
+    let s = withTabs(...drafts, ...clean, req("Last"));
+    for (let i = 0; i < 23; i++) s = closeTab(s, s.tabs[0].id, undefined, edited);
+    const kept = (unsaved: boolean) => s.closed.filter((t) => t.unsaved === unsaved).map((t) => t.def.name);
+    expect(kept(true)).toEqual(["D10", "D9", "D8", "D7", "D6", "D5", "D4", "D3", "D2", "D1"]);
+    expect(kept(false)).toEqual(["C11", "C10", "C9", "C8", "C7", "C6", "C5", "C4", "C3", "C2"]);
+  });
+});
+
+describe("close others keeping unsaved tabs", () => {
+  const protectedName = (t: { def: RequestDef }) => t.def.name === "Running";
+  const setup = () => {
+    let s = withTabs(req("Pinned"), req("Keep"), req("Draft", { url: "x" }), req("Clean"), req("Running"));
+    s = pin(s, s.tabs[0].id);
+    return { s, keep: s.tabs[1].id };
+  };
+
+  it("keeps unsaved, pinned and protected tabs, and reports the unsaved ones", () => {
+    const { s, keep } = setup();
+    const r = closeOthersKeepingUnsaved(activate(s, s.tabs[3].id), keep, edited, protectedName);
+    expect(names(r.state)).toEqual(["Pinned", "Keep", "Draft", "Running"]);
+    expect(r.kept).toEqual({ anchorId: keep, ids: [s.tabs[2].id] });
+    expect(r.state.activeId).toBe(keep);
+  });
+
+  it("close anyway closes the kept tabs as unsaved drafts", () => {
+    const { s, keep } = setup();
+    const r = closeOthersKeepingUnsaved(activate(s, s.tabs[2].id), keep, edited, protectedName);
+    const next = closeKept(r.state, r.kept, edited, protectedName);
+    expect(names(next)).toEqual(["Pinned", "Keep", "Running"]);
+    expect(next.activeId).toBe(keep);
+    expect(next.closed[0]).toMatchObject({ unsaved: true, def: { name: "Draft" } });
+  });
+
+  it("close anyway leaves a tab that was pinned or protected since", () => {
+    const { s, keep } = setup();
+    const r = closeOthersKeepingUnsaved(s, keep, edited, protectedName);
+    expect(names(closeKept(pin(r.state, r.kept.ids[0]), r.kept, edited))).toContain("Draft");
+    expect(names(closeKept(r.state, r.kept, edited, () => true))).toContain("Draft");
   });
 });

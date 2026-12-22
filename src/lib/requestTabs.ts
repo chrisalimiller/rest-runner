@@ -21,13 +21,22 @@ export interface RequestTab {
   preview: boolean;
 }
 
+/** A closed tab, and whether it had unsaved edits when it closed. */
+export interface ClosedTab extends RequestTab {
+  unsaved: boolean;
+}
+
+/** Says something about a tab that this module cannot know itself (unsaved edits, a running send or batch). */
+export type TabTest = (t: RequestTab) => boolean;
+
 export interface TabsState {
   tabs: RequestTab[];
   activeId: string;
-  /** Recently closed tabs, most recent first. Not persisted. */
-  closed: RequestTab[];
+  /** Recently closed tabs, most recent first. */
+  closed: ClosedTab[];
 }
 
+/** How many closed tabs are kept of each kind: the unsaved ones and the clean ones are counted apart. */
 export const MAX_CLOSED = 10;
 export const TABS_VERSION = 1;
 
@@ -131,7 +140,7 @@ export function applyCurl(s: TabsState, plan: CurlPlan, def: RequestDef): { stat
 
 /** Removes a tab without keeping it for "reopen closed tab" (undoing an import). */
 export function discardTab(s: TabsState, id: string, order?: string[]): TabsState {
-  return { ...removeTabs(s, new Set([id]), order), closed: s.closed };
+  return { ...removeTabs(s, new Set([id]), never, order), closed: s.closed };
 }
 
 /** Makes a preview tab permanent. */
@@ -162,11 +171,11 @@ export function activate(s: TabsState, id: string): TabsState {
  * `order` (display order, default: the order of `tabs`), or failing that to the left.
  * Removing every tab leaves one new Untitled tab.
  */
-function removeTabs(s: TabsState, ids: Set<string>, order?: string[]): TabsState {
+function removeTabs(s: TabsState, ids: Set<string>, isDirty: TabTest, order?: string[]): TabsState {
   const removed = s.tabs.filter((t) => ids.has(t.id));
   if (removed.length === 0) return s;
   const tabs = s.tabs.filter((t) => !ids.has(t.id));
-  const closed = [...removed.reverse(), ...s.closed].slice(0, MAX_CLOSED);
+  const closed = capClosed([...removed.reverse().map((t) => ({ ...t, unsaved: isDirty(t) })), ...s.closed]);
   if (tabs.length === 0) {
     const fresh = makeTab(newRequest());
     return { tabs: [fresh], activeId: fresh.id, closed };
@@ -180,20 +189,50 @@ function removeTabs(s: TabsState, ids: Set<string>, order?: string[]): TabsState
   return { tabs, activeId, closed };
 }
 
-export function closeTab(s: TabsState, id: string, order?: string[]): TabsState {
-  return removeTabs(s, new Set([id]), order);
+const never: TabTest = () => false;
+
+function capClosed(closed: ClosedTab[]): ClosedTab[] {
+  let unsaved = 0;
+  let clean = 0;
+  return closed.filter((t) => (t.unsaved ? ++unsaved : ++clean) <= MAX_CLOSED);
+}
+
+export function closeTab(s: TabsState, id: string, order?: string[], isDirty: TabTest = never): TabsState {
+  return removeTabs(s, new Set([id]), isDirty, order);
 }
 
 /** Closes every unpinned tab except `id` and any `protect` says to keep. */
-export function closeOthers(s: TabsState, id: string, protect: (t: RequestTab) => boolean = () => false): TabsState {
+export function closeOthers(s: TabsState, id: string, protect: TabTest = never, isDirty: TabTest = never): TabsState {
   const ids = new Set(s.tabs.filter((t) => t.id !== id && !t.pinned && !protect(t)).map((t) => t.id));
-  const next = removeTabs(s, ids);
-  return ids.has(s.activeId) ? { ...next, activeId: id } : next;
+  return keepAnchor(s, removeTabs(s, ids, isDirty), ids, id);
+}
+
+/** When the active tab was among the removed ones, the tab the user acted on becomes active. */
+function keepAnchor(before: TabsState, after: TabsState, removed: Set<string>, anchorId: string): TabsState {
+  return removed.has(before.activeId) && after.tabs.some((t) => t.id === anchorId) ? { ...after, activeId: anchorId } : after;
+}
+
+/** The unsaved tabs "Close others" left open, for "Close anyway". */
+export interface KeptTabs {
+  anchorId: string;
+  ids: string[];
+}
+
+/** "Close others" that leaves unsaved tabs open (as well as pinned and protected ones) and says which. */
+export function closeOthersKeepingUnsaved(s: TabsState, id: string, isDirty: TabTest, isProtected: TabTest = never): { state: TabsState; kept: KeptTabs } {
+  const ids = s.tabs.filter((t) => t.id !== id && !t.pinned && !isProtected(t) && isDirty(t)).map((t) => t.id);
+  return { state: closeOthers(s, id, (t) => isProtected(t) || isDirty(t)), kept: { anchorId: id, ids } };
+}
+
+/** Closes the tabs "Close others" kept, except any pinned or protected since. */
+export function closeKept(s: TabsState, kept: KeptTabs, isDirty: TabTest, isProtected: TabTest = never): TabsState {
+  const ids = new Set(s.tabs.filter((t) => kept.ids.includes(t.id) && !t.pinned && !isProtected(t)).map((t) => t.id));
+  return keepAnchor(s, removeTabs(s, ids, isDirty), ids, kept.anchorId);
 }
 
 /** Closes unpinned tabs `isDirty` says have nothing unsaved. */
 export function closeSaved(s: TabsState, isDirty: (t: RequestTab) => boolean, order?: string[]): TabsState {
-  return removeTabs(s, new Set(s.tabs.filter((t) => !t.pinned && !isDirty(t)).map((t) => t.id)), order);
+  return removeTabs(s, new Set(s.tabs.filter((t) => !t.pinned && !isDirty(t)).map((t) => t.id)), never, order);
 }
 
 /** Reopens the most recently closed tab (or the closed tab with this tab id) at the end. */
