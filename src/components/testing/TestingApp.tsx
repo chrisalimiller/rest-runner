@@ -1,3 +1,4 @@
+import { storePendingWrites, UNSAVED_FIRST } from "../../lib/pendingWrites";
 import { setBusy } from "../../lib/busyWork";
 import { setSectionStatus } from "../../lib/sectionStatus";
 import { reinsert, removeById } from "../../lib/listUndo";
@@ -5,9 +6,9 @@ import { useToast } from "../shell/Toast";
 import { useDeferredDelete } from "../shell/useDeferredDelete";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseCsv } from "../../lib/csv";
-import { environmentVars, guardFor, type Environment } from "../../lib/environments";
-import { useProductionConfirm } from "../shell/ConfirmProductionDialog";
-import { setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
+import { environmentVars, guardFor, loadEnvironments, type Environment } from "../../lib/environments";
+import { preventRepeatedButtonActivation, useProductionConfirm } from "../shell/ConfirmProductionDialog";
+import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { useEnvironments } from "../useEnvironments";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
 import { suitePlaceholders } from "../../lib/usedVariables";
@@ -129,6 +130,16 @@ export function TestingApp({ active, shell, command }: Props) {
   useEffect(refreshRuns, [refreshRuns]);
   const runDelete = useDeferredDelete(deleteTestRun, refreshRuns);
   const toast = useToast();
+
+  const runByHand = (what: string, targetName: string, start: (env: Environment | null) => void) => {
+    if (!storePendingWrites()) {
+      setNotice(`Could not start: ${UNSAVED_FIRST}.`);
+      return;
+    }
+    const envId = getActiveEnvironmentId();
+    const runEnv = loadEnvironments().find((e) => e.id === envId) ?? null;
+    confirmRun.startOrAsk(runEnv, what, targetName, () => start(runEnv));
+  };
 
   const env = environments.find((e) => e.id === envId) ?? null;
   const envVars = useMemo(() => environmentVars(env), [env]);
@@ -352,7 +363,7 @@ export function TestingApp({ active, shell, command }: Props) {
   const suiteLive = live && suite && live.suiteId === suite.id ? live : null;
 
   return (
-    <div className="mode testing-mode">
+    <div className="mode testing-mode" onKeyDownCapture={preventRepeatedButtonActivation}>
       <TopBar
         mode="testing"
         onQuickOpen={shell.onQuickOpen}
@@ -444,10 +455,10 @@ export function TestingApp({ active, shell, command }: Props) {
               running={!!suiteLive?.running}
               live={suiteLive?.running ? { results: suiteLive.results, iterations: suiteLive.iterations, planned: suiteLive.planned } : null}
               anyRunning={!!live?.running}
-              onRun={() => confirmRun.startOrAsk(env, "Run suite", () => void run(suite, env))}
+              onRun={() => runByHand("Run suite", suite.name, (env) => void run(suite, env))}
               onStop={() => abortRef.current?.abort()}
-              onTryCase={(tc) => confirmRun.startOrAsk(env, "Try case", () => void tryCase(suite, tc, env))}
-              onTryUpTo={(tc) => confirmRun.startOrAsk(env, "Try up to here", () => void tryUpTo(suite, tc, env))}
+              onTryCase={(tc) => runByHand("Try case", tc.name, (env) => void tryCase(suite, tc, env))}
+              onTryUpTo={(tc) => runByHand("Try up to here", tc.name, (env) => void tryUpTo(suite, tc, env))}
               tryingCaseId={tryingCaseId}
               tryResults={tryResults}
               latestRun={latestRun && latestRun.suiteId === suite.id ? latestRun : null}

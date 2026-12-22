@@ -1,4 +1,4 @@
-﻿import { expect, it } from "vitest";
+import { expect, it } from "vitest";
 import type { Environment } from "../environments";
 import { newFlow, newNode } from "./flows";
 import { planScheduledRuns } from "./scheduledRuns";
@@ -16,10 +16,12 @@ it("starts a due flow from its Schedule step in Production while the app is on L
   const started = new Date(2026, 0, 1, 12, 0, 30);
   const now = new Date(2026, 0, 1, 12, 1, 10);
   const items = { suites: [], findRequest: () => null };
-  const plan = planScheduledRuns([flow], {}, now, started, new Set(), items, [local, production], local.id);
+  const initial = planScheduledRuns([flow], {}, started, started, new Set(), items, [local, production], local.id);
+  expect(initial.toRun).toEqual([]);
+  const plan = planScheduledRuns([flow], initial.next, now, started, new Set(), items, [local, production], local.id);
   expect(plan.toRun).toEqual([{ flow, entryNodeId: schedule.id, env: production }]);
   expect(planScheduledRuns([flow], plan.next, now, started, new Set(), items, [local, production], local.id).toRun).toEqual([]);
-  const deleted = planScheduledRuns([flow], {}, now, started, new Set(), items, [local], local.id);
+  const deleted = planScheduledRuns([flow], initial.next, now, started, new Set(), items, [local], local.id);
   expect(deleted.toRun).toEqual([]);
   expect(deleted.next[schedule.id].skipped?.reason).toBe("its environment was deleted");
 });

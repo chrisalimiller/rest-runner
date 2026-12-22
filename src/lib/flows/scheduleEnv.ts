@@ -16,10 +16,13 @@ export function scheduleEnvironment(node: Pick<ScheduleNode, "environmentId">, e
   return { env, follows: false, missing: !env };
 }
 
-/**
- * The environment a flow run uses. A run from a Schedule step (by hand or by the timer) takes that step's own; a run
- * from Start, or a re-run of failed rows, takes the app's.
- */
+export function manualScheduleEntry(flow: Pick<Flow, "nodes">): ScheduleNode | undefined {
+  if (flow.nodes.some((n) => n.type === "start")) return undefined;
+  const schedules = flow.nodes.filter((n) => n.type === "schedule");
+  return schedules.length === 1 ? schedules[0] : undefined;
+}
+
+// Pass the entry Run would use for failed rows, even though the engine chooses the re-run's start separately.
 export function flowRunEnvironment(flow: Pick<Flow, "nodes">, entryNodeId: string | undefined, environments: Environment[], appEnvironmentId: string | null): Environment | null {
   const entry = flow.nodes.find((n) => n.id === entryNodeId);
   return scheduleEnvironment(entry?.type === "schedule" ? entry : {}, environments, appEnvironmentId).env;

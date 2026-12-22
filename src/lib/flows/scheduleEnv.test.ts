@@ -102,7 +102,7 @@ describe("flowRunEnvironment", () => {
   it("uses the Schedule step's own environment when the run starts there", () => {
     expect(flowRunEnvironment(flow, "s", envs, "local")?.id).toBe("prod");
   });
-  it("uses the app's environment for a run from Start, including a re-run of failed rows", () => {
+  it("uses the app's environment for a run from Start", () => {
     expect(flowRunEnvironment(flow, undefined, envs, "local")?.id).toBe("local");
     expect(flowRunEnvironment(flow, undefined, envs, null)).toBeNull();
   });

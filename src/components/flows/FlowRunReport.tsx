@@ -16,6 +16,7 @@ import { TestRunExplorer } from "../testing/TestRunExplorer";
 
 interface Props {
   runId: string;
+  notice?: string | null;
   onBack: () => void;
   onDelete: (id: string) => void;
   /** Show the flow as it was for this run, read-only, with each step's result. */
@@ -114,7 +115,7 @@ function StepDetail({ step, onOpenChild }: { step: FlowStep; onOpenChild: () => 
 }
 
 /** A saved flow run: summary, run log, every step, and each Run step's full test report. */
-export function FlowRunReport({ runId, onBack, onDelete, onShowCanvas, onRerunFailed, rerunOff }: Props) {
+export function FlowRunReport({ runId, notice, onBack, onDelete, onShowCanvas, onRerunFailed, rerunOff }: Props) {
   const [run, setRun] = useState<FlowRun | null | undefined>(undefined);
   const [selected, setSelected] = useState<number | null>(null);
   const [child, setChild] = useState<number | null>(null);
@@ -209,6 +210,7 @@ export function FlowRunReport({ runId, onBack, onDelete, onShowCanvas, onRerunFa
           />
         </div>
       </div>
+      {notice && <p className="small notice" role="status">{notice}</p>}
       {message && <p className="small save-message">{message}</p>}
 
       <div className="stat-cards">

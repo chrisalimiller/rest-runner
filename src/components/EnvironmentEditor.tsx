@@ -236,7 +236,7 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
                   <label className="dlg-check">
                     <input type="checkbox" checked={selected.isProduction === true} onChange={(e) => update({ ...selected, isProduction: e.target.checked })} />
                     <span>
-                      Production environment <span className="dlg-hint">Asks before a send or batch run goes here (Settings, General). You set this yourself; the name is not checked.</span>
+                      Production environment <span className="dlg-hint">Asks before a send, batch, test suite, case or flow is started by hand (Settings, General). You set this yourself; the name is not checked.</span>
                       {looksUnprotected(selected) && <span className="dlg-hint envdlg-suggest"> This one looks like production but will send without asking. Turn this on to be asked first.</span>}
                     </span>
                   </label>

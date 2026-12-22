@@ -115,7 +115,7 @@ Press **Run suite**. Only one suite can run at a time, and Requests mode keeps w
 
 ### Running on production
 
-When the selected environment has **Production environment** ticked (see [Environments](requests.md#environments)), **Run suite**, **Try case** and **Try up to here** ask first. The dialog names the action and the environment, and **Cancel** (which has focus) sends nothing. The run uses the environment the dialog names, even if the selection changes while it is open. Leaving Testing with the dialog open cancels it. The environment's colour alone never asks. **Confirm production requests**, in Settings under General, turns the prompt off.
+When the selected environment has **Production environment** ticked (see [Environments](requests.md#environments)), **Run suite**, **Try case** and **Try up to here** ask first. The dialog names the action, suite or case name, and environment, and **Cancel** (which has focus) sends nothing. The run uses the environment the dialog names, even if the selection changes while it is open. Leaving Testing with the dialog open cancels it. The environment's colour alone never asks. **Confirm production requests**, in Settings under General, turns the prompt off.
 
 ### How a case passes
 

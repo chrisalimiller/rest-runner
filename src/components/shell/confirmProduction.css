@@ -35,6 +35,7 @@
 .production-confirm h3 {
   margin: 0 0 6px;
   font-family: var(--display);
+  white-space: normal;
   font-size: var(--fs-xl);
 }
 
