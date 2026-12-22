@@ -799,7 +799,7 @@ export function FlowsApp({ active, shell, command }: Props) {
                 Chain test cases, whole suites and saved requests on a canvas. Branch on pass or fail, run steps in parallel, loop over CSV rows, retry, and run it all at once or on a schedule.
               </p>
               {notice && <p className="small notice">{notice}</p>}
-              <button className="send" onClick={createFlow}>
+              <button className="secondary" onClick={createFlow}>
                 Create a flow
               </button>
             </div>
