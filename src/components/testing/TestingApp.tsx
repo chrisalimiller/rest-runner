@@ -133,7 +133,7 @@ export function TestingApp({ active, shell, command }: Props) {
 
   const env = environments.find((e) => e.id === envId) ?? null;
   const envVars = useMemo(() => environmentVars(env), [env]);
-    // Flows are edited in another section: read them again whenever Testing comes on screen.
+  // Flows are edited in another section: read them again whenever Testing comes on screen.
   const [flows, setFlows] = useState<Flow[]>(() => loadFlows());
   useEffect(() => {
     if (active) setFlows(loadFlows());

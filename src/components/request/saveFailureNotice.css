@@ -17,7 +17,11 @@
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
 }
 
-/* Quick open moves down so the notice does not cover what is being typed. */
-body:has(.save-failure) .quick-open-backdrop {
-  padding-top: calc(var(--topbar-h) + 70px);
+/* Dialogs and quick open sit below the notice, so it covers none of their buttons or fields. */
+body:has(.save-failure) .modal-backdrop {
+  padding: calc(var(--topbar-h) + 70px) 0 16px;
+}
+
+body:has(.save-failure) .modal-backdrop > .modal {
+  max-height: 100%;
 }

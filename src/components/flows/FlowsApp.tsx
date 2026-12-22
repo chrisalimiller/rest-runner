@@ -174,7 +174,7 @@ export function FlowsApp({ active, shell, command }: Props) {
 
   const flow = viewed ? viewed.flow : (flows.find((f) => f.id === openFlowId) ?? null);
   const readOnly = viewed !== null;
-    const usedNames = useMemo(() => (flow ? flowPlaceholders(flow, items) : []), [flow, items]);
+  const usedNames = useMemo(() => (flow ? flowPlaceholders(flow, items) : []), [flow, items]);
   const problems = useMemo(() => (flow && !readOnly ? validateFlow(flow, items.suites, items.findRequest, { environmentIds: environments.map((e) => e.id) }) : []), [flow, items, readOnly, environments]);
   // A run deleted with Undo pending is already gone from the Last run panel.
   const latestRunId = flow && !readOnly ? (runs.find((r) => r.flowId === flow.id && !runDelete.hidden.has(r.id))?.id ?? null) : null;
