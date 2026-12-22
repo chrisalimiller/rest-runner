@@ -1,5 +1,6 @@
 import { setBusy } from "../../lib/busyWork";
 import { setSectionStatus } from "../../lib/sectionStatus";
+import { FLOW_CANVAS_MIN, FLOW_PALETTE_WIDTH, FLOW_PANEL_MIN } from "../../lib/columnWidth";
 import { scheduleChip } from "../../lib/flows/scheduleChip";
 import { scheduleEnvironment, scheduleEnvironmentText } from "../../lib/flows/scheduleEnv";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -44,7 +45,8 @@ import { FlowRunPanel, type FlowRunView } from "./FlowRunPanel";
 import { FlowRunReport } from "./FlowRunReport";
 import { FlowsSidebar, type ScheduleInfo } from "./FlowsSidebar";
 import { NodeSettings } from "./NodeSettings";
-import { navHandleProps, useNavWidth } from "../useNavWidth";
+import { NAV_MAIN_MIN, navHandleProps, useNavWidth } from "../useNavWidth";
+import { useViewportWidth } from "../useViewportWidth";
 import { useFlowPanelWidth } from "./useFlowPanelWidth";
 import "./flows.css";
 import "../panelsSidebarMotion.css";
@@ -109,8 +111,6 @@ function timeLabel(iso: string): string {
 export function FlowsApp({ active, shell, command }: Props) {
   const [navCollapsed, toggleNav, navAnimating] = useCollapsed("rest-runner.flows-nav-collapsed");
   const layoutRef = useRef<HTMLDivElement>(null);
-  const panel = useFlowPanelWidth(layoutRef);
-  const nav = useNavWidth("rest-runner.flows-nav-width", layoutRef, 240, panel.width);
   const [flows, setFlows] = useState<Flow[]>(loadFlows);
   const [openFlowId, setOpenFlowId] = useState<string | null>(() => load<string | null>(OPEN_FLOW_KEY, null, isString));
   const [environments, setEnvironments] = useState<Environment[]>(loadEnvironments);
@@ -562,6 +562,13 @@ export function FlowsApp({ active, shell, command }: Props) {
   const chip = flow ? scheduleChip(flow, new Date(), environments, envId) : null;
   const guard = guardFor(environments.find((e) => e.id === envId));
   const selected = flow && selectedId ? (flow.nodes.find((n) => n.id === selectedId) ?? null) : null;
+  const palette = readOnly ? 0 : FLOW_PALETTE_WIDTH;
+  const reserved = flow && !reportId ? FLOW_CANVAS_MIN + palette + FLOW_PANEL_MIN - NAV_MAIN_MIN : 0;
+  const nav = useNavWidth("rest-runner.flows-nav-width", layoutRef, 240, reserved);
+  const viewportWidth = useViewportWidth();
+  // Match the compact sidebar breakpoint in flows.css and the collapsed track in layout.css.
+  const sidebarWidth = viewportWidth <= 1000 ? 0 : navCollapsed ? 40 : nav.width;
+  const panel = useFlowPanelWidth(layoutRef, sidebarWidth, palette);
   const labelFor = (id: string) => {
     const n = flow?.nodes.find((x) => x.id === id);
     return n ? nodeLabel(n, items.suites, items.findRequest) : "";
@@ -599,7 +606,7 @@ export function FlowsApp({ active, shell, command }: Props) {
         ref={layoutRef}
         data-sidebar-animate={navAnimating ? "true" : undefined}
         className={`flows-layout ${reportId ? "with-report" : ""} ${navCollapsed ? "nav-collapsed" : ""}`}
-        style={{ "--panel-w": `${panel.width}px`, "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}
+        style={{ "--panel-w": `${panel.width}px`, "--palette-w": `${palette}px`, "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}
       >
         {!navCollapsed && <div className="nav-resize" {...navHandleProps(nav)} />}
         <FlowsSidebar
@@ -776,7 +783,7 @@ export function FlowsApp({ active, shell, command }: Props) {
                 locked={flowRunning}
               />
             ) : null}
-            {/* Stays mounted under the NodeSettings overlay, so the right column never goes empty or moves. */}
+            {/* Settings overlay the run panel in the same reserved column. */}
             <FlowRunPanel
               problems={problems}
               run={shownRun}
@@ -788,7 +795,7 @@ export function FlowsApp({ active, shell, command }: Props) {
             />
           </>
         ) : (
-          <main className="suite-doc testing-empty">
+          <main className="suite-doc testing-empty flows-empty">
             <div>
               <h2>Flows</h2>
               <p className="muted">Order, branching and schedules live here. Checks live in Testing suites, or on a Run request step.</p>
@@ -796,7 +803,7 @@ export function FlowsApp({ active, shell, command }: Props) {
                 Chain test cases, whole suites and saved requests on a canvas. Branch on pass or fail, run steps in parallel, loop over CSV rows, retry, and run it all at once or on a schedule.
               </p>
               {notice && <p className="small notice">{notice}</p>}
-              <button className="send" onClick={createFlow}>
+              <button className="secondary" onClick={createFlow}>
                 Create a flow
               </button>
             </div>

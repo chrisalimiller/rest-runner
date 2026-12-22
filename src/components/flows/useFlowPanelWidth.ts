@@ -1,77 +1,67 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
+import { draggedColumnWidth, FLOW_PANEL_DEFAULT, FLOW_PANEL_MAX, FLOW_PANEL_MIN, flowPanelWidth } from "../../lib/columnWidth";
 import { load, save } from "../../lib/storage";
 
 const KEY = "rest-runner.flows-panel-width";
-export const FLOW_PANEL_DEFAULT = 640;
-export const FLOW_PANEL_MIN = 280;
-const FLOW_PANEL_MAX = 720;
-/** The canvas always keeps at least this much room. */
-const CANVAS_MIN = 360;
 
-/** Width of the Flows right panel in px, remembered in local storage. Drag the handle to change it; double-click resets it. */
-export function useFlowPanelWidth(layoutRef: React.RefObject<HTMLElement | null>) {
-  const [width, setWidth] = useState<number>(() => {
-    const v = load<number>(KEY, FLOW_PANEL_DEFAULT);
-    return typeof v === "number" && Number.isFinite(v) ? Math.min(FLOW_PANEL_MAX, Math.max(FLOW_PANEL_MIN, v)) : FLOW_PANEL_DEFAULT;
+/** Fit the shared settings and run panel around the sidebar's target width. */
+export function useFlowPanelWidth(layoutRef: React.RefObject<HTMLElement | null>, nav: number, palette: number) {
+  const [preferred, setPreferred] = useState(() => {
+    const saved = load<number>(KEY, FLOW_PANEL_DEFAULT);
+    return Number.isFinite(saved) ? Math.min(FLOW_PANEL_MAX, Math.max(FLOW_PANEL_MIN, saved)) : FLOW_PANEL_DEFAULT;
   });
-  const widthRef = useRef(width);
-  widthRef.current = width;
+  const [total, setTotal] = useState(0);
 
-  const clamp = useCallback(
-    (w: number) => {
-      const total = layoutRef.current?.getBoundingClientRect().width ?? 1280;
-      const max = Math.max(FLOW_PANEL_MIN, Math.min(FLOW_PANEL_MAX, total - CANVAS_MIN - 240));
-      return Math.round(Math.min(max, Math.max(FLOW_PANEL_MIN, w)));
-    },
-    [layoutRef],
-  );
+  useLayoutEffect(() => {
+    const el = layoutRef.current;
+    if (!el) return;
+    const measure = () => {
+      const width = el.clientWidth;
+      if (width > 0) setTotal(width);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [layoutRef]);
+
+  const clamp = useCallback((w: number) => flowPanelWidth(w, total, nav, palette), [total, nav, palette]);
+  const width = clamp(preferred);
 
   const commit = useCallback((w: number) => {
-    setWidth(w);
+    setPreferred(w);
     save(KEY, w);
   }, []);
 
-  const onPointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      const el = layoutRef.current;
-      if (!el) return;
-      e.preventDefault();
-      const right = el.getBoundingClientRect().right;
-      let last = widthRef.current;
-      const onMove = (ev: PointerEvent) => {
-        last = clamp(right - ev.clientX);
-        setWidth(last);
-      };
-      const onUp = () => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        document.body.classList.remove("dragging-split");
-        save(KEY, last);
-      };
-      document.body.classList.add("dragging-split");
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-    },
-    [layoutRef, clamp],
-  );
+  const onPointerDown = useCallback((e: React.PointerEvent) => {
+    const el = layoutRef.current;
+    if (!el) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    let last: number | undefined;
+    const onMove = (ev: PointerEvent) => {
+      last = draggedColumnWidth(width, clamp(width + startX - ev.clientX));
+      setPreferred(last ?? preferred);
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.classList.remove("dragging-split");
+      if (last !== undefined) commit(last);
+    };
+    document.body.classList.add("dragging-split");
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }, [layoutRef, clamp, commit, preferred, width]);
 
-  const onKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      e.preventDefault();
-      commit(clamp(widthRef.current + (e.key === "ArrowLeft" ? 16 : -16)));
-    },
-    [clamp, commit],
-  );
+  const onKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const next = clamp(width + (e.key === "ArrowLeft" ? 16 : -16));
+    if (next !== width) commit(next);
+  }, [clamp, commit, width]);
 
-  const reset = useCallback(() => commit(clamp(FLOW_PANEL_DEFAULT)), [clamp, commit]);
-
-  // A smaller window shrinks the panel instead of squeezing the canvas away.
-  useEffect(() => {
-    const onResize = () => setWidth((w) => clamp(w));
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [clamp]);
+  const reset = useCallback(() => commit(FLOW_PANEL_DEFAULT), [commit]);
 
   return { width, onPointerDown, onKeyDown, reset };
 }

@@ -1,10 +1,9 @@
 import { Handle, NodeResizer, Position, useStore, type Node, type NodeProps } from "@xyflow/react";
 import { createContext, useContext } from "react";
 import { NODE_TYPE_LABELS } from "../../lib/flows/flows";
+import { CANVAS_STATUS_LABELS, type CanvasStatus } from "../../lib/flows/nodeAccessibility";
 import { COMPACT_ZOOM } from "../../lib/flows/view";
-import { NODE_OUTPUTS, type FlowNode, type FlowOutput, type FlowStepStatus, type NoteNode } from "../../lib/flows/types";
-
-export type CanvasStatus = FlowStepStatus | "running";
+import { NODE_OUTPUTS, type FlowNode, type FlowOutput, type NoteNode } from "../../lib/flows/types";
 
 export interface StepData extends Record<string, unknown> {
   node: FlowNode;
@@ -47,13 +46,11 @@ const OUTPUT_LABELS: Record<FlowOutput, string> = {
   done: "done",
 };
 
-const STATUS_LABELS: Record<CanvasStatus, string> = { running: "Running", passed: "Passed", failed: "Failed", done: "Done", cancelled: "Stopped" };
-
 function StatusMark({ status }: { status: CanvasStatus }) {
-  if (status === "running") return <span className="flow-node-status running" aria-label="Running" />;
+  if (status === "running") return <span className="flow-node-status running" aria-label={CANVAS_STATUS_LABELS[status]} />;
   const mark = status === "passed" || status === "done" ? "✓" : status === "failed" ? "✕" : "■";
   return (
-    <span className={`flow-node-status ${status}`} aria-label={STATUS_LABELS[status]} title={STATUS_LABELS[status]}>
+    <span className={`flow-node-status ${status}`} aria-label={CANVAS_STATUS_LABELS[status]} title={CANVAS_STATUS_LABELS[status]}>
       {mark}
     </span>
   );
