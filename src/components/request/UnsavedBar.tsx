@@ -25,6 +25,8 @@ export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
   const [lastKind, setLastKind] = useState(kind);
   const [discardPointer, setDiscardPointer] = useState<number | null>(null);
   const closing = kind === null;
+  // A tab that opens already edited shows its bar at once; only a first edit fades it in.
+  const [settled, setSettled] = useState(kind !== null);
   const visibleKind = kind ?? lastKind;
   const [holding, setHolding] = useState(false);
   const [kbdConfirm, setKbdConfirm] = useState(false);
@@ -45,13 +47,18 @@ export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
     if (kind !== null) {
       setLastKind(kind);
     } else if (lastKind !== null && discardPointer === null) {
+      setSettled(false);
       const timer = setTimeout(() => setLastKind(null), FOLLOW_UP_CLICK_MS);
       return () => clearTimeout(timer);
     }
   }, [kind, lastKind, discardPointer]);
 
   useLayoutEffect(() => {
-    if (closing) clearHold();
+    if (!closing) return;
+    clearHold();
+    setKbdConfirm(false);
+    setTapHint(false);
+    setHint("");
   }, [closing, clearHold]);
 
   useLayoutEffect(() => {
@@ -135,6 +142,7 @@ export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
     <div
       className="unsaved-bar unsaved-bar-motion"
       data-state={closing ? "closing" : "open"}
+      style={settled && !closing ? { animation: "none" } : undefined}
       role={closing ? undefined : "status"}
       aria-hidden={closing || undefined}
     >
