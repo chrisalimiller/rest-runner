@@ -1,17 +1,23 @@
-# Orchestration (pstack + T3 Code)
+# Orchestration (pstack + Orca)
 
 ## Start
 1. Read `$PSTACK_HOME/poteto-mode/SKILL.md` in full, including Principles, and follow it. Where it conflicts with this file, this file wins.
 2. Run the wiki session start (below), which is pstack's **Session pickup**: the handoff is authoritative, so don't redo finished work.
 3. Restate the goal and the smallest change that meets it. Route the task to a pstack playbook in `$PSTACK_HOME/poteto-mode/playbooks/` (Feature, Bug fix, Investigation, Refactoring, Prototype, Perf issue, Multi-phase plan, and the rest). Use **figure-it-out** if none fits. Copy the playbook's steps into your todo list.
-4. Read `.agents/model-routing.json`. Keep the current lead thread when `orchestrator` is null. For an explicit lead selection, use the configured model and effort in the T3 thread picker before kickoff. If the active thread differs, surface the mismatch before starting work. The routing file cannot switch an active thread.
-5. Call T3 `orchestrator_capabilities` once before the first delegation. Validate selected targets and option values against that environment’s catalog. Use model search for an exact ID missing from the short list. If a selected target or setting is unavailable, name the scenario and ask for a replacement.
+4. Read `.agents/model-routing.json`. Keep the current lead thread when `orchestrator` is null. For an explicit lead selection, start the lead with the configured agent, model, and effort before kickoff. If the active thread differs, surface the mismatch before starting work. The routing file cannot switch an active thread.
+5. Before the first delegation, load the live guide with `orca skills get orchestration` (once per session) and follow it for general mechanics. Then run `orca status --environment local`, `orca agent installed --environment local`, and `orca agent models --agent <id> --json --environment local` for each agent in the selected routes. Check each selected model and effort against that catalog. If a selected agent, model, or effort is unavailable, name the scenario and ask for a replacement.
 
-## T3 overrides to pstack
+## Orca overrides to pstack and the Orca guide
 
 ### Spawning
-- Use T3 `delegate_task` for pstack model-routed subagents. Pass the selected entry's `target` object directly, plus the role, isolation, and inherited runtime mode from AGENTS.md. The entry's `vendor` is metadata for judge selection and stays outside the tool call.
-- Use the scenario that matches the step being delegated. This mapping overrides pstack model defaults, global `pstack-models.md`, and the Fable exception. Retry and re-review use the same scenario. Apply the selected effort exactly. An empty `options` object uses the provider default. For Codex use `reasoningEffort`, for Claude Code use `effort`, and for Antigravity use `thought_level` when exposed by the model. Match the provider's exact option key and value.
+- Use Orca supervised workers for pstack model-routed subagents. The selected entry's `agent`, `model`, and `effort` map to `--agent`, `--model`, and `--effort`. The entry's `vendor` is metadata for judge selection and stays outside the command. Placement follows the role's isolation in AGENTS.md (see Worktrees and integration):
+
+  ```text
+  orca orchestration worker-start --environment local --spec-file <spec-file> --worktree new-child --name <slug> --base-branch <task-branch> --agent <agent> --model <model> --effort <effort> --task-title <title>
+  ```
+
+- The committed routing is the user's standing choice of model, so always pass `--model`, even though the Orca guide adds it only when the user names one. A model or effort the user names for a session overrides the file for that session; don't edit the file.
+- Use the scenario that matches the step being delegated. This mapping overrides pstack model defaults, global `pstack-models.md`, and the Fable exception. Retry and re-review use the same scenario. Apply the selected effort exactly. An entry without `effort` uses the provider default: omit `--effort`. `--effort` requires `--model`.
 - Routing selects targets for delegation authorized by the current task and playbook. Lead-owned steps such as picking up the session, opening a PR, babysitting, shipping, pausing, and worktree cleanup stay with the lead. In mixed workflows, route implementation, verification, and review separately as each step arises.
 - For Arena and Eval judging, pick the first configured vendor different from the lead model's vendor. Identify the lead model's vendor from the actual model, including when `orchestrator` is null. For a Claude model hosted by Antigravity, the vendor is Anthropic. If the lead vendor is unknown or the pool has no eligible seat, report that the cross-judge could not run and follow the playbook's handling for a missing judge.
 
@@ -32,7 +38,7 @@
 | `judgment-prose` | lead or researcher | Null means the lead drafts and decides. An explicit target delegates analysis or a draft in the return message. The lead owns the decision and final text. |
 
 ### Briefs
-Every brief is self-contained, because children get no conversation history. Point to files instead of pasting their contents. In order:
+Every brief is self-contained, because children get no conversation history. Point to files instead of pasting their contents. Write it to a file outside the repo's tracked files and pass it with `--spec-file`. Always pass `--task-title`; otherwise the first line becomes the Task title. In order:
 1. `Read $PSTACK_HOME/poteto-mode/worker.md before anything else.`
 2. Name the concrete role file, for example `Then read AGENTS.md, .agents/roles/panel.md, and .agents/wiki.md.`
 3. The goal.
@@ -42,13 +48,18 @@ Every brief is self-contained, because children get no conversation history. Poi
 7. Wiki pages to read (absolute paths) and the exact inbox filename to write.
 8. For worktree roles: the base commit, and an instruction to report its branch name and head SHA.
 
-**Fresh children by default** (pstack): a fix round, retry, or re-review is a new `delegate_task` with the original brief, later directives, and the prior report and branch. You own every child's work: review the diff yourself before integrating.
+**Fresh children by default** (pstack): a fix round, retry, or re-review is a new `worker-start` with the original brief, later directives, and the prior report and branch. This wins over the Orca guide's advice to continue a finished worker with `send`; use `send` only to steer a live worker or for a small clarification of a report. For a failed attempt, pass `--task <task_id> --retry-of <dispatch_id>` with an explicit `--worktree`; it reuses the Task's brief, so `send` the later directives and the prior report and branch to the new Dispatch. You own every child's work: review the diff yourself before integrating.
+
+### Lifecycle
+- Start independent workers from one shell command, about 4 at once (`references/parallel-start.md` in the Orca guide), then end your turn. Orca wakes you. Don't poll.
+- Workers finish with `worker_done`. Answer a question with `orca orchestration reply --id <message_id> --body '<answer>'`, steer with `orca orchestration send --to dispatch:<dispatch_id> --subject '<title>' --body '<message>'`, read the report with `orca orchestration worker-read --dispatch <dispatch_id>`, and cancel with `orca orchestration worker-stop --dispatch <dispatch_id>`.
+- On failure, follow `orca skills get orchestration --reference references/recovery-and-cleanup.md`.
 
 ### Worktrees and integration
-- T3 `isolation: worktree` starts a child from your current commit, and uncommitted edits don't carry over. Commit before delegating to a worktree role.
+- New child worktree roles use `--worktree new-child --name <slug> --base-branch <task-branch>`; current worktree roles use `--worktree current` with neither `--name` nor `--base-branch`. Always pass `--base-branch` for a new child, so it starts from the task branch's commits rather than the repo default base. Uncommitted edits don't carry over, so commit before delegating. A fix round that needs the prior worker's branch passes that branch as `--base-branch`.
 - After an implementer or tester finishes: review its diff, then merge its branch into the task branch. Only then delegate the next worktree role (tester or reviewer), so it sees the change.
 - Parallel implementers only on disjoint files (**principle-separate-before-serializing-shared-state**). Otherwise run them one after another.
-- After the task lands, clean up finished worktrees per the pstack **Worktree cleanup** playbook. Never remove one with uncommitted work without asking me.
+- New child workers are normally kept open. After integrating one, release it with `orca orchestration worker-release --dispatch <dispatch_id>`, then remove its worktree with `orca worktree rm --worktree <selector>`, per the pstack **Worktree cleanup** playbook. Never remove one with uncommitted work without asking me.
 
 ### Review tiers
 - **Every change:** before review, run `no-comments` over the diff and reread it to cut slop (pstack's `deslop` fallback). Then delegate the reviewer, after integration. Findings without a run behind them come back labeled unverified. Unverified findings never block.
@@ -77,7 +88,7 @@ The rules for everyone are in `.agents/wiki.md`. Your extra duties:
 2. **Decision trail:** for every orchestrated task, keep `rest-runner/trails/YYYY-MM-DD-<task-slug>.tsv` in pstack **show-me-your-work** format (`ts  phase  decision  why  evidence  result`, append-only, a `start` row when resuming). Use `$PSTACK_HOME/show-me-your-work/scripts/log.sh` if bash is available; otherwise append rows by hand with the same rules. You are the trail's only writer. Copy key decisions from children's inbox notes into it. Audit the trail against what actually happened before handing back.
 3. **Merge** after children finish: apply each inbox note's proposed updates to the canonical pages, using your own judgment (reject wrong or duplicate content). Update `index.md` for new pages. Set the note to `status: merged` and move it to `sessions/`. Promote lessons useful beyond this project to `_shared/learnings/`.
 4. **Handoff** (pstack **Pause safely** plus the wiki), automatically at the end of every orchestrated task and whenever I say "handoff":
-   - Stop at a safe boundary. If pausing mid-task, cancel running delegates and commit uncommitted work as one `wip:` commit.
-   - Copy the current `handoff.md` to `handoffs/`, then rewrite it with: Goal · Current state · What changed (commits, PRs) · Verified vs unverified · Next steps (the first action on resume) · Blockers / risks · Pointers (wiki pages, trail, branches, worktrees, open delegates).
+   - Stop at a safe boundary. If pausing mid-task, stop running workers with `orca orchestration worker-stop` and commit uncommitted work as one `wip:` commit.
+   - Copy the current `handoff.md` to `handoffs/`, then rewrite it with: Goal · Current state · What changed (commits, PRs) · Verified vs unverified · Next steps (the first action on resume) · Blockers / risks · Pointers (wiki pages, trail, branches, worktrees, open workers).
    - Append an entry to `log.md` and update `backlog.md`.
 5. **Hygiene:** re-read a page right before editing it, since another session may have changed it. Keep `index.md` accurate. Mark stale knowledge `superseded` instead of deleting it.
