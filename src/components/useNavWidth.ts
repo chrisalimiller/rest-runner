@@ -11,9 +11,10 @@ export const NAV_MAIN_MIN = 420;
 /**
  * Width in px of a left sidebar, remembered in local storage under `key`. Drag the handle to change it,
  * use the arrow keys on it for 16px steps, double-click resets it. `layoutRef` is the element whose left
- * edge the sidebar starts at; `reserved` is the width of everything else that must stay beside the main area.
+ * edge the sidebar starts at; `reserved` is the width of everything else that must stay beside the main area,
+ * as a number or worked out from the layout's measured width.
  */
-export function useNavWidth(key: string, layoutRef: React.RefObject<HTMLElement | null>, fallback = NAV_DEFAULT, reserved = 0) {
+export function useNavWidth(key: string, layoutRef: React.RefObject<HTMLElement | null>, fallback = NAV_DEFAULT, reserved: number | ((total: number) => number) = 0) {
   const [preferred, setPreferred] = useState<number>(() => {
     const v = load<number>(key, fallback);
     return typeof v === "number" && Number.isFinite(v) ? Math.min(NAV_MAX, Math.max(NAV_MIN, v)) : fallback;
@@ -33,9 +34,10 @@ export function useNavWidth(key: string, layoutRef: React.RefObject<HTMLElement 
     return () => observer.disconnect();
   }, [layoutRef]);
 
+  const beside = typeof reserved === "number" ? reserved : reserved(total);
   const clamp = useCallback(
-    (w: number) => fittedColumnWidth(w, total, NAV_MAIN_MIN + reserved, NAV_MIN, NAV_MAX),
-    [total, reserved],
+    (w: number) => fittedColumnWidth(w, total, NAV_MAIN_MIN + beside, NAV_MIN, NAV_MAX),
+    [total, beside],
   );
   const width = clamp(preferred);
 

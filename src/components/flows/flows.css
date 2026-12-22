@@ -505,61 +505,6 @@
   background: var(--bg-inset);
 }
 
-@container flow-panel (width < 600px) {
-  .flow-panel .table-scroll .assertion-table {
-    display: block;
-    min-width: 0;
-  }
-
-  .flow-panel .assertion-table thead {
-    display: none;
-  }
-
-  .flow-panel .assertion-table tbody {
-    display: block;
-  }
-
-  .flow-panel .assertion-table tr {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: 8px;
-    padding: 8px;
-  }
-
-  .flow-panel .assertion-table tr + tr {
-    border-top: 1px solid var(--border-muted);
-  }
-
-  .flow-panel .assertion-table td {
-    width: auto;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-  }
-
-  .flow-panel .assertion-table td[data-label]::before {
-    content: attr(data-label);
-    display: block;
-    margin-bottom: 2px;
-    color: var(--muted);
-    font-size: var(--fs-xs);
-  }
-
-  .flow-panel .assertion-table td.kv-check {
-    grid-column: 1 / -1;
-  }
-
-  .flow-panel .assertion-table td.kv-del {
-    justify-self: end;
-    align-self: end;
-  }
-
-  .flow-panel .assertion-table .last-result {
-    overflow-wrap: anywhere;
-  }
-}
-
 @container flow-panel (width < 360px) {
   .flow-run .flow-step-name {
     white-space: normal;
