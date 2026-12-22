@@ -199,6 +199,12 @@ The flow's header shows the first schedule as a chip, for example **⏱ Daily at
 
 Each skip is noted in the Schedule step's settings and under the flow in the list, with the reason. The step's settings also show the next run and the last one. A scheduled run is saved under **Flow runs** like any other, marked with a ⏱ and **Scheduled · Daily at 09:00** in the list and in the report header.
 
+### Running on production
+
+A run you start yourself asks first when its environment has **Production environment** ticked (see [Environments](requests.md#environments)): **Run**, **Run** on a flow that starts from its Schedule step (checked against that step's environment), and **Re-run failed rows**. It asks once, at the start, however many steps or suites the flow runs. The dialog names the action and the environment, and **Cancel** (which has focus) sends nothing. The run uses the environment the dialog names, even if the selection changes while it is open. Leaving Flows with the dialog open cancels it. If a schedule starts the same flow while you are deciding, confirming does not start a second run.
+
+**Scheduled runs never ask.** A run started by the timer goes ahead on production without a prompt, so it cannot sit waiting while you are away. **Confirm production requests**, in Settings under General, turns the prompt off.
+
 ## Export and import
 
 **Export** in the Flows list saves every flow to one JSON file; **Export** above the canvas saves only the open flow. The file also carries the suites and saved requests the flows run, so it works on another computer.

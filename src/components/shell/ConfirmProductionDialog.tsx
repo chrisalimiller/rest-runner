@@ -1,3 +1,6 @@
+import { useEffect, useState } from "react";
+import type { Environment } from "../../lib/environments";
+import { askBeforeProduction, loadConfirmProduction, type ProductionAsk } from "../../lib/productionGuard";
 import { Modal } from "./Modal";
 import "./confirmProduction.css";
 
@@ -22,4 +25,28 @@ export function ConfirmProductionDialog({ envName, what, onConfirm, onCancel }: 
       </div>
     </Modal>
   );
+}
+
+/**
+ * The confirmation for a section's run buttons. `startOrAsk` starts the run, or shows `dialog` first; `start` must
+ * use the `env` passed here. Leaving the section (`active` false) drops an unanswered question, so nothing runs.
+ */
+export function useProductionConfirm(active: boolean) {
+  const [ask, setAsk] = useState<ProductionAsk | null>(null);
+  useEffect(() => {
+    if (!active) setAsk(null);
+  }, [active]);
+  const startOrAsk = (env: Environment | null, what: string, start: () => void) => setAsk(askBeforeProduction(env, what, loadConfirmProduction(), start));
+  const dialog = ask && (
+    <ConfirmProductionDialog
+      envName={ask.envName}
+      what={ask.what}
+      onCancel={() => setAsk(null)}
+      onConfirm={() => {
+        setAsk(null);
+        ask.confirm();
+      }}
+    />
+  );
+  return { startOrAsk, dialog };
 }

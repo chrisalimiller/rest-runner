@@ -5,7 +5,8 @@ import { useToast } from "../shell/Toast";
 import { useDeferredDelete } from "../shell/useDeferredDelete";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseCsv } from "../../lib/csv";
-import { environmentVars, guardFor } from "../../lib/environments";
+import { environmentVars, guardFor, type Environment } from "../../lib/environments";
+import { useProductionConfirm } from "../shell/ConfirmProductionDialog";
 import { setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { useEnvironments } from "../useEnvironments";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
@@ -101,6 +102,7 @@ export function TestingApp({ active, shell, command }: Props) {
   useEffect(() => setBusy("testing", !!live?.running), [live?.running]);
   useEffect(() => setSectionStatus("testing", { running: !!live?.running }), [live?.running]);
   const scripts = useScriptRunner();
+  const confirmRun = useProductionConfirm(active);
 
   useEffect(() => {
     if (!persistSuites(suites)) setNotice("Could not save suites: local storage is full. Try removing large CSV files from suites.");
@@ -176,7 +178,8 @@ export function TestingApp({ active, shell, command }: Props) {
     return { rows: csv.rows, columns: csv.headers };
   };
 
-  const run = async (s: TestSuite) => {
+  /** `env` is resolved by the caller, so it is the one the confirmation named. */
+  const run = async (s: TestSuite, env: Environment | null) => {
     if (abortRef.current) return;
     const snapshot = structuredClone(s);
     const { rows, columns } = rowsFor(snapshot);
@@ -193,7 +196,7 @@ export function TestingApp({ active, shell, command }: Props) {
 
     const end = await runSuite(snapshot, {
       rows,
-      envVars,
+      envVars: environmentVars(env),
       send: sendRequest,
       scripts: scripts.run,
       signal: controller.signal,
@@ -230,7 +233,7 @@ export function TestingApp({ active, shell, command }: Props) {
     }
   };
 
-  const tryCase = async (s: TestSuite, tc: TestCase) => {
+  const tryCase = async (s: TestSuite, tc: TestCase, env: Environment | null) => {
     if (tryingCaseId) return;
     setTryingCaseId(tc.id);
     const { rows } = rowsFor(s);
@@ -240,7 +243,7 @@ export function TestingApp({ active, shell, command }: Props) {
       const result = await runCase(
         { testCase: tc, caseIndex: s.cases.indexOf(tc), iter, runVars: {} },
         s.options,
-        { envVars, send: sendRequest, scripts: scripts.run, signal: controller.signal },
+        { envVars: environmentVars(env), send: sendRequest, scripts: scripts.run, signal: controller.signal },
       );
       if (result) setTryResults((t) => ({ ...t, [tc.id]: result }));
     } finally {
@@ -248,14 +251,14 @@ export function TestingApp({ active, shell, command }: Props) {
     }
   };
 
-  const tryUpTo = async (s: TestSuite, tc: TestCase) => {
+  const tryUpTo = async (s: TestSuite, tc: TestCase, env: Environment | null) => {
     if (tryingCaseId) return;
     setTryingCaseId(tc.id);
     const { rows } = rowsFor(s);
     try {
       const results = await runUpTo(s, s.cases.indexOf(tc), {
         rows,
-        envVars,
+        envVars: environmentVars(env),
         send: sendRequest,
         scripts: scripts.run,
         signal: new AbortController().signal,
@@ -441,10 +444,10 @@ export function TestingApp({ active, shell, command }: Props) {
               running={!!suiteLive?.running}
               live={suiteLive?.running ? { results: suiteLive.results, iterations: suiteLive.iterations, planned: suiteLive.planned } : null}
               anyRunning={!!live?.running}
-              onRun={() => void run(suite)}
+              onRun={() => confirmRun.startOrAsk(env, "Run suite", () => void run(suite, env))}
               onStop={() => abortRef.current?.abort()}
-              onTryCase={(tc) => void tryCase(suite, tc)}
-              onTryUpTo={(tc) => void tryUpTo(suite, tc)}
+              onTryCase={(tc) => confirmRun.startOrAsk(env, "Try case", () => void tryCase(suite, tc, env))}
+              onTryUpTo={(tc) => confirmRun.startOrAsk(env, "Try up to here", () => void tryUpTo(suite, tc, env))}
               tryingCaseId={tryingCaseId}
               tryResults={tryResults}
               latestRun={latestRun && latestRun.suiteId === suite.id ? latestRun : null}
@@ -502,6 +505,7 @@ export function TestingApp({ active, shell, command }: Props) {
           onEditEnvironments={shell.onEditEnvironments}
         />
       )}
+      {confirmRun.dialog}
     </div>
   );
 }

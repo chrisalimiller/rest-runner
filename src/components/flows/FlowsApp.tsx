@@ -2,10 +2,11 @@ import { setBusy } from "../../lib/busyWork";
 import { setSectionStatus } from "../../lib/sectionStatus";
 import { FLOW_CANVAS_MIN, FLOW_PALETTE_WIDTH, FLOW_PANEL_MIN } from "../../lib/columnWidth";
 import { scheduleChip } from "../../lib/flows/scheduleChip";
-import { scheduleEnvironment, scheduleEnvironmentText } from "../../lib/flows/scheduleEnv";
+import { flowRunEnvironment, scheduleEnvironment, scheduleEnvironmentText } from "../../lib/flows/scheduleEnv";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cleanCollections } from "../../lib/collections";
-import { ENV_COLOR_VARS, environmentVars, guardFor, guardStyle, loadEnvironments } from "../../lib/environments";
+import { ENV_COLOR_VARS, environmentVars, guardFor, guardStyle, loadEnvironments, type Environment } from "../../lib/environments";
+import { useProductionConfirm } from "../shell/ConfirmProductionDialog";
 import { requireStoredWrites } from "../../lib/pendingWrites";
 import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { useEnvironments } from "../useEnvironments";
@@ -137,6 +138,7 @@ export function FlowsApp({ active, shell, command }: Props) {
   const [schedules, setSchedules] = useState<SchedulesState>(() => load(SCHEDULE_STATE_KEY, {}, isPlainObject));
   const aborts = useRef(new Map<string, AbortController>());
   const scripts = useScriptRunner();
+  const confirmRun = useProductionConfirm(active);
 
   useEffect(() => {
     if (!saveFlows(flows)) setNotice("Could not save flows: local storage is full.");
@@ -247,17 +249,14 @@ export function FlowsApp({ active, shell, command }: Props) {
   const setLive = (flowId: string, fn: (l: FlowRunView) => FlowRunView) =>
     setLives((all) => (all[flowId] ? { ...all, [flowId]: fn(all[flowId]) } : all));
 
-  /** Runs a flow from Start (or a Schedule step). Several flows can run at once, but one flow only once at a time. */
-  const run = async (f: Flow, entryNodeId?: string, onlyRows?: { loopNodeId: string; rows: number[] }) => {
+  /**
+   * Runs a flow from Start (or a Schedule step). Several flows can run at once, but one flow only once at a time.
+   * `runEnv` is resolved by the caller: switching the selection while the flow runs, or is being confirmed, does not move it.
+   */
+  const run = async (f: Flow, runEnv: Environment | null, entryNodeId?: string, onlyRows?: { loopNodeId: string; rows: number[] }) => {
     if (aborts.current.has(f.id)) return;
     const fresh = readFlowItems();
     setItems(fresh);
-    // Read environments now: a scheduled run can start while another mode is open.
-    const envs = loadEnvironments();
-    // A Schedule step that pins an environment runs in it; a manual Run, or a step that pins none, uses the app's.
-    // Resolved once here, so switching while the flow runs does not move it.
-    const entry = entryNodeId ? f.nodes.find((n) => n.id === entryNodeId) : undefined;
-    const runEnv = entry?.type === "schedule" ? scheduleEnvironment(entry, envs, getActiveEnvironmentId()).env : (envs.find((e) => e.id === getActiveEnvironmentId()) ?? null);
     const controller = new AbortController();
     aborts.current.set(f.id, controller);
     // The run panel takes the right-hand side; a step picked while it runs shows read-only settings.
@@ -320,6 +319,23 @@ export function FlowsApp({ active, shell, command }: Props) {
     }
   };
 
+  /** The environment a run starting now would use. Read from storage: a scheduled run can start while another mode is open. */
+  const runEnvironment = (f: Flow, entryNodeId?: string) => flowRunEnvironment(f, entryNodeId, loadEnvironments(), getActiveEnvironmentId());
+
+  /** A run the person started: asks first on production. The timer calls `run` itself and never asks. */
+  const runByHand = (f: Flow, what: string, entryNodeId?: string, onlyRows?: { loopNodeId: string; rows: number[] }, onStart?: () => void) => {
+    const env = runEnvironment(f, entryNodeId);
+    confirmRun.startOrAsk(env, what, () => {
+      // A schedule can start this flow while the question is open.
+      if (aborts.current.has(f.id)) {
+        setNotice("This flow is already running.");
+        return;
+      }
+      onStart?.();
+      void run(f, env, entryNodeId, onlyRows);
+    });
+  };
+
   // The scheduler reads the latest values through refs, since it runs on a timer.
   const flowsRef = useRef(flows);
   flowsRef.current = flows;
@@ -358,7 +374,7 @@ export function FlowsApp({ active, shell, command }: Props) {
           }
         }
         // Start runs after this update, outside the state updater.
-        if (toRun.length) setTimeout(() => toRun.forEach(([f, id]) => void runRef.current(f, id)), 0);
+        if (toRun.length) setTimeout(() => toRun.forEach(([f, id]) => void runRef.current(f, flowRunEnvironment(f, id, loadEnvironments(), getActiveEnvironmentId()), id)), 0);
         const same = Object.keys(next).length === Object.keys(prev).length && Object.entries(next).every(([k, v]) => JSON.stringify(prev[k]) === JSON.stringify(v));
         return same ? prev : next;
       });
@@ -438,11 +454,13 @@ export function FlowsApp({ active, shell, command }: Props) {
       setNotice("The Loop over CSV step is no longer in this flow, so its failed rows can't be re-run.");
       return;
     }
-    setViewed(null);
-    setReportId(null);
-    setOpenFlowId(flowId);
-    setSelectedId(null);
-    void run(f, undefined, { loopNodeId, rows });
+    // Nothing moves until the run starts, so Cancel leaves the report where it was.
+    runByHand(f, `Re-run ${rows.length} failed row${rows.length === 1 ? "" : "s"}`, undefined, { loopNodeId, rows }, () => {
+      setViewed(null);
+      setReportId(null);
+      setOpenFlowId(flowId);
+      setSelectedId(null);
+    });
   };
 
   const showRunOnCanvas = (r: FlowRun) => {
@@ -568,7 +586,7 @@ export function FlowsApp({ active, shell, command }: Props) {
   const runEntry = onlySchedule?.length === 1 ? onlySchedule[0] : undefined;
   const appEnv = environments.find((e) => e.id === envId);
   // The Run button is coloured for the environment the run will use, which a Schedule step may pin.
-  const guard = guardFor(runEntry?.type === "schedule" ? scheduleEnvironment(runEntry, environments, envId).env : appEnv);
+  const guard = guardFor(flowRunEnvironment(flow ?? { nodes: [] }, runEntry?.id, environments, envId));
 
   return (
     <div className="mode flows-mode">
@@ -708,18 +726,17 @@ export function FlowsApp({ active, shell, command }: Props) {
                         { label: "Delete flow", icon: <TrashIcon />, onSelect: () => deleteFlow(flow), danger: true, separated: true, disabled: flowRunning, title: flowRunning ? "Stop the run first" : "Its saved runs are kept" },
                       ]}
                     />
+                    {flowRunning && live && <RunningLine flow={flow} run={live} />}
+                    {/* Run and Stop are one button element, so focus stays on it after a confirmation. */}
                     {flowRunning ? (
-                      <>
-                        {live && <RunningLine flow={flow} run={live} />}
-                        <button className="send cancel" onClick={() => aborts.current.get(flow.id)?.abort()}>
-                          Stop
-                        </button>
-                      </>
+                      <button className="send cancel" onClick={() => aborts.current.get(flow.id)?.abort()}>
+                        Stop
+                      </button>
                     ) : (
                       <button
                         className={`send ${guard ? "guarded" : ""}`}
                         style={guardStyle(guard) as React.CSSProperties | undefined}
-                        onClick={() => void run(flow, runEntry?.id)}
+                        onClick={() => runByHand(flow, "Run flow", runEntry?.id)}
                         disabled={hasErrors(problems)}
                         title={hasErrors(problems) ? "Fix the problems listed on the right first" : hasStart ? "Run the flow from its Start step" : "Run the flow from its Schedule step now"}
                       >
@@ -814,6 +831,7 @@ export function FlowsApp({ active, shell, command }: Props) {
           onEditEnvironments={shell.onEditEnvironments}
         />
       )}
+      {confirmRun.dialog}
     </div>
   );
 }
