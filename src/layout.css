@@ -2908,7 +2908,7 @@ details.case-try .call-detail {
   position: fixed;
   inset: 0;
   background: var(--scrim-soft);
-  z-index: 20;
+  z-index: 100;
   display: flex;
   justify-content: flex-end;
 }

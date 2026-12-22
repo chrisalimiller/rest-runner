@@ -1,13 +1,45 @@
-/* Plan 006: right panels slide over the content on the compositor (transform + opacity, no reflow);
-   the four left sidebars share one drawer curve; secondary disclosures reveal instead of snapping. */
+/* Right panels slide in on the compositor (transform + opacity); the four left sidebars share one drawer
+   curve; secondary disclosures reveal instead of snapping. */
 
 /* ---------- Right panels: Variables, Certificates ---------- */
-/* The slot no longer takes width beside the sections: it floats over their right edge. */
-.app-body {
+/* From 1100px the slot takes its own width beside the sections, so the content reflows once and the panel
+   slides into the space. Narrower, it floats over their right edge. */
+.variables-panel.rr-overlay-panel,
+.certs-panel.rr-overlay-panel {
+  width: 320px;
+  max-width: calc(100vw - 24px);
+}
+
+@media (max-width: 1099.98px) {
+  .app-body {
+    position: relative;
+  }
+
+  .app-body > .side-panel-slot {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 65;
+    pointer-events: none;
+  }
+
+  .app-body > .side-panel-slot > * {
+    pointer-events: auto;
+  }
+
+  .app-body > .side-panel-slot > .rr-overlay-panel {
+    box-shadow: -12px 0 32px var(--shadow-pop);
+  }
+}
+
+/* Flows floats the panel at every width: its right column does not shrink, so a docked panel would leave
+   no canvas. Drop this once that column gives way. */
+.app-body:has(.root-section:not([hidden]) .flows-layout) {
   position: relative;
 }
 
-.app-body > .side-panel-slot {
+.app-body:has(.root-section:not([hidden]) .flows-layout) > .side-panel-slot {
   position: absolute;
   top: 0;
   right: 0;
@@ -16,14 +48,8 @@
   pointer-events: none;
 }
 
-.app-body > .side-panel-slot > * {
+.app-body:has(.root-section:not([hidden]) .flows-layout) > .side-panel-slot > * {
   pointer-events: auto;
-}
-
-.variables-panel.rr-overlay-panel,
-.certs-panel.rr-overlay-panel {
-  width: 320px;
-  max-width: calc(100vw - 24px);
   box-shadow: -12px 0 32px var(--shadow-pop);
 }
 

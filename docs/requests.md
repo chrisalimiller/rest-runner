@@ -90,7 +90,7 @@ Edit the value right in the card: Enter or clicking away saves it to whichever p
 
 ## The Variables sidebar
 
-Click **{x}** at the right end of the status bar to open a sidebar. The button sits next to Certificates in Requests, Testing and Flows, and the panel stays open when you switch section. It sits beside the content at any window width, never over it, the same way the Certificates panel does. The ✕ button, Escape (with focus inside the panel) and the **{x}** button all close it, and it stays open or closed the next time you start the app.
+Click **{x}** at the right end of the status bar to open a sidebar. The button sits next to Certificates in Requests, Testing and Flows, and the panel stays open when you switch section. It sits beside the content, or over its right edge in windows under 1100 px wide and in Flows, the same way the Certificates panel does. The ✕ button, Escape (unless a field, menu or dialog has it) and the **{x}** button all close it, and it stays open or closed the next time you start the app.
 
 **This request / All** switches between the variables the open request uses and every variable. **Missing** placeholders of the open request are listed in both views. The **N script variables** link under the script editor opens the sidebar on **All**, where the script variables are listed. Hover a long value to see all of it. **Filter by name** narrows the list. Groups are listed with the winner first, as a send resolves them:
 
