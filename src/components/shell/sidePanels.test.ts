@@ -68,6 +68,8 @@ describe("side panel placement", () => {
   it("starts every panel below the top bar", () => {
     const body = rules.find(([selector]) => selector === ".app-body > .side-panel-slot")?.[1];
     expect(body).toContain("top: var(--topbar-h);");
+    // A height of its own would push the slot past `bottom` and over the status bar.
+    for (const [selector, rule] of rules) if (selector.endsWith(".side-panel-slot")) expect(rule).not.toMatch(/(^|;)\s*height:/);
   });
 
   it("makes room under the top bar from 1100px, and leaves Flows floating", () => {
