@@ -256,20 +256,22 @@ export function pinFollowingSchedules(flows: Flow[], environmentId: string | nul
   return flows.map((f) => ({ ...f, nodes: f.nodes.map((n) => (follows(n) ? { ...n, environmentId } : n)) }));
 }
 
-let heldPin: string | null | undefined;
+let heldPin: { environmentId: string | null; finish: () => boolean } | undefined;
 
-/** While storage refuses the upgrade, loaded schedules still carry the environment they ran in. Undefined ends that. */
-export function holdSchedulePin(environmentId: string | null | undefined): void {
-  heldPin = environmentId;
+/** While storage refuses the upgrade, loaded schedules still carry the environment they ran in. */
+export function holdSchedulePin(pin: typeof heldPin): void {
+  heldPin = pin;
 }
 
-export function loadFlows(): Flow[] {
+export function loadFlows(includeHeldPin = true): Flow[] {
   const flows = cleanFlows(load(FLOWS_KEY, []));
-  return heldPin === undefined ? flows : pinFollowingSchedules(flows, heldPin);
+  return includeHeldPin && heldPin ? pinFollowingSchedules(flows, heldPin.environmentId) : flows;
 }
 
 /** Returns false when storage refused the value. */
 export function saveFlows(flows: Flow[]): boolean {
+  if (heldPin && !heldPin.finish()) return false;
+  heldPin = undefined;
   return save(FLOWS_KEY, flows);
 }
 

@@ -64,7 +64,8 @@ import { looksLikeCurl, parseCurl, type CurlCommand, type CurlNote } from "./lib
 import { matchVariables, type VarSwap } from "./lib/curlVariables";
 import { SecretStatusBanner } from "./components/shell/SecretStatusBanner";
 import { hasSecretVars } from "./lib/secretsUi";
-import { environmentVars, guardFor, guardStyle } from "./lib/environments";
+import { captureRunEnvironment, type RunEnvironment } from "./lib/runEnvironment";
+import { environmentVars, guardFor, guardStyle, type Environment } from "./lib/environments";
 import { setActiveEnvironmentId, useActiveEnvironmentId } from "./lib/activeEnvironment";
 import { useEnvironments } from "./components/useEnvironments";
 import { setPendingWrites } from "./lib/pendingWrites";
@@ -195,6 +196,8 @@ interface TabRuntime {
   sentDef?: RequestDef;
   shownHistoryId: string | null;
   sending: boolean;
+  sendingEnvironment?: RunEnvironment;
+  runEnvironment?: RunEnvironment;
   pane: LowerPane;
   batchVisited: boolean;
   /** A batch is running or its results are on screen: the request column folds into a summary bar. */
@@ -232,14 +235,15 @@ function loadCollections(): Collection[] {
 }
 
 /** The response half of a tab's runtime. */
-function shownResponse({ outcome, scriptRun, scriptVarsAfter, outcomeIsSample, sampleLabel, sentDef, shownHistoryId }: TabRuntime) {
-  return { outcome, scriptRun, scriptVarsAfter, outcomeIsSample, sampleLabel, sentDef, shownHistoryId };
+function shownResponse({ outcome, scriptRun, scriptVarsAfter, outcomeIsSample, sampleLabel, sentDef, shownHistoryId, runEnvironment }: TabRuntime) {
+  return { outcome, scriptRun, scriptVarsAfter, outcomeIsSample, sampleLabel, sentDef, shownHistoryId, runEnvironment };
 }
 
 /** A history entry on screen, as a read-only sample. */
 function shownSend(h: HistoryEntry): Partial<TabRuntime> {
   return {
     shownHistoryId: h.id,
+    runEnvironment: { environmentName: h.environmentName, environmentDetails: h.environmentDetails },
     outcome: historyOutcome(h),
     scriptRun: h.preScript || h.postScript ? { pre: h.preScript, post: h.postScript } : null,
     scriptVarsAfter: undefined,
@@ -285,7 +289,7 @@ function TabBatch({
   tab,
   envVars,
   scriptVars,
-  envName,
+  environment,
   confirmProduction,
   patchRuntime,
   onRunSaved,
@@ -294,7 +298,7 @@ function TabBatch({
   tab: RequestTab;
   envVars: Vars;
   scriptVars: Vars;
-  envName?: string;
+  environment: Environment | null;
   confirmProduction: () => string | null;
   patchRuntime: (id: string, p: Partial<TabRuntime>) => void;
   onRunSaved: () => void;
@@ -303,7 +307,7 @@ function TabBatch({
   const id = tab.id;
   const onRunningChange = useCallback((batchRunning: boolean) => patchRuntime(id, { batchRunning }), [id, patchRuntime]);
   const onWideChange = useCallback((batchWide: boolean) => patchRuntime(id, { batchWide }), [id, patchRuntime]);
-  return <BatchPane def={tab.def} envVars={envVars} scriptVars={scriptVars} envName={envName} confirmProduction={confirmProduction} onRunningChange={onRunningChange} onWideChange={onWideChange} onRunSaved={onRunSaved} onOpenRun={onOpenRun} />;
+  return <BatchPane def={tab.def} envVars={envVars} scriptVars={scriptVars} environment={environment} confirmProduction={confirmProduction} onRunningChange={onRunningChange} onWideChange={onWideChange} onRunSaved={onRunSaved} onOpenRun={onOpenRun} />;
 }
 
 export default function App({ active = true, shell, command }: Props) {
@@ -865,7 +869,8 @@ export default function App({ active = true, shell, command }: Props) {
     if (rt.sending || def.url.trim() === "") return;
     const sentDef = def;
     applyTabs((s) => promote(s, tabId));
-    patchRuntime(tabId, { pane: "response", sending: true });
+    const runEnvironment = captureRunEnvironment(activeEnv);
+    patchRuntime(tabId, { pane: "response", sending: true, sendingEnvironment: runEnvironment });
     const controller = new AbortController();
     aborts.current.set(tabId, controller);
     const start = startSend(scriptRef.current);
@@ -898,7 +903,7 @@ export default function App({ active = true, shell, command }: Props) {
     const entryId = newId();
     const stillThere = tabsRef.current.tabs.some((t) => t.id === tabId) || tabsRef.current.closed.some((t) => t.id === tabId);
     if (stillThere)
-      patchRuntime(tabId, { sending: false, scriptRun: scripts, scriptVarsAfter: scripts ? scripted?.vars : undefined, outcome: result, outcomeIsSample: false, sampleLabel: undefined, sentDef: structuredClone(sentDef), shownHistoryId: entryId });
+      patchRuntime(tabId, { sending: false, sendingEnvironment: undefined, runEnvironment, scriptRun: scripts, scriptVarsAfter: scripts ? scripted?.vars : undefined, outcome: result, outcomeIsSample: false, sampleLabel: undefined, sentDef: structuredClone(sentDef), shownHistoryId: entryId });
     setHistory((h) =>
       [
         {
@@ -908,7 +913,7 @@ export default function App({ active = true, shell, command }: Props) {
           status: result.ok ? result.response.status : null,
           sentAt: result.sentAt,
           def: structuredClone(sentDef),
-          environmentName: activeEnv?.name ?? "",
+          ...runEnvironment,
           durationMs: result.ok ? result.response.durationMs : result.durationMs,
           ...(result.ok
             ? historyPreview(result.response)
@@ -1071,7 +1076,7 @@ export default function App({ active = true, shell, command }: Props) {
 
   const openExample = (ex: RequestExample, permanent = false) => {
     const { id, isNew } = openTab(ex.request, { permanent });
-    if (isNew && ex.response) patchRuntime(id, { outcome: sampleOutcome(ex, ex.response, envVars), outcomeIsSample: true, pane: "response" });
+    if (isNew && ex.response) patchRuntime(id, { outcome: sampleOutcome(ex, ex.response, envVars), outcomeIsSample: true, runEnvironment: undefined, pane: "response" });
   };
 
   /**
@@ -1729,6 +1734,8 @@ export default function App({ active = true, shell, command }: Props) {
               key={activeId}
               outcome={outcome}
               sending={sending}
+              runEnvironment={sending ? rt.sendingEnvironment : rt.runEnvironment}
+              currentEnvironment={activeEnv}
               isSample={outcomeIsSample}
               sampleLabel={sampleLabel}
               scripts={scriptRun}
@@ -1739,8 +1746,8 @@ export default function App({ active = true, shell, command }: Props) {
                   : undefined
               }
               errorHint={
-                activeEnv
-                  ? `Check that the server is reachable from this computer, or switch environments (using ${activeEnv.name || "an unnamed environment"}).`
+                rt.runEnvironment?.environmentName
+                  ? "Check that the server is reachable from this computer, or switch environments."
                   : undefined
               }
               earlier={
@@ -1764,7 +1771,7 @@ export default function App({ active = true, shell, command }: Props) {
                   tab={t}
                   envVars={envVars}
                   scriptVars={scriptVars}
-                  envName={activeEnv?.name}
+                  environment={activeEnv}
                   confirmProduction={productionName}
                   patchRuntime={patchRuntime}
                   onRunSaved={refreshRuns}
@@ -1920,7 +1927,7 @@ export default function App({ active = true, shell, command }: Props) {
             expand(dialog.requestId);
             // The new example opens in its own tab; with a sample kept, that tab shows it.
             const { id } = openTab(r.example.request, { permanent: true });
-            if (content.response) patchRuntime(id, { outcome: sampleOutcome(r.example, content.response, envVars), outcomeIsSample: true });
+            if (content.response) patchRuntime(id, { outcome: sampleOutcome(r.example, content.response, envVars), outcomeIsSample: true, runEnvironment: undefined });
             setDialog(null);
             notify(`Saved example "${name}".`);
             return "saved";

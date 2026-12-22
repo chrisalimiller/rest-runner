@@ -1,3 +1,4 @@
+import type { RunEnvironment } from "../runEnvironment";
 import type { SendFn } from "../batch";
 import { captureColumns, compileCaptureRules, evaluateCaptures, type CaptureCell, type CompiledCapture } from "../capture";
 import { parseCsv } from "../csv";
@@ -19,12 +20,11 @@ import type { Attempt, Flow, RowOutcome, FlowNode, FlowOutput, FlowRun, FlowRunE
 /** A flow that keeps going round a loop stops after this many steps. */
 export const MAX_FLOW_STEPS = 1000;
 
-export interface FlowRunContext {
+export interface FlowRunContext extends RunEnvironment {
   /** The suites as they are now. Run nodes point at them by id. */
   suites: TestSuite[];
   findRequest: RequestLookup;
   envVars: Vars;
-  environmentName?: string;
   send: SendFn;
   scripts: ScriptRunner;
   signal: AbortSignal;
@@ -139,6 +139,7 @@ async function tryCase(e: Engine, lane: Lane, suite: TestSuite, tc: TestCase): P
     columns: Object.keys(lane.data),
     iterations: 1,
     environmentName: e.ctx.environmentName,
+    environmentDetails: e.ctx.environmentDetails,
     startedAt,
     finishedAt: new Date().toISOString(),
     end,
@@ -181,6 +182,7 @@ async function trySuite(e: Engine, lane: Lane, suite: TestSuite): Promise<TryRes
     columns: csv?.headers ?? [],
     iterations: planIterations(rows, suite.options.repeat).length,
     environmentName: e.ctx.environmentName,
+    environmentDetails: e.ctx.environmentDetails,
     startedAt,
     finishedAt: new Date().toISOString(),
     end,
@@ -616,6 +618,7 @@ export async function runFlow(flow: Flow, ctx: FlowRunContext): Promise<FlowRun>
     flowId: snapshot.id,
     flowName: snapshot.name,
     environmentName: ctx.environmentName,
+    environmentDetails: ctx.environmentDetails,
     trigger: ctx.trigger ?? "manual",
     ...(ctx.trigger && ctx.trigger !== "manual" && e.byId.get(ctx.trigger)?.type === "schedule"
       ? { triggerLabel: describeSchedule((e.byId.get(ctx.trigger) as Extract<FlowNode, { type: "schedule" }>).schedule) }

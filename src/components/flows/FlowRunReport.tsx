@@ -14,7 +14,11 @@ import { FlowRowsView } from "./FlowRowsView";
 import { loopSteps } from "../../lib/flows/rowsView";
 import { TestRunExplorer } from "../testing/TestRunExplorer";
 
+import type { Environment } from "../../lib/environments";
+import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
+
 interface Props {
+  currentEnvironment: Environment | undefined;
   runId: string;
   onBack: () => void;
   onDelete: (id: string) => void;
@@ -114,7 +118,7 @@ function StepDetail({ step, onOpenChild }: { step: FlowStep; onOpenChild: () => 
 }
 
 /** A saved flow run: summary, run log, every step, and each Run step's full test report. */
-export function FlowRunReport({ runId, onBack, onDelete, onShowCanvas, onRerunFailed, rerunOff }: Props) {
+export function FlowRunReport({ runId, currentEnvironment, onBack, onDelete, onShowCanvas, onRerunFailed, rerunOff }: Props) {
   const [run, setRun] = useState<FlowRun | null | undefined>(undefined);
   const [selected, setSelected] = useState<number | null>(null);
   const [child, setChild] = useState<number | null>(null);
@@ -185,7 +189,7 @@ export function FlowRunReport({ runId, onBack, onDelete, onShowCanvas, onRerunFa
           <h2>{run.flowName}</h2>
           <p className="muted small">
             {new Date(run.startedAt).toLocaleString()} · {triggerText(run) ?? "Run button"}
-            {run.environmentName ? ` · ${run.environmentName}` : " · No environment"}
+            {run.environmentName !== undefined && <> · <RunEnvironmentLabel run={run} current={currentEnvironment} /></>}
           </p>
         </div>
         <div className="explorer-actions">

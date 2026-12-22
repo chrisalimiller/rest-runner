@@ -7,7 +7,11 @@ import { testReportFileName, toTestCsvReport, toTestHtmlReport } from "../../lib
 import { iterationsLabel, sourceLabel, testRunTimes, type TestRun } from "../../lib/testing/testRun";
 import { LiveRun, type LiveRunState } from "./LiveRun";
 
+import type { Environment } from "../../lib/environments";
+import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
+
 interface Props {
+  currentEnvironment: Environment | null;
   /** The run in progress or just finished for this suite, if any. */
   live: LiveRunState | null;
   /** The latest saved run of this suite. */
@@ -27,7 +31,7 @@ function groupSummary(g: FailureGroup, total: number, csv: boolean): string {
 }
 
 /** The right-hand panel: live progress while running, otherwise a summary of the latest run. */
-export function LastRunPanel({ live, run, onOpenReport }: Props) {
+export function LastRunPanel({ live, run, currentEnvironment, onOpenReport }: Props) {
   const [message, setMessage] = useState<string | null>(null);
   const times = useMemo(() => (run ? testRunTimes(run) : null), [run]);
   const groups = useMemo(() => (run ? groupFailures(run.results, run.suite.cases) : []), [run]);
@@ -38,6 +42,7 @@ export function LastRunPanel({ live, run, onOpenReport }: Props) {
       <aside className="last-run" aria-label="Current run">
         <div className="last-run-head">
           <span className="section-title">{live.running ? "Running" : "Last run"}</span>
+          <RunEnvironmentLabel run={live} current={currentEnvironment} />
         </div>
         <LiveRun live={live} onOpenReport={(id) => onOpenReport(id)} compact />
       </aside>
@@ -77,8 +82,11 @@ export function LastRunPanel({ live, run, onOpenReport }: Props) {
           Open report
         </button>
       </div>
-      {(sourceLabel(run.source) || run.environmentName) && (
-        <p className="muted small last-run-source">{[sourceLabel(run.source), run.environmentName].filter(Boolean).join(" · ")}</p>
+      {(sourceLabel(run.source) || run.environmentName !== undefined) && (
+        <p className="muted small last-run-source">
+          {sourceLabel(run.source)}{sourceLabel(run.source) && run.environmentName !== undefined && " · "}
+          <RunEnvironmentLabel run={run} current={currentEnvironment} />
+        </p>
       )}
       <div className="last-run-big">
         <span className={`mono big-num ${run.failed ? "tone-bad" : "tone-ok"}`}>{run.passed}</span>

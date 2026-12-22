@@ -1,3 +1,4 @@
+import type { RunEnvironment } from "../../lib/runEnvironment";
 import { currentMasker } from "../../lib/secrets";
 import { useEffect, useState } from "react";
 import { Collapse } from "../Collapse";
@@ -9,7 +10,7 @@ import { loopSteps } from "../../lib/flows/rowsView";
 import { FlowRowsView } from "./FlowRowsView";
 
 /** The run in progress, or the finished run being shown, for the open flow. */
-export interface FlowRunView {
+export interface FlowRunView extends RunEnvironment {
   flowId: string;
   running: boolean;
   steps: FlowStep[];
@@ -28,7 +29,11 @@ export interface FlowRunView {
   error?: string;
 }
 
+import type { Environment } from "../../lib/environments";
+import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
+
 interface Props {
+  currentEnvironment: Environment | undefined;
   problems: FlowProblem[];
   run: FlowRunView | null;
   labelFor: (nodeId: string) => string;
@@ -106,7 +111,7 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
 }
 
 /** The right-hand panel when no step is selected: what blocks a run, then live progress or the shown run. */
-export function FlowRunPanel({ problems, run, labelFor, onFocusNode, onOpenReport, onRerunFailed, inert = false }: Props) {
+export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFocusNode, onOpenReport, onRerunFailed, inert = false }: Props) {
   const [now, setNow] = useState(Date.now());
   const [view, setView] = useState<"steps" | "rows">("steps");
   useEffect(() => {
@@ -139,6 +144,7 @@ export function FlowRunPanel({ problems, run, labelFor, onFocusNode, onOpenRepor
         <section className="flow-run">
           <div className="flow-panel-head">
             <span className="section-title">{run.running ? "Running" : `Last run · ${whenLabel(new Date(run.startedAt).toISOString())}`}</span>
+            <RunEnvironmentLabel run={run} current={currentEnvironment} />
             <span className="muted mono small">{elapsed((run.finishedAt ?? now) - run.startedAt)}</span>
           </div>
           {run.end && (

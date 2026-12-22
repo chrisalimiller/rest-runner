@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const FLOWS = "rest-runner.flows";
 const APP = "rest-runner.active-environment";
 const OLD_FLOW = "rest-runner.flow-environment";
+const MARKER = "rest-runner.schedule-environments-saved";
 const OLD_TEST = "rest-runner.test-environment";
 
 let stored: Map<string, string>;
@@ -112,6 +113,24 @@ describe("upgrade to one environment", () => {
     expect(stepEnvs(app.loadFlows())).toEqual(["follows", "prod", null]);
     const restarted = await start();
     expect(stepEnvs(restarted.loadFlows())).toEqual(["follows", "prod", null]);
+  });
+
+  it("keeps legacy schedules pinned when storage accepts the flows but refuses the marker", async () => {
+    oldInstall("staging");
+    refused.add(MARKER);
+    const app = await start();
+    expect(storedEnvs()).toEqual(["staging", "prod", null]);
+    const flows = app.loadFlows();
+    const schedule = flows[0].nodes[0];
+    if (schedule.type !== "schedule") throw new Error("Expected a Schedule step");
+    delete schedule.environmentId;
+
+    expect(app.saveFlows(flows)).toBe(false);
+    expect(storedEnvs()).toEqual(["staging", "prod", null]);
+    refused.clear();
+    expect(app.saveFlows(flows)).toBe(true);
+    await start();
+    expect(storedEnvs()).toEqual(["follows", "prod", null]);
   });
 
   it("does not treat a fresh install as an upgrade", async () => {
