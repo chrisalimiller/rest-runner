@@ -32,9 +32,9 @@
 | `verification` | tester | Standalone verification, including a single post-fix verifier. Use the same target if eval explicitly delegates dispatch, with a read-only brief. |
 | `swarm-edit`, `swarm-verify`, `swarm-research` | implementer, tester, researcher | Choose according to each lane’s scope. |
 | `review`, `no-comments` | reviewer, researcher | Use review for PR review and re-review. Use no-comments for a delegated cleanup review. |
-| `interrogate` | panel (review) | Run each seat in a separate worktree. |
-| `arena-runners`, `eval-candidates` | panel (design) | One seat per candidate. A generation-bound arena may repeat a seat. Eval keeps its own trial and blinding rules. |
-| `arena-judges`, `eval-judges` | panel (review) | Pick one eligible judge from the configured pool in order. |
+| `interrogate` | panel (adversary) | Run each seat in a separate worktree. |
+| `arena-runners`, `eval-candidates` | panel (runner for `arena-runners`, candidate for `eval-candidates`) | One seat per candidate. A generation-bound arena may repeat a seat. Eval keeps its own trial and blinding rules. |
+| `arena-judges`, `eval-judges` | panel (judge) | Pick one eligible judge from the configured pool in order. |
 | `judgment-prose` | lead or researcher | Null means the lead drafts and decides. An explicit target delegates analysis or a draft in the return message. The lead owns the decision and final text. |
 
 ### Briefs
@@ -46,9 +46,9 @@ Every brief is self-contained, because children get no conversation history. Poi
 5. Scope: file paths, the named data shape (**principle-model-the-domain**), and constraints.
 6. Any extra pstack principle leaf skills that apply (`$PSTACK_HOME/principle-<name>/SKILL.md`), beyond the role's defaults.
 7. Wiki pages to read (absolute paths) and the exact inbox filename to write.
-8. For worktree roles: the base commit, and an instruction to report its branch name and head SHA.
+8. For worktree roles: the base commit, an instruction to run `npm ci` first when its checks need npm (a new child worktree has no `node_modules`), and an instruction to report its branch name and head SHA.
 
-**Fresh children by default** (pstack): a fix round, retry, or re-review is a new `worker-start` with the original brief, later directives, and the prior report and branch. This wins over the Orca guide's advice to continue a finished worker with `send`; use `send` only to steer a live worker or for a small clarification of a report. For a failed attempt, pass `--task <task_id> --retry-of <dispatch_id>` with an explicit `--worktree`; it reuses the Task's brief, so `send` the later directives and the prior report and branch to the new Dispatch. You own every child's work: review the diff yourself before integrating.
+**Fresh children by default** (pstack): a fix round, a re-review, or a retry with a changed brief is a new `worker-start` with a full new spec: the original brief, later directives, and the prior report and branch. This wins over the Orca guide's advice to continue a finished worker with `send`; use `send` only to steer a live worker or for a small clarification of a report. When a failed attempt's brief is unchanged (for example, a failed start), retry the same Task with `orca orchestration worker-start --environment local --task <task_id> --retry-of <dispatch_id> --worktree <placement> --agent <agent> --model <model> --effort <effort>`. `<placement>` is the failed attempt's workspace when it exists; otherwise use `new-child` with `--name` and `--base-branch`. Take agent, model, and effort from the route. Never use a new Task to get around Orca's circuit breaker; follow the recovery reference under Lifecycle. You own every child's work: review the diff yourself before integrating.
 
 ### Lifecycle
 - Start independent workers from one shell command, about 4 at once (`references/parallel-start.md` in the Orca guide), then end your turn. Orca wakes you. Don't poll.
@@ -59,7 +59,7 @@ Every brief is self-contained, because children get no conversation history. Poi
 - New child worktree roles use `--worktree new-child --name <slug> --base-branch <task-branch>`; current worktree roles use `--worktree current` with neither `--name` nor `--base-branch`. Always pass `--base-branch` for a new child, so it starts from the task branch's commits rather than the repo default base. Uncommitted edits don't carry over, so commit before delegating. A fix round that needs the prior worker's branch passes that branch as `--base-branch`.
 - After an implementer or tester finishes: review its diff, then merge its branch into the task branch. Only then delegate the next worktree role (tester or reviewer), so it sees the change.
 - Parallel implementers only on disjoint files (**principle-separate-before-serializing-shared-state**). Otherwise run them one after another.
-- New child workers are normally kept open. After integrating one, release it with `orca orchestration worker-release --dispatch <dispatch_id>`, then remove its worktree with `orca worktree rm --worktree <selector>`, per the pstack **Worktree cleanup** playbook. Never remove one with uncommitted work without asking me.
+- New child workers are normally kept open. Once a child worktree worker has settled (reviewers, panel seats, and failed or superseded workers included) and nothing else will use its worktree, integrate or deliberately discard its result and keep any proof you need. Then release it with `orca orchestration worker-release --dispatch <dispatch_id>` and remove its worktree with `orca worktree rm --worktree <selector>`, per the pstack **Worktree cleanup** playbook. Never remove one with uncommitted work without asking me.
 
 ### Review tiers
 - **Every change:** before review, run `no-comments` over the diff and reread it to cut slop (pstack's `deslop` fallback). Then delegate the reviewer, after integration. Findings without a run behind them come back labeled unverified. Unverified findings never block.
