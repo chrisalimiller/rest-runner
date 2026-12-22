@@ -32,8 +32,11 @@ export function UrlInput({ value, className, onKeyDown, onMouseMove, onMouseLeav
   const text = useRef<HTMLSpanElement>(null);
 
   const sync = useCallback(() => {
-    if (input.current && text.current) text.current.style.transform = expanded ? "" : `translateX(${-input.current.scrollLeft}px)`;
-  }, [expanded]);
+    if (input.current && text.current) {
+      const { scrollLeft, scrollTop } = input.current;
+      text.current.style.transform = `translate(${-scrollLeft}px, ${-scrollTop}px)`;
+    }
+  }, []);
 
   // Typing and pasting can scroll the input before or after React renders, so check again on the next frame too.
   const syncSoon = useCallback(() => {

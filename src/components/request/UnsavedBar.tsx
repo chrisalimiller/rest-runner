@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ExitDiv } from "../ExitDiv";
 import "./unsavedBarMotion.css";
 
@@ -6,6 +6,44 @@ import "./unsavedBarMotion.css";
 export const HOLD_TO_DISCARD_MS = 1000;
 /** How long the keyboard "press again" confirmation stays armed. */
 export const KEYBOARD_CONFIRM_MS = 4000;
+const FOLLOW_UP_CLICK_MS = 500;
+
+function protectActionArea(button: HTMLButtonElement, heldPointer?: number) {
+  const bar = button.closest(".unsaved-bar");
+  if (!bar) return;
+
+  // The editor reclaims this space immediately. Keep both former buttons'
+  // hit targets off the editor through the double-click interval.
+  const shields = Array.from(bar.querySelectorAll("button"), (action) => {
+    const { left, top, width, height } = action.getBoundingClientRect();
+    const shield = document.createElement("div");
+    shield.className = "unsaved-action-shield";
+    shield.setAttribute("aria-hidden", "true");
+    Object.assign(shield.style, {
+      left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`,
+    });
+    bar.parentElement?.append(shield);
+    return shield;
+  });
+  const expire = () => setTimeout(() => shields.forEach((shield) => shield.remove()), FOLLOW_UP_CLICK_MS);
+  if (heldPointer === undefined) {
+    expire();
+  } else {
+    // Discard may complete before the original pointer is released.
+    const listeners = new AbortController();
+    const finish = () => {
+      listeners.abort();
+      expire();
+    };
+    const release = (event: PointerEvent) => {
+      if (event.pointerId === heldPointer) finish();
+    };
+    const options = { capture: true, signal: listeners.signal };
+    window.addEventListener("pointerup", release, options);
+    window.addEventListener("pointercancel", release, options);
+    window.addEventListener("blur", finish, options);
+  }
+}
 
 interface Props {
   /** "changed": a saved request that has been edited (can be discarded). "new": never saved, so only Save. */
@@ -56,16 +94,19 @@ export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
     [],
   );
 
-  function onPointerDown(e: PointerEvent<HTMLButtonElement>) {
+  function onPointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
     if (e.button !== 0 || !e.isPrimary || holdTimer.current !== null) return;
     setKbdConfirm(false);
     setTapHint(false);
     setHint("");
     setHolding(true);
     holdStart.current = performance.now();
+    const button = e.currentTarget;
+    const pointerId = e.pointerId;
     holdTimer.current = setTimeout(() => {
       holdTimer.current = null;
       setHolding(false);
+      protectActionArea(button, pointerId);
       onDiscardRef.current();
     }, HOLD_TO_DISCARD_MS);
   }
@@ -90,6 +131,7 @@ export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
     }
     setKbdConfirm(false);
     setHint("");
+    protectActionArea(e.currentTarget);
     onDiscard();
   }
 
@@ -129,7 +171,10 @@ export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
           </span>
         </button>
       )}
-      <button className="secondary" onClick={onSave} title={`Save (${shortcut})`}>
+      <button className="secondary" onClick={(e) => {
+        protectActionArea(e.currentTarget);
+        onSave();
+      }} title={`Save (${shortcut})`}>
         Save
         <span className="kbd-hint">{shortcut}</span>
       </button>

@@ -879,6 +879,20 @@ body.dragging-split {
   background: var(--bg);
 }
 
+/* Variables floats at narrow window widths in other sections. In Requests,
+   make room for it so it cannot cover the editor or its footer actions. */
+@media (width < 1100px) {
+  .app-body:has(> .side-panel-slot > .variables-panel)
+    .mode:has(#request-panel) {
+    padding-right: 320px;
+  }
+
+  .app-body:has(> .side-panel-slot > .variables-panel)
+    .mode:has(#request-panel) > .topbar {
+    margin-right: -320px;
+  }
+}
+
 .response-col {
   overflow: hidden;
 }
@@ -1012,6 +1026,29 @@ body.dragging-split {
   gap: 8px;
   flex: none;
   padding: 10px 12px;
+}
+
+.request-editor-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Keep the URL row and its popovers outside the scrollport. Tall cURL content
+   scrolls with the tabs and editor in the space above the docked footer. */
+#request-panel .request-editor-content:has(.curl-banner, .curl-panel) {
+  overflow: auto;
+  scroll-padding-block: 4px;
+}
+
+#request-panel .request-editor-content > :is(.curl-banner, .curl-panel) {
+  flex: none;
+  margin: 0 12px 8px;
+}
+
+#request-panel .request-editor-content:has(.curl-banner, .curl-panel) .req-body-area {
+  min-height: 160px;
 }
 
 /* The URL row is always one line: the URL box gives way, Send and the menu keep their size. */
@@ -1352,6 +1389,26 @@ button.unfilled-dot:hover {
   flex-direction: column;
   background: var(--bg);
   overflow: hidden;
+}
+
+/* Keep short body tabs scrollable when their toolbar, editor, and messages
+   need more room than the space below the tabs. */
+#request-panel .req-body-block:has(> .body-editor) {
+  overflow: auto;
+}
+
+#request-panel .body-editor .code-editor-frame {
+  contain: size;
+  min-height: calc(52px * var(--ui-scale));
+}
+
+#request-panel .body-editor,
+#request-panel .body-editor :is(.graphql-editor, .graphql-pane) {
+  min-height: min-content;
+}
+
+#request-panel .body-editor :is(.warning, .graphql-label, .graphql-toggle) {
+  flex-shrink: 0;
 }
 
 .block-icon-btn {
@@ -3586,6 +3643,12 @@ select:focus-visible,
   overflow-wrap: anywhere;
 }
 
+#request-panel .url-field.expanded .url-input {
+  max-height: calc(70px * var(--ui-scale));
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
 /* No padding, so the marked text lines up with the input's characters; the shadow gives the mark room instead. */
 .url-var {
   color: var(--placeholder-fg);
@@ -3829,10 +3892,18 @@ select:focus-visible,
   font-size: var(--fs-xs);
 }
 
+.unsaved-action-shield {
+  position: fixed;
+  z-index: 6;
+}
+
+.request-col:has(> .unsaved-bar[data-state="open"]) > .unsaved-action-shield {
+  pointer-events: none;
+}
+
 @keyframes unsaved-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
   }
 }
 

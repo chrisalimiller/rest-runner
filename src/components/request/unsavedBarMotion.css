@@ -17,7 +17,6 @@
 @keyframes unsaved-out {
   to {
     opacity: 0;
-    transform: translateY(4px);
   }
 }
 
@@ -29,11 +28,6 @@
   -webkit-user-select: none;
   touch-action: none;
   min-width: 124px;
-  transition: transform 140ms var(--ease-out);
-}
-
-.unsaved-bar button.unsaved-discard.holding {
-  transform: scale(0.97);
 }
 
 .unsaved-discard .hold-fill {
@@ -79,9 +73,6 @@
   }
   .unsaved-bar.unsaved-bar-motion[data-state="closing"] {
     animation: unsaved-fade-out 100ms linear both;
-  }
-  .unsaved-bar button.unsaved-discard.holding {
-    transform: none;
   }
 }
 
