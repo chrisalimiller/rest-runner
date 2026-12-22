@@ -652,3 +652,10 @@
 .skip-link:focus {
   transform: none;
 }
+
+/* The chosen segment is a filled neutral: white on the dark theme's --accent is under 4.5:1. */
+.dlg-seg[role="radiogroup"] button.on {
+  background: var(--btn-hover);
+  color: var(--text);
+  font-weight: 600;
+}

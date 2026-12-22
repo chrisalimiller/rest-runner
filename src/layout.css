@@ -3775,7 +3775,6 @@ select:focus-visible,
 .unsaved-bar .kbd-hint {
   margin-left: 6px;
   color: inherit;
-  opacity: 0.7;
   font-size: var(--fs-xs);
 }
 

@@ -44,20 +44,21 @@ colors:
   muted-light: "#4a5666"
   faint-light: "#5a6674"
   accent-light: "#1f5fd0"
+  accent-fg-light: "#1a53b8"
   send-green-light: "#1a7f37"
   danger-light: "#bf1f2a"
   ok-light: "#176a30"
-  warn-light: "#7a5200"
+  warn-light: "#6e4a00"
   redirect-light: "#0b5cc4"
   brand-light: "#6f3fc9"
   brand-strong-light: "#5b2fb0"
-  method-get-light: "#176a30"
+  method-get-light: "#135b29"
   method-post-light: "#8a5a00"
   method-put-light: "#0b5cc4"
   method-patch-light: "#7240d0"
   method-delete-light: "#bf1f2a"
   tab-underline-light: "#c4451c"
-  placeholder-light: "#9a4a00"
+  placeholder-light: "#8f4500"
   node-loop-light: "#b0286f"
 typography:
   display:
@@ -180,7 +181,7 @@ The brand purple appears in a few small, deliberate places (the mark, the active
 Cool grey ground, one blue, one green, and a status rainbow that always carries meaning. Both themes below are verified against the CSS; contrast ratios are computed from the hex values (WCAG relative luminance).
 
 ### Primary
-- **Focus Blue** (dark `#2f81f7` fill, `#4493f8` as text/ring; light `#1f5fd0` for both): selection, focus ring, URL bar focus, links, the active-row inset stripe. `--accent-fg` is the readable text/ring form. Dark `#4493f8` is 6.1:1 on the canvas; light `#1f5fd0` is 4.95:1 on the canvas and 4.5:1 on inset.
+- **Focus Blue** (dark `#2f81f7` fill, `#4493f8` as text/ring; light `#1f5fd0` fill, `#1a53b8` as text/ring): selection, focus ring, URL bar focus, links, the active-row inset stripe. `--accent-fg` is the readable text/ring form. Dark `#4493f8` is 6.1:1 on the canvas; light `#1a53b8` is 6.01:1 on the canvas and 5.47:1 on inset. The dialog segmented control fills its selected segment with a neutral, not accent.
 - **Send Green** (dark `#238636`, hover `#2ea043`; light `#1a7f37`, hover `#166b2e`): actions that send requests now, and only those: Send, Look up, Run with sample and Run, with white text (4.63:1 dark, 5.08:1 light). Everything else (Save, New tool, Done and Close, dialog confirms) is secondary. The Cancel state turns it to Danger Fill.
 
 ### Secondary (brand)
@@ -198,11 +199,11 @@ Cool grey ground, one blue, one green, and a status rainbow that always carries 
 - **Faint** (dark `#7d8590` 5.1:1; light `#5a6674` 4.98:1 on canvas, 4.53:1 on inset): separators, line numbers, folder icons.
 
 ### Status and method
-- **OK** (`#3fb950` / `#176a30`), **Redirect** (`#58a6ff` / `#0b5cc4`), **Warn** (`#d29922` / `#7a5200`), **Bad/Danger** (`#f85149` / `#bf1f2a`; solid fill `#da3633` / `#bf1f2a`): status text, response tile tint, pass/fail, unsaved dot (warn), error boxes. Tints are `color-mix(... 10-15%, transparent)`, never separate swatches.
-- **Methods**: GET `#3fb950` / `#176a30`; POST `#d29922` / `#8a5a00`; PUT `#58a6ff` / `#0b5cc4`; PATCH `#a371f7` / `#7240d0`; DELETE `#f85149` / `#bf1f2a`; HEAD, OPTIONS use Other (`#7d8590` / `#586575` (hard-coded, not tied to `--muted`)). All pass 4.5:1 on canvas, surface and inset in both themes (lowest: dark Other 4.64:1 on surface; light POST 4.59:1 on inset). Method text is 11px bold uppercase, with a 14% tinted pill in the URL bar.
+- **OK** (`#3fb950` / `#176a30`), **Redirect** (`#58a6ff` / `#0b5cc4`), **Warn** (`#d29922` / `#6e4a00`), **Bad/Danger** (`#f85149` / `#a81b25` text, `#bf1f2a` danger; solid fill `#da3633` / `#bf1f2a`): status text, response tile tint, pass/fail, unsaved dot (warn), error boxes. Tints are `color-mix(... 10-15%, transparent)`, never separate swatches.
+- **Methods**: GET `#3fb950` / `#135b29`; POST `#d29922` / `#8a5a00`; PUT `#58a6ff` / `#0b5cc4`; PATCH `#a371f7` / `#7240d0`; DELETE `#f85149` / `#bf1f2a`; HEAD, OPTIONS use Other (`#7d8590` / `#586575` (hard-coded, not tied to `--muted`)). All pass 4.5:1 on canvas, surface and inset in both themes (lowest: dark Other 4.64:1 on surface; light POST 4.59:1 on inset). Method text is 11px bold uppercase, with a 14% tinted pill in the URL bar.
 - **Tab underline** (dark `#f78166`, light `#c4451c`): the one warm accent. It underlines the active tab in `.tabs` and the case tabs (2px, weight 600). It is not the focus colour.
 - **Rainbow brackets** (`--rb-0` to `--rb-3`, then back to the first; `--rb-err` for a bracket with no partner): dark gold `#e3b341`, pink `#f778ba`, cyan `#56d4dd`, periwinkle `#a5a5ff`, error `#ff7b72` (8.1:1 or better on inset); light `#7d5000`, `#a62c74`, `#0a6c7a`, `#5340c8`, error `#bf1f2a` (4.7:1 or better on inset). They avoid the green, light blue and purple of the syntax tokens. Applied by `.rb-*` classes (`src/styles.css`) to brackets in the CodeMirror editors and in read-only `<pre>` views; the setting is **Rainbow brackets** in Settings.
-- **Placeholder** (`#ffa657` on 12% tint / `#9a4a00` on 8% tint): `{{variable}}` marks in URLs and bodies; 9.8:1 dark, 5.3:1 light.
+- **Placeholder** (`#ffa657` on 12% tint / `#8f4500` on 8% tint): `{{variable}}` marks in URLs and bodies; 9.8:1 dark, 5.3:1 light.
 - **Node colours** (flows): Loop `#db61a2` / `#b0286f`; Note `#e3b341` / `#9a6700` with `--node-note-fg`; the rest reuse method and status tokens.
 - **Request-tab group tones**: purple, blue, green, amber, pink and a neutral, each as a 12% background and a matching foreground. Red is left out on purpose because it means errors and Prod.
 
