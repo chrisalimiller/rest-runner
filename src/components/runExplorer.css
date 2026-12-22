@@ -40,3 +40,29 @@
     --capture-width: 160px;
   }
 }
+
+/* The header text shrinks beside the buttons, and the buttons wrap when the view is narrow. */
+.run-explorer .explorer-head {
+  flex-wrap: wrap;
+}
+
+.run-explorer .explorer-head > div:first-child {
+  flex: 1 1 0;
+  min-width: 140px;
+}
+
+/* A long template would become a tall thin column, so it asks for a wide one and the buttons drop below. */
+.run-explorer .explorer-head.long-url > div:first-child {
+  flex-basis: 600px;
+}
+
+.run-explorer .explorer-head p {
+  overflow-wrap: anywhere;
+}
+
+.run-explorer .explorer-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex-shrink: 1;
+  margin-left: auto;
+}

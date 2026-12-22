@@ -138,7 +138,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
 
   return (
     <section className="explorer run-explorer">
-      <div className="explorer-head">
+      <div className={`explorer-head ${run.urlTemplate.length > 80 ? "long-url" : ""}`}>
         <div>
           <button className="link-btn" onClick={onBack}>
             ← Back to request
