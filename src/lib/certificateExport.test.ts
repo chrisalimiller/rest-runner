@@ -117,12 +117,25 @@ describe("script exports with certificates", () => {
     try {
       const py = join(dir, "r.py");
       writeFileSync(py, buildScript("python", input));
-      const pyCheck = spawnSync("python3", ["-m", "py_compile", py]);
-      if (pyCheck.error === undefined) expect(pyCheck.status).toBe(0);
+      const windows = process.platform === "win32";
+      const python = windows
+        ? ["py", "python", "python3"].find((cmd) => spawnSync(cmd, ["--version"]).status === 0)
+        : "python3";
+      expect(python, "A working Python interpreter is required").toBeDefined();
+      const pyCheck = spawnSync(python!, ["-m", "py_compile", py], { encoding: "utf8" });
+      if (windows || pyCheck.error === undefined) {
+        expect(pyCheck.status, pyCheck.stderr || pyCheck.error?.message).toBe(0);
+      }
       const sh = join(dir, "r.sh");
       writeFileSync(sh, buildScript("bash", input));
-      const shCheck = spawnSync("bash", ["-n", sh]);
-      if (shCheck.error === undefined) expect(shCheck.status).toBe(0);
+      const bash = windows
+        ? ["C:/Program Files/Git/bin/bash.exe", "bash"].find((cmd) => spawnSync(cmd, ["--version"]).status === 0)
+        : "bash";
+      expect(bash, "A working Bash interpreter is required").toBeDefined();
+      const shCheck = spawnSync(bash!, ["-n", sh], { encoding: "utf8" });
+      if (windows || shCheck.error === undefined) {
+        expect(shCheck.status, shCheck.stderr || shCheck.error?.message).toBe(0);
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

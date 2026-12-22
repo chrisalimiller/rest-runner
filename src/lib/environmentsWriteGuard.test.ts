@@ -12,9 +12,9 @@ function sources(dir: string): string[] {
 
 describe("environment writes", () => {
   it("only environments.ts and secretsMigration.ts write rest-runner.environments", () => {
-    const allowed = ["environments.ts", "secretsMigration.ts"];
+    const allowed = [join("src", "lib", "environments.ts"), join("src", "lib", "secretsMigration.ts")];
     const bad = sources("src").filter((f) => {
-      if (allowed.some((a) => f.endsWith(`/${a}`))) return false;
+      if (allowed.includes(f)) return false;
       const t = readFileSync(f, "utf8");
       return /save\(\s*ENVIRONMENTS_KEY/.test(t) || /(save|setItem)\(\s*["']rest-runner\.environments["']/.test(t) || /const\s+ENVIRONMENTS_KEY\s*=/.test(t);
     });
