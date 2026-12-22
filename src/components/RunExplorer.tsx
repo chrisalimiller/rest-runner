@@ -6,9 +6,11 @@ import { toCsvReport, toHtmlReport, reportFileName } from "../lib/report";
 import { durationOf, runStats, statusLabel, type Run } from "../lib/run";
 import { getRun } from "../lib/runStore";
 import { saveTextFile } from "../lib/saveFile";
+import { runUrlLabels, type UrlLabel } from "../lib/runUrl";
 import { keepSelected } from "../lib/selection";
 import { CallDetail } from "./CallDetail";
 import { RunCompare } from "./RunCompare";
+import "./runExplorer.css";
 
 interface Props {
   runId: string;
@@ -27,6 +29,16 @@ function formatDuration(ms: number): string {
   if (ms < 1000) return `${ms} ms`;
   const s = ms / 1000;
   return s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} m ${Math.round(s % 60)} s`;
+}
+
+/** A row's URL without the host, or the CSV values it substituted when rows would look alike. */
+export function UrlCell({ label: { url, path, values } }: { label: UrlLabel }) {
+  return (
+    <td className="url-cell" title={values ? [url, ...values.map(([name, value]) => `${name}=${value}`)].join("\n") : url}>
+      {values ? <span>{values.map(([, value]) => value).join(" · ")}</span> : <span aria-hidden="true">{path}</span>}
+      <span className="visually-hidden">{url}</span>
+    </td>
+  );
 }
 
 export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun }: Props) {
@@ -81,8 +93,11 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
     if (next !== selected) setSelected(next);
   }, [filtered]);
 
+  // Over every row, not the filtered ones, so a cell does not change while you search.
+  const urlLabels = run ? runUrlLabels(run, mask) : null;
+
   if (run === undefined) return <section className="explorer muted">Loading run…</section>;
-  if (run === null || !stats)
+  if (run === null || !stats || !urlLabels)
     return (
       <section className="explorer">
         <button className="link-btn" onClick={onBack}>
@@ -96,6 +111,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
 
   const visible = filtered.slice(0, limit);
   const captured = run.capture?.columns ?? [];
+  const showsValues = [...urlLabels.values()].some((l) => l.values);
   const capturedLabels = displayLabels(captured);
   const entry = run.entries.find((e) => e.index === selected) ?? null;
 
@@ -122,7 +138,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
   const endLabel = run.end === "cancelled" ? "Stopped by you" : run.end === "stopped-on-failure" ? "Stopped after a failure" : "Completed";
 
   return (
-    <section className="explorer">
+    <section className="explorer run-explorer">
       <div className="explorer-head">
         <div>
           <button className="link-btn" onClick={onBack}>
@@ -242,15 +258,15 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
             />
           </div>
           <div className="results-scroll" tabIndex={0} onKeyDown={onKeyDown}>
-            <table className="results">
+            <table className="results" style={{ "--captures": captured.length } as React.CSSProperties}>
               <thead>
                 <tr>
                   <th>Row</th>
                   <th>Status</th>
                   <th>Time</th>
-                  <th>URL</th>
+                  <th>{showsValues ? "CSV values" : "URL"}</th>
                   {captured.map((c, i) => (
-                    <th key={c.ruleId} title={c.path}>
+                    <th key={c.ruleId} className="capture-col" title={c.path}>
                       {capturedLabels[i]}
                     </th>
                   ))}
@@ -267,9 +283,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
                       <span className={`status ${e.outcome.ok ? statusClass(e.outcome.response.status) : "bad"}`}>{statusLabel(e.outcome)}</span>
                     </td>
                     <td>{durationOf(e.outcome)} ms</td>
-                    <td className="url-cell" title={mask(e.outcome.request.url)}>
-                      {mask(e.outcome.request.url)}
-                    </td>
+                    <UrlCell label={urlLabels.get(e.index)!} />
                     {alignCells(captured, e.captures).map((c, i) => {
                       const d = cellDisplay(c);
                       return (

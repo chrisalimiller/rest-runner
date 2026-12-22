@@ -1,0 +1,42 @@
+/* The batch run explorer only: other views share .explorer and table.results. */
+
+/* Wide enough for Row, Status, Time, a 170px URL column and one captured column. */
+.run-explorer .explorer-body {
+  grid-template-columns: minmax(430px, 42%) minmax(0, 1fr);
+}
+
+.run-explorer .results-toolbar {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.run-explorer .results-toolbar .search {
+  min-width: 160px;
+}
+
+/* The URL column never drops below 170px; more captured columns than fit scroll sideways. */
+.run-explorer table.results {
+  --capture-width: 76px;
+  min-width: calc(352px + var(--captures) * var(--capture-width));
+}
+
+.run-explorer table.results th.capture-col {
+  width: var(--capture-width);
+}
+
+/* Captured columns widen with the list itself (a sidebar or side panel narrows it, so not the window). */
+.run-explorer .results-list {
+  container-type: inline-size;
+}
+
+@container (min-width: 520px) {
+  .run-explorer table.results {
+    --capture-width: 110px;
+  }
+}
+
+@container (min-width: 640px) {
+  .run-explorer table.results {
+    --capture-width: 160px;
+  }
+}
