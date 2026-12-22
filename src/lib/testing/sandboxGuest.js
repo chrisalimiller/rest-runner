@@ -60,6 +60,12 @@ function expect(actual) {
 function executeScript(code, ctx) {
     const start = Date.now();
     const vars = { ...ctx.vars };
+    /** Names set or unset, ordered by each name's last operation. */
+    const touched = new Set();
+    const touch = (name) => {
+        touched.delete(name);
+        touched.add(name);
+    };
     const tests = [];
     const logs = [];
     const log = (...args) => logs.push(args.map(show).join(" "));
@@ -76,9 +82,11 @@ function executeScript(code, ctx) {
             get: (name) => (name in vars ? vars[name] : name in ctx.data ? ctx.data[name] : ctx.env[name]),
             set: (name, value) => {
                 vars[String(name)] = typeof value === "string" ? value : show(value);
+                touch(String(name));
             },
             unset: (name) => {
                 delete vars[name];
+                touch(String(name));
             },
             has: (name) => name in vars || name in ctx.data || name in ctx.env,
             all: () => ({ ...ctx.env, ...ctx.data, ...vars }),
@@ -143,5 +151,6 @@ function executeScript(code, ctx) {
     catch (e) {
         error = e instanceof Error ? `${e.name === "Error" ? "" : e.name + ": "}${e.message}` : show(e);
     }
-    return { tests, logs, vars, error, durationMs: Date.now() - start };
+    // Names only: the host reads each value from vars, so a large value is not serialized twice.
+    return { tests, logs, vars, touched: ctx.trackChanges ? [...touched] : undefined, error, durationMs: Date.now() - start };
 }
