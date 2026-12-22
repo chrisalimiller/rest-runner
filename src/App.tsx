@@ -128,7 +128,7 @@ import {
 } from "./lib/requestTabs";
 import { exampleChoice, followSample, restoredSends, runtimesAfterRestore, staleSample, undoLoad, type ExampleChoice } from "./lib/requestWiring";
 import { commitSave, PendingSaves, recordSave, saveFailureMessage, type SaveAttempt, type SaveFailures, type SaveStore, type SaveTarget } from "./lib/saveStatus";
-import { planExample, planInsert, planRemoveSample, planSave, planSetSample, resolveDest, sampleKey, saveKey, storedVersion } from "./lib/requestSaves";
+import { planExample, planInsert, planRemoveSample, planSave, planSetSample, resolveDest, sampleKey, saveKey, storedVersion, holds } from "./lib/requestSaves";
 import { applySendChanges, changeByHand, initScriptVars, startSend, undoByHand, type ManualChange, type ScriptVarsState } from "./lib/scriptVars";
 import { SaveFailureNotice } from "./components/request/SaveFailureNotice";
 import { ACTIVE_ENV_KEY, isArray, isString, isStringArray, isStringRecord, load, save } from "./lib/storage";
@@ -964,7 +964,7 @@ export default function App({ active = true, shell, command }: Props) {
         toast.show({ message: `${message} Its sample response is from an earlier version of the request.`, action: { label: "Remove sample", onAction: () => removeSample(copy.id, stale) } });
       } else notify(message);
       return "saved";
-    }, saveTarget(copy.id, copy.name));
+    }, { ...saveTarget(copy.id, copy.name), covered: () => holds(collectionsRef.current, copy) });
   };
 
   const saveCurrent = () => {
@@ -979,24 +979,30 @@ export default function App({ active = true, shell, command }: Props) {
   const setSample = (sample: SentSample) => {
     const { id, name } = def;
     const found = locate(collectionsRef.current, id);
-    const differs = found?.kind === "example" && requestDiffers(found.example.request, sample.def);
-    // Only a sample that brings its request with it is a save of the definition.
-    attemptSave(differs ? saveKey(id) : sampleKey(id), (latest) => {
+    const seen = storedVersion(collectionsRef.current, id);
+    const notStored = (why: string) => notify(`The sample response of "${name}" was not saved: ${why}.`);
+    // Its own key and no staleness: saving the request while this waits leaves it waiting.
+    const target: SaveTarget = {
+      ...saveTarget(id, name),
+      lost: () => notStored("its changes were discarded"),
+      outlives: true,
+      withRequest: found?.kind === "example" && requestDiffers(found.example.request, sample.def),
+    };
+    attemptSave(sampleKey(id), (latest) => {
       const before = locate(latest, id);
-      const plan = planSetSample(latest, id, sample);
+      const plan = planSetSample(latest, id, sample, seen);
       if ("gone" in plan) {
-        if (plan.gone) notSaved(name, plan.gone);
+        notStored(plan.gone);
         return "gone";
       }
       if (!commitCollections(plan.next)) return "refused";
       const replaced = locate(plan.next, id);
-      const changed = before?.kind === "example" && requestDiffers(before.example.request, sample.def);
-      if (changed && replaced?.kind === "example") {
+      if (plan.withRequest && before?.kind === "example" && replaced?.kind === "example") {
         applyTabs((s) => s.tabs.reduce((acc, t) => t.def.id === id ? updateTabDef(acc, t.id, (d) => followSample(d, before.example.request, sample.def, replaced.example.request)) : acc, s));
       }
-      notify(changed ? "Saved the request as sent with its response as the sample." : "Saved the response as the sample.");
+      notify(plan.withRequest ? "Saved the request as sent with its response as the sample." : "Saved the response as the sample.");
       return "saved";
-    }, saveTarget(id, name));
+    }, target);
   };
 
   /** Tries everything storage refused again. True when nothing is left waiting. */

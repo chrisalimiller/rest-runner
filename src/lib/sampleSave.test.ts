@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addExample, locate, newCollection, insertAt, requestNode, type Collection, type SentSample } from "./collections";
 import { newRequest } from "./defaults";
-import { planSave, planSetSample, sampleKey, saveKey, storedVersion, versionOf } from "./requestSaves";
+import { holds, planSave, planSetSample, sampleKey, saveKey, storedVersion } from "./requestSaves";
 import { commitSave, PendingSaves, type SaveAttempt, type SaveTarget } from "./saveStatus";
 
 const response = { status: 200, statusText: "OK", headers: [], body: "{}", sizeBytes: 2, durationMs: 1 };
@@ -41,7 +41,7 @@ function app() {
     pending.attempt(saveKey(id), () => {
       const plan = planSave(cols, submitted, copy);
       return "gone" in plan ? "gone" : commit(plan.next);
-    }, target("save", { wants: versionOf(copy) }));
+    }, target("save", { covered: () => holds(cols, copy) }));
   };
   return { id, pending, lost, state, setSample, save, example };
 }
