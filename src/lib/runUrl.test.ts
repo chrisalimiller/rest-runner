@@ -30,6 +30,9 @@ function labels(template: string, urlOf: (v: Vars) => string, rows: Vars[], mask
   return labelsOf(run, mask);
 }
 
+const column = (name: string) => ({ name, sharedStart: "" });
+const full = (l: { values: { name: string; value: string }[] | null }) => l.values?.map((v) => [v.name, v.value]) ?? null;
+
 function labelsOf(run: Parameters<typeof urlValueColumns>[0], mask: (text: string) => string) {
   const columns = urlValueColumns(run);
   return run.entries.map((e) => urlLabel(e, columns, mask));
@@ -48,14 +51,14 @@ describe("run URL labels", () => {
   it("shows the substituted values when rows only differ past the cut", () => {
     expect(longUrl({ name: "Ada" }).indexOf("Ada") - "http://h".length).toBeGreaterThan(VISIBLE_URL_CHARS);
     const out = labels(`http://h${long}`, longUrl, [{ name: "Ada", note: "x" }, { name: "Grace", note: "y" }]);
-    expect(out.map((l) => l.values)).toEqual([[["name", "Ada"]], [["name", "Grace"]]]);
+    expect(out.map(full)).toEqual([[["name", "Ada"]], [["name", "Grace"]]]);
     expect(out[0].url).toBe(longUrl({ name: "Ada" }));
   });
 
   it("leaves out a column that is the same on every row", () => {
     const template = `http://h${long}&r={{realm}}`;
     const out = labels(template, longUrl, [{ name: "Ada", realm: "a" }, { name: "Grace", realm: "a" }]);
-    expect(out[1].values).toEqual([["name", "Grace"]]);
+    expect(full(out[1])).toEqual([["name", "Grace"]]);
   });
 
   it("uses body placeholders when every row has the same URL", () => {
@@ -64,7 +67,7 @@ describe("run URL labels", () => {
       columns: ["name"],
       entries: ["Ada", "Grace"].map((name, index) => ({ index, vars: { name }, outcome: { request: { url: "http://h/search" } } })),
     };
-    expect(labelsOf(run, plain).map((l) => l.values)).toEqual([[["name", "Ada"]], [["name", "Grace"]]]);
+    expect(labelsOf(run, plain).map(full)).toEqual([[["name", "Ada"]], [["name", "Grace"]]]);
   });
 
   it("keeps the URL when two rows are truly the same", () => {
@@ -77,7 +80,7 @@ describe("run URL labels", () => {
     const out = labels(`http://h${long}`, longUrl, [{ name: "hunter2" }, { name: "Grace" }], mask);
     expect(out[0].url).not.toContain("hunter2");
     expect(out[0].path).not.toContain("hunter2");
-    expect(out[0].values).toEqual([["name", "••••"]]);
+    expect(full(out[0])).toEqual([["name", "••••"]]);
   });
 });
 
@@ -91,22 +94,22 @@ describe("masking split", () => {
   const run = { request: { ...newRequest(), url: "http://h/?name={{name}}" }, columns: ["name"], entries: rows };
 
   it("chooses the value columns without a masker, once for the whole run", () => {
-    expect(urlValueColumns(run)).toEqual(["name"]);
+    expect(urlValueColumns(run)).toEqual([column("name")]);
   });
 
   it("masks only the row asked for, including a secret in the URL and in a CSV value", () => {
     const seen: string[] = [];
-    const out = urlLabel(rows[1], ["name"], (s) => (seen.push(s), mask(s)));
+    const out = urlLabel(rows[1], [column("name")], (s) => (seen.push(s), mask(s)));
     expect(seen).toEqual([rows[1].outcome.request.url, "s3cr3t"]);
     expect(out).toEqual({
       url: "http://h/api/v2/organisations/acme/search?key=••••&name=••••",
       path: "/api/v2/organisations/acme/search?key=••••&name=••••",
-      values: [["name", "••••"]],
+      values: [{ name: "name", value: "••••", shown: "••••" }],
     });
   });
 
   it("uses the masker it is given each time", () => {
-    expect(urlLabel(rows[1], ["name"], plain).values).toEqual([["name", "s3cr3t"]]);
-    expect(urlLabel(rows[1], ["name"], mask).values).toEqual([["name", "••••"]]);
+    expect(full(urlLabel(rows[1], [column("name")], plain))).toEqual([["name", "s3cr3t"]]);
+    expect(full(urlLabel(rows[1], [column("name")], mask))).toEqual([["name", "••••"]]);
   });
 });

@@ -33,10 +33,11 @@ function formatDuration(ms: number): string {
 
 /** A row's URL without the host, or the CSV values it substituted when rows would look alike. */
 export function UrlCell({ label: { url, path, values } }: { label: UrlLabel }) {
+  const named = values?.map(({ name, value }) => `${name}=${value}`) ?? [];
   return (
-    <td className="url-cell" title={values ? [url, ...values.map(([name, value]) => `${name}=${value}`)].join("\n") : url}>
-      {values ? <span>{values.map(([, value]) => value).join(" · ")}</span> : <span aria-hidden="true">{path}</span>}
-      <span className="visually-hidden">{url}</span>
+    <td className="url-cell" title={[url, ...named].join("\n")}>
+      <span aria-hidden="true">{values ? values.map((v) => v.shown).join(" · ") : path}</span>
+      <span className="visually-hidden">{[url, ...named].join(", ")}</span>
     </td>
   );
 }

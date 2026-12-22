@@ -17,10 +17,10 @@ describe("run explorer URL cell", () => {
   });
 
   it("shows the row's values and names them on hover", () => {
-    const html = renderToStaticMarkup(<UrlCell label={{ url, path: "/row?name=Ada", values: [["name", "Ada"], ["id", "7"]] }} />);
+    const html = renderToStaticMarkup(<UrlCell label={{ url, path: "/row?name=Ada", values: [{ name: "name", value: "Ada", shown: "Ada" }, { name: "id", value: "7", shown: "7" }] }} />);
     expect(html).toContain(`title="${url}\nname=Ada\nid=7"`);
-    expect(html).toContain("<span>Ada · 7</span>");
-    expect(html).toContain(`<span class="visually-hidden">${url}</span>`);
+    expect(html).toContain('<span aria-hidden="true">Ada · 7</span>');
+    expect(html).toContain(`<span class="visually-hidden">${url}, name=Ada, id=7</span>`);
   });
 });
 
