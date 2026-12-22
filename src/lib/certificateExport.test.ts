@@ -112,32 +112,22 @@ describe("script exports with certificates", () => {
     expect(notes).toMatch(/CA_CERT/);
   });
 
-  it("still parses as Python and Bash", () => {
-    const dir = mkdtempSync(join(tmpdir(), "rr-cert-script-"));
-    try {
-      const py = join(dir, "r.py");
-      writeFileSync(py, buildScript("python", input));
-      const windows = process.platform === "win32";
-      const python = windows
-        ? ["py", "python", "python3"].find((cmd) => spawnSync(cmd, ["--version"]).status === 0)
-        : "python3";
-      expect(python, "A working Python interpreter is required").toBeDefined();
-      const pyCheck = spawnSync(python!, ["-m", "py_compile", py], { encoding: "utf8" });
-      if (windows || pyCheck.error === undefined) {
-        expect(pyCheck.status, pyCheck.stderr || pyCheck.error?.message).toBe(0);
+  const windows = process.platform === "win32";
+  for (const { lang, candidates, file, args } of [
+    { lang: "python", candidates: windows ? ["py", "python", "python3"] : ["python3", "python"], file: "r.py", args: ["-m", "py_compile"] },
+    { lang: "bash", candidates: windows ? ["C:/Program Files/Git/bin/bash.exe", "bash"] : ["bash"], file: "r.sh", args: ["-n"] },
+  ] as const) {
+    const executable = candidates.find((cmd) => spawnSync(cmd, ["--version"]).status === 0);
+    it.skipIf(!executable)(`still parses as ${lang === "python" ? "Python" : "Bash"}`, () => {
+      const dir = mkdtempSync(join(tmpdir(), "rr-cert-script-"));
+      try {
+        const path = join(dir, file);
+        writeFileSync(path, buildScript(lang, input));
+        const check = spawnSync(executable!, [...args, path], { encoding: "utf8" });
+        expect(check.status, check.stderr || check.error?.message).toBe(0);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
       }
-      const sh = join(dir, "r.sh");
-      writeFileSync(sh, buildScript("bash", input));
-      const bash = windows
-        ? ["C:/Program Files/Git/bin/bash.exe", "bash"].find((cmd) => spawnSync(cmd, ["--version"]).status === 0)
-        : "bash";
-      expect(bash, "A working Bash interpreter is required").toBeDefined();
-      const shCheck = spawnSync(bash!, ["-n", sh], { encoding: "utf8" });
-      if (windows || shCheck.error === undefined) {
-        expect(shCheck.status, shCheck.stderr || shCheck.error?.message).toBe(0);
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+    });
+  }
 });

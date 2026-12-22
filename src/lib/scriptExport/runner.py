@@ -262,8 +262,8 @@ def cell(text):
 
 
 def main():
-    if sys.platform == "win32" and not sys.stdout.isatty():
-        # Redirected output can otherwise use a code page that cannot encode request text.
+    if sys.platform == "win32" and sys.stdout is not None and sys.stdout.encoding.lower() != "utf-8":
+        # Files, pipes, and NUL can use a code page that cannot encode request text.
         sys.stdout.reconfigure(encoding="utf-8")
 
     csv_file = sys.argv[1] if len(sys.argv) > 1 else CSV_FILE
