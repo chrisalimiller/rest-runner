@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
 import { requestLine } from "../../lib/tools/view";
 import { CheckIcon, SearchIcon } from "../shell/Icons";
+import { useEscape } from "../useEscape";
 import { useExitTransition } from "../useExitTransition";
 import "../popoversMotion.css";
 
@@ -85,6 +86,8 @@ export function AddRequestFlyout({ anchor, counts, onAdd, onClose }: Props) {
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
   }, []);
+  // Window-wide: the list may not hold focus, and the Escape is still its own.
+  useEscape(() => onClose(true));
 
   useEffect(() => {
     const away = (e: MouseEvent) => {
@@ -120,12 +123,6 @@ export function AddRequestFlyout({ anchor, counts, onAdd, onClose }: Props) {
       role="dialog"
       aria-label="Add a saved request"
       style={place?.style ?? { visibility: "hidden" }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          onClose(true);
-        }
-      }}
     >
       <span className="add-request-caret" style={{ top: place?.caret ?? 12 }} aria-hidden="true" />
       <div className="add-request-field">

@@ -8,6 +8,13 @@ export function draggedColumnWidth(initial: number, fitted: number): number | un
   return fitted === initial ? undefined : fitted;
 }
 
+/** Testing's Last run column sits below the suite at this section width and under (layout.css). */
+export const LAST_RUN_STACKS_AT = 1200;
+
+export function lastRunColumnWidth(section: number): number {
+  return section > LAST_RUN_STACKS_AT ? 280 : 0;
+}
+
 export const FLOW_PALETTE_WIDTH = 148;
 export const FLOW_CANVAS_MIN = 360;
 export const FLOW_PANEL_MIN = 280;

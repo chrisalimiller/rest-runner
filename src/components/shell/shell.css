@@ -1,6 +1,7 @@
 /* Height of the bar along the bottom of the window; toasts sit above it. */
 :root {
   --statusbar-h: calc(40px * var(--ui-scale));
+  --topbar-h: calc(52px * var(--ui-scale));
 }
 
 .toast-region {
@@ -164,7 +165,7 @@
 .first-run {
   position: fixed;
   inset: 0;
-  z-index: 150;
+  z-index: 100;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -651,4 +652,11 @@
 
 .skip-link:focus {
   transform: none;
+}
+
+/* The chosen segment is a filled neutral: white on the dark theme's --accent is under 4.5:1. */
+.dlg-seg[role="radiogroup"] button.on {
+  background: var(--btn-hover);
+  color: var(--text);
+  font-weight: 600;
 }

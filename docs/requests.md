@@ -90,7 +90,7 @@ Edit the value right in the card: Enter or clicking away saves it to whichever p
 
 ## The Variables sidebar
 
-Click **{x}** at the right end of the status bar to open a sidebar. The button sits next to Certificates in Requests, Testing and Flows, and the panel stays open when you switch section. It sits beside the content at any window width, never over it, the same way the Certificates panel does. The ✕ button, Escape (with focus inside the panel) and the **{x}** button all close it, and it stays open or closed the next time you start the app.
+Click **{x}** at the right end of the status bar to open a sidebar. The button sits next to Certificates in Requests, Testing and Flows, and the panel stays open when you switch section. It sits beside the content, or over its right edge in windows under 1100 px wide and in Flows, the same way the Certificates panel does. The ✕ button, Escape (unless a field, menu or dialog has it) and the **{x}** button all close it, and it stays open or closed the next time you start the app.
 
 **This request / All** switches between the variables the open request uses and every variable. **Missing** placeholders of the open request are listed in both views. The **N script variables** link under the script editor opens the sidebar on **All**, where the script variables are listed. Hover a long value to see all of it. **Filter by name** narrows the list. Groups are listed with the winner first, as a send resolves them:
 
@@ -186,7 +186,7 @@ Every send is kept in history (the last 50). Each entry holds the request as sen
 - Open **Quick open** and look in the **History** group to load one. Loading puts the request back in the editor and shows its response as a sample, labeled for example "Sent 4m ago · 142 ms". If that replaces unsaved edits in an open tab, the toast offers **Undo**, which puts the edits back. The same applies to picking an earlier send in the picker below. After a restart, each open tab shows its last send again from the history, labeled "Last sent …".
 - At the right end of the response status band, the **earlier sends** picker (it reads **Latest ▾**, or the age of the send on screen, or "4 earlier" before you have sent anything this session) lists up to six sends and batch runs of the open request. A row reads for example `201 · 142 ms · 4m ago` (the time is "now" under a second, then "12s ago" or "4m ago" within the hour, then `13:41`, "Yesterday", or a short date), with `· Dev` added when that send used a different environment from the one selected now. Hover a row for the full time, the environment and what changed since the previous send of the request (for example "body changed"). Click a send to see it again, or a batch row to open that run in the [run explorer](batch-runs.md#the-run-explorer). Arrow keys, Enter and Escape work like in the method list.
 - Entries saved by older versions of the app kept only a status. They load with a note that the body and headers were not kept. If local storage is full, responses are dropped from the oldest entries first so the newest stay.
-- **Clear history** is in Quick open, in the History group, and as the command `>Clear history`. A toast offers **Undo**.
+- **Clear history** is at the bottom of Quick open while history is listed, and as the command `>Clear history`. A toast offers **Undo**.
 
 Your open tabs, with their edits, are saved as you work and restored at launch.
 

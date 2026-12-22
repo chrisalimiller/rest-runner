@@ -31,6 +31,7 @@ import {
 import { CertificatesPanel } from "./components/CertificatesPanel";
 import { SidePanelSlotContext } from "./components/shell/SidePanelSlot";
 import { StatusBar } from "./components/shell/StatusBar";
+import { useSidePanelEscape } from "./components/shell/sidePanelEscape";
 import { FirstRun } from "./components/shell/FirstRun";
 import { modeForShortcut } from "./lib/topBar";
 import { markSectionSeen, useSectionStatus } from "./lib/sectionStatus";
@@ -107,6 +108,7 @@ export default function Root() {
   // Opening Testing or Flows counts as looking at its latest run, so the status bar's failure badge goes away.
   const [panelSlot, setPanelSlot] = useState<HTMLElement | null>(null);
   const status = useSectionStatus();
+  useSidePanelEscape();
   useEffect(() => {
     if (section === "testing" && status.testing.unseen)
       markSectionSeen("testing");
