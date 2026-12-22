@@ -15,18 +15,19 @@ import {
   updateActiveDef,
 } from "./requestTabs";
 
-describe("Package A interrogate repros", () => {
-  it("Finding 1: undoing a bulk close of 10 unsaved tabs wipes previously closed unsaved drafts", () => {
+describe("request tab integrity", () => {
+  it("restores previously closed drafts after undoing a bulk close", () => {
     const isDirty = (t: Parameters<typeof isTabDirty>[0]) => isTabDirty(t, []);
 
-    // Create an anchor tab plus 3 unsaved drafts that the user closes individually.
+    // Create an anchor tab plus 10 unsaved drafts that the user closes individually.
     let s = initialTabs({ ...newRequest(), id: "anchor", name: "Anchor", url: "https://api.example.com/anchor" });
-    for (let i = 1; i <= 3; i++) {
+    for (let i = 1; i <= 10; i++) {
       s = newTab(s);
       s = updateActiveDef(s, { id: `prior-${i}`, name: `Prior Draft ${i}`, url: `https://api.example.com/prior/${i}` });
       s = closeTab(s, s.activeId, undefined, isDirty);
     }
-    expect(s.closed.map((t) => t.def.id)).toEqual(["prior-3", "prior-2", "prior-1"]);
+    const olderDrafts = s.closed.map((t) => t.def.id);
+    expect(olderDrafts).toHaveLength(10);
 
     // Open 10 unsaved tabs beside the anchor.
     for (let i = 1; i <= 10; i++) {
@@ -40,18 +41,19 @@ describe("Package A interrogate repros", () => {
     const beforeCloseAnyway = afterStep1;
     const afterCloseAnyway = closeKept(afterStep1, kept, isDirty);
     const gone = beforeCloseAnyway.tabs.filter((t) => !afterCloseAnyway.tabs.some((x) => x.id === t.id)).map((t) => t.id);
-    const afterUndo = restoreTabs(afterCloseAnyway, beforeCloseAnyway, gone);
+    const laterTab = updateActiveDef(newTab(afterCloseAnyway), { id: "later", url: "/later" });
+    const afterUndo = restoreTabs(closeTab(laterTab, laterTab.activeId, undefined, isDirty), beforeCloseAnyway, gone);
 
     // Restart round-trip.
     const afterRestart = loadTabs(JSON.stringify(serializeTabs(afterUndo)), null);
 
     // Intent: every bulk close can be undone in full, and the last 10 closed unsaved drafts survive a restart.
     expect(afterUndo.tabs.length).toBe(11);
-    expect(afterUndo.closed.map((t) => t.def.id)).toEqual(["prior-3", "prior-2", "prior-1"]);
-    expect(afterRestart.closed.map((t) => t.def.id)).toEqual(["prior-3", "prior-2", "prior-1"]);
+    expect(afterUndo.closed.map((t) => t.def.id)).toEqual(["later", ...olderDrafts]);
+    expect(afterRestart.closed.map((t) => t.def.id)).toEqual(["later", ...olderDrafts]);
   });
 
-  it("Finding 2: opening an earlier send for R2 overwrites an unsaved preview tab R1", () => {
+  it("keeps an unsaved preview when opening another request from History", () => {
     const r1 = { ...newRequest(), id: "req-1", name: "Unsaved Preview", url: "https://api.example.com/r1" };
     const r2 = { ...newRequest(), id: "req-2", name: "History Entry", url: "https://api.example.com/r2" };
 
@@ -66,10 +68,9 @@ describe("Package A interrogate repros", () => {
 
     // Single-click a history entry for R2 (openHistory(h2, false)).
     const isDirty = (t: Parameters<typeof isTabDirty>[0]) => isTabDirty(t, collectionsAfterDelete);
-    const isBusy = () => false;
-    const mode = planSnapshotOpen(s, { kind: "history", id: "hist-2" }, r2, isDirty, isBusy);
+    const mode = planSnapshotOpen(s, { kind: "history", id: "hist-2" }, r2, isDirty);
     expect(mode).toBe("load");
-    const next = openInTab(s, r2, { preview: true, load: true });
+    const next = openInTab(s, r2, { preview: true, load: true, hasWork: isDirty });
 
     // Intent: opening an earlier send never overwrites a tab with unsaved edits.
     expect(next.tabs.some((t) => t.def.id === "req-1")).toBe(true);

@@ -3,7 +3,9 @@ import { newRequest } from "./defaults";
 import * as T from "./requestTabs";
 import * as saves from "./saveStatus";
 import type { RequestDef } from "./types";
-import { collectionWith } from "./reviewProof.helper";
+import { requestNode, type Collection } from "./collections";
+
+const collectionWith = (defs: RequestDef[]): Collection[] => [{ id: "c", name: "C", items: defs.map((d) => requestNode(d)) }];
 
 const def = (id: string, url: string): RequestDef => ({ ...newRequest(), id, name: id, url });
 const tab = (id: string, d: RequestDef, over = {}) => ({ id, def: d, pinned: false, preview: false, ...over });
@@ -23,13 +25,16 @@ describe("undo of a bulk close after the closed tab was reopened, edited and clo
     s = T.restoreTabs(s, before, ["tb"]); // Undo on the first toast
     const everywhere = [...s.tabs, ...s.closed].map((t) => t.def.body);
     expect(everywhere).toContain("new work");
+    const restarted = T.loadTabs(JSON.stringify(T.serializeTabs(s)), null);
+    expect(restarted.closed.map((t) => t.def.body)).toEqual(["new work"]);
+    expect(T.reopenClosed(s, "tb", s.closed[0].def).tabs.map((t) => t.def.body)).toContain("new work");
   });
 });
 
 describe("a pinned snapshot", () => {
   it("survives a restart", () => {
     const o = def("a", "/a");
-    const opened = T.openSnapshot(state([tab("ta", { ...o, url: "/draft" })]), { kind: "history", id: "h" }, o, { preview: false, isDirty: () => true, isBusy: () => false });
+    const opened = T.openSnapshot(state([tab("ta", { ...o, url: "/draft" })]), { kind: "history", id: "h" }, o, { preview: false, hasWork: () => true });
     const s = T.pin(opened.state, opened.tabId);
     const back = T.loadTabs(JSON.stringify(T.serializeTabs(s)), null);
     expect(back.tabs.some((t) => t.pinned)).toBe(true);
@@ -40,11 +45,14 @@ describe("browsing earlier sends of a clean saved request", () => {
   it("loads the second one in place as well", () => {
     const saved = def("a", "/v3");
     const cols = collectionWith([saved]);
-    const dirty = (t: T.RequestTab) => T.isTabDirty(t, cols);
+    const hasWork = (t: T.RequestTab) => T.tabHasWork(t, cols, false);
     let s = state([tab("ta", saved)]);
-    expect(T.planSnapshotOpen(s, { kind: "history", id: "h1" }, def("a", "/v1"), dirty, () => false)).toBe("load");
-    s = T.openInTab(s, def("a", "/v1"), { preview: true, load: true });
-    expect(T.planSnapshotOpen(s, { kind: "history", id: "h2" }, def("a", "/v2"), dirty, () => false)).toBe("load");
+    expect(T.planSnapshotOpen(s, { kind: "history", id: "h1" }, def("a", "/v1"), hasWork)).toBe("load");
+    s = T.openInTab(s, def("a", "/v1"), { preview: true, load: true, hasWork });
+    expect(T.isTabDirty(s.tabs[0], cols)).toBe(true);
+    expect(T.planSnapshotOpen(s, { kind: "history", id: "h2" }, def("a", "/v2"), hasWork)).toBe("load");
+    const restarted = T.loadTabs(JSON.stringify(T.serializeTabs(s)), null);
+    expect(hasWork(restarted.tabs[0])).toBe(true);
   });
 });
 
@@ -67,7 +75,7 @@ it("prioritizes open tabs and the newest closed drafts under quota", () => {
     stored.push(value);
     return (value.closed?.length ?? 0) <= 1;
   })).toBe(true);
-  expect(stored.at(-1)).toMatchObject({ tabs: [open], closed: [closed[0]] });
+  expect(stored.at(-1)).toMatchObject({ tabs: [open], closed: [tab("recent", closed[0].def)] });
 });
 
 it("retries each refused save until it succeeds or is cancelled", () => {
@@ -94,8 +102,12 @@ it("retries each refused save until it succeeds or is cancelled", () => {
 
 it("retries an environment write before reloading and keeps the edit even if refused again", () => {
   const calls: string[] = [];
-  saves.reloadAfterSaveFailure(true, () => { calls.push("retry"); return false; }, () => calls.push("reload"));
+  const retry = () => calls.push("retry");
+  const reload = () => calls.push("reload");
+  saves.reloadAfterSaveFailure(true, retry, reload);
   expect(calls).toEqual(["retry"]);
+  saves.reloadAfterSaveFailure(false, retry, reload);
+  expect(calls).toEqual(["retry", "reload"]);
 });
 
 it("Close saved also leaves a sending tab open", () => {
@@ -103,4 +115,3 @@ it("Close saved also leaves a sending tab open", () => {
   const after = T.closeSaved(before, () => false, undefined, (t) => t.id === "sending");
   expect(after.tabs.map((t) => t.id)).toEqual(["sending"]);
 });
-

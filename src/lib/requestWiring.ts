@@ -1,6 +1,6 @@
 /** The rules that connect Requests' tabs, sends, examples and history, kept out of the React code. */
 import { locate, requestDiffers, type Collection, type SampleResponse, type SentSample } from "./collections";
-import { applyCurl, updateTabDef, type RequestTab, type TabsState } from "./requestTabs";
+import { applyCurl, type RequestTab, type TabsState } from "./requestTabs";
 import type { HistoryEntry, RequestDef } from "./types";
 
 const same = (a: RequestDef, b: RequestDef) => JSON.stringify(a) === JSON.stringify(b);
@@ -33,6 +33,7 @@ export interface ReplacedRequest {
   tabId: string;
   def: RequestDef;
   loaded: RequestDef;
+  previousLoad?: RequestDef;
 }
 
 /**
@@ -41,7 +42,10 @@ export interface ReplacedRequest {
  */
 export function undoLoad(s: TabsState, replaced: ReplacedRequest, busy: boolean): { state: TabsState; tabId: string } {
   const tab = s.tabs.find((t) => t.id === replaced.tabId);
-  if (tab && !busy && same(tab.def, replaced.loaded)) return { state: updateTabDef(s, tab.id, () => replaced.def), tabId: tab.id };
+  if (tab && !busy && same(tab.def, replaced.loaded)) {
+    const tabs = s.tabs.map((t) => t.id === tab.id ? { ...t, preview: false, def: replaced.def, loaded: replaced.previousLoad } : t);
+    return { state: { ...s, tabs }, tabId: tab.id };
+  }
   return applyCurl(s, { mode: "new", tabId: "" }, replaced.def);
 }
 

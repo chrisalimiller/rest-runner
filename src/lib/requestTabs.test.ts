@@ -768,7 +768,7 @@ describe("snapshot tabs", () => {
   const sent = { ...source, url: "as sent" };
   const key = { kind: "history", id: "h1" } as const;
   const no = () => false;
-  const opts = { preview: false, isDirty: no, isBusy: no };
+  const opts = { preview: false, hasWork: no };
   const saved = () => {
     const c = newCollection("C");
     return insertAt([c], { collectionId: c.id, folderId: null }, [requestNode(source)]);
@@ -776,10 +776,9 @@ describe("snapshot tabs", () => {
 
   it("loads in place only when the matching tab is clean and idle", () => {
     const s = initialTabs(source);
-    expect(planSnapshotOpen(s, key, sent, no, no)).toBe("load");
-    expect(planSnapshotOpen(s, key, sent, () => true, no)).toBe("snapshot");
-    expect(planSnapshotOpen(s, key, sent, no, () => true)).toBe("snapshot");
-    expect(planSnapshotOpen(initialTabs(req("B")), key, sent, () => true, () => true)).toBe("load");
+    expect(planSnapshotOpen(s, key, sent, no)).toBe("load");
+    expect(planSnapshotOpen(s, key, sent, () => true)).toBe("snapshot");
+    expect(planSnapshotOpen(initialTabs(req("B")), key, sent, () => true)).toBe("load");
   });
 
   it("opens a separate tab with a fresh request id and leaves the original alone", () => {
@@ -792,15 +791,17 @@ describe("snapshot tabs", () => {
     expect(active(r.state).def.id).not.toBe(source.id);
   });
 
-  it("activates the tab already holding the same snapshot, even beside a clean tab", () => {
+  it("reuses an untouched snapshot and opens beside an edited one", () => {
     let s = openSnapshot(initialTabs(source), key, sent, opts).state;
     const tabId = s.activeId;
+    expect(openSnapshot(s, key, sent, opts)).toMatchObject({ tabId, isNew: false });
     s = activate(updateActiveDef(s, { url: "my edit" }), s.tabs[0].id);
-    expect(planSnapshotOpen(s, key, sent, no, no)).toBe("snapshot");
+    expect(planSnapshotOpen(s, key, sent, no)).toBe("snapshot");
     const again = openSnapshot(s, key, sent, opts);
-    expect(again).toMatchObject({ tabId, isNew: false });
-    expect(again.state.tabs).toHaveLength(2);
-    expect(active(again.state).def.url).toBe("my edit");
+    expect(again.isNew).toBe(true);
+    expect(again.state.tabs).toHaveLength(3);
+    expect(active(again.state).def.url).toBe("as sent");
+    expect(again.state.tabs.find((t) => t.id === tabId)?.def.url).toBe("my edit");
     const otherKind = openSnapshot(again.state, { kind: "run", id: "h1" }, sent, opts);
     expect(otherKind.isNew).toBe(true);
   });
@@ -809,8 +810,7 @@ describe("snapshot tabs", () => {
     const first = openSnapshot(initialTabs(source), key, sent, { ...opts, preview: true });
     const next = (over: Partial<typeof opts>) => openSnapshot(first.state, { kind: "history", id: "h2" }, sent, { ...opts, preview: true, ...over }).state;
     expect(next({}).tabs).toHaveLength(2);
-    expect(next({ isBusy: () => true }).tabs).toHaveLength(3);
-    expect(next({ isDirty: () => true }).tabs).toHaveLength(3);
+    expect(next({ hasWork: () => true }).tabs).toHaveLength(3);
   });
 
   it("counts as unsaved only after an edit, and against the saved version once saved", () => {

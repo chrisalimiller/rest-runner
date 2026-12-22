@@ -53,6 +53,15 @@ export function whenLabel(iso: string, now: Date = new Date()): string {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+export function sentWhen(iso: string, now?: Date): string {
+  const label = whenLabel(iso, now);
+  if (!label) return "earlier";
+  if (label === "now") return "just now";
+  if (label === "Yesterday") return "yesterday";
+  if (label.endsWith(" ago")) return label;
+  return /^\d{2}:\d{2}$/.test(label) ? `at ${label}` : `on ${label}`;
+}
+
 const sameRows = (a: RequestDef["params"], b: RequestDef["params"]) =>
   JSON.stringify(a.filter((r) => r.key || r.value).map((r) => [r.key, r.value, r.enabled])) === JSON.stringify(b.filter((r) => r.key || r.value).map((r) => [r.key, r.value, r.enabled]));
 

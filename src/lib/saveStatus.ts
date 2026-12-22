@@ -32,3 +32,31 @@ export type SaveResult<T> = { saved: true; value: T } | { saved: false };
 export function commitSave<T>(candidate: T, save: (value: T) => boolean): SaveResult<T> {
   return save(candidate) ? { saved: true, value: candidate } : { saved: false };
 }
+
+/** The explicit actions that still need to be submitted to storage. */
+export class PendingSaves {
+  private readonly actions = new Map<string, () => boolean>();
+
+  get hasPending(): boolean {
+    return this.actions.size > 0;
+  }
+
+  attempt(key: string, save: () => boolean): void {
+    if (save()) this.actions.delete(key);
+    else this.actions.set(key, save);
+  }
+
+  cancel(key: string): void {
+    this.actions.delete(key);
+  }
+
+  retry(): void {
+    for (const [key, save] of this.actions) this.attempt(key, save);
+  }
+}
+
+/** A refused write leaves local edits authoritative until they can be saved. */
+export function reloadAfterSaveFailure(refused: boolean, retry: () => void, reload: () => void): void {
+  if (refused) retry();
+  else reload();
+}
