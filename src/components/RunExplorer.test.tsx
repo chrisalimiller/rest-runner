@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { newRequest } from "../lib/defaults";
+import type { Run } from "../lib/run";
 import { urlLabel, urlValueColumns, VISIBLE_URL_CHARS } from "../lib/runUrl";
 import { maskSecrets } from "../lib/secrets";
 import { applyTemplate } from "../lib/template";
-import { UrlCell } from "./RunExplorer";
+import { RunSummary, UrlCell } from "./RunExplorer";
 
 const url = "http://127.0.0.1:4599/row?name=Ada";
 
@@ -68,5 +69,14 @@ describe("run explorer CSV value cells", () => {
     const out = cells("https://h/v1/x", data, "{{auth}}", [secret, `number ${secret}-longer`]);
     expect(distinct(out)).toBe(5);
     for (const { html } of out) for (let i = 0; i + 4 <= secret.length; i++) expect(html).not.toContain(secret.slice(i, i + 4));
+  });
+});
+
+describe("run explorer header", () => {
+  it("masks a secret typed into the URL template", () => {
+    const run = { startedAt: "2026-12-20T01:00:00.000Z", method: "GET", urlTemplate: "https://h/v1?key=hunter2secret&id={{id}}", csvName: "a.csv", end: "completed" } as Run;
+    const html = renderToStaticMarkup(<RunSummary run={run} mask={(s) => maskSecrets(s, ["hunter2secret"])} />);
+    expect(html).not.toContain("hunter2secret");
+    expect(html).toContain("key=••••••&amp;id={{id}}");
   });
 });

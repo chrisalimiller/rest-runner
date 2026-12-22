@@ -42,6 +42,25 @@ export function UrlCell({ label: { url, path, values } }: { label: UrlLabel }) {
   );
 }
 
+/** The line under a run's name: when and what it sent, and how it ended. */
+export function RunSummary({ run, onOpenRun }: { run: Run; mask: (text: string) => string; onOpenRun?: (id: string) => void }) {
+  const endLabel = run.end === "cancelled" ? "Stopped by you" : run.end === "stopped-on-failure" ? "Stopped after a failure" : "Completed";
+  return (
+    <p className="muted small">
+      {new Date(run.startedAt).toLocaleString()} · {run.method} <span className="mono">{run.urlTemplate}</span> · {run.csvName}
+      {run.environmentName ? ` · ${run.environmentName}` : ""} · {endLabel}
+      {run.rerunOf && (
+        <>
+          {" · "}
+          <button className="link-btn" onClick={() => onOpenRun?.(run.rerunOf!)}>
+            Re-run of failed rows
+          </button>
+        </>
+      )}
+    </p>
+  );
+}
+
 export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun }: Props) {
   const mask = currentMasker();
   const [run, setRun] = useState<Run | null | undefined>(undefined);
@@ -135,8 +154,6 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
     if (next) setSelected(next.index);
   };
 
-  const endLabel = run.end === "cancelled" ? "Stopped by you" : run.end === "stopped-on-failure" ? "Stopped after a failure" : "Completed";
-
   return (
     <section className="explorer run-explorer">
       <div className={`explorer-head ${run.urlTemplate.length > 80 ? "long-url" : ""}`}>
@@ -145,18 +162,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
             ← Back to request
           </button>
           <h2>{run.requestName}</h2>
-          <p className="muted small">
-            {new Date(run.startedAt).toLocaleString()} · {run.method} <span className="mono">{run.urlTemplate}</span> · {run.csvName}
-            {run.environmentName ? ` · ${run.environmentName}` : ""} · {endLabel}
-            {run.rerunOf && (
-              <>
-                {" · "}
-                <button className="link-btn" onClick={() => onOpenRun?.(run.rerunOf!)}>
-                  Re-run of failed rows
-                </button>
-              </>
-            )}
-          </p>
+          <RunSummary run={run} mask={mask} onOpenRun={onOpenRun} />
         </div>
         <div className="explorer-actions">
           {onLoadRequest && (
