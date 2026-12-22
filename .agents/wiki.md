@@ -27,5 +27,5 @@ Obsidian vault notes, accessed directly as files. They are the project's long-te
 - Write plainly (pstack **unslop**).
 
 ## Who writes what
-- **Children** read anything, and create exactly one file: the inbox note their brief names, `rest-runner/inbox/YYYY-MM-DD-HHmm-<role>-<task-slug>.md` (`status: unmerged`). Sections: Summary · Decisions (what · why · evidence, one line each) · Findings (including research sources) · Proposed wiki updates (target page + exact change) · Open questions. Never edit or delete any other wiki file.
-- **Orchestrator** writes everything else. See `.agents/orchestration.md`.
+- **Workers** read anything, and create exactly one file: the inbox note their brief names, `rest-runner/inbox/YYYY-MM-DD-HHmm-<role>-<task-slug>.md` (`status: unmerged`). Sections: Summary · Decisions (what · why · evidence, one line each) · Findings (including research sources) · Proposed wiki updates (target page + exact change) · Open questions. Never edit or delete any other wiki file.
+- **Coordinator** writes everything else. See `.agents/orchestration.md`.

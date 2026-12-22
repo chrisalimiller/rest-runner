@@ -55,6 +55,14 @@
     "model": "gpt-6.2-sol",
     "effort": "medium"
   },
+  "implementer-tester-alternates": [
+    {
+      "vendor": "google",
+      "agent": "antigravity",
+      "model": "gemini-helium",
+      "effort": "medium"
+    }
+  ],
   "runtime-forensics": {
     "vendor": "openai",
     "agent": "codex",
