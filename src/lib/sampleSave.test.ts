@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addExample, locate, newCollection, insertAt, requestNode, type Collection, type SentSample } from "./collections";
 import { newRequest } from "./defaults";
-import { holds, planSave, planSetSample, sampleKey, saveKey, storedVersion } from "./requestSaves";
+import { holds, planRemoveSample, planSave, planSetSample, removeSampleKey, sampleKey, saveKey, storedVersion } from "./requestSaves";
 import { commitSave, PendingSaves, type SaveAttempt, type SaveTarget } from "./saveStatus";
 
 const response = { status: 200, statusText: "OK", headers: [], body: "{}", sizeBytes: 2, durationMs: 1 };
@@ -29,8 +29,7 @@ function app() {
   const target = (what: string, extra: Partial<SaveTarget> = {}): SaveTarget => ({ id, version: () => storedVersion(cols, id), lost: () => lost.push(what), ...extra });
   const setSample = (url: string) => {
     const sent: SentSample = { def: { ...example().request, url }, response };
-    const seen = storedVersion(cols, id);
-    pending.attempt(sampleKey(id), () => {
+    pending.attempt(sampleKey(id), (seen) => {
       const plan = planSetSample(cols, id, sent, seen);
       return "gone" in plan ? "gone" : commit(plan.next);
     }, target("sample", { outlives: true, withRequest: url !== example().request.url }));
@@ -43,11 +42,41 @@ function app() {
       return "gone" in plan ? "gone" : commit(plan.next);
     }, target("save", { covered: () => holds(cols, copy) }));
   };
-  return { id, pending, lost, state, setSample, save, example };
+  const removeSample = () => {
+    const old = example().response!;
+    pending.attempt(removeSampleKey(id), () => {
+      const plan = planRemoveSample(cols, id, old);
+      return "gone" in plan ? "gone" : commit(plan.next);
+    });
+  };
+  return { id, pending, lost, state, setSample, save, removeSample, example };
 }
 const stored = (a: ReturnType<typeof app>) => [a.example().request.url, !!a.example().response];
 
 describe("a refused Set sample response", () => {
+  it("is stored with its own request when an older refused save succeeds in the same Retry", () => {
+    const a = app();
+    a.state.full = true;
+    a.save("/v2");
+    a.setSample("/v3");
+    a.state.full = false;
+    a.pending.retry();
+    expect(stored(a)).toEqual(["/v3", true]);
+  });
+
+  it("outlives removing the sample it replaces", () => {
+    const a = app();
+    a.setSample("/v2");
+    a.state.full = true;
+    a.setSample("/v3");
+    a.state.full = false;
+    a.removeSample();
+    expect(a.example().response).toBeUndefined();
+    expect(a.pending.hasPending).toBe(true);
+    a.pending.retry();
+    expect(stored(a)).toEqual(["/v3", true]);
+  });
+
   it("is stored after a later save that was refused too", () => {
     const a = app();
     a.state.full = true;
