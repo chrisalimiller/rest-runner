@@ -1410,8 +1410,9 @@ export default function App({ active = true, shell, command }: Props) {
     const row = el?.querySelector<HTMLElement>(".request-col .req-tabs");
     if (!el || !row || row.clientWidth === 0) return;
     const needed = tabRowNeededWidth(row);
-    const shown = unfoldedRequestWidth(el.getBoundingClientRect().width, splitRef.current, MIN_COLUMN);
-    setResponseHidden((hidden) => nextResponseHidden(hidden, needed, row.clientWidth, shown));
+    const stacked = getComputedStyle(el).getPropertyValue("--request-panes-stacked") === "1";
+    const shown = unfoldedRequestWidth(el.getBoundingClientRect().width, splitRef.current, MIN_COLUMN, stacked);
+    setResponseHidden(nextResponseHidden(needed, shown));
   }, []);
   // After every render, since the tab, the body type and the certificate chip all change what the row holds.
   useLayoutEffect(() => {
@@ -1685,9 +1686,10 @@ export default function App({ active = true, shell, command }: Props) {
               { label: "Run with CSV…", title: "Send this request once per CSV row", onSelect: openBatch },
             ]}
           />
-          {dirtyIds.has(activeId) && (
+          {shell.section === "requests" && !foldRequest && openRun === null && (
             <UnsavedBar
-              kind={savedVersion ? "changed" : "new"}
+              key={`unsaved-${activeId}`}
+              kind={dirtyIds.has(activeId) ? (savedVersion ? "changed" : "new") : null}
               shortcut={`${MOD_KEY} S`}
               onSave={saveCurrent}
               onDiscard={() => {
