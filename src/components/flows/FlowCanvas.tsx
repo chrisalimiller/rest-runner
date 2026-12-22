@@ -23,12 +23,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addStepAfter, addStepFromPalette, newEdge, newNode, NODE_TYPE_LABELS, nodeLabel, outputIsFree, STEP_GROUPS } from "../../lib/flows/flows";
 import { nodeSize, tidyFlow } from "../../lib/flows/layout";
 import { freeNodePosition } from "../../lib/flows/nodePlacement";
+import { flowNodeAccessibleName, type CanvasStatus } from "../../lib/flows/nodeAccessibility";
 import { chooseView, FIT_PADDING, MIN_ZOOM, READABLE_ZOOM } from "../../lib/flows/view";
 import { nodeDetail, type FlowItems } from "../../lib/flows/items";
 import { MULTI_WIRE_OUTPUTS, NODE_OUTPUTS, type Flow, type FlowNode, type FlowNodeType, type FlowOutput } from "../../lib/flows/types";
 import type { FlowProblem } from "../../lib/flows/validate";
 import { StepPicker } from "./StepPicker";
-import { CanvasActions, NoteNodeView, StepNodeView, type CanvasStatus, type StepData } from "./FlowNodeView";
+import { CanvasActions, NoteNodeView, StepNodeView, type StepData } from "./FlowNodeView";
 
 /** The resolved theme, following data-theme on <html> (falls back to the system setting before it is set). */
 function useResolvedColorMode(): "dark" | "light" {
@@ -108,15 +109,17 @@ function toRFNode(flow: Flow, node: FlowNode, items: FlowItems, problems: FlowPr
   const mine = problems.filter((p) => p.nodeId === node.id);
   const problem = mine.some((p) => p.level === "error") ? "error" : mine.length ? "warning" : undefined;
   const isNote = node.type === "note";
+  const label = nodeLabel(node, items.suites, items.findRequest);
   return {
     ...(prev ?? {}),
     id: node.id,
+    ariaLabel: flowNodeAccessibleName(node.type, label, run),
     type: isNote ? "note" : "step",
     position: prev?.dragging ? prev.position : node.position,
     ...(isNote ? { width: node.width, height: node.height, dragHandle: ".flow-note-grip", zIndex: -1 } : {}),
     data: {
       node,
-      label: nodeLabel(node, items.suites, items.findRequest),
+      label,
       detail: nodeDetail(node, items),
       status: run?.status,
       runs: run?.runs,
