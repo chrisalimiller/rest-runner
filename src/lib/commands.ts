@@ -20,6 +20,7 @@ export interface CommandActions {
   setSection: (mode: Mode) => void;
   /** Requests-section work. */
   requests: (action: RequestsAction) => void;
+  setEnvironment: (id: string | null) => void;
   /** Switches to Tools and starts a new tool. */
   newTool: () => void;
   toggleVariables: () => void;
@@ -38,8 +39,7 @@ export type RequestsAction =
   | { type: "new-collection" }
   | { type: "export-workspace" }
   | { type: "clear-history" }
-  | { type: "import-curl" }
-  | { type: "set-environment"; id: string | null };
+  | { type: "import-curl" };
 
 export interface CommandCtx {
   section: Mode;
@@ -120,7 +120,7 @@ export function buildCommands(ctx: Pick<CommandCtx, "environments" | "activeEnvI
         group: "Environment",
         detail: e.id === ctx.activeEnvId || (e.id === null && !activeKnown) ? "Current" : undefined,
         enabled: always,
-        run: (c) => c.actions.requests({ type: "set-environment", id: e.id }),
+        run: (c) => c.actions.setEnvironment(e.id),
       }),
     ),
     { id: "toggle-variables", title: "Toggle Variables panel", keywords: "variables panel side sidebar vars", group: "View", enabled: always, run: (c) => c.actions.toggleVariables() },

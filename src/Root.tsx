@@ -35,8 +35,9 @@ import { useSidePanelEscape } from "./components/shell/sidePanelEscape";
 import { FirstRun } from "./components/shell/FirstRun";
 import { modeForShortcut } from "./lib/topBar";
 import { markSectionSeen, useSectionStatus } from "./lib/sectionStatus";
-import { ACTIVE_ENV_KEY, isString, load, save } from "./lib/storage";
-import { isFirstRun } from "./lib/workspaceStore";
+import { load, save } from "./lib/storage";
+import { getActiveEnvironmentId, setActiveEnvironmentId } from "./lib/activeEnvironment";
+import { isFirstRun, upgradeEnvironmentStorage } from "./lib/workspaceStore";
 
 const SECTION_KEY = "rest-runner.section";
 
@@ -53,7 +54,7 @@ export type ShellCommand =
   | { type: "environments-changed"; nonce: number }
   /** Another mode's Variables panel asked for the environment editor, which only Requests has. */
   | { type: "edit-environments"; nonce: number; varId?: string }
-  /** A palette command for Requests (send, new request, switch environment and so on). */
+  /** A palette command for Requests (send, new request and so on). */
   | { type: "action"; nonce: number; action: RequestsAction }
   /** Flows: read flows from storage, open one, and select a step (its settings open). */
   | { type: "open-flow"; nonce: number; flowId: string; nodeId?: string }
@@ -97,7 +98,11 @@ export default function Root() {
   const certificates = useCertificatesDialog();
   const updateOpen = useUpdateDialog();
   const importOpen = useImportDialog();
-  const [firstRun, setFirstRun] = useState(() => isFirstRun());
+  // Before the sections mount, so none of them reads a flow that has not been upgraded.
+  const [firstRun, setFirstRun] = useState(() => {
+    upgradeEnvironmentStorage();
+    return isFirstRun();
+  });
   const [commands, setCommands] = useState<Record<Mode, ShellCommand | null>>({
     requests: null,
     testing: null,
@@ -167,10 +172,10 @@ export default function Root() {
   const commandActions: CommandActions = {
     setSection,
     requests: (action) => {
-      // Setting the environment works from any section; the rest are Requests work.
-      if (action.type !== "set-environment") setSection("requests");
+      setSection("requests");
       send("requests", { type: "action", nonce: Date.now(), action });
     },
+    setEnvironment: setActiveEnvironmentId,
     newTool: () => {
       setSection("tools");
       send("tools", { type: "new-tool", nonce: Date.now() });
@@ -227,7 +232,7 @@ export default function Root() {
   const paletteProps = () => {
     const base = {
       environments: loadEnvironments().map((e) => ({ id: e.id, name: e.name })),
-      activeEnvId: load<string | null>(ACTIVE_ENV_KEY, null, isString),
+      activeEnvId: getActiveEnvironmentId(),
       theme: getThemePref(),
       density: getDensityPref(),
     };

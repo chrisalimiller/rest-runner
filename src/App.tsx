@@ -65,6 +65,7 @@ import { matchVariables, type VarSwap } from "./lib/curlVariables";
 import { SecretStatusBanner } from "./components/shell/SecretStatusBanner";
 import { hasSecretVars } from "./lib/secretsUi";
 import { environmentVars, guardFor, guardStyle } from "./lib/environments";
+import { setActiveEnvironmentId, useActiveEnvironmentId } from "./lib/activeEnvironment";
 import { useEnvironments } from "./components/useEnvironments";
 import { setPendingWrites } from "./lib/pendingWrites";
 import { loadCertificates, matchCertificate } from "./lib/certificates";
@@ -133,7 +134,7 @@ import { commitSave, PendingSaves, recordSave, saveFailureMessage, type SaveAtte
 import { planExample, planInsert, planRemoveSample, planSave, planSetSample, removeSampleKey, resolveDest, sampleKey, saveKey, storedVersion, holds } from "./lib/requestSaves";
 import { applySendChanges, changeByHand, initScriptVars, startSend, undoByHand, type ManualChange, type ScriptVarsState } from "./lib/scriptVars";
 import { SaveFailureNotice } from "./components/request/SaveFailureNotice";
-import { ACTIVE_ENV_KEY, isArray, isString, isStringArray, isStringRecord, load, save } from "./lib/storage";
+import { isArray, isStringArray, isStringRecord, load, save } from "./lib/storage";
 import { loadConfirmProduction, productionToConfirm } from "./lib/productionGuard";
 import { matchesShortcut } from "./lib/shortcuts";
 import { ExitDiv } from "./components/ExitDiv";
@@ -363,7 +364,7 @@ export default function App({ active = true, shell, command }: Props) {
     showDialog(next);
   };
   const { environments, setEnvironments, storeEnvironments } = useEnvironments();
-  const [activeEnvId, setActiveEnvId] = useState<string | null>(() => load<string | null>(ACTIVE_ENV_KEY, null, isString));
+  const activeEnvId = useActiveEnvironmentId();
   const [showEnvEditor, setShowEnvEditor] = useState(false);
   const [focusVarId, setFocusVarId] = useState<string | undefined>(undefined);
   const [exportDialog, setExportDialog] = useState(false);
@@ -501,9 +502,6 @@ export default function App({ active = true, shell, command }: Props) {
   useEffect(() => {
     write("environments");
   }, [environments]);
-  useEffect(() => {
-    save(ACTIVE_ENV_KEY, activeEnvId);
-  }, [activeEnvId]);
   useEffect(() => {
     save(SPLIT_KEY, split);
   }, [split]);
@@ -1303,7 +1301,6 @@ export default function App({ active = true, shell, command }: Props) {
     } else if (command.type === "reload") {
       setCollections(loadCollections());
       reloadEnvironments();
-      setActiveEnvId(load<string | null>(ACTIVE_ENV_KEY, null, isString));
     } else if (command.type === "action") {
       const a = command.action;
       if (a.type === "send") {
@@ -1317,9 +1314,6 @@ export default function App({ active = true, shell, command }: Props) {
       } else if (a.type === "export-workspace") startExport();
       else if (a.type === "clear-history") clearHistory();
       else if (a.type === "import-curl") openCurlDialog();
-      else if (a.type === "set-environment") {
-        if (a.id === null || environments.some((e) => e.id === a.id)) setActiveEnvId(a.id);
-      }
     } else if (command.type === "open") openItem(command.item, command.permanent);
   }, [command]);
 
@@ -1548,7 +1542,7 @@ export default function App({ active = true, shell, command }: Props) {
       activeEnvId={activeEnvId}
       scriptVars={scriptVars}
       setEnvironments={setEnvironments}
-      setActiveEnvId={setActiveEnvId}
+      setActiveEnvId={setActiveEnvironmentId}
       changeScriptVar={changeScriptVar}
       onShowInSidebar={openVariables}
     >
@@ -1559,7 +1553,7 @@ export default function App({ active = true, shell, command }: Props) {
         searchPlaceholder="Jump to a request, example, run or history…"
         environments={environments}
         activeEnvId={activeEnvId}
-        onEnvChange={setActiveEnvId}
+        onEnvChange={setActiveEnvironmentId}
         onEditEnvironments={() => {
           setFocusVarId(undefined);
           setShowEnvEditor(true);
@@ -1789,7 +1783,7 @@ export default function App({ active = true, shell, command }: Props) {
               setFocusVarId(varId);
               setShowEnvEditor(true);
             }}
-            onSwitchEnvironment={setActiveEnvId}
+            onSwitchEnvironment={setActiveEnvironmentId}
           />
         )}
       </div>
@@ -1951,7 +1945,7 @@ export default function App({ active = true, shell, command }: Props) {
           activeId={activeEnvId}
           onChange={(envs) => {
             setEnvironments(envs);
-            if (activeEnvId && !envs.some((e) => e.id === activeEnvId)) setActiveEnvId(null);
+            if (activeEnvId && !envs.some((e) => e.id === activeEnvId)) setActiveEnvironmentId(null);
           }}
           onClose={() => setShowEnvEditor(false)}
           focusVarId={focusVarId}

@@ -51,7 +51,7 @@ export interface ScheduleNode extends NodeBase {
   schedule: Schedule;
   /** Off: the schedule is kept but never starts a run. */
   enabled: boolean;
-  /** The environment this schedule runs in; `null` is "No environment". Missing: follow the Flows top-bar switch. */
+  /** The environment this schedule runs in; `null` is "No environment". Missing: follow the app's selected environment. */
   environmentId?: string | null;
 }
 

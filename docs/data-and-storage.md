@@ -17,18 +17,19 @@ The app is a desktop window around a web view, and it keeps its data in that web
 | `rest-runner.saved` | The old flat list of saved requests, read once to move them into collections, then left alone as a backup |
 | `rest-runner.expanded` | Which collections and folders are expanded |
 | `rest-runner.environments` | Environments and their variables. Values of variables marked secret are not kept here: they live in the operating system keychain (blank in this key), and older plain-text values are moved there on launch ([details](#secret-variables-and-the-system-keychain)) |
-| `rest-runner.active-environment` | The environment selected in Requests mode |
+| `rest-runner.active-environment` | The environment selected for the whole app: Requests, Testing, Flows and Tools |
 | `rest-runner.script-vars` | [Script variables](scripting.md#variable-scoping) set by request scripts |
 | `rest-runner.batch-options` | Your batch run options |
 | `rest-runner.request-details`, `rest-runner.case-request-details`, `rest-runner.split` | The selected request tab (Params, Auth, Headers, Body or Scripts), and the column split |
 | `rest-runner.section` | Whether Requests, Testing or Flows was open |
 | `rest-runner.test-suites` | Test suites, including their saved CSV data |
-| `rest-runner.test-open-suite`, `rest-runner.test-environment` | The open suite, and the environment selected in Testing |
+| `rest-runner.test-open-suite` | The open suite |
 | `rest-runner.tools` | [Tools](tools.md): their inputs, calls, blocks and settings |
 | `rest-runner.tool-open`, `rest-runner.tools-mode` | The open tool, and whether Use or Build is shown |
 | `rest-runner.tools-collapsed-sections`, `rest-runner.tools-active-tab` | Per tool, which [sections](tools.md#layout) you collapsed and which tab is active in Use mode. Kept apart from the tool, so they are not in an export |
 | `rest-runner.flows` | [Flows](flows.md): their steps, wires, sticky notes and settings |
-| `rest-runner.flow-open`, `rest-runner.flow-environment` | The open flow, and the environment selected in Flows |
+| `rest-runner.flow-open` | The open flow |
+| `rest-runner.schedule-environments-saved` | Set once schedules saved by an older version have their environment written on them |
 | `rest-runner.flow-schedules` | For each [Schedule](flows.md#schedules) step: the last time it came due, the last run, and the last skipped run with its reason |
 | `rest-runner.certificates` | The certificate list: each entry's name, the hosts it applies to, whether it is on, and the details shown for its client certificate and CA. Never the certificate or key files (kept in the app's data folder) or a passphrase (kept in the system keychain); only these fields are written |
 | `rest-runner.rainbow-brackets` | The **Rainbow brackets** switch in Settings (on unless you turn it off) |
@@ -52,6 +53,8 @@ The app is a desktop window around a web view, and it keeps its data in that web
 The oldest runs are removed automatically past those limits; for tool numbers that happens each time new ones are written, in the same transaction as the write and across every tool, not only the one writing. This database is separate from the others, so adding it changed no other database's version. Its one object store (`points`, key `[toolId, metricKey, at]`) has an index on `at` for the 90-day clean-up; the database is still at version 1 because it has not been released, so a development profile that opened an earlier build of it needs the database deleted once. Tool numbers are not part of any export. Deleting a tool removes its numbers when the Undo toast goes away, and the numbers of a tool that no longer exists are removed when the app opens and after every write.
 
 Because environments, collections and suites can hold tokens and passwords you typed in, treat the app's data folder and any export file as sensitive. Tokens you type straight into a request (a header, or the Bearer, Basic or API key fields) are stored as plain text. Values of environment variables marked [secret](requests.md#secret-values) are the exception: they are kept in the system keychain, not in local storage. See the next section.
+
+**Upgrading to one environment.** Earlier versions kept a separate environment selection in Requests, Testing and Flows (`rest-runner.test-environment` and `rest-runner.flow-environment`). The app now starts from the Requests selection. On the first start, each Schedule step that followed the Flows switch gets the environment the switch showed saved on it (**No environment** for None), so scheduled runs keep going where they went. Then both old keys are removed. If local storage is too full to save the flows, the old Flows key stays and the app tries again at the next start.
 
 ## Secret variables and the system keychain
 
@@ -131,4 +134,4 @@ Export anything you want to keep first. Deleting the folder cannot be undone, an
 Stored data that cannot be read, for example a value edited by hand, is ignored rather than breaking the app. If REST Runner still hits an error it cannot recover from, it shows **Something went wrong** with the error message instead of a blank window:
 
 - **Reload** starts the app again.
-- **Reset view state and reload** first forgets what the screen remembers: the old single draft, which collections and folders are expanded, the selected request tab and column split, which mode, suite and flow were open, the selected environments, and the hidden lists. Collections, environments, test suites, flows, open tabs, history and saved runs are kept.
+- **Reset view state and reload** first forgets what the screen remembers: the old single draft, which collections and folders are expanded, the selected request tab and column split, which mode, suite and flow were open, the selected environment, and the hidden lists. Collections, environments, test suites, flows, open tabs, history and saved runs are kept.

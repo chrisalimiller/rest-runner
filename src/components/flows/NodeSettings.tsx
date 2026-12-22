@@ -35,7 +35,7 @@ interface Props {
   node: FlowNode;
   /** The flow the step is in, to see which Run request steps sit inside a Loop. */
   flow: Flow;
-  /** Variables of the environment the Flows switch shows, for the Loop's "Filled from CSV" check. */
+  /** Variables of the app's selected environment, for the Loop's "Filled from CSV" check. */
   envVars: Vars;
   items: FlowItems;
   problems: FlowProblem[];
@@ -43,7 +43,7 @@ interface Props {
   scheduleState?: ScheduleState;
   /** Environments to pick from, and the one the Flows top bar shows (what an unpinned schedule follows). */
   environments: Environment[];
-  switchEnvId: string | null;
+  appEnvironmentId: string | null;
   /** Run request steps: the call this step made in the run being shown, for the Last result column. */
   lastCall?: CaseResult | null;
   onChange: (node: FlowNode) => void;
@@ -363,8 +363,8 @@ function when(iso: string): string {
 /** Monday first, as most calendars show it. */
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
-function ScheduleEditor({ node, state, environments, switchEnvId, onChange }: { node: ScheduleNode; state?: ScheduleState; environments: Environment[]; switchEnvId: string | null; onChange: (n: FlowNode) => void }) {
-  const resolved = scheduleEnvironment(node, environments, switchEnvId);
+function ScheduleEditor({ node, state, environments, appEnvironmentId, onChange }: { node: ScheduleNode; state?: ScheduleState; environments: Environment[]; appEnvironmentId: string | null; onChange: (n: FlowNode) => void }) {
+  const resolved = scheduleEnvironment(node, environments, appEnvironmentId);
   const s = node.schedule;
   const set = (schedule: Schedule) => onChange({ ...node, schedule });
   const time = s.kind === "interval" ? "09:00" : s.time;
@@ -397,12 +397,12 @@ function ScheduleEditor({ node, state, environments, switchEnvId, onChange }: { 
         <span>Environment</span>
         <EnvPicker environments={environments} activeId={resolved.env?.id ?? null} onChange={(id) => onChange({ ...node, environmentId: id })} />
       </div>
-      {resolved.follows && <p className="muted small">Uses the Flows switch ({scheduleEnvironmentText({ ...resolved, follows: false })}). Pick an environment to pin this schedule to it.</p>}
+      {resolved.follows && <p className="muted small">Uses the app's environment ({scheduleEnvironmentText({ ...resolved, follows: false })}). Pick an environment to pin this schedule to it.</p>}
       {!resolved.follows && !resolved.missing && (
         <p className="muted small">
-          Always runs in this environment, whatever the Flows switch shows.{" "}
+          Always runs in this environment, whatever the app's environment is.{" "}
           <button type="button" className="link-btn" onClick={() => onChange({ ...node, environmentId: undefined })}>
-            Use the Flows switch
+            Use the app's environment
           </button>
         </p>
       )}
@@ -458,7 +458,7 @@ export function NodeSettings(props: Props) {
   );
 }
 
-function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState, environments, switchEnvId, lastCall, onChange, onDelete, onClose, onOpenSuite, onOpenRequest, locked = false }: Props) {
+function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState, environments, appEnvironmentId, lastCall, onChange, onDelete, onClose, onOpenSuite, onOpenRequest, locked = false }: Props) {
   const mine = problems.filter((p) => p.nodeId === node.id);
   const autoLabel = nodeLabel({ ...node, label: "" }, items.suites, items.findRequest);
   const suite = "suiteId" in node ? items.suites.find((s) => s.id === node.suiteId) : undefined;
@@ -494,7 +494,7 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
       )}
 
       {node.type === "start" && <p className="muted small">A run begins here when you press Run. A flow has one Start.</p>}
-      {node.type === "schedule" && <ScheduleEditor node={node} state={scheduleState} environments={environments} switchEnvId={switchEnvId} onChange={onChange} />}
+      {node.type === "schedule" && <ScheduleEditor node={node} state={scheduleState} environments={environments} appEnvironmentId={appEnvironmentId} onChange={onChange} />}
 
       {(node.type === "run-case" || node.type === "run-suite") && (
         <label className="flow-field">

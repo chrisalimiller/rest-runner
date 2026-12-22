@@ -1,7 +1,7 @@
 import { cleanCollections } from "./collections";
 import { loadEnvironments, saveEnvironments } from "./environments";
-import { cleanFlows, FLOWS_KEY } from "./flows/flows";
-import { ACTIVE_ENV_KEY, load, save } from "./storage";
+import { cleanFlows, FLOWS_KEY, holdSchedulePin, loadFlows, pinFollowingSchedules, saveFlows } from "./flows/flows";
+import { isString, load, save } from "./storage";
 import { loadTools, saveTools } from "./tools/tools";
 import { cleanSuites } from "./testing/suites";
 import type { Workspace } from "./workspace";
@@ -36,7 +36,32 @@ export function markOnboarded(): void {
   save(ONBOARDED_KEY, true);
 }
 
-/** Makes an environment the selected one in Requests, Testing and Flows; each mode reads it again on reload. */
-export function selectEnvironmentEverywhere(id: string): void {
-  for (const key of [ACTIVE_ENV_KEY, "rest-runner.test-environment", "rest-runner.flow-environment"]) save(key, id);
+/** Marks the upgrade below as done. An absent old key can't: it also means the Flows switch was on "None". */
+const SCHEDULES_PINNED_KEY = "rest-runner.schedule-environments-saved";
+/** Testing and Flows each had a selection of their own before the app had one. */
+const OLD_TEST_ENV_KEY = "rest-runner.test-environment";
+const OLD_FLOW_ENV_KEY = "rest-runner.flow-environment";
+
+/**
+ * Runs at every start and acts once. Schedules run unattended, so a step that followed the old Flows switch keeps that
+ * environment. The app's selection is already the one Requests stored. A refused write is tried again next start.
+ */
+export function upgradeEnvironmentStorage(): void {
+  holdSchedulePin(undefined);
+  if (!load<boolean>(SCHEDULES_PINNED_KEY, false)) {
+    const old = load<string | null>(OLD_FLOW_ENV_KEY, null, isString);
+    const environmentId = loadEnvironments().some((e) => e.id === old) ? old : null;
+    const flows = loadFlows();
+    const pinned = pinFollowingSchedules(flows, environmentId);
+    if ((pinned !== flows && !saveFlows(pinned)) || !save(SCHEDULES_PINNED_KEY, true)) {
+      holdSchedulePin(environmentId);
+      return;
+    }
+  }
+  try {
+    localStorage.removeItem(OLD_FLOW_ENV_KEY);
+    localStorage.removeItem(OLD_TEST_ENV_KEY);
+  } catch {
+    // Storage unavailable: nothing reads these keys again.
+  }
 }

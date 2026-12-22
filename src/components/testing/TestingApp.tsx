@@ -6,6 +6,7 @@ import { useDeferredDelete } from "../shell/useDeferredDelete";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseCsv } from "../../lib/csv";
 import { environmentVars, guardFor } from "../../lib/environments";
+import { setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { useEnvironments } from "../useEnvironments";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
 import { suitePlaceholders } from "../../lib/usedVariables";
@@ -22,7 +23,7 @@ import { buildTestRun, type TestRunSummary } from "../../lib/testing/testRun";
 import { flowsUsingSuiteOrItsCases, usedByLabel } from "../../lib/flows/usedBy";
 import type { Flow } from "../../lib/flows/types";
 import { resolveOpenTarget } from "../../lib/testing/openTarget";
-import { ensureScheduleFlow, flowsEnvironmentId } from "../../lib/flows/suiteSchedule";
+import { ensureScheduleFlow, scheduleEnvironmentId } from "../../lib/flows/suiteSchedule";
 import { loadFlows, saveFlows } from "../../lib/flows/flows";
 import { deleteTestRun, listTestRuns, saveTestRun } from "../../lib/testing/testRunStore";
 import { importSuitesFile, toSuitesFile } from "../../lib/testing/suiteFile";
@@ -47,7 +48,6 @@ import "../panelsSidebarMotion.css";
 
 const SUITES_KEY = "rest-runner.test-suites";
 const OPEN_SUITE_KEY = "rest-runner.test-open-suite";
-const TEST_ENV_KEY = "rest-runner.test-environment";
 const FLUSH_MS = 150;
 
 /** Saves suites, leaving out CSV data too large for local storage. Returns false when storage refused. */
@@ -87,7 +87,7 @@ export function TestingApp({ active, shell, command }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [latestRun, setLatestRun] = useState<TestRun | null>(null);
   const { environments, readEnvironments, storeEnvironments } = useEnvironments();
-  const [envId, setEnvId] = useState<string | null>(() => load<string | null>(TEST_ENV_KEY, null, isString));
+  const envId = useActiveEnvironmentId();
   const [runs, setRuns] = useState<TestRunSummary[]>([]);
   const [report, setReport] = useState<OpenReport | null>(null);
   const openRunId = report?.id ?? null;
@@ -108,9 +108,6 @@ export function TestingApp({ active, shell, command }: Props) {
   useEffect(() => {
     save(OPEN_SUITE_KEY, openSuiteId);
   }, [openSuiteId]);
-  useEffect(() => {
-    save(TEST_ENV_KEY, envId);
-  }, [envId]);
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(null), 6000);
@@ -333,13 +330,12 @@ export function TestingApp({ active, shell, command }: Props) {
     if (command.type === "reload") {
       setSuites(cleanSuites(load(SUITES_KEY, [])));
       readEnvironments();
-      setEnvId(load<string | null>(TEST_ENV_KEY, null, isString));
     }
   }, [command]);
 
   /** Suite ⋯ › Schedule…: open the suite's schedule flow in Flows, making a switched-off one first when there is none. */
   const scheduleSuite = (s: TestSuite) => {
-    const made = ensureScheduleFlow(loadFlows(), s, flowsEnvironmentId());
+    const made = ensureScheduleFlow(loadFlows(), s, scheduleEnvironmentId());
     if (made.created) {
       if (!saveFlows(made.flows)) {
         setNotice("Could not save the schedule: local storage is full.");
@@ -377,8 +373,8 @@ export function TestingApp({ active, shell, command }: Props) {
         }
         environments={environments}
         activeEnvId={envId}
-        onEnvChange={setEnvId}
-        envTitle="Environments are edited in Requests mode"
+        onEnvChange={setActiveEnvironmentId}
+        envTitle="The whole app uses this environment. Environments are edited in Requests mode."
       />
       <div ref={layoutRef} data-sidebar-animate={navAnimating ? "true" : undefined} className={`runbook ${openRunId !== null ? "with-report" : ""} ${navCollapsed ? "nav-collapsed" : ""}`} style={{ "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}>
         {!navCollapsed && <div className="nav-resize" {...navHandleProps(nav)} />}
@@ -500,7 +496,7 @@ export function TestingApp({ active, shell, command }: Props) {
           environments={environments}
           activeEnvId={envId}
           setEnvironments={storeEnvironments}
-          setActiveEnvId={setEnvId}
+          setActiveEnvId={setActiveEnvironmentId}
           used={usedNames}
           scope="This suite"
           onEditEnvironments={shell.onEditEnvironments}

@@ -12,18 +12,18 @@ const sched = (extra: Partial<ScheduleNode> = {}): ScheduleNode => ({ ...(newNod
 const flowWith = (node: ScheduleNode): Flow => ({ ...newFlow("F"), nodes: [node] });
 
 describe("scheduleEnvironment", () => {
-  it("uses the pinned environment even when the Flows switch shows another", () => {
+  it("uses the pinned environment even when the app environment shows another", () => {
     const r = scheduleEnvironment(sched({ environmentId: "local" }), envs, "prod");
     expect(r.env?.id).toBe("local");
     expect(r.follows).toBe(false);
   });
-  it("follows the Flows switch for an old node without the field", () => {
+  it("follows the app environment for an old node without the field", () => {
     const node = sched();
     delete node.environmentId;
     const r = scheduleEnvironment(node, envs, "prod");
     expect(r).toMatchObject({ follows: true, missing: false });
     expect(r.env?.id).toBe("prod");
-    expect(scheduleEnvironmentText(r)).toBe("Flows switch");
+    expect(scheduleEnvironmentText(r)).toBe("App environment");
   });
   it("allows No environment", () => {
     const r = scheduleEnvironment(sched({ environmentId: null }), envs, "prod");
@@ -89,10 +89,10 @@ describe("chip text", () => {
     expect(chip).toMatchObject({ label: "Mon, Tue, Wed, Thu, Fri at 07:30", environment: "Production" });
     expect(chip?.env?.color).toBe("red");
   });
-  it("says Flows switch for an old node and No environment for null", () => {
+  it("says app environment for an old node and No environment for null", () => {
     const old = sched();
     delete old.environmentId;
-    expect(scheduleChip(flowWith(old), now, envs, "local")?.environment).toBe("Flows switch");
+    expect(scheduleChip(flowWith(old), now, envs, "local")?.environment).toBe("App environment");
     expect(scheduleChip(flowWith(sched({ environmentId: null })), now, envs, "local")?.environment).toBe("No environment");
   });
 });

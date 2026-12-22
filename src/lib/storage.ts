@@ -47,7 +47,7 @@ export const isPlainObject = (x: unknown): x is Record<string, unknown> => !!x &
 /** An object whose values are all strings, such as script variables. */
 export const isStringRecord = (x: unknown): x is Record<string, string> => isPlainObject(x) && Object.values(x).every(isString);
 
-/** The environment selected in Requests; Testing and Flows keep their own. */
+/** The app's one selected environment. Read and write it through `activeEnvironment.ts`. */
 export const ACTIVE_ENV_KEY = "rest-runner.active-environment";
 
 /**
@@ -67,9 +67,7 @@ export const VIEW_STATE_KEYS = [
   "rest-runner.section",
   ACTIVE_ENV_KEY,
   "rest-runner.test-open-suite",
-  "rest-runner.test-environment",
   "rest-runner.flow-open",
-  "rest-runner.flow-environment",
   "rest-runner.tool-open",
   "rest-runner.tools-mode",
   "rest-runner.tools-nav-collapsed",

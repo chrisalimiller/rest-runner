@@ -3,9 +3,10 @@ import sample from "../../assets/sample-workspace.json";
 import { useFocusTrap } from "../useFocusTrap";
 import { useExitTransition } from "../useExitTransition";
 import "../revealsMotion.css";
+import { setActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { importWorkspace } from "../../lib/workspace";
 import { requireStoredWrites } from "../../lib/pendingWrites";
-import { markOnboarded, readWorkspace, selectEnvironmentEverywhere, writeWorkspace } from "../../lib/workspaceStore";
+import { markOnboarded, readWorkspace, writeWorkspace } from "../../lib/workspaceStore";
 
 interface Props {
   /** Called after something was imported (so every mode reads storage again) or the screen was dismissed. */
@@ -29,7 +30,7 @@ export function FirstRun({ onDone }: Props) {
       const result = importWorkspace(text, readWorkspace());
       if (!writeWorkspace(result)) throw new Error("local storage is full");
       markOnboarded();
-      if (selectEnv) selectEnvironmentEverywhere(selectEnv);
+      if (selectEnv) setActiveEnvironmentId(selectEnv);
       onDone(true);
     } catch (e) {
       setError(`Could not import ${name}: ${e instanceof Error ? e.message : String(e)}`);

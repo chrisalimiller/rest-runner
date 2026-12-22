@@ -1,5 +1,5 @@
+import { getActiveEnvironmentId } from "../activeEnvironment";
 import { loadEnvironments } from "../environments";
-import { isString, load } from "../storage";
 import type { TestSuite } from "../testing/types";
 import { newEdge, newNode, newFlow } from "./flows";
 import { tidyFlow } from "./layout";
@@ -22,7 +22,7 @@ export function findScheduleFlow(flows: Flow[], suiteId: string): { flow: Flow; 
 
 /** A new, switched-off "<suite> schedule" flow: Schedule (weekdays 07:30) → Run suite. Nothing runs until the person turns it on. */
 export function buildScheduleFlow(suite: TestSuite, environmentId?: string | null): { flow: Flow; scheduleNodeId: string } {
-  // Pins the environment selected in Flows now, like any new Schedule step.
+  // Pins the given environment, like any new Schedule step.
   const schedule = newNode("schedule", undefined, environmentId);
   const run = newNode("run-suite");
   if (schedule.type !== "schedule" || run.type !== "run-suite") throw new Error("unexpected node types");
@@ -42,8 +42,8 @@ export function ensureScheduleFlow(flows: Flow[], suite: TestSuite, environmentI
   return { flows: [...flows, made.flow], ...made, created: true };
 }
 
-/** The environment selected in Flows (where its switch keeps it), or null when none is selected or it no longer exists. */
-export function flowsEnvironmentId(): string | null {
-  const id = load<string | null>("rest-runner.flow-environment", null, isString);
+/** The environment a new schedule saves: the app's selected one, or null when none is selected or it no longer exists. */
+export function scheduleEnvironmentId(): string | null {
+  const id = getActiveEnvironmentId();
   return id && loadEnvironments().some((e) => e.id === id) ? id : null;
 }
