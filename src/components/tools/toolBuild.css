@@ -60,7 +60,7 @@
   display: contents;
 }
 
-/* Short windows (ToolBuild adds .tabbed): Calls and Page share one cell. The hidden one keeps its
+/* Short windows where the columns would stack (ToolBuild adds .tabbed): Calls and Page share one cell. The hidden one keeps its
    layout, so its scroll position survives a switch, and visibility takes it out of the tab order. */
 .build-body.tabbed {
   grid-template-columns: minmax(0, 1fr);

@@ -7,7 +7,7 @@ export type BuildTab = (typeof BUILD_TABS)[number];
 const LABELS: Record<BuildTab, string> = { calls: "Calls", page: "Page" };
 
 interface Props {
-  /** One column at a time behind tabs, for short windows. Both stay mounted either way. */
+  /** One column at a time behind tabs, for short windows where the two would stack. Both stay mounted either way. */
   tabbed: boolean;
   tab: BuildTab;
   onTab: (tab: BuildTab) => void;
@@ -43,7 +43,7 @@ export function BuildBody({ tabbed, tab, onTab, calls, page }: Props) {
         </div>
       )}
       {BUILD_TABS.map((t) => (
-        <div key={t} id={`${id}-${t}`} className={`build-panel${tabbed && tab !== t ? " inactive" : ""}`} {...(tabbed ? { role: "tabpanel", "aria-labelledby": `${id}-${t}-tab` } : {})}>
+        <div key={t} id={`${id}-${t}`} data-tab={t} className={`build-panel${tabbed && tab !== t ? " inactive" : ""}`} {...(tabbed ? { role: "tabpanel", "aria-labelledby": `${id}-${t}-tab` } : {})}>
           {content[t]}
         </div>
       ))}
