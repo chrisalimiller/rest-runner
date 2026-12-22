@@ -186,7 +186,7 @@ Where variables live, and how long, depends on where the script runs.
 
 - **Script variables are global and persistent.** Every request shares one set. A variable set by one request's script can be used by any other request, and is saved between launches of the app.
 - They are listed under the script editor (**Script variables**). **Clear** forgets all of them.
-- After a send of a request that **has a script**, the script variables become whatever the scripts left (including anything unset). A request with no scripts leaves them untouched.
+- A send applies only the names its scripts set or unset. Sends that overlap keep each other's variables, and when two change the same name the last to finish wins. A change you make by hand (editing, **Clear**, **Clear all** or **Undo**) while a send is in flight wins over that send. The **script variables afterwards** shown under a response are that send's own view.
 - They are also used for the resolved URL, the placeholder check and the preview, in addition to environment values.
 - Priority for `{{name}}`: environment, then script variables.
 
