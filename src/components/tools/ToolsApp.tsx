@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { setBusy } from "../../lib/busyWork";
 import { cleanCollections, COLLECTIONS_KEY } from "../../lib/collections";
-import { environmentVars, guardFor, loadEnvironments, mergeHydrated, onSecretsHydrated, saveEnvironments, type Environment } from "../../lib/environments";
+import { environmentVars, guardFor, loadEnvironments, type Environment } from "../../lib/environments";
+import { requireStoredWrites, storePendingWrites, UNSAVED_FIRST } from "../../lib/pendingWrites";
+import { useEnvironments, type EnvironmentsChange } from "../useEnvironments";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { subscribeCertificates } from "../../lib/certificates";
 import { getResponseLimit, sendRequest } from "../../lib/http";
@@ -91,9 +93,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   const [mode, setMode] = useState<ToolsMode>(() => (load<string>(MODE_KEY, "use") === "build" ? "build" : "use"));
   /** A block whose request is missing asked for Build with that block selected (see Choose another request). */
   const [buildSelect, setBuildSelect] = useState<string | null>(null);
-  const [environments, setEnvironments] = useState<Environment[]>(loadEnvironments);
-  // The keychain can finish loading after first render: fill in secrets without losing edits.
-  useEffect(() => onSecretsHydrated(() => setEnvironments((cur) => mergeHydrated(cur, loadEnvironments()))), []);
+  const { environments, readEnvironments, storeEnvironments } = useEnvironments();
   const [findRequest, setFindRequest] = useState<RequestLookup>(readRequests);
   const [recents, setRecents] = useState<LookupRecord[]>([]);
   /** Lookup ids hidden by Clear history / Keep off whose Undo toast is still open. Reloads from the store skip them. */
@@ -160,7 +160,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   // Requests and environments are edited in the other sections; pick up changes whenever Tools is shown.
   useEffect(() => {
     if (!active) return;
-    setEnvironments(loadEnvironments());
+    readEnvironments();
     setFindRequest(() => readRequests());
   }, [active]);
 
@@ -472,7 +472,7 @@ export function ToolsApp({ active, shell, command }: Props) {
       else made = { ...made, tool: { ...made.tool, name: uniqueName(made.tool.name, toolsRef.current.map((t) => t.name)) } };
       const draftTool = made.tool;
       setFindRequest(() => requests);
-      setEnvironments(envs);
+      readEnvironments();
       if (!into) setTools((list) => [...list, { ...draftTool, inputs: [], calls: [], blocks: [] }]);
       else setTools((list) => list.map((t) => (t.id === into.id && t.settings.environmentId === null ? { ...t, settings: { ...t.settings, environmentId: draftTool.settings.environmentId } } : t)));
       setDrafts((d) => ({ ...d, [draftTool.id]: draftTool }));
@@ -529,13 +529,12 @@ export function ToolsApp({ active, shell, command }: Props) {
 
   /** Edits made in the Variables panel go straight to storage, where Requests and the other sections read them. */
   const editEnvironments = useCallback(
-    (envs: Environment[]) => {
-      setEnvironments(envs);
-      saveEnvironments(envs);
+    (change: EnvironmentsChange) => {
+      storeEnvironments(change);
       // The resolved values are in each key already; this also lets go of answers fetched with the old ones.
       callShare.clear();
     },
-    [callShare],
+    [callShare, storeEnvironments],
   );
 
   /** Save as HTML: the answers on screen as a page to send. Secret values are masked like in history and reports. */
@@ -590,6 +589,7 @@ export function ToolsApp({ active, shell, command }: Props) {
         openImportDialogWith([file]);
         return;
       }
+      requireStoredWrites();
       const result = importToolsFile(text, { tools, collections: cleanCollections(load(COLLECTIONS_KEY, [])) });
       if (result.counts.requests[0] + result.counts.requests[1] > 0) {
         if (!save(COLLECTIONS_KEY, result.collections)) throw new Error("local storage is full");
@@ -616,6 +616,10 @@ export function ToolsApp({ active, shell, command }: Props) {
   /** Dev builds only: puts the example requests in a collection and adds the example tool. */
   const loadExample = () => guarded(addExample);
   const addExample = () => {
+    if (!storePendingWrites()) {
+      setNotice(`Could not add the example: ${UNSAVED_FIRST}.`);
+      return;
+    }
     const collections = cleanCollections(load(COLLECTIONS_KEY, []));
     if (!collections.some((c) => c.name === SAMPLE_COLLECTION_NAME)) {
       save(COLLECTIONS_KEY, [...collections, sampleCollection()]);
@@ -680,9 +684,10 @@ export function ToolsApp({ active, shell, command }: Props) {
       setTools(fresh);
       // Another section wrote tools (an import). Unsaved Build edits are kept only for tools that did not change.
       setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([id]) => JSON.stringify(toolsRef.current.find((t) => t.id === id)) === JSON.stringify(fresh.find((t) => t.id === id)))));
-      setEnvironments(loadEnvironments());
+      readEnvironments();
       setFindRequest(() => readRequests());
     }
+    if (command.type === "environments-changed") readEnvironments();
   }, [command]);
 
   const modeSwitch = tool ? (

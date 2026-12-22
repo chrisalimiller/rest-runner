@@ -94,6 +94,42 @@ rr.test("is 201", () => rr.expect(rr.response.status).toBe(201));`,
   });
 });
 
+describe("sendWithScripts variable changes", () => {
+  it("returns the pre-request changes followed by the post-response changes", async () => {
+    const def = req({
+      preScript: `rr.vars.set("same", "1"); rr.vars.unset("missing");`,
+      postScript: `rr.vars.set("token", "abc"); rr.vars.unset("same");`,
+    });
+    const r = await sendWithScripts({ ...base, def, vars: { same: "1", keep: "k" }, send: fakeServer().send });
+    expect(r?.changes).toEqual([
+      { op: "set", name: "same", value: "1" },
+      { op: "unset", name: "missing" },
+      { op: "set", name: "token", value: "abc" },
+      { op: "unset", name: "same" },
+    ]);
+    expect(r?.vars).toEqual({ keep: "k", token: "abc" });
+  });
+
+  it("returns the changes of a failed pre-request script", async () => {
+    const def = req({ preScript: `rr.vars.set("a", "1"); throw new Error("nope")` });
+    const r = await sendWithScripts({ ...base, def, send: fakeServer().send });
+    expect(r?.sent).toBe(false);
+    expect(r?.changes).toEqual([{ op: "set", name: "a", value: "1" }]);
+  });
+
+  it("leaves the change list out of the script output that history and runs keep", async () => {
+    const def = req({ preScript: `rr.vars.set("a", "1")`, postScript: `rr.vars.set("b", "2")` });
+    const r = await sendWithScripts({ ...base, def, send: fakeServer().send });
+    expect(r?.preScript).not.toHaveProperty("changes");
+    expect(r?.postScript).not.toHaveProperty("changes");
+  });
+
+  it("returns no changes for a request without scripts", async () => {
+    const r = await sendWithScripts({ ...base, def: req({}), vars: { a: "1" }, send: fakeServer().send });
+    expect(r?.changes).toEqual([]);
+  });
+});
+
 describe("combineScripts", () => {
   it("runs both parts in their own blocks so names do not clash", () => {
     expect(combineScripts("", "b()")).toBe("b()");

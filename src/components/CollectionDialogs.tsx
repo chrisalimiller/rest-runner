@@ -1,3 +1,4 @@
+import type { DestinationChoice } from "../lib/requestSaves";
 import { useState } from "react";
 import { destinations, type Collection, type Destination } from "../lib/collections";
 import { Modal } from "./shell/Modal";
@@ -86,7 +87,7 @@ export function DestinationPicker({
 }
 
 /** Where to put something. `newFolder` (Move only) creates a folder with that name inside `dest` and puts the item there. */
-export type DestinationChoice = { dest: Destination; newFolder?: string } | { newCollection: string };
+export type { DestinationChoice };
 
 interface SaveProps {
   collections: Collection[];
@@ -94,10 +95,11 @@ interface SaveProps {
   initialDest: Destination | null;
   onSave: (name: string, choice: DestinationChoice) => void;
   onClose: () => void;
+  onEdit: () => void;
 }
 
 /** Asks where to save a request that is not in a collection yet. */
-export function SaveRequestDialog({ collections, initialName, initialDest, onSave, onClose }: SaveProps) {
+export function SaveRequestDialog({ collections, initialName, initialDest, onSave, onClose, onEdit }: SaveProps) {
   const first = initialDest ?? (collections[0] ? { collectionId: collections[0].id, folderId: null } : null);
   const [name, setName] = useState(initialName);
   const [target, setTarget] = useState(first ? destKey(first) : NEW_COLLECTION);
@@ -113,6 +115,7 @@ export function SaveRequestDialog({ collections, initialName, initialDest, onSav
     <SmallModal title="Save request" onClose={onClose}>
       <form
         className="dialog-body"
+        onChange={onEdit}
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -185,36 +188,53 @@ export function MoveDialog({ collections, itemName, allow, onMove, onClose }: Mo
 interface ExampleProps {
   requestName: string;
   initialName: string;
-  responseLabel: string | null;
-  onSave: (name: string, includeResponse: boolean) => void;
+  /** Whether there is a sent response to keep, and whether the request was changed since. */
+  choice: "none" | "same" | "differs";
+  responseLabel: string;
+  onSave: (name: string, keepResponse: boolean) => void;
   onClose: () => void;
+  onEdit: () => void;
 }
 
-/** Names a new example and optionally keeps the last response as its sample. */
-export function ExampleDialog({ requestName, initialName, responseLabel, onSave, onClose }: ExampleProps) {
+/** Names a new example. With a response to keep, it holds the request that got it; only a changed request asks which to keep. */
+export function ExampleDialog({ requestName, initialName, choice, responseLabel, onSave, onClose, onEdit }: ExampleProps) {
   const [name, setName] = useState(initialName);
-  const [includeResponse, setIncludeResponse] = useState(responseLabel !== null);
+  const [keepResponse, setKeepResponse] = useState(true);
   return (
     <SmallModal title={`New example of "${requestName}"`} onClose={onClose}>
       <form
         className="dialog-body"
+        onChange={onEdit}
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim()) onSave(name.trim(), includeResponse && responseLabel !== null);
+          if (name.trim()) onSave(name.trim(), keepResponse && choice !== "none");
         }}
       >
         <p className="muted small">
-          An example keeps a copy of the current URL, params, headers, body and auth under the same request, so you can keep sample
-          payloads side by side.
+          An example keeps a copy of the URL, params, headers, body and auth under the same request, so you can keep sample payloads
+          side by side.
         </p>
         <label className="field">
           <span>Example name</span>
           <input value={name} onChange={(e) => setName(e.target.value)} autoFocus onFocus={(e) => e.target.select()} placeholder="e.g. Missing email" />
         </label>
-        <label className="check">
-          <input type="checkbox" checked={includeResponse} disabled={responseLabel === null} onChange={(e) => setIncludeResponse(e.target.checked)} />
-          {responseLabel ? `Keep the last response (${responseLabel}) as a sample` : "No response to keep yet. Send the request first to save its response too."}
-        </label>
+        {choice === "differs" ? (
+          <fieldset className="field radio-group">
+            <legend>The request changed since it was sent. Which should the example keep?</legend>
+            <label className="check">
+              <input type="radio" name="example-content" checked={keepResponse} onChange={() => setKeepResponse(true)} />
+              The request as sent, with its response ({responseLabel})
+            </label>
+            <label className="check">
+              <input type="radio" name="example-content" checked={!keepResponse} onChange={() => setKeepResponse(false)} />
+              Your current edits, without a response
+            </label>
+          </fieldset>
+        ) : (
+          <p className="muted small">
+            {choice === "same" ? `The last response (${responseLabel}) is kept as its sample.` : "No response to keep yet. Send the request first to save its response too."}
+          </p>
+        )}
         <div className="dialog-actions">
           <button type="button" className="secondary" onClick={onClose}>
             Cancel

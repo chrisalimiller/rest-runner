@@ -1,9 +1,20 @@
 import { completeRequest } from "./defaults";
 import { formatMs, whenLabel } from "./earlierSends";
-import type { HistoryEntry, SendOutcome } from "./types";
+import { textOnly } from "./responseBody";
+import type { HistoryEntry, HistoryRetention, ResponseResult, SendOutcome } from "./types";
 
 /** Response bodies kept with each history entry, so an earlier send can be shown again. */
 export const MAX_HISTORY_BODY = 32 * 1024;
+
+/** The response as history keeps it: text only, at most MAX_HISTORY_BODY bytes of UTF-8, with a record of what was left out. */
+export function historyPreview(response: ResponseResult): { response: ResponseResult; retention: HistoryRetention } {
+  // encodeInto stops before a character that does not fit, so `read` never splits one.
+  const { read } = new TextEncoder().encodeInto(response.body, new Uint8Array(MAX_HISTORY_BODY));
+  return {
+    response: textOnly(response, read),
+    retention: { bodyCut: read < response.body.length, binaryOmitted: response.bodyBase64 !== undefined },
+  };
+}
 
 /**
  * An earlier send from history, shown again as a read-only sample. Entries saved before
@@ -31,8 +42,25 @@ export function responseNotKept(h: HistoryEntry): boolean {
 export function historyLabel(h: HistoryEntry, now: Date = new Date()): string {
   const when = whenLabel(h.sentAt, now);
   const time = h.durationMs !== undefined ? ` · ${formatMs(h.durationMs)}` : "";
-  const extra = responseNotKept(h) ? " · response not kept" : h.response && h.response.sizeBytes > MAX_HISTORY_BODY ? " · body cut to 32 KB" : "";
-  return `Sent ${when || "earlier"}${time}${extra}`;
+  return `Sent ${when || "earlier"}${time}${retentionNote(h)}`;
+}
+
+function retentionNote(h: HistoryEntry): string {
+  if (responseNotKept(h)) return " · response not kept";
+  if (!h.response) return "";
+  const cut = h.retention ? h.retention.bodyCut : wasCutBeforeRecords(h.response);
+  return `${cut ? " · body cut to 32 KB" : ""}${h.retention?.binaryOmitted ? " · binary data not kept" : ""}`;
+}
+
+/** Older entries were cut at MAX_HISTORY_BODY characters: only a full body that is smaller than what came back was certainly cut. */
+function wasCutBeforeRecords({ body, sizeBytes }: ResponseResult): boolean {
+  return body.length === MAX_HISTORY_BODY && sizeBytes > new TextEncoder().encode(body).length;
+}
+
+function isRetention(x: unknown): x is HistoryRetention {
+  if (!x || typeof x !== "object") return false;
+  const r = x as Record<string, unknown>;
+  return typeof r.bodyCut === "boolean" && typeof r.binaryOmitted === "boolean";
 }
 
 /**
@@ -68,6 +96,7 @@ export function cleanHistory(x: unknown): HistoryEntry[] {
       url: typeof h.url === "string" ? h.url : def.url,
       status: typeof h.status === "number" ? h.status : null,
       response: response as HistoryEntry["response"],
+      retention: isRetention(h.retention) ? h.retention : undefined,
     });
   }
   return out;

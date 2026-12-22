@@ -1,6 +1,7 @@
 import { loadCertificates, saveCertificates } from "./certificates";
 import { describeCertificateImport, importCertificates } from "./certificatesFile";
 import { canImport, computeImport, type ImportChoice, type ImportOutcome } from "./importFlow";
+import { requireStoredWrites } from "./pendingWrites";
 import { deleteLookups, saveLookup } from "./tools/lookupStore";
 import { readWorkspace, writeWorkspace } from "./workspaceStore";
 
@@ -18,6 +19,7 @@ export interface CommittedImport {
  * the workspace and certificate list exactly as they were.
  */
 export async function commitImport(choices: readonly ImportChoice[]): Promise<CommittedImport> {
+  requireStoredWrites();
   const before = readWorkspace();
   const certificatesBefore = loadCertificates();
   const outcome = computeImport(before, choices);

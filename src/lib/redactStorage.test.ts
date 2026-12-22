@@ -147,6 +147,30 @@ describe("persistence boundaries", () => {
     expect(t.tabs[0].response.body).toBe(SECRET_MASK);
   });
 
+  it("closed tab records are redacted like open tabs, on save and by the scrubber", async () => {
+    const record = { id: "a", def: { url: S, auth: { token: "{{tok}}" } }, response: { body: S }, resolvedUrl: `u?${S}` };
+    const stored = { v: 1, activeId: "a", tabs: [record], closed: [record] };
+    const check = () => {
+      const t = JSON.parse(localStorage.getItem(TABS_KEY)!);
+      expect(t.closed).toEqual(t.tabs);
+      expect(t.closed[0].def).toEqual(record.def);
+      expect(t.closed[0].response.body).toBe(SECRET_MASK);
+      expect(t.closed[0].resolvedUrl).toBe(`u?${SECRET_MASK}`);
+    };
+    localStorage.setItem(TABS_KEY, JSON.stringify(stored));
+    await scrubPersistedStores([S]);
+    check();
+    localStorage.clear();
+    installStorageRedaction();
+    setSecrets("env1", { v1: S });
+    try {
+      save(TABS_KEY, stored);
+      check();
+    } finally {
+      resetSecretStoreForTests();
+    }
+  });
+
   it("script vars: leaves out credential-looking names and values containing a known secret, keeps other vars", async () => {
     localStorage.setItem(SCRIPT_VARS_KEY, JSON.stringify({ accessToken: "abc", Session_ID: "x", userId: "42", note: `has ${S} in it`, apikey: "", my_api_key: "k", other: "plain" }));
     await scrubPersistedStores([S]);

@@ -169,3 +169,45 @@ describe("executeScript treats script source as data", () => {
     expect(out.logs).toEqual(["200000 500000"]);
   });
 });
+
+describe("executeScript variable changes", () => {
+  const tracked: ScriptContext = { ...ctx, trackChanges: true };
+
+  it("lists a same-value set and an unset of a missing name as changes", async () => {
+    const out = await executeScript(`rr.vars.set("existing", "1"); rr.vars.unset("missing");`, tracked);
+    expect(out.vars).toEqual({ existing: "1" });
+    expect(out.changes).toEqual([
+      { op: "set", name: "existing", value: "1" },
+      { op: "unset", name: "missing" },
+    ]);
+  });
+
+  it("keeps the last operation per name, in the order it happened", async () => {
+    const out = await executeScript(`rr.vars.set("a", 1); rr.vars.set("b", 1); rr.vars.unset("a"); rr.vars.set("b", 2);`, tracked);
+    expect(out.changes).toEqual([
+      { op: "unset", name: "a" },
+      { op: "set", name: "b", value: "2" },
+    ]);
+  });
+
+  it("keeps the changes made before a script threw", async () => {
+    const out = await executeScript(`rr.vars.set("a", "1"); throw new Error("x")`, tracked);
+    expect(out.changes).toEqual([{ op: "set", name: "a", value: "1" }]);
+  });
+
+  it("reports no change list unless asked, so saved test and flow runs are unchanged", async () => {
+    const out = await executeScript(`rr.vars.set("a", "1")`, ctx);
+    expect(out).not.toHaveProperty("changes");
+  });
+
+  it("does not count a large value twice against the output limit", async () => {
+    const out = await executeScript(`rr.vars.set("big", "x".repeat(700000))`, tracked);
+    expect(out.error).toBeUndefined();
+    expect(out.changes).toHaveLength(1);
+  });
+
+  it("rejects a tampered change list", async () => {
+    const out = await executeScript(`rr.vars.set("a", "1"); Set.prototype[Symbol.iterator] = function* () { yield 5; };`, tracked);
+    expect(out.error).toMatch(/invalid output/);
+  });
+});

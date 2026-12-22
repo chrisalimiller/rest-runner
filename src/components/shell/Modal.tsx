@@ -6,6 +6,7 @@ import { useFocusTrap } from "../useFocusTrap";
 interface Props {
   label: string;
   onClose: () => void;
+  onChange?: () => void;
   children: React.ReactNode;
   /** Class of the dialog box itself, after `modal` (or `sheet` with `sheet`). */
   className?: string;
@@ -14,7 +15,7 @@ interface Props {
 }
 
 /** A modal dialog: backdrop click and Escape close it, Tab stays inside, focus goes back to where it was. */
-export function Modal({ label, onClose, children, className = "", sheet = false }: Props) {
+export function Modal({ label, onClose, onChange, children, className = "", sheet = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   useExitTransition(backdrop);
@@ -22,7 +23,7 @@ export function Modal({ label, onClose, children, className = "", sheet = false 
   useFocusTrap(box);
   return (
     <div ref={backdrop} data-state="open" className={sheet ? "sheet-backdrop" : "modal-backdrop"} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} className={`${sheet ? "sheet" : "modal"} ${className}`.trim()} role="dialog" aria-modal="true" aria-label={label}>
+      <div ref={box} className={`${sheet ? "sheet" : "modal"} ${className}`.trim()} role="dialog" aria-modal="true" aria-label={label} onChange={onChange}>
         {children}
       </div>
     </div>

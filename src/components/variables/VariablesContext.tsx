@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Environment } from "../../lib/environments";
+import { mergeEnvironments } from "../../lib/environmentSync";
+import type { EnvironmentsChange } from "../useEnvironments";
+import type { ManualChange } from "../../lib/scriptVars";
 import type { Vars } from "../../lib/template";
 import { addEnvVar, resolveVariable, setEnvVarValue, type ResolvedVariable, type VariableLayer } from "../../lib/variables";
 import { useToast } from "../shell/Toast";
@@ -42,13 +45,16 @@ export function useVariables(): VariablesApi | null {
   return useContext(VariablesContext);
 }
 
+/** Applies one change to the script variables and returns its undo. */
+type ChangeScriptVar = (change: ManualChange) => () => void;
+
 interface ProviderProps {
   environments: Environment[];
   activeEnvId: string | null;
   scriptVars: Vars;
-  setEnvironments: (envs: Environment[]) => void;
+  setEnvironments: (change: EnvironmentsChange) => void;
   setActiveEnvId: (id: string | null) => void;
-  setScriptVars: (vars: Vars) => void;
+  changeScriptVar: ChangeScriptVar;
   onShowInSidebar: (name?: string) => void;
   children: React.ReactNode;
 }
@@ -57,14 +63,14 @@ interface CoreProps {
   environments: Environment[];
   activeEnvId: string | null;
   scriptVars: Vars;
-  setEnvironments: (envs: Environment[]) => void;
+  setEnvironments: (change: EnvironmentsChange) => void;
   setActiveEnvId: (id: string | null) => void;
-  setScriptVars: (vars: Vars) => void;
+  changeScriptVar: ChangeScriptVar;
   onShowInSidebar: (name?: string) => void;
 }
 
 /** Reading and editing variables, with a toast and Undo for each change. Testing and Flows use it without the hover card. */
-export function useVariablesCore({ environments, activeEnvId, scriptVars, setEnvironments, setActiveEnvId, setScriptVars, onShowInSidebar }: CoreProps): PanelVariablesApi {
+export function useVariablesCore({ environments, activeEnvId, scriptVars, setEnvironments, setActiveEnvId, changeScriptVar, onShowInSidebar }: CoreProps): PanelVariablesApi {
   const toast = useToast();
   /** Applies a change and offers to put things back as they were. */
   const change = useCallback(
@@ -82,9 +88,10 @@ export function useVariablesCore({ environments, activeEnvId, scriptVars, setEnv
       resolve: (name) => resolveVariable(name, environments, activeEnvId, scriptVars),
       setValue(name, target, value) {
         if (target.kind === "script") {
-          change(`Updated {{${name}}} (script variable)`, () => setScriptVars({ ...scriptVars, [name]: value }), () => setScriptVars(scriptVars));
+          toast.show({ message: `Updated {{${name}}} (script variable)`, onUndo: changeScriptVar({ op: "set", name, value }) });
         } else {
-          change(`Updated {{${name}}} in ${target.envName || "(unnamed)"}`, () => setEnvironments(setEnvVarValue(environments, target.envId, target.varId, value)), () => setEnvironments(environments));
+          const changed = setEnvVarValue(environments, target.envId, target.varId, value);
+          change(`Updated {{${name}}} in ${target.envName || "(unnamed)"}`, () => setEnvironments(changed), () => setEnvironments((cur) => mergeEnvironments(changed, environments, cur)));
         }
       },
       add(name, value, secret, envId = activeEnvId) {
@@ -97,26 +104,26 @@ export function useVariablesCore({ environments, activeEnvId, scriptVars, setEnv
             if (activeEnvId === null) setActiveEnvId(r.envId);
           },
           () => {
-            setEnvironments(environments);
+            // Only the addition is taken back: the list may have been read again since.
+            setEnvironments((cur) => mergeEnvironments(r.envs, environments, cur));
             setActiveEnvId(activeEnvId);
           },
         );
       },
       clearScript(name) {
-        const { [name]: _gone, ...rest } = scriptVars;
-        change(`Cleared script variable {{${name}}}`, () => setScriptVars(rest), () => setScriptVars(scriptVars));
+        toast.show({ message: `Cleared script variable {{${name}}}`, onUndo: changeScriptVar({ op: "unset", name }) });
       },
       clearAllScript() {
-        change("Cleared all script variables", () => setScriptVars({}), () => setScriptVars(scriptVars));
+        toast.show({ message: "Cleared all script variables", onUndo: changeScriptVar({ op: "clear" }) });
       },
       showInSidebar: onShowInSidebar,
     }),
-    [environments, activeEnvId, scriptVars, setEnvironments, setActiveEnvId, setScriptVars, onShowInSidebar, change],
+    [environments, activeEnvId, scriptVars, setEnvironments, setActiveEnvId, changeScriptVar, onShowInSidebar, change, toast],
   );
 }
 
-export function VariablesProvider({ environments, activeEnvId, scriptVars, setEnvironments, setActiveEnvId, setScriptVars, onShowInSidebar, children }: ProviderProps) {
-  const core = useVariablesCore({ environments, activeEnvId, scriptVars, setEnvironments, setActiveEnvId, setScriptVars, onShowInSidebar });
+export function VariablesProvider({ environments, activeEnvId, scriptVars, setEnvironments, setActiveEnvId, changeScriptVar, onShowInSidebar, children }: ProviderProps) {
+  const core = useVariablesCore({ environments, activeEnvId, scriptVars, setEnvironments, setActiveEnvId, changeScriptVar, onShowInSidebar });
   const [card, setCard] = useState<HoverTarget | null>(null);
   const cardRef = useRef<HoverTarget | null>(null);
   cardRef.current = card;

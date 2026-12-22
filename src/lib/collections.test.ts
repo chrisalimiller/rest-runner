@@ -6,6 +6,9 @@ import {
   countRequests,
   destinations,
   duplicate,
+  exampleContent,
+  requestDiffers,
+  setExampleSample,
   insertAt,
   listRequests,
   locate,
@@ -23,6 +26,7 @@ import {
   type Collection,
 } from "./collections";
 import { newRequest } from "./defaults";
+import type { RequestDef, ResponseResult } from "./types";
 
 function setup() {
   const a = { ...newRequest(), name: "A" };
@@ -195,5 +199,83 @@ describe("existingExpanded", () => {
     const folder = newFolder("F");
     const cols = [{ ...col, items: [folder] }];
     expect(existingExpanded([col.id, folder.id, "gone"], cols)).toEqual([col.id, folder.id]);
+  });
+});
+
+describe("examples from a send", () => {
+  const response: ResponseResult = { status: 201, statusText: "Created", headers: [["x", "1"]], body: "made", sizeBytes: 4, durationMs: 5 };
+  const sample = { status: 201, statusText: "Created", headers: [["x", "1"]], body: "made" };
+  const row = (key: string, value: string, enabled = true) => ({ id: `${key}-${value}`, key, value, enabled });
+
+  it("pairs the response with the request as sent, not with later edits", () => {
+    const { a } = setup();
+    const sent: RequestDef = { ...a, url: "http://x/sent" };
+    const content = exampleContent({ ...a, url: "http://x/edited" }, { def: sent, response });
+    expect(content.request.url).toBe("http://x/sent");
+    expect(content.response).toEqual(sample);
+  });
+
+  it("uses the editor's request and no response without a sample", () => {
+    const { a } = setup();
+    const content = exampleContent({ ...a, url: "http://x/edited" }, null);
+    expect(content.request.url).toBe("http://x/edited");
+    expect(content).not.toHaveProperty("response");
+  });
+
+  it("replaces a saved example's request and response together, keeping id and name", () => {
+    const { a, cols } = setup();
+    const added = addExample(cols, a.id, "Bad input", { ...a, url: "http://x/old" }, { status: 400, statusText: "Bad", headers: [], body: "" });
+    const sent: RequestDef = { ...a, name: "Editor name", url: "http://x/sent" };
+    const next = setExampleSample(added.collections, added.example.id, { def: sent, response });
+    const found = locate(next, added.example.id);
+    expect(found?.kind).toBe("example");
+    if (found?.kind !== "example") return;
+    expect(found.example.name).toBe("Bad input");
+    expect(found.example.request).toMatchObject({ id: added.example.id, name: "Bad input", url: "http://x/sent" });
+    expect(found.example.response).toEqual(sample);
+    expect(found.node.request).toEqual(a);
+    expect(found.node.examples).toHaveLength(1);
+  });
+
+  it("ignores ids, names, unused rows and the body of another body type", () => {
+    const base: RequestDef = { ...newRequest(), url: "http://x", headers: [row("A", "1")] };
+    const cosmetic: RequestDef = {
+      ...base,
+      id: "other",
+      name: "Other",
+      headers: [{ ...row("A", "1"), id: "z" }, row("B", "2", false), row("", "3")],
+      body: "left over",
+      preScript: "",
+      noCertificate: false,
+    };
+    expect(requestDiffers(base, cosmetic)).toBe(false);
+  });
+
+  it.each<[string, Partial<RequestDef>]>([
+    ["method", { method: "POST" }],
+    ["url", { url: "http://y" }],
+    ["query", { params: [row("q", "1")] }],
+    ["headers", { headers: [row("A", "2")] }],
+    ["body type", { bodyMode: "text" }],
+    ["auth", { auth: { type: "bearer", token: "{{t}}" } }],
+    ["pre-request script", { preScript: "x()" }],
+    ["post-response script", { postScript: "x()" }],
+    ["certificate choice", { noCertificate: true }],
+  ])("sees a changed %s", (_name, change) => {
+    const base: RequestDef = { ...newRequest(), url: "http://x", bodyMode: "none", headers: [row("A", "1")] };
+    expect(requestDiffers(base, { ...base, ...change })).toBe(true);
+  });
+
+  it.each<[RequestDef["bodyMode"], Partial<RequestDef>]>([
+    ["json", { body: "2" }],
+    ["text", { body: "2" }],
+    ["urlencoded", { formBody: [row("f", "2")] }],
+    ["graphql", { body: "{ b }" }],
+    ["graphql", { graphqlVariables: "{}" }],
+    ["graphql", { graphqlOperationName: "Q" }],
+    ["graphql", { graphqlErrorsFail: false }],
+  ])("sees a changed %s body: %o", (bodyMode, change) => {
+    const base: RequestDef = { ...newRequest(), bodyMode, body: "1" };
+    expect(requestDiffers(base, { ...base, ...change })).toBe(true);
   });
 });

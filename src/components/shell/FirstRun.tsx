@@ -4,6 +4,7 @@ import { useFocusTrap } from "../useFocusTrap";
 import { useExitTransition } from "../useExitTransition";
 import "../revealsMotion.css";
 import { importWorkspace } from "../../lib/workspace";
+import { requireStoredWrites } from "../../lib/pendingWrites";
 import { markOnboarded, readWorkspace, selectEnvironmentEverywhere, writeWorkspace } from "../../lib/workspaceStore";
 
 interface Props {
@@ -24,6 +25,7 @@ export function FirstRun({ onDone }: Props) {
 
   const bringIn = (text: string, name: string, selectEnv?: string) => {
     try {
+      requireStoredWrites();
       const result = importWorkspace(text, readWorkspace());
       if (!writeWorkspace(result)) throw new Error("local storage is full");
       markOnboarded();

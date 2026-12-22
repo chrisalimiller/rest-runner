@@ -4,7 +4,9 @@ import { newRequest } from "./defaults";
 import {
   activate,
   applyCurl,
+  closeKept,
   closeOthers,
+  closeOthersKeepingUnsaved,
   closeSaved,
   closeTab,
   curlPlan,
@@ -19,10 +21,14 @@ import {
   mergeCurl,
   newTab,
   openInTab,
+  openSnapshot,
+  planSnapshotOpen,
   pin,
   pinMonograms,
   promote,
+  releaseSavedSnapshots,
   reopenClosed,
+  restoreTabs,
   serializeTabs,
   stepTab,
   tabMonogram,
@@ -590,5 +596,252 @@ describe("pinMonograms", () => {
   it("numbers identical names", () => {
     const m = pins("Same name", "Same name", "Same name");
     expect(new Set(m).size).toBe(3);
+  });
+});
+
+/** A tab has unsaved edits when its URL was typed into. */
+const edited = (t: { def: RequestDef }) => t.def.url !== "";
+
+describe("closed records", () => {
+  it("say whether the tab was unsaved when it closed", () => {
+    let s = withTabs(req("A", { url: "x" }), req("B"), req("C"));
+    s = closeTab(s, s.tabs[0].id, undefined, edited);
+    s = closeTab(s, s.tabs[0].id, undefined, edited);
+    expect(s.closed.map((t) => [t.def.name, t.unsaved])).toEqual([["B", false], ["A", true]]);
+  });
+
+  it("keep the last 10 unsaved and the last 10 clean, so clean closes never evict drafts", () => {
+    const drafts = Array.from({ length: 11 }, (_, i) => req(`D${i}`, { url: "x" }));
+    const clean = Array.from({ length: 12 }, (_, i) => req(`C${i}`));
+    let s = withTabs(...drafts, ...clean, req("Last"));
+    for (let i = 0; i < 23; i++) s = closeTab(s, s.tabs[0].id, undefined, edited);
+    const kept = (unsaved: boolean) => s.closed.filter((t) => t.unsaved === unsaved).map((t) => t.def.name);
+    expect(kept(true)).toEqual(["D10", "D9", "D8", "D7", "D6", "D5", "D4", "D3", "D2", "D1"]);
+    expect(kept(false)).toEqual(["C11", "C10", "C9", "C8", "C7", "C6", "C5", "C4", "C3", "C2"]);
+  });
+});
+
+describe("close others keeping unsaved tabs", () => {
+  const protectedName = (t: { def: RequestDef }) => t.def.name === "Running";
+  const setup = () => {
+    let s = withTabs(req("Pinned"), req("Keep"), req("Draft", { url: "x" }), req("Clean"), req("Running"));
+    s = pin(s, s.tabs[0].id);
+    return { s, keep: s.tabs[1].id };
+  };
+
+  it("keeps unsaved, pinned and protected tabs, and reports the unsaved ones", () => {
+    const { s, keep } = setup();
+    const r = closeOthersKeepingUnsaved(activate(s, s.tabs[3].id), keep, edited, protectedName);
+    expect(names(r.state)).toEqual(["Pinned", "Keep", "Draft", "Running"]);
+    expect(r.kept).toEqual({ anchorId: keep, ids: [s.tabs[2].id] });
+    expect(r.state.activeId).toBe(keep);
+  });
+
+  it("close anyway closes the kept tabs as unsaved drafts", () => {
+    const { s, keep } = setup();
+    const r = closeOthersKeepingUnsaved(activate(s, s.tabs[2].id), keep, edited, protectedName);
+    const next = closeKept(r.state, r.kept, edited, protectedName);
+    expect(names(next)).toEqual(["Pinned", "Keep", "Running"]);
+    expect(next.activeId).toBe(keep);
+    expect(next.closed[0]).toMatchObject({ unsaved: true, def: { name: "Draft" } });
+  });
+
+  it("close anyway leaves a tab that was pinned or protected since", () => {
+    const { s, keep } = setup();
+    const r = closeOthersKeepingUnsaved(s, keep, edited, protectedName);
+    expect(names(closeKept(pin(r.state, r.kept.ids[0]), r.kept, edited))).toContain("Draft");
+    expect(names(closeKept(r.state, r.kept, edited, () => true))).toContain("Draft");
+  });
+});
+
+describe("restoreTabs (undo of a bulk close)", () => {
+  const shape = (s: TabsState) => s.tabs.map((t) => [t.id, t.pinned, t.def]);
+  const gone = (before: TabsState, after: TabsState) => before.tabs.filter((t) => !after.tabs.some((x) => x.id === t.id)).map((t) => t.id);
+
+  it("brings back every removed tab, more than 10, where it was", () => {
+    let before = withTabs(...Array.from({ length: 30 }, (_, i) => req(`T${i}`, i % 2 ? { url: "x" } : {})));
+    before = pin(before, before.tabs[0].id);
+    before = activate(before, before.tabs[7].id);
+    const after = closeSaved(before, () => false);
+    const undone = restoreTabs(after, before, gone(before, after));
+    expect(shape(undone)).toEqual(shape(before));
+    expect(undone.activeId).toBe(before.activeId);
+    expect(undone.closed).toEqual([]);
+  });
+
+  it("restores a Close others followed by Close anyway", () => {
+    const before = withTabs(req("A"), req("Draft", { url: "x" }), req("B"), req("Anchor"));
+    const r = closeOthersKeepingUnsaved(before, before.tabs[3].id, edited);
+    const after = closeKept(r.state, r.kept, edited);
+    expect(shape(restoreTabs(after, before, gone(before, after)))).toEqual(shape(before));
+  });
+
+  it("keeps tabs opened since, and leaves tabs that were not asked for closed", () => {
+    const before = withTabs(req("A"), req("B"), req("C"));
+    let after = closeTab(before, before.tabs[0].id);
+    after = closeTab(after, before.tabs[1].id);
+    after = openInTab(after, req("New"), { preview: false });
+    const undone = restoreTabs(after, before, [before.tabs[1].id]);
+    expect(names(undone)).toEqual(["B", "C", "New"]);
+    expect(undone.closed.map((t) => t.def.name)).toEqual(["A"]);
+  });
+});
+
+describe("reopening a draft whose request is already open", () => {
+  const saved = req("A", { url: "saved" });
+  const closedDraft = () => {
+    let s = withTabs(req("Other"), saved);
+    s = updateActiveDef(s, { url: "draft" });
+    const draftId = s.activeId;
+    s = closeTab(s, draftId, undefined, () => true);
+    return { s: openInTab(s, saved, { preview: false }), draftId };
+  };
+
+  it("opens a different draft as its own tab and keeps both", () => {
+    const { s, draftId } = closedDraft();
+    const r = reopenClosed(s);
+    expect(r.tabs.map((t) => t.def.url)).toEqual(["", "saved", "draft"]);
+    expect(r.activeId).toBe(draftId);
+    expect(r.closed).toEqual([]);
+  });
+
+  it("only activates the open tab when the copy is identical", () => {
+    const { s } = closedDraft();
+    const same = updateActiveDef(s, { url: "draft" });
+    const r = reopenClosed(activate(same, same.tabs[0].id));
+    expect(r.tabs).toHaveLength(2);
+    expect(r.activeId).toBe(same.activeId);
+    expect(r.closed).toEqual([]);
+  });
+});
+
+describe("closed drafts across a restart", () => {
+  const closedOne = () => {
+    let s = withTabs(req("Open"), req("Draft", { url: "x" }), req("Clean"));
+    s = closeTab(s, s.tabs[1].id, undefined, edited);
+    s = closeTab(s, s.tabs[1].id, undefined, edited);
+    return s;
+  };
+  const reload = (stored: unknown) => loadTabs(JSON.stringify(stored), null);
+
+  it("persists the unsaved closed records, not the clean ones, and can reopen them", () => {
+    const s = closedOne();
+    const stored = serializeTabs(s);
+    expect(stored.v).toBe(1);
+    const back = reload(stored);
+    expect(back.closed).toEqual([s.closed.find((t) => t.def.name === "Draft")]);
+    expect(names(reopenClosed(back))).toEqual(["Open", "Draft"]);
+  });
+
+  it("writes no closed field when there are no drafts", () => {
+    let s = withTabs(req("A"), req("B"));
+    s = closeTab(s, s.tabs[0].id);
+    expect(serializeTabs(s)).not.toHaveProperty("closed");
+  });
+
+  it("drops a bad record alone", () => {
+    const stored = serializeTabs(closedOne());
+    const good = stored.closed![0];
+    const bad = [null, 7, "x", {}, { id: "n" }, { id: "n", def: { id: 1 } }, { id: 5, def: good.def }, good, { ...good, id: stored.tabs[0].id }];
+    const back = reload({ ...stored, closed: [...bad.slice(0, 7), ...bad.slice(7)] });
+    expect(back.closed.map((t) => t.id)).toEqual([good.id]);
+    expect(names(back)).toEqual(["Open"]);
+    for (const closed of ["garbage", { a: 1 }, null]) {
+      const r = reload({ ...stored, closed });
+      expect(r.closed).toEqual([]);
+      expect(names(r)).toEqual(["Open"]);
+    }
+  });
+
+  it("keeps the drafts when the open tabs cannot be read", () => {
+    const stored = serializeTabs(closedOne());
+    for (const tabs of [[], [{ id: "bad" }]]) {
+      const back = reload({ ...stored, tabs });
+      expect(names(back)).toEqual(["Untitled request"]);
+      expect(back.closed.map((t) => t.def.name)).toEqual(["Draft"]);
+    }
+  });
+});
+
+describe("snapshot tabs", () => {
+  const source = req("A", { url: "current" });
+  const sent = { ...source, url: "as sent" };
+  const key = { kind: "history", id: "h1" } as const;
+  const no = () => false;
+  const opts = { preview: false, hasWork: no };
+  const saved = () => {
+    const c = newCollection("C");
+    return insertAt([c], { collectionId: c.id, folderId: null }, [requestNode(source)]);
+  };
+
+  it("loads in place only when the matching tab is clean and idle", () => {
+    const s = initialTabs(source);
+    expect(planSnapshotOpen(s, key, sent, no)).toBe("load");
+    expect(planSnapshotOpen(s, key, sent, () => true)).toBe("snapshot");
+    expect(planSnapshotOpen(initialTabs(req("B")), key, sent, () => true)).toBe("load");
+  });
+
+  it("opens a separate tab with a fresh request id and leaves the original alone", () => {
+    const s = initialTabs(source);
+    const r = openSnapshot(s, key, sent, opts);
+    expect(r.isNew).toBe(true);
+    expect(r.state.tabs[0]).toBe(s.tabs[0]);
+    expect(r.state.activeId).toBe(r.tabId);
+    expect(active(r.state).def).toEqual({ ...sent, id: active(r.state).def.id });
+    expect(active(r.state).def.id).not.toBe(source.id);
+  });
+
+  it("reuses an untouched snapshot and opens beside an edited one", () => {
+    let s = openSnapshot(initialTabs(source), key, sent, opts).state;
+    const tabId = s.activeId;
+    expect(openSnapshot(s, key, sent, opts)).toMatchObject({ tabId, isNew: false });
+    s = activate(updateActiveDef(s, { url: "my edit" }), s.tabs[0].id);
+    expect(planSnapshotOpen(s, key, sent, no)).toBe("snapshot");
+    const again = openSnapshot(s, key, sent, opts);
+    expect(again.isNew).toBe(true);
+    expect(again.state.tabs).toHaveLength(3);
+    expect(active(again.state).def.url).toBe("as sent");
+    expect(again.state.tabs.find((t) => t.id === tabId)?.def.url).toBe("my edit");
+    const otherKind = openSnapshot(again.state, { kind: "run", id: "h1" }, sent, opts);
+    expect(otherKind.isNew).toBe(true);
+  });
+
+  it("a single click reuses the preview tab, unless that tab is busy or has edits", () => {
+    const first = openSnapshot(initialTabs(source), key, sent, { ...opts, preview: true });
+    const next = (over: Partial<typeof opts>) => openSnapshot(first.state, { kind: "history", id: "h2" }, sent, { ...opts, preview: true, ...over }).state;
+    expect(next({}).tabs).toHaveLength(2);
+    expect(next({ hasWork: () => true }).tabs).toHaveLength(3);
+  });
+
+  it("counts as unsaved only after an edit, and against the saved version once saved", () => {
+    let s = openSnapshot(initialTabs(source), key, sent, opts).state;
+    expect(isTabDirty(active(s), saved())).toBe(false);
+    s = updateActiveDef(s, { url: "edit" });
+    expect(isTabDirty(active(s), saved())).toBe(true);
+    s = updateActiveDef(s, { url: "as sent" });
+    expect(isTabDirty(active(s), saved())).toBe(false);
+  });
+
+  it("is not persisted while unedited; the source tab is selected on reload", () => {
+    const s = openSnapshot(withTabs(req("First"), source), key, sent, opts).state;
+    const back = loadTabs(JSON.stringify(serializeTabs(s)), null);
+    expect(names(back)).toEqual(["First", "A"]);
+    expect(active(back).def.id).toBe(source.id);
+  });
+
+  it("persists as a normal unsaved tab once edited", () => {
+    const s = updateActiveDef(openSnapshot(initialTabs(source), key, sent, opts).state, { url: "edit" });
+    const back = loadTabs(JSON.stringify(serializeTabs(s)), null);
+    expect(back.tabs.map((t) => t.def.url)).toEqual(["current", "edit"]);
+    expect(isTabDirty(back.tabs[1], saved())).toBe(true);
+  });
+
+  it("is kept, as an ordinary tab, once saved without an edit", () => {
+    const s = openSnapshot(initialTabs(source), key, sent, opts).state;
+    const cols = saved();
+    const withCopy = [{ ...cols[0], items: [...cols[0].items, requestNode(active(s).def)] }];
+    const released = releaseSavedSnapshots(s, withCopy);
+    expect(serializeTabs(released).tabs).toHaveLength(2);
+    expect(releaseSavedSnapshots(s, saved())).toBe(s);
   });
 });

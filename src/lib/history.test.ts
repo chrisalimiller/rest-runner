@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newRequest } from "./defaults";
-import { cleanHistory, fitHistory, historyLabel, historyOutcome, responseNotKept } from "./history";
+import { cleanHistory, fitHistory, historyLabel, historyOutcome, historyPreview, MAX_HISTORY_BODY, responseNotKept } from "./history";
 import type { HistoryEntry } from "./types";
 
 const now = new Date("2026-10-22T14:00:00");
@@ -38,8 +38,55 @@ describe("historyLabel", () => {
   it("says when the response was not kept", () => {
     expect(historyLabel(entry(), now)).toBe("Sent 19m ago · response not kept");
   });
-  it("says when the body was cut", () => {
-    expect(historyLabel(entry({ response: { ...response, sizeBytes: 40_000 } }), now)).toBe("Sent 19m ago · body cut to 32 KB");
+  it("says what the retention record says was left out", () => {
+    const label = (bodyCut: boolean, binaryOmitted: boolean) => historyLabel(entry({ response, retention: { bodyCut, binaryOmitted } }), now);
+    expect(label(true, false)).toBe("Sent 19m ago · body cut to 32 KB");
+    expect(label(false, true)).toBe("Sent 19m ago · binary data not kept");
+    expect(label(true, true)).toBe("Sent 19m ago · body cut to 32 KB · binary data not kept");
+    expect(label(false, false)).toBe("Sent 19m ago");
+  });
+  it("trusts the retention record over the size", () => {
+    const h = entry({ response: { ...response, sizeBytes: 40_000 }, retention: { bodyCut: false, binaryOmitted: false } });
+    expect(historyLabel(h, now)).toBe("Sent 19m ago");
+  });
+  it("claims a cut on an older entry only when the kept body is full and shorter than what came back", () => {
+    const label = (body: string, sizeBytes: number) => historyLabel(entry({ response: { ...response, body, sizeBytes } }), now);
+    const full = "a".repeat(MAX_HISTORY_BODY);
+    expect(label(full, 40_000)).toBe("Sent 19m ago · body cut to 32 KB");
+    expect(label(full, MAX_HISTORY_BODY)).toBe("Sent 19m ago");
+    expect(label("é".repeat(MAX_HISTORY_BODY), MAX_HISTORY_BODY * 2)).toBe("Sent 19m ago");
+    expect(label("{}", 40_000)).toBe("Sent 19m ago");
+  });
+  it("does not mention retention once the response was dropped to fit", () => {
+    expect(historyLabel(entry({ retention: { bodyCut: true, binaryOmitted: true } }), now)).toBe("Sent 19m ago · response not kept");
+  });
+});
+
+describe("historyPreview", () => {
+  const bytes = (t: string) => new TextEncoder().encode(t).length;
+  const preview = (body: string, extra: object = {}) => historyPreview({ ...response, body, sizeBytes: bytes(body), ...extra });
+
+  it("keeps a body of exactly 32 KiB whole", () => {
+    const body = "a".repeat(MAX_HISTORY_BODY);
+    expect(preview(body)).toEqual({ response: { ...response, body, sizeBytes: MAX_HISTORY_BODY }, retention: { bodyCut: false, binaryOmitted: false } });
+  });
+  it("counts UTF-8 bytes, not characters", () => {
+    const out = preview("é".repeat(20_000));
+    expect(out.response.body).toBe("é".repeat(16_384));
+    expect(out.response.sizeBytes).toBe(40_000);
+    expect(out.retention.bodyCut).toBe(true);
+  });
+  it("does not split a character at the limit", () => {
+    const head = "a".repeat(MAX_HISTORY_BODY - 2);
+    const out = preview(`${head}😀tail`);
+    expect(out.response.body).toBe(head);
+    expect(out.retention.bodyCut).toBe(true);
+  });
+  it("leaves out original bytes and records it", () => {
+    const out = preview("PNG", { bodyBase64: "UE5H" });
+    expect(out.response).not.toHaveProperty("bodyBase64");
+    expect(out.response.body).toBe("PNG");
+    expect(out.retention).toEqual({ bodyCut: false, binaryOmitted: true });
   });
 });
 
@@ -69,5 +116,10 @@ describe("cleanHistory", () => {
     expect(out[0].def.formBody).toHaveLength(1);
     expect(out[1].response).toBeUndefined();
     expect(out[1].status).toBeNull();
+  });
+  it("keeps a well-formed retention record and drops a broken one", () => {
+    const retention = { bodyCut: true, binaryOmitted: false };
+    const out = cleanHistory([entry({ retention }), { ...entry(), retention: "yes" }, { ...entry(), retention: { bodyCut: true } }]);
+    expect(out.map((h) => h.retention)).toEqual([retention, undefined, undefined]);
   });
 });

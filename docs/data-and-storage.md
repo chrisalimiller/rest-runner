@@ -10,9 +10,9 @@ The app is a desktop window around a web view, and it keeps its data in that web
 
 | Key | Contents |
 | --- | --- |
-| `rest-runner.tabs` | The open request tabs: each tab's working copy, which are pinned or preview, and the active tab (`{ v: 1, activeId, tabs }`). Responses and the list of recently closed tabs are not kept |
+| `rest-runner.tabs` | The open request tabs: each tab's working copy, which are pinned or preview, and the active tab (`{ v: 1, activeId, tabs, closed }`). `closed` holds the last 10 closed tabs that had unsaved changes. Responses and other closed tabs are not kept |
 | `rest-runner.draft` | Old: the single request being edited before tabs existed. It is read once, only when `rest-runner.tabs` is missing, to become the first tab, and is never written again |
-| `rest-runner.history` | The last 50 sends, with responses (bodies cut at 32 KB) |
+| `rest-runner.history` | The last 50 sends, with responses (text only, bodies cut at 32 KB of UTF-8, with a record of what was left out) |
 | `rest-runner.collections` | Collections, folders, requests and examples |
 | `rest-runner.saved` | The old flat list of saved requests, read once to move them into collections, then left alone as a backup |
 | `rest-runner.expanded` | Which collections and folders are expanded |
@@ -83,7 +83,7 @@ The banner appears only when some variable is marked secret, and can be dismisse
 
 **Redaction at write time.** Known secret values are masked in the copies of data the app stores, so they do not leak into other local storage:
 
-- **History and saved runs** (batch, test and flow runs): every stored string, such as the resolved URL, response, errors and script output, has known secret values replaced with the mask. History keeps the request as you typed it (with its `{{placeholders}}`) unchanged. Open tabs hold only requests as typed, so they pass through unchanged.
+- **History and saved runs** (batch, test and flow runs): every stored string, such as the resolved URL, response, errors and script output, has known secret values replaced with the mask. History keeps the request as you typed it (with its `{{placeholders}}`) unchanged. Open and closed tabs hold only requests as typed, so they pass through unchanged.
 - **Saved example responses** in collections (headers and body) are masked the same way when saved and in workspace exports (unless you include secrets); request definitions are never changed.
 - Secret values shorter than 4 characters are not masked, because they would hide ordinary text.
 - **Script variables** (`rest-runner.script-vars`): a variable is not saved at all if its name looks like a credential (it contains `token`, `secret`, `password`, `passwd`, `apikey`, `api-key`, `api_key`, `auth` (but not words like "author"), `bearer`, `cookie` or `session`, in any letter case), or if its value contains a known secret. It is set again the next time the script runs.
@@ -93,7 +93,7 @@ The banner appears only when some variable is marked secret, and can be dismisse
 
 ## Limits
 
-- Local storage is limited in size (typically a few MB). If it is full, history is saved without responses starting with the oldest entries; a suite's CSV data over 2 MB is used for the run but not saved with the suite; and the app shows a notice when suites cannot be saved.
+- Local storage is limited in size (typically a few MB). In Requests, if collections, open tabs, history, script variables or environments cannot be saved, a notice names them and offers **Retry**. If it is full, open tabs and collections take priority over closed drafts, which can still be reopened until you close the app. History is saved without responses starting with the oldest entries; a suite's CSV data over 2 MB is used for the run but not saved with the suite; and the app shows a notice when suites cannot be saved.
 - Reports you export (HTML and CSV) are plain files you can save anywhere. They are not tracked by the app.
 
 ## Backing up and moving to another computer

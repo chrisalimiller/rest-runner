@@ -1,0 +1,35 @@
+.save-failure {
+  position: fixed;
+  /* In the space opened below the top bar, so it covers no control. */
+  top: calc(var(--topbar-h) + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 310;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 8px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: var(--bg-overlay);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
+
+/* Sections and side panels start below the notice, and so do dialogs and quick open. */
+body:has(.save-failure) .mode > .topbar {
+  margin-bottom: 64px;
+}
+
+body:has(.save-failure) .app-body > .side-panel-slot {
+  top: calc(var(--topbar-h) + 64px);
+}
+
+body:has(.save-failure) .modal-backdrop {
+  padding: calc(var(--topbar-h) + 70px) 0 16px;
+}
+
+body:has(.save-failure) .modal-backdrop > .modal {
+  max-height: 100%;
+}

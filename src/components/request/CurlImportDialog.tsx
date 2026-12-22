@@ -36,6 +36,7 @@ interface Props {
   certificates: readonly CertificateEntry[];
   onCreate: (choice: CurlImportChoice) => void;
   onClose: () => void;
+  onEdit: () => void;
 }
 
 type ReadAs = "auto" | CurlDialect;
@@ -137,7 +138,7 @@ function errorFor(parsed: CurlParse, text: string): { title: string; body: strin
 }
 
 /** Import from cURL: paste text, see the request it makes, then open it, replace the current tab, or save it. Several commands show a list. */
-export function CurlImportDialog({ initialText, initialOpenIn, initialDest, saveTicked, collections, environment, certificates, onCreate, onClose }: Props) {
+export function CurlImportDialog({ initialText, initialOpenIn, initialDest, saveTicked, collections, environment, certificates, onCreate, onClose, onEdit }: Props) {
   const [text, setText] = useState(initialText);
   const [readAs, setReadAs] = useState<ReadAs>("auto");
   const [useVars, setUseVars] = useState(true);
@@ -223,7 +224,7 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
       {multi ? (
         <>
           <span className="muted">Put them</span>
-          <div className="segmented" role="group" aria-label="Put them">
+          <div className="segmented" role="group" aria-label="Put them" onClick={onEdit}>
             <button className={place === "tabs" ? "on" : ""} onClick={() => setPlace("tabs")}>
               In {chosen.length} new tab{chosen.length === 1 ? "" : "s"}
             </button>
@@ -242,7 +243,7 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
       ) : (
         <>
           <span className="muted">Open in</span>
-          <div className="segmented" role="group" aria-label="Open in">
+          <div className="segmented" role="group" aria-label="Open in" onClick={onEdit}>
             <button className={openIn === "new" ? "on" : ""} onClick={() => setOpenIn("new")}>
               New tab
             </button>
@@ -270,7 +271,7 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
   );
 
   return (
-    <Modal label="Import from cURL" onClose={onClose} className="curl-modal">
+    <Modal label="Import from cURL" onClose={onClose} onChange={onEdit} className="curl-modal">
       <div className="modal-head">
         <h3>Import from cURL</h3>
         {multi ? <span className="curl-count">{entries.length} commands found</span> : <span className="muted small">Paste one or more curl commands. Bash and Windows cmd styles both work.</span>}
@@ -367,7 +368,7 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
               <span className="curl-label">Command</span>
               <span className="curl-foot-gap" />
               <span className="muted small">Read as</span>
-              <div className="segmented" role="group" aria-label="Read as">
+              <div className="segmented" role="group" aria-label="Read as" onClick={onEdit}>
                 <button className={readAs === "auto" ? "on" : ""} onClick={() => setReadAs("auto")}>
                   Auto · {dialectLabel}
                 </button>

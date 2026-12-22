@@ -2,11 +2,13 @@ import { getQuickJS } from "quickjs-emscripten";
 import guestSource from "./sandboxGuest.js?raw";
 import { postmanApiNames, usesPostman } from "../postmanScripts";
 import type { Vars } from "../template";
-import type { ScriptOutput } from "./types";
+import type { ScriptOutput, VarChange } from "./types";
 
 export interface ScriptContext {
   phase: "pre" | "post";
   vars: Vars;
+  /** Report `changes` in the output. */
+  trackChanges?: boolean;
   data: Vars;
   env: Vars;
   iteration: number;
@@ -61,9 +63,11 @@ export async function executeScript(code: string, ctx: ScriptContext, timeoutMs 
         if (new TextEncoder().encode(serialized).byteLength > 1024 * 1024) return failure("Script output exceeded the 1 MiB limit");
         const output: unknown = JSON.parse(serialized);
         if (!output || typeof output !== "object") return failure("Script returned invalid output");
-        const candidate = output as ScriptOutput;
-        if (!Array.isArray(candidate.tests) || !candidate.tests.every(t => t && typeof t.name === "string" && typeof t.passed === "boolean" && (t.error === undefined || typeof t.error === "string")) || !Array.isArray(candidate.logs) || !candidate.logs.every(v => typeof v === "string") || !candidate.vars || typeof candidate.vars !== "object" || Array.isArray(candidate.vars) || !Object.values(candidate.vars).every(v => typeof v === "string") || (candidate.error !== undefined && typeof candidate.error !== "string") || typeof candidate.durationMs !== "number") return failure("Script returned invalid output");
-        return candidate;
+        const { touched, ...candidate } = output as ScriptOutput & { touched?: unknown };
+        if (!Array.isArray(candidate.tests) || !candidate.tests.every(t => t && typeof t.name === "string" && typeof t.passed === "boolean" && (t.error === undefined || typeof t.error === "string")) || !Array.isArray(candidate.logs) || !candidate.logs.every(v => typeof v === "string") || !candidate.vars || typeof candidate.vars !== "object" || Array.isArray(candidate.vars) || !Object.values(candidate.vars).every(v => typeof v === "string") || (candidate.error !== undefined && typeof candidate.error !== "string") || typeof candidate.durationMs !== "number" || (touched !== undefined && !(Array.isArray(touched) && touched.every(n => typeof n === "string")))) return failure("Script returned invalid output");
+        if (!ctx.trackChanges) return candidate;
+        const changes = ((touched ?? []) as string[]).map((name): VarChange => (Object.hasOwn(candidate.vars, name) ? { op: "set", name, value: candidate.vars[name] } : { op: "unset", name }));
+        return { ...candidate, changes };
       } finally { vm.dispose(); }
     } finally { runtime.dispose(); }
   } catch (e) {

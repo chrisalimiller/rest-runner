@@ -5,7 +5,8 @@ import { useToast } from "../shell/Toast";
 import { useDeferredDelete } from "../shell/useDeferredDelete";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseCsv } from "../../lib/csv";
-import { environmentVars, guardFor, loadEnvironments, mergeHydrated, onSecretsHydrated, saveEnvironments, type Environment } from "../../lib/environments";
+import { environmentVars, guardFor } from "../../lib/environments";
+import { useEnvironments } from "../useEnvironments";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
 import { suitePlaceholders } from "../../lib/usedVariables";
 
@@ -85,12 +86,7 @@ export function TestingApp({ active, shell, command }: Props) {
   const [openCases, setOpenCases] = useState<Record<string, string | null>>({});
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [latestRun, setLatestRun] = useState<TestRun | null>(null);
-  const [environments, setEnvironments] = useState<Environment[]>(loadEnvironments);
-  // The keychain can finish loading (or be retried) after first render: fill in secrets without losing edits.
-  useEffect(() => onSecretsHydrated(() => {
-    const fresh = loadEnvironments();
-    setEnvironments((cur) => mergeHydrated(cur, fresh));
-  }), []);
+  const { environments, readEnvironments, storeEnvironments } = useEnvironments();
   const [envId, setEnvId] = useState<string | null>(() => load<string | null>(TEST_ENV_KEY, null, isString));
   const [runs, setRuns] = useState<TestRunSummary[]>([]);
   const [report, setReport] = useState<OpenReport | null>(null);
@@ -123,7 +119,7 @@ export function TestingApp({ active, shell, command }: Props) {
 
   // Environments are edited in the Requests section; pick up changes whenever Testing is shown.
   useEffect(() => {
-    if (active) setEnvironments(loadEnvironments());
+    if (active) readEnvironments();
   }, [active]);
 
   const refreshRuns = useCallback(() => {
@@ -137,11 +133,6 @@ export function TestingApp({ active, shell, command }: Props) {
 
   const env = environments.find((e) => e.id === envId) ?? null;
   const envVars = useMemo(() => environmentVars(env), [env]);
-  /** Edits made in the Variables panel go straight to storage, where Requests and the other sections read them. */
-  const editEnvironments = useCallback((envs: Environment[]) => {
-    setEnvironments(envs);
-    saveEnvironments(envs);
-  }, []);
   // Flows are edited in another section: read them again whenever Testing comes on screen.
   const [flows, setFlows] = useState<Flow[]>(() => loadFlows());
   useEffect(() => {
@@ -327,6 +318,7 @@ export function TestingApp({ active, shell, command }: Props) {
     lastCommand.current = command.nonce;
     if (command.type === "open") openItem(command.item);
     if (command.type === "runs-changed") refreshRuns();
+    if (command.type === "environments-changed") readEnvironments();
     if (command.type === "open-suite") {
       const target = resolveOpenTarget(suites, command.suiteId, command.caseId);
       if (!target.ok) {
@@ -340,7 +332,7 @@ export function TestingApp({ active, shell, command }: Props) {
     }
     if (command.type === "reload") {
       setSuites(cleanSuites(load(SUITES_KEY, [])));
-      setEnvironments(loadEnvironments());
+      readEnvironments();
       setEnvId(load<string | null>(TEST_ENV_KEY, null, isString));
     }
   }, [command]);
@@ -507,7 +499,7 @@ export function TestingApp({ active, shell, command }: Props) {
         <SectionVariablesPanel
           environments={environments}
           activeEnvId={envId}
-          setEnvironments={editEnvironments}
+          setEnvironments={storeEnvironments}
           setActiveEnvId={setEnvId}
           used={usedNames}
           scope="This suite"

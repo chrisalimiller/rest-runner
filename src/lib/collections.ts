@@ -1,4 +1,5 @@
 import { newId } from "./ids";
+import { withAuthDefaults } from "./request";
 import { isHttpMethod, type KeyValue, type RequestDef, type ResponseResult } from "./types";
 
 /**
@@ -19,6 +20,12 @@ export interface SampleResponse {
   statusText: string;
   headers: [string, string][];
   body: string;
+}
+
+/** A request definition as it was sent, with the response it got. */
+export interface SentSample {
+  def: RequestDef;
+  response: ResponseResult;
 }
 
 /** A named variant of a saved request. `request.id` equals the example's `id`. */
@@ -90,6 +97,38 @@ export function requestNode(request: RequestDef, examples: RequestExample[] = []
 
 export function sampleFromResponse(res: ResponseResult): SampleResponse {
   return { status: res.status, statusText: res.statusText, headers: res.headers, body: res.body };
+}
+
+/** What a new example holds: the sent request with its response, or without a sample the editor's request alone. */
+export function exampleContent(editor: RequestDef, sample: SentSample | null): { request: RequestDef; response?: SampleResponse } {
+  return sample ? { request: sample.def, response: sampleFromResponse(sample.response) } : { request: editor };
+}
+
+/** True when the two definitions would not send the same request. Ids, names, unused rows and other body types do not count. */
+export function requestDiffers(a: RequestDef, b: RequestDef): boolean {
+  return JSON.stringify(sendFields(a)) !== JSON.stringify(sendFields(b));
+}
+
+function sendFields(def: RequestDef): unknown[] {
+  const rows = (list: KeyValue[]) => list.filter((r) => r.enabled && r.key.trim() !== "").map((r) => [r.key, r.value]);
+  const auth = withAuthDefaults(def.auth);
+  const body =
+    def.bodyMode === "json" || def.bodyMode === "text" ? def.body
+    : def.bodyMode === "urlencoded" ? rows(def.formBody)
+    : def.bodyMode === "graphql" ? [def.body, def.graphqlVariables ?? "", def.graphqlOperationName ?? "", def.graphqlErrorsFail !== false]
+    : null;
+  return [
+    def.method,
+    def.url,
+    rows(def.params),
+    rows(def.headers),
+    def.bodyMode,
+    body,
+    Object.entries(auth).sort(([x], [y]) => x.localeCompare(y)),
+    def.preScript ?? "",
+    def.postScript ?? "",
+    def.noCertificate ?? false,
+  ];
 }
 
 /** Turns the old flat list of saved requests into one collection. */
@@ -216,6 +255,19 @@ export function setExampleResponse(collections: Collection[], exampleId: string,
         if (!response) delete copy.response;
         return copy;
       }),
+    };
+  });
+}
+
+/** Replaces an example's request and sample response together, keeping its id and name. */
+export function setExampleSample(collections: Collection[], exampleId: string, sample: SentSample): Collection[] {
+  return mapTree(collections, (n) => {
+    if (n.kind !== "request" || !n.examples.some((e) => e.id === exampleId)) return n;
+    return {
+      ...n,
+      examples: n.examples.map((e) =>
+        e.id === exampleId ? { ...e, request: { ...cloneRequest(sample.def, e.id), name: e.name }, response: sampleFromResponse(sample.response) } : e,
+      ),
     };
   });
 }
