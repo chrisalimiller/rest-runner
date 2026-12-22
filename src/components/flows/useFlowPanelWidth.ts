@@ -1,4 +1,4 @@
-﻿import { useCallback, useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { FLOW_PANEL_DEFAULT, FLOW_PANEL_MAX, FLOW_PANEL_MIN, FLOW_PANEL_REPORT, flowPanelWidth } from "../../lib/columnWidth";
 import { load, save } from "../../lib/storage";
 
