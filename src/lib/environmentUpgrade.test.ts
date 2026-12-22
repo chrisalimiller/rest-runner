@@ -96,6 +96,24 @@ describe("upgrade to one environment", () => {
     expect(stored.has(OLD_FLOW)).toBe(false);
   });
 
+  it("keeps an explicit follow choice made when storage becomes writable", async () => {
+    oldInstall("staging");
+    refused.add(FLOWS);
+    const app = await start();
+    const flows = app.loadFlows();
+    const schedule = flows[0].nodes[0];
+    if (schedule.type !== "schedule") throw new Error("Expected a Schedule step");
+    delete schedule.environmentId;
+
+    expect(app.saveFlows(flows)).toBe(false);
+    expect(stored.has(OLD_FLOW)).toBe(true);
+    refused.clear();
+    expect(app.saveFlows(flows)).toBe(true);
+    expect(stepEnvs(app.loadFlows())).toEqual(["follows", "prod", null]);
+    const restarted = await start();
+    expect(stepEnvs(restarted.loadFlows())).toEqual(["follows", "prod", null]);
+  });
+
   it("does not treat a fresh install as an upgrade", async () => {
     await start();
     expect(stored.has(FLOWS)).toBe(false);
