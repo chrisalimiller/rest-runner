@@ -29,6 +29,7 @@ Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `$REST_RUNNER_WIKI/rest-runner/ha
 
 ## Definition of done
 All required test suites have been executed, outputs are reported verbatim, any added tests are committed on your branch, and an explicit verdict (`VERIFIED`, `NOT VERIFIED`, or `INCONCLUSIVE`) is given.
+When you verify UI, capture the after state at this head, compare it with the implementer's artifacts under the Artifacts rule in `.agents/orchestration.md` (Commits and PRs), and report each path and caption.
 
 ## Wiki note
 Write the single inbox note named in the brief per `.agents/wiki.md` (`status: unmerged`). Document coverage gaps, untestable UI/Tauri edges, and any flaky or environment-sensitive areas.
