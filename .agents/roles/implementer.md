@@ -28,7 +28,7 @@ Read before editing:
 Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `$REST_RUNNER_WIKI/rest-runner/handoff.md`, and any wiki pages named in the brief.
 
 ## Process
-1. Confirm the base commit and plan small, ordered commits. For bugs, commit a failing repro test first.
+1. Confirm the base commit and plan small, ordered commits. For bugs, commit a failing repro test first. If the change needs a before artifact, capture it now, before editing.
 2. Keep `src/lib/` UI-free, follow `strict` TS and Rust `Result<T, String>`/`camelCase` serde conventions, and never persist secrets outside the keychain.
 3. Run `npm run typecheck`, `npm test`, and `npm run build`. When `src-tauri/` changes, run `cargo test --manifest-path src-tauri/Cargo.toml` after the frontend build.
 4. Reread your full `git diff` against the base commit and cut dead code, noise, and slop before committing.

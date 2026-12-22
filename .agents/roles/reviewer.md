@@ -30,7 +30,7 @@ Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `$REST_RUNNER_WIKI/rest-runner/ha
 4. Check the artifacts against the Artifacts rule under Commits and PRs in `.agents/orchestration.md`: report one that is missing, misleading, or does not match the change at this head.
 
 ## Definition of done
-Every finding includes `file:line`, severity (`blocker` / `major` / `minor` / `nit`), the proving command and verbatim output (or `unverified`), and a suggested fix. Only proven findings a user would hit, or that fail at this head, may be marked `blocker`.
+Every finding includes `file:line`, severity (`blocker` / `major` / `minor` / `nit`), the proving command and verbatim output (or `unverified`), and a suggested fix. Only proven findings a user would hit, or that fail at this head, or a missing required artifact, may be marked `blocker`.
 
 ## Wiki note
 Write the single inbox note named in the brief per `.agents/wiki.md` (`status: unmerged`). Capture recurring pitfalls and architectural gotchas worth remembering—do not copy the full findings list.

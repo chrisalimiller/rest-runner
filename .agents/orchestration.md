@@ -80,12 +80,13 @@ Every brief is self-contained, because children get no conversation history. Poi
   | Bug fix | The failing then passing output, or before and after screenshots when the bug is visible. |
   | Performance | Baseline and new numbers, with the method and workload. |
   | Stored data, exports, or file formats | A small before and after sample. |
+  | Other behavior change | Output that shows the new behavior. |
   | Docs, config, or refactoring with no visible effect | No image. `## Verification` says why none applies. |
 
-- Whoever makes the change captures the before state from the base commit before editing, and keeps artifact files in a folder outside the repo.
+- Whoever makes the change captures the before state from the base commit before editing (if edits already exist, from a separate worktree at the base commit), and keeps artifact files in a folder outside the repo.
 - An artifact must show the claim it supports, with a caption that says what to look at. Crop or annotate when the change is small. Do not add images that prove nothing.
 - UI PRs put `## Screenshots` after `## What changed`, with before and after side by side in a table. Images and tables do not count toward the 40 lines. This heading list overrides pstack's. Long logs still go in a PR comment.
-- Attach files with `gh pr create --attach '<file>#<alt text>'`; `gh pr edit` and `gh pr comment` take `--attach` too. Video takes no alt text. When the body references an attached file, `gh` rewrites the link. Never commit PR images to the repo.
+- Attach files with `gh pr create --attach '<file>#<alt text>'`; `gh pr edit` and `gh pr comment` take `--attach` too. Video takes no alt text. Keep the body file beside the images, pass it with `--body-file`, and reference each image as `![alt](./before.png)`, not `<img>` or an absolute path; `gh` rewrites those links and appends unreferenced files at the end. Put a video in its own paragraph, because it does not play in a table. Never commit PR images to the repo.
 - The repo is public. Artifacts use synthetic data only: no real hosts, tokens, names, emails, or user-directory paths, including in window titles and file paths on screen.
 - Before merging, the lead opens the PR and confirms the artifacts are there, load, and match the final commit. If a later commit changes what an image shows, replace it. A missing required artifact blocks the merge.
 
