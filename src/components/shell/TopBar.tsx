@@ -4,6 +4,7 @@ import { BrandLockup } from "../BrandMark";
 import { customWindowControls, overlayTitleBar } from "../../lib/windowChrome";
 import { topBarLayout } from "../../lib/topBar";
 import { useViewportWidth } from "../useViewportWidth";
+import { nameFromVisible } from "./accessibleName";
 import { openUpdateDialog } from "../../lib/updateDialog";
 import { InfoIcon, PencilIcon, SearchIcon } from "./Icons";
 import { useTopBarFit } from "./useTopBarFit";
@@ -94,7 +95,7 @@ export function TopBar(props: Props) {
       <button
         className={`quick-open-field ${layout.compactSearch ? "compact" : ""}`}
         onClick={props.onQuickOpen}
-        aria-label="Quick open"
+        aria-label={nameFromVisible(props.searchPlaceholder, "Quick open")}
         title={layout.compactSearch ? `${props.searchPlaceholder} (${MOD_KEY} K)` : undefined}
         aria-keyshortcuts="Control+K Meta+K"
       >

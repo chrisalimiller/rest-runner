@@ -720,9 +720,6 @@ body.dragging-split {
 }
 
 .quick-open-group-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
   padding: 6px 8px 4px;
   font-size: var(--fs-xs);
   font-weight: 500;
@@ -731,10 +728,8 @@ body.dragging-split {
   color: var(--muted);
 }
 
-.quick-open-group-head .link-btn {
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 400;
+.quick-open-foot .link-btn {
+  margin-left: auto;
 }
 
 .quick-open-item {
@@ -4105,7 +4100,7 @@ select:focus-visible,
 }
 
 .copy-split-caret {
-  width: calc(20px * var(--ui-scale));
+  width: max(24px, calc(24px * var(--ui-scale)));
   padding: 0;
   border-left: 0;
   border-radius: 0 var(--r-sm) var(--r-sm) 0;

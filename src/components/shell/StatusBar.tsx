@@ -6,6 +6,7 @@ import { toggleSidePanel, useSidePanels } from "../../lib/sidePanels";
 import { useRequestsSidebar } from "../../lib/requestsSidebar";
 import { FlowsIcon, LockIcon, RequestsIcon, SidebarIcon, TestingIcon, ToolsIcon } from "./Icons";
 import { RunnerMark } from "./RunnerMark";
+import { nameFromVisible } from "./accessibleName";
 import { MOD_KEY, MODE_LABELS, type Mode } from "./TopBar";
 
 const MODE_ICONS: Record<Mode, () => React.ReactNode> = {
@@ -86,13 +87,14 @@ export function StatusBar({ section, onMode }: Props) {
 
   // The unfilled count belongs to the open request, so it is only shown while Requests is on screen.
   const unfilled = section === "requests" ? (status.request?.unfilled ?? 0) : 0;
-  const variablesNote = unfilled > 0 ? `${unfilled} unfilled` : "";
+  const unfilledCount = unfilled > 99 ? "99+" : String(unfilled);
+  const variablesVisible = unfilled > 0 ? `${unfilledCount} unfilled` : "Variables";
   const days = soonestExpiryDays(certNotAfter, now);
-  const certNotes = [
-    status.request?.certInUse ? `${status.request.certInUse} in use` : "",
-    days !== null && days <= CERT_WARNING_DAYS ? (days < 0 ? "a certificate has expired" : `a certificate expires in ${days} d`) : "",
-  ].filter(Boolean);
-  const certNote = certNotes.join(", ");
+  const certInUse = status.request?.certInUse ?? "";
+  const certVisible = section === "requests" && certInUse ? certInUse : "Certificates";
+  const certWarning = days !== null && days <= CERT_WARNING_DAYS ? (days < 0 ? "a certificate has expired" : `a certificate expires in ${days} d`) : "";
+  const certNote = [certInUse ? `${certInUse} in use` : "", certWarning].filter(Boolean).join(", ");
+  const certName = certVisible === certInUse ? nameFromVisible(certVisible, "Certificates in use", certWarning) : nameFromVisible(certVisible, "Certificates", certNote);
 
   // The activity slot: sections still working, else the first one whose latest run failed and has not been looked at.
   const running = BACKGROUND.filter((s) => status[s].running);
@@ -167,14 +169,14 @@ export function StatusBar({ section, onMode }: Props) {
           data-variables-trigger
           aria-expanded={panels.variables}
           aria-controls="variables-panel"
-          aria-label={variablesNote ? `Variables, ${variablesNote}` : "Variables"}
-          title={`Variables${variablesNote ? ` · ${variablesNote}` : ""}`}
+          aria-label={nameFromVisible(variablesVisible, "Variables")}
+          title={`Variables${unfilled > 0 ? ` · ${unfilled} unfilled` : ""}`}
           onClick={() => toggleSidePanel("variables")}
         >
           <span className="sb-glyph" aria-hidden>
             {"{x}"}
           </span>
-          {unfilled > 0 && <span className="sb-warn">{unfilled > 99 ? "99+" : unfilled}</span>}
+          {unfilled > 0 && <span className="sb-warn">{unfilledCount}</span>}
           <span className="sb-long">{unfilled > 0 ? "unfilled" : "Variables"}</span>
         </button>
         <button
@@ -183,13 +185,13 @@ export function StatusBar({ section, onMode }: Props) {
           data-certificates-trigger
           aria-expanded={panels.certificates}
           aria-controls="certificates-panel"
-          aria-label={certNote ? `Certificates, ${certNote}` : "Certificates"}
+          aria-label={certName}
           title={`Certificates${certNote ? ` · ${certNote}` : ""}`}
           onClick={() => toggleSidePanel("certificates")}
         >
           <LockIcon size={16} />
           <Badge badge={badge("certificates")} />
-          <span className="sb-long">{section === "requests" && status.request?.certInUse ? status.request.certInUse : "Certificates"}</span>
+          <span className="sb-long">{certVisible}</span>
         </button>
       </div>
     </footer>
