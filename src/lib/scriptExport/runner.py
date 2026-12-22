@@ -262,6 +262,10 @@ def cell(text):
 
 
 def main():
+    if sys.platform == "win32" and sys.stdout is not None and sys.stdout.encoding.lower() != "utf-8":
+        # Files, pipes, and NUL can use a code page that cannot encode request text.
+        sys.stdout.reconfigure(encoding="utf-8")
+
     csv_file = sys.argv[1] if len(sys.argv) > 1 else CSV_FILE
     if not csv_file or csv_file.startswith("-"):
         print("Give the CSV file to read, for example: python3 %s data.csv\nOther settings are at the top of the script." % os.path.basename(sys.argv[0]), file=sys.stderr)

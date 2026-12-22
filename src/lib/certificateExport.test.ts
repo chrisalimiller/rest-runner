@@ -112,19 +112,22 @@ describe("script exports with certificates", () => {
     expect(notes).toMatch(/CA_CERT/);
   });
 
-  it("still parses as Python and Bash", () => {
-    const dir = mkdtempSync(join(tmpdir(), "rr-cert-script-"));
-    try {
-      const py = join(dir, "r.py");
-      writeFileSync(py, buildScript("python", input));
-      const pyCheck = spawnSync("python3", ["-m", "py_compile", py]);
-      if (pyCheck.error === undefined) expect(pyCheck.status).toBe(0);
-      const sh = join(dir, "r.sh");
-      writeFileSync(sh, buildScript("bash", input));
-      const shCheck = spawnSync("bash", ["-n", sh]);
-      if (shCheck.error === undefined) expect(shCheck.status).toBe(0);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+  const windows = process.platform === "win32";
+  for (const { lang, candidates, file, args } of [
+    { lang: "python", candidates: windows ? ["py", "python", "python3"] : ["python3", "python"], file: "r.py", args: ["-m", "py_compile"] },
+    { lang: "bash", candidates: windows ? ["C:/Program Files/Git/bin/bash.exe", "bash"] : ["bash"], file: "r.sh", args: ["-n"] },
+  ] as const) {
+    const executable = candidates.find((cmd) => spawnSync(cmd, ["--version"]).status === 0);
+    it.skipIf(!executable)(`still parses as ${lang === "python" ? "Python" : "Bash"}`, () => {
+      const dir = mkdtempSync(join(tmpdir(), "rr-cert-script-"));
+      try {
+        const path = join(dir, file);
+        writeFileSync(path, buildScript(lang, input));
+        const check = spawnSync(executable!, [...args, path], { encoding: "utf8" });
+        expect(check.status, check.stderr || check.error?.message).toBe(0);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
 });

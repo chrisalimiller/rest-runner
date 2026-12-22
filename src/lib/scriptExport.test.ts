@@ -11,17 +11,24 @@ import { prepareRequest } from "./request";
 import { buildScript, scriptExportNotes, scriptFileName, scriptRunCommand, type ScriptExportInput, type ScriptLanguage } from "./scriptExport";
 import type { KeyValue, RequestDef } from "./types";
 
-function has(cmd: string, args: string[]): boolean {
-  return spawnSync(cmd, args, { stdio: "ignore" }).status === 0;
+const pythonEnv = { ...process.env };
+for (const key of Object.keys(pythonEnv)) {
+  if (["PYTHONIOENCODING", "PYTHONUTF8"].includes(key.toUpperCase())) delete pythonEnv[key];
 }
-const python = has("python3", ["--version"]) ? "python3" : has("python", ["--version"]) ? "python" : null;
+
+function has(cmd: string, args: string[], env?: NodeJS.ProcessEnv): boolean {
+  return spawnSync(cmd, args, { stdio: "ignore", env }).status === 0;
+}
+const windows = process.platform === "win32";
+const python = (windows ? ["python3", "python", "py"] : ["python3", "python"])
+  .find((cmd) => has(cmd, ["--version"], pythonEnv));
 const bash = process.platform !== "win32" && has("bash", ["--version"]) ? "bash" : null;
 const curl = has("curl", ["--version"]);
 const hasJq = has("jq", ["--version"]);
-const LANGS: { lang: ScriptLanguage; cmd: string | null }[] = [
+const LANGS = [
   { lang: "python", cmd: python },
   { lang: "bash", cmd: bash },
-];
+] as const;
 
 let n = 0;
 const kv = (key: string, value: string, enabled = true): KeyValue => ({ id: `kv${n++}`, key, value, enabled });
@@ -49,8 +56,8 @@ beforeAll(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 /** What --dry-run prints, built with the app's own request code. */
-function expectedDryRun(input: ScriptExportInput, csv: string): string {
-  return parseCsv(csv)
+function expectedDryRun(lang: ScriptLanguage, input: ScriptExportInput, csv: string): string {
+  const output = parseCsv(csv)
     .rows.map((row, i) => {
       const p = prepareRequest(input.def, { ...input.defaults, ...row });
       const lines = [`${p.method} ${p.url}`, ...p.headers.map(([k, v]) => `${k}: ${v}`)];
@@ -58,6 +65,7 @@ function expectedDryRun(input: ScriptExportInput, csv: string): string {
       return `Row ${i + 1}\n${lines.join("\n")}\n\n`;
     })
     .join("");
+  return lang === "python" && process.platform === "win32" ? output.replace(/\n/g, "\r\n") : output;
 }
 
 /** Changes settings at the top of a script, like a user would. */
@@ -163,30 +171,46 @@ describe("script export", () => {
 
   for (const { lang, cmd } of LANGS) {
     describe(lang, () => {
+      const env = lang === "python" ? pythonEnv : undefined;
+
       it.skipIf(!cmd)("builds the same requests as the app (dry run)", () => {
         const { sub, script } = writeScript(lang, TRICKY_INPUT, TRICKY_CSV, "data.csv", { DRY_RUN: true });
-        const out = execFileSync(cmd!, [script], { cwd: sub, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-        expect(out).toBe(expectedDryRun(TRICKY_INPUT, TRICKY_CSV));
+        const out = execFileSync(cmd!, [script], { cwd: sub, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env });
+        expect(out).toBe(expectedDryRun(lang, TRICKY_INPUT, TRICKY_CSV));
       });
 
       for (const { label, def, csv } of OTHER_DEFS) {
         it.skipIf(!cmd)(`builds the same requests as the app: ${label}`, () => {
           const input: ScriptExportInput = { def, options: DEFAULT_BATCH_OPTIONS, defaults: {} };
           const { sub, script } = writeScript(lang, input, csv, "data.csv", { DRY_RUN: true });
-          const out = execFileSync(cmd!, [script, "data.csv"], { cwd: sub, encoding: "utf8" });
-          expect(out).toBe(expectedDryRun(input, csv));
+          const out = execFileSync(cmd!, [script, "data.csv"], { cwd: sub, encoding: "utf8", env });
+          expect(out).toBe(expectedDryRun(lang, input, csv));
         });
       }
 
       it.skipIf(!cmd)("explains a missing CSV", () => {
         const input: ScriptExportInput = { def: TRICKY_DEF, options: DEFAULT_BATCH_OPTIONS, defaults: {} };
         const { sub, script } = writeScript(lang, input, "");
-        const r = spawnSync(cmd!, [script], { cwd: sub, encoding: "utf8" });
+        const r = spawnSync(cmd!, [script], { cwd: sub, encoding: "utf8", env });
         expect(r.status).toBe(2);
         expect(r.stderr).toMatch(/CSV/);
       });
     });
   }
+
+  it.skipIf(!windows || !python)("prints Unicode with stdout redirected to NUL", () => {
+    const { sub, script } = writeScript("python", TRICKY_INPUT, TRICKY_CSV, "data.csv", { DRY_RUN: true });
+    // Model a legacy code page independently of the machine's default encoding.
+    const launch = [
+      "import runpy, sys",
+      "sys.argv = sys.argv[1:]",
+      'sys.stdout = open("NUL", "w", encoding="ascii")',
+      "assert sys.stdout.isatty()",
+      'runpy.run_path(sys.argv[0], run_name="__main__")',
+    ].join("\n");
+    const r = spawnSync(python!, ["-c", launch, script], { cwd: sub, env: pythonEnv, encoding: "utf8" });
+    expect(r.status, r.stderr || r.error?.message).toBe(0);
+  });
 });
 
 interface Received {
@@ -238,15 +262,32 @@ describe.skipIf(!curl && !python)("script export against a server", () => {
   const csv = 'id,name\n1,"Ann ""A"""\n2,Bob\n3,Zoë\n';
 
   function run(cmd: string, args: string[], cwd: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
-    return new Promise((resolve) => {
-      const child = spawn(cmd, args, { cwd });
+    return new Promise((resolve, reject) => {
+      const child = spawn(cmd, args, { cwd, env: cmd === python ? pythonEnv : undefined });
       let stdout = "";
       let stderr = "";
-      child.stdout.on("data", (d) => (stdout += d));
-      child.stderr.on("data", (d) => (stderr += d));
+      child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
+      child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+      child.on("error", reject);
       child.on("close", (code) => resolve({ code, stdout, stderr }));
     });
   }
+
+  it.skipIf(!windows || !python)("writes the results CSV when started with pythonw", async () => {
+    const def = request({ url: `http://127.0.0.1:${port}/users/{{id}}` });
+    const input: ScriptExportInput = { def, options: DEFAULT_BATCH_OPTIONS, defaults: {} };
+    const { sub, script } = writeScript("python", input, "id\n1\n3\n", "data.csv", { RESULTS_FILE: "out.csv" });
+    // A detached GUI process has no standard streams, even though the test captures the launcher's output.
+    const launch = [
+      "import pathlib, subprocess, sys",
+      'pythonw = pathlib.Path(sys.executable).with_name("pythonw.exe")',
+      "sys.exit(subprocess.run([str(pythonw), *sys.argv[1:]], creationflags=subprocess.DETACHED_PROCESS).returncode)",
+    ].join("\n");
+    const r = await run(python!, ["-c", launch, script, "data.csv"], sub);
+    expect(r.code, r.stderr).toBe(0);
+    const report = parseCsv(readFileSync(join(sub, "out.csv"), "utf8"));
+    expect(report.rows.map((row) => [row.row, row.result])).toEqual([["1", "PASS"], ["2", "PASS"]]);
+  });
 
   for (const { lang, cmd } of LANGS) {
     const out = { RESULTS_FILE: "out.csv" };
@@ -306,7 +347,7 @@ describe.skipIf(!curl && !python)("script export against a server", () => {
       const dry = writeScript(lang, input, rows, "data.csv", { DRY_RUN: true });
       const d = await run(cmd!, [dry.script, "data.csv"], dry.sub);
       expect(d.code, d.stderr).toBe(0);
-      expect(d.stdout).toBe(expectedDryRun(input, rows));
+      expect(d.stdout).toBe(expectedDryRun(lang, input, rows));
 
       const { sub, script } = writeScript(lang, input, rows, "data.csv", out);
       const r = await run(cmd!, [script, "data.csv"], sub);
