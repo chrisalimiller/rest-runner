@@ -10,12 +10,7 @@
 ## Orca overrides to pstack and the Orca guide
 
 ### Spawning
-- Use Orca supervised workers for pstack model-routed subagents. The selected entry's `agent`, `model`, and `effort` map to `--agent`, `--model`, and `--effort`. The entry's `vendor` is metadata for judge selection and stays outside the command. Placement follows the role's isolation in AGENTS.md (see Worktrees and integration):
-
-  ```text
-  orca orchestration worker-start --environment local --spec-file <spec-file> --worktree new-child --name <slug> --base-branch <task-branch> --agent <agent> --model <model> --effort <effort> --task-title <title>
-  ```
-
+- Use Orca supervised workers for pstack model-routed subagents. The selected entry's `agent`, `model`, and `effort` map to `--agent`, `--model`, and `--effort`. The entry's `vendor` is metadata for judge selection and stays outside the command. Placement follows the role's isolation in AGENTS.md (see Worktrees and integration).
 - The committed routing is the user's standing choice of model, so always pass `--model`, even though the Orca guide adds it only when the user names one. A model or effort the user names for a session overrides the file for that session; don't edit the file.
 - Use the scenario that matches the step being delegated. This mapping overrides pstack model defaults, global `pstack-models.md`, and the Fable exception. Retry and re-review use the same scenario. Apply the selected effort exactly. An entry without `effort` uses the provider default: omit `--effort`. `--effort` requires `--model`.
 - `implementer-tester-alternates` lists targets the lead may use instead of the route's own entry when the role is implementer or tester. The route's entry stays the default. Record the pick and the reason in the trail. A fix round goes back to the route's entry if the alternate's work failed review.
@@ -38,8 +33,11 @@
 | `arena-judges`, `eval-judges` | panel (judge) | Pick one eligible judge from the configured pool in order. |
 | `judgment-prose` | lead or researcher | Null means the lead drafts and decides. An explicit target delegates analysis or a draft in the return message. The lead owns the decision and final text. |
 
+### Bots
+- Workers deliver the item. Suggest a bot only when at least two are true: the job recurs, it benefits from memory across sessions, the user wants to talk to it directly. Create one upon confirmation from the user. A bot chat can show Orca's Create card (`orca bot create --offer`); from any other chat, give the user the name and purpose to create it in Orca.
+
 ### Briefs
-Every brief is self-contained, because children get no conversation history. Point to files instead of pasting their contents. Write it to a file outside the repo's tracked files and pass it with `--spec-file`. Always pass `--task-title`; otherwise the first line becomes the Task title. In order:
+Children get no conversation history. Point to files instead of pasting their contents. Write each brief to a file outside the repo's tracked files and pass it with `--spec-file`. Always pass `--task-title`; otherwise the first line becomes the Task title. In order:
 1. `Read $PSTACK_HOME/poteto-mode/worker.md before anything else.`
 2. Name the concrete role file, for example `Then read AGENTS.md, .agents/roles/panel.md, and .agents/wiki.md.`
 3. The goal.
@@ -49,14 +47,13 @@ Every brief is self-contained, because children get no conversation history. Poi
 7. Wiki pages to read (absolute paths) and the exact inbox filename to write.
 8. For worktree roles: the base commit, an instruction to run `npm ci` first when its checks need npm (a new child worktree has no `node_modules`), and an instruction to report its branch name and head SHA.
 
-**Fresh children by default** (pstack): a fix round, a re-review, or a retry with a changed brief is a new `worker-start` with a full new spec: the original brief, later directives, and the prior report and branch. This wins over the Orca guide's advice to continue a finished worker with `send`; use `send` only to steer a live worker or for a small clarification of a report. When a failed attempt's brief is unchanged (for example, a failed start), retry the same Task with `orca orchestration worker-start --environment local --task <task_id> --retry-of <dispatch_id> --worktree <placement> --agent <agent> --model <model> --effort <effort>`. `<placement>` is the failed attempt's workspace when it exists; otherwise use `new-child` with `--name` and `--base-branch`. Take agent, model, and effort from the route. Never use a new Task to get around Orca's circuit breaker; follow the recovery reference under Lifecycle. You own every child's work: review the diff yourself before integrating.
+**Fresh children by default** (pstack): a fix round, a re-review, or a retry with a changed brief is a new `worker-start` with a full new spec: the original brief, later directives, and the prior report and branch. This wins over the Orca guide's advice to continue a finished worker with `send`; use `send` only to steer a live worker or for a small clarification of a report. To retry an unchanged brief, follow the Orca recovery reference (see Lifecycle) with the route's agent, model, and effort; a retry in a new child also needs `--name` and `--base-branch`. You own every child's work: review the diff yourself before integrating.
 
 ### Lifecycle
-- Start independent workers from one shell command, about 4 at once (`references/parallel-start.md` in the Orca guide), then end your turn. Orca wakes you. Don't poll.
-- Workers finish with `worker_done`. Answer a question with `orca orchestration reply --id <message_id> --body '<answer>'`, steer with `orca orchestration send --to dispatch:<dispatch_id> --subject '<title>' --body '<message>'`, read the report with `orca orchestration worker-read --dispatch <dispatch_id>`, and cancel with `orca orchestration worker-stop --dispatch <dispatch_id>`.
-- On failure, follow `orca skills get orchestration --reference references/recovery-and-cleanup.md`.
+Starting, messaging, reading and stopping workers follow the Orca guide. For failures and retries, load `orca skills get orchestration --reference references/recovery-and-cleanup.md`.
 
 ### Worktrees and integration
+- When a bot coordinates, `current` is the bot's home, not this repo: give a current-worktree role a rest-runner workspace selector, and add `--repo name:rest-runner` to a new child.
 - New child worktree roles use `--worktree new-child --name <slug> --base-branch <task-branch>`; current worktree roles use `--worktree current` with neither `--name` nor `--base-branch`. Always pass `--base-branch` for a new child, so it starts from the task branch's commits rather than the repo default base. Uncommitted edits don't carry over, so commit before delegating. A fix round that needs the prior worker's branch passes that branch as `--base-branch`.
 - After an implementer or tester finishes: review its diff, then merge its branch into the task branch. Only then delegate the next worktree role (tester or reviewer), so it sees the change.
 - Parallel implementers only on disjoint files (**principle-separate-before-serializing-shared-state**). Otherwise run them one after another.
