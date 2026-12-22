@@ -100,16 +100,6 @@ it("retries each refused save until it succeeds or is cancelled", () => {
   expect(pending.hasPending).toBe(false);
 });
 
-it("retries an environment write before reloading and keeps the edit even if refused again", () => {
-  const calls: string[] = [];
-  const retry = () => calls.push("retry");
-  const reload = () => calls.push("reload");
-  saves.reloadAfterSaveFailure(true, retry, reload);
-  expect(calls).toEqual(["retry"]);
-  saves.reloadAfterSaveFailure(false, retry, reload);
-  expect(calls).toEqual(["retry", "reload"]);
-});
-
 it("Close saved also leaves a sending tab open", () => {
   const before = state([tab("sending", def("a", "/a")), tab("idle", def("b", "/b"))]);
   const after = T.closeSaved(before, () => false, undefined, (t) => t.id === "sending");

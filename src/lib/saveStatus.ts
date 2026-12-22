@@ -107,9 +107,3 @@ export class PendingSaves {
     }
   }
 }
-
-/** A refused write leaves local edits authoritative until they can be saved. */
-export function reloadAfterSaveFailure(refused: boolean, retry: () => void, reload: () => void): void {
-  if (refused) retry();
-  else reload();
-}

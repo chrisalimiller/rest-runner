@@ -64,7 +64,8 @@ import { looksLikeCurl, parseCurl, type CurlCommand, type CurlNote } from "./lib
 import { matchVariables, type VarSwap } from "./lib/curlVariables";
 import { SecretStatusBanner } from "./components/shell/SecretStatusBanner";
 import { hasSecretVars } from "./lib/secretsUi";
-import { environmentVars, guardFor, guardStyle, loadEnvironments, mergeHydrated, onSecretsHydrated, saveEnvironments, type Environment } from "./lib/environments";
+import { environmentVars, guardFor, guardStyle } from "./lib/environments";
+import { useEnvironments } from "./components/useEnvironments";
 import { loadCertificates, matchCertificate } from "./lib/certificates";
 import { convertLiteralToVariable, isAuthSecretPath } from "./lib/literalToVariable";
 import { setRequestStatus, setSectionStatus } from "./lib/sectionStatus";
@@ -125,7 +126,7 @@ import {
   type TabsState,
 } from "./lib/requestTabs";
 import { exampleChoice, followSample, restoredSends, runtimesAfterRestore, staleSample, undoLoad, type ExampleChoice } from "./lib/requestWiring";
-import { commitSave, PendingSaves, recordSave, reloadAfterSaveFailure, saveFailureMessage, type SaveAttempt, type SaveFailures, type SaveStore, type SaveTarget } from "./lib/saveStatus";
+import { commitSave, PendingSaves, recordSave, saveFailureMessage, type SaveAttempt, type SaveFailures, type SaveStore, type SaveTarget } from "./lib/saveStatus";
 import { planExample, planInsert, planRemoveSample, planSave, planSetSample, resolveDest, sampleKey, saveKey, storedVersion } from "./lib/requestSaves";
 import { applySendChanges, changeByHand, initScriptVars, startSend, undoByHand, type ManualChange, type ScriptVarsState } from "./lib/scriptVars";
 import { SaveFailureNotice } from "./components/request/SaveFailureNotice";
@@ -358,12 +359,7 @@ export default function App({ active = true, shell, command }: Props) {
     cancelSave("dialog");
     showDialog(next);
   };
-  const [environments, setEnvironments] = useState<Environment[]>(loadEnvironments);
-  // The keychain can finish loading (or be retried) after first render: fill in secrets without losing edits.
-  useEffect(() => onSecretsHydrated(() => {
-    const fresh = loadEnvironments();
-    setEnvironments((cur) => mergeHydrated(cur, fresh));
-  }), []);
+  const { environments, setEnvironments, storeEnvironments } = useEnvironments();
   const [activeEnvId, setActiveEnvId] = useState<string | null>(() => load<string | null>(ACTIVE_ENV_KEY, null, isString));
   const [showEnvEditor, setShowEnvEditor] = useState(false);
   const [focusVarId, setFocusVarId] = useState<string | undefined>(undefined);
@@ -474,7 +470,7 @@ export default function App({ active = true, shell, command }: Props) {
     // Responses make history larger; if storage is full, drop the oldest responses until it fits.
     history: () => fitHistory(history, (h) => save(HISTORY_KEY, h)) !== null,
     scriptVars: () => save(SCRIPT_VARS_KEY, scriptVars),
-    environments: () => saveEnvironments(environments),
+    environments: () => storeEnvironments(),
   };
   const write = (store: SaveStore) => recordStore(store, writers[store]());
   /** For explicit saves: the collections change on screen only once storage has taken them. */
@@ -992,12 +988,13 @@ export default function App({ active = true, shell, command }: Props) {
 
   const retrySaves = () => {
     saveFailures.forEach(write);
+    // The other sections read them again, so what they show next includes what was just stored.
+    if (saveFailures.includes("environments")) shell.onDataChanged(["environments"]);
     pendingSaves.retry();
     setHasPendingSaves(pendingSaves.hasPending);
   };
-  const reloadEnvironments = () => reloadAfterSaveFailure(
-    saveFailures.includes("environments"), () => write("environments"), () => setEnvironments(loadEnvironments()),
-  );
+  /** Reads what other sections and imports stored since; anything refused here is applied on top. */
+  const reloadEnvironments = () => write("environments");
 
   const expand = (...ids: (string | null | undefined)[]) =>
     setExpanded((set) => {
