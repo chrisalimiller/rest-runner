@@ -1,6 +1,7 @@
 .save-failure {
   position: fixed;
-  top: 8px;
+  /* Below the top bar, which holds search, the environment picker and the window buttons. */
+  top: calc(var(--topbar-h) + 6px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 310;
