@@ -3,342 +3,210 @@
   "judgment-prose": null,
   "implementation": {
     "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-sonnet-5-5",
-      "options": {
-        "effort": "medium"
-      }
-    }
+    "agent": "claude",
+    "model": "claude-sonnet-5-6",
+    "effort": "medium"
   },
   "feature": {
     "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-sonnet-5-5",
-      "options": {
-        "effort": "medium"
-      }
-    }
+    "agent": "claude",
+    "model": "claude-sonnet-5-6",
+    "effort": "medium"
   },
   "refactoring": {
     "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-sonnet-5-5",
-      "options": {
-        "effort": "medium"
-      }
-    }
+    "agent": "claude",
+    "model": "claude-sonnet-5-6",
+    "effort": "medium"
   },
   "bug-fix": {
     "vendor": "openai",
-    "target": {
-      "providerInstanceId": "codex",
-      "model": "gpt-6.2-sol",
-      "options": {
-        "reasoningEffort": "medium"
-      }
-    }
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
   },
   "perf-issue": {
     "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-sonnet-5-5",
-      "options": {
-        "effort": "medium"
-      }
-    }
+    "agent": "claude",
+    "model": "claude-sonnet-5-6",
+    "effort": "medium"
   },
   "hillclimb": {
     "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-sonnet-5-5",
-      "options": {
-        "effort": "medium"
-      }
-    }
+    "agent": "claude",
+    "model": "claude-sonnet-5-6",
+    "effort": "medium"
   },
   "prototype": {
     "vendor": "openai",
-    "target": {
-      "providerInstanceId": "codex",
-      "model": "gpt-6.2-sol",
-      "options": {
-        "reasoningEffort": "medium"
-      }
-    }
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
   },
   "swarm-edit": {
     "vendor": "openai",
-    "target": {
-      "providerInstanceId": "codex",
-      "model": "gpt-6.2-sol",
-      "options": {
-        "reasoningEffort": "medium"
-      }
-    }
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
   },
   "research": {
     "vendor": "openai",
-    "target": {
-      "providerInstanceId": "codex",
-      "model": "gpt-6.2-sol",
-      "options": {
-        "reasoningEffort": "medium"
-      }
-    }
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
   },
   "runtime-forensics": {
     "vendor": "openai",
-    "target": {
-      "providerInstanceId": "codex",
-      "model": "gpt-6.2-sol",
-      "options": {
-        "reasoningEffort": "medium"
-      }
-    }
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
   },
   "trace-forensics": {
     "vendor": "openai",
-    "target": {
-      "providerInstanceId": "codex",
-      "model": "gpt-6.2-sol",
-      "options": {
-        "reasoningEffort": "medium"
-      }
-    }
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
   },
   "transcript-analysis": {
     "vendor": "openai",
-    "target": {
-      "providerInstanceId": "codex",
-      "model": "gpt-6.1-terra",
-      "options": {
-        "reasoningEffort": "medium"
-      }
-    }
+    "agent": "codex",
+    "model": "gpt-6.1-terra",
+    "effort": "medium"
   },
   "architecture": {
     "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-opus-5-5",
-      "options": {
-        "effort": "medium"
-      }
-    }
+    "agent": "claude",
+    "model": "claude-opus-5-6",
+    "effort": "medium"
   },
   "watcher": {
     "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-sonnet-5-5",
-      "options": {
-        "effort": "medium"
-      }
-    }
+    "agent": "claude",
+    "model": "claude-sonnet-5-6",
+    "effort": "medium"
   },
   "verification": {
     "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-sonnet-5-5",
-      "options": {
-        "effort": "medium"
-      }
-    }
+    "agent": "claude",
+    "model": "claude-sonnet-5-6",
+    "effort": "medium"
   },
   "swarm-verify": {
     "vendor": "openai",
-    "target": {
-      "providerInstanceId": "codex",
-      "model": "gpt-6.1-terra",
-      "options": {
-        "reasoningEffort": "medium"
-      }
-    }
+    "agent": "codex",
+    "model": "gpt-6.1-terra",
+    "effort": "medium"
   },
   "swarm-research": {
     "vendor": "openai",
-    "target": {
-      "providerInstanceId": "codex",
-      "model": "gpt-6.1-terra",
-      "options": {
-        "reasoningEffort": "medium"
-      }
-    }
+    "agent": "codex",
+    "model": "gpt-6.1-terra",
+    "effort": "medium"
   },
   "review": {
     "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-opus-5-5",
-      "options": {
-        "effort": "xhigh"
-      }
-    }
+    "agent": "claude",
+    "model": "claude-opus-5-6",
+    "effort": "xhigh"
   },
   "no-comments": {
     "vendor": "openai",
-    "target": {
-      "providerInstanceId": "codex",
-      "model": "gpt-6.2-sol",
-      "options": {
-        "reasoningEffort": "low"
-      }
-    }
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
   },
   "interrogate": [
     {
       "vendor": "anthropic",
-      "target": {
-        "providerInstanceId": "claudeAgent",
-        "model": "claude-opus-5-5",
-        "options": {
-          "effort": "medium"
-        }
-      }
+      "agent": "claude",
+      "model": "claude-opus-5-6",
+      "effort": "medium"
     },
     {
       "vendor": "openai",
-      "target": {
-        "providerInstanceId": "codex",
-        "model": "gpt-6.2-sol",
-        "options": {
-          "reasoningEffort": "medium"
-        }
-      }
+      "agent": "codex",
+      "model": "gpt-6.2-sol",
+      "effort": "medium"
     },
     {
       "vendor": "google",
-      "target": {
-        "providerInstanceId": "antigravity",
-        "model": "gemini-4-neon",
-        "options": {
-          "thought_level": "medium"
-        }
-      }
+      "agent": "antigravity",
+      "model": "gemini-4-neon",
+      "effort": "medium"
     }
   ],
   "arena-runners": [
     {
       "vendor": "anthropic",
-      "target": {
-        "providerInstanceId": "claudeAgent",
-        "model": "claude-opus-5-5",
-        "options": {
-          "effort": "medium"
-        }
-      }
+      "agent": "claude",
+      "model": "claude-opus-5-6",
+      "effort": "medium"
     },
     {
       "vendor": "openai",
-      "target": {
-        "providerInstanceId": "codex",
-        "model": "gpt-6.2-sol",
-        "options": {
-          "reasoningEffort": "medium"
-        }
-      }
+      "agent": "codex",
+      "model": "gpt-6.2-sol",
+      "effort": "medium"
     },
     {
       "vendor": "google",
-      "target": {
-        "providerInstanceId": "antigravity",
-        "model": "gemini-4-neon",
-        "options": {
-          "thought_level": "medium"
-        }
-      }
+      "agent": "antigravity",
+      "model": "gemini-4-neon",
+      "effort": "medium"
     }
   ],
   "arena-judges": [
     {
       "vendor": "anthropic",
-      "target": {
-        "providerInstanceId": "claudeAgent",
-        "model": "claude-opus-5-5",
-        "options": {
-          "effort": "medium"
-        }
-      }
+      "agent": "claude",
+      "model": "claude-opus-5-6",
+      "effort": "medium"
     },
     {
       "vendor": "google",
-      "target": {
-        "providerInstanceId": "antigravity",
-        "model": "gemini-4-neon",
-        "options": {
-          "thought_level": "medium"
-        }
-      }
+      "agent": "antigravity",
+      "model": "gemini-4-neon",
+      "effort": "medium"
     },
     {
       "vendor": "openai",
-      "target": {
-        "providerInstanceId": "codex",
-        "model": "gpt-6.2-sol",
-        "options": {
-          "reasoningEffort": "medium"
-        }
-      }
+      "agent": "codex",
+      "model": "gpt-6.2-sol",
+      "effort": "medium"
     }
   ],
   "eval-candidates": [
     {
       "vendor": "anthropic",
-      "target": {
-        "providerInstanceId": "claudeAgent",
-        "model": "claude-opus-5-5",
-        "options": {
-          "effort": "medium"
-        }
-      }
+      "agent": "claude",
+      "model": "claude-opus-5-6",
+      "effort": "medium"
     },
     {
       "vendor": "openai",
-      "target": {
-        "providerInstanceId": "codex",
-        "model": "gpt-6.2-sol",
-        "options": {
-          "reasoningEffort": "medium"
-        }
-      }
+      "agent": "codex",
+      "model": "gpt-6.2-sol",
+      "effort": "medium"
     },
     {
       "vendor": "google",
-      "target": {
-        "providerInstanceId": "antigravity",
-        "model": "gemini-4-neon",
-        "options": {
-          "thought_level": "medium"
-        }
-      }
+      "agent": "antigravity",
+      "model": "gemini-4-neon",
+      "effort": "medium"
     }
   ],
   "eval-judges": [
     {
       "vendor": "anthropic",
-      "target": {
-        "providerInstanceId": "claudeAgent",
-        "model": "claude-opus-5-5",
-        "options": {
-          "effort": "medium"
-        }
-      }
+      "agent": "claude",
+      "model": "claude-opus-5-6",
+      "effort": "medium"
     },
     {
       "vendor": "openai",
-      "target": {
-        "providerInstanceId": "codex",
-        "model": "gpt-6.2-sol",
-        "options": {
-          "reasoningEffort": "medium"
-        }
-      }
+      "agent": "codex",
+      "model": "gpt-6.2-sol",
+      "effort": "medium"
     }
   ]
 }
