@@ -576,7 +576,7 @@ export function fitTabs(state: TabsState, save: (tabs: StoredTabs) => boolean): 
 }
 
 /**
- * For a save the person asked for: when storage refuses it, gives up stored closed drafts, oldest first, until it
+ * For a write that matters more than closed drafts: when storage refuses it, gives up stored closed drafts, oldest first, until it
  * fits. They stay reopenable while the app is open. `stored` is the tab record as it is in storage now.
  */
 export function saveOverDrafts(write: () => boolean, stored: StoredTabs | null, saveTabs: (tabs: StoredTabs) => boolean): boolean {

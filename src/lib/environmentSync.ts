@@ -46,21 +46,6 @@ export function mergeEnvironments(base: readonly Environment[], mine: readonly E
   return mergeById(base, mine, stored, (b, m, s) => ({ ...mergeFields(b, m, s), vars: mergeById(b.vars, m.vars, s.vars, mergeFields) }));
 }
 
-/**
- * The keychain takes a secret even when local storage refuses the rest. Such a value is still waiting to be
- * stored, so the base keeps the old one and the edit stays this section's.
- */
-function keepSecretsPending(stored: Environment[], base: readonly Environment[], mine: readonly Environment[]): Environment[] {
-  return stored.map((env) => ({
-    ...env,
-    vars: env.vars.map((v) => {
-      const was = base.find((e) => e.id === env.id)?.vars.find((x) => x.id === v.id);
-      const now = mine.find((e) => e.id === env.id)?.vars.find((x) => x.id === v.id);
-      return v.secret && was && now && now.value !== was.value ? { ...v, value: was.value } : v;
-    }),
-  }));
-}
-
 /** What one section last read or stored. */
 export class EnvironmentCopy {
   private base: Environment[] = [];
@@ -79,11 +64,11 @@ export class EnvironmentCopy {
 
   /** Applies this section's changes to storage. `list` is what to show, whether or not storage took it. */
   write(mine: Environment[]): { saved: boolean; list: Environment[] } {
-    const stored = loadEnvironments();
-    const merged = mergeEnvironments(this.base, mine, stored);
+    const merged = mergeEnvironments(this.base, mine, loadEnvironments());
     const list = same(merged, mine) ? mine : merged;
     const saved = saveEnvironments(list);
-    this.base = saved ? list : keepSecretsPending(stored, this.base, mine);
+    // The keychain takes secrets even when local storage refuses the rest, so read what is stored now.
+    this.base = saved ? list : loadEnvironments();
     return { saved, list };
   }
 }

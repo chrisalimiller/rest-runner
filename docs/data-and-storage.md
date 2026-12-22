@@ -93,7 +93,7 @@ The banner appears only when some variable is marked secret, and can be dismisse
 
 ## Limits
 
-- Local storage is limited in size (typically a few MB). In Requests, if collections, open tabs, history, script variables or environments cannot be saved, a notice names them and offers **Retry**. If it is full, open tabs and saves you ask for take priority over closed drafts, which can still be reopened until you close the app. History is saved without responses starting with the oldest entries; a suite's CSV data over 2 MB is used for the run but not saved with the suite; and the app shows a notice when suites cannot be saved.
+- Local storage is limited in size (typically a few MB). In Requests, if collections, open tabs, history, script variables or environments cannot be saved, a notice names them and offers **Retry**. If it is full, open tabs and collections take priority over closed drafts, which can still be reopened until you close the app. History is saved without responses starting with the oldest entries; a suite's CSV data over 2 MB is used for the run but not saved with the suite; and the app shows a notice when suites cannot be saved.
 - Reports you export (HTML and CSV) are plain files you can save anywhere. They are not tracked by the app.
 
 ## Backing up and moving to another computer

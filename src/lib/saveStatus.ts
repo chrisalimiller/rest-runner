@@ -53,8 +53,11 @@ export interface SaveTarget {
   withRequest?: boolean;
 }
 
+/** `seen` is the stored version the action was made on, or the one an older action wrote in the same Retry. */
+export type SaveAction = (seen?: string) => SaveAttempt;
+
 interface Pending {
-  run: () => SaveAttempt;
+  run: SaveAction;
   target?: SaveTarget;
   seen?: string;
 }
@@ -70,9 +73,9 @@ export class PendingSaves {
     return this.actions.size > 0;
   }
 
-  attempt(key: string, run: () => SaveAttempt, target?: SaveTarget): void {
+  attempt(key: string, run: SaveAction, target?: SaveTarget): void {
     const entry = { run, target, seen: target?.version() };
-    const result = run();
+    const result = run(entry.seen);
     if (result === "gone") return;
     this.actions.delete(key);
     if (result === "refused") this.actions.set(key, entry);
@@ -96,7 +99,7 @@ export class PendingSaves {
     queue.forEach(([key, entry], i) => {
       if (this.actions.get(key) !== entry) return;
       if (stale(entry)) return this.drop(key, entry);
-      const result = entry.run();
+      const result = entry.run(entry.seen);
       if (result === "refused") return;
       this.actions.delete(key);
       const id = entry.target?.id;

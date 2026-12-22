@@ -130,7 +130,7 @@ import {
 } from "./lib/requestTabs";
 import { exampleChoice, followSample, restoredSends, runtimesAfterRestore, staleSample, undoLoad, type ExampleChoice } from "./lib/requestWiring";
 import { commitSave, PendingSaves, recordSave, saveFailureMessage, type SaveAttempt, type SaveFailures, type SaveStore, type SaveTarget } from "./lib/saveStatus";
-import { planExample, planInsert, planRemoveSample, planSave, planSetSample, resolveDest, sampleKey, saveKey, storedVersion, holds } from "./lib/requestSaves";
+import { planExample, planInsert, planRemoveSample, planSave, planSetSample, removeSampleKey, resolveDest, sampleKey, saveKey, storedVersion, holds } from "./lib/requestSaves";
 import { applySendChanges, changeByHand, initScriptVars, startSend, undoByHand, type ManualChange, type ScriptVarsState } from "./lib/scriptVars";
 import { SaveFailureNotice } from "./components/request/SaveFailureNotice";
 import { ACTIVE_ENV_KEY, isArray, isString, isStringArray, isStringRecord, load, save } from "./lib/storage";
@@ -345,8 +345,8 @@ export default function App({ active = true, shell, command }: Props) {
   const [saveFailures, setSaveFailures] = useState<SaveFailures>([]);
   const [pendingSaves] = useState(() => new PendingSaves());
   const [hasPendingSaves, setHasPendingSaves] = useState(false);
-  const attemptSave = (key: string, save: (latest: Collection[]) => SaveAttempt, target?: SaveTarget) => {
-    pendingSaves.attempt(key, () => save(collectionsRef.current), target);
+  const attemptSave = (key: string, save: (latest: Collection[], seen?: string) => SaveAttempt, target?: SaveTarget) => {
+    pendingSaves.attempt(key, (seen) => save(collectionsRef.current, seen), target);
     setHasPendingSaves(pendingSaves.hasPending);
   };
   const cancelSave = (key: string) => {
@@ -466,9 +466,11 @@ export default function App({ active = true, shell, command }: Props) {
   const recordStore = useCallback((store: SaveStore, ok: boolean) => {
     setSaveFailures((f) => recordSave(f, store, ok));
   }, []);
+  /** Collections matter more than closed drafts, which stay reopenable until the app closes. */
+  const saveCollections = (value: Collection[]) => saveOverDrafts(() => save(COLLECTIONS_KEY, value), load<StoredTabs | null>(TABS_KEY, null), (t) => save(TABS_KEY, t));
   /** How each store is written from the current state; the effects below and Retry both use these. */
   const writers: Record<SaveStore, () => boolean> = {
-    collections: () => save(COLLECTIONS_KEY, collections),
+    collections: () => saveCollections(collections),
     tabs: () => fitTabs(tabsRef.current, (value) => save(TABS_KEY, value)),
     // Responses make history larger; if storage is full, drop the oldest responses until it fits.
     history: () => fitHistory(history, (h) => save(HISTORY_KEY, h)) !== null,
@@ -482,8 +484,7 @@ export default function App({ active = true, shell, command }: Props) {
   };
   /** For explicit saves: the collections change on screen only once storage has taken them. */
   const commitCollections = (next: Collection[]): boolean => {
-    // The save matters more than closed drafts, which stay reopenable until the app closes.
-    const result = commitSave(next, (value) => saveOverDrafts(() => save(COLLECTIONS_KEY, value), load<StoredTabs | null>(TABS_KEY, null), (t) => save(TABS_KEY, t)));
+    const result = commitSave(next, saveCollections);
     if (!result.saved) return false;
     collectionsRef.current = result.value;
     setCollections(result.value);
@@ -936,7 +937,7 @@ export default function App({ active = true, shell, command }: Props) {
   const cancel = () => aborts.current.get(activeId)?.abort();
 
   /** Takes back the sample response a save left behind, unless it has been replaced since. */
-  const removeSample = (exampleId: string, sample: SampleResponse) => attemptSave(sampleKey(exampleId), (latest) => {
+  const removeSample = (exampleId: string, sample: SampleResponse) => attemptSave(removeSampleKey(exampleId), (latest) => {
     const plan = planRemoveSample(latest, exampleId, sample);
     if ("gone" in plan) return "gone";
     if (!commitCollections(plan.next)) return "refused";
@@ -982,7 +983,6 @@ export default function App({ active = true, shell, command }: Props) {
   const setSample = (sample: SentSample) => {
     const { id, name } = def;
     const found = locate(collectionsRef.current, id);
-    const seen = storedVersion(collectionsRef.current, id);
     const notStored = (why: string) => notify(`The sample response of "${name}" was not saved: ${why}.`);
     // Its own key and no staleness: saving the request while this waits leaves it waiting.
     const target: SaveTarget = {
@@ -991,7 +991,7 @@ export default function App({ active = true, shell, command }: Props) {
       outlives: true,
       withRequest: found?.kind === "example" && requestDiffers(found.example.request, sample.def),
     };
-    attemptSave(sampleKey(id), (latest) => {
+    attemptSave(sampleKey(id), (latest, seen) => {
       const before = locate(latest, id);
       const plan = planSetSample(latest, id, sample, seen);
       if ("gone" in plan) {

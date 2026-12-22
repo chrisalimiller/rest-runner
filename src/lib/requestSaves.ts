@@ -13,6 +13,8 @@ export type DestinationChoice = { dest: Destination; newFolder?: string } | { ne
 /** Pending-save keys: one per request for its definition and one for its sample, whatever tab it is in. */
 export const saveKey = (requestId: string) => `save:${requestId}`;
 export const sampleKey = (requestId: string) => `sample:${requestId}`;
+/** Its own key, so that removing an old sample leaves a newer one waiting. */
+export const removeSampleKey = (requestId: string) => `remove-sample:${requestId}`;
 
 const stored = (collections: Collection[], id: string): RequestDef | undefined => {
   const found = locate(collections, id);

@@ -1,6 +1,6 @@
 .save-failure {
   position: fixed;
-  /* Below the top bar, which holds search, the environment picker and the window buttons. */
+  /* In the space opened below the top bar, so it covers no control. */
   top: calc(var(--topbar-h) + 6px);
   left: 50%;
   transform: translateX(-50%);
@@ -17,7 +17,15 @@
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
 }
 
-/* Dialogs and quick open sit below the notice, so it covers none of their buttons or fields. */
+/* Sections and side panels start below the notice, and so do dialogs and quick open. */
+body:has(.save-failure) .mode > .topbar {
+  margin-bottom: 64px;
+}
+
+body:has(.save-failure) .app-body > .side-panel-slot {
+  top: calc(var(--topbar-h) + 64px);
+}
+
 body:has(.save-failure) .modal-backdrop {
   padding: calc(var(--topbar-h) + 70px) 0 16px;
 }
