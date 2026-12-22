@@ -305,6 +305,7 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, state, 
           target={connect}
           findRequest={findRequest}
           state={state}
+          blocked={blocked}
           onRunSample={onRunSample}
           onStop={onStop}
           onCancel={() => setConnect(null)}

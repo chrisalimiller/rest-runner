@@ -47,7 +47,7 @@ import { TitleSwitcher } from "../shell/TitleSwitcher";
 import { useCollapsed } from "../shell/useCollapsed";
 import { navHandleProps, useNavWidth } from "../useNavWidth";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
-import { EnvironmentBar } from "./EnvironmentBar";
+import { EnvironmentBar, environmentLabel } from "./EnvironmentBar";
 import { StartFromRequest } from "./StartFromRequest";
 import { ToolBuild, type StarterHints } from "./ToolBuild";
 import { UnsavedDialog } from "./UnsavedDialog";
@@ -110,7 +110,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   const [starter, setStarter] = useState<Starter | null>(null);
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   // The confirm step of an Action button: the dialog on screen, and the answer it will give.
-  const [asking, setAsking] = useState<{ action: string; request: string; guard: { name: string; cssColor: string } | null; text?: string; answer: (ok: boolean) => void } | null>(null);
+  const [asking, setAsking] = useState<{ action: string; request: string; toolId: string; environmentId: string | null; environmentName: string; guard: { name: string; cssColor: string } | null; text?: string; answer: (ok: boolean) => void } | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
   const scripts = useScriptRunner();
@@ -193,8 +193,20 @@ export function ToolsApp({ active, shell, command }: Props) {
   // Read the environment again at send time in case it changed since render.
   const on = tool ? resolveToolEnvironment(tool, environments, appEnvironmentId) : null;
   const environment = on?.usable ? on.environment : null;
+  const questionCurrent = active && asking && on?.usable && asking.toolId === tool?.id
+    && asking.environmentId === (environment?.id ?? null) && asking.environmentName === environmentLabel(environment);
+  useEffect(() => {
+    if (asking && !questionCurrent) {
+      asking.answer(false);
+      setAsking(null);
+    }
+  }, [asking, questionCurrent]);
   const guardInfo = guardFor(environment);
   const guard = guardInfo ? { name: guardInfo.name, cssColor: guardInfo.cssColor } : null;
+
+  const retryAlone = (t: Tool, s: SessionState, callId: string, requests: RequestLookup, env: Pick<EnvironmentDeps, "environmentId" | "environmentName">) =>
+    canRetryAlone(t, callId, requests) && answersElsewhere(s, { id: env.environmentId, name: env.environmentName }) === null;
+  const displayedEnvironment = { environmentId: environment?.id ?? null, environmentName: environment?.name };
 
   const blockedBy = (s: SessionState): string | undefined => {
     if (on && !on.usable) return "The locked environment was deleted.";
@@ -321,16 +333,17 @@ export function ToolsApp({ active, shell, command }: Props) {
     [buildRegistry, scripts],
   );
   /** Asks before an Action button sends: on a coloured environment, or when the block has confirm text. */
-  const askToConfirm = useCallback((t: Tool, callId: string, guard: { name: string; cssColor: string } | null): Promise<boolean> => {
+  const askToConfirm = useCallback((t: Tool, callId: string, env: EnvironmentDeps, guard: { name: string; cssColor: string } | null): Promise<boolean> => {
     const call = t.calls.find((c) => c.id === callId);
     const block = t.blocks.find((b) => b.type === "action" && b.callId === callId);
     const line = requestLine(call ? readRequests()(call.requestId) : null);
     return new Promise<boolean>((resolve) =>
-      setAsking({ action: block?.title || call?.name || "Action", request: line ? `${line.method} ${line.path}` : "", guard, text: block?.text?.trim() || undefined, answer: resolve }),
+      setAsking({ toolId: t.id, environmentId: env.environmentId, environmentName: environmentLabel(env.environment), action: block?.title || call?.name || "Action", request: line ? `${line.method} ${line.path}` : "", guard, text: block?.text?.trim() || undefined, answer: resolve }),
     );
   }, []);
   const answerAsk = (ok: boolean) => {
-    asking?.answer(ok);
+    const current = tool && sendingTo(tool);
+    asking?.answer(ok && !!questionCurrent && !!current && asking.environmentId === current.environmentId && asking.environmentName === environmentLabel(current.environment));
     setAsking(null);
   };
   /** An Action button: runs the write call with the answers on screen. Never part of Look up. */
@@ -343,7 +356,7 @@ export function ToolsApp({ active, shell, command }: Props) {
       await s.runAction(
         t,
         callId,
-        { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, share: shareFor(env, true), confirm: (guard) => askToConfirm(t, callId, guard ? { name: guard.name, cssColor: guard.cssColor } : null) },
+        { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, share: shareFor(env, true), confirm: (guard) => askToConfirm(t, callId, env, guard ? { name: guard.name, cssColor: guard.cssColor } : null) },
         !!block?.text?.trim(),
       );
     },
@@ -358,7 +371,7 @@ export function ToolsApp({ active, shell, command }: Props) {
     const env = sendingTo(t);
     if (!env) return;
     // Retry the whole lookup to avoid mixing environments on one page.
-    if (!canRetryAlone(t, callId, requests) || answersElsewhere(s.getState(), { id: env.environmentId, name: env.environmentName }) !== null) return whole();
+    if (!retryAlone(t, s.getState(), callId, requests, env)) return whole();
     await s.retryCall(t, callId, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
   };
   /** Retry in a table cell: sends only that item of a call that runs once per item. */
@@ -822,7 +835,7 @@ export function ToolsApp({ active, shell, command }: Props) {
                   guard,
                   environmentId: environment?.id ?? null,
                   blocked: blockedBy(buildState),
-                  retryAlone: (callId) => canRetryAlone(draft ?? tool, callId, findRequest),
+                  retryAlone: (callId) => retryAlone(draft ?? tool, buildState, callId, findRequest, displayedEnvironment),
                 }}
               />
             ) : (
@@ -850,7 +863,7 @@ export function ToolsApp({ active, shell, command }: Props) {
                   guard,
                   environmentId: environment?.id ?? null,
                   blocked: blockedBy(state),
-                  retryAlone: (callId) => canRetryAlone(tool, callId, findRequest),
+                  retryAlone: (callId) => retryAlone(tool, state, callId, findRequest, displayedEnvironment),
                   onOpenRequest: shell.onOpenRequest,
                   onCopy: copy,
                   onPick: (callId, index, listId) => session.choosePick(callId, index, listId),
@@ -909,7 +922,7 @@ export function ToolsApp({ active, shell, command }: Props) {
           }}
         />
       )}
-      {asking && <ConfirmActionDialog action={asking.action} request={asking.request} guard={asking.guard} text={asking.text} onConfirm={() => answerAsk(true)} onCancel={() => answerAsk(false)} />}
+      {asking && questionCurrent && <ConfirmActionDialog action={asking.action} environmentName={asking.environmentName} request={asking.request} guard={asking.guard} text={asking.text} onConfirm={() => answerAsk(true)} onCancel={() => answerAsk(false)} />}
       {shell.section === "tools" && tool && (
         <SectionVariablesPanel
           environments={environments}

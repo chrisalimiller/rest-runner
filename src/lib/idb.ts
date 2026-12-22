@@ -5,11 +5,8 @@ const BLOCKED = "another REST Runner window is holding the run history open. Clo
 const SLOW = "the run history did not open in time. If another REST Runner window is open, close it and try again.";
 
 /**
- * Opens an IndexedDB database without ever waiting forever:
- * - another window on an older version blocks the upgrade: rejects with a clear message;
- * - another window upgrades or deletes the database: this connection closes so it never blocks them,
- *   and the next call opens it again;
- * - the open is stuck behind something else (a pending delete): rejects after `timeoutMs`.
+ * Opens an IndexedDB database and closes the connection when another window requests a version change.
+ * A blocked open rejects immediately and a slow open times out unless the caller passes null to wait for either.
  */
 export function openDatabase(
   indexedDb: IDBFactory,
@@ -18,7 +15,7 @@ export function openDatabase(
   /** `tx` is the upgrade's own transaction, so an upgrade can reach stores that already exist (to add an index, say). */
   upgrade: (db: IDBDatabase, tx: IDBTransaction, oldVersion: number) => void,
   onClosed: () => void,
-  timeoutMs = DB_TIMEOUT_MS,
+  timeoutMs: number | null = DB_TIMEOUT_MS,
 ): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolve, reject) => {
     let gaveUp = false;
@@ -28,10 +25,10 @@ export function openDatabase(
       clearTimeout(timer);
       reject(error);
     };
-    const timer = setTimeout(() => fail(new Error(SLOW)), timeoutMs);
+    const timer = timeoutMs === null ? undefined : setTimeout(() => fail(new Error(SLOW)), timeoutMs);
     const req = indexedDb.open(name, version);
     req.onupgradeneeded = (e) => upgrade(req.result, req.transaction!, e.oldVersion);
-    req.onblocked = () => fail(new Error(BLOCKED));
+    if (timeoutMs !== null) req.onblocked = () => fail(new Error(BLOCKED));
     req.onsuccess = () => {
       const db = req.result;
       // Opened after we stopped waiting: let it go so it blocks nobody.

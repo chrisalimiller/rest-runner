@@ -34,39 +34,48 @@ function toolEnvironments(): Map<string, string> {
 }
 
 /** Move legacy readings in the IndexedDB version transaction. Merge collisions, keeping one reading per timestamp. */
-function nameEnvironments(store: IDBObjectStore) {
-  const environments = toolEnvironments();
-  const request = store.openCursor();
-  request.onsuccess = () => {
-    const cursor = request.result;
-    if (!cursor) return;
-    const point = cursor.value as MetricPoint;
-    const environmentId = environments.get(point.toolId);
-    const metricKey = environmentId ? withEnvironment(point.metricKey, environmentId) : point.metricKey;
-    if (metricKey !== point.metricKey) {
-      cursor.delete();
-      store.put({ ...point, metricKey });
-    }
-    cursor.continue();
-  };
+function nameEnvironments(store: IDBObjectStore, environments: ReadonlyMap<string, string>) {
+  if (environments.size === 0) return;
+  // Build the time index once after moving the points instead of updating it for every old and new key.
+  store.deleteIndex(BY_AT);
+  let remaining = environments.size;
+  for (const [toolId, environmentId] of environments) {
+    const request = store.getAll(ofTool(toolId)) as IDBRequest<MetricPoint[]>;
+    request.onsuccess = () => {
+      const keys = new Map<string, string>();
+      for (const point of request.result) {
+        let metricKey = keys.get(point.metricKey);
+        if (metricKey === undefined) {
+          metricKey = withEnvironment(point.metricKey, environmentId);
+          keys.set(point.metricKey, metricKey);
+          if (metricKey !== point.metricKey) store.delete(ofMetric(toolId, point.metricKey));
+        }
+        if (metricKey === point.metricKey) continue;
+        store.put({ ...point, metricKey });
+      }
+      if (--remaining === 0) store.createIndex(BY_AT, "at");
+    };
+  }
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openMetricsDb(): Promise<IDBDatabase> {
   if (!dbPromise) {
+    const environments = toolEnvironments();
     dbPromise = openDatabase(
       indexedDB,
       METRICS_DB,
       METRICS_DB_VERSION,
       (db, tx) => {
-        if (db.objectStoreNames.contains(POINTS)) return nameEnvironments(tx.objectStore(POINTS));
+        if (db.objectStoreNames.contains(POINTS)) return nameEnvironments(tx.objectStore(POINTS), environments);
         const store = db.createObjectStore(POINTS, { keyPath: ["toolId", "metricKey", "at"] });
         store.createIndex(BY_AT, "at");
       },
       () => {
         dbPromise = null;
       },
+      null,
     ).catch((e) => {
       dbPromise = null;
       throw e;
