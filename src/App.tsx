@@ -444,7 +444,11 @@ export default function App({ active = true, shell, command }: Props) {
       ? [located.collection.name, ...located.path.map((f) => f.name), ...(located.kind === "example" ? [located.node.request.name] : [])]
       : [];
 
-  const recordStore = useCallback((store: SaveStore, ok: boolean) => setSaveFailures((f) => recordSave(f, store, ok)), []);
+  const recordStore = useCallback((store: SaveStore, ok: boolean) => {
+    setSaveFailures((f) => recordSave(f, store, ok));
+    // Once collections store again, a save refused earlier is no longer Retry's to repeat.
+    if (ok && store === "collections") setFailedSaveTab(null);
+  }, []);
   /** How each store is written from the current state; the effects below and Retry both use these. */
   const writers: Record<SaveStore, () => boolean> = {
     collections: () => save(COLLECTIONS_KEY, collections),
@@ -891,8 +895,7 @@ export default function App({ active = true, shell, command }: Props) {
     const copy = structuredClone(tab.def);
     const stale = staleSample(collections, copy);
     const saved = commitCollections(found.kind === "request" ? updateRequest(collections, copy) : updateExample(collections, copy));
-    setFailedSaveTab(saved ? null : tabId);
-    if (!saved) return;
+    if (!saved) return setFailedSaveTab(tabId);
     const message = found.kind === "request" ? `Saved "${copy.name}".` : `Saved example "${copy.name}".`;
     if (!stale) return notify(message);
     toast.show({ message: `${message} Its sample response is from an earlier version of the request.`, action: { label: "Remove sample", onAction: () => removeSample(copy.id, stale) } });
