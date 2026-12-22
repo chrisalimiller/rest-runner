@@ -807,7 +807,7 @@ export function ToolsApp({ active, shell, command }: Props) {
                 onSave={() => void saveDraft()}
                 onDiscard={() => dropDraft(tool.id)}
                 onRunSample={(t) => void runSample(t)}
-              blocked={deleted}
+                blocked={deleted}
                 onStop={() => buildSession.stop()}
                 starter={starterHints}
                 onStarterView={chooseStarterView}
