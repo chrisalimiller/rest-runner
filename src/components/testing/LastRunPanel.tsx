@@ -30,7 +30,7 @@ function groupSummary(g: FailureGroup, total: number, csv: boolean): string {
 export function LastRunPanel({ live, run, onOpenReport }: Props) {
   const [message, setMessage] = useState<string | null>(null);
   const times = useMemo(() => (run ? testRunTimes(run) : null), [run]);
-  const groups = useMemo(() => (run ? groupFailures(run.results) : []), [run]);
+  const groups = useMemo(() => (run ? groupFailures(run.results, run.suite.cases) : []), [run]);
 
   // While a run is going, or when it finished but could not be saved, show its live progress.
   if (live && (live.running || !live.runId || !run || run.id !== live.runId)) {
@@ -115,22 +115,25 @@ export function LastRunPanel({ live, run, onOpenReport }: Props) {
         <div className="failures">
           <span className="section-title">Failures</span>
           <div className="failure-list">
-            {groups.slice(0, SHOWN_GROUPS).map((g) => (
-              <button
-                key={`${g.caseId}|${g.checkName}`}
-                className="failure-row failure-group"
-                onClick={() => onOpenReport(run.id, g.caseId, undefined, g.checkName)}
-                title="Open the report filtered to this case and check"
-              >
-                <span className="failure-case">{g.caseName}</span>
-                <span className="tone-bad failure-reason">{g.checkName}</span>
-                <span className="muted small failure-count">{groupSummary(g, run.iterations, run.csvName !== undefined)}</span>
-              </button>
-            ))}
+            {groups.slice(0, SHOWN_GROUPS).map((g) => {
+              const summary = groupSummary(g, run.iterations, run.csvName !== undefined);
+              return (
+                <button
+                  key={JSON.stringify([g.caseId, g.checkFilter])}
+                  className="failure-row failure-group"
+                  onClick={() => onOpenReport(run.id, g.caseId, undefined, g.checkFilter)}
+                  title={`${g.caseName} · ${g.checkName} · ${summary} (${g.checkFilter})`}
+                >
+                  <span className="failure-case">{g.caseName}</span>
+                  <span className="tone-bad failure-reason">{g.checkName}</span>
+                  <span className="muted small failure-count">{summary}</span>
+                </button>
+              );
+            })}
           </div>
           {groups.length > SHOWN_GROUPS && (
             <button className="link-btn small" onClick={() => onOpenReport(run.id)}>
-              {groups.length - SHOWN_GROUPS} more in the report
+              and {groups.length - SHOWN_GROUPS} more
             </button>
           )}
         </div>

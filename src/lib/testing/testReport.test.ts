@@ -4,8 +4,9 @@ import { newAssertion, newSuite, newTestCase } from "./suites";
 import { buildTestRun } from "./testRun";
 import { parseRecords } from "../csv";
 import { CALL_COLUMNS } from "../reportCsv";
-import { groupFailures, toTestCsvReport, toTestHtmlReport } from "./testReport";
+import { failureCheckNames, groupFailures, toTestCsvReport, toTestHtmlReport } from "./testReport";
 import type { CaseResult } from "./types";
+import { evaluateAssertion } from "./assertions";
 
 const suite = { ...newSuite("Smoke <tests>"), cases: [newTestCase()] };
 suite.cases[0].name = "Get user";
@@ -96,6 +97,37 @@ describe("suite files", () => {
 });
 
 describe("groupFailures", () => {
+  it("recovers assertion identity and its template from a saved run with resolved check names", () => {
+    const assertion = newAssertion({ source: "json", property: "$.id", expected: "{{id}}" });
+    const twin = newAssertion({ ...assertion, id: "another-assertion" });
+    const cases = [
+      { ...newTestCase(), name: "First case", assertions: [newAssertion({ enabled: false }), assertion, twin] },
+      { ...newTestCase(), name: "Second case", assertions: [assertion] },
+    ];
+    const results = ["Ada", "Grace", "Linus"].flatMap((id, row) => cases.map((tc) => {
+      const r = result(false, row);
+      if (!r.outcome?.ok) throw new Error("Missing fixture response");
+      const response = r.outcome.response;
+      const checks = tc.assertions.filter((a) => a.enabled).map((a) => evaluateAssertion(a, response, { id }));
+      if (tc === cases[0] && row > 0) checks[1].passed = true;
+      return { ...r, caseId: tc.id, caseName: tc.name, checks };
+    }));
+    const saved = JSON.parse(JSON.stringify({ ...run, suite: { ...suite, cases }, results })) as typeof run;
+    expect(saved.results[0].checks[0]).toMatchObject({ name: "JSON path $.id equals Ada", passed: false });
+    const groups = groupFailures(saved.results, saved.suite.cases);
+    expect(groups.map(({ caseName, checkName, rows }) => ({ caseName, checkName, rows }))).toEqual([
+      { caseName: "First case", checkName: "JSON path $.id equals {{id}}", rows: [0, 1, 2] },
+      { caseName: "Second case", checkName: "JSON path $.id equals {{id}}", rows: [0, 1, 2] },
+      { caseName: "First case", checkName: "JSON path $.id equals {{id}}", rows: [0] },
+    ]);
+    for (const group of groups) {
+      const matchedRows = saved.results
+        .filter((r) => r.caseId === group.caseId && failureCheckNames(r).includes(group.checkFilter))
+        .map((r) => r.rowIndex);
+      expect(matchedRows).toEqual(group.rows);
+    }
+  });
+
   const timed = (row: number, caseId: string, ms: number, over = true): CaseResult => ({
     ...result(!over, row),
     caseId,

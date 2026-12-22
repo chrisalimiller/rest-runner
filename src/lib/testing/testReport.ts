@@ -3,9 +3,10 @@ import { GRAPHQL_REPORT_CSS, graphqlErrorsHtml } from "../graphqlErrors";
 import { certificateLabel } from "../certificates";
 import { anyGraphql, callCellsFor, callColumnsFor, csvFile, reportBody, type CsvOptions } from "../reportCsv";
 import { iterationText } from "./caseStatus";
+import { describeAssertion } from "./assertions";
 import { describeMode } from "./describe";
 import { caseStats, iterationsLabel, requestMs, sourceLabel, testRunTimes, type TestRun } from "./testRun";
-import type { CaseResult, ScriptOutput } from "./types";
+import type { Assertion, CaseResult, ScriptOutput, TestCase } from "./types";
 
 /* ---------- failure groups ---------- */
 
@@ -14,6 +15,8 @@ export interface FailureGroup {
   caseName: string;
   /** The failing check, or "Not sent" / "No response" / "Failed" when the case failed without one. */
   checkName: string;
+  /** Case-scoped filter used by the report explorer. */
+  checkFilter: string;
   /** 0-based CSV rows (or iterations when the suite has no CSV) where it failed, ascending. */
   rows: number[];
   /** Failed results in the group. */
@@ -26,28 +29,46 @@ function actualOf(message: string | undefined): string {
   return (message ?? "").replace(/^Got /, "").trim();
 }
 
-/** The names a failed result is listed under in failure groups: its failing checks, or why it failed without one. */
-export function failureCheckNames(r: CaseResult): string[] {
+const checkSources = {
+  "pre-script": "Pre-request script",
+  "post-script": "Post-response script",
+  status: "Status",
+};
+
+function failureEntries(r: CaseResult, assertions: readonly Assertion[] = []) {
   if (r.passed) return [];
-  const failing = r.checks.filter((c) => !c.passed).map((c) => c.name);
+  let assertionIndex = 0;
+  // The runner records every enabled assertion in suite order between script checks.
+  // The saved suite snapshot preserves that order even for reports without check IDs.
+  const failing = r.checks.flatMap((check) => {
+    const index = check.source === "assertion" ? assertionIndex++ : null;
+    if (check.passed) return [];
+    const assertion = index === null ? undefined : assertions[index];
+    const filter = check.source === "assertion"
+      ? `Assertion ${assertionIndex}`
+      : `${checkSources[check.source]} · ${check.name}`;
+    return [{ name: assertion ? describeAssertion(assertion) : check.name, filter, actual: actualOf(check.message) }];
+  });
   if (failing.length) return failing;
-  return [!r.outcome ? "Not sent" : !r.outcome.ok ? "No response" : "Failed"];
+  const name = !r.outcome ? "Not sent" : !r.outcome.ok ? "No response" : "Failed";
+  return [{ name, filter: name, actual: r.outcome && !r.outcome.ok ? r.outcome.error : "" }];
+}
+
+/** The check filters that include this result in the report explorer. */
+export function failureCheckNames(r: CaseResult): string[] {
+  return failureEntries(r).map((entry) => entry.filter);
 }
 
 /** Failed results grouped by case and failing check, most frequent first, so 40 failures of one check read as one line. */
-export function groupFailures(results: CaseResult[]): FailureGroup[] {
+export function groupFailures(results: CaseResult[], cases: readonly TestCase[] = []): FailureGroup[] {
+  const assertionsByCase = new Map(cases.map((tc) => [tc.id, tc.assertions.filter((a) => a.enabled)]));
   const groups = new Map<string, FailureGroup & { actuals: string[]; first: number }>();
   results.forEach((r, order) => {
-    if (r.passed) return;
-    const failing = r.checks.filter((c) => !c.passed);
-    const entries: { name: string; actual: string }[] = failing.length
-      ? failing.map((c) => ({ name: c.name, actual: actualOf(c.message) }))
-      : [{ name: !r.outcome ? "Not sent" : !r.outcome.ok ? "No response" : "Failed", actual: !r.outcome ? "" : !r.outcome.ok ? r.outcome.error : "" }];
-    for (const e of entries) {
-      const key = `${r.caseId}\u0000${e.name}`;
+    for (const e of failureEntries(r, assertionsByCase.get(r.caseId))) {
+      const key = JSON.stringify([r.caseId, e.filter]);
       let g = groups.get(key);
       if (!g) {
-        g = { caseId: r.caseId, caseName: r.caseName, checkName: e.name, rows: [], count: 0, worstActual: "", actuals: [], first: order };
+        g = { caseId: r.caseId, caseName: r.caseName, checkName: e.name, checkFilter: e.filter, rows: [], count: 0, worstActual: "", actuals: [], first: order };
         groups.set(key, g);
       }
       g.count += 1;
