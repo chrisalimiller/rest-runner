@@ -25,7 +25,6 @@ Take the first that matches.
 
 ## Safety
 - Never put secrets, tokens or credentials in code, briefs, commits or the wiki.
-- Get the user's approval before a force-push to a shared branch, a deploy, data deletion, or a message to anyone outside the run; a worker asks its coordinator.
 - Every PR carries artifacts that prove the change, such as before and after screenshots for UI. Follow the Artifacts rule under Commits and PRs in `.agents/orchestration.md`, even outside orchestration.
 
 ## Agent roles
