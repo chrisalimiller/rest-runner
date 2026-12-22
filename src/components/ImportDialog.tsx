@@ -604,7 +604,7 @@ function ItemDetail({ choice, clash, takenName, environments, onChange, revealed
         {note && <p className="dlg-hint">{note}</p>}
       </div>
       {item.kind === "tool" && item.needs && item.needs.length > 0 && (
-        <ToolNeedsSetup toolName={choice.name.trim() || item.name} needs={item.needs} environments={environments} setup={choice.setup} disabled={!choice.checked} onChange={(setup) => onChange({ setup })} />
+        <ToolNeedsSetup environment={item.tool!.settings.environment} toolName={choice.name.trim() || item.name} needs={item.needs} environments={environments} setup={choice.setup} disabled={!choice.checked} onChange={(setup) => onChange({ setup })} />
       )}
       {choice.checked && item.warnings.length > 0 && (
         <div className="dlg-banner" role="status">

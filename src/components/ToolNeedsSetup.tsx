@@ -4,10 +4,12 @@ import { RevealButton } from "./shell/RevealButton";
 import type { Environment } from "../lib/environments";
 import { setupEnvironment, type ToolSetup } from "../lib/importFlow";
 import { describeNeeds, isDefinedIn, type ToolNeed } from "../lib/tools/toolsShare";
+import type { Tool } from "../lib/tools/types";
 import { looksSecret } from "../lib/importFormats";
 
 interface Props {
   toolName: string;
+  environment: Tool["settings"]["environment"];
   needs: ToolNeed[];
   environments: readonly Environment[];
   setup: ToolSetup;
@@ -18,7 +20,7 @@ interface Props {
 const NEW = "new";
 const NONE = "none";
 
-export function ToolNeedsSetup({ toolName, needs, environments, setup, disabled, onChange }: Props) {
+export function ToolNeedsSetup({ toolName, environment, needs, environments, setup, disabled, onChange }: Props) {
   const [shown, setShown] = useState<ReadonlySet<string>>(new Set());
   const { target } = setup;
   const env = setupEnvironment(setup, environments);
@@ -36,6 +38,10 @@ export function ToolNeedsSetup({ toolName, needs, environments, setup, disabled,
       return next;
     });
   const setting = target.kind !== "none";
+  const lock = environment.kind === "locked"
+    ? environment.environmentId === null ? "No environment" : environments.find((e) => e.id === environment.environmentId)?.name
+    : undefined;
+  const changesLock = target.kind === "new" || (target.kind === "existing" && target.envId !== setup.defaultEnvironmentId);
   const missing = needs.filter((n) => !isDefinedIn(env, n.name));
 
   return (
@@ -44,6 +50,7 @@ export function ToolNeedsSetup({ toolName, needs, environments, setup, disabled,
         <span className="dlg-label">This tool needs</span>
       </div>
       <p className="imp-needs-line">This tool needs: {describeNeeds(needs)}</p>
+      <p className="small muted">{changesLock ? "The tool will lock to the selected environment." : lock ? `The file locks this tool to ${lock}.` : "The tool will follow the app environment unless you choose another environment."}</p>
       <div className="dlg-field">
         <label className="dlg-field-label" htmlFor="imp-needs-env">
           Environment

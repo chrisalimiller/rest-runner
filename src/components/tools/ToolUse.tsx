@@ -120,7 +120,7 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
             className={`send tool-lookup ${guard || blocked ? "guarded" : ""}`}
             style={guard || blocked ? ({ "--guard": blocked ? "var(--danger)" : guard!.cssColor } as React.CSSProperties) : undefined}
             disabled={state.running || errors.length > 0 || !!blocked}
-            title={blocked ?? (errors.length > 0 ? errors[0].message : "Send this tool's requests and fill in the blocks")}
+            title={blocked ?? (errors[0]?.message ?? "Send this tool's requests and fill in the blocks")}
           >
             {blocked || (!guard && !locked) ? "Look up" : environment ? `Look up on ${environment.name || "(unnamed)"}` : "Look up with no environment"}
           </button>

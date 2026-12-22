@@ -377,13 +377,13 @@ describe("importing with a setup", () => {
     expect(applyToolSetup([dev], needs, { target: { kind: "existing", envId: "gone" }, values: {} })).toEqual({ environments: [dev], environmentId: null });
   });
 
-  it("starts on the selected environment, else the first, else a new one", () => {
+  it("defaults to the selected environment, skips setup when none is selected, and offers a new one when there are none", () => {
     const { scanned } = fileItem();
     const item = scanned.items.find((i) => i.kind === "tool")!;
     const a = env([], "A");
     const b = env([], "B");
     expect(defaultToolSetup(item, [a, b], b.id).target).toEqual({ kind: "existing", envId: b.id });
-    expect(defaultToolSetup(item, [a, b], null).target).toEqual({ kind: "existing", envId: a.id });
+    expect(defaultToolSetup(item, [a, b], null).target).toEqual({ kind: "none" });
     expect(defaultToolSetup(item, [], null).target).toEqual({ kind: "new", name: "Weather" });
     expect(setupEnvironment({ target: { kind: "existing", envId: a.id }, values: {} }, [a, b])).toBe(a);
     expect(defaultToolSetup({ ...item, needs: undefined }, [a], a.id).target).toEqual({ kind: "none" });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SendFn } from "../batch";
 import { newEnvironment, type Environment } from "../environments";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
@@ -6,6 +6,7 @@ import type { PreparedRequest, SendOutcome } from "../types";
 import { environmentDeps, recordEnvironmentId, resolveToolEnvironment, unlockNeedsConfirm } from "./environment";
 import { sampleFindRequest, sampleReply, sampleTool } from "./sample";
 import { answersElsewhere, ToolSession, type LookupDeps } from "./session";
+import { sampleLookup } from "./toolsShare";
 import type { Tool, ToolEnvironment } from "./types";
 
 const env = (id: string, name: string): Environment => ({ ...newEnvironment(name), id });
@@ -104,6 +105,50 @@ describe("answers from another environment", () => {
     release();
     await late;
     expect(session.getState().results).toBe(fresh);
+  });
+
+  it("keeps a saved lookup on screen when an earlier refresh finishes", async () => {
+    const { session, send, hold, release } = await onStaging();
+    const saved = (await new ToolSession("t").lookup(follow, prod(server().send)))!;
+    hold();
+    const refreshing = session.refreshAll(follow, staging(send));
+    session.show(saved, environments);
+    release();
+    await refreshing;
+    expect(session.getState()).toMatchObject({ refreshing: false, viewing: saved, answersFrom: { name: "Production" } });
+    expect(session.getState().results["c-subscriber"]).toBe(saved.results.find((r) => r.callId === "c-subscriber"));
+  });
+
+  it("names the environment of each Action started on an empty page", async () => {
+    const s = server();
+    const session = new ToolSession("t");
+    const suspend = follow.calls.find((c) => c.id === "c-suspend")!;
+    const twoActions = { ...follow, calls: [...follow.calls, { ...suspend, id: "second", name: "Second Action" }] };
+    const confirm = async () => true;
+    s.hold();
+    const first = session.runAction(twoActions, suspend.id, { ...staging(s.send), confirm });
+    await vi.waitFor(() => expect(s.sent).toHaveLength(1));
+    const second = session.runAction(twoActions, "second", { ...prod(s.send), confirm });
+    await vi.waitFor(() => expect(s.sent).toHaveLength(2));
+    s.release();
+    await Promise.all([first, second]);
+
+    expect(s.sent.map((url) => new URL(url).host)).toEqual(["staging.test", "prod.test"]);
+    expect(Object.keys(session.getState().writes)).toEqual([suspend.id]);
+    expect(session.getState().answersFrom?.name).toBe("Staging");
+    expect(session.getState().lateAction).toBe("Second Action on Production answered 200.");
+  });
+
+  it("treats imported sample answers as a sample even when the app uses no environment", () => {
+    const session = new ToolSession("t");
+    session.show(sampleLookup({
+      toolId: "t",
+      takenAt: new Date().toISOString(),
+      inputs: {},
+      results: [{ callId: "read", name: "Read", state: "done" }],
+    }, "t", "Tool"), environments);
+    expect(answersElsewhere(session.getState(), { id: null })).toBe("the imported sample");
+    expect(answersElsewhere(session.getState(), { id: "staging", name: "Staging" })).toBe("the imported sample");
   });
 
   it("a saved lookup keeps the environment it ran on", async () => {
