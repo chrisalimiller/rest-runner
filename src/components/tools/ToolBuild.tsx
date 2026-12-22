@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Environment } from "../../lib/environments";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { newId } from "../../lib/ids";
 import { addBlock, blankBlock, blockLabel, deleteBlock, duplicateBlock, saveBlockers } from "../../lib/tools/builder";
+import { hasNewBlock, needsTabs } from "../../lib/tools/buildTabs";
 import { inputChoices } from "../../lib/tools/engine";
 import { captureDelete, isUndoShortcut, restoreDelete, type DeleteUndo } from "../../lib/tools/blockUndo";
+import { isBlankTool } from "../../lib/tools/fromRequest";
 import type { PickableRequest } from "../../lib/testing/requestSources";
 import type { Suggestion } from "../../lib/tools/suggest";
 import type { SessionState } from "../../lib/tools/session";
@@ -12,6 +14,7 @@ import type { BlockType, Tool, ToolBlock } from "../../lib/tools/types";
 import { progressCounts } from "../../lib/tools/view";
 import { useToast } from "../shell/Toast";
 import { BlockPage } from "./BlockPage";
+import { BuildBody, type BuildTab } from "./BuildBody";
 import { CallsColumn } from "./CallsColumn";
 import { ConnectDialog, type ConnectTarget } from "./ConnectDialog";
 import { InputControl } from "./InputControl";
@@ -50,6 +53,11 @@ interface Props {
 
 const UNDO_MS = 6000;
 
+/** Below this window height, Build columns that would stack become tabs. */
+const SHORT_WINDOW = "(max-height: 649px)";
+/** The window width at which toolBuild.css stacks the columns. */
+const NARROW_WINDOW = "(max-width: 1099px)";
+
 /**
  * Build mode: a Calls list next to the block page. Edits go to a draft (see ToolsApp) and are kept by Save.
  * Run with sample runs the lookup with the sample inputs typed here, so every block fills with a real answer and
@@ -59,6 +67,44 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
   const [selected, setSelected] = useState<string | null>(initialSelectedId ?? null);
   const [connect, setConnect] = useState<ConnectTarget | null>(null);
   const [settings, setSettings] = useState<"inputs" | "settings" | null>(null);
+  // A blank tool's way to start is on the page.
+  const [tab, setTab] = useState<BuildTab>(initialSelectedId || isBlankTool(tool) ? "page" : "calls");
+  const [tabbed, setTabbed] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  const focusedTab = useRef<BuildTab | null>(null);
+  useLayoutEffect(() => {
+    const short = window.matchMedia(SHORT_WINDOW);
+    const narrow = window.matchMedia(NARROW_WINDOW);
+    let was = false;
+    const update = () => {
+      const next = needsTabs({ shortWindow: short.matches, narrowWindow: narrow.matches, paneWidth: main.current!.clientWidth });
+      if (next && !was) {
+        // Chosen before the other column is hidden, which would drop its focus. A dialog hands focus back to where it was.
+        const at = document.activeElement?.closest(".build-panel, [role=dialog]");
+        const open = at?.matches("[role=dialog]") ? focusedTab.current : (at?.getAttribute("data-tab") as BuildTab | undefined);
+        if (open) setTab(open);
+      }
+      was = next;
+      setTabbed(next);
+    };
+    update();
+    short.addEventListener("change", update);
+    narrow.addEventListener("change", update);
+    const pane = new ResizeObserver(update);
+    pane.observe(main.current!);
+    return () => {
+      short.removeEventListener("change", update);
+      narrow.removeEventListener("change", update);
+      pane.disconnect();
+    };
+  }, []);
+  // Show a block that arrives from elsewhere: Run with sample on a new starter, or Suggest views on a call.
+  const shown = useRef(tool);
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = tool;
+    if (before.id === tool.id ? hasNewBlock(before.blocks, tool.blocks) : isBlankTool(tool)) setTab("page");
+  }, [tool]);
 
   const blockers = saveBlockers(tool, findRequest);
   const counts = progressCounts(tool, state.results, state.sending);
@@ -132,7 +178,14 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
   };
 
   return (
-    <main className="tool-main tool-build">
+    <main
+      ref={main}
+      className="tool-main tool-build"
+      onFocus={(e) => {
+        const at = e.target.closest(".build-panel")?.getAttribute("data-tab") as BuildTab | undefined;
+        if (at) focusedTab.current = at;
+      }}
+    >
       <div className="tool-head build-head">
         <div className="tool-title">
           <h2>{tool.name || "(unnamed)"}</h2>
@@ -203,35 +256,50 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, environ
       )}
       {starter?.views && onStarterView && onStarterDismiss && (
         <div className="starter-views-wrap">
-          <StarterViews views={starter.views.list} shownIndex={starter.views.shownIndex} onChoose={onStarterView} onDismiss={onStarterDismiss} />
+          <StarterViews
+            views={starter.views.list}
+            shownIndex={starter.views.shownIndex}
+            onChoose={(index) => {
+              onStarterView(index);
+              setTab("page");
+            }}
+            onDismiss={onStarterDismiss}
+          />
         </div>
       )}
-      <div className="build-body">
-        <CallsColumn
-          tool={tool}
-          findRequest={findRequest}
-          results={state.results}
-          onChange={onChange}
-          onEditInputs={() => setSettings("inputs")}
-          onFillIn={(callId) => setConnect({ callId })}
-          onOpenRequest={actions.onOpenRequest}
-        />
-        <BlockPage
-          tool={tool}
-          state={state}
-          findRequest={findRequest}
-          actions={boardActions}
-          selectedId={selected}
-          onSelect={setSelected}
-          onConnect={(id) => setConnect({ blockId: id })}
-          onBlocks={setBlocks}
-          onTool={onChange}
-          onAdd={addBlockOfType}
-          onDuplicate={(id) => onChange({ ...tool, blocks: duplicateBlock(tool.blocks, id, newId(), tool.layout?.sections) })}
-          onDelete={deleteWithUndo}
-          onStartFromRequest={onStartFromRequest}
-        />
-      </div>
+      <BuildBody
+        tabbed={tabbed}
+        tab={tab}
+        onTab={setTab}
+        calls={
+          <CallsColumn
+            tool={tool}
+            findRequest={findRequest}
+            results={state.results}
+            onChange={onChange}
+            onEditInputs={() => setSettings("inputs")}
+            onFillIn={(callId) => setConnect({ callId })}
+            onOpenRequest={actions.onOpenRequest}
+          />
+        }
+        page={
+          <BlockPage
+            tool={tool}
+            state={state}
+            findRequest={findRequest}
+            actions={boardActions}
+            selectedId={selected}
+            onSelect={setSelected}
+            onConnect={(id) => setConnect({ blockId: id })}
+            onBlocks={setBlocks}
+            onTool={onChange}
+            onAdd={addBlockOfType}
+            onDuplicate={(id) => onChange({ ...tool, blocks: duplicateBlock(tool.blocks, id, newId(), tool.layout?.sections) })}
+            onDelete={deleteWithUndo}
+            onStartFromRequest={onStartFromRequest}
+          />
+        }
+      />
       {connect && (
         <ConnectDialog
           tool={tool}
