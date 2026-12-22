@@ -1,6 +1,10 @@
+import { getActiveEnvironmentId } from "../activeEnvironment";
+import { loadEnvironments } from "../environments";
 import { openDatabase } from "../idb";
 import { done, result } from "../testing/testRunStore";
-import { evictedSeries, expiredPoints, MAX_METRIC_AGE_MS, selectSeries, type MetricsSink, type SeriesRange } from "./metrics";
+import { resolveToolEnvironment } from "./environment";
+import { evictedSeries, expiredPoints, MAX_METRIC_AGE_MS, selectSeries, withEnvironment, type MetricsSink, type SeriesRange } from "./metrics";
+import { loadTools } from "./tools";
 import type { MetricPoint } from "./types";
 
 /**
@@ -11,9 +15,44 @@ import type { MetricPoint } from "./types";
  */
 
 export const METRICS_DB = "rest-runner-tool-metrics";
-export const METRICS_DB_VERSION = 1;
+/** 2: every key names the environment it was read from. */
+export const METRICS_DB_VERSION = 2;
 const POINTS = "points";
 const BY_AT = "by-at";
+
+/** Each stored tool's environment now, by tool id. A tool on "No environment" is left out: its keys already say so. */
+function toolEnvironments(): Map<string, string> {
+  const environments = loadEnvironments();
+  const app = getActiveEnvironmentId();
+  return new Map(
+    loadTools().flatMap((tool): [string, string][] => {
+      const on = resolveToolEnvironment(tool, environments, app);
+      const id = on.usable ? on.environment?.id : on.environmentId;
+      return id ? [[tool.id, id]] : [];
+    }),
+  );
+}
+
+/**
+ * Readings stored before environments were kept apart go to the environment their tool has now. Runs inside the version upgrade,
+ * so it happens whole or not at all. Two old keys that become one keep both sets of readings (one of two taken at the same moment).
+ */
+function nameEnvironments(store: IDBObjectStore) {
+  const environments = toolEnvironments();
+  const request = store.openCursor();
+  request.onsuccess = () => {
+    const cursor = request.result;
+    if (!cursor) return;
+    const point = cursor.value as MetricPoint;
+    const environmentId = environments.get(point.toolId);
+    const metricKey = environmentId ? withEnvironment(point.metricKey, environmentId) : point.metricKey;
+    if (metricKey !== point.metricKey) {
+      cursor.delete();
+      store.put({ ...point, metricKey });
+    }
+    cursor.continue();
+  };
+}
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -23,8 +62,8 @@ function openMetricsDb(): Promise<IDBDatabase> {
       indexedDB,
       METRICS_DB,
       METRICS_DB_VERSION,
-      (db) => {
-        if (db.objectStoreNames.contains(POINTS)) return;
+      (db, tx) => {
+        if (db.objectStoreNames.contains(POINTS)) return nameEnvironments(tx.objectStore(POINTS));
         const store = db.createObjectStore(POINTS, { keyPath: ["toolId", "metricKey", "at"] });
         store.createIndex(BY_AT, "at");
       },

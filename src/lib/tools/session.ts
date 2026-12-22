@@ -61,6 +61,16 @@ export function answersElsewhere(state: Pick<SessionState, "results" | "writes" 
   return same ? null : from.name || (from.id === null ? "No environment" : "(unnamed)");
 }
 
+/**
+ * The environment whose history goes with what is on screen: that of the answers, else `current` (where the tool runs now).
+ * "" matches no stored reading: a saved lookup whose environment is not known.
+ */
+export function historyEnvironment(state: Pick<SessionState, "answersFrom">, current: string | null): string | null {
+  const from = state.answersFrom;
+  if (!from) return current;
+  return from.id === undefined ? "" : from.id;
+}
+
 /** The time a run started as ms; the clock when the text is not a date. */
 function startedMs(startedAt: string): number {
   const at = Date.parse(startedAt);
@@ -554,11 +564,11 @@ export class ToolSession {
    * Hands the answers of a finished run to the metrics store, with when the run started and the inputs it ran with. The session stays busy
    * until they are stored. Never throws: history is a convenience.
    */
-  private async record(tool: Tool, results: Record<string, CallResult>, run: RunStamp, deps: Pick<LookupDeps, "record">): Promise<void> {
+  private async record(tool: Tool, results: Record<string, CallResult>, run: RunStamp, deps: Pick<LookupDeps, "record" | "environmentId">): Promise<void> {
     if (!deps.record) return;
     this.set({ recording: true });
     try {
-      await deps.record(tool, results, run.at, inputScope(tool, run.inputs));
+      await deps.record(tool, results, run.at, inputScope(tool, run.inputs), deps.environmentId ?? null);
     } catch {
       // The readings could not be stored; the answers on screen are still good.
     } finally {

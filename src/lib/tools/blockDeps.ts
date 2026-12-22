@@ -22,7 +22,7 @@ export function blockDeps(block: ToolBlock, tool: Tool, state: SessionState): re
       if (block.chart?.source.kind === "metric") {
         const sourceBlockId = metricSourceOf(block)?.source.blockId;
         const sourceCall = tool.blocks.find((b) => b.id === sourceBlockId)?.callId;
-        return [sourceCall === undefined ? undefined : state.stamps[sourceCall], state.inputs];
+        return [sourceCall === undefined ? undefined : state.stamps[sourceCall], state.inputs, state.answersFrom];
       }
       // A chart's values can read any call's answer and the inputs.
       return [...callDeps(block, state), state.results, state.inputs];

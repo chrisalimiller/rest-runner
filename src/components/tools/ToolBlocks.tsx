@@ -16,6 +16,7 @@ import {
 import { blockDeps, depsEqual } from "../../lib/tools/blockDeps";
 import { callNeeds, findList, listsToAsk } from "../../lib/tools/lists";
 import { blockSamples, inputScope, trendOf } from "../../lib/tools/metrics";
+import { historyEnvironment } from "../../lib/tools/session";
 import { emptyMessage, responseImage, type EmptyReason } from "../../lib/tools/responseValue";
 import { pendingRows, type PendingPick, type SessionState } from "../../lib/tools/session";
 import { ariaSort, cycleSort, hasFilter, initialTableState, moreLabel, orderRows, setQuery, showMore, tableText, windowRows, type TableUiState } from "../../lib/tools/tableState";
@@ -78,6 +79,10 @@ export interface BoardActions {
   onRunAction: (callId: string) => void;
   /** The coloured (production-marked) environment in use, when there is one. Action buttons say so and ask first. */
   guard?: { name: string; cssColor: string } | null;
+  /** The environment the tool runs on now, which a Chart block of history reads before there are answers. */
+  environmentId?: string | null;
+  /** Why no Action button may send: the locked environment is gone, or the answers are from another one. */
+  blocked?: string;
   /** Change the row picked in a pick-a-row call after the lookup finished; only the calls that read from it run again. Without this the picked row is read-only. */
   onChangeRow?: (callId: string, index: number | null, listId?: string) => void;
   /** A block's request is gone: switch to Build with this block selected so another request can be chosen. */
@@ -108,7 +113,7 @@ const tabDomId = (panelId: string, sectionId: string) => `${panelId}-tab-${secti
 export function useStableActions(actions: BoardActions): BoardActions {
   const latest = useRef(actions);
   latest.current = actions;
-  const { onRefreshBlock, onRetryItem, onChangeRow, onChooseRequest, retryAlone, guard } = actions;
+  const { onRefreshBlock, onRetryItem, onChangeRow, onChooseRequest, retryAlone, guard, environmentId, blocked } = actions;
   const has = [!!onRefreshBlock, !!onRetryItem, !!onChangeRow, !!onChooseRequest, !!retryAlone];
   return useMemo((): BoardActions => {
     const [refresh, retryItem, changeRow, chooseRequest, alone] = has;
@@ -122,13 +127,15 @@ export function useStableActions(actions: BoardActions): BoardActions {
       onPick: (callId, index, listId) => a().onPick(callId, index, listId),
       onRunAction: (callId) => a().onRunAction(callId),
       guard: guard ? { name: guard.name, cssColor: guard.cssColor } : guard,
+      environmentId,
+      blocked,
       ...(refresh ? { onRefreshBlock: (callId: string) => a().onRefreshBlock?.(callId) } : {}),
       ...(retryItem ? { onRetryItem: (callId: string, index: number) => a().onRetryItem?.(callId, index) } : {}),
       ...(changeRow ? { onChangeRow: (callId: string, index: number | null, listId?: string) => a().onChangeRow?.(callId, index, listId) } : {}),
       ...(chooseRequest ? { onChooseRequest: (blockId: string) => a().onChooseRequest?.(blockId) } : {}),
       ...(alone ? { retryAlone: (callId: string) => a().retryAlone?.(callId) ?? false } : {}),
     };
-  }, [...has, guard === undefined, guard?.name, guard?.cssColor]);
+  }, [...has, guard === undefined, guard?.name, guard?.cssColor, environmentId, blocked]);
 }
 
 export function ToolBoard({ tool, state, findRequest, actions: pageActions, widthPx }: BoardProps) {
@@ -340,7 +347,7 @@ function BlockCardView({ block, tool, state, findRequest, actions, edit, onRevea
         <header className="tool-block-head">{edit ? heading : <h3 className="tool-block-title">{metricTitle}</h3>}</header>
         <div className="tool-block-body">
           {edit && <ChartEdit block={block} tool={tool} edit={edit} />}
-          <MetricChartBody block={block} tool={tool} state={state} title={metricTitle} />
+          <MetricChartBody block={block} tool={tool} state={state} title={metricTitle} environmentId={historyEnvironment(state, actions.environmentId ?? null)} />
         </div>
       </section>
     );
@@ -554,7 +561,7 @@ function ActionBody({ block, call, title, hasRequest, state, actions }: ActionPr
   const result = call ? state.writes[call.id] : undefined;
   const writing = !!call && state.writing.includes(call.id);
   const usable = !!call && call.write && hasRequest;
-  const why = !call ? "No request chosen for this button." : !call.write ? "This is a lookup call, so it runs with Look up." : !hasRequest ? "The request is missing." : state.running ? "Wait for the lookup to finish." : "";
+  const why = !call ? "No request chosen for this button." : !call.write ? "This is a lookup call, so it runs with Look up." : !hasRequest ? "The request is missing." : actions.blocked ? actions.blocked : state.running ? "Wait for the lookup to finish." : "";
   const guarded = !!actions.guard;
   const view = result ? callView({ result, sending: false, lookingUp: false }) : null;
   return (
@@ -563,7 +570,7 @@ function ActionBody({ block, call, title, hasRequest, state, actions }: ActionPr
         <button
           type="button"
           className={`secondary tool-action-btn ${guarded ? "guarded" : ""}`}
-          disabled={!usable || state.running || writing}
+          disabled={!usable || !!actions.blocked || state.running || writing}
           style={guarded ? ({ "--guard": actions.guard?.cssColor } as React.CSSProperties) : undefined}
           title={why || (guarded ? `Asks first: ${actions.guard?.name} is marked as production` : block.text ? "Asks first" : "Sends this write request")}
           onClick={() => call && actions.onRunAction(call.id)}
@@ -871,7 +878,7 @@ function NumberBody({ block, tool, call, result, state, edit }: { block: ToolBlo
   // The reading this value will have (or has) in the history: of the inputs it was looked up with. What it is compared with is the history
   // before the run its answer is from, so a saved lookup being viewed is compared with what came before it, and an answer kept through a failed refresh with what came before that.
   const stamp = state.stamps[call.id];
-  const sample = !edit && field?.track === true && stamp ? blockSamples(block, call, result, inputScope(tool, stamp.inputs))[0] : undefined;
+  const sample = !edit && field?.track === true && stamp ? blockSamples(block, call, result, inputScope(tool, stamp.inputs), historyEnvironment(state, null))[0] : undefined;
   const before = useMetricSeries(tool.id, sample?.metricKey ?? null, stamp?.at ?? null);
   const trend = sample ? trendOf(before, sample.value) : null;
   return (

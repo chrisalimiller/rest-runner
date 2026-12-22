@@ -27,7 +27,7 @@ import { alertMessage, metricsRecorder } from "../../lib/tools/metrics";
 import { deleteMetrics, metricsSink, notifyMetrics } from "../../lib/tools/metricsStore";
 import { refreshBlocker, runInFlight, withRefresh } from "../../lib/tools/refresh";
 import { sampleCollection, sampleTool, SAMPLE_COLLECTION_NAME } from "../../lib/tools/sample";
-import { answersElsewhere, RELEASE_HIDDEN_AFTER_MS, SessionRegistry, type ToolSession } from "../../lib/tools/session";
+import { answersElsewhere, historyEnvironment, RELEASE_HIDDEN_AFTER_MS, SessionRegistry, type SessionState, type ToolSession } from "../../lib/tools/session";
 import type { Suggestion } from "../../lib/tools/suggest";
 import { snapshotFileName, toToolSnapshot } from "../../lib/tools/snapshot";
 import { inputProblems } from "../../lib/tools/inputs";
@@ -195,6 +195,13 @@ export function ToolsApp({ active, shell, command }: Props) {
   const environment = on?.usable ? on.environment : null;
   const guardInfo = guardFor(environment);
   const guard = guardInfo ? { name: guardInfo.name, cssColor: guardInfo.cssColor } : null;
+
+  /** Why this page's answers cannot be added to: undefined when they can. */
+  const blockedBy = (s: SessionState): string | undefined => {
+    if (on && !on.usable) return "The locked environment was deleted.";
+    const from = answersElsewhere(s, { id: environment?.id ?? null, name: environment?.name });
+    return from === null ? undefined : `The answers are from ${from}. Look up again first.`;
+  };
 
   // Re-render when any session changes (the sidebar shows which tools are running).
   useSyncExternalStore(registry.subscribe, registry.getVersion);
@@ -387,10 +394,8 @@ export function ToolsApp({ active, shell, command }: Props) {
   };
   // Use mode with the tool on screen: looks up again by itself when the tool's Refresh setting says so.
   const visible = useDocumentVisible() && active && mode === "use" && !!tool;
-  const staleFrom = on?.usable ? answersElsewhere(state, { id: environment?.id ?? null, name: environment?.name }) : null;
-  const environmentBlocker = on && !on.usable ? "The locked environment was deleted." : staleFrom !== null ? `The answers are from ${staleFrom}. Look up to start refreshing again.` : null;
   const refreshPaused = tool?.refresh
-    ? refreshBlocker(tool, { inputs: state.inputs, viewing: !!state.viewing, running: state.running, stopped: state.stopped, ranAt: state.ranAt }, problems.find((p) => p.level === "error")?.message ?? environmentBlocker)
+    ? refreshBlocker(tool, { inputs: state.inputs, viewing: !!state.viewing, running: state.running, stopped: state.stopped, ranAt: state.ranAt }, problems.find((p) => p.level === "error")?.message ?? blockedBy(state) ?? null)
     : null;
   useAutoRefresh({
     refresh: tool?.refresh,
@@ -565,6 +570,7 @@ export function ToolsApp({ active, shell, command }: Props) {
         metricInputsByCall: Object.fromEntries(Object.entries(st.stamps).map(([id, stamp]) => [id, stamp.inputs])),
         findRequest: readRequests(),
         environmentName: st.answersFrom?.name,
+        metricEnvironmentId: historyEnvironment(st, null),
         at: st.startedAt ?? undefined,
         secrets: storedSecrets(),
       });
@@ -797,6 +803,8 @@ export function ToolsApp({ active, shell, command }: Props) {
                   onRetryItem: (callId, index) => void retryItem(buildSession, draft ?? tool, callId, index, false),
                   onRunAction: (callId) => void runAction(buildSession, draft ?? tool, callId),
                   guard,
+                  environmentId: environment?.id ?? null,
+                  blocked: blockedBy(buildState),
                   retryAlone: (callId) => canRetryAlone(draft ?? tool, callId, findRequest),
                 }}
               />
@@ -818,15 +826,22 @@ export function ToolsApp({ active, shell, command }: Props) {
                   onInput: (name, value) => session.setInput(name, value),
                   // Retry sends just that call when nothing reads its answer; otherwise it runs the whole lookup again.
                   onRetry: (callId) => void retry(session, tool, callId, () => void lookUp(tool, true), true),
-                  onRetryItem: (callId, index) => void retryItem(session, tool, callId, index, true),
-                  onRefreshBlock: (callId) => void refreshBlock(session, tool, callId),
                   onRunAction: (callId) => void runAction(session, tool, callId),
                   guard,
+                  environmentId: environment?.id ?? null,
+                  blocked: blockedBy(state),
                   retryAlone: (callId) => canRetryAlone(tool, callId, findRequest),
                   onOpenRequest: shell.onOpenRequest,
                   onCopy: copy,
                   onPick: (callId, index, listId) => session.choosePick(callId, index, listId),
-                  onChangeRow: (callId, index, listId) => void changeRow(session, tool, callId, index, listId, true),
+                  // Left out while they could only add another environment's answer to the page, or send to a deleted one.
+                  ...(blockedBy(state)
+                    ? {}
+                    : {
+                        onRefreshBlock: (callId: string) => void refreshBlock(session, tool, callId),
+                        onRetryItem: (callId: string, index: number) => void retryItem(session, tool, callId, index, true),
+                        onChangeRow: (callId: string, index: number | null, listId?: string) => void changeRow(session, tool, callId, index, listId, true),
+                      }),
                   onChooseRequest: (blockId) => {
                     setBuildSelect(blockId);
                     setMode("build");

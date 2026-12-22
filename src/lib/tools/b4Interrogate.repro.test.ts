@@ -52,7 +52,7 @@ describe.skipIf(!hasIdb)("F2 a value whose key changes every run is never pruned
     expect(samples.length).toBe(1);
     // Count distinct series stored for the tool.
     const db = await new Promise<IDBDatabase>((res) => {
-      const r = indexedDB.open("rest-runner-tool-metrics", 1);
+      const r = indexedDB.open("rest-runner-tool-metrics");
       r.onsuccess = () => res(r.result);
     });
     const all = await new Promise<MetricPoint[]>((res) => {
