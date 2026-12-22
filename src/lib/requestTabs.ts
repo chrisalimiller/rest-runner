@@ -11,6 +11,12 @@ import type { RequestDef } from "./types";
  * "preview": the next single-click open replaces it, and editing it makes it permanent.
  */
 
+/** The past request a snapshot tab shows: a history entry or a saved batch run. */
+export interface SnapshotKey {
+  kind: "history" | "run";
+  id: string;
+}
+
 export interface RequestTab {
   /** Tab id (newId()). */
   id: string;
@@ -19,15 +25,26 @@ export interface RequestTab {
   pinned: boolean;
   /** Opened by a single click; replaced by the next single-click open. */
   preview: boolean;
+  /** Set on a snapshot tab: what it was opened from, and the definition as it was then. Not persisted. */
+  snapshot?: { key: SnapshotKey; original: RequestDef };
 }
+
+/** A closed tab, and whether it had unsaved edits when it closed. */
+export interface ClosedTab extends RequestTab {
+  unsaved: boolean;
+}
+
+/** Says something about a tab that this module cannot know itself (unsaved edits, a running send or batch). */
+export type TabTest = (t: RequestTab) => boolean;
 
 export interface TabsState {
   tabs: RequestTab[];
   activeId: string;
-  /** Recently closed tabs, most recent first. Not persisted. */
-  closed: RequestTab[];
+  /** Recently closed tabs, most recent first. */
+  closed: ClosedTab[];
 }
 
+/** How many closed tabs are kept of each kind: the unsaved ones and the clean ones are counted apart. */
 export const MAX_CLOSED = 10;
 export const TABS_VERSION = 1;
 
@@ -91,6 +108,46 @@ export function newTab(s: TabsState): TabsState {
   return insertTab(s, makeTab(newRequest()));
 }
 
+// ---- Snapshots ----
+
+const snapshotTab = (s: TabsState, key: SnapshotKey) => s.tabs.find((t) => t.snapshot?.key.kind === key.kind && t.snapshot.key.id === key.id);
+
+/**
+ * How to open a past request: "load" it in place (openInTab with `load`) when the matching tab is clean and idle,
+ * else show it in a "snapshot" tab (openSnapshot). A snapshot already open is always shown in its own tab.
+ */
+export function planSnapshotOpen(s: TabsState, key: SnapshotKey, def: RequestDef, isDirty: TabTest, isBusy: TabTest): "load" | "snapshot" {
+  if (snapshotTab(s, key)) return "snapshot";
+  return s.tabs.some((t) => t.def.id === def.id && (isDirty(t) || isBusy(t))) ? "snapshot" : "load";
+}
+
+/**
+ * Activates the tab holding this snapshot, or opens one. Its request gets a fresh id, so the original's results
+ * never reach it and saving it cannot overwrite the original. `isNew` says whether the tab starts empty.
+ */
+export function openSnapshot(
+  s: TabsState,
+  key: SnapshotKey,
+  def: RequestDef,
+  { preview, isDirty, isBusy }: { preview: boolean; isDirty: TabTest; isBusy: TabTest },
+): { state: TabsState; tabId: string; isNew: boolean } {
+  const existing = snapshotTab(s, key);
+  if (existing) return { state: activate(preview ? s : promote(s, existing.id), existing.id), tabId: existing.id, isNew: false };
+  const tab = makeTab({ ...structuredClone(def), id: newId() }, { preview, snapshot: { key, original: structuredClone(def) } });
+  // Only a preview tab with nothing to lose gives up its place.
+  const reused = preview ? s.tabs.find((t) => t.preview && !t.pinned && !isDirty(t) && !isBusy(t)) : undefined;
+  const state = reused ? { ...s, tabs: s.tabs.map((t) => (t.id === reused.id ? tab : t)), activeId: tab.id } : insertTab(s, tab);
+  return { state, tabId: tab.id, isNew: true };
+}
+
+/** A snapshot tab whose request was saved is an ordinary tab from then on. Run when collections change. */
+export function releaseSavedSnapshots(s: TabsState, collections: Collection[]): TabsState {
+  const saved = (t: RequestTab) => !!t.snapshot && !!savedVersionOf(t.def, collections);
+  if (!s.tabs.some(saved) && !s.closed.some(saved)) return s;
+  const release = <T extends RequestTab>(t: T): T => (saved(t) ? { ...t, snapshot: undefined } : t);
+  return { ...s, tabs: s.tabs.map(release), closed: s.closed.map(release) };
+}
+
 // ---- Pasted cURL ----
 
 /** Where a pasted command goes: "auto" fills a blank tab or opens a new one; "new" and "active" are the dialog's choices. */
@@ -131,7 +188,7 @@ export function applyCurl(s: TabsState, plan: CurlPlan, def: RequestDef): { stat
 
 /** Removes a tab without keeping it for "reopen closed tab" (undoing an import). */
 export function discardTab(s: TabsState, id: string, order?: string[]): TabsState {
-  return { ...removeTabs(s, new Set([id]), order), closed: s.closed };
+  return { ...removeTabs(s, new Set([id]), never, order), closed: s.closed };
 }
 
 /** Makes a preview tab permanent. */
@@ -162,11 +219,11 @@ export function activate(s: TabsState, id: string): TabsState {
  * `order` (display order, default: the order of `tabs`), or failing that to the left.
  * Removing every tab leaves one new Untitled tab.
  */
-function removeTabs(s: TabsState, ids: Set<string>, order?: string[]): TabsState {
+function removeTabs(s: TabsState, ids: Set<string>, isDirty: TabTest, order?: string[]): TabsState {
   const removed = s.tabs.filter((t) => ids.has(t.id));
   if (removed.length === 0) return s;
   const tabs = s.tabs.filter((t) => !ids.has(t.id));
-  const closed = [...removed.reverse(), ...s.closed].slice(0, MAX_CLOSED);
+  const closed = capClosed([...removed.reverse().map((t) => ({ ...t, unsaved: isDirty(t) })), ...s.closed]);
   if (tabs.length === 0) {
     const fresh = makeTab(newRequest());
     return { tabs: [fresh], activeId: fresh.id, closed };
@@ -180,32 +237,92 @@ function removeTabs(s: TabsState, ids: Set<string>, order?: string[]): TabsState
   return { tabs, activeId, closed };
 }
 
-export function closeTab(s: TabsState, id: string, order?: string[]): TabsState {
-  return removeTabs(s, new Set([id]), order);
+const never: TabTest = () => false;
+
+function capClosed(closed: ClosedTab[]): ClosedTab[] {
+  let unsaved = 0;
+  let clean = 0;
+  return closed.filter((t) => (t.unsaved ? ++unsaved : ++clean) <= MAX_CLOSED);
+}
+
+export function closeTab(s: TabsState, id: string, order?: string[], isDirty: TabTest = never): TabsState {
+  return removeTabs(s, new Set([id]), isDirty, order);
 }
 
 /** Closes every unpinned tab except `id` and any `protect` says to keep. */
-export function closeOthers(s: TabsState, id: string, protect: (t: RequestTab) => boolean = () => false): TabsState {
+export function closeOthers(s: TabsState, id: string, protect: TabTest = never, isDirty: TabTest = never): TabsState {
   const ids = new Set(s.tabs.filter((t) => t.id !== id && !t.pinned && !protect(t)).map((t) => t.id));
-  const next = removeTabs(s, ids);
-  return ids.has(s.activeId) ? { ...next, activeId: id } : next;
+  return keepAnchor(s, removeTabs(s, ids, isDirty), ids, id);
+}
+
+/** When the active tab was among the removed ones, the tab the user acted on becomes active. */
+function keepAnchor(before: TabsState, after: TabsState, removed: Set<string>, anchorId: string): TabsState {
+  return removed.has(before.activeId) && after.tabs.some((t) => t.id === anchorId) ? { ...after, activeId: anchorId } : after;
+}
+
+/** The unsaved tabs "Close others" left open, for "Close anyway". */
+export interface KeptTabs {
+  anchorId: string;
+  ids: string[];
+}
+
+/** "Close others" that leaves unsaved tabs open (as well as pinned and protected ones) and says which. */
+export function closeOthersKeepingUnsaved(s: TabsState, id: string, isDirty: TabTest, isProtected: TabTest = never): { state: TabsState; kept: KeptTabs } {
+  const ids = s.tabs.filter((t) => t.id !== id && !t.pinned && !isProtected(t) && isDirty(t)).map((t) => t.id);
+  return { state: closeOthers(s, id, (t) => isProtected(t) || isDirty(t)), kept: { anchorId: id, ids } };
+}
+
+/** Closes the tabs "Close others" kept, except any pinned or protected since. */
+export function closeKept(s: TabsState, kept: KeptTabs, isDirty: TabTest, isProtected: TabTest = never): TabsState {
+  const ids = new Set(s.tabs.filter((t) => kept.ids.includes(t.id) && !t.pinned && !isProtected(t)).map((t) => t.id));
+  return keepAnchor(s, removeTabs(s, ids, isDirty), ids, kept.anchorId);
 }
 
 /** Closes unpinned tabs `isDirty` says have nothing unsaved. */
 export function closeSaved(s: TabsState, isDirty: (t: RequestTab) => boolean, order?: string[]): TabsState {
-  return removeTabs(s, new Set(s.tabs.filter((t) => !t.pinned && !isDirty(t)).map((t) => t.id)), order);
+  return removeTabs(s, new Set(s.tabs.filter((t) => !t.pinned && !isDirty(t)).map((t) => t.id)), never, order);
 }
 
-/** Reopens the most recently closed tab (or the closed tab with this tab id) at the end. */
+/**
+ * Reopens the most recently closed tab (or the closed tab with this tab id) at the end. When an open tab already
+ * holds an identical copy it is activated instead; a copy that differs opens as its own tab, so both are kept.
+ */
 export function reopenClosed(s: TabsState, tabId?: string): TabsState {
   const at = tabId === undefined ? 0 : s.closed.findIndex((t) => t.id === tabId);
   const tab = s.closed[at];
   if (!tab) return s;
   const rest = s.closed.filter((_, i) => i !== at);
-  const reopened = s.tabs.some((t) => t.def.id === tab.def.id) ? null : { ...tab, preview: false };
-  if (!reopened) return { ...s, closed: rest, activeId: s.tabs.find((t) => t.def.id === tab.def.id)!.id };
+  const same = s.tabs.find((t) => JSON.stringify(t.def) === JSON.stringify(tab.def));
+  if (same) return { ...s, closed: rest, activeId: same.id };
+  const { unsaved: _, ...open } = tab;
+  const reopened = { ...open, preview: false };
   const tabs = reopened.pinned ? insertPinned(s.tabs, reopened) : [...s.tabs, reopened];
   return { tabs, activeId: reopened.id, closed: rest };
+}
+
+/**
+ * Undoes a bulk close: puts back the tabs of `before` named in `ids`, however many, with their ids, places, pins
+ * and definitions. It does not use the capped closed list. Tabs opened or changed since stay as they are.
+ */
+export function restoreTabs(s: TabsState, before: TabsState, ids: string[]): TabsState {
+  const wanted = new Set(ids);
+  const had = new Set(before.tabs.map((t) => t.id));
+  // Closing everything leaves a new blank tab behind; the restore takes it away again.
+  const placeholder = s.tabs.length === 1 && !had.has(s.tabs[0].id) && isBlankRequest(s.tabs[0].def);
+  const tabs = placeholder ? [] : [...s.tabs];
+  let at = 0;
+  for (const t of before.tabs) {
+    const open = tabs.findIndex((x) => x.id === t.id);
+    if (open >= 0) at = open + 1;
+    else if (wanted.has(t.id)) tabs.splice(at++, 0, t.preview && tabs.some((x) => x.preview) ? { ...t, preview: false } : t);
+  }
+  if (tabs.length === 0) return s;
+  const activeId = wanted.has(before.activeId) || !tabs.some((t) => t.id === s.activeId) ? before.activeId : s.activeId;
+  return {
+    tabs: [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)],
+    activeId: tabs.some((t) => t.id === activeId) ? activeId : tabs[0].id,
+    closed: s.closed.filter((t) => !wanted.has(t.id)),
+  };
 }
 
 function insertPinned(tabs: RequestTab[], tab: RequestTab): RequestTab[] {
@@ -385,27 +502,86 @@ export function savedVersionOf(def: RequestDef, collections: Collection[]): Requ
   return found?.kind === "request" ? found.node.request : found?.kind === "example" ? found.example.request : undefined;
 }
 
-/** Unsaved changes: differs from the saved version, or is not saved and has something in it. */
+/** A snapshot tab still showing what it was opened with (its own request id aside). */
+function isUneditedSnapshot({ def, snapshot }: RequestTab): boolean {
+  return !!snapshot && JSON.stringify({ ...snapshot.original, id: def.id }) === JSON.stringify(def);
+}
+
+/** Unsaved changes: differs from the saved version, or is not saved and has something in it (for a snapshot: was edited). */
 export function isTabDirty(tab: RequestTab, collections: Collection[]): boolean {
   const saved = savedVersionOf(tab.def, collections);
-  return saved ? JSON.stringify(saved) !== JSON.stringify(tab.def) : !isBlankRequest(tab.def);
+  if (saved) return JSON.stringify(saved) !== JSON.stringify(tab.def);
+  return !isUneditedSnapshot(tab) && !isBlankRequest(tab.def);
 }
 
 // ---- Storage ----
 
+export interface StoredTab {
+  id: string;
+  def: RequestDef;
+  pinned: boolean;
+  preview: boolean;
+}
+
 export interface StoredTabs {
   v: number;
   activeId: string;
-  tabs: { id: string; def: RequestDef; pinned: boolean; preview: boolean }[];
+  tabs: StoredTab[];
+  /** Closed tabs that had unsaved edits, most recent first. Older app versions ignore this. */
+  closed?: StoredTab[];
 }
 
+const storedTab = (t: RequestTab): StoredTab => ({ id: t.id, def: t.def, pinned: t.pinned, preview: t.preview });
+
 export function serializeTabs(s: TabsState): StoredTabs {
-  return { v: TABS_VERSION, activeId: s.activeId, tabs: s.tabs.map((t) => ({ id: t.id, def: t.def, pinned: t.pinned, preview: t.preview })) };
+  // Unedited snapshots can be opened again from where they came, so they are left out.
+  const tabs = s.tabs.filter((t) => !isUneditedSnapshot(t));
+  let activeId = s.activeId;
+  const active = s.tabs.find((t) => t.id === activeId);
+  if (active && isUneditedSnapshot(active)) activeId = (tabs.find((t) => t.def.id === active.snapshot!.original.id) ?? tabs[0])?.id ?? activeId;
+  const drafts = s.closed.filter((t) => t.unsaved).map(storedTab);
+  return { v: TABS_VERSION, activeId, tabs: tabs.map(storedTab), ...(drafts.length > 0 ? { closed: drafts } : {}) };
+}
+
+function parseTab(x: unknown): RequestTab | null {
+  const t = x as Partial<StoredTab> | null;
+  // A def that passes the basic check can still miss newer parts (auth, form body): fill them in.
+  const def = t && isRequestDef(t.def) ? completeRequest(t.def) : null;
+  return t && typeof t.id === "string" && def ? { id: t.id, def, pinned: t.pinned === true, preview: t.preview === true } : null;
+}
+
+/** The stored closed drafts. A bad record, or one whose id is taken, is dropped on its own. */
+function parseClosed(x: unknown, taken: Set<string>): ClosedTab[] {
+  if (!Array.isArray(x)) return [];
+  const ids = new Set(taken);
+  const out: ClosedTab[] = [];
+  for (const record of x) {
+    const t = parseTab(record);
+    if (!t || ids.has(t.id)) continue;
+    ids.add(t.id);
+    out.push({ ...t, preview: false, unsaved: true });
+  }
+  return capClosed(out);
+}
+
+/** The open tabs, all of them or none: null when any is bad. */
+function parseOpen(x: unknown): RequestTab[] | null {
+  if (!Array.isArray(x)) return null;
+  const tabs: RequestTab[] = [];
+  const seen = new Set<string>();
+  for (const record of x) {
+    const t = parseTab(record);
+    if (!t || seen.has(t.id)) return null;
+    seen.add(t.id);
+    tabs.push(t);
+  }
+  return tabs.length > 0 ? tabs : null;
 }
 
 /**
  * Reads `rest-runner.tabs` (raw JSON text, or null). When it is missing, the old single
- * draft (`rest-runner.draft`, already parsed) becomes the one tab. Bad data gives one new tab.
+ * draft (`rest-runner.draft`, already parsed) becomes the one tab. Bad open tabs give one
+ * new tab; the closed drafts are read on their own.
  */
 export function loadTabs(raw: string | null, legacyDraft: unknown): TabsState {
   if (raw === null || raw === undefined) {
@@ -414,17 +590,9 @@ export function loadTabs(raw: string | null, legacyDraft: unknown): TabsState {
   }
   try {
     const data = JSON.parse(raw) as Partial<StoredTabs> | null;
-    if (!data || data.v !== TABS_VERSION || !Array.isArray(data.tabs)) return initialTabs();
-    const seen = new Set<string>();
-    const tabs: RequestTab[] = [];
-    for (const t of data.tabs) {
-      // A def that passes the basic check can still miss newer parts (auth, form body): fill them in.
-      const def = t && isRequestDef(t.def) ? completeRequest(t.def) : null;
-      if (!t || typeof t.id !== "string" || !def || seen.has(t.id)) return initialTabs();
-      seen.add(t.id);
-      tabs.push({ id: t.id, def, pinned: t.pinned === true, preview: t.preview === true });
-    }
-    if (tabs.length === 0) return initialTabs();
+    if (!data || data.v !== TABS_VERSION) return initialTabs();
+    const tabs = parseOpen(data.tabs);
+    if (!tabs) return { ...initialTabs(), closed: parseClosed(data.closed, new Set()) };
     // Pinned tabs keep to the front, and only one preview survives.
     const sorted = [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)];
     let previewSeen = false;
@@ -434,8 +602,8 @@ export function loadTabs(raw: string | null, legacyDraft: unknown): TabsState {
       previewSeen = true;
       return t;
     });
-    const activeId = typeof data.activeId === "string" && seen.has(data.activeId) ? data.activeId : clean[0].id;
-    return { tabs: clean, activeId, closed: [] };
+    const activeId = clean.some((t) => t.id === data.activeId) ? data.activeId! : clean[0].id;
+    return { tabs: clean, activeId, closed: parseClosed(data.closed, new Set(clean.map((t) => t.id))) };
   } catch {
     return initialTabs();
   }

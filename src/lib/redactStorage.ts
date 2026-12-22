@@ -100,21 +100,24 @@ export function redactHistoryForStorage(value: unknown, secrets: readonly string
 }
 
 /**
- * Tabs hold only the requests as typed (placeholders kept, nothing resolved, no responses), so they
- * pass through. If a future version stores a response or resolved echo on a tab, it is redacted here.
+ * Tabs, open and closed, hold only the requests as typed (placeholders kept, nothing resolved, no responses),
+ * so they pass through. If a future version stores a response or resolved echo on a tab, it is redacted here.
  */
 export function redactTabsForStorage(value: unknown, secrets: readonly string[] = storedSecrets()): unknown {
   const usable = usableSecrets(secrets);
   if (usable.length === 0 || !value || typeof value !== "object" || Array.isArray(value)) return value;
-  const data = value as { tabs?: unknown };
-  if (!Array.isArray(data.tabs)) return value;
-  const tabs = data.tabs.map((t) => {
+  const redactTab = (t: unknown) => {
     if (!t || typeof t !== "object" || Array.isArray(t)) return t;
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(t)) out[k] = /^(response|outcome|resolved.*|echo.*)$/.test(k) ? walk(v, usable, k) : v;
     return out;
-  });
-  return { ...data, tabs };
+  };
+  const out: Record<string, unknown> = { ...value };
+  for (const key of ["tabs", "closed"]) {
+    const list = out[key];
+    if (Array.isArray(list)) out[key] = list.map(redactTab);
+  }
+  return out;
 }
 
 /** Applies `fn` to the `response` of every saved example in a collection tree, leaving everything else as it is. */
