@@ -5,7 +5,7 @@ import type { Tool, ToolInput } from "../../lib/tools/types";
 import { ToolSettingsDialog } from "./ToolSettingsDialog";
 
 function dialog(tool: Tool): string {
-  return renderToStaticMarkup(<ToolSettingsDialog tool={tool} environments={[]} onChange={() => {}} onClose={() => {}} focus="inputs" />);
+  return renderToStaticMarkup(<ToolSettingsDialog tool={tool} onChange={() => {}} onClose={() => {}} focus="inputs" />);
 }
 
 const tool = (inputs: ToolInput[], derived?: Tool["derived"]): Tool => ({ ...newTool("T"), inputs, ...(derived ? { derived } : {}), calls: [{ ...newCall("r", "Accounts"), id: "c1" }] });

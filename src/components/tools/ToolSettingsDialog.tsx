@@ -1,5 +1,4 @@
 import { useState } from "react";
-import type { Environment } from "../../lib/environments";
 import { addDerived, addInput, parseOptions, removeDerived, removeInput, updateDerived, updateInput, type InputPatch } from "../../lib/tools/builder";
 import { derivedError, evaluateDerived, INPUT_KIND_LABELS, resolveInputs } from "../../lib/tools/inputs";
 import { joinRange, splitRange } from "../../lib/tools/dates";
@@ -11,7 +10,6 @@ import { Modal } from "../shell/Modal";
 
 interface Props {
   tool: Tool;
-  environments: Environment[];
   onChange: (tool: Tool) => void;
   onClose: () => void;
   /** Which part to start at. */
@@ -19,7 +17,7 @@ interface Props {
 }
 
 /** Tool-level settings in Build mode: name, description, inputs, and how lookups run. Edits go to the draft at once. */
-export function ToolSettingsDialog({ tool, environments, onChange, onClose, focus = "settings" }: Props) {
+export function ToolSettingsDialog({ tool, onChange, onClose, focus = "settings" }: Props) {
   const names = tool.inputs.map((i) => i.name);
   const dupes = new Set(names.filter((n, i) => names.indexOf(n) !== i));
   return (
@@ -57,17 +55,6 @@ export function ToolSettingsDialog({ tool, environments, onChange, onClose, focu
         <DerivedSection tool={tool} onChange={onChange} />
         <section className="ts-section" aria-label="Lookups">
           <h4>Lookups</h4>
-          <label className="field">
-            Environment
-            <select value={tool.settings.environmentId ?? ""} onChange={(e) => onChange({ ...tool, settings: { ...tool.settings, environmentId: e.target.value || null } })}>
-              <option value="">No environment</option>
-              {environments.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-            </select>
-          </label>
           <label className="check">
             <input type="checkbox" checked={tool.settings.runOnOpen} onChange={(e) => onChange({ ...tool, settings: { ...tool.settings, runOnOpen: e.target.checked } })} />
             <span>Look up when the tool is opened</span>

@@ -321,7 +321,7 @@ describe("saving and exporting", () => {
   it("a tool file that uses it is version 2 and survives a round trip", () => {
     const text = toToolsFile([table()], []);
     expect(JSON.parse(text).version).toBe(2);
-    const back = importToolsFile(text, { tools: [], collections: [] });
+    const back = importToolsFile(text, { tools: [], collections: [], environments: [] });
     expect(back.tools[0].calls[1].mappings.serial.call?.list?.item?.kind).toBe("each");
     expect(back.tools[0].blocks[0].fields[0].callId).toBe("w");
   });

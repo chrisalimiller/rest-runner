@@ -28,6 +28,7 @@ import {
   type RowsColumn,
   type Tool,
   type ToolBlock,
+  type ToolEnvironment,
   type ToolCall,
   type ToolInput,
   type ToolList,
@@ -53,7 +54,7 @@ export function newTool(name = "New tool"): Tool {
     inputs: [],
     calls: [],
     blocks: [],
-    settings: { environmentId: null, runOnOpen: false, keepHistory: true },
+    settings: { environment: { kind: "follow" }, runOnOpen: false, keepHistory: true },
   };
 }
 
@@ -275,8 +276,26 @@ function cleanRefresh(v: unknown): Tool["refresh"] {
   return REFRESH_SECONDS.find((n) => n === seconds) !== undefined ? { everySeconds: seconds as RefreshSeconds } : undefined;
 }
 
-/** Fills in anything missing from tools loaded from storage or an import, and drops what cannot be used. */
-export function cleanTools(input: unknown): Tool[] {
+const lockedTo = (environmentId: string | null): ToolEnvironment => ({ kind: "locked", environmentId });
+
+/** `saved`: what a tool without the field held. It predates the lock, so it becomes whatever `legacy` makes of that. */
+function cleanEnvironment(saved: Record<string, unknown>, legacy: (environmentId: string | null) => ToolEnvironment): ToolEnvironment {
+  const v = isObject(saved.environment) ? saved.environment : null;
+  if (v?.kind === "follow") return { kind: "follow" };
+  if (v?.kind === "locked") return lockedTo(typeof v.environmentId === "string" ? v.environmentId : null);
+  return legacy(typeof saved.environmentId === "string" ? saved.environmentId : null);
+}
+
+/** Cleans tools that arrive in a file. An older file's "no environment" is not a lock anyone chose, so that tool follows the app. */
+export function cleanImportedTools(input: unknown): Tool[] {
+  return cleanTools(input, (id) => (id === null ? { kind: "follow" } : lockedTo(id)));
+}
+
+/**
+ * Fills in anything missing from tools loaded from storage or an import, and drops what cannot be used. A stored tool saved
+ * before the lock is locked to the environment it ran with.
+ */
+export function cleanTools(input: unknown, legacy: (environmentId: string | null) => ToolEnvironment = lockedTo): Tool[] {
   if (!Array.isArray(input)) return [];
   const seen = new Set<string>();
   const out: Tool[] = [];
@@ -303,7 +322,7 @@ export function cleanTools(input: unknown): Tool[] {
       calls,
       blocks: (Array.isArray(t.blocks) ? t.blocks : []).map((b, i) => cleanBlock(b, i, validSectionIds)).filter((b): b is ToolBlock => b !== null),
       settings: {
-        environmentId: typeof s.environmentId === "string" ? s.environmentId : null,
+        environment: cleanEnvironment(s, legacy),
         runOnOpen: s.runOnOpen === true,
         keepHistory: s.keepHistory !== false,
       },

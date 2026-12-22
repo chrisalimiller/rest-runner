@@ -15,7 +15,8 @@ import { cleanEnvironments, type Environment } from "./environments";
 import { importFlowsFile } from "./flows/flowFile";
 import { cleanImportedFlows } from "./flows/flows";
 import type { Flow } from "./flows/types";
-import { cleanTools } from "./tools/tools";
+import { arriveTool } from "./tools/environment";
+import { cleanImportedTools } from "./tools/tools";
 import { assertToolsVersionReadable, mergeToolsAndRequests, toolsVersionNeeded, type ToolsVersion } from "./tools/toolsFile";
 import type { Tool } from "./tools/types";
 import { importSuitesFile } from "./testing/suiteFile";
@@ -219,8 +220,9 @@ function importPostman(kind: "collection" | "environment", data: unknown, curren
 /**
  * Reads any REST Runner export (a workspace file of any version, a test suites
  * file or a flows file) and merges everything in it into the current workspace.
+ * `keepLocks` leaves each tool's locked environment as the file has it, for the Import dialog, which settles it when it commits.
  */
-export function importWorkspace(text: string, current: Workspace): WorkspaceImport {
+export function importWorkspace(text: string, current: Workspace, { keepLocks = false }: { keepLocks?: boolean } = {}): WorkspaceImport {
   const zero: [number, number] = [0, 0];
   const counts: WorkspaceImport["counts"] = { collections: zero, environments: zero, suites: zero, flows: zero, tools: zero, requests: zero };
   const postman = detectPostman(text);
@@ -232,7 +234,7 @@ export function importWorkspace(text: string, current: Workspace): WorkspaceImpo
   }
   if (data.kind === "tools") {
     assertToolsVersionReadable(data.version);
-    const r = mergeToolsAndRequests(data.tools, data.requests, current);
+    const r = mergeToolsAndRequests(data.tools, data.requests, current, keepLocks ? null : current.environments);
     return { ...current, tools: r.tools, collections: r.collections, counts: { ...counts, tools: r.counts.tools, requests: r.counts.requests } };
   }
   if (data.kind === "test-suites") {
@@ -247,7 +249,8 @@ export function importWorkspace(text: string, current: Workspace): WorkspaceImpo
   const base = importCollectionsAndEnvironments(data, current.collections, current.environments);
   const suites = mergeById(current.suites, cleanSuites(data.suites));
   const flows = mergeById(current.flows, cleanImportedFlows(data.flows));
-  const tools = mergeById(current.tools, cleanTools(data.tools));
+  const incomingTools = cleanImportedTools(data.tools);
+  const tools = mergeById(current.tools, keepLocks ? incomingTools : incomingTools.map((t) => arriveTool(t, base.environments)));
   const incomingEnvs = (Array.isArray(data.environments) ? data.environments : []).filter(isEnvironment);
   const envReplaced = incomingEnvs.filter((e) => current.environments.some((x) => x.id === e.id)).length;
   const envCount: [number, number] = [incomingEnvs.length - envReplaced, envReplaced];

@@ -87,7 +87,7 @@ describe("a saved plain field that holds a list (display only)", () => {
     expect(cleanTools([JSON.parse(before)])[0]).toEqual(t);
     const file = JSON.parse(toToolsFile([t], []));
     expect(file.version).toBe(2);
-    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0]).toEqual(t);
+    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [], environments: [] }).tools[0]).toEqual(t);
   });
 });
 
@@ -96,7 +96,7 @@ describe("rows in saved tools", () => {
     const t = toolWith(rowsField);
     expect(cleanTools(JSON.parse(JSON.stringify([t])))).toEqual([t]);
     expect(JSON.parse(toToolsFile([t], [])).version).toBe(3);
-    const back = importToolsFile(toToolsFile([t], []), { tools: [], collections: [] });
+    const back = importToolsFile(toToolsFile([t], []), { tools: [], collections: [], environments: [] });
     expect(back.tools).toEqual([t]);
     const plain = { ...toolWith({ path: "$.name", label: "N", format: "text" }) };
     plain.calls = [{ ...plain.calls[0], lists: undefined }];

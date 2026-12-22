@@ -54,14 +54,14 @@ export type MetricResolved =
  * The stored series a metric chart reads. `inputs` are the values the history is scoped to: those the displayed lookup ran with, else what is typed now.
  * `removed`: the block or the field is gone. `untracked`: it is still there but no longer keeps a history.
  */
-export function resolveMetric(tool: Tool, source: MetricChartSource, inputs: Readonly<Record<string, string>>): MetricResolved {
+export function resolveMetric(tool: Tool, source: MetricChartSource, inputs: Readonly<Record<string, string>>, environmentId: string | null = null): MetricResolved {
   const block = tool.blocks.find((b) => b.id === source.blockId);
   const fields = block && SOURCE_TYPES.includes(block.type) ? (block.type === "number" ? block.fields.slice(0, 1) : block.fields) : [];
   const field = block ? fields.find((f) => chartFieldKey(block.id, f) === source.fieldKey) : undefined;
   if (!block || !field) return { ok: false, reason: "removed", label: "" };
   const label = nameOf(block, field);
   if (field.track !== true || !fieldCanTrack(block.type, field) || !isSingleValue(tool, block, field)) return { ok: false, reason: "untracked", label };
-  return { ok: true, key: metricKey(block.id, field, undefined, inputScope(tool, inputs)), label, format: field.format === "text" ? "number" : field.format, callId: block.callId };
+  return { ok: true, key: metricKey(block.id, field, undefined, inputScope(tool, inputs), environmentId), label, format: field.format === "text" ? "number" : field.format, callId: block.callId };
 }
 
 /** The points of a metric chart: the time of each stored reading, and its value. */

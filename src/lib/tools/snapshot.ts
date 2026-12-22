@@ -43,6 +43,8 @@ export interface SnapshotInput {
   history?: (toolId: string, metricKey: string) => Promise<MetricPoint[]>;
   metricInputsByCall?: Readonly<Record<string, Record<string, string>>>;
   metricInputFallback?: Record<string, string>;
+  /** The environment whose stored history a Chart block shows: that of the answers on the page. */
+  metricEnvironmentId?: string | null;
 }
 
 /** A Chart block of stored history, drawn from the readings of the inputs the page was saved with. */
@@ -53,7 +55,7 @@ async function metricChartHtml(block: ToolBlock, input: SnapshotInput, head: str
   const title = block.title || "History";
   const callId = tool.blocks.find((candidate) => candidate.id === found.source.blockId)?.callId;
   const inputs = (callId ? input.metricInputsByCall?.[callId] : undefined) ?? input.metricInputFallback ?? input.inputs;
-  const resolved = resolveMetric(tool, found.source, inputs);
+  const resolved = resolveMetric(tool, found.source, inputs, input.metricEnvironmentId ?? null);
   const section = (body: string) => `<section class="block">${head || `<h3>${esc(title)}</h3>`}${body}</section>`;
   if (!resolved.ok) return section(`<p class="muted">${esc(metricEmptyMessage(resolved.reason, resolved.label, tool.inputs.length > 0))}</p>`);
   const points = await (input.history ?? seriesFor)(tool.id, resolved.key);
@@ -220,7 +222,7 @@ ${CHART_PAGE_CSS}`;
 export async function toToolSnapshot(input: SnapshotInput): Promise<string> {
   const safe = redactReport(input, input.secrets ?? []) as SnapshotInput;
   // redactReport copies plain data; the functions are kept as given.
-  const data: SnapshotInput = { ...safe, findRequest: input.findRequest, search: input.search, metricInputsByCall: input.metricInputsByCall, metricInputFallback: input.inputs };
+  const data: SnapshotInput = { ...safe, findRequest: input.findRequest, search: input.search, metricInputsByCall: input.metricInputsByCall, metricInputFallback: input.inputs, metricEnvironmentId: input.metricEnvironmentId };
   const summary = inputsSummary(data.inputs);
   const title = `${data.tool.name || "Tool"}${summary ? ` · ${summary}` : ""}`;
   return `<!doctype html>

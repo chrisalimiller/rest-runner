@@ -692,26 +692,26 @@ describe("metricsRecorder", () => {
   it("tells the alerts after the run is stored, and which tool has new readings", async () => {
     const log: string[] = [];
     const record = metricsRecorder(sinkOf(log, 10), (_t, alerts) => log.push(`alerts:${alerts.length}`), (id) => log.push(`written:${id}`), live);
-    await record(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null);
+    await record(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null, null);
     expect(log).toEqual(["stored", "swept", "written:tool", "alerts:1"]);
   });
 
   it("raises no notice when nothing newly matches", async () => {
     const onAlerts = vi.fn();
-    await metricsRecorder(sinkOf([], 99), onAlerts, () => {}, live)(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null);
+    await metricsRecorder(sinkOf([], 99), onAlerts, () => {}, live)(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null, null);
     expect(onAlerts).not.toHaveBeenCalled();
   });
 
   it("raises no notice for a run that could not be stored", async () => {
     const onAlerts = vi.fn();
     const sink = { ...sinkOf([], 10), append: () => Promise.reject(new Error("quota")) };
-    await expect(metricsRecorder(sink, onAlerts, () => {}, live)(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null)).rejects.toThrow("quota");
+    await expect(metricsRecorder(sink, onAlerts, () => {}, live)(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null, null)).rejects.toThrow("quota");
     expect(onAlerts).not.toHaveBeenCalled();
   });
 
   it("stores nothing for a tool that is not there any more", async () => {
     const log: string[] = [];
-    await metricsRecorder(sinkOf(log, 10), () => log.push("alert"), () => log.push("written"), () => new Set(["other"]))(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null);
+    await metricsRecorder(sinkOf(log, 10), () => log.push("alert"), () => log.push("written"), () => new Set(["other"]))(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null, null);
     expect(log).toEqual([]);
   });
 
@@ -719,7 +719,7 @@ describe("metricsRecorder", () => {
     const log: string[] = [];
     const exists = new Set(["tool"]);
     const sink: MetricsSink = { ...sinkOf(log, 10), append: async () => (exists.delete("tool"), new Map()) };
-    await metricsRecorder(sink, () => log.push("alert"), () => log.push("written"), () => exists)(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null);
+    await metricsRecorder(sink, () => log.push("alert"), () => log.push("written"), () => exists)(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null, null);
     expect(log).toEqual(["swept"]);
   });
 });
