@@ -4,7 +4,7 @@ import { prepareRequest } from "./request";
 import type { Vars } from "./template";
 import type { ScriptContext } from "./testing/sandbox";
 import { createWorkerScriptRunner, type ScriptRunner } from "./testing/scriptRunner";
-import type { ScriptOutput } from "./testing/types";
+import type { ScriptOutput, VarChange } from "./testing/types";
 import type { RequestDef, SendOutcome } from "./types";
 
 /** How long a request's script may run before it is stopped. Same default as test suites. */
@@ -48,6 +48,8 @@ export interface ScriptedSendResult {
   postScript?: ScriptOutput;
   /** Script variables after both scripts ran. */
   vars: Vars;
+  /** What both scripts set and unset, in order. Apply these, not `vars`, to shared variables. */
+  changes: VarChange[];
   /** A script threw, timed out, or one of its rr.test checks failed. */
   scriptFailed: boolean;
 }
@@ -57,6 +59,7 @@ function scriptContext(phase: "pre" | "post", input: ScriptedSendInput, vars: Va
   return {
     phase,
     vars: { ...vars },
+    trackChanges: true,
     data: input.data,
     env: input.env,
     iteration: input.iteration,
@@ -85,11 +88,17 @@ export async function sendWithScripts(input: ScriptedSendInput): Promise<Scripte
   const pre = input.def.preScript ?? "";
   const post = input.def.postScript ?? "";
   let vars: Vars = { ...input.vars };
+  const changes: VarChange[] = [];
+  const run = async (code: string, ctx: ScriptContext): Promise<ScriptOutput> => {
+    const { changes: made = [], ...out } = await input.scripts(code, ctx, timeout, input.signal);
+    changes.push(...made);
+    vars = { ...out.vars };
+    return out;
+  };
 
   let preScript: ScriptOutput | undefined;
   if (pre.trim() !== "") {
-    preScript = await input.scripts(pre, scriptContext("pre", input, vars), timeout, input.signal);
-    vars = { ...preScript.vars };
+    preScript = await run(pre, scriptContext("pre", input, vars));
     if (preScript.error) {
       const request = prepareRequest(input.def, { ...input.env, ...input.data, ...vars });
       return {
@@ -97,6 +106,7 @@ export async function sendWithScripts(input: ScriptedSendInput): Promise<Scripte
         sent: false,
         preScript,
         vars,
+        changes,
         scriptFailed: true,
       };
     }
@@ -111,11 +121,10 @@ export async function sendWithScripts(input: ScriptedSendInput): Promise<Scripte
     const ctx = scriptContext("post", input, vars);
     ctx.request = { method: prepared.method, url: prepared.url, headers: prepared.headers, body: prepared.body };
     ctx.response = outcome.response;
-    postScript = await input.scripts(post, ctx, timeout, input.signal);
-    vars = { ...postScript.vars };
+    postScript = await run(post, ctx);
   }
 
-  return { outcome, sent: true, preScript, postScript, vars, scriptFailed: outputFailed(preScript) || outputFailed(postScript) };
+  return { outcome, sent: true, preScript, postScript, vars, changes, scriptFailed: outputFailed(preScript) || outputFailed(postScript) };
 }
 
 /** Plain-language notes about what the scripts did, for the run explorer and reports. */
