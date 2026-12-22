@@ -21,7 +21,8 @@ import {
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addStepAfter, addStepFromPalette, newEdge, newNode, NODE_TYPE_LABELS, nodeLabel, outputIsFree, STEP_GROUPS } from "../../lib/flows/flows";
-import { tidyFlow } from "../../lib/flows/layout";
+import { nodeSize, tidyFlow } from "../../lib/flows/layout";
+import { freeNodePosition } from "../../lib/flows/nodePlacement";
 import { chooseView, FIT_PADDING, MIN_ZOOM, READABLE_ZOOM } from "../../lib/flows/view";
 import { nodeDetail, type FlowItems } from "../../lib/flows/items";
 import { MULTI_WIRE_OUTPUTS, NODE_OUTPUTS, type Flow, type FlowNode, type FlowNodeType, type FlowOutput } from "../../lib/flows/types";
@@ -277,26 +278,6 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     return !!target && target.type !== "start" && target.type !== "note";
   }, []);
 
-  const addNode = useCallback(
-    (type: FlowNodeType, screen?: { x: number; y: number }) => {
-      const rect = wrapRef.current?.getBoundingClientRect();
-      const point = screen ?? (rect ? { x: rect.left + rect.width / 2 - 90, y: rect.top + rect.height / 2 - 30 } : { x: 0, y: 0 });
-      const position = rf.screenToFlowPosition(point);
-      // Nudge down until the new node doesn't sit on top of another one.
-      const taken = flowRef.current.nodes;
-      let y = Math.round(position.y);
-      const x = Math.round(position.x);
-      while (taken.some((n) => Math.abs(n.position.x - x) < 200 && Math.abs(n.position.y - y) < 80)) y += 90;
-      const node = newNode(type, { x, y }, environmentIdRef.current);
-      update((f) => ({ ...f, nodes: [...f.nodes, node] }));
-      setRfNodes((list) => list.map((n) => ({ ...n, selected: false })));
-      onSelect(node.id);
-      // Select the new node once it is on the canvas.
-      requestAnimationFrame(() => setRfNodes((list) => list.map((n) => ({ ...n, selected: n.id === node.id }))));
-    },
-    [rf, update, onSelect],
-  );
-
   const selectNew = useCallback(
     (id: string) => {
       setRfNodes((list) => list.map((n) => ({ ...n, selected: false })));
@@ -316,16 +297,33 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     [onSelect, rf],
   );
 
+  const placeNew = useCallback((next: Flow, node: FlowNode) => {
+    const measured = new Map(rfNodesRef.current.map((n) => [n.id, n.measured]));
+    const occupied = flowRef.current.nodes.map((n) => {
+      const estimate = nodeSize(n);
+      const size = measured.get(n.id);
+      return { ...n.position, width: size?.width ?? estimate.width, height: size?.height ?? estimate.height };
+    });
+    const position = freeNodePosition(node.position, nodeSize(node), occupied);
+    onChange({ ...next, nodes: next.nodes.map((n) => n.id === node.id ? { ...n, position } : n) });
+    selectNew(node.id);
+  }, [onChange, selectNew]);
+
+  const addNode = useCallback((type: FlowNodeType, screen: { x: number; y: number }) => {
+    const node = newNode(type, rf.screenToFlowPosition(screen), environmentIdRef.current);
+    const flow = flowRef.current;
+    placeNew({ ...flow, nodes: [...flow.nodes, node] }, node);
+  }, [rf, placeNew]);
+
   /** Palette click: next to the selected step (or the last one), wired from its first free output. */
   const addFromPalette = useCallback(
     (type: FlowNodeType) => {
       const selectedId = rfNodesRef.current.find((n) => n.selected)?.id ?? null;
       const { flow: next, node } = addStepFromPalette(flowRef.current, selectedId, type, environmentIdRef.current);
       if (!node) return;
-      onChange(next);
-      selectNew(node.id);
+      placeNew(next, node);
     },
-    [onChange, selectNew],
+    [placeNew],
   );
 
   const [picker, setPicker] = useState<{ nodeId: string; output: FlowOutput; x: number; y: number } | null>(null);
@@ -334,8 +332,7 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     const { flow: next, node } = addStepAfter(flowRef.current, picker.nodeId, picker.output, type, environmentIdRef.current);
     setPicker(null);
     if (!node) return;
-    onChange(next);
-    selectNew(node.id);
+    placeNew(next, node);
   };
 
   // Dragging from the palette uses pointer events rather than HTML drag and drop,
