@@ -120,8 +120,8 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
           ))}
           <button
             type="submit"
-            className={`send tool-lookup ${guard ? "guarded" : ""}`}
-            style={guard ? ({ "--guard": guard.cssColor } as React.CSSProperties) : undefined}
+            className={`send tool-lookup ${guard || blocked ? "guarded" : ""}`}
+            style={guard || blocked ? ({ "--guard": blocked ? "var(--danger)" : guard!.cssColor } as React.CSSProperties) : undefined}
             disabled={state.running || errors.length > 0 || !!blocked}
             title={blocked ?? (errors.length > 0 ? errors[0].message : "Send this tool's requests and fill in the blocks")}
           >
