@@ -1,6 +1,7 @@
 /* Height of the bar along the bottom of the window; toasts sit above it. */
 :root {
   --statusbar-h: calc(40px * var(--ui-scale));
+  --topbar-h: calc(52px * var(--ui-scale));
 }
 
 .toast-region {

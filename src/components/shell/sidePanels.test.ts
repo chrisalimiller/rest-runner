@@ -24,7 +24,6 @@ describe("Escape from the page", () => {
 });
 
 const read = (path: string) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
-const panels = read("src/components/panelsSidebarMotion.css");
 const files = (ext: string) => (readdirSync("src", { recursive: true }) as string[]).filter((f) => f.endsWith(ext) && !f.includes(".test.")).map((f) => read(`src/${f.replace(/\\/g, "/")}`));
 
 /** Every innermost CSS rule as [selector, body]. */

@@ -13,7 +13,7 @@
   position: relative;
 }
 
-/* Everything above the status bar: the sections, then the Variables or Certificates panel to their right. */
+/* Everything above the status bar: the sections, and the Variables or Certificates panel on their right. */
 .app-body {
   flex: 1;
   min-height: 0;
@@ -216,13 +216,14 @@ body.dragging-split {
   flex-wrap: nowrap;
   align-items: center;
   gap: 16px;
-  height: calc(52px * var(--ui-scale));
+  height: var(--topbar-h);
   padding: 10px 20px;
   background: var(--bg-inset);
   border-bottom: 1px solid var(--border-muted);
   flex: none;
   position: relative;
-  z-index: 5;
+  /* Above a side panel (65), so the bar's popovers open over it; below dialogs (100). */
+  z-index: 66;
 }
 
 /* Windows: the top bar is the title bar. The window buttons sit flush at the right edge. */
