@@ -6,6 +6,7 @@ import { scheduleEnvironment, scheduleEnvironmentText } from "../../lib/flows/sc
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cleanCollections } from "../../lib/collections";
 import { ENV_COLOR_VARS, environmentVars, guardFor, guardStyle, loadEnvironments } from "../../lib/environments";
+import { requireStoredWrites } from "../../lib/pendingWrites";
 import { useEnvironments } from "../useEnvironments";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
 import { flowPlaceholders } from "../../lib/usedVariables";
@@ -467,8 +468,10 @@ export function FlowsApp({ active, shell, command }: Props) {
 
   const importFlows = async (file: File) => {
     try {
+      const text = await file.text();
+      requireStoredWrites();
       const fresh = readFlowItems();
-      const result = importFlowsFile(await file.text(), { flows, suites: fresh.suites, collections: cleanCollections(load(COLLECTIONS_KEY, [])) });
+      const result = importFlowsFile(text, { flows, suites: fresh.suites, collections: cleanCollections(load(COLLECTIONS_KEY, [])) });
       setFlows(result.flows);
       const wrote: ("suites" | "collections")[] = [];
       if (result.counts.suites[0] + result.counts.suites[1] > 0) {

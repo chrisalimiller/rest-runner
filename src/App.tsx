@@ -66,6 +66,7 @@ import { SecretStatusBanner } from "./components/shell/SecretStatusBanner";
 import { hasSecretVars } from "./lib/secretsUi";
 import { environmentVars, guardFor, guardStyle } from "./lib/environments";
 import { useEnvironments } from "./components/useEnvironments";
+import { setPendingWrites } from "./lib/pendingWrites";
 import { loadCertificates, matchCertificate } from "./lib/certificates";
 import { convertLiteralToVariable, isAuthSecretPath } from "./lib/literalToVariable";
 import { setRequestStatus, setSectionStatus } from "./lib/sectionStatus";
@@ -472,7 +473,11 @@ export default function App({ active = true, shell, command }: Props) {
     scriptVars: () => save(SCRIPT_VARS_KEY, scriptVars),
     environments: () => storeEnvironments(),
   };
-  const write = (store: SaveStore) => recordStore(store, writers[store]());
+  const write = (store: SaveStore) => {
+    const ok = writers[store]();
+    recordStore(store, ok);
+    return ok;
+  };
   /** For explicit saves: the collections change on screen only once storage has taken them. */
   const commitCollections = (next: Collection[]): boolean => {
     const result = commitSave(next, (value) => save(COLLECTIONS_KEY, value));
@@ -489,14 +494,18 @@ export default function App({ active = true, shell, command }: Props) {
   useEffect(() => {
     save(EXPANDED_KEY, existingExpanded(expanded, collections));
   }, [expanded, collections]);
-  useEffect(() => write("environments"), [environments]);
+  useEffect(() => {
+    write("environments");
+  }, [environments]);
   useEffect(() => {
     save(ACTIVE_ENV_KEY, activeEnvId);
   }, [activeEnvId]);
   useEffect(() => {
     save(SPLIT_KEY, split);
   }, [split]);
-  useEffect(() => write("scriptVars"), [scriptVars]);
+  useEffect(() => {
+    write("scriptVars");
+  }, [scriptVars]);
 
   const dirtyIds = useMemo(() => new Set(tabs.tabs.filter((t) => isTabDirty(t, collections)).map((t) => t.id)), [tabs.tabs, collections]);
   const busyIds = useMemo(() => new Set(tabs.tabs.filter((t) => runtime[t.id]?.sending || runtime[t.id]?.batchRunning).map((t) => t.id)), [tabs.tabs, runtime]);
@@ -814,7 +823,9 @@ export default function App({ active = true, shell, command }: Props) {
   useEffect(refreshRuns, [refreshRuns]);
   const runDelete = useDeferredDelete(deleteRun, refreshRuns);
 
-  useEffect(() => write("tabs"), [tabs]);
+  useEffect(() => {
+    write("tabs");
+  }, [tabs]);
   // Only which tabs exist matters below, not their edits: keyed on the ids so typing in a request doesn't run it.
   const tabIdsKey = `${tabs.tabs.map((t) => t.id).join(",")}|${tabs.closed.map((t) => t.id).join(",")}`;
   useEffect(() => {
@@ -831,7 +842,9 @@ export default function App({ active = true, shell, command }: Props) {
       return next;
     });
   }, [tabIdsKey]);
-  useEffect(() => write("history"), [history]);
+  useEffect(() => {
+    write("history");
+  }, [history]);
 
   const patch = (p: Partial<RequestDef>) => applyTabs((s) => updateActiveDef(s, p));
 
@@ -986,13 +999,21 @@ export default function App({ active = true, shell, command }: Props) {
     }, saveTarget(id, name));
   };
 
+  /** Tries everything storage refused again. True when nothing is left waiting. */
   const retrySaves = () => {
-    saveFailures.forEach(write);
+    const stored = saveFailures.map((store) => [store, write(store)] as const);
     // The other sections read them again, so what they show next includes what was just stored.
-    if (saveFailures.includes("environments")) shell.onDataChanged(["environments"]);
+    if (stored.some(([store, ok]) => store === "environments" && ok)) shell.onDataChanged(["environments"]);
     pendingSaves.retry();
     setHasPendingSaves(pendingSaves.hasPending);
+    return stored.every(([, ok]) => ok) && !pendingSaves.hasPending;
   };
+  const retrySavesRef = useRef(retrySaves);
+  retrySavesRef.current = retrySaves;
+  useEffect(() => {
+    setPendingWrites(() => retrySavesRef.current());
+    return () => setPendingWrites(null);
+  }, []);
   /** Reads what other sections and imports stored since; anything refused here is applied on top. */
   const reloadEnvironments = () => write("environments");
 

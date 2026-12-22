@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { setBusy } from "../../lib/busyWork";
 import { cleanCollections, COLLECTIONS_KEY } from "../../lib/collections";
 import { environmentVars, guardFor, loadEnvironments, type Environment } from "../../lib/environments";
+import { requireStoredWrites, storePendingWrites, UNSAVED_FIRST } from "../../lib/pendingWrites";
 import { useEnvironments, type EnvironmentsChange } from "../useEnvironments";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { subscribeCertificates } from "../../lib/certificates";
@@ -588,6 +589,7 @@ export function ToolsApp({ active, shell, command }: Props) {
         openImportDialogWith([file]);
         return;
       }
+      requireStoredWrites();
       const result = importToolsFile(text, { tools, collections: cleanCollections(load(COLLECTIONS_KEY, [])) });
       if (result.counts.requests[0] + result.counts.requests[1] > 0) {
         if (!save(COLLECTIONS_KEY, result.collections)) throw new Error("local storage is full");
@@ -614,6 +616,10 @@ export function ToolsApp({ active, shell, command }: Props) {
   /** Dev builds only: puts the example requests in a collection and adds the example tool. */
   const loadExample = () => guarded(addExample);
   const addExample = () => {
+    if (!storePendingWrites()) {
+      setNotice(`Could not add the example: ${UNSAVED_FIRST}.`);
+      return;
+    }
     const collections = cleanCollections(load(COLLECTIONS_KEY, []));
     if (!collections.some((c) => c.name === SAMPLE_COLLECTION_NAME)) {
       save(COLLECTIONS_KEY, [...collections, sampleCollection()]);
