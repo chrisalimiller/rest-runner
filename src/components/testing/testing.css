@@ -627,3 +627,25 @@ table.results.test-results .url-cell,
   position: relative;
   z-index: 1;
 }
+
+/* Last run failure summary */
+.last-run .failure-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+
+.failure-group .failure-reason {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.failure-group .failure-count {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -4,8 +4,10 @@ import { newAssertion, newSuite, newTestCase } from "./suites";
 import { buildTestRun } from "./testRun";
 import { parseRecords } from "../csv";
 import { CALL_COLUMNS } from "../reportCsv";
-import { groupFailures, toTestCsvReport, toTestHtmlReport } from "./testReport";
+import { failureCheckLabel, failureCheckNames, groupFailures, toTestCsvReport, toTestHtmlReport } from "./testReport";
 import type { CaseResult } from "./types";
+import { evaluateAssertion } from "./assertions";
+import { clearReportCheck, matchesReportSelection, reportSelection, toggleReportCase, type ReportSelection } from "./reportSelection";
 
 const suite = { ...newSuite("Smoke <tests>"), cases: [newTestCase()] };
 suite.cases[0].name = "Get user";
@@ -96,6 +98,71 @@ describe("suite files", () => {
 });
 
 describe("groupFailures", () => {
+  it("clears a positional check when the report case is removed or changed", () => {
+    const bodyOk = newAssertion({ source: "body", op: "contains", expected: "ok" });
+    const cases = [
+      { ...newTestCase(), name: "Get user", assertions: [bodyOk] },
+      { ...newTestCase(), name: "Health", assertions: [newAssertion(), bodyOk] },
+      { ...newTestCase(), name: "List orders", assertions: [newAssertion({ source: "time", op: "lt", expected: "1" })] },
+    ];
+    const results = [0, 1, 2].flatMap((row) => cases.map((tc, caseIndex) => {
+      const r = result(true, row);
+      if (!r.outcome?.ok) throw new Error("Missing fixture response");
+      const response = r.outcome.response;
+      const checks = tc.assertions.map((a) => evaluateAssertion(a, response, r.vars));
+      return { ...r, caseId: tc.id, caseName: tc.name, caseIndex, checks, passed: checks.every((c) => c.passed) };
+    }));
+    const group = groupFailures(results, cases).find((g) => g.caseName === "Get user")!;
+    expect(group).toMatchObject({ checkFilter: "Assertion 1", checkName: "Body contains ok" });
+
+    const selected = reportSelection(group.caseId, group.checkFilter);
+    const shown = (selection: ReportSelection) => results
+      .filter((r) => matchesReportSelection(r, selection))
+      .map((r) => r.caseName);
+    expect(shown(selected)).toEqual(Array(3).fill("Get user"));
+    expect(shown(toggleReportCase(selected, group.caseId))).toEqual(results.map((r) => r.caseName));
+    const changedCase = toggleReportCase(selected, cases[2].id);
+    expect(changedCase?.check).toBeUndefined();
+    expect(shown(changedCase)).toEqual(Array(3).fill("List orders"));
+    expect(clearReportCheck(selected)).toEqual(reportSelection(group.caseId));
+    expect(reportSelection(undefined, group.checkFilter)).toBeNull();
+  });
+
+  it("recovers assertion identity and its template from a saved run with resolved check names", () => {
+    const assertion = newAssertion({ source: "json", property: "$.id", expected: "{{id}}" });
+    const twin = newAssertion({ ...assertion, id: "another-assertion" });
+    const cases = [
+      { ...newTestCase(), name: "First case", assertions: [newAssertion({ enabled: false }), assertion, twin] },
+      { ...newTestCase(), name: "Second case", assertions: [assertion] },
+    ];
+    const results = ["Ada", "Grace", "Linus"].flatMap((id, row) => cases.map((tc) => {
+      const r = result(false, row);
+      if (!r.outcome?.ok) throw new Error("Missing fixture response");
+      const response = r.outcome.response;
+      const checks = tc.assertions.filter((a) => a.enabled).map((a) => evaluateAssertion(a, response, { id }));
+      if (tc === cases[0] && row > 0) checks[1].passed = true;
+      return { ...r, caseId: tc.id, caseName: tc.name, checks };
+    }));
+    const saved = JSON.parse(JSON.stringify({ ...run, suite: { ...suite, cases }, results })) as typeof run;
+    expect(saved.results[0].checks[0]).toMatchObject({ name: "JSON path $.id equals Ada", passed: false });
+    const groups = groupFailures(saved.results, saved.suite.cases);
+    expect(groups.map(({ caseName, checkName, rows }) => ({ caseName, checkName, rows }))).toEqual([
+      { caseName: "First case", checkName: "JSON path $.id equals {{id}}", rows: [0, 1, 2] },
+      { caseName: "Second case", checkName: "JSON path $.id equals {{id}}", rows: [0, 1, 2] },
+      { caseName: "First case", checkName: "JSON path $.id equals {{id}}", rows: [0] },
+    ]);
+    for (const group of groups) {
+      expect(failureCheckLabel(saved, group.caseId, group.checkFilter)).toEqual({
+        caseName: group.caseName,
+        checkName: group.checkName,
+      });
+      const matchedRows = saved.results
+        .filter((r) => r.caseId === group.caseId && failureCheckNames(r).includes(group.checkFilter))
+        .map((r) => r.rowIndex);
+      expect(matchedRows).toEqual(group.rows);
+    }
+  });
+
   const timed = (row: number, caseId: string, ms: number, over = true): CaseResult => ({
     ...result(!over, row),
     caseId,
@@ -132,6 +199,26 @@ describe("groupFailures", () => {
     const groups = groupFailures([noResponse, notSent]);
     expect(groups.map((g) => g.checkName).sort()).toEqual(["No response", "Not sent"]);
     expect(groups.find((g) => g.checkName === "No response")?.worstActual).toBe("timeout");
+    expect(failureCheckLabel({ ...run, results: [noResponse, notSent] }, noResponse.caseId, "No response"))
+      .toEqual({ caseName: "Get user", checkName: "No response" });
+    expect(failureCheckNames(noResponse)).toEqual(["No response"]);
+  });
+
+  it("looks up script failures by their source and name", () => {
+    const pre = { ...result(false, 0), checks: [{ name: "Validate user", passed: false, source: "pre-script" as const }] };
+    const post = { ...result(false, 1), checks: [{ name: "Validate user", passed: false, source: "post-script" as const }] };
+    const scriptRun = { ...run, results: [pre, post] };
+    const groups = groupFailures(scriptRun.results, scriptRun.suite.cases);
+    expect(groups.map((group) => group.checkFilter)).toEqual([
+      "Pre-request script · Validate user",
+      "Post-response script · Validate user",
+    ]);
+    for (const [index, group] of groups.entries()) {
+      expect(failureCheckLabel(scriptRun, group.caseId, group.checkFilter))
+        .toEqual({ caseName: "Get user", checkName: "Validate user" });
+      expect(scriptRun.results.filter((row) => failureCheckNames(row).includes(group.checkFilter)))
+        .toEqual([scriptRun.results[index]]);
+    }
   });
 
   it("uses the iteration when there is no CSV", () => {
