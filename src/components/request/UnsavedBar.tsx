@@ -17,7 +17,7 @@ interface Props {
 }
 
 /**
- * A small bar over the bottom of the request column while the request has unsaved changes.
+ * A bar docked as the footer of the request column while the request has unsaved changes.
  * Discard is hold-to-confirm for pointers (a danger fill sweeps across the button without resizing it)
  * and press-twice for the keyboard, since it throws the edits away.
  */

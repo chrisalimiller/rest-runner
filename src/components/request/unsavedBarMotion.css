@@ -4,6 +4,12 @@
 }
 
 .unsaved-bar.unsaved-bar-motion[data-state="closing"] {
+  /* Leave flex flow immediately so the body expands with no gap or delayed jump while the ghost fades out. */
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
   animation: unsaved-out 130ms var(--ease-out) both;
   pointer-events: none;
 }
@@ -11,7 +17,7 @@
 @keyframes unsaved-out {
   to {
     opacity: 0;
-    transform: translate(-50%, 8px);
+    transform: translateY(4px);
   }
 }
 
@@ -70,7 +76,6 @@
 @media (prefers-reduced-motion: reduce) {
   .unsaved-bar.unsaved-bar-motion {
     animation: unsaved-fade-in 100ms linear both;
-    transform: translateX(-50%);
   }
   .unsaved-bar.unsaved-bar-motion[data-state="closing"] {
     animation: unsaved-fade-out 100ms linear both;
@@ -83,21 +88,17 @@
 @keyframes unsaved-fade-in {
   from {
     opacity: 0;
-    transform: translateX(-50%);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%);
   }
 }
 
 @keyframes unsaved-fade-out {
   from {
     opacity: 1;
-    transform: translateX(-50%);
   }
   to {
     opacity: 0;
-    transform: translateX(-50%);
   }
 }

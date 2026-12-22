@@ -1379,11 +1379,6 @@ button.unfilled-dot:hover {
   height: auto;
 }
 
-/* The floating Unsaved bar sits over the bottom of the column, so keep the last lines (a JSON error, the final row) above it. */
-.request-col:has(.unsaved-bar) .req-body-area {
-  padding-bottom: 54px;
-}
-
 .req-body-area .body-editor > .muted,
 .req-body-area .body-editor > .warning {
   padding: 4px 16px 12px;
@@ -3790,27 +3785,23 @@ select:focus-visible,
   letter-spacing: 0.04em;
 }
 
-/* Floating bar over the bottom of the request column while the request has changes. */
+/* Docked footer of the request column while the request has changes. */
 .unsaved-bar {
-  position: absolute;
-  left: 50%;
-  bottom: 14px;
-  z-index: 5;
-  transform: translateX(-50%);
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: calc(100% - 24px);
-  padding: 6px 6px 6px 14px;
-  border-radius: var(--r-lg);
+  min-width: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
   background: var(--bg-soft);
-  box-shadow: 0 0 0 1px var(--border), 0 12px 28px var(--shadow-pop);
   font-size: var(--fs-sm);
   white-space: nowrap;
   animation: unsaved-in 140ms ease-out;
 }
 
 .unsaved-bar-label {
+  flex: 1;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -3841,7 +3832,7 @@ select:focus-visible,
 @keyframes unsaved-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 8px);
+    transform: translateY(4px);
   }
 }
 
