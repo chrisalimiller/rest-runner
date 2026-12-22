@@ -19,13 +19,13 @@ Take the first that matches.
   - Never start agents, by subagent tools or any Orca command. If a pstack skill says to spawn one, do that step yourself.
   - Never ask the human. Make the reversible choice and report what you chose and why. If truly blocked, ask your coordinator.
   - The role's Return format is your report: write it as your reply before sending `worker_done`.
-- **Bot**: you are running as an Orca bot. Your bot instructions apply first, then this file. Read the wiki's `rest-runner/handoff.md` before work. The wiki is the project memory; keep only your own habits in bot memory. If asked to orchestrate, also follow Coordinator.
+- **Bot**: you are running as an Orca bot. Your bot instructions apply first, then this file. Read the wiki's `rest-runner/handoff.md` before work (when coordinating, after `.agents/orchestration.md`). The wiki is the project memory; keep only your own habits in bot memory. If asked to orchestrate, also follow Coordinator.
 - **Coordinator**: you are asked to orchestrate. Read `.agents/orchestration.md` before anything else. A chat or bot asked to orchestrate follows this.
 - **Chat**: none of the above. Work directly; do not start agents unless asked.
 
 ## Safety
 - Never put secrets, tokens or credentials in code, briefs, commits or the wiki.
-- Every PR carries artifacts that prove the change, such as before and after screenshots for UI. Follow the Artifacts rule under Commits and PRs in `.agents/orchestration.md`, even outside orchestration.
+- Every PR carries artifacts that prove the change, such as before and after screenshots for UI. Follow the Artifacts rule under Commits and PRs in `.agents/orchestration.md`, even outside orchestration; the rest of that section is for the coordinator.
 
 ## Agent roles
 Role and isolation come from this table. Agent, model, and effort come from `.agents/model-routing.json`.

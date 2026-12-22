@@ -32,6 +32,9 @@
 | `arena-judges`, `eval-judges` | panel (judge) | Pick one eligible judge from the configured pool in order. |
 | `judgment-prose` | lead or researcher | Null means the lead drafts and decides. An explicit target delegates analysis or a draft in the return message. The lead owns the decision and final text. |
 
+### Bots
+- Workers deliver the item. Suggest a bot only when at least two are true: the job recurs, it benefits from memory across sessions, the user wants to talk to it directly. Create one upon confirmation from the user. A bot chat can show Orca's Create card (`orca bot create --offer`); from any other chat, give the user the name and purpose to create it in Orca.
+
 ### Briefs
 Children get no conversation history. Point to files instead of pasting their contents. Write each brief to a file outside the repo's tracked files and pass it with `--spec-file`. Always pass `--task-title`; otherwise the first line becomes the Task title. In order:
 1. `Read $PSTACK_HOME/poteto-mode/worker.md before anything else.`
