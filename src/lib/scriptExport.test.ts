@@ -49,8 +49,8 @@ beforeAll(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 /** What --dry-run prints, built with the app's own request code. */
-function expectedDryRun(input: ScriptExportInput, csv: string): string {
-  return parseCsv(csv)
+function expectedDryRun(lang: ScriptLanguage, input: ScriptExportInput, csv: string): string {
+  const output = parseCsv(csv)
     .rows.map((row, i) => {
       const p = prepareRequest(input.def, { ...input.defaults, ...row });
       const lines = [`${p.method} ${p.url}`, ...p.headers.map(([k, v]) => `${k}: ${v}`)];
@@ -58,6 +58,7 @@ function expectedDryRun(input: ScriptExportInput, csv: string): string {
       return `Row ${i + 1}\n${lines.join("\n")}\n\n`;
     })
     .join("");
+  return lang === "python" && process.platform === "win32" ? output.replace(/\n/g, "\r\n") : output;
 }
 
 /** Changes settings at the top of a script, like a user would. */
@@ -166,7 +167,7 @@ describe("script export", () => {
       it.skipIf(!cmd)("builds the same requests as the app (dry run)", () => {
         const { sub, script } = writeScript(lang, TRICKY_INPUT, TRICKY_CSV, "data.csv", { DRY_RUN: true });
         const out = execFileSync(cmd!, [script], { cwd: sub, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-        expect(out).toBe(expectedDryRun(TRICKY_INPUT, TRICKY_CSV));
+        expect(out).toBe(expectedDryRun(lang, TRICKY_INPUT, TRICKY_CSV));
       });
 
       for (const { label, def, csv } of OTHER_DEFS) {
@@ -174,7 +175,7 @@ describe("script export", () => {
           const input: ScriptExportInput = { def, options: DEFAULT_BATCH_OPTIONS, defaults: {} };
           const { sub, script } = writeScript(lang, input, csv, "data.csv", { DRY_RUN: true });
           const out = execFileSync(cmd!, [script, "data.csv"], { cwd: sub, encoding: "utf8" });
-          expect(out).toBe(expectedDryRun(input, csv));
+          expect(out).toBe(expectedDryRun(lang, input, csv));
         });
       }
 
@@ -242,8 +243,8 @@ describe.skipIf(!curl && !python)("script export against a server", () => {
       const child = spawn(cmd, args, { cwd });
       let stdout = "";
       let stderr = "";
-      child.stdout.on("data", (d) => (stdout += d));
-      child.stderr.on("data", (d) => (stderr += d));
+      child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
+      child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
       child.on("close", (code) => resolve({ code, stdout, stderr }));
     });
   }
@@ -306,7 +307,7 @@ describe.skipIf(!curl && !python)("script export against a server", () => {
       const dry = writeScript(lang, input, rows, "data.csv", { DRY_RUN: true });
       const d = await run(cmd!, [dry.script, "data.csv"], dry.sub);
       expect(d.code, d.stderr).toBe(0);
-      expect(d.stdout).toBe(expectedDryRun(input, rows));
+      expect(d.stdout).toBe(expectedDryRun(lang, input, rows));
 
       const { sub, script } = writeScript(lang, input, rows, "data.csv", out);
       const r = await run(cmd!, [script, "data.csv"], sub);
