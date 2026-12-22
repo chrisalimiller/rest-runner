@@ -4,6 +4,10 @@ export function fittedColumnWidth(preferred: number, total: number, reserved: nu
   return Math.max(min, Math.min(Math.round(preferred), Math.floor(limit)));
 }
 
+export function draggedColumnWidth(_initial: number, fitted: number): number | undefined {
+  return fitted;
+}
+
 export const FLOW_PALETTE_WIDTH = 148;
 export const FLOW_CANVAS_MIN = 360;
 export const FLOW_PANEL_MIN = 280;

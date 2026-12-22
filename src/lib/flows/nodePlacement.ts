@@ -1,7 +1,17 @@
-import type { FlowPosition } from "./types";
+import { nodeSize } from "./layout";
+import type { FlowNode, FlowPosition } from "./types";
 
 type Size = { width: number; height: number };
 type Bounds = FlowPosition & Size;
+
+export function addedNodePosition(node: FlowNode, nodes: FlowNode[], measured: ReadonlyMap<string, Partial<Size> | undefined>): FlowPosition {
+  const occupied = nodes.map((other) => {
+    const estimate = nodeSize(other);
+    const size = measured.get(other.id);
+    return { ...other.position, width: size?.width ?? estimate.width, height: size?.height ?? estimate.height };
+  });
+  return freeNodePosition(node.position, nodeSize(node), occupied);
+}
 
 export function freeNodePosition(position: FlowPosition, size: Size, occupied: Bounds[]): FlowPosition {
   const x = Math.round(position.x);

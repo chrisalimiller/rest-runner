@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { fittedColumnWidth, flowPanelWidth } from "./columnWidth";
+import { draggedColumnWidth, fittedColumnWidth, flowPanelWidth } from "./columnWidth";
+
+it("commits a drag only when the fitted width differs from the starting width", () => {
+  expect(draggedColumnWidth(352, 352)).toBeUndefined();
+  expect(draggedColumnWidth(352, 330)).toBe(330);
+});
 
 describe("fitted column widths", () => {
   it("keeps the preference until there is a visible layout to fit", () => {
