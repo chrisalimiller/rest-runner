@@ -5,7 +5,9 @@ import { scheduleChip } from "../../lib/flows/scheduleChip";
 import { scheduleEnvironment, scheduleEnvironmentText } from "../../lib/flows/scheduleEnv";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cleanCollections } from "../../lib/collections";
-import { ENV_COLOR_VARS, environmentVars, guardFor, guardStyle, loadEnvironments, mergeHydrated, onSecretsHydrated, saveEnvironments, type Environment } from "../../lib/environments";
+import { ENV_COLOR_VARS, environmentVars, guardFor, guardStyle, loadEnvironments } from "../../lib/environments";
+import { requireStoredWrites } from "../../lib/pendingWrites";
+import { useEnvironments } from "../useEnvironments";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
 import { flowPlaceholders } from "../../lib/usedVariables";
 
@@ -113,12 +115,7 @@ export function FlowsApp({ active, shell, command }: Props) {
   const layoutRef = useRef<HTMLDivElement>(null);
   const [flows, setFlows] = useState<Flow[]>(loadFlows);
   const [openFlowId, setOpenFlowId] = useState<string | null>(() => load<string | null>(OPEN_FLOW_KEY, null, isString));
-  const [environments, setEnvironments] = useState<Environment[]>(loadEnvironments);
-  // The keychain can finish loading (or be retried) after first render: fill in secrets without losing edits.
-  useEffect(() => onSecretsHydrated(() => {
-    const fresh = loadEnvironments();
-    setEnvironments((cur) => mergeHydrated(cur, fresh));
-  }), []);
+  const { environments, readEnvironments, storeEnvironments } = useEnvironments();
   const [envId, setEnvId] = useState<string | null>(() => load<string | null>(FLOW_ENV_KEY, null, isString));
   const [items, setItems] = useState<FlowItems>(readFlowItems);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -162,7 +159,7 @@ export function FlowsApp({ active, shell, command }: Props) {
   // Suites, requests and environments are edited in the other modes; pick up changes whenever Flows is shown.
   useEffect(() => {
     if (!active) return;
-    setEnvironments(loadEnvironments());
+    readEnvironments();
     setItems(readFlowItems());
   }, [active]);
 
@@ -177,12 +174,7 @@ export function FlowsApp({ active, shell, command }: Props) {
 
   const flow = viewed ? viewed.flow : (flows.find((f) => f.id === openFlowId) ?? null);
   const readOnly = viewed !== null;
-  /** Edits made in the Variables panel go straight to storage, where Requests and the other sections read them. */
-  const editEnvironments = useCallback((envs: Environment[]) => {
-    setEnvironments(envs);
-    saveEnvironments(envs);
-  }, []);
-  const usedNames = useMemo(() => (flow ? flowPlaceholders(flow, items) : []), [flow, items]);
+    const usedNames = useMemo(() => (flow ? flowPlaceholders(flow, items) : []), [flow, items]);
   const problems = useMemo(() => (flow && !readOnly ? validateFlow(flow, items.suites, items.findRequest, { environmentIds: environments.map((e) => e.id) }) : []), [flow, items, readOnly, environments]);
   // A run deleted with Undo pending is already gone from the Last run panel.
   const latestRunId = flow && !readOnly ? (runs.find((r) => r.flowId === flow.id && !runDelete.hidden.has(r.id))?.id ?? null) : null;
@@ -476,8 +468,10 @@ export function FlowsApp({ active, shell, command }: Props) {
 
   const importFlows = async (file: File) => {
     try {
+      const text = await file.text();
+      requireStoredWrites();
       const fresh = readFlowItems();
-      const result = importFlowsFile(await file.text(), { flows, suites: fresh.suites, collections: cleanCollections(load(COLLECTIONS_KEY, [])) });
+      const result = importFlowsFile(text, { flows, suites: fresh.suites, collections: cleanCollections(load(COLLECTIONS_KEY, [])) });
       setFlows(result.flows);
       const wrote: ("suites" | "collections")[] = [];
       if (result.counts.suites[0] + result.counts.suites[1] > 0) {
@@ -517,16 +511,17 @@ export function FlowsApp({ active, shell, command }: Props) {
     lastCommand.current = command.nonce;
     if (command.type === "reload") {
       setFlows(loadFlows());
-      setEnvironments(loadEnvironments());
+      readEnvironments();
       setEnvId(load<string | null>(FLOW_ENV_KEY, null, isString));
       setItems(readFlowItems());
       return;
     }
+    if (command.type === "environments-changed") readEnvironments();
     if (command.type === "open-flow") {
       // Testing may have just saved the flow: read storage first, then open it with the step selected.
       const fresh = loadFlows();
       setFlows(fresh);
-      setEnvironments(loadEnvironments());
+      readEnvironments();
       setItems(readFlowItems());
       const target = fresh.find((f) => f.id === command.flowId);
       if (!target) {
@@ -814,7 +809,7 @@ export function FlowsApp({ active, shell, command }: Props) {
         <SectionVariablesPanel
           environments={environments}
           activeEnvId={envId}
-          setEnvironments={editEnvironments}
+          setEnvironments={storeEnvironments}
           setActiveEnvId={setEnvId}
           used={usedNames}
           scope="This flow"

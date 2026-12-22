@@ -22,10 +22,19 @@ const stored = (collections: Collection[], id: string): RequestDef | undefined =
 const sortKeys = (_key: string, value: unknown) =>
   value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value;
 
-/** The stored definition as a comparable string, empty once deleted. A rename alone does not change it. */
+/** A definition as a comparable string. A rename alone does not change it. */
+const versionOf = (def: RequestDef) => JSON.stringify({ ...def, name: "" }, sortKeys);
+
+/** The stored definition's version, empty once deleted. */
 export function storedVersion(collections: Collection[], id: string): string {
   const def = stored(collections, id);
-  return def ? JSON.stringify({ ...def, name: "" }, sortKeys) : "";
+  return def ? versionOf(def) : "";
+}
+
+/** Whether storage already has what saving `copy` would write. */
+export function holds(collections: Collection[], copy: RequestDef): boolean {
+  const def = stored(collections, copy.id);
+  return !!def && !requestDiffers(def, copy);
 }
 
 /** Saves `copy` where its request or example lives. A rename made since it was submitted is kept. */
@@ -37,13 +46,18 @@ export function planSave(latest: Collection[], submitted: Collection[], copy: Re
   return { next: found.kind === "request" ? updateRequest(latest, def) : updateExample(latest, def) };
 }
 
-export function planSetSample(latest: Collection[], exampleId: string, sample: SentSample): SavePlan {
+/**
+ * Stores the response, with the request that got it when that differs. `seen` is the version when this was asked
+ * for: an example saved since keeps its newer request and takes only the response.
+ */
+export function planSetSample(latest: Collection[], exampleId: string, sample: SentSample, seen?: string): { gone: string } | { next: Collection[]; withRequest: boolean } {
   const found = locate(latest, exampleId);
   if (found?.kind !== "example") return { gone: "it was deleted" };
+  const savedSince = seen !== undefined && storedVersion(latest, exampleId) !== seen;
+  const withRequest = !savedSince && requestDiffers(found.example.request, sample.def);
   return {
-    next: requestDiffers(found.example.request, sample.def)
-      ? setExampleSample(latest, exampleId, sample)
-      : setExampleResponse(latest, exampleId, sampleFromResponse(sample.response)),
+    next: withRequest ? setExampleSample(latest, exampleId, sample) : setExampleResponse(latest, exampleId, sampleFromResponse(sample.response)),
+    withRequest,
   };
 }
 

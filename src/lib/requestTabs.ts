@@ -565,13 +565,30 @@ export function serializeTabs(s: TabsState): StoredTabs {
   return { v: TABS_VERSION, activeId, tabs: tabs.map(storedTab), ...(drafts.length > 0 ? { closed: drafts } : {}) };
 }
 
-/** Keeps all open work, trying fewer closed drafts only when the full list will not fit. */
+/** Keeps all open work, and of the closed drafts, newest first, each one that fits. */
 export function fitTabs(state: TabsState, save: (tabs: StoredTabs) => boolean): boolean {
   const { closed = [], ...open } = serializeTabs(state);
-  for (let count = closed.length; count > 0; count--) {
-    if (save({ ...open, closed: closed.slice(0, count) })) return true;
+  if (closed.length > 0 && save({ ...open, closed })) return true;
+  if (!save(open)) return false;
+  const kept: StoredTab[] = [];
+  for (const draft of closed) if (save({ ...open, closed: [...kept, draft] })) kept.push(draft);
+  return true;
+}
+
+/**
+ * For a save the person asked for: when storage refuses it, gives up stored closed drafts, oldest first, until it
+ * fits. They stay reopenable while the app is open. `stored` is the tab record as it is in storage now.
+ */
+export function saveOverDrafts(write: () => boolean, stored: StoredTabs | null, saveTabs: (tabs: StoredTabs) => boolean): boolean {
+  if (write()) return true;
+  const { closed = [], ...open } = stored ?? {};
+  for (let count = closed.length - 1; count >= 0; count--) {
+    saveTabs({ ...(open as StoredTabs), closed: closed.slice(0, count) });
+    if (write()) return true;
   }
-  return save(open);
+  // Dropping them did not help, so they go back.
+  if (stored && closed.length > 0) saveTabs(stored);
+  return false;
 }
 
 function parseTab(x: unknown): RequestTab | null {

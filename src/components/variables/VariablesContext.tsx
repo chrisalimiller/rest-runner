@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Environment } from "../../lib/environments";
+import { mergeEnvironments } from "../../lib/environmentSync";
+import type { EnvironmentsChange } from "../useEnvironments";
 import type { ManualChange } from "../../lib/scriptVars";
 import type { Vars } from "../../lib/template";
 import { addEnvVar, resolveVariable, setEnvVarValue, type ResolvedVariable, type VariableLayer } from "../../lib/variables";
@@ -50,7 +52,7 @@ interface ProviderProps {
   environments: Environment[];
   activeEnvId: string | null;
   scriptVars: Vars;
-  setEnvironments: (envs: Environment[]) => void;
+  setEnvironments: (change: EnvironmentsChange) => void;
   setActiveEnvId: (id: string | null) => void;
   changeScriptVar: ChangeScriptVar;
   onShowInSidebar: (name?: string) => void;
@@ -61,7 +63,7 @@ interface CoreProps {
   environments: Environment[];
   activeEnvId: string | null;
   scriptVars: Vars;
-  setEnvironments: (envs: Environment[]) => void;
+  setEnvironments: (change: EnvironmentsChange) => void;
   setActiveEnvId: (id: string | null) => void;
   changeScriptVar: ChangeScriptVar;
   onShowInSidebar: (name?: string) => void;
@@ -88,7 +90,8 @@ export function useVariablesCore({ environments, activeEnvId, scriptVars, setEnv
         if (target.kind === "script") {
           toast.show({ message: `Updated {{${name}}} (script variable)`, onUndo: changeScriptVar({ op: "set", name, value }) });
         } else {
-          change(`Updated {{${name}}} in ${target.envName || "(unnamed)"}`, () => setEnvironments(setEnvVarValue(environments, target.envId, target.varId, value)), () => setEnvironments(environments));
+          const changed = setEnvVarValue(environments, target.envId, target.varId, value);
+          change(`Updated {{${name}}} in ${target.envName || "(unnamed)"}`, () => setEnvironments(changed), () => setEnvironments((cur) => mergeEnvironments(changed, environments, cur)));
         }
       },
       add(name, value, secret, envId = activeEnvId) {
@@ -101,7 +104,8 @@ export function useVariablesCore({ environments, activeEnvId, scriptVars, setEnv
             if (activeEnvId === null) setActiveEnvId(r.envId);
           },
           () => {
-            setEnvironments(environments);
+            // Only the addition is taken back: the list may have been read again since.
+            setEnvironments((cur) => mergeEnvironments(r.envs, environments, cur));
             setActiveEnvId(activeEnvId);
           },
         );

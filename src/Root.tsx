@@ -49,6 +49,8 @@ export type ShellCommand =
   | { type: "tool-from-request"; nonce: number; requestId: string }
   /** Another mode changed saved data this mode keeps in memory: read it again from storage. */
   | { type: "reload"; nonce: number }
+  /** Requests stored environments it had been refused: read them again. */
+  | { type: "environments-changed"; nonce: number }
   /** Another mode's Variables panel asked for the environment editor, which only Requests has. */
   | { type: "edit-environments"; nonce: number; varId?: string }
   /** A palette command for Requests (send, new request, switch environment and so on). */
@@ -211,6 +213,8 @@ export default function Root() {
     onDataChanged: (what) => {
       const nonce = Date.now();
       if (what.includes("test-runs")) send("testing", { type: "runs-changed", nonce });
+      if (what.includes("environments"))
+        for (const mode of ["testing", "flows", "tools"] as const) send(mode, { type: "environments-changed", nonce });
       if (what.includes("collections"))
         send("requests", { type: "reload", nonce });
       if (what.includes("suites")) send("testing", { type: "reload", nonce });
@@ -336,5 +340,5 @@ export interface ShellProps {
   /** Switches to Flows and opens a saved flow run's report. */
   onOpenFlowRun: (runId: string) => void;
   /** A mode wrote saved data that another mode holds in memory (Flows importing suites or requests). */
-  onDataChanged: (what: ("suites" | "collections" | "flows" | "tools" | "test-runs")[]) => void;
+  onDataChanged: (what: ("suites" | "collections" | "environments" | "flows" | "tools" | "test-runs")[]) => void;
 }

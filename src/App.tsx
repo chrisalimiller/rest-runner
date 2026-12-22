@@ -64,7 +64,9 @@ import { looksLikeCurl, parseCurl, type CurlCommand, type CurlNote } from "./lib
 import { matchVariables, type VarSwap } from "./lib/curlVariables";
 import { SecretStatusBanner } from "./components/shell/SecretStatusBanner";
 import { hasSecretVars } from "./lib/secretsUi";
-import { environmentVars, guardFor, guardStyle, loadEnvironments, mergeHydrated, onSecretsHydrated, saveEnvironments, type Environment } from "./lib/environments";
+import { environmentVars, guardFor, guardStyle } from "./lib/environments";
+import { useEnvironments } from "./components/useEnvironments";
+import { setPendingWrites } from "./lib/pendingWrites";
 import { loadCertificates, matchCertificate } from "./lib/certificates";
 import { convertLiteralToVariable, isAuthSecretPath } from "./lib/literalToVariable";
 import { setRequestStatus, setSectionStatus } from "./lib/sectionStatus";
@@ -114,6 +116,8 @@ import {
   goToTab,
   savedVersionOf,
   fitTabs,
+  saveOverDrafts,
+  type StoredTabs,
   tabHasWork,
   stepTab,
   tabShortcut,
@@ -125,8 +129,8 @@ import {
   type TabsState,
 } from "./lib/requestTabs";
 import { exampleChoice, followSample, restoredSends, runtimesAfterRestore, staleSample, undoLoad, type ExampleChoice } from "./lib/requestWiring";
-import { commitSave, PendingSaves, recordSave, reloadAfterSaveFailure, saveFailureMessage, type SaveAttempt, type SaveFailures, type SaveStore, type SaveTarget } from "./lib/saveStatus";
-import { planExample, planInsert, planRemoveSample, planSave, planSetSample, resolveDest, sampleKey, saveKey, storedVersion } from "./lib/requestSaves";
+import { commitSave, PendingSaves, recordSave, saveFailureMessage, type SaveAttempt, type SaveFailures, type SaveStore, type SaveTarget } from "./lib/saveStatus";
+import { planExample, planInsert, planRemoveSample, planSave, planSetSample, resolveDest, sampleKey, saveKey, storedVersion, holds } from "./lib/requestSaves";
 import { applySendChanges, changeByHand, initScriptVars, startSend, undoByHand, type ManualChange, type ScriptVarsState } from "./lib/scriptVars";
 import { SaveFailureNotice } from "./components/request/SaveFailureNotice";
 import { ACTIVE_ENV_KEY, isArray, isString, isStringArray, isStringRecord, load, save } from "./lib/storage";
@@ -358,12 +362,7 @@ export default function App({ active = true, shell, command }: Props) {
     cancelSave("dialog");
     showDialog(next);
   };
-  const [environments, setEnvironments] = useState<Environment[]>(loadEnvironments);
-  // The keychain can finish loading (or be retried) after first render: fill in secrets without losing edits.
-  useEffect(() => onSecretsHydrated(() => {
-    const fresh = loadEnvironments();
-    setEnvironments((cur) => mergeHydrated(cur, fresh));
-  }), []);
+  const { environments, setEnvironments, storeEnvironments } = useEnvironments();
   const [activeEnvId, setActiveEnvId] = useState<string | null>(() => load<string | null>(ACTIVE_ENV_KEY, null, isString));
   const [showEnvEditor, setShowEnvEditor] = useState(false);
   const [focusVarId, setFocusVarId] = useState<string | undefined>(undefined);
@@ -474,12 +473,17 @@ export default function App({ active = true, shell, command }: Props) {
     // Responses make history larger; if storage is full, drop the oldest responses until it fits.
     history: () => fitHistory(history, (h) => save(HISTORY_KEY, h)) !== null,
     scriptVars: () => save(SCRIPT_VARS_KEY, scriptVars),
-    environments: () => saveEnvironments(environments),
+    environments: () => storeEnvironments(),
   };
-  const write = (store: SaveStore) => recordStore(store, writers[store]());
+  const write = (store: SaveStore) => {
+    const ok = writers[store]();
+    recordStore(store, ok);
+    return ok;
+  };
   /** For explicit saves: the collections change on screen only once storage has taken them. */
   const commitCollections = (next: Collection[]): boolean => {
-    const result = commitSave(next, (value) => save(COLLECTIONS_KEY, value));
+    // The save matters more than closed drafts, which stay reopenable until the app closes.
+    const result = commitSave(next, (value) => saveOverDrafts(() => save(COLLECTIONS_KEY, value), load<StoredTabs | null>(TABS_KEY, null), (t) => save(TABS_KEY, t)));
     if (!result.saved) return false;
     collectionsRef.current = result.value;
     setCollections(result.value);
@@ -493,14 +497,18 @@ export default function App({ active = true, shell, command }: Props) {
   useEffect(() => {
     save(EXPANDED_KEY, existingExpanded(expanded, collections));
   }, [expanded, collections]);
-  useEffect(() => write("environments"), [environments]);
+  useEffect(() => {
+    write("environments");
+  }, [environments]);
   useEffect(() => {
     save(ACTIVE_ENV_KEY, activeEnvId);
   }, [activeEnvId]);
   useEffect(() => {
     save(SPLIT_KEY, split);
   }, [split]);
-  useEffect(() => write("scriptVars"), [scriptVars]);
+  useEffect(() => {
+    write("scriptVars");
+  }, [scriptVars]);
 
   const dirtyIds = useMemo(() => new Set(tabs.tabs.filter((t) => isTabDirty(t, collections)).map((t) => t.id)), [tabs.tabs, collections]);
   const busyIds = useMemo(() => new Set(tabs.tabs.filter((t) => runtime[t.id]?.sending || runtime[t.id]?.batchRunning).map((t) => t.id)), [tabs.tabs, runtime]);
@@ -818,7 +826,9 @@ export default function App({ active = true, shell, command }: Props) {
   useEffect(refreshRuns, [refreshRuns]);
   const runDelete = useDeferredDelete(deleteRun, refreshRuns);
 
-  useEffect(() => write("tabs"), [tabs]);
+  useEffect(() => {
+    write("tabs");
+  }, [tabs]);
   // Only which tabs exist matters below, not their edits: keyed on the ids so typing in a request doesn't run it.
   const tabIdsKey = `${tabs.tabs.map((t) => t.id).join(",")}|${tabs.closed.map((t) => t.id).join(",")}`;
   useEffect(() => {
@@ -835,7 +845,9 @@ export default function App({ active = true, shell, command }: Props) {
       return next;
     });
   }, [tabIdsKey]);
-  useEffect(() => write("history"), [history]);
+  useEffect(() => {
+    write("history");
+  }, [history]);
 
   const patch = (p: Partial<RequestDef>) => applyTabs((s) => updateActiveDef(s, p));
 
@@ -955,7 +967,7 @@ export default function App({ active = true, shell, command }: Props) {
         toast.show({ message: `${message} Its sample response is from an earlier version of the request.`, action: { label: "Remove sample", onAction: () => removeSample(copy.id, stale) } });
       } else notify(message);
       return "saved";
-    }, saveTarget(copy.id, copy.name));
+    }, { ...saveTarget(copy.id, copy.name), covered: () => holds(collectionsRef.current, copy) });
   };
 
   const saveCurrent = () => {
@@ -970,34 +982,54 @@ export default function App({ active = true, shell, command }: Props) {
   const setSample = (sample: SentSample) => {
     const { id, name } = def;
     const found = locate(collectionsRef.current, id);
-    const differs = found?.kind === "example" && requestDiffers(found.example.request, sample.def);
-    // Only a sample that brings its request with it is a save of the definition.
-    attemptSave(differs ? saveKey(id) : sampleKey(id), (latest) => {
+    const seen = storedVersion(collectionsRef.current, id);
+    const notStored = (why: string) => notify(`The sample response of "${name}" was not saved: ${why}.`);
+    // Its own key and no staleness: saving the request while this waits leaves it waiting.
+    const target: SaveTarget = {
+      ...saveTarget(id, name),
+      lost: () => notStored("its changes were discarded"),
+      outlives: true,
+      withRequest: found?.kind === "example" && requestDiffers(found.example.request, sample.def),
+    };
+    attemptSave(sampleKey(id), (latest) => {
       const before = locate(latest, id);
-      const plan = planSetSample(latest, id, sample);
+      const plan = planSetSample(latest, id, sample, seen);
       if ("gone" in plan) {
-        if (plan.gone) notSaved(name, plan.gone);
+        notStored(plan.gone);
         return "gone";
       }
       if (!commitCollections(plan.next)) return "refused";
       const replaced = locate(plan.next, id);
-      const changed = before?.kind === "example" && requestDiffers(before.example.request, sample.def);
-      if (changed && replaced?.kind === "example") {
+      if (plan.withRequest && before?.kind === "example" && replaced?.kind === "example") {
         applyTabs((s) => s.tabs.reduce((acc, t) => t.def.id === id ? updateTabDef(acc, t.id, (d) => followSample(d, before.example.request, sample.def, replaced.example.request)) : acc, s));
       }
-      notify(changed ? "Saved the request as sent with its response as the sample." : "Saved the response as the sample.");
+      notify(plan.withRequest ? "Saved the request as sent with its response as the sample." : "Saved the response as the sample.");
       return "saved";
-    }, saveTarget(id, name));
+    }, target);
   };
 
+  /** Tries everything storage refused again. */
   const retrySaves = () => {
-    saveFailures.forEach(write);
+    const stored = saveFailures.map((store) => [store, write(store)] as const);
     pendingSaves.retry();
     setHasPendingSaves(pendingSaves.hasPending);
+    return {
+      all: stored.every(([, ok]) => ok) && !pendingSaves.hasPending,
+      environments: stored.some(([store, ok]) => store === "environments" && ok),
+    };
   };
-  const reloadEnvironments = () => reloadAfterSaveFailure(
-    saveFailures.includes("environments"), () => write("environments"), () => setEnvironments(loadEnvironments()),
-  );
+  const onRetry = () => {
+    // The other sections read them again, so what they show next includes what was just stored.
+    if (retrySaves().environments) shell.onDataChanged(["environments"]);
+  };
+  const retrySavesRef = useRef(retrySaves);
+  retrySavesRef.current = retrySaves;
+  useEffect(() => {
+    setPendingWrites(() => retrySavesRef.current().all);
+    return () => setPendingWrites(null);
+  }, []);
+  /** Reads what other sections and imports stored since; anything refused here is applied on top. */
+  const reloadEnvironments = () => write("environments");
 
   const expand = (...ids: (string | null | undefined)[]) =>
     setExpanded((set) => {
@@ -1936,7 +1968,7 @@ export default function App({ active = true, shell, command }: Props) {
           }}
         />
       )}
-      <SaveFailureNotice message={saveFailureMessage(hasPendingSaves ? recordSave(saveFailures, "collections", false) : saveFailures)} onRetry={retrySaves} />
+      <SaveFailureNotice message={saveFailureMessage(hasPendingSaves ? recordSave(saveFailures, "collections", false) : saveFailures)} onRetry={onRetry} />
     </div>
     </VariablesProvider>
   );

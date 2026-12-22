@@ -1,4 +1,4 @@
-import { saveKey } from "./requestSaves";
+import { sampleKey, saveKey } from "./requestSaves";
 
 /** Which stores last failed to save, for a notice that stays until a retry succeeds. */
 
@@ -43,8 +43,14 @@ export interface SaveTarget {
   id: string;
   /** The stored copy as it is now. */
   version: () => string;
-  /** Reports that the action was dropped because the stored copy changed. */
+  /** Reports that the action was dropped. */
   lost: () => void;
+  /** For a save: storage has its content anyway, so dropping it loses nothing to report. */
+  covered?: () => boolean;
+  /** Still applies after the request is saved again (a sample response). */
+  outlives?: boolean;
+  /** Also stores the request as it was sent, so discarding the edits takes it back. */
+  withRequest?: boolean;
 }
 
 interface Pending {
@@ -52,6 +58,9 @@ interface Pending {
   target?: SaveTarget;
   seen?: string;
 }
+
+/** The stored copy changed since the action was made, and that matters to it. */
+const stale = ({ target, seen }: Pending) => !!target && !target.outlives && target.version() !== seen;
 
 /** The explicit actions that storage refused and that can still succeed. */
 export class PendingSaves {
@@ -74,9 +83,11 @@ export class PendingSaves {
     this.actions.delete(key);
   }
 
-  /** Discarding a request's edits takes back its pending save. */
+  /** Discarding a request's edits takes back its pending save, and a sample response that would store them. */
   discard(requestId: string): void {
     this.cancel(saveKey(requestId));
+    const sample = this.actions.get(sampleKey(requestId));
+    if (sample?.target?.withRequest) this.drop(sampleKey(requestId), sample);
   }
 
   /** Runs the actions in the order they were made. */
@@ -84,7 +95,7 @@ export class PendingSaves {
     const queue = [...this.actions];
     queue.forEach(([key, entry], i) => {
       if (this.actions.get(key) !== entry) return;
-      if (entry.target && entry.target.version() !== entry.seen) return this.drop(key, entry);
+      if (stale(entry)) return this.drop(key, entry);
       const result = entry.run();
       if (result === "refused") return;
       this.actions.delete(key);
@@ -98,18 +109,13 @@ export class PendingSaves {
 
   private drop(key: string, entry: Pending): void {
     this.actions.delete(key);
-    entry.target?.lost();
+    const target = entry.target;
+    if (!target?.covered?.()) target?.lost();
   }
 
   private dropStale(requestId: string): void {
     for (const [key, entry] of this.actions) {
-      if (entry.target?.id === requestId && entry.target.version() !== entry.seen) this.drop(key, entry);
+      if (entry.target?.id === requestId && stale(entry)) this.drop(key, entry);
     }
   }
-}
-
-/** A refused write leaves local edits authoritative until they can be saved. */
-export function reloadAfterSaveFailure(refused: boolean, retry: () => void, reload: () => void): void {
-  if (refused) retry();
-  else reload();
 }

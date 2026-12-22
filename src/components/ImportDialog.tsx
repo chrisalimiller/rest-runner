@@ -23,6 +23,7 @@ import {
   type ScannedFile,
 } from "../lib/importFlow";
 import { takePendingImportFiles } from "../lib/importDialog";
+import { storePendingWrites, UNSAVED_FIRST } from "../lib/pendingWrites";
 import { readWorkspace } from "../lib/workspaceStore";
 import { ToolNeedsSetup } from "./ToolNeedsSetup";
 import "./dlg.css";
@@ -129,6 +130,10 @@ export function ImportDialog({ onClose, onChanged }: Props) {
   };
 
   const undo = (result: CommittedImport) => {
+    if (!storePendingWrites()) {
+      setError(`Could not undo: ${UNSAVED_FIRST}.`);
+      return;
+    }
     const ok = result.undo();
     onChanged();
     if (ok) setDone({ kind: "undone" });

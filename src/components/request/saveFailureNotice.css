@@ -1,6 +1,7 @@
 .save-failure {
   position: fixed;
-  top: 8px;
+  /* Below the top bar, which holds search, the environment picker and the window buttons. */
+  top: calc(var(--topbar-h) + 6px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 310;
@@ -14,4 +15,9 @@
   border-radius: 8px;
   background: var(--bg-overlay);
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
+
+/* Quick open moves down so the notice does not cover what is being typed. */
+body:has(.save-failure) .quick-open-backdrop {
+  padding-top: calc(var(--topbar-h) + 70px);
 }

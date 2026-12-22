@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { type Environment } from "../../lib/environments";
+import type { EnvironmentsChange } from "../useEnvironments";
 import { openSidePanel } from "../../lib/sidePanels";
 import { useVariablesCore } from "./VariablesContext";
 import { showOwnVariables, VariablesPanel } from "./VariablesPanel";
@@ -7,7 +8,7 @@ import { showOwnVariables, VariablesPanel } from "./VariablesPanel";
 interface Props {
   environments: Environment[];
   activeEnvId: string | null;
-  setEnvironments: (envs: Environment[]) => void;
+  setEnvironments: (change: EnvironmentsChange) => void;
   setActiveEnvId: (id: string | null) => void;
   /** Placeholders the open suite or flow uses. */
   used: string[];

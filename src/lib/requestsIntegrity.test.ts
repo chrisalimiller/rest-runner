@@ -72,8 +72,9 @@ it("prioritizes open tabs and the newest closed drafts under quota", () => {
   const closed = ["recent", "older", "oldest"].map((id) => ({ ...tab(id, def(id, "/" + id)), unsaved: true }));
   const stored: T.StoredTabs[] = [];
   expect(T.fitTabs({ ...state([open]), closed }, (value) => {
-    stored.push(value);
-    return (value.closed?.length ?? 0) <= 1;
+    const fits = (value.closed?.length ?? 0) <= 1;
+    if (fits) stored.push(value);
+    return fits;
   })).toBe(true);
   expect(stored.at(-1)).toMatchObject({ tabs: [open], closed: [tab("recent", closed[0].def)] });
 });
@@ -98,16 +99,6 @@ it("retries each refused save until it succeeds or is cancelled", () => {
   pending.retry();
   expect(applied).toEqual(["second", "replacement"]);
   expect(pending.hasPending).toBe(false);
-});
-
-it("retries an environment write before reloading and keeps the edit even if refused again", () => {
-  const calls: string[] = [];
-  const retry = () => calls.push("retry");
-  const reload = () => calls.push("reload");
-  saves.reloadAfterSaveFailure(true, retry, reload);
-  expect(calls).toEqual(["retry"]);
-  saves.reloadAfterSaveFailure(false, retry, reload);
-  expect(calls).toEqual(["retry", "reload"]);
 });
 
 it("Close saved also leaves a sending tab open", () => {
