@@ -8,6 +8,8 @@ import type { FlowProblem } from "../../lib/flows/validate";
 import { END_LABELS, varChanges } from "../../lib/flows/flowReport";
 import { loopSteps } from "../../lib/flows/rowsView";
 import { FlowRowsView } from "./FlowRowsView";
+import type { Environment } from "../../lib/environments";
+import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
 
 /** The run in progress, or the finished run being shown, for the open flow. */
 export interface FlowRunView extends RunEnvironment {
@@ -29,9 +31,6 @@ export interface FlowRunView extends RunEnvironment {
   error?: string;
 }
 
-import type { Environment } from "../../lib/environments";
-import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
-
 interface Props {
   currentEnvironment: Environment | undefined;
   problems: FlowProblem[];
@@ -46,12 +45,10 @@ interface Props {
   inert?: boolean;
 }
 
-
 function elapsed(ms: number): string {
   const s = ms / 1000;
   return s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} m ${Math.round(s % 60)} s`;
 }
-
 
 function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
   const [open, setOpen] = useState(false);

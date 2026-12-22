@@ -102,7 +102,6 @@ export interface HistoryEntry extends RunEnvironment {
   def: RequestDef;
   /** Added later; older entries don't have these. */
   durationMs?: number;
-  /** Name of the environment selected when it was sent. Older entries don't have it. */
   /** The response, with its body cut to a size local storage can hold. */
   response?: ResponseResult;
   /** Recorded with the response. Older entries don't have it. */

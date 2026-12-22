@@ -7,7 +7,7 @@
   vertical-align: bottom;
   white-space: nowrap;
   font-size: var(--fs-sm);
-  line-height: 1;
+  line-height: 1.4;
   color: var(--muted);
 }
 
@@ -22,6 +22,9 @@
 
 .run-environment.differs {
   color: var(--text);
+}
+
+.run-environment.differs .run-environment-name {
   text-decoration: underline dotted;
   text-underline-offset: 0.2em;
 }

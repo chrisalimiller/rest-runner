@@ -14,7 +14,6 @@ import { ScriptResults, ScriptsBadge, scriptsTabLabel, scriptTestCounts, type Sc
 import { AlertIcon, LockIcon, PlayIcon } from "./shell/Icons";
 import { MOD_KEY } from "./shell/TopBar";
 import type { SendOutcome } from "../lib/types";
-
 import type { Environment } from "../lib/environments";
 import type { RunEnvironment } from "../lib/runEnvironment";
 import { RunEnvironmentLabel } from "./RunEnvironmentLabel";

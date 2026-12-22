@@ -26,7 +26,6 @@ import { ConfirmProductionDialog } from "./shell/ConfirmProductionDialog";
 import { RainbowText } from "./RainbowText";
 import { RowPicker } from "./RowPicker";
 import { ScriptExportPanel } from "./ScriptExportPanel";
-
 import type { Environment } from "../lib/environments";
 import { captureRunEnvironment, type RunEnvironment } from "../lib/runEnvironment";
 import { RunEnvironmentLabel } from "./RunEnvironmentLabel";
