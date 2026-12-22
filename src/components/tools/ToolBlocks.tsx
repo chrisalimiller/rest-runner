@@ -79,9 +79,7 @@ export interface BoardActions {
   onRunAction: (callId: string) => void;
   /** The coloured (production-marked) environment in use, when there is one. Action buttons say so and ask first. */
   guard?: { name: string; cssColor: string } | null;
-  /** The environment the tool runs on now, which a Chart block of history reads before there are answers. */
   environmentId?: string | null;
-  /** Why no Action button may send: the locked environment is gone, or the answers are from another one. */
   blocked?: string;
   /** Change the row picked in a pick-a-row call after the lookup finished; only the calls that read from it run again. Without this the picked row is read-only. */
   onChangeRow?: (callId: string, index: number | null, listId?: string) => void;

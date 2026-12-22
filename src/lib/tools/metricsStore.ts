@@ -33,10 +33,7 @@ function toolEnvironments(): Map<string, string> {
   );
 }
 
-/**
- * Readings stored before environments were kept apart go to the environment their tool has now. Runs inside the version upgrade,
- * so it happens whole or not at all. Two old keys that become one keep both sets of readings (one of two taken at the same moment).
- */
+/** Move legacy readings in the IndexedDB version transaction. Merge collisions, keeping one reading per timestamp. */
 function nameEnvironments(store: IDBObjectStore) {
   const environments = toolEnvironments();
   const request = store.openCursor();

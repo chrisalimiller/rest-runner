@@ -6,7 +6,6 @@ import type { CallResult, Tool } from "./types";
 
 const field = { path: "$.balance" };
 
-/** The example tool watching its Balance, critical above 100. */
 function watching(): Tool {
   const tool = sampleTool();
   return { ...tool, blocks: tool.blocks.map((b) => (b.id === "b-balance" ? { ...b, fields: b.fields.map((f) => ({ ...f, track: true, alert: true, rules: [{ when: { op: "gt" as const, value: "100" }, tone: "critical" as const }] })) } : b)) };
@@ -33,7 +32,6 @@ describe("history and alerts", () => {
     const scope = inputScope(tool);
     const run = (value: number, at: number, environment: string) => recordRun(store.sink, tool, answer(value), at, at, scope, environment);
     const raised: MetricAlert[][] = [await run(40, 1000, "staging"), await run(500, 2000, "prod"), await run(40, 3000, "staging"), await run(600, 4000, "prod")];
-    // Production's first reading has nothing to compare with, and it was already critical the second time.
     expect(raised).toEqual([[], [], [], []]);
     expect(new Set(store.points.map((p) => p.metricKey)).size).toBe(2);
     expect((await run(700, 5000, "staging")).map((a) => a.tone)).toEqual(["critical"]);

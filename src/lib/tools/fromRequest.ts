@@ -14,7 +14,6 @@ export interface ToolFromRequest {
 }
 
 /** `requestId` is the id the call keeps: the saved request's, or an example's when the request comes from one. */
-/** `environment` is the one the tool will run on: each value it lacks becomes an input. */
 export function toolFromRequest(request: RequestDef, environment: Environment | null, requestId: string = request.id): ToolFromRequest {
   const names = unresolvedPlaceholders(request, environmentVars(environment));
   const base = newTool(request.name.trim() || "New tool");

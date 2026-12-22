@@ -126,7 +126,6 @@ export function ToolsApp({ active, shell, command }: Props) {
       }),
     [callShare],
   );
-  /** What a tool sends with, read now. Null when it is locked to a deleted environment: every send path stops there. */
   const sendingTo = (t: Tool) => environmentDeps(resolveToolEnvironment(t, loadEnvironments(), getActiveEnvironmentId()));
   /** What Use mode's calls share under: the tool's environment, certificates and response size limit. `fresh` (Refresh, Retry) skips stored answers. */
   const shareFor = useCallback(
@@ -191,13 +190,12 @@ export function ToolsApp({ active, shell, command }: Props) {
   // What is typed in the inputs now can stop Look up too: a value that is not a number, a derived value that cannot be worked out.
   const problems = useMemo(() => (tool ? [...toolProblems, ...inputProblems(tool, state.inputs)] : []), [tool, toolProblems, state.inputs]);
   const appEnvironmentId = useActiveEnvironmentId();
-  // Re-rendered by the app selection and the environment list; every send reads them again (sendingTo).
+  // Read the environment again at send time in case it changed since render.
   const on = tool ? resolveToolEnvironment(tool, environments, appEnvironmentId) : null;
   const environment = on?.usable ? on.environment : null;
   const guardInfo = guardFor(environment);
   const guard = guardInfo ? { name: guardInfo.name, cssColor: guardInfo.cssColor } : null;
 
-  /** Why this page's answers cannot be added to: undefined when they can. */
   const blockedBy = (s: SessionState): string | undefined => {
     if (on && !on.usable) return "The locked environment was deleted.";
     const from = answersElsewhere(s, { id: environment?.id ?? null, name: environment?.name });
@@ -359,7 +357,7 @@ export function ToolsApp({ active, shell, command }: Props) {
     const requests = readRequests();
     const env = sendingTo(t);
     if (!env) return;
-    // Answers from another environment are never mixed with new ones, so Retry there runs the whole lookup.
+    // Retry the whole lookup to avoid mixing environments on one page.
     if (!canRetryAlone(t, callId, requests) || answersElsewhere(s.getState(), { id: env.environmentId, name: env.environmentName }) !== null) return whole();
     await s.retryCall(t, callId, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
   };
@@ -856,7 +854,6 @@ export function ToolsApp({ active, shell, command }: Props) {
                   onOpenRequest: shell.onOpenRequest,
                   onCopy: copy,
                   onPick: (callId, index, listId) => session.choosePick(callId, index, listId),
-                  // Left out while they could only add another environment's answer to the page, or send to a deleted one.
                   ...(blockedBy(state)
                     ? {}
                     : {
@@ -918,7 +915,6 @@ export function ToolsApp({ active, shell, command }: Props) {
           environments={environments}
           activeEnvId={environment?.id ?? null}
           setEnvironments={editEnvironments}
-          // The panel shows the environment this tool uses, so switching there changes that: the lock, or the app's selection.
           setActiveEnvId={(id) => (on?.locked ? changeLock({ kind: "locked", environmentId: id }) : setActiveEnvironmentId(id))}
           used={environmentNames(tool, findRequest)}
           inputs={tool.inputs.map((i) => i.name)}

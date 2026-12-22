@@ -41,7 +41,6 @@ interface Props {
   onSave: () => void;
   onDiscard: () => void;
   onRunSample: (tool: Tool) => void;
-  /** Why Run with sample may not send: the locked environment was deleted. */
   blocked?: string;
   onStop: () => void;
   actions: Omit<BoardActions, "onRunKey">;

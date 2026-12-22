@@ -43,7 +43,6 @@ export interface SnapshotInput {
   history?: (toolId: string, metricKey: string) => Promise<MetricPoint[]>;
   metricInputsByCall?: Readonly<Record<string, Record<string, string>>>;
   metricInputFallback?: Record<string, string>;
-  /** The environment whose stored history a Chart block shows: that of the answers on the page. */
   metricEnvironmentId?: string | null;
 }
 

@@ -8,7 +8,6 @@ import "./environmentBar.css";
 
 export const environmentLabel = (e: Environment | null) => (e ? e.name || "(unnamed)" : "No environment");
 
-/** The colour a lock is drawn in: the environment's own, red when it is gone, else the link blue. */
 export function lockColor(on: ResolvedToolEnvironment): string {
   if (!on.usable) return "var(--danger)";
   const color = on.environment?.color;
@@ -17,17 +16,13 @@ export function lockColor(on: ResolvedToolEnvironment): string {
 
 interface Props {
   on: ResolvedToolEnvironment;
-  /** The app's selected environment: where an unlocked tool runs. */
   app: Environment | null;
   environments: Environment[];
-  /** The environment the answers on screen came from, when that is not where the tool runs now. */
   answersFrom: string | null;
-  /** How an Action ended that was sent before the page moved to another environment. */
   lateAction?: string | null;
   onChange: (environment: ToolEnvironment) => void;
 }
 
-/** Says where the open tool runs: a thin line while it follows the app, a full-width strip while it is locked. */
 export function EnvironmentBar({ on, app, environments, answersFrom, lateAction, onChange }: Props) {
   const [menu, setMenu] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -44,7 +39,7 @@ export function EnvironmentBar({ on, app, environments, answersFrom, lateAction,
     return () => document.removeEventListener("mousedown", away);
   }, [menu]);
   useEscape(() => setMenu(false), menu);
-  // A question about a lock that changed meanwhile (the app switched, or the lock moved) no longer says the right thing.
+  // Discard pending confirmation if the app selection or lock changed.
   useEffect(() => setAsking(false), [locked, lockedId, app?.id]);
 
   const choose = (environment: ToolEnvironment) => {

@@ -94,7 +94,6 @@ export function metricKey(blockId: string, field: Pick<BlockField, "path" | "lis
   return keyOf([blockId, field.path.trim(), field.list?.listId ?? null, item ?? null, counts, scope ?? null, environmentId ?? null]);
 }
 
-/** Where the environment sits in a key's parts. */
 const ENVIRONMENT_PART = 6;
 
 function keyOf(parts: unknown[]): string {
@@ -111,7 +110,6 @@ function keyParts(key: string): unknown[] | null {
   }
 }
 
-/** The environment a key names, or null. */
 const keyEnvironment = (key: string): unknown => keyParts(key)?.[ENVIRONMENT_PART] ?? null;
 
 /** A key from before environments were kept apart, moved to one. A key that already names an environment is left as it is. */
@@ -206,7 +204,6 @@ export function blockSamples(block: ToolBlock, call: ToolCall | undefined, resul
   });
 }
 
-/** New readings from a finished lookup, for the fields that keep a history. `scope` is the lookup's inputScope, `environmentId` where it ran. */
 export function collectSamples(tool: Tool, results: Readonly<Record<string, CallResult>>, scope: string | null = null, environmentId: string | null = null): Sample[] {
   const calls = new Map(tool.calls.map((c) => [c.id, c]));
   return tool.blocks.flatMap((block) => {
@@ -412,7 +409,6 @@ export interface MetricsSink {
   removeOrphans(live: ReadonlySet<string>): Promise<void>;
 }
 
-/** Stores the readings of a finished run and returns the alerts it raises. Nothing tracked means nothing is read or written. `scope` is the run's inputScope, `environmentId` where it ran. */
 export async function recordRun(sink: MetricsSink, tool: Tool, results: Readonly<Record<string, CallResult>>, at: number, now: number = at, scope: string | null = null, environmentId: string | null = null): Promise<MetricAlert[]> {
   const samples = collectSamples(tool, results, scope, environmentId);
   if (samples.length === 0) return [];
@@ -420,7 +416,6 @@ export async function recordRun(sink: MetricsSink, tool: Tool, results: Readonly
   return newAlerts(samples, previous, at);
 }
 
-/** What a session calls after a lookup or refresh finished: the time that run started, its inputScope and its environment. */
 export type RecordMetrics = (tool: Tool, results: Readonly<Record<string, CallResult>>, at: number, scope: string | null, environmentId: string | null) => Promise<void>;
 
 /**

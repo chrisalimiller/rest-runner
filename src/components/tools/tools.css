@@ -1131,7 +1131,6 @@
   border-color: var(--bad, currentColor);
 }
 
-/* A tools list row: the name, and under it where the tool runs. */
 .tool-row-text {
   display: flex;
   flex: 1;

@@ -120,12 +120,10 @@
   background: var(--bg-hover);
 }
 
-/* The Use header pads its content; the bar reaches both edges. */
 .tool-head .env-bar {
   margin: 8px -56px 0 -20px;
 }
 
-/* Build mode: keep clear of the tool actions menu in the pane's top right corner. */
 .tool-pane > .env-bar > :first-child {
   padding-right: 64px;
 }

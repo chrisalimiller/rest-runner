@@ -14,7 +14,6 @@ interface Props {
   onToggleCollapsed: () => void;
   tools: Tool[];
   activeToolId: string | null;
-  /** Where each tool runs now. */
   environmentOf: (tool: Tool) => ResolvedToolEnvironment;
   onOpenTool: (id: string) => void;
   onNewTool: () => void;

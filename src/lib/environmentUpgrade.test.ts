@@ -38,7 +38,6 @@ const oldInstall = (flowEnv?: string | null) => {
   if (flowEnv !== undefined) put(OLD_FLOW, flowEnv);
   put(FLOWS, [{ id: "f", name: "Nightly", description: "", nodes: [step("follows"), step("pinned", "prod"), step("none", null)], edges: [] }]);
 };
-/** A new start of the app: module state is gone, storage stays. */
 const start = async () => {
   vi.resetModules();
   const [workspace, flows, active] = await Promise.all([import("./workspaceStore"), import("./flows/flows"), import("./activeEnvironment")]);

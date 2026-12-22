@@ -11,7 +11,6 @@ const hasIdb = await installFakeIndexedDb();
 const old = (toolId: string, metricKey: string, at: number, value: number) => ({ toolId, metricKey, at, value });
 const PLAIN = '["b","$.v"]';
 
-/** A version 1 database as the app before this change left it. */
 function seed(points: object[]): Promise<void> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(METRICS_DB, 1);

@@ -35,7 +35,6 @@ interface Props {
   node: FlowNode;
   /** The flow the step is in, to see which Run request steps sit inside a Loop. */
   flow: Flow;
-  /** Variables of the app's selected environment, for the Loop's "Filled from CSV" check. */
   envVars: Vars;
   items: FlowItems;
   problems: FlowProblem[];

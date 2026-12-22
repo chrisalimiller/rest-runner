@@ -1,10 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { ACTIVE_ENV_KEY, isString, load, save } from "./storage";
 
-/**
- * The one environment selected for the whole app. Requests, Testing, Flows and every tool that follows the app read it here, so
- * switching it in one section switches it in all of them. Null means "No environment".
- */
 let selected: string | null | undefined;
 const listeners = new Set<() => void>();
 

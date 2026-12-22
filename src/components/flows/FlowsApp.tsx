@@ -254,7 +254,6 @@ export function FlowsApp({ active, shell, command }: Props) {
     setItems(fresh);
     // Read environments now: a scheduled run can start while another mode is open.
     const envs = loadEnvironments();
-    // A Schedule step that pins an environment runs in it; a manual Run, or a step that pins none, uses the app's.
     // Resolved once here, so switching while the flow runs does not move it.
     const entry = entryNodeId ? f.nodes.find((n) => n.id === entryNodeId) : undefined;
     const runEnv = entry?.type === "schedule" ? scheduleEnvironment(entry, envs, getActiveEnvironmentId()).env : (envs.find((e) => e.id === getActiveEnvironmentId()) ?? null);
@@ -567,7 +566,6 @@ export function FlowsApp({ active, shell, command }: Props) {
   const onlySchedule = !hasStart ? flow?.nodes.filter((n) => n.type === "schedule") : undefined;
   const runEntry = onlySchedule?.length === 1 ? onlySchedule[0] : undefined;
   const appEnv = environments.find((e) => e.id === envId);
-  // The Run button is coloured for the environment the run will use, which a Schedule step may pin.
   const guard = guardFor(runEntry?.type === "schedule" ? scheduleEnvironment(runEntry, environments, envId).env : appEnv);
 
   return (

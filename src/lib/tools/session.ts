@@ -93,9 +93,7 @@ export interface SessionState {
    * refresh and kept its old answer, so a Number block's trend is read against the readings before its own run, not before the last one.
    */
   stamps: Record<string, RunStamp>;
-  /** The environment the answers on screen came from; null before the first lookup. */
   answersFrom: AnswersFrom | null;
-  /** An Action that was sent to another environment than the page now shows, and how it ended. */
   lateAction: string | null;
   /** The saved lookup being viewed, or null when the answers come from a lookup made now. */
   viewing: LookupRecord | null;
@@ -134,7 +132,6 @@ export interface LookupDeps {
   findRequest: RequestLookup;
   /** Environment variables as name to value (use environmentVars()). */
   envVars: Vars;
-  /** The environment those came from; null or missing for "No environment". */
   environmentId?: string | null;
   environmentName?: string;
   send: SendFn;
@@ -247,7 +244,7 @@ export class ToolSession {
   private picks = new Map<string, (index: number | null) => void>();
   /** The inputs the answers on screen were made with (a lookup made now, or a saved one being viewed). */
   private shownInputs: Record<string, string> | null = null;
-  /** Goes up each time the page is replaced (a lookup, a saved lookup), so a follow-up still in flight drops its answer. */
+  /** Rejects results from follow-ups started before the page was replaced. */
   private page = 0;
 
   constructor(readonly toolId: string) {}
@@ -380,7 +377,7 @@ export class ToolSession {
     const from = this.elsewhere(deps);
     if (from !== null) return finish({ callId, name, state: "skipped", reason: "other-environment", message: `Not sent: the answers on this page are from ${from}. Look up again first.` });
     const page = this.page;
-    // A lookup on another environment replaced the page while this was sending: its answer says so instead of sitting among the new ones.
+    // If an intervening lookup changed environments, report the Action separately.
     const land = (r: CallResult) => {
       if (page === this.page || this.elsewhere(deps) === null) {
         if (Object.keys(this.state.results).length === 0) this.set({ answersFrom: { id: deps.environmentId ?? null, name: deps.environmentName } });

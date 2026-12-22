@@ -16,11 +16,8 @@ interface Props {
   state: SessionState;
   findRequest: RequestLookup;
   environment: Environment | null;
-  /** The tool is locked, so the button says where it goes. */
   locked?: boolean;
-  /** Why nothing may be sent: the locked environment was deleted. */
   blocked?: string;
-  /** Where the tool runs (see EnvironmentBar), shown above the inputs. */
   environmentBar?: React.ReactNode;
   problems: ToolProblem[];
   /** False while the Tools section is hidden; focus-on-open waits for it. */

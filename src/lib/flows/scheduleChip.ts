@@ -10,7 +10,6 @@ export interface ScheduleChip {
   label: string;
   /** "next 09:00", "next tomorrow 09:00" or "off"; empty when no next time can be worked out. */
   next: string;
-  /** The environment it runs in: its name, "No environment", "App environment" or "Environment deleted". */
   environment: string;
   /** The environment itself, for its colour dot; null when none applies. */
   env: Environment | null;

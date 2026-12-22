@@ -356,7 +356,7 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
   const lines: string[] = [];
   const warnings: string[] = [];
   const samples: LookupRecord[] = [];
-  // Settled once every environment is in: where each file environment ended up, and each imported tool with the environment chosen for it.
+  // Resolve tool locks after import has assigned the final environment IDs.
   const environmentIds = new Map<string, string>();
   const imported = new Map<string, string | null>();
   const counts = { added: 0, merged: 0, replaced: 0 };
