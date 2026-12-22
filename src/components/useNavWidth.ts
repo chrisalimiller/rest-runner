@@ -6,7 +6,7 @@ export const NAV_DEFAULT = 240;
 export const NAV_MIN = 180;
 const NAV_MAX = 480;
 /** The main area always keeps at least this much room. */
-const MAIN_MIN = 420;
+export const NAV_MAIN_MIN = 420;
 
 /**
  * Width in px of a left sidebar, remembered in local storage under `key`. Drag the handle to change it,
@@ -34,7 +34,7 @@ export function useNavWidth(key: string, layoutRef: React.RefObject<HTMLElement 
   }, [layoutRef]);
 
   const clamp = useCallback(
-    (w: number) => fittedColumnWidth(w, total, MAIN_MIN + reserved, NAV_MIN, NAV_MAX),
+    (w: number) => fittedColumnWidth(w, total, NAV_MAIN_MIN + reserved, NAV_MIN, NAV_MAX),
     [total, reserved],
   );
   const width = clamp(preferred);

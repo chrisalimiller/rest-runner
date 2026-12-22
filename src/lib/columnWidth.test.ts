@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fittedColumnWidth } from "./columnWidth";
+import { fittedColumnWidth, flowPanelWidth } from "./columnWidth";
 
 describe("fitted column widths", () => {
   it("keeps the preference until there is a visible layout to fit", () => {
@@ -10,5 +10,13 @@ describe("fitted column widths", () => {
     const preferred = 320;
     expect(fittedColumnWidth(preferred, 900, 700, 180, 480)).toBe(200);
     expect(fittedColumnWidth(preferred, 1280, 700, 180, 480)).toBe(320);
+  });
+
+  it("fits the panel around the actual sidebar and palette", () => {
+    expect(flowPanelWidth(640, 900, 0, 148)).toBe(392);
+    expect(flowPanelWidth(640, 1100, 240, 148)).toBe(352);
+    expect(flowPanelWidth(640, 1100, 40, 148)).toBe(552);
+    expect(flowPanelWidth(640, 1100, 240, 0)).toBe(500);
+    expect(flowPanelWidth(640, 1920, 240, 148)).toBe(640);
   });
 });
