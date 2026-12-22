@@ -104,7 +104,8 @@ export function QuickOpen({ mode, onClose, onPick, onClearHistory, commands, ctx
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (flat.length) setActive((a) => (a + (e.key === "ArrowDown" ? 1 : -1) + flat.length) % flat.length);
-    } else if (e.key === "Enter") {
+    } else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
+      // A focused button (Clear history) keeps its own Enter.
       e.preventDefault();
       // Picking closes Quick open, which turns the Requests shortcuts back on before this key
       // reaches the window: without this, Ctrl/Cmd + Enter would also send the request.
@@ -145,6 +146,7 @@ export function QuickOpen({ mode, onClose, onPick, onClearHistory, commands, ctx
           />
           <kbd>Esc</kbd>
         </label>
+        {groups.length === 0 && <p className="muted small pad">{query ? "Nothing matches." : "Nothing saved yet."}</p>}
         <div className="quick-open-list" id="quick-open-list" role="listbox" tabIndex={-1} ref={listRef}>
           {groups.map((g) => (
             <div key={g.kind} className="quick-open-group" role="group" aria-label={g.label}>
@@ -177,7 +179,6 @@ export function QuickOpen({ mode, onClose, onPick, onClearHistory, commands, ctx
             </div>
           ))}
         </div>
-        {groups.length === 0 && <p className="muted small pad">{query ? "Nothing matches." : "Nothing saved yet."}</p>}
         <div className="quick-open-foot muted small">
           <span>
             <kbd>↑</kbd> <kbd>↓</kbd> to move

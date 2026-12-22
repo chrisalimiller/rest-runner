@@ -669,7 +669,6 @@ body.dragging-split {
 .quick-open-backdrop {
   align-items: flex-start;
   padding-top: 10vh;
-  z-index: 40;
 }
 
 .quick-open {
