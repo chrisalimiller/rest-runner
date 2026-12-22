@@ -4065,7 +4065,7 @@ select:focus-visible,
 
 @container (max-width: 440px) {
   .editor-strip .json-status-text,
-  .editor-strip .copy-split-main span {
+  .editor-strip .copy-split-label {
     display: none;
   }
 

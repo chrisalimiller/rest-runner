@@ -123,7 +123,7 @@ export function CopyMenu({ payload, disabled = false, label = "Copy body" }: Pro
             <CheckIcon size={12} />
           </span>
         </span>
-        <span>{copied ? "Copied" : "Copy"}</span>
+        <span className="copy-split-label">{copied ? "Copied" : "Copy"}</span>
       </button>
       <button
         ref={caretRef}
