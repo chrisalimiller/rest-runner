@@ -85,6 +85,13 @@ export type SendOutcome =
   | { ok: true; request: PreparedRequest; response: ResponseResult; sentAt: string; certificate?: CertificateUse; finalUrl?: string }
   | { ok: false; request: PreparedRequest; error: string; durationMs: number; sentAt: string; certificate?: CertificateUse };
 
+/** What a history entry's kept response leaves out. */
+export interface HistoryRetention {
+  bodyCut: boolean;
+  /** The original bytes were not kept; the body is their lossy text. */
+  binaryOmitted: boolean;
+}
+
 export interface HistoryEntry {
   id: string;
   method: HttpMethod;
@@ -98,6 +105,8 @@ export interface HistoryEntry {
   environmentName?: string;
   /** The response, with its body cut to a size local storage can hold. */
   response?: ResponseResult;
+  /** Recorded with the response. Older entries don't have it. */
+  retention?: HistoryRetention;
   /** Why no response came back. */
   error?: string;
   /** What the request's scripts did on this send. */
