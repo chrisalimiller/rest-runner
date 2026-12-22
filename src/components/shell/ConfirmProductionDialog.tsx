@@ -15,7 +15,7 @@ export function ConfirmProductionDialog({ envName, what, onConfirm, onCancel }: 
           <button className="secondary" onClick={onCancel} autoFocus>
             Cancel
           </button>
-          <button className="production-confirm-send" onClick={onConfirm}>
+          <button className="secondary production-confirm-send" onClick={onConfirm}>
             {what} {single ? "to" : "on"} {envName}
           </button>
         </div>
