@@ -97,6 +97,32 @@ describe("suite files", () => {
 });
 
 describe("groupFailures", () => {
+  it("clears a positional check when the report case is removed or changed", () => {
+    const bodyOk = newAssertion({ source: "body", op: "contains", expected: "ok" });
+    const cases = [
+      { ...newTestCase(), name: "Get user", assertions: [bodyOk] },
+      { ...newTestCase(), name: "Health", assertions: [newAssertion(), bodyOk] },
+      { ...newTestCase(), name: "List orders", assertions: [newAssertion({ source: "time", op: "lt", expected: "1" })] },
+    ];
+    const results = [0, 1, 2].flatMap((row) => cases.map((tc, caseIndex) => {
+      const r = result(true, row);
+      if (!r.outcome?.ok) throw new Error("Missing fixture response");
+      const response = r.outcome.response;
+      const checks = tc.assertions.map((a) => evaluateAssertion(a, response, r.vars));
+      return { ...r, caseId: tc.id, caseName: tc.name, caseIndex, checks, passed: checks.every((c) => c.passed) };
+    }));
+    const group = groupFailures(results, cases).find((g) => g.caseName === "Get user")!;
+    expect(group).toMatchObject({ checkFilter: "Assertion 1", checkName: "Body contains ok" });
+
+    // Mirror the explorer's independent filters to reproduce the case transitions.
+    const shown = (caseId: string | null) => results
+      .filter((r) => (!caseId || r.caseId === caseId) && failureCheckNames(r).includes(group.checkFilter))
+      .map((r) => r.caseName);
+    expect(shown(group.caseId)).toEqual(Array(3).fill("Get user"));
+    expect(shown(null)).toEqual(results.map((r) => r.caseName));
+    expect(shown(cases[2].id)).toEqual(Array(3).fill("List orders"));
+  });
+
   it("recovers assertion identity and its template from a saved run with resolved check names", () => {
     const assertion = newAssertion({ source: "json", property: "$.id", expected: "{{id}}" });
     const twin = newAssertion({ ...assertion, id: "another-assertion" });
