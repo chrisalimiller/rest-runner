@@ -9,18 +9,23 @@ REST Runner is a local-first desktop app for sending REST/GraphQL requests, runn
 - Unit tests are co-located (`*.test.ts`, `*.test.tsx`) and run in Vitest's `node` environment; Rust tests live in `src-tauri/src/` (`#[cfg(test)]`, `tls_tests.rs`).
 - Storage helpers in `src/lib/storage.ts` validate parsed shapes and never throw; HTTP results use discriminated unions (`SendOutcome`); Tauri commands in `src-tauri/src/lib.rs` use `#[serde(rename_all = "camelCase")]`, return `Result<T, String>`, and offload blocking cert/keychain I/O with `spawn_blocking`. Secrets are stored in the OS keychain (`src-tauri/src/secrets.rs`), never plain `localStorage`.
 
-## Agents
-This project runs on pstack (`$PSTACK_HOME`) with Orca orchestration.
+## Setup
+This project runs on pstack with Orca orchestration. `PSTACK_HOME` is the skills directory containing `poteto-mode/`; `REST_RUNNER_WIKI` is the wiki directory containing `rest-runner/` and `_shared/`. Resolve both before opening files or briefing a worker. On Windows use `$env:NAME`, or `[Environment]::GetEnvironmentVariable("NAME", "User")` in an already-running process.
+Install the local Git hooks with `git config --local core.hooksPath .githooks`. The pre-commit hook and CI reject Windows user-directory paths.
 
-Set two local environment variables before using the pstack workflow. `PSTACK_HOME` points to the skills directory containing `poteto-mode/`. `REST_RUNNER_WIKI` points to the wiki directory containing `rest-runner/` and `_shared/`. Resolve those variables locally before opening files or briefing a worker. On Windows, use `$env:PSTACK_HOME` and `$env:REST_RUNNER_WIKI` in PowerShell. An already-running process can read the Windows user values with `[Environment]::GetEnvironmentVariable("PSTACK_HOME", "User")` and the equivalent call for the wiki.
+## Who are you
+Take the first that matches.
+- **Worker**: your prompt has Task and Dispatch IDs. Follow that preamble. Read `$PSTACK_HOME/poteto-mode/worker.md`, then `.agents/roles/<your role>.md`, then `.agents/wiki.md`. Your brief plus your role file is the whole bar.
+  - Never start agents, by subagent tools or any Orca command. If a pstack skill says to spawn one, do that step yourself.
+  - Never ask the human. Make the reversible choice and report what you chose and why. If truly blocked, ask your coordinator.
+  - The role's Return format is your report: write it as your reply before sending `worker_done`.
+- **Bot**: you are running as an Orca bot. Your bot instructions apply first, then this file. Read the wiki's `rest-runner/handoff.md` before work. The wiki is the project memory; keep only your own habits in bot memory.
+- **Coordinator**: you are asked to orchestrate. Read `.agents/orchestration.md` before anything else. A bot or chat that orchestrates follows this too.
+- **Chat**: none of the above. Work directly; do not start agents unless asked.
 
-Install the repository's local Git hooks with `git config --local core.hooksPath .githooks`. The pre-commit hook checks the staged snapshot for Windows user-directory paths. CI checks the tracked snapshot as well.
-- **Orchestrator** (the thread I ask to orchestrate): read `.agents/orchestration.md` before anything else.
-- **Child agent** (started by `orca orchestration worker-start`): your brief's first line points you to `$PSTACK_HOME/poteto-mode/worker.md`. Read it, then `.agents/roles/<your role>.md`, then `.agents/wiki.md`. Your brief plus your role file is the whole bar.
-- Children never start agents by any route: subagent tools, `orca orchestration worker-start`, `orca agent launch`, or `orca worktree create --agent`. If a pstack skill tells you to spawn one, do that step yourself.
-- Children never ask the human questions. Make the reversible choice, then report what you chose and why. A child that is truly blocked asks its coordinator with `orca orchestration ask`.
-- Children finish with `worker_done` as their injected Orca preamble says. The role's Return format is the report: write it as your reply before sending `worker_done`.
-- Never put secrets, tokens, or credentials in code, briefs, commits, or the wiki.
+## Safety
+- Never put secrets, tokens or credentials in code, briefs, commits or the wiki.
+- Ask the user before a force-push to a shared branch, a deploy, data deletion, or a message to anyone outside the run.
 - Every PR carries artifacts that prove the change, such as before and after screenshots for UI. Follow the Artifacts rule under Commits and PRs in `.agents/orchestration.md`, even outside orchestration.
 
 ## Agent roles
