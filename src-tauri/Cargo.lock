@@ -3202,7 +3202,7 @@ dependencies = [
 
 [[package]]
 name = "rest-runner"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "base64 0.22.1",
  "keyring",
