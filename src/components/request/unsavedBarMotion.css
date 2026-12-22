@@ -1,17 +1,10 @@
-/* UnsavedBar: tokenised enter, symmetric exit (ExitDiv ghost), hold-to-discard fill. */
 .unsaved-bar.unsaved-bar-motion {
   animation: unsaved-in 160ms var(--ease-out) both;
 }
 
 .unsaved-bar.unsaved-bar-motion[data-state="closing"] {
-  /* Leave flex flow immediately so the body expands with no gap or delayed jump while the ghost fades out. */
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 5;
   animation: unsaved-out 130ms var(--ease-out) both;
-  pointer-events: none;
+  user-select: none;
 }
 
 @keyframes unsaved-out {

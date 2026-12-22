@@ -879,15 +879,15 @@ body.dragging-split {
   background: var(--bg);
 }
 
-/* Variables floats at narrow window widths in other sections. In Requests,
+/* Side panels float at narrow window widths. In Requests,
    make room for it so it cannot cover the editor or its footer actions. */
 @media (width < 1100px) {
-  .app-body:has(> .side-panel-slot > .variables-panel)
+  .app-body:has(> .side-panel-slot > :is(.variables-panel, .certs-panel))
     .mode:has(#request-panel) {
     padding-right: 320px;
   }
 
-  .app-body:has(> .side-panel-slot > .variables-panel)
+  .app-body:has(> .side-panel-slot > :is(.variables-panel, .certs-panel))
     .mode:has(#request-panel) > .topbar {
     margin-right: -320px;
   }
@@ -2119,6 +2119,7 @@ button.unfilled-dot:hover {
 /* Stack by the room the Requests area has, not the window, since a side panel can take 320px of it. */
 @container requests-main (max-width: 1000px) {
   .inspector {
+    --request-panes-stacked: 1;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) 1px minmax(0, 1fr);
   }
@@ -3890,15 +3891,6 @@ select:focus-visible,
   margin-left: 6px;
   color: inherit;
   font-size: var(--fs-xs);
-}
-
-.unsaved-action-shield {
-  position: fixed;
-  z-index: 6;
-}
-
-.request-col:has(> .unsaved-bar[data-state="open"]) > .unsaved-action-shield {
-  pointer-events: none;
 }
 
 @keyframes unsaved-in {

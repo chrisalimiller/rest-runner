@@ -13,17 +13,14 @@ export function tabRowNeededWidth(row: HTMLElement): number {
 }
 
 /** Width the request column gets next to the response column for a given inspector width and split (0..1). */
-export function unfoldedRequestWidth(inspectorWidth: number, split: number, minColumn: number): number {
-  const max = Math.max(minColumn, inspectorWidth - minColumn - 1);
-  return Math.min(max, Math.max(minColumn, inspectorWidth * split));
+export function unfoldedRequestWidth(inspectorWidth: number, split: number, minColumn: number, stacked = false): number {
+  if (stacked) return inspectorWidth;
+  const available = inspectorWidth - 1;
+  const max = Math.max(minColumn, available - minColumn);
+  return Math.min(max, Math.max(minColumn, available * split));
 }
 
-/**
- * Whether the response column should be hidden. `hidden` is the current state, `neededPx` what the tab row needs,
- * `rowWidthPx` what it has now, and `requestWidthIfShownPx` what the request column would get with the response back.
- * Hidden stays hidden until the request column would fit its tab row with the response shown again, so it never flickers.
- */
-export function nextResponseHidden(hidden: boolean, neededPx: number, rowWidthPx: number, requestWidthIfShownPx: number): boolean {
-  if (!hidden) return neededPx > rowWidthPx + 0.5;
-  return requestWidthIfShownPx < neededPx;
+/** Use the same unfolded column width even when a scrollbar narrows the tabs. */
+export function nextResponseHidden(neededPx: number, requestWidthIfShownPx: number): boolean {
+  return neededPx > requestWidthIfShownPx + 0.5;
 }
