@@ -10,6 +10,16 @@ function entry(p: Partial<HistoryEntry> = {}): HistoryEntry {
 const response = { status: 201, statusText: "Created", headers: [] as [string, string][], body: "{}", sizeBytes: 2, durationMs: 142 };
 
 describe("historyOutcome", () => {
+  it("restores the optional preparation failure marker without changing older entries", () => {
+    const failure = entry({ status: null, error: "Invalid request" });
+    const [marked, legacy, malformed] = cleanHistory([
+      { ...failure, notSent: true }, failure, { ...failure, notSent: "true" },
+    ]);
+    expect(historyOutcome(marked)).toMatchObject({ ok: false, kind: "invalid", error: "Invalid request" });
+    expect(historyOutcome(legacy)).not.toHaveProperty("kind");
+    expect(historyOutcome(malformed)).not.toHaveProperty("kind");
+  });
+
   it("restores recorded unfilled names even when only the response status was kept", () => {
     const [recorded, legacy, malformed] = cleanHistory([
       { ...entry(), unfilledPlaceholders: ["id"] }, entry(), { ...entry(), unfilledPlaceholders: ["id", 123] },

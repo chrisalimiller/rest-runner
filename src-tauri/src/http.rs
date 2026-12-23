@@ -470,6 +470,15 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_missing_ca_file_is_a_preparation_failure() {
+        let mut req = request("https://127.0.0.1:9/");
+        req.tls.ca_ids.push("missing-ca-for-test".into());
+        let error = plain_state().send(req, || {}).await.unwrap_err();
+        assert_eq!(error.message, "The CA file is missing. Import the certificate again.");
+        assert_eq!(serde_json::to_value(error.kind).unwrap(), "preparation");
+    }
+
+    #[tokio::test]
     async fn reports_unreadable_server_responses() {
         for response in [
             "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot gzip",
