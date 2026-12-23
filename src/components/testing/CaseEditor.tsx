@@ -79,6 +79,7 @@ export function CaseEditor(props: Props) {
   };
   const varSets = useMemo(() => detectVarSets(tc.postScript), [tc.postScript]);
   const lastVars = latest?.postScript?.vars;
+  const tryEnvironment = props.trying ? props.tryingEnvironment : props.tryResult;
 
   return (
     <div className={`case-card open ${latest && !latest.passed ? "failed" : ""} ${props.locked ? "locked" : ""}`} inert={props.locked}>
@@ -96,6 +97,7 @@ export function CaseEditor(props: Props) {
           </button>
         )}
         <span className="flex-gap" />
+        {tryEnvironment?.environmentName !== undefined && <RunEnvironmentLabel run={tryEnvironment} current={props.currentEnvironment} />}
         <div className="case-actions-group">
           <OverflowMenu
             label="Case actions"
@@ -228,12 +230,6 @@ export function CaseEditor(props: Props) {
           </div>
         )}
 
-        {props.trying && (
-          <p className="small muted" role="status">
-            Running <RunEnvironmentLabel run={props.tryingEnvironment} current={props.currentEnvironment} />…
-          </p>
-        )}
-
         {props.tryResult ? (
           <details className="case-try">
             <summary>
@@ -247,7 +243,7 @@ export function CaseEditor(props: Props) {
             </summary>
             <CaseResultView key={props.tryResult.startedAt} result={props.tryResult} title="Last try" />
           </details>
-        ) : props.trying ? null : (
+        ) : (
           <p className="muted small">
             <b>Try case</b> sends this case once and fills in Last result. Variables set by earlier cases are not available when trying one case on its own.
           </p>
