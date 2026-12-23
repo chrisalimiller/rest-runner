@@ -46,6 +46,7 @@ test("shows a server error", async ({ app, api }) => {
   Playwright page, for example `app.page.setViewportSize({ width: 900, height: 600 })`.
 - `api.on(call, reply)` answers a request and `api.calls` lists what was sent. `delayMs` holds an answer back.
 - `separate` starts a browser of its own and can `crash()` it. Only one runs at a time, so use it only for crashes.
+- Save a download with `download.saveAs(info.outputPath("name"))`. `download.path()` does not work with a shared browser.
 - A page error, a console error, or a request to any other host fails the check.
 - Import only types from `src/`. With `--base`, a value would come from your version, not the one being checked.
 
