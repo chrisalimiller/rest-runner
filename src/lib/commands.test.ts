@@ -6,6 +6,7 @@ function makeCtx(over: Partial<CommandCtx> = {}) {
   const actions: CommandActions = {
     setSection: vi.fn(),
     requests: vi.fn(),
+    setEnvironment: vi.fn(),
     newTool: vi.fn(),
     toggleVariables: vi.fn(),
     openCertificates: vi.fn(),
@@ -55,9 +56,9 @@ describe("command registry", () => {
     const by = (id: string) => commands.find((c) => c.id === id)!;
     expect(by("switch-environment").run(ctx)).toEqual({ query: ENV_MENU_QUERY });
     by("env:e1").run(ctx);
-    expect(actions.requests).toHaveBeenCalledWith({ type: "set-environment", id: "e1" });
+    expect(actions.setEnvironment).toHaveBeenCalledWith("e1");
     by("env:none").run(ctx);
-    expect(actions.requests).toHaveBeenCalledWith({ type: "set-environment", id: null });
+    expect(actions.setEnvironment).toHaveBeenCalledWith(null);
     by("theme:light").run(ctx);
     expect(actions.setTheme).toHaveBeenCalledWith("light");
     by("density:compact").run(ctx);

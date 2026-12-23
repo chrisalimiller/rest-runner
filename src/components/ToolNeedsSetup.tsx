@@ -4,12 +4,15 @@ import { RevealButton } from "./shell/RevealButton";
 import type { Environment } from "../lib/environments";
 import { setupEnvironment, type ToolSetup } from "../lib/importFlow";
 import { describeNeeds, isDefinedIn, type ToolNeed } from "../lib/tools/toolsShare";
+import type { Tool } from "../lib/tools/types";
 import { looksSecret } from "../lib/importFormats";
 
 interface Props {
   toolName: string;
+  environment: Tool["settings"]["environment"];
   needs: ToolNeed[];
   environments: readonly Environment[];
+  importedEnvironments?: ReadonlyMap<string, Environment>;
   setup: ToolSetup;
   disabled: boolean;
   onChange: (setup: ToolSetup) => void;
@@ -17,16 +20,22 @@ interface Props {
 
 const NEW = "new";
 const NONE = "none";
+const FILE_LOCK = "file-lock";
 
-export function ToolNeedsSetup({ toolName, needs, environments, setup, disabled, onChange }: Props) {
+export function ToolNeedsSetup({ toolName, environment, needs, environments, importedEnvironments, setup, disabled, onChange }: Props) {
   const [shown, setShown] = useState<ReadonlySet<string>>(new Set());
   const { target } = setup;
-  const env = setupEnvironment(setup, environments);
-  const choice = target.kind === "existing" ? target.envId : target.kind === "new" ? NEW : NONE;
+  const incoming = environment.kind === "locked" && environment.environmentId !== null
+    ? importedEnvironments?.get(environment.environmentId)
+    : undefined;
+  const usingImportedLock = incoming !== undefined && setup.useImportedLock === true;
+  const env = usingImportedLock ? incoming : setupEnvironment(setup, environments);
+  const choice = usingImportedLock ? FILE_LOCK : target.kind === "existing" ? target.envId : target.kind === "new" ? NEW : NONE;
   const pick = (value: string) => {
-    if (value === NONE) onChange({ ...setup, target: { kind: "none" } });
-    else if (value === NEW) onChange({ ...setup, target: { kind: "new", name: target.kind === "new" ? target.name : toolName } });
-    else onChange({ ...setup, target: { kind: "existing", envId: value } });
+    if (value === FILE_LOCK) onChange({ ...setup, useImportedLock: true });
+    else if (value === NONE) onChange({ ...setup, useImportedLock: false, target: { kind: "none" } });
+    else if (value === NEW) onChange({ ...setup, useImportedLock: false, target: { kind: "new", name: target.kind === "new" ? target.name : toolName } });
+    else onChange({ ...setup, useImportedLock: false, target: { kind: "existing", envId: value } });
   };
   const setValue = (name: string, value: string) => onChange({ ...setup, values: { ...setup.values, [name]: value } });
   const toggle = (name: string) =>
@@ -35,7 +44,11 @@ export function ToolNeedsSetup({ toolName, needs, environments, setup, disabled,
       if (!next.delete(name)) next.add(name);
       return next;
     });
-  const setting = target.kind !== "none";
+  const setting = usingImportedLock || target.kind !== "none";
+  const lock = environment.kind === "locked"
+    ? environment.environmentId === null ? "No environment" : (incoming ?? environments.find((e) => e.id === environment.environmentId))?.name
+    : undefined;
+  const changesLock = !usingImportedLock && (target.kind === "new" || (target.kind === "existing" && (target.envId !== setup.defaultEnvironmentId || incoming !== undefined)));
   const missing = needs.filter((n) => !isDefinedIn(env, n.name));
 
   return (
@@ -44,11 +57,13 @@ export function ToolNeedsSetup({ toolName, needs, environments, setup, disabled,
         <span className="dlg-label">This tool needs</span>
       </div>
       <p className="imp-needs-line">This tool needs: {describeNeeds(needs)}</p>
+      <p className="small muted">{changesLock ? "The tool will lock to the selected environment." : lock ? `The file locks this tool to ${lock}.` : "The tool will follow the app environment unless you choose another environment."}</p>
       <div className="dlg-field">
         <label className="dlg-field-label" htmlFor="imp-needs-env">
           Environment
         </label>
         <select id="imp-needs-env" value={choice} disabled={disabled} onChange={(e) => pick(e.target.value)}>
+          {incoming && <option value={FILE_LOCK}>{incoming.name || "(unnamed)"} (imported)</option>}
           {environments.map((e) => (
             <option key={e.id} value={e.id}>
               {e.name || "(unnamed)"}
@@ -58,7 +73,7 @@ export function ToolNeedsSetup({ toolName, needs, environments, setup, disabled,
           <option value={NONE}>None: import the tool as it is</option>
         </select>
       </div>
-      {target.kind === "new" && (
+      {!usingImportedLock && target.kind === "new" && (
         <div className="dlg-field">
           <label className="dlg-field-label" htmlFor="imp-needs-name">
             Name

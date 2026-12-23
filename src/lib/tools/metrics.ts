@@ -83,16 +83,40 @@ function hash53(text: string): string {
 
 /**
  * What names one tracked value: the block, the field's path, the list the field reads (when it does), the item of the list or row of
- * the table (when there is one), what a count counts (its "where", when it has one) and the tool's input values (`scope`, see inputScope).
+ * the table (when there is one), what a count counts (its "where", when it has one), the tool's input values (`scope`, see inputScope)
+ * and the environment it was read from (none: left out, so keys from before environments were kept apart are those of "No environment").
  * JSON, so no two different values can share a key. The chart block builds the same key to ask for a series.
  */
-export function metricKey(blockId: string, field: Pick<BlockField, "path" | "list">, item?: ItemId, scope?: string | null): string {
+export function metricKey(blockId: string, field: Pick<BlockField, "path" | "list">, item?: ItemId, scope?: string | null, environmentId?: string | null): string {
   const choice = field.list?.item;
   // A count reads no item, so its "where" is what tells two counts of one list apart.
   const counts = choice?.kind === "count" ? (choice.where ?? null) : null;
-  const parts: unknown[] = [blockId, field.path.trim(), field.list?.listId ?? null, item ?? null, counts, scope ?? null];
+  return keyOf([blockId, field.path.trim(), field.list?.listId ?? null, item ?? null, counts, scope ?? null, environmentId ?? null]);
+}
+
+const ENVIRONMENT_PART = 6;
+
+function keyOf(parts: unknown[]): string {
   while (parts.length > 2 && parts[parts.length - 1] === null) parts.pop();
   return JSON.stringify(parts);
+}
+
+function keyParts(key: string): unknown[] | null {
+  try {
+    const parts: unknown = JSON.parse(key);
+    return Array.isArray(parts) ? parts : null;
+  } catch {
+    return null;
+  }
+}
+
+const keyEnvironment = (key: string): unknown => keyParts(key)?.[ENVIRONMENT_PART] ?? null;
+
+/** A key from before environments were kept apart, moved to one. A key that already names an environment is left as it is. */
+export function withEnvironment(key: string, environmentId: string): string {
+  const parts = keyParts(key);
+  if (!parts || parts.length > ENVIRONMENT_PART) return key;
+  return keyOf([...parts, ...Array<null>(ENVIRONMENT_PART - parts.length).fill(null), environmentId]);
 }
 
 /** One value a lookup holds, with what the alerts need to know about its field. */
@@ -133,15 +157,15 @@ function label(block: ToolBlock, f: BlockField): string {
   return (block.type === "number" ? block.title : "") || f.label || f.path;
 }
 
-function singleSample(block: ToolBlock, call: ToolCall, result: CallResult, f: BlockField, scope: string | null): Sample[] {
+function singleSample(block: ToolBlock, call: ToolCall, result: CallResult, f: BlockField, scope: string | null, environmentId: string | null): Sample[] {
   const read = readCallValue(call, result, f.path, f.list);
   const value = read.ok ? numericValue(read.value) : null;
   if (value === null) return [];
   const item = readFrom(call, result, f);
-  return [{ metricKey: metricKey(block.id, f, item, scope), value, field: f, name: item === undefined ? label(block, f) : `${label(block, f)} · ${itemText(item)}` }];
+  return [{ metricKey: metricKey(block.id, f, item, scope, environmentId), value, field: f, name: item === undefined ? label(block, f) : `${label(block, f)} · ${itemText(item)}` }];
 }
 
-function tableSamples(block: ToolBlock, call: ToolCall, result: CallResult, f: BlockField, scope: string | null): Sample[] {
+function tableSamples(block: ToolBlock, call: ToolCall, result: CallResult, f: BlockField, scope: string | null, environmentId: string | null): Sample[] {
   const labelPath = block.listId !== undefined ? findList(call, block.listId)?.labelPath : call.pickRow?.labelPath;
   const seen = new Map<string, number>();
   const out: Sample[] = [];
@@ -164,30 +188,29 @@ function tableSamples(block: ToolBlock, call: ToolCall, result: CallResult, f: B
       }
       const value = numericValue(raw);
       if (value === null) return;
-      out.push({ metricKey: metricKey(block.id, f, id, scope), value, field: f, name: `${label(block, f)} · ${itemText(id)}` });
+      out.push({ metricKey: metricKey(block.id, f, id, scope, environmentId), value, field: f, name: `${label(block, f)} · ${itemText(id)}` });
     });
   return out;
 }
 
 /** The readings one block holds, from the answer of its call. None when the call has no good answer: a failed value is never a reading. */
-export function blockSamples(block: ToolBlock, call: ToolCall | undefined, result: CallResult | undefined, scope: string | null = null): Sample[] {
+export function blockSamples(block: ToolBlock, call: ToolCall | undefined, result: CallResult | undefined, scope: string | null = null, environmentId: string | null = null): Sample[] {
   if (!call || !result || !blockTakesTrack(block.type) || callView({ result, sending: false, lookingUp: false }).kind !== "ok") return [];
   // A Number block shows its first field only.
   const fields = block.type === "number" ? block.fields.slice(0, 1) : block.fields;
   return fields.flatMap((f) => {
     if (f.track !== true || !fieldCanTrack(block.type, f)) return [];
-    return block.type === "table" ? tableSamples(block, call, result, f, scope) : singleSample(block, call, result, f, scope);
+    return block.type === "table" ? tableSamples(block, call, result, f, scope, environmentId) : singleSample(block, call, result, f, scope, environmentId);
   });
 }
 
-/** New readings from a finished lookup, for the fields that keep a history. `scope` is the lookup's inputScope. */
-export function collectSamples(tool: Tool, results: Readonly<Record<string, CallResult>>, scope: string | null = null): Sample[] {
+export function collectSamples(tool: Tool, results: Readonly<Record<string, CallResult>>, scope: string | null = null, environmentId: string | null = null): Sample[] {
   const calls = new Map(tool.calls.map((c) => [c.id, c]));
   return tool.blocks.flatMap((block) => {
     if (block.callId === undefined) return [];
     const result = results[block.callId];
     if (result?.reused === "stored") return [];
-    return blockSamples(block, calls.get(block.callId), result, scope);
+    return blockSamples(block, calls.get(block.callId), result, scope, environmentId);
   });
 }
 
@@ -215,8 +238,11 @@ export function expiredPoints(points: readonly MetricPoint[], now: number): Metr
 /**
  * The values of one tool to remove entirely, so that labels that change every run cannot grow the store without bound. `newest` is the
  * time of the newest reading of each value the tool holds, `written` the values this write touched (those are always kept; see MIN_SERIES_KEPT).
+ * Each environment has its own room: only values of the environment written to are counted or removed.
  */
-export function evictedSeries(newest: ReadonlyMap<string, number>, written: ReadonlySet<string>): string[] {
+export function evictedSeries(all: ReadonlyMap<string, number>, written: ReadonlySet<string>): string[] {
+  const environments = new Set([...written].map(keyEnvironment));
+  const newest = new Map([...all].filter(([key]) => environments.has(keyEnvironment(key))));
   const keep = Math.max(MIN_SERIES_KEPT, 2 * written.size);
   if (newest.size <= keep) return [];
   const earlier = [...newest].filter(([key]) => !written.has(key)).sort((a, b) => b[1] - a[1]);
@@ -329,6 +355,7 @@ export interface MetricAlert {
   name: string;
   /** The value as the page shows it ("12.5", "1.5 KB"). */
   text: string;
+  field: BlockField;
 }
 
 const SEVERITY: Record<string, number> = { warning: 1, critical: 2 };
@@ -350,7 +377,7 @@ export function newAlerts(samples: readonly Sample[], previous: ReadonlyMap<stri
     const now = severity(s.value, s.field);
     const before = previous.get(s.metricKey);
     if (now === 0 || !before || before.at >= at || severity(before.value, s.field) >= now) continue;
-    out.push({ metricKey: s.metricKey, tone: now === 2 ? "critical" : "warning", name: s.name, text: formatFieldValue(s.value, s.field.format === "text" ? "number" : s.field.format) });
+    out.push({ metricKey: s.metricKey, tone: now === 2 ? "critical" : "warning", name: s.name, text: formatFieldValue(s.value, s.field.format === "text" ? "number" : s.field.format), field: s.field });
   }
   return out;
 }
@@ -358,13 +385,14 @@ export function newAlerts(samples: readonly Sample[], previous: ReadonlyMap<stri
 const MAX_NAMED = 3;
 
 /** The one notice for a run's alerts: "Sales: Error rate is now critical (12)", or a count and the first few names. Empty for none. */
-export function alertMessage(toolName: string, alerts: readonly MetricAlert[]): string {
+export function alertMessage(toolName: string, alerts: readonly Omit<MetricAlert, "field">[], environmentName?: string): string {
   const tool = toolName.trim() || "Tool";
+  const subject = environmentName === undefined ? tool : `${tool} on ${environmentName}`;
   if (alerts.length === 0) return "";
-  if (alerts.length === 1) return `${tool}: ${alerts[0].name} is now ${alerts[0].tone} (${alerts[0].text})`;
+  if (alerts.length === 1) return `${subject}: ${alerts[0].name} is now ${alerts[0].tone} (${alerts[0].text})`;
   const named = alerts.slice(0, MAX_NAMED).map((a) => `${a.name} (${a.tone})`);
   const more = alerts.length - named.length;
-  return `${tool}: ${alerts.length} values need attention: ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  return `${subject}: ${alerts.length} values need attention: ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 }
 
 // ---- writing a run ----
@@ -381,33 +409,41 @@ export interface MetricsSink {
   append(points: readonly MetricPoint[], now: number): Promise<Map<string, MetricPoint>>;
   /** Removes the readings of every tool not in `live`. */
   removeOrphans(live: ReadonlySet<string>): Promise<void>;
+  newest?(toolId: string, metricKey: string): Promise<MetricPoint | undefined>;
 }
 
-/** Stores the readings of a finished run and returns the alerts it raises. Nothing tracked means nothing is read or written. `scope` is the run's inputScope. */
-export async function recordRun(sink: MetricsSink, tool: Tool, results: Readonly<Record<string, CallResult>>, at: number, now: number = at, scope: string | null = null): Promise<MetricAlert[]> {
-  const samples = collectSamples(tool, results, scope);
+export async function recordRun(sink: MetricsSink, tool: Tool, results: Readonly<Record<string, CallResult>>, at: number, now: number = at, scope: string | null = null, environmentId: string | null = null): Promise<MetricAlert[]> {
+  const samples = collectSamples(tool, results, scope, environmentId);
   if (samples.length === 0) return [];
   const previous = await sink.append(samplesToPoints(tool.id, samples, at), now);
   return newAlerts(samples, previous, at);
 }
 
-/** What a session calls after a lookup or refresh finished: the time that run started and its inputScope. */
-export type RecordMetrics = (tool: Tool, results: Readonly<Record<string, CallResult>>, at: number, scope: string | null) => Promise<void>;
+export type RecordMetrics = (tool: Tool, results: Readonly<Record<string, CallResult>>, at: number, scope: string | null, environmentId: string | null, environmentName?: string) => Promise<void>;
 
 /**
  * The function a session calls: stores the run, tells `onWritten` which tool got new readings (so a block reads again), and hands the
  * run's alerts to `onAlerts` only after they are stored, so a notice never comes from a run that was not kept. `live` is the ids of the
  * tools that exist: a run of a tool that was deleted meanwhile is not stored, and what was stored of it is removed, with no notice.
  */
-export function metricsRecorder(sink: MetricsSink, onAlerts: (tool: Tool, alerts: MetricAlert[]) => void, onWritten: (toolId: string) => void, live: () => ReadonlySet<string>): RecordMetrics {
-  return async (tool, results, at, scope) => {
+export function metricsRecorder(sink: MetricsSink, onAlerts: (tool: Tool, alerts: MetricAlert[], environmentName: string) => void, onWritten: (toolId: string) => void, live: () => ReadonlySet<string>): RecordMetrics {
+  return async (tool, results, at, scope, environmentId, environmentName) => {
     if (!live().has(tool.id)) return;
-    const alerts = await recordRun(sink, tool, results, at, Date.now(), scope);
+    const alerts = await recordRun(sink, tool, results, at, Date.now(), scope, environmentId);
     const exists = live();
     // The sweep also removes what a deleted tool left behind that no delete reached (the app closed, or the Undo notice was pushed out).
     await sink.removeOrphans(exists).catch(() => {});
     if (!exists.has(tool.id)) return;
     onWritten(tool.id);
-    if (alerts.length > 0) onAlerts(tool, alerts);
+    const current = await Promise.all(alerts.map(async (alert) => {
+      if (!sink.newest) return true;
+      const latest = await sink.newest(tool.id, alert.metricKey).catch(() => undefined);
+      // A newer reading only withdraws the notice when it matches another rule; one that is as bad raises no notice of its own.
+      return !latest || severity(latest.value, alert.field) === SEVERITY[alert.tone];
+    }));
+    const active = alerts.filter((_, i) => current[i]);
+    if (active.length > 0 && live().has(tool.id)) {
+      onAlerts(tool, active, environmentName || (environmentId === null ? "No environment" : "(unnamed)"));
+    }
   };
 }

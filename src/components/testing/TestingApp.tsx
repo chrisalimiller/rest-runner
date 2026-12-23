@@ -6,6 +6,7 @@ import { useDeferredDelete } from "../shell/useDeferredDelete";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseCsv } from "../../lib/csv";
 import { environmentVars, guardFor } from "../../lib/environments";
+import { setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { useEnvironments } from "../useEnvironments";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
 import { suitePlaceholders } from "../../lib/usedVariables";
@@ -22,7 +23,7 @@ import { buildTestRun, type TestRunSummary } from "../../lib/testing/testRun";
 import { flowsUsingSuiteOrItsCases, usedByLabel } from "../../lib/flows/usedBy";
 import type { Flow } from "../../lib/flows/types";
 import { resolveOpenTarget } from "../../lib/testing/openTarget";
-import { ensureScheduleFlow, flowsEnvironmentId } from "../../lib/flows/suiteSchedule";
+import { ensureScheduleFlow, scheduleEnvironmentId } from "../../lib/flows/suiteSchedule";
 import { loadFlows, saveFlows } from "../../lib/flows/flows";
 import { deleteTestRun, listTestRuns, saveTestRun } from "../../lib/testing/testRunStore";
 import { importSuitesFile, toSuitesFile } from "../../lib/testing/suiteFile";
@@ -32,6 +33,8 @@ import { getTestRun } from "../../lib/testing/testRunStore";
 import type { TestRun } from "../../lib/testing/testRun";
 import type { ShellCommand, ShellProps } from "../../Root";
 import { TopBar } from "../shell/TopBar";
+import { captureRunEnvironment, type RunEnvironment } from "../../lib/runEnvironment";
+import type { TryResult } from "../../lib/testing/caseStatus";
 import { LastRunPanel } from "./LastRunPanel";
 import type { LiveRunState } from "./LiveRun";
 import { SuiteEditor } from "./SuiteEditor";
@@ -47,7 +50,6 @@ import "../panelsSidebarMotion.css";
 
 const SUITES_KEY = "rest-runner.test-suites";
 const OPEN_SUITE_KEY = "rest-runner.test-open-suite";
-const TEST_ENV_KEY = "rest-runner.test-environment";
 const FLUSH_MS = 150;
 
 /** Saves suites, leaving out CSV data too large for local storage. Returns false when storage refused. */
@@ -87,14 +89,15 @@ export function TestingApp({ active, shell, command }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [latestRun, setLatestRun] = useState<TestRun | null>(null);
   const { environments, readEnvironments, storeEnvironments } = useEnvironments();
-  const [envId, setEnvId] = useState<string | null>(() => load<string | null>(TEST_ENV_KEY, null, isString));
+  const envId = useActiveEnvironmentId();
   const [runs, setRuns] = useState<TestRunSummary[]>([]);
   const [report, setReport] = useState<OpenReport | null>(null);
   const openRunId = report?.id ?? null;
   const setOpenRunId = (id: string | null) => setReport(id ? { id } : null);
   const [live, setLive] = useState<LiveRunState | null>(null);
   const [tryingCaseId, setTryingCaseId] = useState<string | null>(null);
-  const [tryResults, setTryResults] = useState<Record<string, CaseResult>>({});
+  const [tryingEnvironment, setTryingEnvironment] = useState<RunEnvironment>();
+  const [tryResults, setTryResults] = useState<Record<string, TryResult>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const bufferRef = useRef<CaseResult[]>([]);
@@ -108,9 +111,6 @@ export function TestingApp({ active, shell, command }: Props) {
   useEffect(() => {
     save(OPEN_SUITE_KEY, openSuiteId);
   }, [openSuiteId]);
-  useEffect(() => {
-    save(TEST_ENV_KEY, envId);
-  }, [envId]);
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(null), 6000);
@@ -190,7 +190,8 @@ export function TestingApp({ active, shell, command }: Props) {
     bufferRef.current = [];
     const startedAt = new Date();
     const all: CaseResult[] = [];
-    setLive({ suiteId: s.id, running: true, planned, iterations, results: [], startedAt: startedAt.getTime() });
+    const runEnvironment = captureRunEnvironment(env);
+    setLive({ ...runEnvironment, suiteId: s.id, running: true, planned, iterations, results: [], startedAt: startedAt.getTime() });
     // Fresh run results replace earlier Try case results for this suite's cases.
     setTryResults((t) => Object.fromEntries(Object.entries(t).filter(([id]) => !s.cases.some((c) => c.id === id))));
 
@@ -218,7 +219,7 @@ export function TestingApp({ active, shell, command }: Props) {
       csvName: snapshot.data?.name,
       columns,
       iterations,
-      environmentName: env?.name,
+      ...runEnvironment,
       startedAt: startedAt.toISOString(),
       finishedAt: finishedAt.toISOString(),
       end,
@@ -235,7 +236,9 @@ export function TestingApp({ active, shell, command }: Props) {
 
   const tryCase = async (s: TestSuite, tc: TestCase) => {
     if (tryingCaseId) return;
+    const runEnvironment = captureRunEnvironment(env);
     setTryingCaseId(tc.id);
+    setTryingEnvironment(runEnvironment);
     const { rows } = rowsFor(s);
     const iter = planIterations(rows, 1)[0];
     const controller = new AbortController();
@@ -245,15 +248,18 @@ export function TestingApp({ active, shell, command }: Props) {
         s.options,
         { envVars, send: sendRequest, scripts: scripts.run, signal: controller.signal },
       );
-      if (result) setTryResults((t) => ({ ...t, [tc.id]: result }));
+      if (result) setTryResults((t) => ({ ...t, [tc.id]: { ...result, ...runEnvironment } }));
     } finally {
       setTryingCaseId(null);
+      setTryingEnvironment(undefined);
     }
   };
 
   const tryUpTo = async (s: TestSuite, tc: TestCase) => {
     if (tryingCaseId) return;
+    const runEnvironment = captureRunEnvironment(env);
     setTryingCaseId(tc.id);
+    setTryingEnvironment(runEnvironment);
     const { rows } = rowsFor(s);
     try {
       const results = await runUpTo(s, s.cases.indexOf(tc), {
@@ -262,12 +268,13 @@ export function TestingApp({ active, shell, command }: Props) {
         send: sendRequest,
         scripts: scripts.run,
         signal: new AbortController().signal,
-        onResult: (r) => setTryResults((t) => ({ ...t, [r.caseId]: r })),
+        onResult: (r) => setTryResults((t) => ({ ...t, [r.caseId]: { ...r, ...runEnvironment } })),
       });
       const failed = results.find((r) => !r.passed);
       setNotice(failed ? `Try up to here stopped at "${failed.caseName}", which failed.` : `Tried ${results.length} case${results.length === 1 ? "" : "s"} up to "${tc.name}".`);
     } finally {
       setTryingCaseId(null);
+      setTryingEnvironment(undefined);
     }
   };
 
@@ -333,13 +340,12 @@ export function TestingApp({ active, shell, command }: Props) {
     if (command.type === "reload") {
       setSuites(cleanSuites(load(SUITES_KEY, [])));
       readEnvironments();
-      setEnvId(load<string | null>(TEST_ENV_KEY, null, isString));
     }
   }, [command]);
 
   /** Suite ⋯ › Schedule…: open the suite's schedule flow in Flows, making a switched-off one first when there is none. */
   const scheduleSuite = (s: TestSuite) => {
-    const made = ensureScheduleFlow(loadFlows(), s, flowsEnvironmentId());
+    const made = ensureScheduleFlow(loadFlows(), s, scheduleEnvironmentId());
     if (made.created) {
       if (!saveFlows(made.flows)) {
         setNotice("Could not save the schedule: local storage is full.");
@@ -377,8 +383,8 @@ export function TestingApp({ active, shell, command }: Props) {
         }
         environments={environments}
         activeEnvId={envId}
-        onEnvChange={setEnvId}
-        envTitle="Environments are edited in Requests mode"
+        onEnvChange={setActiveEnvironmentId}
+        envTitle="The whole app uses this environment. Environments are edited in Requests mode."
       />
       <div ref={layoutRef} data-sidebar-animate={navAnimating ? "true" : undefined} className={`runbook ${openRunId !== null ? "with-report" : ""} ${navCollapsed ? "nav-collapsed" : ""}`} style={{ "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}>
         {!navCollapsed && <div className="nav-resize" {...navHandleProps(nav)} />}
@@ -403,6 +409,7 @@ export function TestingApp({ active, shell, command }: Props) {
           <main className="workspace full-view">
             <TestRunExplorer
               runId={report.id}
+              currentEnvironment={env}
               initialCaseId={report.caseId}
               initialIndex={report.index}
               initialCheck={report.check}
@@ -450,10 +457,12 @@ export function TestingApp({ active, shell, command }: Props) {
               onTryCase={(tc) => void tryCase(suite, tc)}
               onTryUpTo={(tc) => void tryUpTo(suite, tc)}
               tryingCaseId={tryingCaseId}
+              tryingEnvironment={tryingEnvironment}
               tryResults={tryResults}
               latestRun={latestRun && latestRun.suiteId === suite.id ? latestRun : null}
               envVars={envVars}
               envName={env?.name}
+              currentEnvironment={env}
               guard={guardFor(env)}
               notice={notice}
               flows={flows}
@@ -461,6 +470,7 @@ export function TestingApp({ active, shell, command }: Props) {
             />
             <LastRunPanel
               live={suiteLive}
+              currentEnvironment={env}
               run={latestRun && latestRun.suiteId === suite.id ? latestRun : null}
               onOpenReport={(id, caseId, index, check) => setReport({ id, caseId, index, check })}
             />
@@ -500,7 +510,7 @@ export function TestingApp({ active, shell, command }: Props) {
           environments={environments}
           activeEnvId={envId}
           setEnvironments={storeEnvironments}
-          setActiveEnvId={setEnvId}
+          setActiveEnvId={setActiveEnvironmentId}
           used={usedNames}
           scope="This suite"
           onEditEnvironments={shell.onEditEnvironments}

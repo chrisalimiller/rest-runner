@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cleanCollections } from "../../lib/collections";
 import { ENV_COLOR_VARS, environmentVars, guardFor, guardStyle, loadEnvironments } from "../../lib/environments";
 import { requireStoredWrites } from "../../lib/pendingWrites";
+import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { useEnvironments } from "../useEnvironments";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
 import { flowPlaceholders } from "../../lib/usedVariables";
@@ -43,6 +44,7 @@ import { TitleSwitcher } from "../shell/TitleSwitcher";
 import { useCollapsed } from "../shell/useCollapsed";
 import { RunningLine } from "./RunningLine";
 import { FlowCanvas, type NodeRunState } from "./FlowCanvas";
+import { captureRunEnvironment } from "../../lib/runEnvironment";
 import { FlowRunPanel, type FlowRunView } from "./FlowRunPanel";
 import { FlowRunReport } from "./FlowRunReport";
 import { FlowsSidebar, type ScheduleInfo } from "./FlowsSidebar";
@@ -54,7 +56,6 @@ import "./flows.css";
 import "../panelsSidebarMotion.css";
 
 const OPEN_FLOW_KEY = "rest-runner.flow-open";
-const FLOW_ENV_KEY = "rest-runner.flow-environment";
 const SCHEDULE_STATE_KEY = "rest-runner.flow-schedules";
 const SUITES_KEY = "rest-runner.test-suites";
 const COLLECTIONS_KEY = "rest-runner.collections";
@@ -74,6 +75,8 @@ type SchedulesState = Record<string, ScheduleState & { key: string }>;
 function viewOf(run: FlowRun): FlowRunView {
   return {
     flowId: run.flowId,
+    environmentName: run.environmentName,
+    environmentDetails: run.environmentDetails,
     running: false,
     steps: run.stepList,
     runningNodeIds: [],
@@ -116,7 +119,7 @@ export function FlowsApp({ active, shell, command }: Props) {
   const [flows, setFlows] = useState<Flow[]>(loadFlows);
   const [openFlowId, setOpenFlowId] = useState<string | null>(() => load<string | null>(OPEN_FLOW_KEY, null, isString));
   const { environments, readEnvironments, storeEnvironments } = useEnvironments();
-  const [envId, setEnvId] = useState<string | null>(() => load<string | null>(FLOW_ENV_KEY, null, isString));
+  const envId = useActiveEnvironmentId();
   const [items, setItems] = useState<FlowItems>(readFlowItems);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [deselectNonce, setDeselectNonce] = useState(0);
@@ -144,9 +147,6 @@ export function FlowsApp({ active, shell, command }: Props) {
   useEffect(() => {
     save(OPEN_FLOW_KEY, openFlowId);
   }, [openFlowId]);
-  useEffect(() => {
-    save(FLOW_ENV_KEY, envId);
-  }, [envId]);
   useEffect(() => {
     save(SCHEDULE_STATE_KEY, schedules);
   }, [schedules]);
@@ -257,20 +257,21 @@ export function FlowsApp({ active, shell, command }: Props) {
     setItems(fresh);
     // Read environments now: a scheduled run can start while another mode is open.
     const envs = loadEnvironments();
-    // A Schedule step that pins an environment runs in it; a manual Run, or a step that pins none, uses the top-bar switch.
+    // Resolved once here, so switching while the flow runs does not move it.
     const entry = entryNodeId ? f.nodes.find((n) => n.id === entryNodeId) : undefined;
-    const runEnv = entry?.type === "schedule" ? scheduleEnvironment(entry, envs, envIdRef.current).env : (envs.find((e) => e.id === envIdRef.current) ?? null);
+    const runEnv = entry?.type === "schedule" ? scheduleEnvironment(entry, envs, getActiveEnvironmentId()).env : (envs.find((e) => e.id === getActiveEnvironmentId()) ?? null);
     const controller = new AbortController();
     aborts.current.set(f.id, controller);
     // The run panel takes the right-hand side; a step picked while it runs shows read-only settings.
     if (f.id === openFlowId) closeSettings();
-    setLives((all) => ({ ...all, [f.id]: { flowId: f.id, running: true, steps: [], runningNodeIds: [], startedAt: Date.now() } }));
+    const runEnvironment = captureRunEnvironment(runEnv);
+    setLives((all) => ({ ...all, [f.id]: { ...runEnvironment, flowId: f.id, running: true, steps: [], runningNodeIds: [], startedAt: Date.now() } }));
     try {
       const result = await runFlow(f, {
         suites: fresh.suites,
         findRequest: fresh.findRequest,
         envVars: environmentVars(runEnv),
-        environmentName: runEnv?.name,
+        ...runEnvironment,
         captureSecrets: usableSecrets(storedSecrets()),
         send: sendRequest,
         scripts: scripts.run,
@@ -323,8 +324,6 @@ export function FlowsApp({ active, shell, command }: Props) {
   };
 
   // The scheduler reads the latest values through refs, since it runs on a timer.
-  const envIdRef = useRef(envId);
-  envIdRef.current = envId;
   const flowsRef = useRef(flows);
   flowsRef.current = flows;
   const runRef = useRef(run);
@@ -353,7 +352,7 @@ export function FlowsApp({ active, shell, command }: Props) {
             } else {
               const envs = loadEnvironments();
               const blocked = hasErrors(validateFlow(f, fresh.suites, fresh.findRequest, { entryNodeId: n.id, environmentIds: envs.map((e) => e.id) }));
-              const reason = scheduleEnvironment(n, envs, envIdRef.current).missing ? "its environment was deleted" : "the flow has problems to fix";
+              const reason = scheduleEnvironment(n, envs, getActiveEnvironmentId()).missing ? "its environment was deleted" : "the flow has problems to fix";
               next[n.id] = blocked
                 ? { ...state, key, handledDue: d.due, skipped: { due: d.due, reason } }
                 : { ...state, key, handledDue: d.due, ranDue: d.due };
@@ -512,7 +511,6 @@ export function FlowsApp({ active, shell, command }: Props) {
     if (command.type === "reload") {
       setFlows(loadFlows());
       readEnvironments();
-      setEnvId(load<string | null>(FLOW_ENV_KEY, null, isString));
       setItems(readFlowItems());
       return;
     }
@@ -555,7 +553,6 @@ export function FlowsApp({ active, shell, command }: Props) {
   useEffect(() => setSectionStatus("flows", { running: anyFlowRunning }), [anyFlowRunning]);
   const warningCount = problems.filter((p) => p.level === "warning").length;
   const chip = flow ? scheduleChip(flow, new Date(), environments, envId) : null;
-  const guard = guardFor(environments.find((e) => e.id === envId));
   const selected = flow && selectedId ? (flow.nodes.find((n) => n.id === selectedId) ?? null) : null;
   const palette = readOnly ? 0 : FLOW_PALETTE_WIDTH;
   const reserved = flow && !reportId ? FLOW_CANVAS_MIN + palette + FLOW_PANEL_MIN - NAV_MAIN_MIN : 0;
@@ -571,6 +568,9 @@ export function FlowsApp({ active, shell, command }: Props) {
   const focusNode = (id: string) => setFocus({ id, nonce: Date.now() });
   const hasStart = !!flow?.nodes.some((n) => n.type === "start");
   const onlySchedule = !hasStart ? flow?.nodes.filter((n) => n.type === "schedule") : undefined;
+  const runEntry = onlySchedule?.length === 1 ? onlySchedule[0] : undefined;
+  const appEnv = environments.find((e) => e.id === envId);
+  const guard = guardFor(runEntry?.type === "schedule" ? scheduleEnvironment(runEntry, environments, envId).env : appEnv);
 
   return (
     <div className="mode flows-mode">
@@ -594,8 +594,8 @@ export function FlowsApp({ active, shell, command }: Props) {
         }
         environments={environments}
         activeEnvId={envId}
-        onEnvChange={setEnvId}
-        envTitle="Flows (including scheduled runs) use this environment. Environments are edited in Requests mode."
+        onEnvChange={setActiveEnvironmentId}
+        envTitle="The whole app uses this environment. A Schedule step can pin its own. Environments are edited in Requests mode."
       />
       <div
         ref={layoutRef}
@@ -623,6 +623,7 @@ export function FlowsApp({ active, shell, command }: Props) {
           <main className="workspace full-view">
             <FlowRunReport
               runId={reportId}
+              currentEnvironment={appEnv}
               onBack={() => setReportId(null)}
               onDelete={(id) => {
                 runDelete.request(id, "Deleted the flow run");
@@ -721,7 +722,7 @@ export function FlowsApp({ active, shell, command }: Props) {
                       <button
                         className={`send ${guard ? "guarded" : ""}`}
                         style={guardStyle(guard) as React.CSSProperties | undefined}
-                        onClick={() => void run(flow, onlySchedule?.length === 1 ? onlySchedule[0].id : undefined)}
+                        onClick={() => void run(flow, runEntry?.id)}
                         disabled={hasErrors(problems)}
                         title={hasErrors(problems) ? "Fix the problems listed on the right first" : hasStart ? "Run the flow from its Start step" : "Run the flow from its Schedule step now"}
                       >
@@ -743,7 +744,7 @@ export function FlowsApp({ active, shell, command }: Props) {
                 focusNodeId={focus?.id ?? null}
                 focusNonce={focus?.nonce ?? 0}
                 deselectNonce={deselectNonce}
-                environmentId={envId}
+                environmentId={appEnv?.id ?? null}
               />
             </main>
             {!reportId && (
@@ -763,12 +764,12 @@ export function FlowsApp({ active, shell, command }: Props) {
               <NodeSettings
                 node={selected}
                 flow={flow}
-                envVars={environmentVars(environments.find((e) => e.id === envId))}
+                envVars={environmentVars(appEnv)}
                 items={items}
                 problems={problems}
                 scheduleState={selected.type === "schedule" ? schedules[selected.id] : undefined}
                 environments={environments}
-                switchEnvId={envId}
+                appEnvironmentId={envId}
                 lastCall={selected.type === "run-request" ? lastCallOf(shownRun, selected.id) : undefined}
                 onChange={updateNode}
                 onDelete={() => deleteNode(selected.id)}
@@ -782,6 +783,7 @@ export function FlowsApp({ active, shell, command }: Props) {
             <FlowRunPanel
               problems={problems}
               run={shownRun}
+              currentEnvironment={appEnv}
               labelFor={labelFor}
               onFocusNode={focusNode}
               onOpenReport={shownRun?.runId ? () => openRunReport(shownRun.runId!) : undefined}
@@ -810,7 +812,7 @@ export function FlowsApp({ active, shell, command }: Props) {
           environments={environments}
           activeEnvId={envId}
           setEnvironments={storeEnvironments}
-          setActiveEnvId={setEnvId}
+          setActiveEnvId={setActiveEnvironmentId}
           used={usedNames}
           scope="This flow"
           onEditEnvironments={shell.onEditEnvironments}

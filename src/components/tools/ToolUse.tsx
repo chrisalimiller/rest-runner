@@ -16,6 +16,9 @@ interface Props {
   state: SessionState;
   findRequest: RequestLookup;
   environment: Environment | null;
+  locked?: boolean;
+  blocked?: string;
+  environmentBar?: React.ReactNode;
   problems: ToolProblem[];
   /** False while the Tools section is hidden; focus-on-open waits for it. */
   active?: boolean;
@@ -40,7 +43,7 @@ export function mayTakeFocus(active: { tagName: string; isContentEditable?: bool
 }
 
 /** Use mode: the inputs and a Look up button in one header row, then the blocks. Nothing is sent until Look up (or Enter) is pressed. */
-export function ToolUse({ tool, state, findRequest, environment, problems, active = true, refreshPaused = null, onRefreshChange, onLookup, onStop, onCopyAll, onSaveHtml, actions }: Props) {
+export function ToolUse({ tool, state, findRequest, environment, locked = false, blocked, environmentBar, problems, active = true, refreshPaused = null, onRefreshChange, onLookup, onStop, onCopyAll, onSaveHtml, actions }: Props) {
   // Inputs live in the header row beside Look up; Input blocks would only repeat them, so the board leaves them out.
   const boardTool = useMemo(() => (tool.blocks.some((b) => b.type === "input") ? { ...tool, blocks: tool.blocks.filter((b) => b.type !== "input") } : tool), [tool]);
   const onlyInputs = tool.blocks.length > 0 && boardTool.blocks.length === 0;
@@ -99,6 +102,7 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
             </button>
           </div>
         </div>
+        {environmentBar}
         <form
           ref={formRef}
           className="tool-use-bar"
@@ -113,12 +117,12 @@ export function ToolUse({ tool, state, findRequest, environment, problems, activ
           ))}
           <button
             type="submit"
-            className={`send tool-lookup ${guard ? "guarded" : ""}`}
-            style={guard ? ({ "--guard": guard.cssColor } as React.CSSProperties) : undefined}
-            disabled={state.running || errors.length > 0}
-            title={errors.length > 0 ? errors[0].message : "Send this tool's requests and fill in the blocks"}
+            className={`send tool-lookup ${guard || blocked ? "guarded" : ""}`}
+            style={guard || blocked ? ({ "--guard": blocked ? "var(--danger)" : guard!.cssColor } as React.CSSProperties) : undefined}
+            disabled={state.running || errors.length > 0 || !!blocked}
+            title={blocked ?? (errors[0]?.message ?? "Send this tool's requests and fill in the blocks")}
           >
-            {guard ? `Look up on ${guard.name}` : "Look up"}
+            {state.running || blocked || (!guard && !locked) ? "Look up" : environment ? `Look up on ${environment.name || "(unnamed)"}` : "Look up with no environment"}
           </button>
           <div className={`tool-status ${state.viewing ? "saved" : ""}`} role="status" >
             {state.viewing && (

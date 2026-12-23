@@ -43,7 +43,6 @@ export function newNode(type: FlowNodeType, position: FlowPosition = { x: 0, y: 
     case "start":
       return { ...base, type };
     case "schedule":
-      // A new schedule pins the environment selected in Flows now (when given), so it keeps running there.
       return { ...base, type, schedule: { ...DEFAULT_SCHEDULE }, enabled: true, ...(environmentId !== undefined ? { environmentId } : {}) };
     case "run-case":
       return { ...base, type, suiteId: "", caseId: "", retry: { ...NO_RETRY } };
@@ -250,12 +249,29 @@ export function cleanImportedFlows(input: unknown): Flow[] {
   return cleanFlows(input).map((flow) => ({ ...flow, nodes: flow.nodes.map((node) => node.type === "schedule" ? { ...node, enabled: false } : node) }));
 }
 
-export function loadFlows(): Flow[] {
-  return cleanFlows(load(FLOWS_KEY, []));
+/** Saves `environmentId` onto every Schedule step that follows the app's environment. Returns `flows` itself when none does. */
+export function pinFollowingSchedules(flows: Flow[], environmentId: string | null): Flow[] {
+  const follows = (n: FlowNode) => n.type === "schedule" && n.environmentId === undefined;
+  if (!flows.some((f) => f.nodes.some(follows))) return flows;
+  return flows.map((f) => ({ ...f, nodes: f.nodes.map((n) => (follows(n) ? { ...n, environmentId } : n)) }));
+}
+
+let heldPin: { environmentId: string | null; finish: () => boolean } | undefined;
+
+/** While storage refuses the upgrade, loaded schedules still carry the environment they ran in. */
+export function holdSchedulePin(pin: typeof heldPin): void {
+  heldPin = pin;
+}
+
+export function loadFlows(includeHeldPin = true): Flow[] {
+  const flows = cleanFlows(load(FLOWS_KEY, []));
+  return includeHeldPin && heldPin ? pinFollowingSchedules(flows, heldPin.environmentId) : flows;
 }
 
 /** Returns false when storage refused the value. */
 export function saveFlows(flows: Flow[]): boolean {
+  if (heldPin && !heldPin.finish()) return false;
+  heldPin = undefined;
   return save(FLOWS_KEY, flows);
 }
 

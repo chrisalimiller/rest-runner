@@ -317,7 +317,7 @@ ${run.flow.description ? `<p>${esc(run.flow.description)}</p>` : ""}
 <table class="info">
 <tr><th>Flow</th><td>${esc(run.flowName)}</td></tr>
 <tr><th>Started by</th><td>${run.trigger === "manual" ? "Run button" : esc(`Schedule: ${run.triggerLabel ?? run.trigger}`)}</td></tr>
-<tr><th>Environment</th><td>${run.environmentName ? esc(run.environmentName) : '<span class="muted">None</span>'}</td></tr>
+<tr><th>Environment</th><td>${esc(run.environmentName || "No environment")}</td></tr>
 <tr><th>Started</th><td>${esc(formatTime(run.startedAt))}</td></tr>
 <tr><th>Finished</th><td>${esc(formatTime(run.finishedAt))}</td></tr>
 ${run.endReason ? `<tr><th>Why it ended</th><td>${esc(run.endReason)}</td></tr>` : ""}

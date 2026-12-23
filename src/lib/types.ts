@@ -1,3 +1,4 @@
+import type { RunEnvironment } from "./runEnvironment";
 import type { CertificateUse } from "./certificates";
 import type { ScriptOutput } from "./testing/types";
 
@@ -92,7 +93,7 @@ export interface HistoryRetention {
   binaryOmitted: boolean;
 }
 
-export interface HistoryEntry {
+export interface HistoryEntry extends RunEnvironment {
   id: string;
   method: HttpMethod;
   url: string;
@@ -101,8 +102,6 @@ export interface HistoryEntry {
   def: RequestDef;
   /** Added later; older entries don't have these. */
   durationMs?: number;
-  /** Name of the environment selected when it was sent. Older entries don't have it. */
-  environmentName?: string;
   /** The response, with its body cut to a size local storage can hold. */
   response?: ResponseResult;
   /** Recorded with the response. Older entries don't have it. */

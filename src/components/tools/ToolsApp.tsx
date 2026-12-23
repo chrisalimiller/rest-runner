@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { setBusy } from "../../lib/busyWork";
 import { cleanCollections, COLLECTIONS_KEY } from "../../lib/collections";
-import { environmentVars, guardFor, loadEnvironments, type Environment } from "../../lib/environments";
+import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
+import { guardFor, loadEnvironments } from "../../lib/environments";
+import { lostLockNote, environmentDeps, resolveToolEnvironment, type EnvironmentDeps } from "../../lib/tools/environment";
 import { requireStoredWrites, storePendingWrites, UNSAVED_FIRST } from "../../lib/pendingWrites";
 import { useEnvironments, type EnvironmentsChange } from "../useEnvironments";
 import type { RequestLookup } from "../../lib/flows/flows";
@@ -11,7 +13,7 @@ import { saveTextFile } from "../../lib/saveFile";
 import { storedSecrets } from "../../lib/secrets";
 import { setSectionStatus } from "../../lib/sectionStatus";
 import { omitIds, reinsert, removeById } from "../../lib/listUndo";
-import { ACTIVE_ENV_KEY, isString, load, save } from "../../lib/storage";
+import { isString, load, save } from "../../lib/storage";
 import { setLeaveGuard } from "../../lib/unsavedWork";
 import { useScriptRunner } from "../../lib/testing/useScriptRunner";
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
@@ -22,10 +24,10 @@ import { applyTopSuggestion, fillBlankTool, isBlankTool, toolFromRequest, viewSt
 import { clearToolLayoutState } from "../../lib/tools/layoutState";
 import { clearLookups, deleteLookups, getLookup, listLookups } from "../../lib/tools/lookupStore";
 import { alertMessage, metricsRecorder } from "../../lib/tools/metrics";
-import { deleteMetrics, metricsSink, notifyMetrics } from "../../lib/tools/metricsStore";
+import { deleteMetrics, metricsSink, notifyMetrics, seriesFor } from "../../lib/tools/metricsStore";
 import { refreshBlocker, runInFlight, withRefresh } from "../../lib/tools/refresh";
 import { sampleCollection, sampleTool, SAMPLE_COLLECTION_NAME } from "../../lib/tools/sample";
-import { RELEASE_HIDDEN_AFTER_MS, SessionRegistry, type ToolSession } from "../../lib/tools/session";
+import { answersElsewhere, RELEASE_HIDDEN_AFTER_MS, SessionRegistry, type AnswersFrom, type SessionState, type ToolSession } from "../../lib/tools/session";
 import type { Suggestion } from "../../lib/tools/suggest";
 import { snapshotFileName, toToolSnapshot } from "../../lib/tools/snapshot";
 import { inputProblems } from "../../lib/tools/inputs";
@@ -33,7 +35,7 @@ import { loadTools, newTool, saveTools, validateTool } from "../../lib/tools/too
 import { describeToolsImport, importToolsFile, readToolsShare, toToolsFile } from "../../lib/tools/toolsFile";
 import { buildSamples, type ToolSample } from "../../lib/tools/toolsShare";
 import { openImportDialogWith } from "../../lib/importDialog";
-import type { LookupRecord, Tool, ToolRefresh } from "../../lib/tools/types";
+import type { LookupRecord, Tool, ToolEnvironment, ToolRefresh } from "../../lib/tools/types";
 import { callView, environmentNames, lookupAsText, requestLine } from "../../lib/tools/view";
 import type { ShellCommand, ShellProps } from "../../Root";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
@@ -45,6 +47,7 @@ import { TitleSwitcher } from "../shell/TitleSwitcher";
 import { useCollapsed } from "../shell/useCollapsed";
 import { navHandleProps, useNavWidth } from "../useNavWidth";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
+import { EnvironmentBar, environmentLabel } from "./EnvironmentBar";
 import { StartFromRequest } from "./StartFromRequest";
 import { ToolBuild, type StarterHints } from "./ToolBuild";
 import { UnsavedDialog } from "./UnsavedDialog";
@@ -81,7 +84,7 @@ function readRequests(): RequestLookup {
 
 /**
  * Tools mode: small lookup pages. Use mode (the default) runs a tool and shows its blocks; Build mode edits it.
- * Each tool keeps its own environment (tool.settings.environmentId) and its own lookup session, so a lookup keeps
+ * Each tool follows the app's environment or is locked to one (see resolveToolEnvironment), and keeps its own lookup session, so a lookup keeps
  * running while another tool or section is on screen.
  */
 export function ToolsApp({ active, shell, command }: Props) {
@@ -107,7 +110,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   const [starter, setStarter] = useState<Starter | null>(null);
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   // The confirm step of an Action button: the dialog on screen, and the answer it will give.
-  const [asking, setAsking] = useState<{ action: string; request: string; guard: { name: string; cssColor: string } | null; text?: string; answer: (ok: boolean) => void } | null>(null);
+  const [asking, setAsking] = useState<{ action: string; request: string; toolId: string; environmentId: string | null; environmentName: string; guard: { name: string; cssColor: string } | null; text?: string; answer: (ok: boolean) => void } | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
   const scripts = useScriptRunner();
@@ -123,9 +126,10 @@ export function ToolsApp({ active, shell, command }: Props) {
       }),
     [callShare],
   );
+  const sendingTo = (t: Tool) => environmentDeps(resolveToolEnvironment(t, loadEnvironments(), getActiveEnvironmentId()));
   /** What Use mode's calls share under: the tool's environment, certificates and response size limit. `fresh` (Refresh, Retry) skips stored answers. */
   const shareFor = useCallback(
-    (env: Environment | null, fresh: boolean): CallSharing => ({ cache: callShare, environmentId: env?.id ?? null, transportRevision: `${certificateRevision.current}:${getResponseLimit()}`, fresh }),
+    (on: EnvironmentDeps, fresh: boolean): CallSharing => ({ cache: callShare, environmentId: on.environmentId, transportRevision: `${certificateRevision.current}:${getResponseLimit()}`, fresh }),
     [callShare],
   );
   const toast = useToast();
@@ -138,7 +142,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   const liveToolIds = useCallback((): ReadonlySet<string> => new Set([...toolsRef.current.map((t) => t.id), ...loadTools().map((t) => t.id), ...undoing.current]), []);
   // Stores the readings of fields with Keep history after a lookup or refresh in Use mode (Build's sample runs store none).
   // The app has no system notifications, so an alert (a Critical or Warning colour rule that just started to match) is a toast.
-  const recordMetrics = useMemo(() => metricsRecorder(metricsSink, (t, alerts) => toast.show({ message: alertMessage(t.name, alerts) }), notifyMetrics, liveToolIds), [toast, liveToolIds]);
+  const recordMetrics = useMemo(() => metricsRecorder(metricsSink, (t, alerts, origin) => toast.show({ message: alertMessage(t.name, alerts, origin) }), notifyMetrics, liveToolIds), [toast, liveToolIds]);
   // Readings of a tool that is gone (deleted, and the app closed before the notice ended) are removed when the app opens.
   useEffect(() => void metricsSink.removeOrphans(liveToolIds()).catch(() => {}), [liveToolIds]);
 
@@ -185,9 +189,33 @@ export function ToolsApp({ active, shell, command }: Props) {
   const toolProblems = useMemo(() => (tool ? validateTool(tool, findRequest) : []), [tool, findRequest]);
   // What is typed in the inputs now can stop Look up too: a value that is not a number, a derived value that cannot be worked out.
   const problems = useMemo(() => (tool ? [...toolProblems, ...inputProblems(tool, state.inputs)] : []), [tool, toolProblems, state.inputs]);
-  const environment = environments.find((e) => e.id === tool?.settings.environmentId) ?? null;
+  const appEnvironmentId = useActiveEnvironmentId();
+  // Read the environment again at send time in case it changed since render.
+  const on = tool ? resolveToolEnvironment(tool, environments, appEnvironmentId) : null;
+  const environment = on?.usable ? on.environment : null;
+  const toolEnvironmentId = on && !on.usable ? on.environmentId : environment?.id ?? null;
+  const toolEnvironmentName = on && !on.usable ? "Deleted environment" : environmentLabel(environment);
+  const questionCurrent = active && asking && on?.usable && asking.toolId === tool?.id
+    && asking.environmentId === (environment?.id ?? null) && asking.environmentName === environmentLabel(environment);
+  useEffect(() => {
+    if (asking && !questionCurrent) {
+      asking.answer(false);
+      setAsking(null);
+    }
+  }, [asking, questionCurrent]);
   const guardInfo = guardFor(environment);
   const guard = guardInfo ? { name: guardInfo.name, cssColor: guardInfo.cssColor } : null;
+
+  const retryAlone = (t: Tool, s: SessionState, callId: string, requests: RequestLookup, env: Pick<EnvironmentDeps, "environmentId" | "environmentName">) =>
+    canRetryAlone(t, callId, requests) && answersElsewhere(s, { id: env.environmentId, name: env.environmentName }) === null;
+  const displayedEnvironment = { environmentId: environment?.id ?? null, environmentName: environment?.name };
+
+  const blockedBy = (s: SessionState, t = tool): string | undefined => {
+    if (on && !on.usable) return "The locked environment was deleted.";
+    if (t?.calls.every((c) => c.write) && Object.keys(s.results).length === 0) return undefined;
+    const from = answersElsewhere(s, { id: environment?.id ?? null, name: environment?.name });
+    return from === null ? undefined : `The answers are from ${from}. Look up again first.`;
+  };
 
   // Re-render when any session changes (the sidebar shows which tools are running).
   useSyncExternalStore(registry.subscribe, registry.getVersion);
@@ -280,10 +308,10 @@ export function ToolsApp({ active, shell, command }: Props) {
     async (t: Tool, fresh = false) => {
       const requests = readRequests();
       setFindRequest(() => requests);
-      const envs = loadEnvironments();
-      const env = envs.find((e) => e.id === t.settings.environmentId) ?? null;
+      const env = sendingTo(t);
+      if (!env) return;
       const s = registry.get(t.id);
-      const record = await s.lookup(t, { findRequest: requests, envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, record: recordMetrics, share: shareFor(env, fresh) });
+      const record = await s.lookup(t, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, record: recordMetrics, share: shareFor(env, fresh) });
       if (record) {
         refreshRecents(t.id);
         // The status bar marks a lookup with problems that finished while another section was on screen.
@@ -301,35 +329,37 @@ export function ToolsApp({ active, shell, command }: Props) {
     async (t: Tool) => {
       const requests = readRequests();
       setFindRequest(() => requests);
-      const envs = loadEnvironments();
-      const env = envs.find((e) => e.id === t.settings.environmentId) ?? null;
-      await buildRegistry.get(t.id).lookup(t, { findRequest: requests, envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, save: async () => {} });
+      const env = sendingTo(t);
+      if (!env) return;
+      await buildRegistry.get(t.id).lookup(t, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, save: async () => {} });
     },
     [buildRegistry, scripts],
   );
   /** Asks before an Action button sends: on a coloured environment, or when the block has confirm text. */
-  const askToConfirm = useCallback((t: Tool, callId: string, guard: { name: string; cssColor: string } | null): Promise<boolean> => {
+  const askToConfirm = useCallback((t: Tool, callId: string, env: EnvironmentDeps, guard: { name: string; cssColor: string } | null): Promise<boolean> => {
     const call = t.calls.find((c) => c.id === callId);
     const block = t.blocks.find((b) => b.type === "action" && b.callId === callId);
     const line = requestLine(call ? readRequests()(call.requestId) : null);
     return new Promise<boolean>((resolve) =>
-      setAsking({ action: block?.title || call?.name || "Action", request: line ? `${line.method} ${line.path}` : "", guard, text: block?.text?.trim() || undefined, answer: resolve }),
+      setAsking({ toolId: t.id, environmentId: env.environmentId, environmentName: environmentLabel(env.environment), action: block?.title || call?.name || "Action", request: line ? `${line.method} ${line.path}` : "", guard, text: block?.text?.trim() || undefined, answer: resolve }),
     );
   }, []);
   const answerAsk = (ok: boolean) => {
-    asking?.answer(ok);
+    const current = tool && sendingTo(tool);
+    asking?.answer(ok && !!questionCurrent && !!current && asking.environmentId === current.environmentId && asking.environmentName === environmentLabel(current.environment));
     setAsking(null);
   };
   /** An Action button: runs the write call with the answers on screen. Never part of Look up. */
   const runAction = useCallback(
     async (s: ToolSession, t: Tool, callId: string) => {
       const requests = readRequests();
-      const env = loadEnvironments().find((e) => e.id === t.settings.environmentId) ?? null;
+      const env = sendingTo(t);
+      if (!env) return;
       const block = t.blocks.find((b) => b.type === "action" && b.callId === callId);
       await s.runAction(
         t,
         callId,
-        { findRequest: requests, envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, share: shareFor(env, true), environment: env, confirm: (guard) => askToConfirm(t, callId, guard ? { name: guard.name, cssColor: guard.cssColor } : null) },
+        { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, share: shareFor(env, true), confirm: (guard) => askToConfirm(t, callId, env, guard ? { name: guard.name, cssColor: guard.cssColor } : null) },
         !!block?.text?.trim(),
       );
     },
@@ -341,19 +371,23 @@ export function ToolsApp({ active, shell, command }: Props) {
    */
   const retry = async (s: ToolSession, t: Tool, callId: string, whole: () => void, shared: boolean) => {
     const requests = readRequests();
-    if (!canRetryAlone(t, callId, requests)) return whole();
-    const env = loadEnvironments().find((e) => e.id === t.settings.environmentId) ?? null;
-    await s.retryCall(t, callId, { findRequest: requests, envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
+    const env = sendingTo(t);
+    if (!env) return;
+    // Retry the whole lookup to avoid mixing environments on one page.
+    if (!retryAlone(t, s.getState(), callId, requests, env)) return whole();
+    await s.retryCall(t, callId, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
   };
   /** Retry in a table cell: sends only that item of a call that runs once per item. */
   const retryItem = async (s: ToolSession, t: Tool, callId: string, index: number, shared: boolean) => {
-    const env = loadEnvironments().find((e) => e.id === t.settings.environmentId) ?? null;
-    await s.retryItem(t, callId, index, { findRequest: readRequests(), envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
+    const env = sendingTo(t);
+    if (!env) return;
+    await s.retryItem(t, callId, index, { ...env, findRequest: readRequests(), send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
   };
   /** A different row for a pick-a-row call, or a different item of one list: only the calls that read from it run again. */
   const changeRow = async (s: ToolSession, t: Tool, callId: string, index: number | null, listId: string | undefined, shared: boolean) => {
-    const env = loadEnvironments().find((e) => e.id === t.settings.environmentId) ?? null;
-    const deps = { findRequest: readRequests(), envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, false) : undefined };
+    const env = sendingTo(t);
+    if (!env) return;
+    const deps = { ...env, findRequest: readRequests(), send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, false) : undefined };
     if (listId !== undefined) await s.changeListPick(t, callId, listId, index, deps);
     else await s.changePick(t, callId, index, deps);
   };
@@ -365,15 +399,18 @@ export function ToolsApp({ active, shell, command }: Props) {
    * answers; the tool's timed refresh reuses them while they last.
    */
   const refreshDeps = (t: Tool, fresh: boolean) => {
-    const env = loadEnvironments().find((e) => e.id === t.settings.environmentId) ?? null;
-    return { findRequest: readRequests(), envVars: environmentVars(env), environmentName: env?.name, send: sendRequest, scripts: scripts.run, record: recordMetrics, share: shareFor(env, fresh) };
+    const env = sendingTo(t);
+    return env && { ...env, findRequest: readRequests(), send: sendRequest, scripts: scripts.run, record: recordMetrics, share: shareFor(env, fresh) };
   };
   /** The refresh button of a block: that block's call and what reads from it, without blanking the page. */
-  const refreshBlock = (s: ToolSession, t: Tool, callId: string) => s.refreshCall(t, callId, refreshDeps(t, true));
+  const refreshBlock = async (s: ToolSession, t: Tool, callId: string) => {
+    const deps = refreshDeps(t, true);
+    if (deps) await s.refreshCall(t, callId, deps);
+  };
   // Use mode with the tool on screen: looks up again by itself when the tool's Refresh setting says so.
   const visible = useDocumentVisible() && active && mode === "use" && !!tool;
   const refreshPaused = tool?.refresh
-    ? refreshBlocker(tool, { inputs: state.inputs, viewing: !!state.viewing, running: state.running, stopped: state.stopped, ranAt: state.ranAt }, problems.find((p) => p.level === "error")?.message ?? null)
+    ? refreshBlocker(tool, { inputs: state.inputs, viewing: !!state.viewing, running: state.running, stopped: state.stopped, ranAt: state.ranAt }, problems.find((p) => p.level === "error")?.message ?? blockedBy(state) ?? null)
     : null;
   useAutoRefresh({
     refresh: tool?.refresh,
@@ -383,7 +420,8 @@ export function ToolsApp({ active, shell, command }: Props) {
     visible,
     run: () => {
       const t = toolRef.current;
-      if (t) void registry.get(t.id).refreshAll(t, refreshDeps(t, false));
+      const deps = t && refreshDeps(t, false);
+      if (t && deps) void registry.get(t.id).refreshAll(t, deps);
     },
   });
 
@@ -410,7 +448,11 @@ export function ToolsApp({ active, shell, command }: Props) {
         if (st.running || Object.keys(st.results).length > 0) return;
         const t = toolRef.current;
         if (runOnOpen && t) void lookUpRef.current(t);
-        else if (list[0]) s.show(list[0]);
+        else if (list[0] && t) {
+          const envs = loadEnvironments();
+          const resolved = resolveToolEnvironment(t, envs, getActiveEnvironmentId());
+          s.show(list[0], envs, resolved.usable ? resolved.environment?.id ?? null : undefined);
+        }
       })
       .catch(() => on && registry.get(toolId).markLoaded());
     return () => {
@@ -465,16 +507,14 @@ export function ToolsApp({ active, shell, command }: Props) {
   const makeFromRequest = (pick: PickableRequest, into?: Tool) => {
     const go = () => {
       const requests = readRequests();
-      const envs = loadEnvironments();
-      const envId = into?.settings.environmentId ?? load<string | null>(ACTIVE_ENV_KEY, null, isString);
-      let made = toolFromRequest(pick.request, envs.find((e) => e.id === envId) ?? null, pick.id);
+      const on = resolveToolEnvironment(into ?? newTool(), loadEnvironments(), getActiveEnvironmentId());
+      let made = toolFromRequest(pick.request, on.usable ? on.environment : null, pick.id);
       if (into) made = fillBlankTool(into, made);
       else made = { ...made, tool: { ...made.tool, name: uniqueName(made.tool.name, toolsRef.current.map((t) => t.name)) } };
       const draftTool = made.tool;
       setFindRequest(() => requests);
       readEnvironments();
       if (!into) setTools((list) => [...list, { ...draftTool, inputs: [], calls: [], blocks: [] }]);
-      else setTools((list) => list.map((t) => (t.id === into.id && t.settings.environmentId === null ? { ...t, settings: { ...t.settings, environmentId: draftTool.settings.environmentId } } : t)));
       setDrafts((d) => ({ ...d, [draftTool.id]: draftTool }));
       setOpenToolId(draftTool.id);
       setMode("build");
@@ -519,7 +559,7 @@ export function ToolsApp({ active, shell, command }: Props) {
     updateTool({ ...tool, settings: { ...tool.settings, ...patch } });
     if (draft) editDraft({ ...draft, settings: { ...draft.settings, ...patch } });
   };
-  const changeEnvironment = (id: string | null) => patchSettings({ environmentId: id });
+  const changeLock = (environment: ToolEnvironment) => patchSettings({ environment });
   /** The Refresh choice in the Use header. Like the settings above, it applies to the draft too, so Save does not undo it. */
   const changeRefresh = (refresh: ToolRefresh | undefined) => {
     if (!tool) return;
@@ -541,6 +581,9 @@ export function ToolsApp({ active, shell, command }: Props) {
   const saveHtml = async (t: Tool) => {
     const st = registry.get(t.id).getState();
     const inputs = st.viewing?.inputs ?? st.inputs;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let omittedHistory = false;
+    const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 1000); });
     try {
       const html = await toToolSnapshot({
         tool: t,
@@ -548,14 +591,29 @@ export function ToolsApp({ active, shell, command }: Props) {
         inputs,
         metricInputsByCall: Object.fromEntries(Object.entries(st.stamps).map(([id, stamp]) => [id, stamp.inputs])),
         findRequest: readRequests(),
-        environmentName: st.viewing ? st.viewing.environmentName : environments.find((e) => e.id === t.settings.environmentId)?.name,
+        environmentName: st.answersFrom?.name,
+        metricEnvironmentId: toolEnvironmentId,
+        metricEnvironmentName: st.answersFrom && st.answersFrom.id !== toolEnvironmentId
+          ? toolEnvironmentName
+          : undefined,
+        history: async (toolId, key) => {
+          const points = await Promise.race([seriesFor(toolId, key), timeout]);
+          if (points === null) omittedHistory = true;
+          return points;
+        },
         at: st.startedAt ?? undefined,
         secrets: storedSecrets(),
       });
       const result = await saveTextFile(snapshotFileName(t, inputs), html, "HTML page", "html");
-      if (result.saved) setNotice(result.path ? `Saved to ${result.path}` : "Page downloaded.");
+      if (result.saved) {
+        const saved = result.path ? `Saved to ${result.path}.` : "Page downloaded.";
+        if (omittedHistory) toast.show({ message: `${saved} History was still loading, so the history chart was left out.` });
+        else setNotice(saved);
+      }
     } catch (e) {
       setNotice(`Could not save the page: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      clearTimeout(timer);
     }
   };
 
@@ -590,7 +648,7 @@ export function ToolsApp({ active, shell, command }: Props) {
         return;
       }
       requireStoredWrites();
-      const result = importToolsFile(text, { tools, collections: cleanCollections(load(COLLECTIONS_KEY, [])) });
+      const result = importToolsFile(text, { tools, collections: cleanCollections(load(COLLECTIONS_KEY, [])), environments: loadEnvironments() });
       if (result.counts.requests[0] + result.counts.requests[1] > 0) {
         if (!save(COLLECTIONS_KEY, result.collections)) throw new Error("local storage is full");
         shell.onDataChanged(["collections"]);
@@ -600,7 +658,7 @@ export function ToolsApp({ active, shell, command }: Props) {
       setFindRequest(() => readRequests());
       const replacedNames = result.replacedIds.map((id) => tools.find((t) => t.id === id)?.name || "(unnamed)");
       // Stays on screen for a minute unless dismissed: it says what changed.
-      toast.show({ message: describeToolsImport(file.name, result.counts, replacedNames), ms: 60000 });
+      toast.show({ message: [describeToolsImport(file.name, result.counts, replacedNames), ...result.unlocked.map(lostLockNote)].join(" "), ms: 60000 });
     } catch (e) {
       setNotice(`Could not import ${file.name}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -690,6 +748,34 @@ export function ToolsApp({ active, shell, command }: Props) {
     if (command.type === "environments-changed") readEnvironments();
   }, [command]);
 
+  const environmentOf = (t: Tool) => resolveToolEnvironment(t, environments, appEnvironmentId);
+  const deleted = on && !on.usable ? "The locked environment was deleted." : undefined;
+  const originName = (from: AnswersFrom) => from.name || (from.id === null ? "No environment" : "(unnamed)");
+  const shown = mode === "build" ? buildState : state;
+  const app = environments.find((e) => e.id === appEnvironmentId) ?? null;
+  const runLabel = (from: AnswersFrom | null) => {
+    if (!from || (from.id === appEnvironmentId && from.id === (environment?.id ?? null) && on?.usable)) return null;
+    return originName(from);
+  };
+  const runningOn = runLabel(shown.running || shown.refreshing || shown.sending.length ? shown.answersFrom : null);
+  const oldAnswers = deleted && shown.answersFrom
+    ? originName(shown.answersFrom)
+    : answersElsewhere(shown, { id: toolEnvironmentId });
+  const environmentBar = on && (
+    <EnvironmentBar
+      // A question or menu left open belongs to the tool it was asked about.
+      key={tool!.id}
+      on={on}
+      app={app}
+      environments={environments}
+      answersFrom={oldAnswers}
+      actionOnly={(mode === "build" ? draft ?? tool : tool)?.calls.every((c) => c.write)}
+      runningOn={runningOn}
+      lateAction={shown.lateAction}
+      onChange={changeLock}
+    />
+  );
+
   const modeSwitch = tool ? (
     <div className="segmented tools-mode" role="radiogroup" aria-label="Tool mode">
       {(["use", "build"] as const).map((m) => (
@@ -715,9 +801,10 @@ export function ToolsApp({ active, shell, command }: Props) {
           ) : undefined
         }
         environments={environments}
-        activeEnvId={tool?.settings.environmentId ?? null}
-        onEnvChange={changeEnvironment}
-        envTitle="Each tool keeps its own environment. Environments are edited in Requests mode."
+        activeEnvId={appEnvironmentId}
+        onEnvChange={setActiveEnvironmentId}
+        envUnused={on?.locked}
+        envTitle="The app's environment. A locked tool does not use it."
       />
       <div ref={layoutRef} data-sidebar-animate={navAnimating ? "true" : undefined} className={`tools-layout ${navCollapsed ? "nav-collapsed" : ""}`} style={{ "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}>
         {!navCollapsed && <div className="nav-resize" {...navHandleProps(nav)} />}
@@ -726,6 +813,7 @@ export function ToolsApp({ active, shell, command }: Props) {
           onToggleCollapsed={() => toggleNav()}
           tools={tools}
           activeToolId={openToolId && tool ? openToolId : null}
+          environmentOf={environmentOf}
           onOpenTool={openTool}
           onNewTool={createTool}
           runningToolIds={runningIds}
@@ -734,7 +822,7 @@ export function ToolsApp({ active, shell, command }: Props) {
           onOpenRecord={(r) =>
             guarded(() => {
               setMode("use");
-              session.show(r);
+              session.show(r, environments, on?.usable ? environment?.id ?? null : undefined);
             })
           }
           onClearHistory={() => {
@@ -755,18 +843,19 @@ export function ToolsApp({ active, shell, command }: Props) {
               )}
               <OverflowMenu label="Tool actions" items={[{ label: "Export tool", icon: "⇪", onSelect: () => void exportTools([tool]), title: "Save this tool, with the saved requests it uses and the names (never the values) of the environment variables it needs, to a file. Unsaved Build edits are not included." }, { label: "Export with sample answers", icon: "⇪", onSelect: () => void exportTools([tool], true), title: "Also include the last successful answer of each call, with secrets masked, so the blocks have something to show on import." }, { label: "Delete tool", icon: <TrashIcon />, onSelect: () => deleteTool(tool), danger: true, disabled: state.running || state.recording, title: state.running || state.recording ? "Stop the lookup first" : "Its recent lookups are removed too" }]} />
             </div>
+            {mode === "build" && environmentBar}
             {mode === "build" ? (
               <ToolBuild
                 tool={draft ?? tool}
                 initialSelectedId={buildSelect}
                 dirty={dirty}
                 findRequest={findRequest}
-                environments={environments}
                 state={buildState}
                 onChange={editDraft}
                 onSave={() => void saveDraft()}
                 onDiscard={() => dropDraft(tool.id)}
                 onRunSample={(t) => void runSample(t)}
+                blocked={deleted}
                 onStop={() => buildSession.stop()}
                 starter={starterHints}
                 onStarterView={chooseStarterView}
@@ -781,7 +870,10 @@ export function ToolsApp({ active, shell, command }: Props) {
                   onRetryItem: (callId, index) => void retryItem(buildSession, draft ?? tool, callId, index, false),
                   onRunAction: (callId) => void runAction(buildSession, draft ?? tool, callId),
                   guard,
-                  retryAlone: (callId) => canRetryAlone(draft ?? tool, callId, findRequest),
+                  environmentId: toolEnvironmentId,
+                  environmentName: toolEnvironmentName,
+                  blocked: blockedBy(buildState, draft ?? tool),
+                  retryAlone: (callId) => retryAlone(draft ?? tool, buildState, callId, findRequest, displayedEnvironment),
                 }}
               />
             ) : (
@@ -790,6 +882,9 @@ export function ToolsApp({ active, shell, command }: Props) {
                 state={state}
                 findRequest={findRequest}
                 environment={environment}
+                locked={on?.locked}
+                blocked={deleted}
+                environmentBar={environmentBar}
                 problems={problems}
                 active={active}
                 refreshPaused={refreshPaused}
@@ -802,15 +897,22 @@ export function ToolsApp({ active, shell, command }: Props) {
                   onInput: (name, value) => session.setInput(name, value),
                   // Retry sends just that call when nothing reads its answer; otherwise it runs the whole lookup again.
                   onRetry: (callId) => void retry(session, tool, callId, () => void lookUp(tool, true), true),
-                  onRetryItem: (callId, index) => void retryItem(session, tool, callId, index, true),
-                  onRefreshBlock: (callId) => void refreshBlock(session, tool, callId),
                   onRunAction: (callId) => void runAction(session, tool, callId),
                   guard,
-                  retryAlone: (callId) => canRetryAlone(tool, callId, findRequest),
+                  environmentId: toolEnvironmentId,
+                  environmentName: toolEnvironmentName,
+                  blocked: blockedBy(state),
+                  retryAlone: (callId) => retryAlone(tool, state, callId, findRequest, displayedEnvironment),
                   onOpenRequest: shell.onOpenRequest,
                   onCopy: copy,
                   onPick: (callId, index, listId) => session.choosePick(callId, index, listId),
-                  onChangeRow: (callId, index, listId) => void changeRow(session, tool, callId, index, listId, true),
+                  ...(blockedBy(state)
+                    ? {}
+                    : {
+                        onRefreshBlock: (callId: string) => void refreshBlock(session, tool, callId),
+                        onRetryItem: (callId: string, index: number) => void retryItem(session, tool, callId, index, true),
+                        onChangeRow: (callId: string, index: number | null, listId?: string) => void changeRow(session, tool, callId, index, listId, true),
+                      }),
                   onChooseRequest: (blockId) => {
                     setBuildSelect(blockId);
                     setMode("build");
@@ -859,13 +961,13 @@ export function ToolsApp({ active, shell, command }: Props) {
           }}
         />
       )}
-      {asking && <ConfirmActionDialog action={asking.action} request={asking.request} guard={asking.guard} text={asking.text} onConfirm={() => answerAsk(true)} onCancel={() => answerAsk(false)} />}
+      {asking && questionCurrent && <ConfirmActionDialog action={asking.action} environmentName={asking.environmentName} request={asking.request} guard={asking.guard} text={asking.text} onConfirm={() => answerAsk(true)} onCancel={() => answerAsk(false)} />}
       {shell.section === "tools" && tool && (
         <SectionVariablesPanel
           environments={environments}
-          activeEnvId={tool.settings.environmentId}
+          activeEnvId={environment?.id ?? null}
           setEnvironments={editEnvironments}
-          setActiveEnvId={changeEnvironment}
+          setActiveEnvId={(id) => (on?.locked ? changeLock({ kind: "locked", environmentId: id }) : setActiveEnvironmentId(id))}
           used={environmentNames(tool, findRequest)}
           inputs={tool.inputs.map((i) => i.name)}
           scope="This tool"

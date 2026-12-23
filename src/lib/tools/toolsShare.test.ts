@@ -96,7 +96,7 @@ describe("the tools file", () => {
     expect(toolsFileVersionNeeded([tool], [], { needs: { variables: [{ name: "a", usedBy: [], secret: false }] } })).toBe(6);
     expect(toolsFileVersionNeeded([tool], [], { samples: [{ toolId: "t", takenAt: "", inputs: {}, results: [] }] })).toBe(6);
     expect(TOOLS_FILE_VERSION).toBe(7);
-    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 8, tools: [], requests: [] }), { tools: [], collections: [] })).toThrow(/newer REST Runner/);
+    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 8, tools: [], requests: [] }), { tools: [], collections: [], environments: [] })).toThrow(/newer REST Runner/);
   });
 
   it("never writes a variable value, secret or not, anywhere in the file", () => {
@@ -168,7 +168,7 @@ describe("the tools file", () => {
     ]);
     expect(share.samples).toHaveLength(1);
     expect(share.samples[0].results[0].response?.body).toBe('{"temp":4}');
-    expect(importToolsFile(text, { tools: [], collections: [] }).counts).toEqual({ tools: [1, 0], requests: [1, 0] });
+    expect(importToolsFile(text, { tools: [], collections: [], environments: [] }).counts).toEqual({ tools: [1, 0], requests: [1, 0] });
   });
 });
 
@@ -288,7 +288,7 @@ describe("reading the file's needs and samples", () => {
     const text = JSON.stringify({ app: "rest-runner", kind: "tools", version: 6, tools: [], requests: [], needs: 7, samples: { a: 1 } });
     expect(readToolsShare(text)).toEqual({ needs: [], samples: [] });
     expect(readToolsShare("not json")).toEqual({ needs: [], samples: [] });
-    expect(() => importToolsFile(text, { tools: [], collections: [] })).not.toThrow();
+    expect(() => importToolsFile(text, { tools: [], collections: [], environments: [] })).not.toThrow();
   });
 
   it("makes a saved lookup marked as a sample, under the imported tool's id", () => {
@@ -377,13 +377,13 @@ describe("importing with a setup", () => {
     expect(applyToolSetup([dev], needs, { target: { kind: "existing", envId: "gone" }, values: {} })).toEqual({ environments: [dev], environmentId: null });
   });
 
-  it("starts on the selected environment, else the first, else a new one", () => {
+  it("defaults to the selected environment, skips setup when none is selected, and offers a new one when there are none", () => {
     const { scanned } = fileItem();
     const item = scanned.items.find((i) => i.kind === "tool")!;
     const a = env([], "A");
     const b = env([], "B");
     expect(defaultToolSetup(item, [a, b], b.id).target).toEqual({ kind: "existing", envId: b.id });
-    expect(defaultToolSetup(item, [a, b], null).target).toEqual({ kind: "existing", envId: a.id });
+    expect(defaultToolSetup(item, [a, b], null).target).toEqual({ kind: "none" });
     expect(defaultToolSetup(item, [], null).target).toEqual({ kind: "new", name: "Weather" });
     expect(setupEnvironment({ target: { kind: "existing", envId: a.id }, values: {} }, [a, b])).toBe(a);
     expect(defaultToolSetup({ ...item, needs: undefined }, [a], a.id).target).toEqual({ kind: "none" });
@@ -395,7 +395,7 @@ describe("importing with a setup", () => {
     const out = computeImport(empty, choices);
     expect(out.workspace.environments.map((e) => e.name)).toEqual(["Weather env"]);
     const imported = out.workspace.tools[0];
-    expect(imported.settings.environmentId).toBe(out.workspace.environments[0].id);
+    expect(imported.settings.environment).toEqual({ kind: "locked", environmentId: out.workspace.environments[0].id });
     expect(out.samples).toHaveLength(1);
     expect(out.samples[0]).toMatchObject({ toolId: imported.id, sample: true });
     expect(out.workspace.environments[0].vars.find((v) => v.key === "apiToken")?.secret).toBe(true);
@@ -424,7 +424,7 @@ describe("importing with a setup", () => {
     const t = { ...newTool("Plain"), calls: [newCall("r", "A")] };
     const out = computeImport(empty, scanText("p.json", toToolsFile([t], [c])).items.map(defaultChoice));
     expect(out.workspace.environments).toEqual([]);
-    expect(out.workspace.tools[0].settings.environmentId).toBeNull();
+    expect(out.workspace.tools[0].settings.environment).toEqual({ kind: "follow" });
   });
 
   it("round-trips the saved layout, B6 inputs and derived values through export and the Import path, with no secret value on the way", () => {

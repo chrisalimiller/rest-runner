@@ -4,6 +4,7 @@ import { Modal } from "../shell/Modal";
 interface Props {
   /** The button's text. */
   action: string;
+  environmentName: string;
   /** The write request, "POST /subscribers/42/suspend". */
   request: string;
   /** The coloured environment this goes to, or null when the block asked on an ordinary one. */
@@ -15,13 +16,13 @@ interface Props {
 }
 
 /** Asked before an Action button sends to a production-marked environment (or when the block has confirm text). Cancel is the focused button. */
-export function ConfirmActionDialog({ action, request, guard, text, onConfirm, onCancel }: Props) {
+export function ConfirmActionDialog({ action, environmentName, request, guard, text, onConfirm, onCancel }: Props) {
   const [method, ...rest] = request.split(" ");
   const url = rest.join(" ");
   return (
     <Modal label="Confirm action" onClose={onCancel} className="small-modal">
       <div className="modal-head">
-        <h3>{guard ? `${action} on ${guard.name}?` : `${action}?`}</h3>
+        <h3>{`${action} on ${environmentName}?`}</h3>
       </div>
       <div className="dialog-body">
         {text && <p>{text}</p>}
@@ -41,7 +42,7 @@ export function ConfirmActionDialog({ action, request, guard, text, onConfirm, o
         </button>
         <span className="flex-gap" />
         <button className={guard ? "secondary guarded" : "send"} style={guard ? ({ "--guard": guard.cssColor } as CSSProperties) : undefined} onClick={onConfirm}>
-          {guard ? `${action} on ${guard.name}` : action}
+          {`${action} on ${environmentName}`}
         </button>
       </div>
     </Modal>

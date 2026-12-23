@@ -8,7 +8,7 @@ Testing mode (the **Testing** tab at the top right) runs **test suites**. A suit
 - **Name in the top bar:** click the suite name to switch suites. The list on the left can be hidden with **«**; this is remembered.
 - **Middle:** the open suite, read as a runbook: one step per case, each with a status disc (✓ passed, ✕ failed, a number when it has not run, a grey number when skipped, a spinner while running). One case is open at a time.
 - **Right:** the **Last run** panel, then live progress while a suite runs. When Testing has 1200 px of width or less it moves under the suite.
-- **Top bar:** Quick open, and an environment switch of its own. The pencil is not shown here: environments are edited in Requests mode, and this switch picks them up when you come back to Testing.
+- **Top bar:** Quick open, and the environment switch. It is the one selection the whole app uses, so switching here also switches Requests, Flows and Tools that follow the app. A suite keeps the environment it started with. The run panel shows that environment during and after the run, including **No environment**. A dotted underline marks a run whose environment differs from the current app selection. The pencil is not shown here: environments are edited in Requests mode.
 
 ## Suites
 
@@ -68,7 +68,7 @@ How they compare:
 
 On a narrow card (under 560 px) Last result moves under each Expected value instead of taking its own column.
 
-The **Last result** column shows each assertion's outcome (✓ or ✕) and the value seen, from the last **Try case** or, if none, the latest run of the suite.
+The **Last result** column shows each assertion's outcome (✓ or ✕) and the value seen, from the last **Try case** or, if none, the latest run of the suite. A tried case names the environment it ran on at the top of its card.
 
 ## Run settings & data
 
@@ -181,7 +181,7 @@ A run that a flow started (a **Run suite** step) is saved here too, as its own c
 
 ## Scheduling a suite
 
-Open the suite's **⋯** menu and choose **Schedule…**. REST Runner opens the flow that runs this suite on a schedule: a Schedule step wired to a Run suite step. If there is none yet it makes one named "<suite name> schedule" (Weekdays at 07:30) and **switches it off**, so nothing runs by surprise. The new schedule pins the environment selected in Flows at that moment; change it in the Schedule step's settings. Turn it on and pick the days and time in Flows. Choosing **Schedule…** again opens the same flow. Scheduled runs only happen while the app is open. See [Schedules](flows.md#schedules).
+Open the suite's **⋯** menu and choose **Schedule…**. REST Runner opens the flow that runs this suite on a schedule: a Schedule step wired to a Run suite step. If there is none yet it makes one named "<suite name> schedule" (Weekdays at 07:30) and **switches it off**, so nothing runs by surprise. The new schedule pins the app's selected environment at that moment; change it in the Schedule step's settings. Turn it on and pick the days and time in Flows. Choosing **Schedule…** again opens the same flow. Scheduled runs only happen while the app is open. See [Schedules](flows.md#schedules).
 
 ## Exporting suites
 

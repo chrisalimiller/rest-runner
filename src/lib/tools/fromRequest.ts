@@ -17,7 +17,7 @@ export interface ToolFromRequest {
 export function toolFromRequest(request: RequestDef, environment: Environment | null, requestId: string = request.id): ToolFromRequest {
   const names = unresolvedPlaceholders(request, environmentVars(environment));
   const base = newTool(request.name.trim() || "New tool");
-  const withCall = addCall({ ...base, settings: { ...base.settings, environmentId: environment?.id ?? null } }, { id: requestId, name: request.name, method: request.method });
+  const withCall = addCall(base, { id: requestId, name: request.name, method: request.method });
   const call = names.reduce((c, name) => setMappingSource(c, name, "input", name), withCall.call);
   let tool: Tool = {
     ...withCall.tool,
@@ -40,7 +40,7 @@ export function fillBlankTool(blank: Tool, made: ToolFromRequest, defaultName = 
     name: blank.name.trim() === "" || blank.name === defaultName ? made.tool.name : blank.name,
     description: blank.description,
     inputs: [...made.tool.inputs, ...kept],
-    settings: { ...blank.settings, environmentId: blank.settings.environmentId ?? made.tool.settings.environmentId },
+    settings: blank.settings,
   };
   return { ...made, tool };
 }

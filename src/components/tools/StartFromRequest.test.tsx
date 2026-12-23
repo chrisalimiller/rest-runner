@@ -14,7 +14,7 @@ import { newRequest } from "../../lib/defaults";
 
 const noop = () => {};
 const actions: BoardActions = { onInput: noop, onRunKey: noop, onRetry: noop, onOpenRequest: noop, onCopy: noop, onPick: noop, onRunAction: noop };
-const state: SessionState = { inputs: {}, results: {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false };
+const state: SessionState = { inputs: {}, results: {}, sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, answersFrom: null, lateAction: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false };
 const find = sampleFindRequest();
 
 const view = (type: Suggestion["type"], why: string): Suggestion => ({ type, title: "T", why, fields: [{ path: "$.id", label: "ID", format: "text" }] });
@@ -55,7 +55,7 @@ describe("Build, for a tool made from a request", () => {
   const made = toolFromRequest({ ...newRequest(), id: "r", name: "Orders", url: "https://x.test/orders/{{orderId}}" }, null);
   const build = (starter: StarterHints | null, s: SessionState = state) =>
     renderToStaticMarkup(
-      <ToolBuild tool={made.tool} dirty findRequest={() => ({ ...newRequest(), id: "r", name: "Orders", url: "https://x.test/orders/{{orderId}}" })} environments={[]} state={s} onChange={noop} onSave={noop} onDiscard={noop} onRunSample={noop} onStop={noop} actions={actions} starter={starter} onStarterView={noop} onStarterDismiss={noop} />,
+      <ToolBuild tool={made.tool} dirty findRequest={() => ({ ...newRequest(), id: "r", name: "Orders", url: "https://x.test/orders/{{orderId}}" })} state={s} onChange={noop} onSave={noop} onDiscard={noop} onRunSample={noop} onStop={noop} actions={actions} starter={starter} onStarterView={noop} onStarterDismiss={noop} />,
     );
 
   it("asks for the inputs by name and says what to press, and shows Unsaved changes", () => {

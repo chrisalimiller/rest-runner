@@ -14,8 +14,13 @@ import { ScriptResults, ScriptsBadge, scriptsTabLabel, scriptTestCounts, type Sc
 import { AlertIcon, LockIcon, PlayIcon } from "./shell/Icons";
 import { MOD_KEY } from "./shell/TopBar";
 import type { SendOutcome } from "../lib/types";
+import type { Environment } from "../lib/environments";
+import type { RunEnvironment } from "../lib/runEnvironment";
+import { RunEnvironmentLabel } from "./RunEnvironmentLabel";
 
 interface Props {
+  runEnvironment?: RunEnvironment;
+  currentEnvironment?: Environment | null;
   outcome: SendOutcome | null;
   sending: boolean;
   /** The outcome is a saved sample (an example's response or an earlier send), not a live call. */
@@ -72,7 +77,7 @@ function IdleTabs() {
 }
 
 /** Status band, Body / Headers / Sent request / Scripts tabs, and the body. Also draws the empty and sending states. */
-export function ResponsePane({ outcome, sending, isSample = false, sampleLabel, errorHint, scripts, scriptVars, bodyNote, earlier }: Props) {
+export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironment, isSample = false, sampleLabel, errorHint, scripts, scriptVars, bodyNote, earlier }: Props) {
   const [chosenTab, setTab] = useState<Tab>("body");
   const tabStrip = useRef<HTMLDivElement>(null);
   useSlidingUnderline(tabStrip, chosenTab);
@@ -134,6 +139,7 @@ export function ResponsePane({ outcome, sending, isSample = false, sampleLabel, 
             <span className="field-note">
               <span className="pulse-dot" aria-hidden /> Sending request… <span className="mono muted">{formatMs(now - startRef.current)}</span>
             </span>
+            <RunEnvironmentLabel run={runEnvironment} current={currentEnvironment} />
           </span>
           {earlier}
         </Band>
@@ -205,6 +211,7 @@ export function ResponsePane({ outcome, sending, isSample = false, sampleLabel, 
               {splitBytes(res.sizeBytes).value} <span className="unit">{splitBytes(res.sizeBytes).unit}</span>
             </span>
           )}
+          <RunEnvironmentLabel run={runEnvironment} current={currentEnvironment} />
           {!isSample && graphqlOperationLabel(outcome.request) && (
             <span className="hero-meta mono" title="The GraphQL operation that was sent">
               {graphqlOperationLabel(outcome.request)}

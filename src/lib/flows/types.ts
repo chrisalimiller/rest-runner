@@ -1,3 +1,4 @@
+import type { RunEnvironment } from "../runEnvironment";
 import type { CaptureCell, CaptureColumn, CaptureRule } from "../capture";
 import type { Vars } from "../template";
 import type { Schedule } from "./schedule";
@@ -51,7 +52,7 @@ export interface ScheduleNode extends NodeBase {
   schedule: Schedule;
   /** Off: the schedule is kept but never starts a run. */
   enabled: boolean;
-  /** The environment this schedule runs in; `null` is "No environment". Missing: follow the Flows top-bar switch. */
+  /** The environment this schedule runs in; `null` is "No environment". Missing: follow the app's selected environment. */
   environmentId?: string | null;
 }
 
@@ -262,12 +263,11 @@ export interface FlowStep {
  */
 export type FlowRunEnd = "passed" | "passed-handled" | "failed" | "cancelled";
 
-export interface FlowRunSummary {
+export interface FlowRunSummary extends RunEnvironment {
   id: string;
   kind: "flow";
   flowId: string;
   flowName: string;
-  environmentName?: string;
   /** "manual" for the Run button, or the id of the Schedule step that started the run. */
   trigger: string;
   /** For scheduled runs: the schedule as text, such as "Daily at 09:00". */

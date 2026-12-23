@@ -79,4 +79,12 @@ describe("run explorer header", () => {
     expect(html).not.toContain("hunter2secret");
     expect(html).toContain("key=••••••&amp;id={{id}}");
   });
+
+  it("says No environment when recorded as none and omits it on old records", () => {
+    const base = { startedAt: "2026-12-20T01:00:00.000Z", method: "GET", urlTemplate: "https://h/v1", csvName: "a.csv", end: "completed" } as Run;
+    const noneHtml = renderToStaticMarkup(<RunSummary run={{ ...base, environmentName: "" }} mask={(s) => s} />);
+    expect(noneHtml).toContain("No environment");
+    const oldHtml = renderToStaticMarkup(<RunSummary run={{ ...base, environmentName: undefined }} mask={(s) => s} />);
+    expect(oldHtml).not.toContain("No environment");
+  });
 });

@@ -40,7 +40,7 @@ function sampleTool(): Tool {
     newBlock("action", 0, { title: "Suspend", callId: w.id }),
     newBlock("note", 1, { text: "Careful" }),
   ];
-  tool.settings = { environmentId: "env1", runOnOpen: true, keepHistory: false };
+  tool.settings = { environment: { kind: "locked", environmentId: "env1" }, runOnOpen: true, keepHistory: false };
   return tool;
 }
 
@@ -62,14 +62,14 @@ describe("persistence", () => {
 
   it("starts a new tool keeping history, not running on open", () => {
     const t = newTool();
-    expect(t.settings).toEqual({ environmentId: null, runOnOpen: false, keepHistory: true });
+    expect(t.settings).toEqual({ environment: { kind: "follow" }, runOnOpen: false, keepHistory: true });
   });
 });
 
 describe("cleanTools", () => {
   it("fills in what an older or hand-edited tool lacks", () => {
     const [t] = cleanTools([{ id: "t1" }]);
-    expect(t).toEqual({ id: "t1", name: "Tool", description: "", inputs: [], calls: [], blocks: [], settings: { environmentId: null, runOnOpen: false, keepHistory: true } });
+    expect(t).toEqual({ id: "t1", name: "Tool", description: "", inputs: [], calls: [], blocks: [], settings: { environment: { kind: "locked", environmentId: null }, runOnOpen: false, keepHistory: true } });
   });
 
   it("keeps a valid refresh setting and drops anything else", () => {
@@ -113,7 +113,7 @@ describe("cleanTools", () => {
     expect(t.blocks[0].row).toBe(0);
     expect(t.blocks[0].fields).toEqual([{ path: "a", label: "", format: "text" }]);
     expect(t.blocks[1].row).toBe(2);
-    expect(t.settings).toEqual({ environmentId: null, runOnOpen: false, keepHistory: true });
+    expect(t.settings).toEqual({ environment: { kind: "locked", environmentId: null }, runOnOpen: false, keepHistory: true });
   });
 });
 

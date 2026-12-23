@@ -1,6 +1,6 @@
 # Flows
 
-A **flow** chains your saved work into one run. You place **steps** (nodes) on a canvas and wire them together. Each step runs a test case, a whole suite or a saved request, or controls what happens next. A flow runs inside the open app, when you press **Run** or when one of its [schedules](#schedules) comes due. Run uses the environment selected in the Flows top bar; each schedule uses the environment pinned on its Schedule step.
+A **flow** chains your saved work into one run. You place **steps** (nodes) on a canvas and wire them together. Each step runs a test case, a whole suite or a saved request, or controls what happens next. A flow runs inside the open app, when you press **Run** or when one of its [schedules](#schedules) comes due. Run uses the app's selected environment; each schedule uses the environment pinned on its Schedule step. A run keeps the environment it started with, even if you switch while it runs.
 
 ## The Flows window
 
@@ -10,7 +10,7 @@ Open it with the **Flows** tab at the top right.
 - **Name in the top bar:** click the flow name to switch flows. The list on the left can be hidden with **«**; this is remembered.
 - **Middle:** the flow's name and description (edit in place), a **schedule chip** (see [Schedules](#schedules)), undo and redo buttons, a ⋯ menu with **Export**, **Duplicate** and **Delete flow**, and **Run** (**Stop** while running). Under that, the **step bar**, then the **canvas**.
 - **Right:** the settings of the selected step. With nothing selected: anything that stops the flow from running, then the live run or the latest run.
-- **Top bar:** Quick open, and an environment switch of its own. Environments are edited in Requests mode.
+- **Top bar:** Quick open, and the environment switch, which is the one selection the whole app uses. Environments are edited in Requests mode.
 
 Flows are saved automatically as you edit. Like the other modes, Flows stays alive while you switch away, so a running flow carries on.
 
@@ -109,7 +109,7 @@ Load a CSV file in the Loop step's settings (it is saved with the flow). The ste
 Open the Loop step to change how it goes through the file:
 
 - **Row picker.** The CSV is shown as a table with a checkbox per row, the same picker Requests uses for a batch (filters, a range slider and select-all). Only the ticked rows run, in file order. The choice is saved with the flow; with every row ticked nothing extra is saved. Row numbers in the run still count from the file, so row 5 is row 5 even when rows 1 to 4 were skipped. Loading a different file starts with every row ticked.
-- **Filled from CSV.** Under the table, the Run request steps wired inside the loop are checked: which columns fill their `{{placeholders}}`, which come from the environment the Flows switch shows or from a flow variable (a Set variable step, or a script's `rr.vars.set`), which have nothing to fill them and would be sent as written, and which columns no request uses.
+- **Filled from CSV.** Under the table, the Run request steps wired inside the loop are checked: which columns fill their `{{placeholders}}`, which come from the app's selected environment or from a flow variable (a Set variable step, or a script's `rr.vars.set`), which have nothing to fill them and would be sent as written, and which columns no request uses.
 - **Delay between rows.** A pause in milliseconds before each row after the first (not before the first). Stop ends it early.
 - **Stop at the first failed row.** After a row fails with nothing wired to handle it, the loop stops. The rest of the rows are not run, the Loop step is marked failed and its notes say how many were left.
 
@@ -191,7 +191,7 @@ In its settings, pick:
 - **On chosen days** at a time, for example Monday to Friday at 07:30.
 
 The flow's header shows the first schedule as a chip, for example **⏱ Daily at 09:00 · next 09:00**, with an on/off switch, so you can pause it without selecting the step. Untick **Run on this schedule** (or use the switch) to pause it without deleting it; the step shows **off**. Times are the computer's local time. 
-**Environment.** Each Schedule step pins its own environment, picked in its settings (**No environment** is allowed). A new Schedule step starts with the environment selected in the Flows top bar at the moment you add it, and keeps it when you switch environments later, so a nightly run keeps hitting the environment you meant. The chip shows it with its colour, for example **⏱ Mon, Tue, Wed, Thu, Fri at 07:30 · Local**, and the flow list names it under **Next**. The flow run's summary and report show the environment actually used. The **Run** button always uses the Flows top bar. Schedules saved before this existed have no pinned environment; they show **Flows switch** and follow the top bar until you pick one. If a pinned environment is deleted, the Schedule step shows an error until you pick another, and its runs are skipped, with that reason noted.
+**Environment.** Each Schedule step pins its own environment, picked in its settings (**No environment** is allowed). A new Schedule step starts with the app's selected environment at the moment you add it, and keeps it when you switch environments later, so a nightly run keeps hitting the environment you meant. The chip shows it with its colour, for example **⏱ Mon, Tue, Wed, Thu, Fri at 07:30 · Local**, and the flow list names it under **Next**. The run panel shows the environment during and after the run, and the saved report includes it. A dotted underline marks a run whose environment differs from the current app selection. Older runs without a recorded environment omit the label. The **Run** button uses the app's environment, except on a flow that starts from its Schedule step, where it uses that step's. To have a schedule follow the app instead, choose **Use the app's environment** in its settings; it then shows **App environment** and runs wherever the app points when it comes due. Schedules saved by an older version that followed the Flows switch are pinned to the environment the switch showed when you [upgrade](data-and-storage.md). If a pinned environment is deleted, the Schedule step shows an error until you pick another, and its runs are skipped, with that reason noted.
 
 - A run that came due **while the app was closed** is skipped. It does not run when you open the app.
 - A run that comes due **while the same flow is still running** is skipped.

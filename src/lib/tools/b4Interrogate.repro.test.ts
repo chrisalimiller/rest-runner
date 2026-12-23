@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Interrogate repros for B4 (metric history). They run the real store on fake-indexeddb: `npm i --no-save fake-indexeddb@6.2.9` (package.json is not changed); without it the suites skip.
+// Interrogate repros for B4 (metric history). They run the real store on fake-indexeddb.
 import { describe, expect, it } from "vitest";
 import { installFakeIndexedDb } from "./fakeIndexedDbHelper";
 import type { SendFn } from "../batch";
@@ -52,7 +52,7 @@ describe.skipIf(!hasIdb)("F2 a value whose key changes every run is never pruned
     expect(samples.length).toBe(1);
     // Count distinct series stored for the tool.
     const db = await new Promise<IDBDatabase>((res) => {
-      const r = indexedDB.open("rest-runner-tool-metrics", 1);
+      const r = indexedDB.open("rest-runner-tool-metrics");
       r.onsuccess = () => res(r.result);
     });
     const all = await new Promise<MetricPoint[]>((res) => {

@@ -1,0 +1,129 @@
+.env-bar {
+  flex: none;
+}
+
+.env-follow,
+.env-strip,
+.env-ask,
+.env-stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 4px 20px;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.env-follow {
+  justify-content: space-between;
+  border-top: 1px solid var(--border-muted);
+  color: var(--muted);
+}
+
+.env-follow-name {
+  color: var(--text);
+}
+
+.env-follow .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.env-strip {
+  gap: 8px 12px;
+  padding-block: 8px;
+  border-block: 1px solid var(--lock);
+  background: color-mix(in srgb, var(--lock) 16%, var(--bg));
+}
+
+.env-strip-icon {
+  display: inline-flex;
+  color: var(--lock);
+}
+
+.env-strip-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.env-strip-text strong {
+  display: block;
+  font-size: 15px;
+}
+
+.env-strip-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.env-ask {
+  background: var(--bg-overlay);
+  padding-block: 8px;
+}
+
+.env-ask > span {
+  flex: 1 1 220px;
+}
+
+.env-stale {
+  display: block;
+  color: var(--warn);
+  padding-block: 6px;
+}
+
+.env-bar-pick {
+  position: relative;
+}
+
+.env-bar-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: 250px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-overlay);
+  box-shadow: 0 8px 24px rgb(1 4 9 / 0.35);
+}
+
+.env-bar-menu-head {
+  padding: 4px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.env-bar-menu button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.env-bar-menu button:hover,
+.env-bar-menu button[aria-current="true"] {
+  background: var(--bg-hover);
+}
+
+.tool-head .env-bar {
+  margin: 8px -56px 0 -20px;
+}
+
+.tool-pane > .env-bar > :first-child {
+  padding-right: 64px;
+}

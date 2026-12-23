@@ -7,7 +7,8 @@ import { containsGraphql } from "../graphql";
 import { usesLayoutV6 } from "./layout";
 import { toolUsesLists, toolUsesRows } from "./lists";
 import { isMetaPath } from "./responseValue";
-import { cleanTools } from "./tools";
+import { arriveTool } from "./environment";
+import { cleanImportedTools, cleanTools } from "./tools";
 import { cleanNeeds, cleanSamples, toolsNeeds, type ToolNeed, type ToolSample, type ToolsNeeds } from "./toolsShare";
 import { expressionCallsFunction } from "./transforms";
 import { V6_FORMATS, V6_INPUT_KINDS, type BlockField, type Paginate, type Tool } from "./types";
@@ -141,6 +142,8 @@ export interface ToolsImport {
   collections: Collection[];
   /** Ids of imported tools that replaced one already here: their unsaved Build edits no longer match. */
   replacedIds: string[];
+  /** Tools whose locked environment is not here, so they follow the app. */
+  unlocked: string[];
   counts: { tools: [added: number, replaced: number]; requests: [number, number] };
 }
 
@@ -174,20 +177,25 @@ export function mergeRequests(collections: Collection[], incoming: unknown): { c
   return { collections: next, counts: [added, replacedCount] };
 }
 
-/** The shared part of a tools file and a workspace file: clean the tools, then merge them and their requests. */
-export function mergeToolsAndRequests(incomingTools: unknown, incomingRequests: unknown, current: { tools: Tool[]; collections: Collection[] }): ToolsImport {
-  const cleaned = cleanTools(incomingTools);
+/**
+ * The shared part of a tools file and a workspace file: clean the tools, then merge them and their requests. `environments` are the
+ * ones here, which a lock may point at; null leaves the locks as the file has them, for the Import dialog to settle.
+ */
+export function mergeToolsAndRequests(incomingTools: unknown, incomingRequests: unknown, current: { tools: Tool[]; collections: Collection[] }, environments: readonly Environment[] | null): ToolsImport {
+  const incoming = cleanImportedTools(incomingTools);
+  const cleaned = environments ? incoming.map((t) => arriveTool(t, environments)) : incoming;
+  const unlocked = incoming.filter((t, i) => t.settings.environment.kind !== cleaned[i].settings.environment.kind).map((t) => t.name);
   const tools = mergeById(current.tools, cleaned);
   const reqs = mergeRequests(current.collections, incomingRequests);
   const replacedIds = cleaned.filter((t) => current.tools.some((x) => x.id === t.id)).map((t) => t.id);
-  return { tools: tools.list, collections: reqs.collections, replacedIds, counts: { tools: [tools.added, tools.replaced], requests: reqs.counts } };
+  return { tools: tools.list, collections: reqs.collections, replacedIds, unlocked, counts: { tools: [tools.added, tools.replaced], requests: reqs.counts } };
 }
 
 /**
  * Merges an exported tools file. A tool or saved request with the same id is replaced; everything else is added.
  * Tools are checked with cleanTools, so a broken file cannot put a malformed tool on screen.
  */
-export function importToolsFile(text: string, current: { tools: Tool[]; collections: Collection[] }): ToolsImport {
+export function importToolsFile(text: string, current: { tools: Tool[]; collections: Collection[]; environments: readonly Environment[] }): ToolsImport {
   let data: Partial<ToolsFile>;
   try {
     data = JSON.parse(text);
@@ -197,7 +205,7 @@ export function importToolsFile(text: string, current: { tools: Tool[]; collecti
   if (!data || data.app !== "rest-runner" || data.kind !== "tools") throw new Error("This is not a REST Runner tools file.");
   assertToolsVersionReadable(data.version);
   validateImportedMethods([data.requests]);
-  return mergeToolsAndRequests(data.tools, data.requests, current);
+  return mergeToolsAndRequests(data.tools, data.requests, current, current.environments);
 }
 
 export function describeToolsImport(name: string, c: ToolsImport["counts"], replacedNames: string[] = []): string {

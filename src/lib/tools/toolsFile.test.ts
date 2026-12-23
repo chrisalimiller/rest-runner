@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { newCollection, newFolder, requestNode, type Collection, type RequestNode } from "../collections";
 import { newRequest } from "../defaults";
-import { importWorkspace, toWorkspaceFile } from "../workspace";
+import { newEnvironment, type Environment } from "../environments";
+import { computeImport, defaultChoice, defaultToolSetup, NO_SETUP, scanText } from "../importFlow";
+import { importWorkspace, toWorkspaceFile, type Workspace } from "../workspace";
 import { setCallWrite } from "./builder";
 import { assertToolsVersionReadable, describeToolsImport, importToolsFile, requestsUsedBy, toolsFileVersionNeeded, toolsVersionNeeded, toToolsFile } from "./toolsFile";
 import { newBlock, newCall, newTool } from "./tools";
-import type { BlockField, Transform } from "./types";
+import type { BlockField, Tool, ToolSettings, Transform } from "./types";
 
 function setup() {
   const req = { ...newRequest(), id: "req-1", name: "Subscriber" };
@@ -28,7 +30,7 @@ describe("tools file", () => {
 
   it("imports into an empty app and puts requests back in the same collection and folder", () => {
     const { collections, tool } = setup();
-    const r = importToolsFile(toToolsFile([tool], collections), { tools: [], collections: [] });
+    const r = importToolsFile(toToolsFile([tool], collections), { tools: [], collections: [], environments: [] });
     expect(r.tools.map((t) => t.name)).toEqual(["Subscriber 360"]);
     expect(r.replacedIds).toEqual([]);
     const folder = r.collections[0].items[0];
@@ -42,7 +44,7 @@ describe("tools file", () => {
     const edited: Collection[] = structuredClone(collections);
     const f = edited[0].items[0];
     if (f.kind === "folder") (f.items[0] as RequestNode).request.name = "Old name";
-    const r = importToolsFile(text, { tools: [{ ...tool, name: "Old tool" }], collections: edited });
+    const r = importToolsFile(text, { tools: [{ ...tool, name: "Old tool" }], collections: edited, environments: [] });
     expect(r.tools).toHaveLength(1);
     expect(r.tools[0].name).toBe("Subscriber 360");
     expect(r.replacedIds).toEqual([tool.id]);
@@ -58,7 +60,7 @@ describe("tools file", () => {
       app: "rest-runner", kind: "tools", version: 6, tools: [],
       requests: [{ collectionName: "API", folderPath: [], node }],
     });
-    const imported = importToolsFile(text, { tools: [], collections: [] });
+    const imported = importToolsFile(text, { tools: [], collections: [], environments: [] });
     const item = imported.collections[0].items[0] as RequestNode;
     expect(item.request).toMatchObject({ auth: { type: "none" }, bodyMode: "none", body: "" });
     expect(item.examples[0].request).toMatchObject({ id: "example", auth: { type: "none" }, bodyMode: "none" });
@@ -66,14 +68,14 @@ describe("tools file", () => {
 
   it("cleans the tools it imports", () => {
     const text = JSON.stringify({ app: "rest-runner", kind: "tools", version: 1, tools: [{ id: "t1", name: 5, calls: "nope", blocks: [{ id: "b", type: "nonsense" }] }, "junk"], requests: [] });
-    const r = importToolsFile(text, { tools: [], collections: [] });
+    const r = importToolsFile(text, { tools: [], collections: [], environments: [] });
     expect(r.tools).toHaveLength(1);
     expect(r.tools[0]).toMatchObject({ id: "t1", name: "Tool", calls: [], blocks: [], settings: { keepHistory: true } });
   });
 
   it("refuses other files and invalid JSON", () => {
-    expect(() => importToolsFile("{", { tools: [], collections: [] })).toThrow(/not valid JSON/);
-    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "flows" }), { tools: [], collections: [] })).toThrow(/tools file/);
+    expect(() => importToolsFile("{", { tools: [], collections: [], environments: [] })).toThrow(/not valid JSON/);
+    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "flows" }), { tools: [], collections: [], environments: [] })).toThrow(/tools file/);
   });
 });
 
@@ -95,7 +97,7 @@ describe("expandable rows in a tools file", () => {
     const withOpt = { ...tool, blocks: tool.blocks.map((b) => (b.id === table.id ? { ...b, expandable: true } : b)) };
     const file = toToolsFile([withOpt], collections);
     expect(JSON.parse(file).version).toBe(2);
-    const r = importToolsFile(file, { tools: [], collections: [] });
+    const r = importToolsFile(file, { tools: [], collections: [], environments: [] });
     expect(r.tools[0].blocks.find((b) => b.id === table.id)?.expandable).toBe(true);
   });
 });
@@ -119,9 +121,9 @@ describe("hidden table columns in a tools file", () => {
   it("round-trips, and ignores the flag outside a table", () => {
     const { collections, tool } = withHidden();
     const file = JSON.parse(toToolsFile([tool], collections));
-    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].blocks[0].fields.map((f) => f.hidden)).toEqual([undefined, true]);
+    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [], environments: [] }).tools[0].blocks[0].fields.map((f) => f.hidden)).toEqual([undefined, true]);
     file.tools[0].blocks[0].type = "fields";
-    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].blocks[0].fields.map((f) => f.hidden)).toEqual([undefined, undefined]);
+    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [], environments: [] }).tools[0].blocks[0].fields.map((f) => f.hidden)).toEqual([undefined, undefined]);
   });
 });
 
@@ -137,10 +139,10 @@ describe("auto-refresh in a tools file", () => {
   it("round-trips the setting, and drops a broken one on import", () => {
     const { collections, tool } = setup();
     const file = toToolsFile([{ ...tool, refresh: { everySeconds: 300 } }], collections);
-    expect(importToolsFile(file, { tools: [], collections: [] }).tools[0].refresh).toEqual({ everySeconds: 300 });
+    expect(importToolsFile(file, { tools: [], collections: [], environments: [] }).tools[0].refresh).toEqual({ everySeconds: 300 });
     const broken = JSON.parse(file);
     broken.tools[0].refresh = { everySeconds: 5 };
-    expect(importToolsFile(JSON.stringify(broken), { tools: [], collections: [] }).tools[0].refresh).toBeUndefined();
+    expect(importToolsFile(JSON.stringify(broken), { tools: [], collections: [], environments: [] }).tools[0].refresh).toBeUndefined();
   });
 });
 
@@ -158,10 +160,10 @@ describe("pagination in a tools file", () => {
     const { collections, tool } = setup();
     const withPaging = { ...tool, calls: tool.calls.map((c, i) => (i === 0 ? { ...c, paginate: paged } : c)) };
     const file = toToolsFile([withPaging], collections);
-    expect(importToolsFile(file, { tools: [], collections: [] }).tools[0].calls[0].paginate).toEqual(paged);
+    expect(importToolsFile(file, { tools: [], collections: [], environments: [] }).tools[0].calls[0].paginate).toEqual(paged);
     const broken = JSON.parse(file);
     broken.tools[0].calls[0].paginate = { kind: "cursor", param: "after", itemsPath: "$.data" };
-    expect(importToolsFile(JSON.stringify(broken), { tools: [], collections: [] }).tools[0].calls[0].paginate).toBeUndefined();
+    expect(importToolsFile(JSON.stringify(broken), { tools: [], collections: [], environments: [] }).tools[0].calls[0].paginate).toBeUndefined();
   });
 });
 
@@ -190,14 +192,14 @@ describe("list transforms in a tools file", () => {
   it("round-trips the steps, and drops a broken one on import", () => {
     const { collections, withSteps } = withTransforms();
     const file = toToolsFile([withSteps], collections);
-    expect(importToolsFile(file, { tools: [], collections: [] }).tools[0].calls[0].lists?.[0].transforms).toEqual(steps);
+    expect(importToolsFile(file, { tools: [], collections: [], environments: [] }).tools[0].calls[0].lists?.[0].transforms).toEqual(steps);
     const broken = JSON.parse(file);
     broken.tools[0].calls[0].lists[0].transforms[0].op = "bogus";
-    expect(importToolsFile(JSON.stringify(broken), { tools: [], collections: [] }).tools[0].calls[0].lists?.[0].transforms).toEqual([steps[1]]);
+    expect(importToolsFile(JSON.stringify(broken), { tools: [], collections: [], environments: [] }).tools[0].calls[0].lists?.[0].transforms).toEqual([steps[1]]);
   });
 
   it("refuses a file from a newer version", () => {
-    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 8, tools: [], requests: [] }), { tools: [], collections: [] })).toThrow(/newer/);
+    expect(() => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 8, tools: [], requests: [] }), { tools: [], collections: [], environments: [] })).toThrow(/newer/);
   });
 });
 
@@ -230,7 +232,7 @@ describe("colour rules and the newer formats in a tools file", () => {
     const { collections, tool } = withField({ format: "number", track: true, alert: true, rules: [{ when: { op: "gt", value: "9" }, tone: "critical" }] }, "number");
     const file = JSON.parse(toToolsFile([tool], collections));
     expect(file.version).toBe(6);
-    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].blocks[0].fields[0]).toMatchObject({ track: true, alert: true });
+    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [], environments: [] }).tools[0].blocks[0].fields[0]).toMatchObject({ track: true, alert: true });
   });
 
   it("a newer format inside a Fields block's own table counts", () => {
@@ -251,7 +253,7 @@ describe("colour rules and the newer formats in a tools file", () => {
     const { collections, tool } = withField({ format: "bytes", rules: [{ when: { op: "gt", value: "5" }, tone: "critical" }] });
     const file = JSON.parse(toToolsFile([tool], collections));
     expect(file.version).toBe(6);
-    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].blocks[0].fields[0]).toMatchObject({ format: "bytes", rules: [{ when: { op: "gt", value: "5" }, tone: "critical" }] });
+    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [], environments: [] }).tools[0].blocks[0].fields[0]).toMatchObject({ format: "bytes", rules: [{ when: { op: "gt", value: "5" }, tone: "critical" }] });
     expect(() => assertToolsVersionReadable(6)).not.toThrow();
     expect(() => assertToolsVersionReadable(7)).not.toThrow();
     expect(() => assertToolsVersionReadable(8)).toThrow("This file needs a newer REST Runner.");
@@ -302,11 +304,11 @@ describe("answer reuse (cacheSeconds) in a tools file", () => {
     expect(toolsFileVersionNeeded([withCache(30)], [], { samples: [{ toolId: "t", takenAt: "", inputs: {}, results: [] }] })).toBe(7);
     const file = JSON.parse(toToolsFile([withCache(30)], []));
     expect(file.version).toBe(7);
-    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [] }).tools[0].calls[0].cacheSeconds).toBe(30);
+    expect(importToolsFile(JSON.stringify(file), { tools: [], collections: [], environments: [] }).tools[0].calls[0].cacheSeconds).toBe(30);
   });
 
   it("drops cacheSeconds on a write call and on values that are not whole seconds from 1 to a day", () => {
-    const read = (tool: ReturnType<typeof withCache>) => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 7, tools: [tool], requests: [] }), { tools: [], collections: [] }).tools[0].calls[0];
+    const read = (tool: ReturnType<typeof withCache>) => importToolsFile(JSON.stringify({ app: "rest-runner", kind: "tools", version: 7, tools: [tool], requests: [] }), { tools: [], collections: [], environments: [] }).tools[0].calls[0];
     expect(read(withCache(30, true))).not.toHaveProperty("cacheSeconds");
     for (const bad of [0, -5, 1.5, "30", 86401, null]) expect(read(withCache(bad))).not.toHaveProperty("cacheSeconds");
     expect(read(withCache(86400)).cacheSeconds).toBe(86400);
@@ -328,5 +330,35 @@ describe("answer reuse (cacheSeconds) in a tools file", () => {
     const v6 = JSON.stringify({ ...JSON.parse(text), toolsVersion: 6, tools: [newTool("Old")] });
     expect(() => importWorkspace(v6, { collections: [], environments: [], suites: [], flows: [], tools: [] })).not.toThrow();
     expect(() => importWorkspace(JSON.stringify({ ...JSON.parse(text), toolsVersion: 8 }), { collections: [], environments: [], suites: [], flows: [], tools: [] })).toThrow(/newer/);
+  });
+});
+
+describe("tool environment locks in files", () => {
+  const env = (id: string): Environment => ({ ...newEnvironment(id), id });
+  const staging = env("Staging");
+  const production = env("Production");
+  const withSettings = (id: string, settings: object): Tool => ({ ...newTool(id), id, settings: { runOnOpen: false, keepHistory: true, ...settings } as ToolSettings });
+  const locked = (id: string, environmentId: string | null) => withSettings(id, { environment: { kind: "locked", environmentId } });
+  const tools = [locked("here", "Staging"), locked("missing", "Gone"), locked("none", null), withSettings("follows", { environment: { kind: "follow" } })];
+  const old = [withSettings("here", { environmentId: "Staging" }), withSettings("missing", { environmentId: "Gone" }), withSettings("none", { environmentId: null })];
+  const here = (w: Partial<Workspace> = {}): Workspace => ({ collections: [], environments: [staging, production], suites: [], flows: [], tools: [], ...w });
+  const locks = (list: readonly Tool[]) => Object.fromEntries(list.map((t) => [t.id, t.settings.environment.kind === "follow" ? "follow" : t.settings.environment.environmentId]));
+  const file = (list: readonly Tool[], environments: Environment[] = []) => toWorkspaceFile([], environments, { tools: [...list] });
+  const kept = { here: "Staging", missing: "follow", none: null, follows: "follow" };
+  // In a file from before locks, a tool with no environment follows the app here.
+  const keptOld = { here: "Staging", missing: "follow", none: "follow" };
+
+  it("a new workspace file", () => expect(locks(importWorkspace(file(tools), here()).tools)).toEqual(kept));
+  it("an old workspace file", () => expect(locks(importWorkspace(file(old), here()).tools)).toEqual(keptOld));
+  it("a workspace file that brings the environment along", () => expect(locks(importWorkspace(file([locked("missing", "Gone")], [env("Gone")]), here()).tools)).toEqual({ missing: "Gone" }));
+  it("a new and an old tools file", () => {
+    const none = { tools: [], collections: [], environments: [staging, production] };
+    expect(locks(importToolsFile(toToolsFile(tools, [], { environments: [staging] }), none as never).tools)).toEqual(kept);
+    expect(locks(importToolsFile(toToolsFile(old, [], { environments: [staging] }), none as never).tools)).toEqual(keptOld);
+  });
+  it.each([["none chosen", NO_SETUP], ["the default", null]])("the import dialog on a workspace file, %s", (_, setup) => {
+    const run = (text: string) => computeImport(here(), scanText("w.json", text, "1").items.map((item) => ({ ...defaultChoice(item), setup: setup ?? defaultToolSetup(item, [staging, production], "Production") }))).workspace.tools;
+    expect(locks(run(file(tools)))).toEqual(kept);
+    expect(locks(run(file(old)))).toEqual(keptOld);
   });
 });

@@ -50,7 +50,7 @@ describe("tools file version", () => {
     };
     const text = toToolsFile([tool], []);
     expect(JSON.parse(text).version).toBe(6);
-    const back = importToolsFile(text, { tools: [], collections: [] });
+    const back = importToolsFile(text, { tools: [], collections: [], environments: [] });
     expect(back.tools[0].inputs).toEqual(tool.inputs);
     expect(back.tools[0].derived).toEqual(tool.derived);
     expect(back.tools[0].layout).toEqual(tool.layout);
@@ -61,7 +61,7 @@ describe("tools file version", () => {
 
   it("an older file's text and dropdown inputs load unchanged", () => {
     const old = JSON.stringify({ app: "rest-runner", kind: "tools", version: 1, exportedAt: "", requests: [], tools: [{ ...plain(), id: "t1" }] });
-    const { tools } = importToolsFile(old, { tools: [], collections: [] });
+    const { tools } = importToolsFile(old, { tools: [], collections: [], environments: [] });
     expect(tools[0].inputs).toEqual(plain().inputs);
     expect(tools[0].derived).toBeUndefined();
   });

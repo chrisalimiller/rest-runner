@@ -118,7 +118,7 @@ describe("a Chart block in a tool", () => {
   });
   it("round-trips through a tools file", () => {
     const tool = chartTool();
-    const back = importToolsFile(toToolsFile([tool], []), { tools: [], collections: [] }).tools[0];
+    const back = importToolsFile(toToolsFile([tool], []), { tools: [], collections: [], environments: [] }).tools[0];
     expect(back.blocks[0].chart).toEqual(spec);
   });
 });

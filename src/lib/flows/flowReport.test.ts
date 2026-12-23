@@ -52,6 +52,13 @@ describe("flow reports", () => {
     expect(caseRow[head.indexOf("response_size_bytes")]).toBe("2");
   });
 
+  it("shows No environment for older flow reports without a recorded environment and runs on No environment", async () => {
+    const run = await sampleRun();
+    expect(toFlowHtmlReport(run)).toContain("<th>Environment</th><td>Dev</td>");
+    expect(toFlowHtmlReport({ ...run, environmentName: "" })).toContain("<th>Environment</th><td>No environment</td>");
+    expect(toFlowHtmlReport({ ...run, environmentName: undefined })).toContain("<th>Environment</th><td>No environment</td>");
+  });
+
   it("builds a self-contained HTML report with each child report shown inline and escaped", async () => {
     const run = await sampleRun();
     const html = toFlowHtmlReport(run);

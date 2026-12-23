@@ -4,6 +4,7 @@ import { Modal } from "./shell/Modal";
 import { AlertIcon, CheckIcon } from "./shell/Icons";
 import { RevealButton } from "./shell/RevealButton";
 import { Segmented } from "./shell/Segmented";
+import { getActiveEnvironmentId } from "../lib/activeEnvironment";
 import { commitImport, type CommittedImport } from "../lib/importCommit";
 import { revealKey } from "../lib/envVars";
 import { ENV_COLOR_VARS, type Environment } from "../lib/environments";
@@ -26,6 +27,7 @@ import { takePendingImportFiles } from "../lib/importDialog";
 import { storePendingWrites, UNSAVED_FIRST } from "../lib/pendingWrites";
 import { readWorkspace } from "../lib/workspaceStore";
 import { ToolNeedsSetup } from "./ToolNeedsSetup";
+import { lostLockNote } from "../lib/tools/environment";
 import "./dlg.css";
 import "./importDialog.css";
 
@@ -87,7 +89,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
     counter.current += 1;
     const scan = scanText(name, text, `${counter.current}:${name}`);
     setScans((s) => [...s, scan]);
-    setChoices((c) => [...c, ...scan.items.map((item) => ({ ...defaultChoice(item), setup: defaultToolSetup(item, current.environments, null) }))]);
+    setChoices((c) => [...c, ...scan.items.map((item) => ({ ...defaultChoice(item), setup: defaultToolSetup(item, current.environments, getActiveEnvironmentId()) }))]);
   }, [current.environments]);
 
   const addFiles = useCallback(async (files: FileList | File[]) => {
@@ -414,6 +416,8 @@ export function ImportDialog({ onClose, onChanged }: Props) {
             clash={selectedChoice.checked && outcome.clashes[selectedIndex]}
             takenName={uniqueName(selectedChoice.name.trim() || selectedChoice.item.name, new Set(namesOf(current, selectedChoice.item.kind).map((n) => n.trim().toLowerCase())))}
             environments={current.environments}
+            importedEnvironments={outcome.importedEnvironments}
+            unlocked={outcome.unlocked.has(selectedChoice.item.key)}
             onChange={(change) => patch(selectedChoice.item.key, change)}
             revealed={revealed}
             onToggleReveal={toggleReveal}
@@ -519,12 +523,14 @@ interface DetailProps {
   clash: boolean;
   takenName: string;
   environments: readonly Environment[];
+  importedEnvironments: ReadonlyMap<string, Environment>;
+  unlocked: boolean;
   onChange: (c: Partial<ImportChoice>) => void;
   revealed: ReadonlySet<string>;
   onToggleReveal: (itemKey: string, rowId: string) => void;
 }
 
-function ItemDetail({ choice, clash, takenName, environments, onChange, revealed, onToggleReveal }: DetailProps) {
+function ItemDetail({ choice, clash, takenName, environments, importedEnvironments, unlocked, onChange, revealed, onToggleReveal }: DetailProps) {
   const { item } = choice;
   const note = originNote(item);
   const canRename = item.kind !== "certificates";
@@ -603,7 +609,13 @@ function ItemDetail({ choice, clash, takenName, environments, onChange, revealed
         {note && <p className="dlg-hint">{note}</p>}
       </div>
       {item.kind === "tool" && item.needs && item.needs.length > 0 && (
-        <ToolNeedsSetup toolName={choice.name.trim() || item.name} needs={item.needs} environments={environments} setup={choice.setup} disabled={!choice.checked} onChange={(setup) => onChange({ setup })} />
+        <ToolNeedsSetup environment={item.tool!.settings.environment} toolName={choice.name.trim() || item.name} needs={item.needs} environments={environments} importedEnvironments={importedEnvironments} setup={choice.setup} disabled={!choice.checked} onChange={(setup) => onChange({ setup })} />
+      )}
+      {unlocked && (
+        <div className="dlg-banner" role="status">
+          <AlertIcon size={14} />
+          <span className="dlg-banner-text">{lostLockNote(choice.name.trim() || item.name)}</span>
+        </div>
       )}
       {choice.checked && item.warnings.length > 0 && (
         <div className="dlg-banner" role="status">

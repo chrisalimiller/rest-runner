@@ -1,8 +1,25 @@
+import type { Environment } from "../environments";
+import { environmentDisplayName, type RunEnvironment } from "../runEnvironment";
 import { evaluateAssertionAsync } from "./assertions";
 import type { TestRun } from "./testRun";
 import type { Assertion, CaseResult, Check } from "./types";
 
 /** What the Testing runbook shows for each case: its latest result, per-assertion values, and failure lines. */
+
+/** A CaseResult from Try case or Try up to here, carrying the environment it ran against. */
+export type TryResult = CaseResult & RunEnvironment;
+
+/** Label for a case's status disc (tooltip and screen reader text), naming the try's environment when available. */
+export function caseDiscLabel(passed: boolean, tried: RunEnvironment | undefined, current: Environment | null | undefined): string {
+  const base = passed ? "Passed" : "Failed";
+  if (tried?.environmentName === undefined) return base;
+  const name = tried.environmentName || "No environment";
+  const currentName = current ? environmentDisplayName(current) : "";
+  const changed = tried.environmentName !== currentName
+    || (tried.environmentDetails !== undefined && tried.environmentDetails.id !== (current?.id ?? null));
+  const where = tried.environmentName ? `on ${name}` : name;
+  return changed ? `${base} ${where} (app is on ${currentName || "No environment"})` : `${base} ${where}`;
+}
 
 /** The latest result for a case: its Try case result, or else from the latest run the first failed iteration, otherwise the first. */
 export function latestCaseResult(caseId: string, tried: CaseResult | null | undefined, run: TestRun | null | undefined): CaseResult | null {

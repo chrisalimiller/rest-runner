@@ -1,4 +1,4 @@
-// The real lookupStore on an in-memory IndexedDB: `npm i --no-save fake-indexeddb@6.2.9` (it is not a project dependency); the suite skips without it.
+// The real lookupStore on an in-memory IndexedDB.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installFakeIndexedDb } from "./fakeIndexedDbHelper";
 import { clearLookups, deleteLookups, getLookup, listLookups, MAX_LOOKUPS_PER_TOOL, saveLookup } from "./lookupStore";

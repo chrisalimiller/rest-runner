@@ -39,8 +39,8 @@ describe("telling blocks about new readings", () => {
 });
 
 describe("the database", () => {
-  it("is a new one, so no existing database changes version", () => {
+  it("is a database of its own, at the version that keeps environments apart", () => {
     expect(METRICS_DB).toBe("rest-runner-tool-metrics");
-    expect(METRICS_DB_VERSION).toBe(1);
+    expect(METRICS_DB_VERSION).toBe(2);
   });
 });

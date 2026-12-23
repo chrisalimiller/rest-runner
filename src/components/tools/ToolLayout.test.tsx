@@ -21,7 +21,7 @@ const emptyState: SessionState = {
   running: false,
   startedAt: null,
   viewing: null,
-  recordId: null,
+  recordId: null, answersFrom: null, lateAction: null,
   pending: [],
   error: null,
   stopped: false,

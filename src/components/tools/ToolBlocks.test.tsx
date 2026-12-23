@@ -17,7 +17,7 @@ function done(callId: string, body: unknown, status = 200): CallResult {
 }
 
 function stateOf(results: CallResult[], extra: Partial<SessionState> = {}): SessionState {
-  return { inputs: {}, results: Object.fromEntries(results.map((r) => [r.callId, r])), sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false, ...extra };
+  return { inputs: {}, results: Object.fromEntries(results.map((r) => [r.callId, r])), sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, answersFrom: null, lateAction: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false, ...extra };
 }
 
 function card(blockId: string, state: SessionState, t = tool, a: Partial<BoardActions> = {}): string {
@@ -149,6 +149,15 @@ describe("block types", () => {
     expect(guarded).toContain("guarded");
     expect(cardWith(stateOf([], { writing: ["c-suspend"] }))).toMatch(/<button[^>]*disabled=""[^>]*>Sending…/);
     expect(cardWith(stateOf([], { running: true }))).toMatch(/<button[^>]*disabled=""/);
+  });
+
+  it("labels an in-flight Action with the environment it started on", () => {
+    const state = stateOf([], {
+      writing: ["c-suspend"],
+      writingOn: { "c-suspend": { id: "local", name: "Local" } },
+    });
+    const html = cardWith(state, { guard: { name: "Production", cssColor: "var(--env-red)" } });
+    expect(html).toContain("Sending on Local…");
   });
 
   it("action: a lookup call cannot be run from a button", () => {

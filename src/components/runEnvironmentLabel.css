@@ -1,0 +1,33 @@
+.run-environment {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+  vertical-align: bottom;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.run-environment .env-dot,
+.run-environment-on {
+  flex: none;
+}
+
+.run-environment-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.run-environment.differs {
+  color: var(--text);
+}
+
+.run-environment.differs .run-environment-name {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
