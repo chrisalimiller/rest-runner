@@ -32,6 +32,8 @@ describe("entryNotes", () => {
   });
   it("explains connection errors", () => {
     expect(entryNotes(item(0, err(3), true), opts)).toEqual(["No response: connection refused. Counted as a failure."]);
+    const sentence: SendOutcome = { ok: false, request: req, sentAt: "2026-10-22T10:00:01.000Z", kind: "timeout", error: "The request timed out after 5 minutes.", durationMs: 3 };
+    expect(entryNotes(item(0, sentence, true), opts)).toEqual(["No response: The request timed out after 5 minutes. Counted as a failure."]);
   });
   it("flags unfilled placeholders and bad JSON", () => {
     const o = ok(200, 5, "<html>", "application/json; charset=utf-8");

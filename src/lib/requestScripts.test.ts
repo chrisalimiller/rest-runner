@@ -71,6 +71,18 @@ describe("sendWithScripts", () => {
     expect(await sendWithScripts({ ...base, def: req({}), send, signal: controller.signal })).toMatchObject({ sent: true, outcome: { ok: true } });
   });
 
+  it("keeps a time limit that ran out before Stop, but not a send that Stop cut off", async () => {
+    for (const [kind, kept] of [["timeout", true], ["cancelled", false]] as const) {
+      const controller = new AbortController();
+      const send = async (request: PreparedRequest) => {
+        controller.abort();
+        return { ok: false as const, request, sentAt: "2026-01-01T00:00:00.000Z", kind, error: kind, durationMs: 1 };
+      };
+      const result = await sendWithScripts({ ...base, def: req({}), send, signal: controller.signal });
+      expect(result?.outcome).toEqual(kept ? expect.objectContaining({ kind }) : undefined);
+    }
+  });
+
   it("returns null when Stop interrupts a script runner", async () => {
     const server = fakeServer();
     const controller = new AbortController();

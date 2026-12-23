@@ -304,7 +304,7 @@ In Use mode, lookup calls that only read (GET, HEAD or OPTIONS, or a GraphQL req
 **Reuse answers** is off unless you turn it on for a call: Build mode → **Connect** (or **Fill in…**) → the **Values** step → **Reuse an answer for this many seconds** (1 to 86400, one day; not shown for write calls). Within that time, a Look up or a timed Refresh that would send the same request shows the answer already fetched instead, and the block's header says **Reused · fetched 40 s ago** (it counts up on its own; the tooltip has the exact time). Only a successful answer (status below 400, no GraphQL errors) is kept, at most 32 answers and 32 MB in all, in memory only, and nothing is kept across a restart.
 
 - **Always sends:** a block's ↻ button, Retry (of a call, an item, or the whole lookup) and Run with sample in Build mode. Build mode never shares or reuses anything.
-- **Emptied:** an Action button (any write call) empties every kept answer, and so do editing environments in the Variables panel and any change to certificates or CA settings. Changing the response size limit makes earlier answers not match.
+- **Emptied:** an Action button (any write call) empties every kept answer, and so do editing environments in the Variables panel and any change to certificates or CA settings. Changing the response size limit or the request time limit makes earlier answers not match.
 - A tools file with a Reuse answers time is written as `version: 7`; older versions refuse it.
 
 ### Trends and alerts

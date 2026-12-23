@@ -141,7 +141,7 @@ export function entryNotes(result: BatchItemResult, options: BatchOptions, def?:
   }
 
   if (!outcome.ok) {
-    notes.push(`No response: ${outcome.error}. Counted as a failure.`);
+    notes.push(`No response: ${/[.!?]$/.test(outcome.error) ? outcome.error : `${outcome.error}.`} Counted as a failure.`);
     return [...notes, ...fromScripts];
   }
 

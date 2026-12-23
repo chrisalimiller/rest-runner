@@ -74,7 +74,7 @@ In Testing and Flows the list on the left (suites and runs, flows and runs) can 
 1. In Requests mode, type a URL such as `https://httpbin.org/get`. A URL with no `http://` or `https://` gets `http://` added.
 2. Pick a method from the drop-down on the left of the URL bar.
 3. Press **Send**, or press Enter in the URL box, or Ctrl/Cmd + Enter anywhere.
-4. The response appears on the right: status, time, size, and the body. See [the response viewer](requests.md#the-response-viewer).
+4. The response appears on the right with its status, time, size and body. If the request fails, the pane shows why. The default time limit is 5 minutes once the request leaves the queue. See [the response viewer](requests.md#the-response-viewer).
 5. Press Ctrl/Cmd + S (or **Save**) to keep the request in a [collection](collections.md).
 
 The request you are editing is remembered between launches, even if you never save it.
@@ -83,7 +83,7 @@ The request you are editing is remembered between launches, even if you never sa
 
 The **info button** in the top bar opens Settings, a dialog with a list on the left:
 
-- **General:** **Appearance** (System, Light or Dark), **Display density** (Compact, Default or Comfortable: how much text and how many rows fit on screen; it applies to every section and dialog and is remembered), **Confirm production requests** (asks before you send a request, run a batch, suite or test case, start a flow, or press an Action in Tools on an environment marked as production; scheduled runs never ask), **Rainbow brackets** (on by default; see [Rainbow brackets](requests.md#rainbow-brackets)), **Response size limit (bytes)** (see [Response size limits](requests.md#response-size-limits)) and a note on where secrets are stored.
+- **General:** **Appearance** (System, Light or Dark), **Display density** (Compact, Default or Comfortable: how much text and how many rows fit on screen; it applies to every section and dialog and is remembered), **Confirm production requests** (asks before you send a request, run a batch, suite or test case, start a flow, or press an Action in Tools on an environment marked as production; scheduled runs never ask), **Rainbow brackets** (on by default; see [Rainbow brackets](requests.md#rainbow-brackets)), **Response size limit (bytes)** (see [Response size limits](requests.md#response-size-limits)), **Request time limit (seconds)** (5 minutes by default, or 0 to turn it off; see [Request time limit](requests.md#request-time-limit)) and a note on where secrets are stored.
 - **Keyboard shortcuts:** the list from [Quick open and keyboard shortcuts](shortcuts.md).
 - **About & updates:** the installed version and **Check for updates**.
 

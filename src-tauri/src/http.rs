@@ -6,12 +6,14 @@
 use std::{
     collections::HashMap,
     error::Error,
+    io,
+    net::ToSocketAddrs,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
-use reqwest::{redirect::Policy, Client, Identity, Method};
+use reqwest::{dns::{Addrs, Name, Resolve, Resolving}, redirect::Policy, Client, Identity, Method};
 use serde::{Deserialize, Serialize};
 use tokio::task::AbortHandle;
 
@@ -26,7 +28,7 @@ pub struct HttpRequest {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub body: Option<String>,
-    /// No limit when missing, as before.
+    /// The remaining budget for this hop. Missing when the caller turned off the limit.
     pub timeout_ms: Option<u64>,
     /// Maximum decoded body bytes; independently validated at the native boundary.
     pub max_response_bytes: Option<usize>,
@@ -124,6 +126,113 @@ fn encode_body(content_type: Option<&str>, bytes: Vec<u8>) -> (String, BodyEncod
 }
 
 pub const CANCELLED: &str = "Request cancelled";
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum HttpErrorKind {
+    Invalid,
+    Timeout,
+    Cancelled,
+    TooLarge,
+    Refused,
+    Dns,
+    Tls,
+    Closed,
+    Unreachable,
+    Connection,
+}
+
+#[derive(Serialize, Debug)]
+pub struct HttpError {
+    pub kind: HttpErrorKind,
+    pub message: String,
+}
+
+impl HttpError {
+    fn new(kind: HttpErrorKind, message: impl Into<String>) -> Self {
+        Self { kind, message: message.into() }
+    }
+
+    fn from_reqwest(error: reqwest::Error) -> Self {
+        let kind = if error.is_timeout() {
+            HttpErrorKind::Timeout
+        } else if error.is_builder() {
+            HttpErrorKind::Invalid
+        } else {
+            connection_kind(&error)
+        };
+        Self::new(kind, describe(&error))
+    }
+}
+
+// io::Error::source can skip the wrapped error itself.
+fn next_cause<'a>(cause: &'a (dyn Error + 'static)) -> Option<&'a (dyn Error + 'static)> {
+    cause.downcast_ref::<io::Error>()
+        .and_then(|error| error.get_ref().map(|inner| inner as &dyn Error))
+        .or_else(|| cause.source())
+}
+
+fn connection_kind(error: &reqwest::Error) -> HttpErrorKind {
+    let mut source = error.source();
+    while let Some(cause) = source {
+        if cause.is::<rustls::Error>() {
+            return HttpErrorKind::Tls;
+        }
+        if error.is_connect() && cause.is::<DnsError>() {
+            return HttpErrorKind::Dns;
+        }
+        if let Some(error) = cause.downcast_ref::<io::Error>() {
+            let kind = match error.kind() {
+                io::ErrorKind::ConnectionRefused => Some(HttpErrorKind::Refused),
+                io::ErrorKind::ConnectionReset
+                | io::ErrorKind::ConnectionAborted
+                | io::ErrorKind::BrokenPipe
+                | io::ErrorKind::UnexpectedEof => Some(HttpErrorKind::Closed),
+                io::ErrorKind::NetworkUnreachable | io::ErrorKind::HostUnreachable => Some(HttpErrorKind::Unreachable),
+                io::ErrorKind::TimedOut => Some(HttpErrorKind::Timeout),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                return kind;
+            }
+        }
+        if let Some(error) = cause.downcast_ref::<hyper::Error>() {
+            if error.is_incomplete_message() || error.is_closed() {
+                return HttpErrorKind::Closed;
+            }
+        }
+        source = next_cause(cause);
+    }
+    HttpErrorKind::Connection
+}
+
+/// Retain the resolver stage as a type. getaddrinfo's error kinds and messages
+/// vary by operating system, including when the name doesn't exist.
+struct SystemDns;
+
+#[derive(Debug)]
+struct DnsError(io::Error);
+
+impl std::fmt::Display for DnsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("host name lookup failed")
+    }
+}
+
+impl Error for DnsError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> { Some(&self.0) }
+}
+
+impl Resolve for SystemDns {
+    fn resolve(&self, name: Name) -> Resolving {
+        Box::pin(async move {
+            let addrs = tokio::task::spawn_blocking(move || (name.as_str(), 0).to_socket_addrs())
+                .await?
+                .map_err(DnsError)?;
+            Ok(Box::new(addrs) as Addrs)
+        })
+    }
+}
+
 const DEFAULT_RESPONSE_LIMIT: usize = 4 * 1024 * 1024;
 const MAX_RESPONSE_LIMIT: usize = 16 * 1024 * 1024;
 
@@ -168,7 +277,7 @@ impl HttpState {
         if let Some(client) = self.clients.lock().unwrap().get(&key) {
             return Ok(client.clone());
         }
-        let mut builder = Client::builder().redirect(Policy::none());
+        let mut builder = Client::builder().redirect(Policy::none()).dns_resolver(Arc::new(SystemDns));
         if let Some(id) = &tls.cert_id {
             let identity = Identity::from_pem(&self.certs.identity_pem(id)?)
                 .map_err(|e| format!("Could not use the client certificate: {}", describe(&e)))?;
@@ -191,26 +300,46 @@ impl HttpState {
         Ok(client)
     }
 
-    pub async fn send(self: &Arc<Self>, req: HttpRequest) -> Result<HttpResponse, String> {
+    pub async fn send(
+        self: &Arc<Self>,
+        req: HttpRequest,
+        registered: impl FnOnce(),
+    ) -> Result<HttpResponse, HttpError> {
         let id = req.id.clone();
         let this = self.clone();
+        let deadline = req.timeout_ms
+            .map(|ms| tokio::time::Instant::now().checked_add(Duration::from_millis(ms))
+                .ok_or_else(|| HttpError::new(HttpErrorKind::Invalid, "Request time limit is out of range")))
+            .transpose()?;
         let task = tokio::spawn(async move {
-            let _slot = this.response_slots.acquire().await.map_err(|_| "HTTP service stopped".to_string())?;
-            // Building a client reads files and the keychain, which can block.
-            let tls = req.tls.clone();
-            let client_state = this.clone();
-            let client = tokio::task::spawn_blocking(move || client_state.client_for(&tls))
-                .await
-                .map_err(|e| format!("The request stopped unexpectedly: {e}"))??;
-            perform(client, req).await
+            let work = async {
+                let _slot = this.response_slots.acquire().await
+                    .map_err(|_| HttpError::new(HttpErrorKind::Connection, "HTTP service stopped"))?;
+                // Building a client reads files and the keychain, which can block.
+                let tls = req.tls.clone();
+                let client_state = this.clone();
+                let client = tokio::task::spawn_blocking(move || client_state.client_for(&tls))
+                    .await
+                    .map_err(|e| HttpError::new(HttpErrorKind::Connection, format!("The request stopped unexpectedly: {e}")))?
+                    .map_err(|e| HttpError::new(HttpErrorKind::Tls, e))?;
+                perform(client, req).await
+            };
+            if let Some(deadline) = deadline {
+                tokio::time::timeout_at(deadline, work).await.unwrap_or_else(|_| {
+                    Err(HttpError::new(HttpErrorKind::Timeout, "The native request deadline elapsed"))
+                })
+            } else {
+                work.await
+            }
         });
         self.in_flight.lock().unwrap().insert(id.clone(), task.abort_handle());
+        registered();
         let joined = task.await;
         self.in_flight.lock().unwrap().remove(&id);
         match joined {
             Ok(result) => result,
-            Err(e) if e.is_cancelled() => Err(CANCELLED.to_string()),
-            Err(e) => Err(format!("The request stopped unexpectedly: {e}")),
+            Err(e) if e.is_cancelled() => Err(HttpError::new(HttpErrorKind::Cancelled, CANCELLED)),
+            Err(e) => Err(HttpError::new(HttpErrorKind::Connection, format!("The request stopped unexpectedly: {e}"))),
         }
     }
 
@@ -222,14 +351,14 @@ impl HttpState {
     }
 }
 
-async fn perform(client: Client, req: HttpRequest) -> Result<HttpResponse, String> {
+async fn perform(client: Client, req: HttpRequest) -> Result<HttpResponse, HttpError> {
     let start = Instant::now();
     let limit = req.max_response_bytes.unwrap_or(DEFAULT_RESPONSE_LIMIT);
     if !(1..=MAX_RESPONSE_LIMIT).contains(&limit) {
-        return Err(format!("Response limit must be between 1 and {MAX_RESPONSE_LIMIT} bytes"));
+        return Err(HttpError::new(HttpErrorKind::Invalid, format!("Response limit must be between 1 and {MAX_RESPONSE_LIMIT} bytes")));
     }
     let method = Method::from_bytes(req.method.as_bytes())
-        .map_err(|_| format!("Invalid HTTP method: {}", req.method))?;
+        .map_err(|e| HttpError::new(HttpErrorKind::Invalid, e.to_string()))?;
     let mut builder = client.request(method, &req.url);
     let added = default_headers(&req.headers);
     for (name, value) in &added {
@@ -241,10 +370,7 @@ async fn perform(client: Client, req: HttpRequest) -> Result<HttpResponse, Strin
     if let Some(body) = req.body {
         builder = builder.body(body);
     }
-    if let Some(ms) = req.timeout_ms {
-        builder = builder.timeout(Duration::from_millis(ms));
-    }
-    let mut res = builder.send().await.map_err(|e| describe(&e))?;
+    let mut res = builder.send().await.map_err(HttpError::from_reqwest)?;
     let status = res.status();
     let headers: Vec<(String, String)> = res
         .headers()
@@ -252,9 +378,9 @@ async fn perform(client: Client, req: HttpRequest) -> Result<HttpResponse, Strin
         .map(|(name, value)| (name.to_string(), String::from_utf8_lossy(value.as_bytes()).into_owned()))
         .collect();
     let mut bytes = Vec::new();
-    while let Some(chunk) = res.chunk().await.map_err(|e| describe(&e))? {
+    while let Some(chunk) = res.chunk().await.map_err(HttpError::from_reqwest)? {
         if chunk.len() > limit - bytes.len() {
-            return Err(format!("Response exceeded {limit} bytes"));
+            return Err(HttpError::new(HttpErrorKind::TooLarge, format!("Response exceeded {limit} bytes")));
         }
         bytes.extend_from_slice(&chunk);
     }
@@ -350,9 +476,9 @@ mod tests {
             let url = serve(wire, 0).await;
             let mut req = request(&url);
             req.max_response_bytes = Some(5);
-            let result = plain_state().send(req).await;
+            let result = plain_state().send(req, || {}).await;
             assert_eq!(result.is_ok(), expected, "{result:?}");
-            if !expected { assert_eq!(result.unwrap_err(), "Response exceeded 5 bytes"); }
+            if !expected { assert_eq!(result.unwrap_err().kind, HttpErrorKind::TooLarge); }
         }
     }
 
@@ -371,14 +497,14 @@ mod tests {
         });
         let mut req = request(&format!("http://{addr}/"));
         req.max_response_bytes = Some(5);
-        assert_eq!(plain_state().send(req).await.unwrap_err(), "Response exceeded 5 bytes");
+        assert_eq!(plain_state().send(req, || {}).await.unwrap_err().kind, HttpErrorKind::TooLarge);
     }
 
     #[tokio::test]
     async fn returns_status_headers_and_body() {
         let url = serve("HTTP/1.1 201 Created\r\nX-Test: yes\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhéllo", 0).await;
         let state = plain_state();
-        let res = state.send(request(&url)).await.unwrap();
+        let res = state.send(request(&url), || {}).await.unwrap();
         assert_eq!(res.status, 201);
         assert_eq!(res.status_text, "Created");
         assert!(res.headers.contains(&("x-test".to_string(), "yes".to_string())));
@@ -399,7 +525,7 @@ mod tests {
             let _ = socket.write_all(header.as_bytes()).await;
             let _ = socket.write_all(bytes).await;
         });
-        let res = plain_state().send(request(&format!("http://{addr}/"))).await.unwrap();
+        let res = plain_state().send(request(&format!("http://{addr}/")), || {}).await.unwrap();
         assert_eq!(res.body_encoding, BodyEncoding::Base64);
         assert_eq!(BASE64.decode(&res.body).unwrap(), bytes);
         assert_eq!(res.size_bytes, bytes.len());
@@ -473,7 +599,7 @@ mod tests {
     #[tokio::test]
     async fn sends_default_user_agent_and_accept() {
         let url = echo().await;
-        let res = plain_state().send(request(&url)).await.unwrap();
+        let res = plain_state().send(request(&url), || {}).await.unwrap();
         let sent = res.body.to_lowercase();
         assert!(sent.contains("user-agent: restrunner/"), "{sent}");
         assert!(sent.contains("accept: */*"), "{sent}");
@@ -488,7 +614,7 @@ mod tests {
         let url = echo().await;
         let mut req = request(&url);
         req.headers = vec![("user-agent".into(), "Mine/1".into()), ("Accept".into(), "application/json".into())];
-        let res = plain_state().send(req).await.unwrap();
+        let res = plain_state().send(req, || {}).await.unwrap();
         let sent = res.body.to_lowercase();
         assert!(sent.contains("user-agent: mine/1"), "{sent}");
         assert!(!sent.contains("restrunner"), "{sent}");
@@ -501,7 +627,7 @@ mod tests {
     async fn does_not_follow_redirects() {
         let url = serve("HTTP/1.1 302 Found\r\nLocation: /next\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", 0).await;
         let state = plain_state();
-        let res = state.send(request(&url)).await.unwrap();
+        let res = state.send(request(&url), || {}).await.unwrap();
         assert_eq!(res.status, 302);
         assert!(res.headers.contains(&("location".to_string(), "/next".to_string())));
     }
@@ -512,27 +638,56 @@ mod tests {
         let state = plain_state();
         let running = {
             let state = state.clone();
-            tokio::spawn(async move { state.send(request(&url)).await })
+            tokio::spawn(async move { state.send(request(&url), || {}).await })
         };
         tokio::time::sleep(Duration::from_millis(200)).await;
         state.cancel("t1");
-        assert_eq!(running.await.unwrap().unwrap_err(), CANCELLED);
+        assert_eq!(running.await.unwrap().unwrap_err().kind, HttpErrorKind::Cancelled);
     }
 
     #[tokio::test]
-    async fn times_out() {
+    async fn times_out_while_waiting_for_headers() {
         let url = serve("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", 5000).await;
         let state = plain_state();
         let mut req = request(&url);
         req.timeout_ms = Some(100);
-        assert!(state.send(req).await.is_err());
+        assert_eq!(state.send(req, || {}).await.unwrap_err().kind, HttpErrorKind::Timeout);
     }
 
     #[tokio::test]
-    async fn reports_why_a_connection_failed() {
-        let state = plain_state();
-        let err = state.send(request("http://127.0.0.1:1/")).await.unwrap_err();
-        assert!(err.contains("error sending request"), "{err}");
-        assert!(err.len() > "error sending request".len() + 10, "{err}");
+    async fn times_out_while_waiting_for_the_body() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (started, headers_written) = tokio::sync::oneshot::channel();
+        let peer = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0; 1024]).await.unwrap();
+            socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nhi").await.unwrap();
+            started.send(()).unwrap();
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        });
+        let mut req = request(&format!("http://{addr}/"));
+        req.timeout_ms = Some(500);
+        assert_eq!(plain_state().send(req, || {}).await.unwrap_err().kind, HttpErrorKind::Timeout);
+        headers_written.await.unwrap();
+        peer.abort();
+    }
+
+    #[tokio::test]
+    async fn classifies_a_refused_loopback_port() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        drop(listener);
+        let err = plain_state().send(request(&format!("http://{addr}/")), || {}).await.unwrap_err();
+        assert_eq!(err.kind, HttpErrorKind::Refused, "{err:?}");
+        assert!(!err.message.is_empty());
+    }
+
+    #[tokio::test]
+    async fn classifies_an_unresolvable_host() {
+        let mut req = request("http://rest-runner-transport-test.invalid/");
+        req.timeout_ms = Some(5000);
+        let err = plain_state().send(req, || {}).await.unwrap_err();
+        assert_eq!(err.kind, HttpErrorKind::Dns, "{err:?}");
     }
 }

@@ -117,8 +117,8 @@ export async function sendWithScripts(input: ScriptedSendInput): Promise<Scripte
     prepared = prepare();
     if (prepared.error) return failed(prepared.error, false, outputFailed(preScript), "invalid");
     const outcome = await input.send(prepared, input.signal);
-    // A response that arrived is kept even after Stop: the server has already acted on the request.
-    if (input.signal?.aborted && !outcome.ok) return null;
+    // Kept even after Stop: a response, because the server has already acted on it, and a time limit that ran out first.
+    if (input.signal?.aborted && !outcome.ok && outcome.kind !== "timeout") return null;
 
     if (outcome.ok && post.trim() !== "") {
       const ctx = scriptContext("post", input, vars);
