@@ -1,5 +1,6 @@
 // One per computer. Owns the browser, serves stored builds and hands out turns. Started by client.mjs from a copy
 // outside the repo, so removing a worktree never breaks it. The fixed port is the lock: a second one cannot start.
+import childProcess from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -10,6 +11,10 @@ const ID = process.env.RR_VERIFY_ID;
 const IDLE_MS = 5 * 60_000;
 const KEEP_MS = 14 * 24 * 3600_000;
 if (!process.env.RR_VERIFY_HOME || !PORT || !ID) throw new Error("Started by verify/lib/client.mjs, not directly.");
+
+// This process has no console, so Windows would open a terminal window for the browser. Playwright has no setting for it.
+const { spawn } = childProcess;
+childProcess.spawn = (command, args, options) => spawn(command, args, { ...options, windowsHide: true });
 
 /** `run` is held for a whole command, so the service never goes away under one. */
 const pools = Object.fromEntries(Object.entries({ run: Infinity, page: 4, separate: 1, build: 1, heavy: 1 }).map(([name, size]) => [name, { size, busy: 0, queue: [] }]));
