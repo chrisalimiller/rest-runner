@@ -27,7 +27,7 @@ import { alertMessage, metricsRecorder } from "../../lib/tools/metrics";
 import { deleteMetrics, metricsSink, notifyMetrics, seriesFor } from "../../lib/tools/metricsStore";
 import { refreshBlocker, runInFlight, withRefresh } from "../../lib/tools/refresh";
 import { sampleCollection, sampleTool, SAMPLE_COLLECTION_NAME } from "../../lib/tools/sample";
-import { answersElsewhere, RELEASE_HIDDEN_AFTER_MS, SessionRegistry, type SessionState, type ToolSession } from "../../lib/tools/session";
+import { answersElsewhere, RELEASE_HIDDEN_AFTER_MS, SessionRegistry, type AnswersFrom, type SessionState, type ToolSession } from "../../lib/tools/session";
 import type { Suggestion } from "../../lib/tools/suggest";
 import { snapshotFileName, toToolSnapshot } from "../../lib/tools/snapshot";
 import { inputProblems } from "../../lib/tools/inputs";
@@ -748,14 +748,18 @@ export function ToolsApp({ active, shell, command }: Props) {
 
   const environmentOf = (t: Tool) => resolveToolEnvironment(t, environments, appEnvironmentId);
   const deleted = on && !on.usable ? "The locked environment was deleted." : undefined;
+  const originName = (from: AnswersFrom) => from.name || (from.id === null ? "No environment" : "(unnamed)");
   const shown = mode === "build" ? buildState : state;
   const app = environments.find((e) => e.id === appEnvironmentId) ?? null;
-  const runLabel = (from: SessionState["answersFrom"]) => {
+  const runLabel = (from: AnswersFrom | null) => {
     if (!from || (from.id === appEnvironmentId && from.id === (environment?.id ?? null) && on?.usable)) return null;
-    return from.name || (from.id === null ? "No environment" : "(unnamed)");
+    return originName(from);
   };
   const runningOn = runLabel(shown.running || shown.refreshing || shown.sending.length ? shown.answersFrom : null);
   const actionsOn = [...new Set(Object.values(shown.writingOn ?? {}).map(runLabel).filter((name) => name !== null))];
+  const oldAnswers = deleted && shown.answersFrom
+    ? originName(shown.answersFrom)
+    : answersElsewhere(shown, { id: toolEnvironmentId });
   const environmentBar = on && (
     <EnvironmentBar
       // A question or menu left open belongs to the tool it was asked about.
@@ -763,7 +767,7 @@ export function ToolsApp({ active, shell, command }: Props) {
       on={on}
       app={app}
       environments={environments}
-      answersFrom={on.usable ? answersElsewhere(shown, { id: toolEnvironmentId }) : shown.answersFrom ? shown.answersFrom.name || (shown.answersFrom.id === null ? "No environment" : "(unnamed)") : null}
+      answersFrom={oldAnswers}
       actionOnly={(mode === "build" ? draft ?? tool : tool)?.calls.every((c) => c.write)}
       runningOn={runningOn}
       actionsOn={actionsOn}

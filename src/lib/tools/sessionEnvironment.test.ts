@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
 import type { SendFn } from "../batch";
 import { sampleFindRequest, sampleReply, sampleTool } from "./sample";
@@ -21,9 +21,8 @@ describe("answers that could not be restored", () => {
     await s.runAction(tool, write, on("local", "Local"));
     expect(await s.release(async () => saved)).toBe(true);
     await s.restore(async () => undefined);
-    const state = s.getState();
-    const left = Object.values(state.writes).map((w) => w.request?.url);
-    expect({ left, from: answersElsewhere(state, { id: "staging", name: "Staging" }) }).toSatisfy((x: { left: unknown[]; from: string | null }) => x.left.length === 0 || x.from === "Local");
+    expect(s.getState()).toMatchObject({ answersLost: true, writes: {} });
+    expect(Object.keys(s.getState().writes)).toHaveLength(0);
   });
 });
 

@@ -48,7 +48,7 @@ export function ToolNeedsSetup({ toolName, environment, needs, environments, imp
   const lock = environment.kind === "locked"
     ? environment.environmentId === null ? "No environment" : (incoming ?? environments.find((e) => e.id === environment.environmentId))?.name
     : undefined;
-  const changesLock = !usingImportedLock && (target.kind === "new" || (target.kind === "existing" && target.envId !== setup.defaultEnvironmentId));
+  const changesLock = !usingImportedLock && (target.kind === "new" || (target.kind === "existing" && (target.envId !== setup.defaultEnvironmentId || incoming !== undefined)));
   const missing = needs.filter((n) => !isDefinedIn(env, n.name));
 
   return (

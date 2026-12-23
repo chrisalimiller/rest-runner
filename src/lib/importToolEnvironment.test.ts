@@ -1,4 +1,4 @@
-﻿import { expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { computeImport, defaultChoice, defaultToolSetup, scanText } from "./importFlow";
 import { toToolsFile } from "./tools/toolsFile";
 import type { Environment } from "./environments";
@@ -57,8 +57,10 @@ it("keeps the lock when a tool with needs arrives with its environment", () => {
     setup: defaultToolSetup(item, emptyWorkspace.environments, null),
   }));
 
-  const outcome = computeImport(emptyWorkspace, choices);
-  const importedTool = outcome.workspace.tools.find((t) => t.id === "t-locked")!;
-  expect(outcome.workspace.environments.map((e) => e.name)).toEqual(["Production"]);
-  expect(importedTool.settings.environment).toEqual({ kind: "locked", environmentId: "env-prod" });
+  for (const order of [choices, [...choices].reverse()]) {
+    const outcome = computeImport(emptyWorkspace, order);
+    const importedTool = outcome.workspace.tools.find((t) => t.id === "t-locked")!;
+    expect(outcome.workspace.environments.map((e) => e.name)).toEqual(["Production"]);
+    expect(importedTool.settings.environment).toEqual({ kind: "locked", environmentId: "env-prod" });
+  }
 });

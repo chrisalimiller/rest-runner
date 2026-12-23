@@ -62,13 +62,11 @@ export function answersElsewhere(state: Pick<SessionState, "results" | "writes" 
 }
 
 /**
- * The environment whose history goes with what is on screen: that of the answers, else `current` (where the tool runs now).
- * "" matches no stored reading: a saved lookup whose environment is not known.
+ * Trends compare an answer to earlier readings from the same environment. An unknown origin matches no readings.
  */
-export function historyEnvironment(state: Pick<SessionState, "answersFrom">, current: string | null): string | null {
-  const from = state.answersFrom;
-  if (!from) return current;
-  return from.id === undefined ? "" : from.id;
+export function answerHistoryEnvironment({ answersFrom }: Pick<SessionState, "answersFrom">): string | null {
+  if (!answersFrom) return null;
+  return answersFrom.id === undefined ? "" : answersFrom.id;
 }
 
 /** The time a run started as ms; the clock when the text is not a date. */
@@ -101,7 +99,7 @@ export interface SessionState {
   recordId: string | null;
   /** What Action buttons got back, by write call id. Cleared when a lookup starts or a saved lookup is shown. */
   writes: Record<string, CallResult>;
-  /** Write calls that were sent and have not finished. */
+  /** Actions still in progress, including confirmation. */
   writing: string[];
   writingOn?: Record<string, AnswersFrom>;
   /** A pick-a-row call is waiting for the user to choose a row. */
@@ -405,7 +403,7 @@ export class ToolSession {
     // A late answer from another environment belongs in the activity notice.
     const land = (r: CallResult) => {
       if (this.onPage(page) && this.elsewhere(deps) === null) {
-        if (r.state !== "skipped" && Object.keys(this.state.results).length === 0) this.set({ answersFrom: { id: deps.environmentId ?? null, name: deps.environmentName } });
+        if (r.state !== "skipped" && Object.keys(this.state.results).length === 0) this.set({ answersFrom: origin });
         return finish(r);
       }
       const outcome = r.response ? `answered ${r.response.status}` : r.state === "skipped" ? "was not sent" : "failed";

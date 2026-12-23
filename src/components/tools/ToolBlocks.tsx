@@ -16,7 +16,7 @@ import {
 import { blockDeps, depsEqual } from "../../lib/tools/blockDeps";
 import { callNeeds, findList, listsToAsk } from "../../lib/tools/lists";
 import { blockSamples, inputScope, trendOf } from "../../lib/tools/metrics";
-import { historyEnvironment } from "../../lib/tools/session";
+import { answerHistoryEnvironment } from "../../lib/tools/session";
 import { emptyMessage, responseImage, type EmptyReason } from "../../lib/tools/responseValue";
 import { pendingRows, type PendingPick, type SessionState } from "../../lib/tools/session";
 import { ariaSort, cycleSort, hasFilter, initialTableState, moreLabel, orderRows, setQuery, showMore, tableText, windowRows, type TableUiState } from "../../lib/tools/tableState";
@@ -876,7 +876,7 @@ function NumberBody({ block, tool, call, result, state, edit }: { block: ToolBlo
   // The reading this value will have (or has) in the history: of the inputs it was looked up with. What it is compared with is the history
   // before the run its answer is from, so a saved lookup being viewed is compared with what came before it, and an answer kept through a failed refresh with what came before that.
   const stamp = state.stamps[call.id];
-  const sample = !edit && field?.track === true && stamp ? blockSamples(block, call, result, inputScope(tool, stamp.inputs), historyEnvironment(state, null))[0] : undefined;
+  const sample = !edit && field?.track === true && stamp ? blockSamples(block, call, result, inputScope(tool, stamp.inputs), answerHistoryEnvironment(state))[0] : undefined;
   const before = useMetricSeries(tool.id, sample?.metricKey ?? null, stamp?.at ?? null);
   const trend = sample ? trendOf(before, sample.value) : null;
   return (

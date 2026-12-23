@@ -503,7 +503,7 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
         : choice.setup;
       const applied = applyToolSetup(ws.environments, choice.item.needs, setup);
       ws = { ...ws, environments: applied.environments };
-      if (applied.environmentId !== setup.defaultEnvironmentId) chosen = applied.environmentId;
+      if (applied.environmentId !== setup.defaultEnvironmentId || (incoming && setup.useImportedLock === false)) chosen = applied.environmentId;
     }
     toolLocks.set(id, chosen);
   }
