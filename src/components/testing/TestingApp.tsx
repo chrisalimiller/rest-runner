@@ -141,6 +141,7 @@ export function TestingApp({ active, shell, command }: Props) {
       setNotice(UNSAVED_ENVIRONMENTS);
       return;
     }
+    setNotice(null);
     const envId = getActiveEnvironmentId();
     const runEnv = fresh.find((e) => e.id === envId) ?? null;
     confirmRun.startOrAsk(runEnv, what, targetName, () => start(runEnv));

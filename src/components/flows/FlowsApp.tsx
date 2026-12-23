@@ -327,6 +327,7 @@ export function FlowsApp({ active, shell, command }: Props) {
       setNotice(UNSAVED_ENVIRONMENTS);
       return;
     }
+    setNotice(null);
     const appEnvironmentId = getActiveEnvironmentId();
     const runEntry = manualScheduleEntry(f);
     if (runEntry && scheduleEnvironment(runEntry, environments, appEnvironmentId).missing) {

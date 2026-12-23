@@ -140,7 +140,7 @@ import { loadConfirmProduction, productionToConfirm } from "./lib/productionGuar
 import { matchesShortcut } from "./lib/shortcuts";
 import { ExitDiv } from "./components/ExitDiv";
 import "./components/panelsSidebarMotion.css";
-import { ConfirmProductionDialog } from "./components/shell/ConfirmProductionDialog";
+import { ConfirmProductionDialog, preventRepeatedButtonActivation } from "./components/shell/ConfirmProductionDialog";
 import type { HistoryEntry, RequestDef, SendOutcome } from "./lib/types";
 import { nextResponseHidden, tabRowNeededWidth, unfoldedRequestWidth } from "./lib/responseFold";
 
@@ -1556,7 +1556,7 @@ export default function App({ active = true, shell, command }: Props) {
       changeScriptVar={changeScriptVar}
       onShowInSidebar={openVariables}
     >
-    <div className="mode requests-mode">
+    <div className="mode requests-mode" onKeyDownCapture={preventRepeatedButtonActivation}>
       <TopBar
         mode="requests"
         onQuickOpen={shell.onQuickOpen}
