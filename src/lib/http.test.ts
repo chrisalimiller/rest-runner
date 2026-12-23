@@ -11,7 +11,11 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 import { resetCertificateCache, saveCertificates, type CertificateEntry } from "./certificates";
+import { DEFAULT_BATCH_OPTIONS, failedIndices, runBatch, type BatchItemResult } from "./batch";
+import { newRequest } from "./defaults";
 import { sendRequest } from "./http";
+import { sendWithScripts } from "./requestScripts";
+import { entryNotes } from "./run";
 import type { PreparedRequest } from "./types";
 
 const req: PreparedRequest = { method: "GET", url: "https://api.acme.com/a", headers: [["Accept", "*/*"]] };
@@ -54,6 +58,41 @@ describe("sendRequest in the desktop app", () => {
     const [command, args] = invoke.mock.calls[0];
     expect(command).toBe("http_send");
     expect(args.request).toMatchObject({ method: "GET", url: req.url, headers: req.headers, body: null });
+  });
+
+  describe("when a CA file is missing", () => {
+    // Same failure returned by the native missing-CA test, before the transport connects.
+    const error = "The CA file is missing. Import the certificate again.";
+    const rejection = { kind: "preparation", message: error };
+    const def = { ...newRequest(), url: req.url, postScript: 'rr.log("response");' };
+    const scripts = vi.fn();
+
+    it("marks a single request as not sent", async () => {
+      invoke.mockRejectedValueOnce(rejection);
+      const result = await sendWithScripts({ def, env: {}, data: {}, vars: {}, iteration: 0, send: sendRequest, scripts });
+      expect(result).toMatchObject({ sent: false, outcome: { ok: false, kind: "invalid", sent: false, error } });
+      expect(scripts).not.toHaveBeenCalled();
+    });
+
+    it("keeps a not-sent CSV row in the failed count and retry set", async () => {
+      invoke.mockRejectedValueOnce(rejection);
+      const rows: BatchItemResult[] = [];
+      await runBatch(def, [{ id: "1" }], DEFAULT_BATCH_OPTIONS, sendRequest, (row) => rows.push(row), new AbortController().signal, {}, { runner: scripts });
+      expect(rows[0]).toMatchObject({ sent: false, failed: true });
+      expect(failedIndices(rows)).toEqual([0]);
+      expect(entryNotes(rows[0], DEFAULT_BATCH_OPTIONS, def)).toEqual([`Not sent: ${error}`]);
+      expect(scripts).not.toHaveBeenCalled();
+    });
+
+    it("records a request as sent if a redirect already came back", async () => {
+      invoke
+        .mockResolvedValueOnce(reply(302, [["location", "https://other.test/b"]]))
+        .mockRejectedValueOnce(rejection);
+      const result = await sendWithScripts({ def, env: {}, data: {}, vars: {}, iteration: 0, send: sendRequest, scripts });
+      expect(invoke.mock.calls[1][1].request.url).toBe("https://other.test/b");
+      expect(result).toMatchObject({ sent: true, outcome: { ok: false, sent: true, error } });
+      expect(scripts).not.toHaveBeenCalled();
+    });
   });
 
   it("follows redirects one hop at a time", async () => {
@@ -356,3 +395,4 @@ describe("request deadline", () => {
     expect(await pending).toMatchObject({ kind: "cancelled" });
   });
 });
+
