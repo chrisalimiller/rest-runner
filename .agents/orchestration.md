@@ -82,7 +82,7 @@ Starting, messaging, reading and stopping workers follow the Orca guide. For fai
   | Other behavior change | Output that shows the new behavior. |
   | Docs, config, or refactoring with no visible effect | No image. `## Verification` says why none applies. |
 
-- Whoever makes the change captures the before state from the base commit before editing (`npm run verify -- <check> --base <base commit> --out <folder>` takes both UI pictures at any time), and keeps artifact files in a folder outside the repo.
+- Whoever makes the change captures the before state from the base commit before editing (`node verify/cli.mjs <check> --base <base commit> --out <folder>` takes both UI pictures at any time), and keeps artifact files in a folder outside the repo.
 - An artifact must show the claim it supports, with a caption that says what to look at. Crop or annotate when the change is small. Do not add images that prove nothing.
 - UI PRs put `## Screenshots` after `## What changed`, with before and after side by side in a table. Images and tables do not count toward the 40 lines. This heading list overrides pstack's. Long logs still go in a PR comment.
 - Attach files with `gh pr create --attach '<file>#<alt text>'`; `gh pr edit` and `gh pr comment` take `--attach` too. Video takes no alt text. Keep the body file beside the images, pass it with `--body-file`, and reference each image as `![alt](./before.png)`, not `<img>` or an absolute path; `gh` rewrites those links and appends unreferenced files at the end. Put a video in its own paragraph, because it does not play in a table. Never commit PR images to the repo.

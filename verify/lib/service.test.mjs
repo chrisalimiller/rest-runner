@@ -32,13 +32,6 @@ afterAll(async () => {
 const child = (code) => spawn(process.execPath, ["--input-type=module", "-e", `import * as c from ${JSON.stringify(new URL("client.mjs", import.meta.url).href)}; ${code}`], { stdio: ["ignore", "pipe", "inherit"] });
 const output = (proc) => new Promise((r) => { let s = ""; proc.stdout.on("data", (d) => (s += d)); proc.on("exit", () => r(s.trim())); });
 
-/** A turn asked for directly: takeTurn would wait for the next service. */
-async function fetchTurn(pool) {
-  const stop = new AbortController();
-  const res = await fetch(`http://127.0.0.1:${process.env.RR_VERIFY_PORT}/__rr/turn?pool=${pool}`, { signal: stop.signal });
-  return { status: res.status, release: () => stop.abort() };
-}
-
 it("two agents starting at once share one service, run from the cache folder", async () => {
   const code = "console.log((await c.ensureService()).pid)";
   const pids = await Promise.all([output(child(code)), output(child(code)), output(child(code))]);
@@ -89,16 +82,32 @@ it("serves only the chosen build", async () => {
   expect((await get("/", "..%2f..")).status).toBe(404);
 });
 
+it("a web page cannot take turns, start the browser or stop the service", async () => {
+  const { url } = await ensureService();
+  const status = async (p, init) => (await fetch(url + p, init)).status;
+  expect(await status("/__rr/turn?pool=page")).toBe(403);
+  expect(await status("/__rr/browser")).toBe(403);
+  expect(await status("/__rr/retire", { method: "POST" })).toBe(403);
+});
+
+it("a turn inside a run fails when the service is gone", async () => {
+  await stopService();
+  await expect(takeTurn("page")).rejects.toThrow(/service/);
+}, 15_000);
+
 it("leaves only after the runs using it, and still serves them", async () => {
   const { pid } = await ensureService();
   const run = await takeTurn("run");
   const stopped = stopService();
   await until(async () => (await serviceInfo()).retiring);
-  const page = await fetchTurn("page");
-  expect(page.status).toBe(200);
-  page.release();
-  expect((await fetchTurn("run")).status).toBe(503);
+  // What a run needs while it finishes. Waiting for the next service here would freeze every agent.
+  for (const pool of ["page", "separate", "build", "heavy"]) (await takeTurn(pool))();
+  let started = false;
+  const next = takeTurn("run").then((release) => ((started = true), release));
+  await pause(300);
+  expect(started).toBe(false);
   run();
   await stopped;
-  expect((await ensureService()).pid).not.toBe(pid);
+  (await next)();
+  expect((await serviceInfo()).pid).not.toBe(pid);
 }, 30_000);

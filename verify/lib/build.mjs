@@ -39,9 +39,13 @@ export async function ensureBuild(root, tree, key, worktree) {
     fs.renameSync(path.join(dir, "dist"), path.join(out, "dist"));
     return true;
   } finally {
-    // The link goes first, so the delete below can never reach the worktree's packages.
-    if (linked) fs.unlinkSync(packages);
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     release();
+    try {
+      // The link goes first, so the delete below can never reach the worktree's packages.
+      if (linked) fs.unlinkSync(packages);
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    } catch {
+      // The service removes what is left later.
+    }
   }
 }

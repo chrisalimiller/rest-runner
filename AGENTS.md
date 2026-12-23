@@ -25,7 +25,7 @@ Take the first that matches.
 
 ## Verification
 Check changes with `npm run verify`, not with your own scripts. It shares one browser, the builds and the passes between all agents. Read `verify/README.md` before the first use.
-- Run `npm run verify -- status` first. Don't repeat a pass it lists; it is for exactly this code.
+- Run `node verify/cli.mjs status` first. Don't repeat a pass it lists; it is for exactly this code.
 - Never start Chrome, Edge, Playwright, a dev server or a browser script yourself for a check. Add a file to `verify/checks/`.
 - If a check cannot be written this way, say what is missing in your report.
 - The desktop shell (keychain, native windows, Rust networking) is outside it. Start the desktop app only when the change needs it, one at a time.

@@ -77,10 +77,12 @@ function serve(req, res, pathname) {
 }
 
 async function handle(req, res) {
-  // Only this computer's own tools: a web page cannot send these host names or a cross-site POST header.
+  // Not under another name that points here, as a web page could arrange.
   if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host ?? "")) return res.writeHead(403).end();
   const url = new URL(req.url, "http://127.0.0.1");
   const json = (body) => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(body));
+  // A web page can send requests here, but not with this header. Only the pages the checks open need to go without it.
+  if (["/__rr/turn", "/__rr/browser", "/__rr/retire"].includes(url.pathname) && !req.headers["x-rr-verify"]) return res.writeHead(403).end();
   if (url.pathname === "/__rr/info")
     return json({ service: "rest-runner-verify", id: ID, pid: process.pid, cwd: process.cwd(), script: import.meta.filename, browser: !!browser, retiring, pools: Object.fromEntries(Object.entries(pools).map(([n, p]) => [n, { busy: p.busy, waiting: p.queue.length }])) });
   if (url.pathname === "/__rr/turn") {
@@ -89,7 +91,7 @@ async function handle(req, res) {
   }
   if (url.pathname === "/__rr/browser") return json({ endpoint: (await launch()).wsEndpoint() });
   if (url.pathname === "/__rr/blank") return res.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html><title>blank</title>");
-  if (url.pathname === "/__rr/retire" && req.method === "POST" && req.headers["x-rr-verify"]) {
+  if (url.pathname === "/__rr/retire" && req.method === "POST") {
     retiring = true;
     res.writeHead(200).end();
     return settle();
@@ -109,10 +111,16 @@ server.on("error", (error) => {
   process.exit(1);
 });
 server.listen(PORT, "127.0.0.1", () => {
-  for (const kind of ["builds", "results", "tmp"]) {
+  fs.utimesSync(import.meta.dirname, new Date(), new Date());
+  for (const kind of ["builds", "results", "runtime", "tmp"]) {
     const dir = path.join(HOME, kind);
     for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : [])
-      if (Date.now() - fs.statSync(path.join(dir, name)).mtimeMs > KEEP_MS) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+      try {
+        if (Date.now() - fs.statSync(path.join(dir, name)).mtimeMs > KEEP_MS) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+      } catch (error) {
+        // In use, or another agent removed it first. Old files must never keep the service from starting.
+        console.error(`Not removed: ${error.message}`);
+      }
   }
 });
 setInterval(() => {

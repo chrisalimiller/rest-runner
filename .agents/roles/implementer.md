@@ -30,12 +30,12 @@ Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `$REST_RUNNER_WIKI/rest-runner/ha
 ## Process
 1. Confirm the base commit and plan small, ordered commits. For bugs, commit a failing repro test first. If the change needs a before artifact, capture it now, before editing.
 2. Keep `src/lib/` UI-free, follow `strict` TS and Rust `Result<T, String>`/`camelCase` serde conventions, and never persist secrets outside the keychain.
-3. For a change users can see, add or extend a check in `verify/checks/`. Run `npm run verify`, plus `npm run verify -- rust` when `src-tauri/` changes. Commit first, so the passes are for the head you report.
+3. For a change users can see, add or extend a check in `verify/checks/`. Run `npm run verify`, plus `node verify/cli.mjs rust` when `src-tauri/` changes. Commit first, so the passes are for the head you report.
 4. Reread your full `git diff` against the base commit and cut dead code, noise, and slop before committing.
 
 ## Definition of done
-`npm run verify` passes with tests covering the new behavior, `npm run verify -- rust` passes if `src-tauri/` was touched, and all changes are committed on your branch.
-Capture the artifacts required by the Artifacts rule under Commits and PRs in `.agents/orchestration.md`, taking UI pictures with `npm run verify -- <check> --base <base commit> --out <folder>`, and report each path and caption.
+`npm run verify` passes with tests covering the new behavior, `node verify/cli.mjs rust` passes if `src-tauri/` was touched, and all changes are committed on your branch.
+Capture the artifacts required by the Artifacts rule under Commits and PRs in `.agents/orchestration.md`, taking UI pictures with `node verify/cli.mjs <check> --base <base commit> --out <folder>`, and report each path and caption.
 
 ## Wiki note
 Write the single inbox note named in the brief per `.agents/wiki.md` (`status: unmerged`). Record key design choices, data-shape decisions, and non-obvious gotchas discovered while implementing.

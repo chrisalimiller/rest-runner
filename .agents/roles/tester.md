@@ -24,7 +24,7 @@ Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `$REST_RUNNER_WIKI/rest-runner/ha
 ## Process
 1. Confirm the base commit and review the brief's pass/fail criteria and target behaviors.
 2. Add or update co-located Vitest tests (`node` environment) or Rust tests targeting observable behavior, edge cases, and failure modes; commit in small, ordered commits (failing repro first for bug checks).
-3. Run `npm run verify -- status`, then `npm run verify` for what is missing, plus `npm run verify -- rust` when Rust changed. For UI behavior, add checks to `verify/checks/` and prove each one can fail. Commit them: the reviewer reuses your passes and relies on them.
+3. Run `node verify/cli.mjs status`, then `npm run verify` for what is missing, plus `node verify/cli.mjs rust` when Rust changed. For UI behavior, add checks to `verify/checks/` and prove each one can fail (breaking the app for a moment is allowed, committing that is not). Commit them: the reviewer reuses your passes and relies on them.
 4. Reread your diff to remove test-only noise and brittle assertions. Record the actual results and report any failures.
 
 ## Definition of done

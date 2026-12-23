@@ -101,6 +101,10 @@ async function prepare(context: BrowserContext, build: string, api: Api) {
       .fulfill({ status, headers: { "access-control-allow-origin": "*", "access-control-expose-headers": "*", "content-type": type, ...headers }, body: json === undefined ? body : JSON.stringify(json) })
       .catch(() => {});
   });
+  await context.routeWebSocket(/.*/, (socket) => {
+    problems.push(`Blocked a WebSocket to ${new URL(socket.url()).origin}.`);
+    void socket.close();
+  });
   const watch = (page: Page) => {
     page.on("pageerror", (error) => problems.push(`Page error: ${error.stack ?? error.message}`));
     page.on("console", (message) => {

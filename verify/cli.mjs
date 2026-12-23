@@ -1,27 +1,27 @@
-// npm run verify -- [names] [--base <ref>] [--fresh] [--out <folder>] | status | stop. See README.md.
+// node verify/cli.mjs [names] [--base <ref>] [--fresh] [--out <folder>] | status | stop. See README.md.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { ensureBuild } from "./lib/build.mjs";
 import { browserEndpoint, stopService, takeTurn } from "./lib/client.mjs";
-import { appKey, checkKey, git, latestResult, resolveTree, saveResult, snapshot, tempDir, treeKey } from "./lib/store.mjs";
+import { appKey, checkKey, git, latestResult, outdatedPackages, resolveTree, saveResult, snapshot, tempDir, treeKey } from "./lib/store.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
-const HELP = `npm run verify                       typecheck, unit tests and every browser check
-npm run verify -- requests flows     only these (also: typecheck, unit, rust)
-npm run verify -- requests --base origin/main --out <folder>
-                                     the same check before and after, with its pictures copied to <folder>
-npm run verify -- --fresh            run again even when a pass is stored
-npm run verify -- status             what is already proven for the code as it is now
-npm run verify -- stop               close the shared browser once nobody uses it`;
+const HELP = `node verify/cli.mjs                   typecheck, unit tests and every browser check
+node verify/cli.mjs requests flows    only these (also: typecheck, unit, rust)
+node verify/cli.mjs requests --base origin/main --out <folder>
+                                      the same check before and after, with its pictures copied to <folder>
+node verify/cli.mjs requests --fresh  run again even when a pass is stored
+node verify/cli.mjs status            what is already proven for the code as it is now
+node verify/cli.mjs stop              close the shared browser once nobody uses it`;
 
 const node = (...args) => [process.execPath, args];
 const npm = (script) => (process.platform === "win32" ? ["cmd.exe", ["/d", "/c", `npm run ${script}`]] : ["npm", ["run", script]]);
 /** Commands that read the whole repo. Their results are for the exact files, tests and docs included. */
 const COMMANDS = {
   typecheck: [node("node_modules/typescript/bin/tsc", "--noEmit")],
-  unit: [node("node_modules/vitest/vitest.mjs", "run")],
+  unit: [node("node_modules/vitest/vitest.mjs", "run", "--allowOnly=false")],
   rust: [npm("build"), ["cargo", ["test", "--manifest-path", "src-tauri/Cargo.toml"]]],
 };
 const DEFAULT_COMMANDS = ["typecheck", "unit"];
@@ -58,6 +58,7 @@ function status() {
       continue;
     }
     console.log(`${result.status.padEnd(8)} ${name}  ${ago(result.at)}, on ${result.branch} at ${result.commit}${result.uncommitted ? " with uncommitted changes" : ""}`);
+    if (result.summary) console.log(`           ${result.summary}`);
     for (const t of result.tests ?? []) console.log(`           ${t.passed ? "✓" : "✗"} ${t.title}`);
     console.log(`           ${result.dir}${pictures(result.dir).length ? ` (${pictures(result.dir).join(", ")})` : ""}`);
   }
@@ -80,8 +81,10 @@ async function runCommand(name, state) {
     const log = path.join(dir, "output.txt");
     let passed = true;
     for (const step of COMMANDS[name]) passed = passed && (await logged(log, step));
+    // For example "Tests  3390 passed | 13 skipped", so a reader sees what was left out.
+    const summary = fs.readFileSync(log, "utf8").replace(/\x1b\[[0-9;]*m/g, "").match(/^\s*Tests\s.*$|^test result: .*$/m)?.[0].trim().replace(/\s+/g, " ");
     if (!passed) console.log(fs.readFileSync(log, "utf8").split("\n").slice(-60).join("\n"));
-    return { name, label: "after", key: state.command, check: "command", dir, result: { status: passed ? "passed" : "failed" } };
+    return { name, label: "after", key: state.command, check: "command", dir, result: { status: passed ? "passed" : "failed", summary } };
   } finally {
     release();
   }
@@ -129,6 +132,8 @@ async function verify() {
   const names = positionals.length ? [...new Set(positionals)] : [...DEFAULT_COMMANDS, ...checks];
   const unknown = names.filter((n) => !(n in COMMANDS) && !checks.includes(n));
   if (unknown.length) throw new Error(`Unknown: ${unknown.join(", ")}. Known: ${[...Object.keys(COMMANDS), ...checks].join(", ")}`);
+  const outdated = outdatedPackages(root);
+  if (outdated.length) throw new Error(`Run \`npm ci\` first. ${outdated.length} installed packages are not the ones in package-lock.json, such as ${outdated[0]}.`);
   const state = now();
   const versions = [{ label: "after", tree: state.tree, key: state.app }];
   if (flags.base) {
@@ -191,6 +196,9 @@ async function verify() {
 }
 
 try {
+  // npm in PowerShell drops the "--", and then keeps the options for itself.
+  const lost = ["base", "fresh", "out"].filter((name) => process.env[`npm_config_${name}`] !== undefined);
+  if (lost.length) throw new Error(`npm did not pass on --${lost.join(", --")}. Use: node verify/cli.mjs <names> --${lost[0]}`);
   if (!fs.existsSync(path.join(root, "node_modules/@playwright/test"))) throw new Error("Run `npm ci` first.");
   if (flags.help) console.log(HELP);
   else if (positionals[0] === "status") status();

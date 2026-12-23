@@ -3,13 +3,16 @@
 `npm run verify` checks REST Runner with one hidden browser shared by every agent and worktree on the computer.
 
 ```
-npm run verify                         typecheck, unit tests and every browser check
-npm run verify -- requests flows       only these (also: typecheck, unit, rust)
-npm run verify -- status               what is already proven for the code as it is now
-npm run verify -- requests --base origin/main --out <folder>
+node verify/cli.mjs                    typecheck, unit tests and every browser check
+node verify/cli.mjs requests flows     only these (also: typecheck, unit, rust)
+node verify/cli.mjs status             what is already proven for the code as it is now
+node verify/cli.mjs requests --base origin/main --out <folder>
                                        the same check before and after, with its pictures copied to <folder>
-npm run verify -- requests --fresh     run again even when a pass is stored
+node verify/cli.mjs requests --fresh   run again even when a pass is stored
 ```
+
+`npm run verify` is the same as the first line. Use `node` when you add names or options: npm in PowerShell drops the
+`--` that passes them on.
 
 A worktree needs its packages first (`npm ci`). Uncommitted files count, so there is no need to commit before a run.
 
@@ -19,7 +22,7 @@ A worktree needs its packages first (`npm ci`). Uncommitted files count, so ther
 - **Passes.** A pass counts while the app and the check are unchanged. Editing the app, that check, or a shared file in
   `verify/` makes it stale. A unit test does not, because it is not part of the app. `typecheck`, `unit` and `rust` read
   the whole repo, so any edited file makes them stale.
-- **Never:** a failed, skipped or empty run, or one whose files changed while it ran.
+- **Never:** a failed or empty run, a browser check with a skipped test, or one whose files changed while it ran.
 
 ## Adding a check
 
@@ -50,19 +53,21 @@ test("shows a server error", async ({ app, api }) => {
 - A page error, a console error, or a request to any other host fails the check.
 - Import only types from `src/`. With `--base`, a value would come from your version, not the one being checked.
 
-Prove a new check can fail: run it on a version without the change (`--base`), or break the app for a moment.
+Prove a new check can fail: run it on a version without the change (`--base`), or break the app for a moment
+and restore it. Never commit the broken version.
 
 ## What it cannot prove
 
 The app runs in a browser here. The OS keychain, native windows and dialogs, client certificates and requests sent by
-Rust need `npm run verify -- rust` or the desktop app itself. Say so in your report when a change touches them.
+Rust need `node verify/cli.mjs rust` or the desktop app itself. Say so in your report when a change touches them.
 
 ## How it works
 
 `cli.mjs` makes keys from Git's content hashes (`lib/store.mjs`), builds what is missing (`lib/build.mjs`) and runs
 Playwright. `lib/service.mjs` is one process per computer. It owns the browser, serves the builds, and hands out turns:
 four checks at once, and one build, crash check or repo command at a time. It starts when needed and exits after five
-idle minutes. A killed agent gives its turn back.
+idle minutes. A killed agent gives its turn back. When a worktree needs another
+version of the service, the running one finishes its runs and then makes way.
 
 Builds, results and `service.log` are in the user's cache folder under `rest-runner-verify`, and are removed after 14
 days. If port 47631 is taken, set `RR_VERIFY_PORT`.

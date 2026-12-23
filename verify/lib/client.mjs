@@ -9,6 +9,7 @@ import { home, tempDir } from "./store.mjs";
 
 const port = () => Number(process.env.RR_VERIFY_PORT ?? 47631);
 export const serviceUrl = () => `http://127.0.0.1:${port()}`;
+const HEADERS = { "x-rr-verify": "1" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** The running service, or null. Throws when another program has the port. */
@@ -55,7 +56,7 @@ function start({ id, script }) {
   fs.closeSync(log);
 }
 
-const retire = () => fetch(`${serviceUrl()}/__rr/retire`, { method: "POST", headers: { "x-rr-verify": "1" } }).catch(() => {});
+const retire = () => fetch(`${serviceUrl()}/__rr/retire`, { method: "POST", headers: HEADERS }).catch(() => {});
 
 /** Starts the service if needed. One from another version is asked to leave once its runs are done. */
 export async function ensureService() {
@@ -76,12 +77,16 @@ export async function ensureService() {
   throw new Error(`The verify service did not start. See ${path.join(home(), "service.log")}`);
 }
 
-/** Waits for a turn and returns the function that gives it back. */
+/**
+ * Waits for a turn and returns the function that gives it back. A command first takes a "run" turn, which starts the
+ * service. The other turns belong to that run, so they never wait for a new service: a service on its way out waits
+ * for the run, and the two would wait for each other.
+ */
 export async function takeTurn(pool) {
   for (;;) {
-    await ensureService();
+    if (pool === "run") await ensureService();
     const release = await new Promise((resolve) => {
-      const req = http.get(`${serviceUrl()}/__rr/turn?pool=${pool}`, { agent: false }, (res) => {
+      const req = http.get(`${serviceUrl()}/__rr/turn?pool=${pool}`, { agent: false, headers: HEADERS }, (res) => {
         res.on("error", () => {});
         res.resume();
         resolve(res.statusCode === 200 ? () => req.destroy() : null);
@@ -89,12 +94,13 @@ export async function takeTurn(pool) {
       req.on("error", () => resolve(null));
     });
     if (release) return release;
+    if (pool !== "run") throw new Error("The verify service stopped during this run. Run the command again.");
     await sleep(100);
   }
 }
 
 export async function browserEndpoint() {
-  const res = await fetch(`${serviceUrl()}/__rr/browser`);
+  const res = await fetch(`${serviceUrl()}/__rr/browser`, { headers: HEADERS });
   if (!res.ok) throw new Error(await res.text());
   return (await res.json()).endpoint;
 }

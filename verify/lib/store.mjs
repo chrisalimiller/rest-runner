@@ -29,7 +29,12 @@ export function snapshot(root) {
   try {
     const index = path.join(dir, "index");
     const real = path.resolve(root, git(root, ["rev-parse", "--git-path", "index"]));
-    if (fs.existsSync(real)) fs.copyFileSync(real, index);
+    if (fs.existsSync(real)) {
+      const { atime, mtime } = fs.statSync(real);
+      fs.copyFileSync(real, index);
+      // Git compares this time with each file's to notice an edit made just after the index was written.
+      fs.utimesSync(index, atime, mtime);
+    }
     const env = { GIT_INDEX_FILE: index };
     git(root, ["add", "-A"], env);
     return git(root, ["write-tree"], env);
@@ -41,7 +46,7 @@ export function snapshot(root) {
 export const resolveTree = (root, ref) => git(root, ["rev-parse", "--verify", `${ref}^{tree}`]);
 
 /** `[line, path]` of every file in a tree. The line holds the content hash. */
-const files = (root, tree) => git(root, ["ls-tree", "-r", tree]).split("\n").filter(Boolean).map((line) => [line, line.slice(line.indexOf("\t") + 1)]);
+const files = (root, tree) => git(root, ["ls-tree", "-rz", tree]).split("\0").filter(Boolean).map((line) => [line, line.slice(line.indexOf("\t") + 1)]);
 const hashFiles = (root, tree, wanted) => hash(files(root, tree).filter(([, file]) => wanted(file)).map(([line]) => line).join("\n"));
 
 const isTest = (file) => /\.test\.[a-z]+$/.test(file);
@@ -54,11 +59,21 @@ export const appKey = (root, tree) => hashFiles(root, tree, (file) => APP.test(f
 export const checkKey = (root, tree, name) =>
   hashFiles(root, tree, (file) =>
     file === "package-lock.json" ||
-    (file.startsWith("verify/") && !isTest(file) && !file.endsWith(".md") && (!file.startsWith("verify/checks/") || file === `verify/checks/${name}.check.ts`)),
+    file === `verify/checks/${name}.check.ts` ||
+    (file.startsWith("verify/") && !isTest(file) && !file.endsWith(".md") && !file.endsWith(".check.ts")),
   );
 
 /** For checks that can read any file: typecheck, unit and Rust tests. */
 export const treeKey = (tree) => hash(`${tree} ${process.version} ${process.platform}`);
+
+/** Packages whose installed version is not the one in the lockfile. A run with those would prove something else. */
+export function outdatedPackages(root) {
+  const read = (file) => (fs.existsSync(path.join(root, file)) ? JSON.parse(fs.readFileSync(path.join(root, file), "utf8")).packages : {});
+  const installed = read("node_modules/.package-lock.json");
+  return Object.entries(read("package-lock.json"))
+    .filter(([name, wanted]) => name && (installed[name] ? installed[name].version !== wanted.version : !wanted.optional))
+    .map(([name]) => name);
+}
 
 const resultsDir = (key, name, check) => path.join(home(), "results", key, `${name}-${check}`);
 const runs = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((d) => /^\d+$/.test(d)).sort((a, b) => a - b) : []);

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appKey, checkKey, latestResult, resolveTree, saveResult, snapshot, treeKey } from "./store.mjs";
+import { appKey, checkKey, latestResult, outdatedPackages, resolveTree, saveResult, snapshot, treeKey } from "./store.mjs";
 
 let root, dir;
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -59,6 +59,41 @@ describe("keys", () => {
     write("verify/check.ts", "shared2");
     const editedShared = snapshot(root);
     expect(checkKey(root, editedShared, "a")).not.toBe(checkKey(root, before, "a"));
+  });
+});
+
+describe("keys cover every input", () => {
+  it("a helper beside the checks counts for all of them", () => {
+    const before = snapshot(root);
+    write("verify/checks/helpers.ts", "h");
+    expect(checkKey(root, snapshot(root), "a")).not.toBe(checkKey(root, before, "a"));
+  });
+
+  it("so does an app file whose name Git would quote", () => {
+    const before = snapshot(root);
+    write("src/café.ts", "1");
+    expect(appKey(root, snapshot(root))).not.toBe(appKey(root, before));
+  });
+
+  it("an edit of the same size right after a commit is seen", () => {
+    write("src/quick.ts", "aaaa");
+    git("add", "-A");
+    git("commit", "-qm", "quick");
+    const before = snapshot(root);
+    write("src/quick.ts", "bbbb");
+    expect(snapshot(root)).not.toBe(before);
+  });
+});
+
+describe("installed packages", () => {
+  const lock = (packages) => JSON.stringify({ packages: { "": { version: "1.0.0" }, ...packages } });
+  it("must be the ones in the lockfile, except optional ones for other systems", () => {
+    write("package-lock.json", lock({ "node_modules/react": { version: "19.3.1" }, "node_modules/other-os": { version: "1.0.0", optional: true } }));
+    expect(outdatedPackages(root)).toEqual(["node_modules/react"]);
+    write("node_modules/.package-lock.json", lock({ "node_modules/react": { version: "19.1.0" } }));
+    expect(outdatedPackages(root)).toEqual(["node_modules/react"]);
+    write("node_modules/.package-lock.json", lock({ "node_modules/react": { version: "19.3.1" } }));
+    expect(outdatedPackages(root)).toEqual([]);
   });
 });
 

@@ -5,7 +5,7 @@ Serve as an independent Interrogate reviewer, Arena runner or judge, or Eval can
 
 ## Allowed
 - Read the repo, pstack skills, and the project and shared wiki within the brief's scope.
-- Run `npm run verify` and its named checks (`rust` for native changes). Reuse the passes `npm run verify -- status` lists.
+- Run `npm run verify` and its named checks (`rust` for native changes). Reuse the passes `node verify/cli.mjs status` lists.
 - Reviewers and judges may write proof tests, checks in `verify/checks/`, or repro scripts that need no browser, in their worktree.
 - Arena runners and Eval candidates may edit authorized files in their assigned sandbox. Commit only when the brief calls for it.
 - Write your single assigned wiki inbox note.
