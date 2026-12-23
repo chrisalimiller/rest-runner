@@ -72,6 +72,34 @@ describe("runSuite", () => {
     expect(results.every((r) => r.passed)).toBe(true);
   });
 
+  it("keeps a timeout if Stop follows it before the transport settles", async () => {
+    const controller = new AbortController();
+    const error = "The request timed out after 1 second.";
+    const send: SendFn = async (request) => {
+      controller.abort();
+      return { ok: false, request, kind: "timeout", error, durationMs: 1000, sentAt: new Date().toISOString() };
+    };
+    const { end, results } = await run(suiteOf([makeCase("A", "https://example.test")]), send, null, controller.signal);
+    expect(end).toBe("cancelled");
+    expect(results[0].outcome).toMatchObject({ kind: "timeout", error });
+    expect(results[0].notes).toContain("No response: The request timed out after 1 second. Assertions and the post-response script were skipped.");
+  });
+
+  it("uses the existing case retry after a request times out", async () => {
+    const controller = new AbortController();
+    const server = fakeServer(() => ({ status: 200 }));
+    let tries = 0;
+    const send: SendFn = async (request, signal) => ++tries === 1
+      ? { ok: false, request, kind: "timeout", error: "The request timed out after 1 second.", durationMs: 1000, sentAt: new Date().toISOString() }
+      : server.send(request, signal);
+    const tc = makeCase("A", "https://example.test", { retry: { times: 1, delayMs: 0 } });
+    const { end, results } = await run(suiteOf([tc]), send, null, controller.signal);
+    expect(end).toBe("completed");
+    expect(controller.signal.aborted).toBe(false);
+    expect(results[0].attempts?.map((attempt) => attempt.passed)).toEqual([false, true]);
+    expect(results[0].attempts?.[0].reason).toContain("timed out after 1 second");
+  });
+
   it("runs the suite once per CSV row with columns filled in, starting each row with fresh variables", async () => {
     const server = fakeServer(() => ({ status: 200 }));
     const a = makeCase("A", "https://{{host}}/u/{{id}}?seen={{seen}}", { postScript: `rr.vars.set("seen", "yes")` });
