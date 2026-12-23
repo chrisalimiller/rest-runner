@@ -6,7 +6,7 @@ import type { CallResult, Tool } from "./types";
 
 await installFakeIndexedDb();
 
-const field = { path: "$.a", label: "a", format: "number", track: true, alert: true, rules: [{ when: { op: "gt", value: "100" }, tone: "critical" }] };
+const field = { path: "$.a", label: "a", format: "number", track: true, alert: true, rules: [{ when: { op: "gt", value: "100" }, tone: "critical" }, { when: { op: "gt", value: "80" }, tone: "warning" }] };
 const tool = (id: string) =>
   ({
     id, name: "Balances", description: "", inputs: [], calls: [{ id: "c", name: "C", requestId: "r", mappings: {}, write: false }],
@@ -33,6 +33,20 @@ describe("an alert whose reading is no longer the newest", () => {
     const read = recorder();
     await read(50, 0);
     await Promise.all([read(500, 1000), read(600, 2000)]);
+    expect(said).toEqual(["Local: 500"]);
+  });
+
+  it("still comes when the newer reading is only a warning, which raises no alert of its own", async () => {
+    const read = recorder();
+    await read(50, 0);
+    await Promise.all([read(500, 1000), read(90, 2000)]);
+    expect(said).toEqual(["Local: 500"]);
+  });
+
+  it("leaves a warning out when the newer reading is critical, which raises its own", async () => {
+    const read = recorder();
+    await read(50, 0);
+    await Promise.all([read(90, 1000), read(500, 2000)]);
     expect(said).toEqual(["Local: 500"]);
   });
 
