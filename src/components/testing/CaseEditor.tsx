@@ -129,7 +129,8 @@ export function CaseEditor(props: Props) {
               triggerTitle="More ways to try"
               triggerClass="secondary split-caret"
               trigger={<span aria-hidden>▾</span>}
-              disabled={props.trying || props.first}
+              disabled={props.first}
+              ariaDisabled={props.trying}
               items={[
                 {
                   label: "Try up to here",

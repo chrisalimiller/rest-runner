@@ -650,7 +650,13 @@ table.results.test-results .url-cell,
   white-space: nowrap;
 }
 
-.try-btn[aria-disabled="true"] {
+.split-btn button[aria-disabled="true"] {
   opacity: 0.5;
   cursor: default;
+}
+
+.split-btn button[aria-disabled="true"]:is(:hover, :active) {
+  background: var(--btn-bg);
+  border-color: var(--btn-border);
+  transform: none;
 }

@@ -62,6 +62,10 @@ export class EnvironmentCopy {
     return mergeHydrated(mine, fresh);
   }
 
+  hasEdits(mine: Environment[]): boolean {
+    return !same(this.base, mine);
+  }
+
   /** Applies this section's changes to storage. `list` is what to show, whether or not storage took it. */
   write(mine: Environment[]): { saved: boolean; list: Environment[] } {
     const merged = mergeEnvironments(this.base, mine, loadEnvironments());

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cleanCollections } from "../../lib/collections";
 import { ENV_COLOR_VARS, environmentVars, guardFor, guardStyle, loadEnvironments, type Environment } from "../../lib/environments";
 import { preventRepeatedButtonActivation, useProductionConfirm } from "../shell/ConfirmProductionDialog";
-import { requireStoredWrites, storePendingWrites, UNSAVED_FIRST } from "../../lib/pendingWrites";
+import { requireStoredWrites, UNSAVED_ENVIRONMENTS } from "../../lib/pendingWrites";
 import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { useEnvironments } from "../useEnvironments";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
@@ -117,7 +117,7 @@ export function FlowsApp({ active, shell, command }: Props) {
   const layoutRef = useRef<HTMLDivElement>(null);
   const [flows, setFlows] = useState<Flow[]>(loadFlows);
   const [openFlowId, setOpenFlowId] = useState<string | null>(() => load<string | null>(OPEN_FLOW_KEY, null, isString));
-  const { environments, readEnvironments, storeEnvironments } = useEnvironments();
+  const { environments, readEnvironments, storeEnvironments, prepareRunEnvironments } = useEnvironments();
   const envId = useActiveEnvironmentId();
   const [items, setItems] = useState<FlowItems>(readFlowItems);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -322,11 +322,11 @@ export function FlowsApp({ active, shell, command }: Props) {
   };
 
   const runByHand = (f: Flow, what: string, entryNodeId?: string, onlyRows?: { loopNodeId: string; rows: number[] }, onStart?: () => void) => {
-    if (!storePendingWrites()) {
-      setNotice(`Could not run flow: ${UNSAVED_FIRST}.`);
+    const environments = prepareRunEnvironments();
+    if (!environments) {
+      setNotice(UNSAVED_ENVIRONMENTS);
       return;
     }
-    const environments = loadEnvironments();
     const appEnvironmentId = getActiveEnvironmentId();
     const runEntry = manualScheduleEntry(f);
     if (runEntry && scheduleEnvironment(runEntry, environments, appEnvironmentId).missing) {

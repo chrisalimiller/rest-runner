@@ -1,4 +1,4 @@
-import { storePendingWrites, UNSAVED_FIRST } from "../../lib/pendingWrites";
+import { UNSAVED_ENVIRONMENTS } from "../../lib/pendingWrites";
 import { setBusy } from "../../lib/busyWork";
 import { setSectionStatus } from "../../lib/sectionStatus";
 import { reinsert, removeById } from "../../lib/listUndo";
@@ -6,7 +6,7 @@ import { useToast } from "../shell/Toast";
 import { useDeferredDelete } from "../shell/useDeferredDelete";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseCsv } from "../../lib/csv";
-import { environmentVars, guardFor, loadEnvironments, type Environment } from "../../lib/environments";
+import { environmentVars, guardFor, type Environment } from "../../lib/environments";
 import { preventRepeatedButtonActivation, useProductionConfirm } from "../shell/ConfirmProductionDialog";
 import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { useEnvironments } from "../useEnvironments";
@@ -89,7 +89,7 @@ export function TestingApp({ active, shell, command }: Props) {
   const [openCases, setOpenCases] = useState<Record<string, string | null>>({});
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [latestRun, setLatestRun] = useState<TestRun | null>(null);
-  const { environments, readEnvironments, storeEnvironments } = useEnvironments();
+  const { environments, readEnvironments, storeEnvironments, prepareRunEnvironments } = useEnvironments();
   const envId = useActiveEnvironmentId();
   const [runs, setRuns] = useState<TestRunSummary[]>([]);
   const [report, setReport] = useState<OpenReport | null>(null);
@@ -97,6 +97,7 @@ export function TestingApp({ active, shell, command }: Props) {
   const setOpenRunId = (id: string | null) => setReport(id ? { id } : null);
   const [live, setLive] = useState<LiveRunState | null>(null);
   const [tryingCaseId, setTryingCaseId] = useState<string | null>(null);
+  const tryingCase = useRef(false);
   const [tryResults, setTryResults] = useState<Record<string, CaseResult>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -133,12 +134,13 @@ export function TestingApp({ active, shell, command }: Props) {
   const toast = useToast();
 
   const runByHand = (what: string, targetName: string, start: (env: Environment | null) => void) => {
-    if (!storePendingWrites()) {
-      setNotice(`Could not start: ${UNSAVED_FIRST}.`);
+    const fresh = prepareRunEnvironments();
+    if (!fresh) {
+      setNotice(UNSAVED_ENVIRONMENTS);
       return;
     }
     const envId = getActiveEnvironmentId();
-    const runEnv = loadEnvironments().find((e) => e.id === envId) ?? null;
+    const runEnv = fresh.find((e) => e.id === envId) ?? null;
     confirmRun.startOrAsk(runEnv, what, targetName, () => start(runEnv));
   };
 
@@ -246,42 +248,50 @@ export function TestingApp({ active, shell, command }: Props) {
     }
   };
 
+  const tryByHand = (what: string, tc: TestCase, start: (env: Environment | null) => Promise<void>) => {
+    const caseIsRunning = () => {
+      if (!tryingCase.current) return false;
+      setNotice("Another case is already running.");
+      return true;
+    };
+    if (caseIsRunning()) return;
+    runByHand(what, tc.name, async (env) => {
+      if (caseIsRunning()) return;
+      tryingCase.current = true;
+      setTryingCaseId(tc.id);
+      try {
+        await start(env);
+      } finally {
+        tryingCase.current = false;
+        setTryingCaseId(null);
+      }
+    });
+  };
+
   const tryCase = async (s: TestSuite, tc: TestCase, env: Environment | null) => {
-    if (tryingCaseId) return;
-    setTryingCaseId(tc.id);
     const { rows } = rowsFor(s);
     const iter = planIterations(rows, 1)[0];
     const controller = new AbortController();
-    try {
-      const result = await runCase(
-        { testCase: tc, caseIndex: s.cases.indexOf(tc), iter, runVars: {} },
-        s.options,
-        { envVars: environmentVars(env), send: sendRequest, scripts: scripts.run, signal: controller.signal },
-      );
-      if (result) setTryResults((t) => ({ ...t, [tc.id]: result }));
-    } finally {
-      setTryingCaseId(null);
-    }
+    const result = await runCase(
+      { testCase: tc, caseIndex: s.cases.indexOf(tc), iter, runVars: {} },
+      s.options,
+      { envVars: environmentVars(env), send: sendRequest, scripts: scripts.run, signal: controller.signal },
+    );
+    if (result) setTryResults((t) => ({ ...t, [tc.id]: result }));
   };
 
   const tryUpTo = async (s: TestSuite, tc: TestCase, env: Environment | null) => {
-    if (tryingCaseId) return;
-    setTryingCaseId(tc.id);
     const { rows } = rowsFor(s);
-    try {
-      const results = await runUpTo(s, s.cases.indexOf(tc), {
-        rows,
-        envVars: environmentVars(env),
-        send: sendRequest,
-        scripts: scripts.run,
-        signal: new AbortController().signal,
-        onResult: (r) => setTryResults((t) => ({ ...t, [r.caseId]: r })),
-      });
-      const failed = results.find((r) => !r.passed);
-      setNotice(failed ? `Try up to here stopped at "${failed.caseName}", which failed.` : `Tried ${results.length} case${results.length === 1 ? "" : "s"} up to "${tc.name}".`);
-    } finally {
-      setTryingCaseId(null);
-    }
+    const results = await runUpTo(s, s.cases.indexOf(tc), {
+      rows,
+      envVars: environmentVars(env),
+      send: sendRequest,
+      scripts: scripts.run,
+      signal: new AbortController().signal,
+      onResult: (r) => setTryResults((t) => ({ ...t, [r.caseId]: r })),
+    });
+    const failed = results.find((r) => !r.passed);
+    setNotice(failed ? `Try up to here stopped at "${failed.caseName}", which failed.` : `Tried ${results.length} case${results.length === 1 ? "" : "s"} up to "${tc.name}".`);
   };
 
   const exportSuites = async () => {
@@ -459,8 +469,8 @@ export function TestingApp({ active, shell, command }: Props) {
               anyRunning={!!live?.running}
               onRun={() => runByHand("Run suite", suite.name, (env) => void run(suite, env))}
               onStop={() => abortRef.current?.abort()}
-              onTryCase={(tc) => runByHand("Try case", tc.name, (env) => void tryCase(suite, tc, env))}
-              onTryUpTo={(tc) => runByHand("Try up to here", tc.name, (env) => void tryUpTo(suite, tc, env))}
+              onTryCase={(tc) => tryByHand("Try case", tc, (env) => tryCase(suite, tc, env))}
+              onTryUpTo={(tc) => tryByHand("Try up to here", tc, (env) => tryUpTo(suite, tc, env))}
               tryingCaseId={tryingCaseId}
               tryResults={tryResults}
               latestRun={latestRun && latestRun.suiteId === suite.id ? latestRun : null}
