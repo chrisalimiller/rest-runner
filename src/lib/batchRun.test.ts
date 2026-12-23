@@ -20,17 +20,31 @@ describe("settleBatch", () => {
     const controller = new AbortController();
     const kept: BatchItemResult[] = [];
     const got = await settleBatch(
-      (signal, onResult) =>
-        runBatch(def, rows, one, async (req) => {
-          if (req.url.endsWith("/3")) throw new Error("boom");
-          return ok(req.url);
-        }, onResult, signal),
+      async (_signal, onResult) => {
+        for (const index of [0, 1]) onResult({ index, vars: rows[index], outcome: ok("https://a.test"), failed: false });
+        throw new Error("boom");
+      },
       controller,
       (r) => kept.push(r),
     );
     expect(got).toEqual({ end: "cancelled", error: "boom" });
     expect(kept.map((r) => r.index)).toEqual([0, 1]);
     expect(controller.signal.aborted).toBe(true);
+  });
+
+  it("fails only the row whose send throws", async () => {
+    const kept: BatchItemResult[] = [];
+    const got = await settleBatch(
+      (signal, onResult) =>
+        runBatch(def, rows, one, async (req) => {
+          if (req.url.endsWith("/3")) throw new Error("boom");
+          return ok(req.url);
+        }, onResult, signal),
+      new AbortController(),
+      (r) => kept.push(r),
+    );
+    expect(got).toEqual({ end: "completed" });
+    expect(kept.map((r) => r.failed)).toEqual([false, false, true, false]);
   });
 
   it("drops results that arrive after the run has ended", async () => {
