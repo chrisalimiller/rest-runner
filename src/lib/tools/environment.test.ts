@@ -176,3 +176,10 @@ describe("answers from another environment", () => {
     expect(recordEnvironmentId(record, environments.map((e) => e.id === "prod" ? { ...e, name: "Renamed" } : e), "prod")).toBeUndefined();
   });
 });
+
+describe("an environment whose name is only spaces", () => {
+  it("is named (unnamed) wherever a tool shows it", () => {
+    const blank = { ...environments[0], name: "   " };
+    expect(environmentDeps({ usable: true, locked: false, environment: blank })?.environmentName).toBe("(unnamed)");
+  });
+});
