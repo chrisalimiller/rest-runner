@@ -6,6 +6,7 @@ import { getRun, listRuns } from "../lib/runStore";
 import {
   compareChoices,
   compareRuns,
+  defaultBaseline,
   diffJson,
   filterChanges,
   isTruncated,
@@ -109,11 +110,8 @@ export function RunCompare({ run, onClose }: Props) {
 
   const choices = useMemo(() => (summaries ? compareChoices(run, summaries) : []), [summaries, run]);
 
-  // Default to the newest run of the same request that started before this one, else the newest candidate.
   useEffect(() => {
-    if (baseId || choices.length === 0) return;
-    const prior = choices.find((c) => c.sameRequest && c.run.startedAt < run.startedAt) ?? choices[0];
-    setBaseId(prior.run.id);
+    if (!baseId) setBaseId(defaultBaseline(choices, run.startedAt) ?? "");
   }, [choices, baseId, run.startedAt]);
 
   useEffect(() => {

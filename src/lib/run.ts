@@ -43,12 +43,16 @@ export interface RunSummary {
   method: string;
   urlTemplate: string;
   csvName: string;
+  /** Identity of the whole CSV's data (`csvIdentity`), the same on a re-run of some of its rows. Missing on old runs. */
+  csvId?: string;
   /** Name of the environment used, if any. */
   environmentName?: string;
   totalRows: number;
   startedAt: string;
   finishedAt: string;
   end: BatchEnd;
+  /** Set when something unexpected ended the run early; `end` is then "cancelled". */
+  error?: string;
   options: BatchOptions;
   completed: number;
   passed: number;
@@ -186,12 +190,14 @@ export interface RunInput {
   id: string;
   request: RequestDef;
   csvName: string;
+  csvId?: string;
   columns: string[];
   totalRows: number;
   options: BatchOptions;
   startedAt: string;
   finishedAt: string;
   end: BatchEnd;
+  error?: string;
   results: BatchItemResult[];
   /** Placeholders the request uses that neither the CSV nor the environment fills. */
   missingPlaceholders: string[];
@@ -259,8 +265,9 @@ export function buildRun(input: RunInput): Run {
   }
   const scriptFailures = entries.filter((e) => e.preScript?.error || e.postScript?.error || [...(e.preScript?.tests ?? []), ...(e.postScript?.tests ?? [])].some((t) => !t.passed)).length;
   if (scriptFailures) log.push({ at: input.finishedAt, message: `Scripts failed or had failing tests on ${scriptFailures} ${scriptFailures === 1 ? "row" : "rows"}.` });
-  const endMessage =
-    input.end === "cancelled"
+  const endMessage = input.error
+    ? `The run ended early because of an unexpected error: ${input.error}. Results up to then were kept.`
+    : input.end === "cancelled"
       ? "Stopped by you before all rows were sent."
       : input.end === "stopped-on-failure"
         ? "Stopped after a failure (\"Stop on first failure\" was on)."
@@ -279,11 +286,13 @@ export function buildRun(input: RunInput): Run {
     method: input.request.method,
     urlTemplate: input.request.url,
     csvName: input.csvName,
+    csvId: input.csvId,
     environmentName: input.environmentName,
     totalRows: input.totalRows,
     startedAt: input.startedAt,
     finishedAt: input.finishedAt,
     end: input.end,
+    ...(input.error ? { error: input.error } : {}),
     options: input.options,
     completed: entries.length,
     passed,

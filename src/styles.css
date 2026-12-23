@@ -877,16 +877,26 @@ textarea.code {
   flex-direction: column;
   gap: 8px;
   min-height: 0;
+}
+
+/* Everything but the Run row, which stays at the bottom of the pane. */
+.batch-scroll {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
   overflow-y: auto;
 }
 
-/* With results on screen the setup area scrolls on its own so the results keep their space. */
-.batch.wide {
-  overflow-y: hidden;
+/* The pane scrolls, so nothing in it is squeezed to make room. */
+.batch-scroll > * {
+  flex-shrink: 0;
 }
 
+/* With results on screen the setup area scrolls on its own so the results keep their space. */
 .batch.wide .batch-setup {
-  flex: 0 1 auto;
+  flex: none;
   max-height: 45%;
   overflow-y: auto;
 }
@@ -959,10 +969,6 @@ textarea.code {
 
 .batch-options input[type="number"] {
   width: 80px;
-}
-
-.batch-options .send {
-  padding: 7px 18px;
 }
 
 .batch-preview {
@@ -1072,6 +1078,8 @@ textarea.code {
 
 .batch.wide .batch-results {
   grid-template-columns: minmax(420px, 55%) 1fr;
+  /* On a short window the pane scrolls instead of squeezing the results away. */
+  min-height: 220px;
 }
 
 
@@ -1088,10 +1096,24 @@ textarea.code {
   min-height: 0;
 }
 
+.retry-note {
+  margin: 0;
+  padding: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
 .run-actions {
+  flex: none;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
-  margin-left: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.run-actions .send {
+  padding: 7px 18px;
 }
 
 .results-list {
@@ -2734,6 +2756,17 @@ table.results.row-picker-table tr.rp-filters th {
   margin: 0;
 }
 
+/* The two row numbers stay beside their slider; the group wraps as one. */
+.rp-range {
+  flex: 1 1 280px;
+  max-width: 600px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
 /* Two-handle range slider for the first and last row */
 .row-picker input.rp-box {
   width: 64px;
@@ -2742,9 +2775,6 @@ table.results.row-picker-table tr.rp-filters th {
 
 .rp-dual {
   position: relative;
-  flex: 1 1 200px;
-  min-width: 160px;
-  max-width: 460px;
   height: 28px;
 }
 

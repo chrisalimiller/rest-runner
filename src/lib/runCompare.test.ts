@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_BATCH_OPTIONS } from "./batch";
 import { newRequest } from "./defaults";
 import { buildRun, MAX_SAVED_BODY, summaryOf, type Run } from "./run";
-import { classifyRow, compareChoices, compareRuns, diffJson, filterChanges, isFaster, isSlower, isTruncated, percentile, statusClassLabel } from "./runCompare";
+import { classifyRow, compareChoices, compareRuns, defaultBaseline, diffJson, filterChanges, isFaster, isSlower, isTruncated, percentile, statusClassLabel } from "./runCompare";
 import type { SendOutcome } from "./types";
 
 const REQ = { method: "GET" as const, url: "https://a.test/1", headers: [] as [string, string][], body: "" };
@@ -19,6 +19,7 @@ function mk(id: string, specs: SendOutcome[], extra: Partial<Parameters<typeof b
     id,
     request: { ...newRequest(), id: "req1", name: "R", url: "https://a.test/{{id}}" },
     csvName: "d.csv",
+    csvId: "v1:d",
     columns: ["id"],
     totalRows: specs.length,
     options: DEFAULT_BATCH_OPTIONS,
@@ -141,12 +142,29 @@ describe("compareRuns", () => {
   it("warns about different CSVs, urls, unfinished runs and truncated responses", () => {
     const big = "x".repeat(MAX_SAVED_BODY + 10);
     const base = mk("a", [ok(200, 10)], { csvName: "one.csv" });
-    const cur = mk("b", [ok(200, 10, big)], { csvName: "two.csv", end: "cancelled", request: { ...newRequest(), id: "req1", name: "R", url: "https://other/{{id}}" } });
+    const cur = mk("b", [ok(200, 10, big)], { csvName: "two.csv", csvId: "v1:other", end: "cancelled", request: { ...newRequest(), id: "req1", name: "R", url: "https://other/{{id}}" } });
     const w = compareRuns(base, cur).warnings.join("\n");
-    expect(w).toMatch(/different CSV files/);
+    expect(w).toMatch(/different CSV data \(one\.csv and two\.csv\)/);
     expect(w).toMatch(/different request URLs/);
     expect(w).toMatch(/did not finish/);
     expect(w).toMatch(/cut short/);
+  });
+
+  it("says first that the data differs, even under one file name", () => {
+    const base = mk("a", [ok(200, 10)]);
+    const w = compareRuns(base, mk("b", [ok(200, 10), ok(200, 10)], { csvId: "v1:other" })).warnings;
+    expect(w[0]).toMatch(/different CSV data/);
+  });
+
+  it("says first that it cannot tell when either run was saved without an identity", () => {
+    const old = mk("a", [ok(200, 10)], { csvId: undefined });
+    for (const [a, b] of [[old, mk("b", [ok(200, 10)])], [mk("b", [ok(200, 10)]), old], [old, old]]) {
+      expect(compareRuns(a, b).warnings[0]).toMatch(/not known whether the runs used the same CSV data/);
+    }
+  });
+
+  it("does not warn about a renamed file with the same data", () => {
+    expect(compareRuns(mk("a", [ok(200, 10)], { csvName: "one.csv" }), mk("b", [ok(200, 10)])).warnings).toEqual([]);
   });
 
   it("matches by row index even when entries are missing in the middle", () => {
@@ -193,14 +211,35 @@ describe("compareChoices", () => {
       s("other-req-same-csv", { requestId: "zzz", startedAt: "2026-10-23T00:00:00Z" }),
       s("same-old", { startedAt: "2026-10-20T00:00:00Z" }),
       s("same-new", { startedAt: "2026-10-21T00:00:00Z" }),
-      s("unrelated", { requestId: "q", csvName: "x.csv" }),
+      s("unrelated", { requestId: "q", csvName: "x.csv", csvId: "v1:x" }),
     ];
     expect(compareChoices(base, all).map((c) => c.run.id)).toEqual(["same-new", "same-old", "other-req-same-csv"]);
   });
   it("falls back to method, url and name for runs saved without a request id", () => {
     const base = s("base", { requestId: undefined, csvName: "a.csv" });
-    const all = [s("same", { requestId: undefined, csvName: "b.csv" }), s("diff", { requestId: undefined, csvName: "b.csv", urlTemplate: "https://z" })];
+    const all = [s("same", { requestId: undefined, csvName: "b.csv" }), s("diff", { requestId: undefined, csvName: "b.csv", urlTemplate: "https://z", csvId: "v1:x" })];
     expect(compareChoices(base, all).map((c) => c.run.id)).toEqual(["same"]);
+  });
+  it("puts runs of the same data ahead of newer ones, and counts a renamed copy as the same CSV", () => {
+    const base = s("base", { startedAt: "2026-10-22T10:00:00Z" });
+    const all = [
+      s("changed-new", { csvId: "v1:other", startedAt: "2026-10-21T00:00:00Z" }),
+      s("unknown", { csvId: undefined, startedAt: "2026-10-20T00:00:00Z" }),
+      s("same-data-old", { startedAt: "2026-10-19T00:00:00Z" }),
+      s("renamed", { requestId: "zzz", csvName: "copy.csv" }),
+    ];
+    const choices = compareChoices(base, all);
+    expect(choices.map((c) => c.run.id)).toEqual(["same-data-old", "changed-new", "unknown", "renamed"]);
+    expect(defaultBaseline(choices, base.startedAt)).toBe("same-data-old");
+  });
+  it("suggests a later run of the same data over an earlier one of other data, else the newest earlier one", () => {
+    const base = s("base", { startedAt: "2026-10-22T10:00:00Z" });
+    const earlier = s("earlier", { csvId: "v1:other", startedAt: "2026-10-21T00:00:00Z" });
+    const later = s("later", { startedAt: "2026-10-23T00:00:00Z" });
+    expect(defaultBaseline(compareChoices(base, [earlier, later]), base.startedAt)).toBe("later");
+    const newer = s("newer", { csvId: "v1:other", startedAt: "2026-10-23T00:00:00Z" });
+    expect(defaultBaseline(compareChoices(base, [earlier, newer]), base.startedAt)).toBe("earlier");
+    expect(defaultBaseline([], base.startedAt)).toBeUndefined();
   });
   it("is empty when nothing else is saved", () => {
     const base = s("base");

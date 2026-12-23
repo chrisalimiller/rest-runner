@@ -44,7 +44,7 @@ export function UrlCell({ label: { url, path, values } }: { label: UrlLabel }) {
 
 /** The line under a run's name: when and what it sent, and how it ended. */
 export function RunSummary({ run, mask, onOpenRun }: { run: Run; mask: (text: string) => string; onOpenRun?: (id: string) => void }) {
-  const endLabel = run.end === "cancelled" ? "Stopped by you" : run.end === "stopped-on-failure" ? "Stopped after a failure" : "Completed";
+  const endLabel = run.error ? "Stopped by an error" : run.end === "cancelled" ? "Stopped by you" : run.end === "stopped-on-failure" ? "Stopped after a failure" : "Completed";
   return (
     <p className="muted small">
       {new Date(run.startedAt).toLocaleString()} · {run.method} <span className="mono">{mask(run.urlTemplate)}</span> · {run.csvName}

@@ -171,16 +171,19 @@ export function compareRuns(base: Run, current: Run): Comparison {
     p95Ms: delta(percentile(baseMs, 95), percentile(currentMs, 95)),
   };
 
+  // Rows are paired by position, so what the CSV held comes first.
   const warnings: string[] = [];
+  const names = base.csvName === current.csvName ? "" : ` (${base.csvName} and ${current.csvName})`;
+  const byRow = "Rows are matched by row number, so they may not be the same inputs.";
+  if (!base.csvId || !current.csvId) {
+    warnings.push(`It is not known whether the runs used the same CSV data${names}, because a run was saved before this was recorded. ${byRow}`);
+  } else if (base.csvId !== current.csvId) {
+    warnings.push(`The runs used different CSV data${names}. ${byRow}`);
+  }
   if (base.totalRows !== current.totalRows || bs.completed !== cs.completed) {
     warnings.push(
       `The runs have different row counts (${bs.completed} of ${base.totalRows} sent, against ${cs.completed} of ${current.totalRows}). Rows are matched by row number; rows present in only one run are listed separately.`,
     );
-  }
-  if (base.csvName !== current.csvName) {
-    warnings.push(`The runs used different CSV files (${base.csvName} and ${current.csvName}). Rows are matched by row number, so they may not be the same inputs.`);
-  } else if (base.columns.join("\u0000") !== current.columns.join("\u0000")) {
-    warnings.push("The CSV columns differ between the runs. Rows are matched by row number only.");
   }
   if (base.method !== current.method || base.urlTemplate !== current.urlTemplate) {
     warnings.push("The runs were made with different request URLs or methods, so differences may come from the request itself.");
@@ -224,11 +227,13 @@ export interface CompareChoice {
   run: RunSummary;
   /** Same request (by id, or by method, URL and name for runs saved before ids existed). */
   sameRequest: boolean;
-  /** Same CSV file name, so rows probably line up. */
+  /** Same CSV file name or data. */
   sameCsv: boolean;
+  /** Verified to have used the same CSV data, so rows line up. */
+  sameData: boolean;
 }
 
-/** Other saved runs worth comparing with `base`: the same request first, then the same CSV file. Newest first within each. */
+/** Other saved runs worth comparing with `base`: the same request first, then the same CSV. Within each, the same data first, then newest. */
 export function compareChoices(base: RunSummary, all: RunSummary[]): CompareChoice[] {
   const out: CompareChoice[] = [];
   for (const r of all) {
@@ -237,10 +242,19 @@ export function compareChoices(base: RunSummary, all: RunSummary[]): CompareChoi
       base.requestId && r.requestId
         ? base.requestId === r.requestId
         : r.method === base.method && r.urlTemplate === base.urlTemplate && r.requestName === base.requestName;
-    const sameCsv = r.csvName === base.csvName;
-    if (sameRequest || sameCsv) out.push({ run: r, sameRequest, sameCsv });
+    const sameData = !!base.csvId && r.csvId === base.csvId;
+    const sameCsv = sameData || r.csvName === base.csvName;
+    if (sameRequest || sameCsv) out.push({ run: r, sameRequest, sameCsv, sameData });
   }
-  return out.sort((a, b) => Number(b.sameRequest) - Number(a.sameRequest) || b.run.startedAt.localeCompare(a.run.startedAt));
+  return out.sort((a, b) => Number(b.sameRequest) - Number(a.sameRequest) || Number(b.sameData) - Number(a.sameData) || b.run.startedAt.localeCompare(a.run.startedAt));
+}
+
+/** The run to compare with first: same request, preferring the same data, then the newest that started before this one. */
+export function defaultBaseline(choices: CompareChoice[], startedAt: string): string | undefined {
+  const same = choices.filter((c) => c.sameRequest);
+  const data = same.filter((c) => c.sameData);
+  const pool = data.length ? data : same;
+  return (pool.find((c) => c.run.startedAt < startedAt) ?? pool[0] ?? choices[0])?.run.id;
 }
 
 export interface JsonChange {
