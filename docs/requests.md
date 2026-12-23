@@ -10,7 +10,7 @@ Requests mode is where you build a request and read the response. The request is
 - Press **Enter** in the URL box to send.
 - **Paste a `curl` command** into the URL box to fill the request (or open a new tab when this one has work in it). See [Paste a cURL command](curl-import.md).
 - **Copy final URL** in the ⋯ menu copies the resolved URL. The URL shows `{{placeholders}}` in colour while you type (red with a wavy underline when there is no value), and the same highlighting is used in the Params, Headers and form value fields. A long URL scrolls sideways on one line when the box is idle (hover it to see the whole final URL), and wraps and grows to show every line while you edit it. Choosing POST, PUT or PATCH on a request with no body yet sets the body type to Raw JSON. An imported cURL command is named from its method and path, such as `POST /post`.
-- Open the ⋯ menu next to Send to **Show cURL** (the `curl` command Send would run), or to **Copy as cURL (Bash)** or **Copy as cURL (Windows cmd)** in one click. The command includes with environment values, script variables, auth and the body filled in. Pick **Bash / zsh** (macOS, Linux, Git Bash) or **Windows cmd** in the panel, then **Copy** it into a terminal. Placeholders with no value are listed under the command. Choose **Hide cURL** to close it; whether it is open is remembered.
+- Open the ⋯ menu next to Send to **Show cURL**, or to **Copy as cURL (Bash)** or **Copy as cURL (Windows cmd)** in one click. The command uses the current environment and script variables to fill in the URL, auth and body. It includes a note if the request has a pre-request script, since the script runs when you press Send. Pick **Bash / zsh** (macOS, Linux, Git Bash) or **Windows cmd** in the panel, then **Copy** it into a terminal. Placeholders with no value are listed under the command. If preparation fails, the panel and menu show the same reason Send would give for those values, and copying is disabled. Choose **Hide cURL** to close it. The app remembers whether the panel is open.
   - A pre-request script runs only when you press Send, so anything it changes is not in the command.
   - cmd can't pass line breaks inside an argument, so a multi-line JSON body is put on one line there (it means the same thing). Other line breaks and literal `%` or `!` cannot be represented safely in cmd: the command is unavailable and the panel explains why. Choose Bash to preserve those values.
 
@@ -72,7 +72,9 @@ The Scripts section holds a **Pre-request** and a **Post-response** script. The 
 
 ## Placeholders and variables
 
-`{{name}}` (spaces inside the braces are ignored, so `{{ name }}` works) can be used in the URL, param, header and form keys and values, the body, and every auth field. A placeholder with no value anywhere is **left as written** and sent that way. The unfilled dot and, in batch runs, the placeholder check make this easy to spot.
+`{{name}}` (spaces inside the braces are ignored, so `{{ name }}` works) can be used in the URL, param, header and form keys and values, the body, and every auth field. A placeholder with no value is **left as written**. The unfilled dot and the batch placeholder check flag names before sending. When the request gets a response, the amber **Sent with 1 unfilled placeholder** tag counts the names that were still missing after the pre-request script. Hover over the tag for the names. Earlier sends show the tag when history recorded the names.
+
+If the query or form body contains invalid Unicode, or GraphQL variables cannot be parsed as a JSON object, preparation fails before sending. A batch reports the reason for that row and continues with the other rows unless **Stop on first failure** is on.
 
 A value for a placeholder can come from three places. Later ones win:
 

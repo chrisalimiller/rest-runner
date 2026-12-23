@@ -180,6 +180,9 @@ export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironm
   }
 
   const res = outcome.ok ? outcome.response : null;
+  const unfilled = outcome.ok ? outcome.unfilledPlaceholders : undefined;
+  const unfilledLabel = unfilled?.length ? `Sent with ${unfilled.length} unfilled ${unfilled.length === 1 ? "placeholder" : "placeholders"}` : "";
+  const unfilledNames = unfilled?.map((name) => `{{${name}}}`).join(", ");
   const hasScripts = !!(scripts && (scripts.pre || scripts.post));
   const notSent = !!scripts?.pre?.error && !res;
   const cancelled = !outcome.ok && outcome.error === CANCELLED;
@@ -230,6 +233,7 @@ export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironm
           )}
           {isSample && !cancelled && <span className="viewing-tag">{sampleLabel ?? "Sample response"}</span>}
         </span>
+        {unfilledLabel && <span className="viewing-tag unfilled-tag" role="img" aria-label={`${unfilledLabel}. ${unfilledNames}`} title={unfilledNames}>{unfilledLabel}</span>}
         {earlier}
       </Band>
 

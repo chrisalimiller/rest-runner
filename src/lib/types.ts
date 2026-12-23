@@ -89,7 +89,16 @@ export interface ResponseResult {
 export type SendFailureKind = "invalid" | "timeout" | "cancelled" | "connection" | "too-large";
 
 export type SendOutcome =
-  | { ok: true; request: PreparedRequest; response: ResponseResult; sentAt: string; certificate?: CertificateUse; finalUrl?: string }
+  | {
+      ok: true;
+      request: PreparedRequest;
+      response: ResponseResult;
+      sentAt: string;
+      certificate?: CertificateUse;
+      finalUrl?: string;
+      /** Names without a value when this request was prepared for sending. */
+      unfilledPlaceholders?: string[];
+    }
   | {
       ok: false;
       request: PreparedRequest;
@@ -122,6 +131,8 @@ export interface HistoryEntry extends RunEnvironment {
   durationMs?: number;
   /** The response, with its body cut to a size local storage can hold. */
   response?: ResponseResult;
+  /** Names without a value when the request was sent. */
+  unfilledPlaceholders?: string[];
   /** Recorded with the response. Older entries don't have it. */
   retention?: HistoryRetention;
   /** Why no response came back. */

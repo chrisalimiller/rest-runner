@@ -34,6 +34,17 @@ describe("cmdQuote", () => {
 });
 
 describe("requestToCurl", () => {
+  it.each(["bash", "cmd"] as const)("shows the same preparation error and no command in %s", (shell) => {
+    const result = requestToCurl(req({
+      url: "https://api.test",
+      method: "POST",
+      bodyMode: "graphql",
+      body: "query Items { items }",
+      graphqlVariables: "[1]",
+      preScript: "rr.vars.set('x', '1')",
+    }), {}, shell);
+    expect(result).toMatchObject({ command: "", notes: ["GraphQL variables must be a JSON object.", expect.stringContaining("pre-request script")] });
+  });
   it("builds a GET with filled-in params and headers", () => {
     const r = requestToCurl(
       req({ url: "{{base}}/users", params: [row("q", "{{name}}")], headers: [row("Accept", "application/json"), row("X-Off", "1", false)] }),

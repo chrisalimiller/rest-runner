@@ -5,7 +5,7 @@ import type { Vars } from "./template";
 import type { ScriptContext } from "./testing/sandbox";
 import { createWorkerScriptRunner, type ScriptRunner } from "./testing/scriptRunner";
 import type { ScriptOutput, VarChange } from "./testing/types";
-import type { RequestDef, SendOutcome } from "./types";
+import type { PreparedRequest, RequestDef, SendFailureKind, SendOutcome } from "./types";
 
 /** How long a request's script may run before it is stopped. Same default as test suites. */
 export const REQUEST_SCRIPT_TIMEOUT_MS = 5000;
@@ -40,9 +40,8 @@ export interface ScriptedSendInput {
 }
 
 export interface ScriptedSendResult {
-  /** When the pre-request script failed this is a made-up error outcome for the request that was not sent. */
   outcome: SendOutcome;
-  /** False when the pre-request script failed and nothing was sent. */
+  /** Whether the request reached the sender. */
   sent: boolean;
   preScript?: ScriptOutput;
   postScript?: ScriptOutput;
@@ -97,34 +96,50 @@ export async function sendWithScripts(input: ScriptedSendInput): Promise<Scripte
   };
 
   let preScript: ScriptOutput | undefined;
-  if (pre.trim() !== "") {
-    preScript = await run(pre, scriptContext("pre", input, vars));
-    if (preScript.error) {
-      const request = prepareRequest(input.def, { ...input.env, ...input.data, ...vars });
-      return {
-        outcome: { ok: false, request, error: `Not sent: the pre-request script failed (${preScript.error})`, durationMs: 0, sentAt: new Date().toISOString() },
-        sent: false,
-        preScript,
-        vars,
-        changes,
-        scriptFailed: true,
-      };
-    }
-  }
-
-  const prepared = prepareRequest(input.def, { ...input.env, ...input.data, ...vars });
-  const outcome = await input.send(prepared, input.signal);
-  if (input.signal?.aborted && !outcome.ok) return null;
-
   let postScript: ScriptOutput | undefined;
-  if (outcome.ok && post.trim() !== "") {
-    const ctx = scriptContext("post", input, vars);
-    ctx.request = { method: prepared.method, url: prepared.url, headers: prepared.headers, body: prepared.body };
-    ctx.response = outcome.response;
-    postScript = await run(post, ctx);
-  }
+  let prepared: PreparedRequest | undefined;
+  let phase: "pre" | "send" | "post" = "pre";
+  const unfilled = new Set<string>();
+  const prepare = () => prepareRequest(input.def, { ...input.env, ...input.data, ...vars }, unfilled);
+  const failed = (error: string, sent: boolean, scriptFailed: boolean, kind?: SendFailureKind): ScriptedSendResult => ({
+    outcome: { ok: false, request: prepared ?? prepare(), error, kind, durationMs: 0, sentAt: new Date().toISOString() },
+    sent, preScript, postScript, vars, changes, scriptFailed,
+  });
 
-  return { outcome, sent: true, preScript, postScript, vars, changes, scriptFailed: outputFailed(preScript) || outputFailed(postScript) };
+  try {
+    if (input.signal?.aborted) return null;
+    if (pre.trim() !== "") {
+      preScript = await run(pre, scriptContext("pre", input, vars));
+      if (input.signal?.aborted) return null;
+      if (preScript.error) return failed(`Not sent: the pre-request script failed (${preScript.error})`, false, true);
+    }
+
+    prepared = prepare();
+    if (prepared.error) return failed(prepared.error, false, outputFailed(preScript), "invalid");
+    phase = "send";
+    const outcome = await input.send(prepared, input.signal);
+    if (input.signal?.aborted) return null;
+
+    if (outcome.ok && post.trim() !== "") {
+      phase = "post";
+      const ctx = scriptContext("post", input, vars);
+      ctx.request = { method: prepared.method, url: prepared.url, headers: prepared.headers, body: prepared.body };
+      ctx.response = outcome.response;
+      postScript = await run(post, ctx);
+      if (input.signal?.aborted) return null;
+    }
+
+    return {
+      outcome: outcome.ok && unfilled.size ? { ...outcome, unfilledPlaceholders: [...unfilled] } : outcome,
+      sent: true, preScript, postScript, vars, changes, scriptFailed: outputFailed(preScript) || outputFailed(postScript),
+    };
+  } catch (err) {
+    if (input.signal?.aborted) return null;
+    if (phase === "pre") return failed("Not sent: the pre-request script could not run.", false, true);
+    if (phase === "post") return failed("The post-response script could not run.", true, true);
+    const error = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+    return failed(error || "The request could not be sent.", true, outputFailed(preScript), "connection");
+  }
 }
 
 /** Plain-language notes about what the scripts did, for the run explorer and reports. */

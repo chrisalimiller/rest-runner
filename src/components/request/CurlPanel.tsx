@@ -85,7 +85,7 @@ export function CurlPanel({ def, vars, envName }: Props) {
       <div className="curl-body">
       {empty ? (
         <p className="muted small">Enter a URL to see the command.</p>
-      ) : (
+      ) : result.command && (
         <pre className="curl-command">
           <RainbowText text={shown} language="plain" />
         </pre>
@@ -97,11 +97,11 @@ export function CurlPanel({ def, vars, envName }: Props) {
           {result.unresolved.map((n) => (
             <code key={n} className="var-chip">{`{{${n}}}`}</code>
           ))}
-          , so {result.unresolved.length === 1 ? "it stays" : "they stay"} in the command as written.
+          {result.command ? ", so " + (result.unresolved.length === 1 ? "it stays" : "they stay") + " in the command as written." : "."}
         </p>
       )}
-      {!empty && result.notes.map((n) => (
-        <p key={n} className="muted small">
+      {!empty && result.notes.map((n, index) => (
+        <p key={n} className={!result.command && index === 0 ? "warning small" : "muted small"}>
           {n}
         </p>
       ))}

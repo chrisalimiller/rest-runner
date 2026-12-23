@@ -212,8 +212,8 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
   };
   const postmanWarning = usesPostman(def.preScript ?? "") || usesPostman(def.postScript ?? "") ? POSTMAN_WARNING : undefined;
   const noUrl = def.url.trim() === "";
-  const bashCurl = requestToCurl(urlInputs.def, urlInputs.envVars, "bash", certificates).command;
-  const cmdCurl = requestToCurl(urlInputs.def, urlInputs.envVars, "cmd", certificates).command;
+  const bashCurl = requestToCurl(def, envVars, "bash", certificates);
+  const cmdCurl = requestToCurl(def, envVars, "cmd", certificates);
   const fullMenu: MenuItem[] | undefined = menuItems && [
     ...menuItems,
     { label: "Copy final URL", onSelect: () => copyToClipboard(finalUrl, "Copied the URL"), disabled: !finalUrl, separated: true },
@@ -221,13 +221,15 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
     { label: curlOpen ? "Hide cURL" : "Show cURL", onSelect: () => setCurlOpen((o) => !o) },
     {
       label: "Copy as cURL (Bash)",
-      onSelect: () => copyToClipboard(bashCurl, "Copied the cURL command (Bash)"),
-      disabled: noUrl || !bashCurl,
+      onSelect: () => copyToClipboard(bashCurl.command, "Copied the cURL command (Bash)"),
+      disabled: noUrl || !bashCurl.command,
+      title: !bashCurl.command ? bashCurl.notes[0] : undefined,
     },
     {
       label: "Copy as cURL (Windows cmd)",
-      onSelect: () => copyToClipboard(cmdCurl, "Copied the cURL command (Windows cmd)"),
-      disabled: noUrl || !cmdCurl,
+      onSelect: () => copyToClipboard(cmdCurl.command, "Copied the cURL command (Windows cmd)"),
+      disabled: noUrl || !cmdCurl.command,
+      title: !cmdCurl.command ? cmdCurl.notes[0] : undefined,
     },
   ];
 
@@ -328,7 +330,7 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
 
       <div className="request-editor-content">
         {banner}
-        {curlOpen && fullMenu && <CurlPanel def={urlInputs.def} vars={urlInputs.envVars} envName={envName} />}
+        {curlOpen && fullMenu && <CurlPanel def={def} vars={envVars} envName={envName} />}
 
         <RequestTabs
           tabs={tabs}
