@@ -1,8 +1,10 @@
-import { guardStyle } from "../../lib/environments";
+import { guardStyle, type Environment } from "../../lib/environments";
+import type { RunEnvironment } from "../../lib/runEnvironment";
+import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { parseCsv } from "../../lib/csv";
 import type { Vars } from "../../lib/template";
-import { checkCounts, failureLine, latestCaseResult } from "../../lib/testing/caseStatus";
+import { caseDiscLabel, checkCounts, failureLine, latestCaseResult, type TryResult } from "../../lib/testing/caseStatus";
 import { listPickableRequests } from "../../lib/testing/requestSources";
 import { caseTally, runningLabel, type CaseTally } from "../../lib/testing/progress";
 import { duplicateCase, newTestCase } from "../../lib/testing/suites";
@@ -50,10 +52,12 @@ interface Props {
   onTryCase: (tc: TestCase) => void;
   onTryUpTo: (tc: TestCase) => void;
   tryingCaseId: string | null;
-  tryResults: Record<string, CaseResult>;
+  tryingEnvironment?: RunEnvironment;
+  tryResults: Record<string, TryResult>;
   latestRun: TestRun | null;
   envVars: Vars;
   envName?: string;
+  currentEnvironment?: Environment | null;
   /** The selected environment has a colour: Run suite is outlined and says where it runs. */
   guard?: { color: "green" | "blue" | "amber" | "red"; cssColor: string; runSuite: string } | null;
   notice: string | null;
@@ -332,7 +336,8 @@ export function SuiteEditor(props: Props) {
             const group = groups[phase];
             const groupAt = group.findIndex((s) => s.testCase.id === c.id);
             const title = grouped && (di === 0 || caseRuns(displayed[di - 1].testCase) !== phase) ? GROUP_TITLES[phase] : null;
-            const latest = latestCaseResult(c.id, props.tryResults[c.id], props.latestRun);
+            const tried = props.tryResults[c.id];
+            const latest = latestCaseResult(c.id, tried, props.latestRun);
             const disc: Disc = !c.enabled ? "skipped" : props.running ? "running" : latest ? (latest.passed ? "passed" : "failed") : "none";
             const tally = disc === "running" && props.live ? caseTally(props.live.results, c.id) : undefined;
             const open = openCaseId === c.id;
@@ -358,7 +363,7 @@ export function SuiteEditor(props: Props) {
                     onKeyDown={(e) => onHandleKey(e, c)}
                     onBlur={() => lifted?.id === c.id && lifted.how === "keyboard" && setLifted(null)}
                   >
-                    <StatusDisc disc={disc} n={di + 1} tally={tally} />
+                    <StatusDisc disc={disc} n={di + 1} tally={tally} tried={tried} currentEnvironment={props.currentEnvironment} />
                   </button>
                   <span className="step-line" />
                 </div>
@@ -397,7 +402,8 @@ export function SuiteEditor(props: Props) {
                       onTry={() => props.onTryCase(c)}
                       onTryUpTo={() => props.onTryUpTo(c)}
                       trying={props.tryingCaseId === c.id}
-                      tryResult={props.tryResults[c.id] ?? null}
+                      tryingEnvironment={props.tryingCaseId === c.id ? props.tryingEnvironment : undefined}
+                      tryResult={tried ?? null}
                       latest={latest}
                       sourceName={source?.path.join(" › ")}
                       onRefreshFromSource={source ? () => updateCase({ ...c, request: { ...structuredClone(source.request), id: c.request.id } }) : undefined}
@@ -406,10 +412,11 @@ export function SuiteEditor(props: Props) {
                       onOpenFlow={props.onOpenFlow}
                       envVars={props.envVars}
                       envName={props.envName}
+                      currentEnvironment={props.currentEnvironment}
                       locked={props.running}
                     />
                   ) : (
-                    <CaseSummary testCase={c} latest={latest} locked={props.running} onOpen={() => onOpenCase(c.id)} onToggle={(enabled) => updateCase({ ...c, enabled })} />
+                    <CaseSummary testCase={c} latest={latest} tried={tried} currentEnvironment={props.currentEnvironment} locked={props.running} onOpen={() => onOpenCase(c.id)} onToggle={(enabled) => updateCase({ ...c, enabled })} />
                   )}
                 </div>
               </section>
@@ -445,21 +452,25 @@ export function SuiteEditor(props: Props) {
   );
 }
 
-function StatusDisc({ disc, n, tally }: { disc: Disc; n: number; tally?: CaseTally }) {
-  if (disc === "passed")
+function StatusDisc({ disc, n, tally, tried, currentEnvironment }: { disc: Disc; n: number; tally?: CaseTally; tried?: TryResult; currentEnvironment?: Environment | null }) {
+  if (disc === "passed") {
+    const label = caseDiscLabel(true, tried, currentEnvironment);
     return (
-      <span className="disc passed" title="Passed">
+      <span className="disc passed" title={label}>
         <CheckIcon />
-        <span className="visually-hidden">Passed</span>
+        <span className="visually-hidden">{label}</span>
       </span>
     );
-  if (disc === "failed")
+  }
+  if (disc === "failed") {
+    const label = caseDiscLabel(false, tried, currentEnvironment);
     return (
-      <span className="disc failed" title="Failed">
+      <span className="disc failed" title={label}>
         <CrossIcon />
-        <span className="visually-hidden">Failed</span>
+        <span className="visually-hidden">{label}</span>
       </span>
     );
+  }
   if (disc === "running") {
     const counted = tally && tally.passed + tally.failed > 0;
     return (
@@ -483,7 +494,7 @@ function StatusDisc({ disc, n, tally }: { disc: Disc; n: number; tally?: CaseTal
 }
 
 /** A closed case: one line with its checkbox, name, method, path, checks and the variables it sets. */
-function CaseSummary({ testCase: c, latest, locked, onOpen, onToggle }: { testCase: TestCase; latest: CaseResult | null; locked: boolean; onOpen: () => void; onToggle: (enabled: boolean) => void }) {
+function CaseSummary({ testCase: c, latest, tried, currentEnvironment, locked, onOpen, onToggle }: { testCase: TestCase; latest: CaseResult | null; tried?: TryResult; currentEnvironment?: Environment | null; locked: boolean; onOpen: () => void; onToggle: (enabled: boolean) => void }) {
   const counts = latest ? checkCounts(latest) : null;
   const sets = latest?.passed ? detectVarSets(c.postScript) : [];
   const failed = c.enabled && latest && !latest.passed;
@@ -504,6 +515,9 @@ function CaseSummary({ testCase: c, latest, locked, onOpen, onToggle }: { testCa
             <span className="small muted">Skipped</span>
           ) : (
             <>
+              {tried && tried.environmentName !== undefined && (
+                <RunEnvironmentLabel run={tried} current={currentEnvironment} />
+              )}
               {counts && counts.total > 0 && (
                 <span className={`small ${latest?.passed ? "tone-ok" : "tone-bad"}`}>
                   {counts.passed}/{counts.total} checks
