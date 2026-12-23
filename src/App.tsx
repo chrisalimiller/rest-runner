@@ -42,7 +42,7 @@ import {
   move,
   newCollection,
   newFolder,
-  remove,
+  removeImported,
   removeWithRestore,
   rename,
   requestDiffers,
@@ -157,7 +157,7 @@ interface CurlBannerState {
   envName: string;
   notes: CurlNote[];
   summary: string;
-  /** Set when the import also saved the request: Undo removes it again (and the collection, if the import made one). */
+  /** Set when the import also saved the request: Undo removes it again (and the collection, if the import made one and nothing was added to it). */
   saved?: { requestId: string; collectionId?: string };
 }
 
@@ -735,11 +735,8 @@ export default function App({ active = true, shell, command }: Props) {
       toast.show({
         message: `Saved ${defs.length} requests to ${place}`,
         onUndo: () => {
-          setCollections((c) => {
-            let out = ids.reduce((acc, id) => remove(acc, id), c);
-            if (folder) out = remove(out, folder.id);
-            return "newCollection" in choice.destination ? remove(out, dest.collectionId) : out;
-          });
+          const made = [...(folder ? [folder.id] : []), ...("newCollection" in choice.destination ? [dest.collectionId] : [])];
+          setCollections((c) => removeImported(c, ids, made));
           applyTabs((s) => s.tabs.filter((t) => ids.includes(t.def.id)).reduce((acc, t) => discardTab(acc, t.id, displayOrder(acc.tabs, collections)), s));
         },
       });
@@ -758,7 +755,7 @@ export default function App({ active = true, shell, command }: Props) {
     else applyTabs((s) => discardTab(s, tabId, displayOrder(s.tabs, collections)));
     if (b.saved) {
       const { requestId, collectionId } = b.saved;
-      setCollections((c) => remove(collectionId ? remove(c, collectionId) : c, requestId));
+      setCollections((c) => removeImported(c, [requestId], collectionId ? [collectionId] : []));
     }
     dropCurlBanner(tabId);
   };
