@@ -19,6 +19,7 @@ function mk(id: string, specs: SendOutcome[], extra: Partial<Parameters<typeof b
     id,
     request: { ...newRequest(), id: "req1", name: "R", url: "https://a.test/{{id}}" },
     csvName: "d.csv",
+    csvId: "v1:d",
     columns: ["id"],
     totalRows: specs.length,
     options: DEFAULT_BATCH_OPTIONS,

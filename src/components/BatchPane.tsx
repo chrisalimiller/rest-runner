@@ -6,12 +6,13 @@ import { usableSecrets } from "../lib/redactStorage";
 import { storedSecrets } from "../lib/secrets";
 import { CaptureEditor, type CaptureSample } from "./CaptureEditor";
 import { checkCsvFile, parseCsv, type CsvData } from "../lib/csv";
+import { csvIdentity } from "../lib/csvIdentity";
 import { statusClass } from "../lib/format";
 import { sendRequest } from "../lib/http";
 import { newId } from "../lib/ids";
 import { buildRun, entryNotes, type RunEntry } from "../lib/run";
 import { getRun, listRuns, saveRun } from "../lib/runStore";
-import { loadSelection, matchingRuns, rowStatuses, saveSelection, type RowStatus } from "../lib/rowSelection";
+import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, type Marks } from "../lib/rowSelection";
 import { prepareRequest, requestPlaceholders } from "../lib/request";
 import { requestScriptRunner } from "../lib/requestScripts";
 import type { ScriptExportInput } from "../lib/scriptExport";
@@ -48,6 +49,8 @@ interface Props {
 interface LoadedFile {
   name: string;
   data: CsvData;
+  /** `csvIdentity` of the data. */
+  id: string;
 }
 
 type Filter = "all" | "failed";
@@ -72,10 +75,13 @@ const NO_VARS: Vars = {};
 
 export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, confirmProduction, onRunningChange, onWideChange, onRunSaved, onOpenRun }: Props) {
   const [file, setFile] = useState<LoadedFile | null>(null);
-  /** 0-based CSV rows the next run will send. Remembered per file. */
+  /** 0-based CSV rows the next run will send. Remembered per CSV contents. */
   const [selected, setSelectedRows] = useState<Set<number>>(new Set());
-  /** What the latest saved runs of this request and CSV did with each row. */
-  const [statuses, setStatuses] = useState<ReadonlyMap<number, RowStatus>>(new Map());
+  /** A selection was remembered for a file of this name with other contents, so every row is selected. */
+  const [fileChanged, setFileChanged] = useState(false);
+  /** What the latest saved runs of this request and data did with each row. */
+  const [marks, setMarks] = useState<Marks | null>(null);
+  const [takePick] = useState(latestOnly);
   const [fileError, setFileError] = useState<string | null>(null);
   const [options, setOptions] = useState<BatchOptions>(() => ({ ...DEFAULT_BATCH_OPTIONS, ...load(OPTIONS_KEY, {}, isPlainObject) }));
   const [results, setResults] = useState<BatchItemResult[]>([]);
@@ -118,32 +124,33 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const setSelection = useCallback(
     (next: Set<number>) => {
       setSelectedRows(next);
-      if (file) saveSelection(file.name, file.data.rows.length, next);
+      if (file) saveSelection(file.id, file.name, next);
     },
     [file],
   );
 
-  // What earlier saved runs of this request and CSV did with each row, so "not yet run" and "failed" can be picked.
+  // What earlier saved runs of this request and data did with each row, so "not yet run" and "failed" can be picked.
+  const marksWanted = file ? marksKey(file.id, def.id) : "";
+  const statuses = marksFor(marks, marksWanted);
   useEffect(() => {
-    if (!file) {
-      setStatuses(new Map());
-      return;
-    }
+    if (!file) return;
     let live = true;
     void (async () => {
+      let found = rowStatuses([]);
       try {
         // Only the newest few runs: loading every saved run of a large CSV would be slow and older ones are rarely needed.
-        const mine = matchingRuns(await listRuns(), file.name, def.id, def.url).slice(-RUNS_FOR_STATUS);
+        const mine = matchingRuns(await listRuns(), file.id, def.id).slice(-RUNS_FOR_STATUS);
         const runs = (await Promise.all(mine.map((r) => getRun(r.id)))).filter((r) => r !== undefined);
-        if (live) setStatuses(rowStatuses(runs));
+        found = rowStatuses(runs);
       } catch {
-        if (live) setStatuses(new Map());
+        /* no marks */
       }
+      if (live) setMarks({ key: marksWanted, statuses: found });
     })();
     return () => {
       live = false;
     };
-  }, [file, def.id, def.url, savedRunId]);
+  }, [file, def.id, marksWanted, savedRunId]);
 
   // While running, move buffered results into state a few times a second instead of on every response.
   useEffect(() => {
@@ -175,21 +182,27 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
 
   const onPick = async (f: File | undefined) => {
     if (!f) return;
+    const isLatest = takePick();
     try {
       const text = await f.text();
+      if (!isLatest()) return;
       const problem = checkCsvFile(f.name, text);
       if (problem) {
         setFileError(problem);
         return;
       }
       const data = parseCsv(text);
-      setFile({ name: f.name, data });
-      setSelectedRows(loadSelection(f.name, data.rows.length));
+      const id = csvIdentity(data);
+      const remembered = loadSelection(id, f.name, data.rows.length);
+      setFile({ name: f.name, data, id });
+      setSelectedRows(remembered.selected);
+      setFileChanged(remembered.changed);
       setFileError(data.rows.length === 0 ? "No data rows found. The first line must be the column names." : null);
       setResults([]);
       setEnd(null);
       setSelected(null);
     } catch (e) {
+      if (!isLatest()) return;
       setFileError(`Could not read the file: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       if (inputRef.current) inputRef.current.value = "";
@@ -274,6 +287,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
         id: newId(),
         request: snapshot,
         csvName: file.name,
+        csvId: file.id,
         columns,
         totalRows: runRows.length,
         options: runOptions,
@@ -372,7 +386,12 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
         </div>
 
         {fileError && <p className="warning small">{fileError}</p>}
-        {file && !wide && <RowPicker key={file.name} csv={file.data} selected={selected} onChange={setSelection} statuses={statuses} hasHistory={statuses.size > 0} disabled={running} />}
+        {file && fileChanged && (
+          <p className="warning small" role="status">
+            {file.name} has changed since its rows were last selected, so that selection was cleared and all rows are selected.
+          </p>
+        )}
+        {file && !wide && <RowPicker key={file.id} csv={file.data} selected={selected} onChange={setSelection} statuses={statuses} hasHistory={statuses.size > 0} disabled={running} />}
         {file?.data.warnings.map((w) => (
           <p key={w} className="warning small">
             {w}

@@ -43,6 +43,8 @@ export interface RunSummary {
   method: string;
   urlTemplate: string;
   csvName: string;
+  /** Identity of the whole CSV's data (`csvIdentity`), the same on a re-run of some of its rows. Missing on old runs. */
+  csvId?: string;
   /** Name of the environment used, if any. */
   environmentName?: string;
   totalRows: number;
@@ -186,6 +188,7 @@ export interface RunInput {
   id: string;
   request: RequestDef;
   csvName: string;
+  csvId?: string;
   columns: string[];
   totalRows: number;
   options: BatchOptions;
@@ -279,6 +282,7 @@ export function buildRun(input: RunInput): Run {
     method: input.request.method,
     urlTemplate: input.request.url,
     csvName: input.csvName,
+    csvId: input.csvId,
     environmentName: input.environmentName,
     totalRows: input.totalRows,
     startedAt: input.startedAt,

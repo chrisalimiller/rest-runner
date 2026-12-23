@@ -94,25 +94,46 @@ export function rowStatuses(runs: Run[]): Map<number, RowStatus> {
   return map;
 }
 
-/** Picks the saved runs that belong to this CSV and request, oldest first. */
-export function matchingRuns<T extends { csvName: string; requestId?: string; urlTemplate: string; startedAt: string }>(
-  runs: T[],
-  csvName: string,
-  requestId: string,
-  url: string,
-): T[] {
-  return runs
-    .filter((r) => r.csvName === csvName && (r.requestId ? r.requestId === requestId : r.urlTemplate === url))
-    .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+/**
+ * The saved runs of this request over this data, oldest first. A run saved before identities existed cannot be
+ * verified, so it never matches, whatever its file was called.
+ */
+export function matchingRuns<T extends { csvId?: string; requestId?: string; startedAt: string }>(runs: T[], csvId: string, requestId: string): T[] {
+  return runs.filter((r) => r.csvId === csvId && r.requestId === requestId).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 }
 
-// ---- Remembering which rows were selected, per CSV file ----
+/** Last-run marks, with what they were read for. */
+export interface Marks {
+  key: string;
+  statuses: ReadonlyMap<number, RowStatus>;
+}
+
+export const marksKey = (csvId: string, requestId: string) => `${requestId}\n${csvId}`;
+
+const NO_MARKS: ReadonlyMap<number, RowStatus> = new Map();
+
+/** The marks to show: none while the ones held were read for another file or request. */
+export function marksFor(marks: Marks | null, key: string): ReadonlyMap<number, RowStatus> {
+  return marks?.key === key ? marks.statuses : NO_MARKS;
+}
+
+/** For reads that can finish out of order: call it when one starts, and ask the result whether a newer one has started. */
+export function latestOnly(): () => () => boolean {
+  let newest = 0;
+  return () => {
+    const mine = ++newest;
+    return () => mine === newest;
+  };
+}
+
+// ---- Remembering which rows were selected, per CSV contents ----
 
 const SELECTION_KEY = "rest-runner.batch-selection";
 const MAX_REMEMBERED = 50;
 
+/** Stored under the data's identity. Entries saved before identities existed are stored under the file name instead. */
 interface Remembered {
-  rows: number;
+  name: string;
   /** Inclusive [start, end] runs of 0-based row indices. */
   ranges: [number, number][];
 }
@@ -137,19 +158,26 @@ export function fromRanges(ranges: [number, number][], count: number): Set<numbe
 const validRanges = (x: unknown): x is [number, number][] =>
   Array.isArray(x) && x.every((r) => Array.isArray(r) && r.length === 2 && Number.isInteger(r[0]) && Number.isInteger(r[1]));
 
-/** The rows chosen last time for a file of this name and size, or every row when there is nothing usable. */
-export function loadSelection(csvName: string, count: number): Set<number> {
-  const all = load<Record<string, unknown>>(SELECTION_KEY, {}, isPlainObject);
-  const hit = all[csvName];
-  if (isPlainObject(hit) && hit.rows === count && validRanges(hit.ranges)) return fromRanges(hit.ranges, count);
-  return new Set(Array.from({ length: count }, (_, i) => i));
+const loadRemembered = () => load<Record<string, unknown>>(SELECTION_KEY, {}, isPlainObject);
+
+/**
+ * The rows chosen last time for this data, or every row when there is nothing usable. `changed` says a selection
+ * was remembered for a file of this name whose contents were different or unknown.
+ */
+export function loadSelection(csvId: string, csvName: string, count: number): { selected: Set<number>; changed: boolean } {
+  const all = loadRemembered();
+  const hit = all[csvId];
+  if (isPlainObject(hit) && validRanges(hit.ranges)) return { selected: fromRanges(hit.ranges, count), changed: false };
+  const changed = Object.entries(all).some(([key, entry]) => key === csvName || (isPlainObject(entry) && entry.name === csvName));
+  return { selected: new Set(Array.from({ length: count }, (_, i) => i)), changed };
 }
 
-export function saveSelection(csvName: string, count: number, selected: ReadonlySet<number>): void {
-  const all = load<Record<string, unknown>>(SELECTION_KEY, {}, isPlainObject);
-  delete all[csvName]; // re-insert last so the oldest entries are the ones dropped
-  const entry: Remembered = { rows: count, ranges: toRanges(selected) };
-  const next = { ...all, [csvName]: entry };
+export function saveSelection(csvId: string, csvName: string, selected: ReadonlySet<number>): void {
+  const all = loadRemembered();
+  delete all[csvId]; // re-insert last so the oldest entries are the ones dropped
+  delete all[csvName]; // an entry from before identities is replaced
+  const entry: Remembered = { name: csvName, ranges: toRanges(selected) };
+  const next = { ...all, [csvId]: entry };
   const keys = Object.keys(next);
   for (const k of keys.slice(0, Math.max(0, keys.length - MAX_REMEMBERED))) delete next[k];
   save(SELECTION_KEY, next);
