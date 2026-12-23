@@ -32,6 +32,21 @@ function fakeSend(statusFor: (req: PreparedRequest) => number | "error", delay =
 const opts = { concurrency: 3, delayMs: 0, stopOnFailure: false, httpErrorsFail: true };
 
 describe("runBatch", () => {
+  it("records an invalid query row and still sends the other three rows", async () => {
+    const request = { ...def, params: [{ id: "q", key: "q", value: "{{value}}", enabled: true }] };
+    const input = ["one", "\uD800", "three", "four"].map((value, i) => ({ id: String(i + 1), value }));
+    const calls: string[] = [];
+    const f = fakeSend((req) => { calls.push(req.url); return 200; });
+    const results: BatchItemResult[] = [];
+    expect(await runBatch(request, input, opts, f.send, (r) => results.push(r), new AbortController().signal)).toBe("completed");
+    expect(results).toHaveLength(4);
+    expect(results.find((r) => r.index === 1)).toMatchObject({
+      sent: false, failed: true, outcome: { ok: false, kind: "invalid", error: "The query contains invalid Unicode." },
+    });
+    expect(calls.sort()).toEqual([
+      "https://api.test/items/1?q=one", "https://api.test/items/3?q=three", "https://api.test/items/4?q=four",
+    ]);
+  });
   it("sends one request per row with placeholders filled, within the concurrency limit", async () => {
     const f = fakeSend(() => 200);
     const results: BatchItemResult[] = [];

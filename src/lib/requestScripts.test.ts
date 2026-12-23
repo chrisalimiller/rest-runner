@@ -28,6 +28,46 @@ function req(extra: Partial<RequestDef>): RequestDef {
 const base = { env: { host: "api.test" }, data: {}, vars: {}, iteration: 0, scripts: inlineScriptRunner };
 
 describe("sendWithScripts", () => {
+  it("returns an invalid outcome before calling the sender when preparation fails", async () => {
+    const server = fakeServer();
+    const def = req({ method: "POST", bodyMode: "graphql", graphqlVariables: "[]" });
+    const result = await sendWithScripts({ ...base, def, send: server.send });
+    expect(result).toMatchObject({ sent: false, outcome: { ok: false, kind: "invalid", error: "GraphQL variables must be a JSON object." } });
+    expect(server.sent).toEqual([]);
+  });
+
+  it.each(["pre", "send", "post"] as const)("handles unexpected rejection during %s", async (phase) => {
+    const server = fakeServer();
+    const rejected = async () => { throw new Error("synthetic-sensitive-value"); };
+    const def = req({ preScript: phase === "pre" ? "pre" : "", postScript: phase === "post" ? "post" : "" });
+    const result = await sendWithScripts({ ...base, def, send: phase === "send" ? rejected : server.send, scripts: rejected });
+    expect(result).toMatchObject({ sent: phase !== "pre", outcome: { ok: false } });
+    expect(JSON.stringify(result?.outcome)).not.toContain("synthetic-sensitive-value");
+  });
+
+  it("returns null when Stop interrupts a script runner", async () => {
+    const server = fakeServer();
+    const controller = new AbortController();
+    const scripts = async () => {
+      controller.abort();
+      throw new Error("stopped");
+    };
+    expect(await sendWithScripts({ ...base, def: req({ preScript: "pre" }), send: server.send, scripts, signal: controller.signal })).toBeNull();
+    expect(server.sent).toEqual([]);
+  });
+
+  it("records the missing names at dispatch, including encoded fields and excluding ignored auth", async () => {
+    const server = fakeServer();
+    const def = req({
+      params: [{ id: "q", key: "q", value: "{{filled}} {{missing}} {{missing}}", enabled: true }],
+      headers: [{ id: "auth", key: "Authorization", value: "Custom", enabled: true }],
+      auth: { type: "bearer", token: "{{ignored}}" },
+      preScript: 'rr.vars.set("filled", "")',
+      postScript: 'rr.vars.set("missing", "now available")',
+    });
+    const result = await sendWithScripts({ ...base, def, send: server.send });
+    expect(result?.outcome).toMatchObject({ ok: true, unfilledPlaceholders: ["missing"] });
+  });
   it("fills placeholders from variables the pre-request script sets", async () => {
     const server = fakeServer();
     const def = req({ url: "https://{{host}}/items/{{id}}", preScript: `rr.vars.set("id", "42"); console.log("pre ran")` });

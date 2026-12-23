@@ -19,6 +19,9 @@ function gql(p: Partial<RequestDef> = {}): RequestDef {
 }
 
 describe("prepareRequest for GraphQL", () => {
+  it("never echoes malformed variables JSON", () => {
+    expect(prepareRequest(gql({ graphqlVariables: "synthetic-sensitive-value" })).error).toBe("GraphQL variables are not valid JSON.");
+  });
   it("sends the standard JSON body with query, variables and operationName", () => {
     const p = prepareRequest(gql({ graphqlVariables: '{"id": 7}', graphqlOperationName: "Q" }));
     expect(JSON.parse(p.body!)).toEqual({ query: "query($id: ID!) { user(id: $id) { name } }", variables: { id: 7 }, operationName: "Q" });

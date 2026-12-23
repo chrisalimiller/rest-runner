@@ -10,6 +10,14 @@ function entry(p: Partial<HistoryEntry> = {}): HistoryEntry {
 const response = { status: 201, statusText: "Created", headers: [] as [string, string][], body: "{}", sizeBytes: 2, durationMs: 142 };
 
 describe("historyOutcome", () => {
+  it("restores recorded unfilled names even when only the response status was kept", () => {
+    const [recorded, legacy, malformed] = cleanHistory([
+      { ...entry(), unfilledPlaceholders: ["id"] }, entry(), { ...entry(), unfilledPlaceholders: ["id", 123] },
+    ]);
+    expect(historyOutcome(recorded)).toHaveProperty("unfilledPlaceholders", ["id"]);
+    expect(historyOutcome(legacy)).not.toHaveProperty("unfilledPlaceholders");
+    expect(historyOutcome(malformed)).not.toHaveProperty("unfilledPlaceholders");
+  });
   it("shows the kept response", () => {
     const o = historyOutcome(entry({ response }));
     expect(o.ok && o.response.status).toBe(201);

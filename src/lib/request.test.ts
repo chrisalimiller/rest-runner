@@ -26,6 +26,13 @@ describe("appendQuery", () => {
 });
 
 describe("prepareRequest", () => {
+  it.each([
+    ["query", { params: [row("q", "{{bad}}")] }, "The query contains invalid Unicode."],
+    ["form body", { method: "POST", bodyMode: "urlencoded", formBody: [row("q", "{{bad}}")] }, "The form body contains invalid Unicode."],
+    ["API key in the query", { auth: { type: "apikey", key: "q", value: "{{bad}}", addTo: "query" } }, "The query contains invalid Unicode."],
+  ] satisfies [string, Partial<RequestDef>, string][])("reports invalid Unicode in the %s without echoing the value", (_, fields, error) => {
+    expect(prepareRequest(req({ url: "https://api.test", ...fields }), { bad: "synthetic-sensitive-value\uD800" }).error).toBe(error);
+  });
   it("skips disabled and blank rows", () => {
     const p = prepareRequest(
       req({ url: "https://a.com", params: [row("a", "1"), row("b", "2", false), row("", "x")], headers: [row("X-One", "1"), row("X-Two", "2", false)] }),
