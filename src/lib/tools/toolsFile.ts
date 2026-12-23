@@ -142,6 +142,8 @@ export interface ToolsImport {
   collections: Collection[];
   /** Ids of imported tools that replaced one already here: their unsaved Build edits no longer match. */
   replacedIds: string[];
+  /** Tools whose locked environment is not here, so they follow the app. */
+  unlocked: string[];
   counts: { tools: [added: number, replaced: number]; requests: [number, number] };
 }
 
@@ -180,11 +182,13 @@ export function mergeRequests(collections: Collection[], incoming: unknown): { c
  * ones here, which a lock may point at; null leaves the locks as the file has them, for the Import dialog to settle.
  */
 export function mergeToolsAndRequests(incomingTools: unknown, incomingRequests: unknown, current: { tools: Tool[]; collections: Collection[] }, environments: readonly Environment[] | null): ToolsImport {
-  const cleaned = environments ? cleanImportedTools(incomingTools).map((t) => arriveTool(t, environments)) : cleanImportedTools(incomingTools);
+  const incoming = cleanImportedTools(incomingTools);
+  const cleaned = environments ? incoming.map((t) => arriveTool(t, environments)) : incoming;
+  const unlocked = incoming.filter((t, i) => t.settings.environment.kind !== cleaned[i].settings.environment.kind).map((t) => t.name);
   const tools = mergeById(current.tools, cleaned);
   const reqs = mergeRequests(current.collections, incomingRequests);
   const replacedIds = cleaned.filter((t) => current.tools.some((x) => x.id === t.id)).map((t) => t.id);
-  return { tools: tools.list, collections: reqs.collections, replacedIds, counts: { tools: [tools.added, tools.replaced], requests: reqs.counts } };
+  return { tools: tools.list, collections: reqs.collections, replacedIds, unlocked, counts: { tools: [tools.added, tools.replaced], requests: reqs.counts } };
 }
 
 /**

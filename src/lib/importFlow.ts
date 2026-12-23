@@ -1,7 +1,7 @@
 import { cloneWithNewIds, countRequests, type Collection, type FolderNode, type RequestNode, type TreeNode } from "./collections";
 import { defaultEnvColor, newEnvironment, type Environment } from "./environments";
 import { importWorkspace, type Workspace } from "./workspace";
-import { arriveTool } from "./tools/environment";
+import { arriveTool, lostLockNote } from "./tools/environment";
 import { newId } from "./ids";
 import {
   envNameFromFile,
@@ -273,6 +273,8 @@ export function uniqueName(name: string, taken: ReadonlySet<string>): string {
 export interface ImportOutcome {
   workspace: Workspace;
   importedEnvironments: ReadonlyMap<string, Environment>;
+  /** Item keys of the tools whose locked environment is not here, so they will follow the app. */
+  unlocked: ReadonlySet<string>;
   /** For each choice, whether its name clashes with something already there (or imported earlier). */
   clashes: boolean[];
   /** Checked choices that clash and have no resolution yet. */
@@ -493,6 +495,7 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
     if (env) importedEnvironments.set(source, env);
   }
   const toolLocks = new Map<string, string | null>();
+  const unlocked = new Set<string>();
   for (const { id, choice } of imported) {
     let chosen: string | null = null;
     if (choice.item.needs?.length) {
@@ -506,6 +509,11 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
       if (applied.environmentId !== setup.defaultEnvironmentId || (incoming && setup.useImportedLock === false)) chosen = applied.environmentId;
     }
     toolLocks.set(id, chosen);
+    const arrived = ws.tools.find((t) => t.id === id)!;
+    if (chosen === null && arriveTool(arrived, ws.environments, environmentIds).settings.environment.kind !== arrived.settings.environment.kind) {
+      unlocked.add(choice.item.key);
+      warn(lostLockNote(arrived.name));
+    }
   }
   ws = {
     ...ws,
@@ -515,7 +523,7 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
       return chosen === null ? arriveTool(t, ws.environments, environmentIds) : { ...t, settings: { ...t.settings, environment: { kind: "locked", environmentId: chosen } } };
     }),
   };
-  return { workspace: ws, importedEnvironments, clashes, unresolved, lines, warnings, counts, samples };
+  return { workspace: ws, importedEnvironments, unlocked, clashes, unresolved, lines, warnings, counts, samples };
 }
 
 /** Sets the same resolution on every checked, clashing item that has none (the "apply to all clashes" shortcut). */

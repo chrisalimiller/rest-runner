@@ -41,6 +41,8 @@ export function recordEnvironmentId(record: Pick<LookupRecord, "environmentId" |
   return matches.length === 1 ? matches[0].id : matches.find((e) => e.id === current)?.id;
 }
 
+export const lostLockNote = (toolName: string) => `"${toolName || "(unnamed)"}" was locked to an environment that is not here, so it follows the app environment.`;
+
 /**
  * An imported tool never arrives locked to an environment that is not here: it follows the app instead. `renamed` maps an
  * environment id in the file to the one it was imported as.

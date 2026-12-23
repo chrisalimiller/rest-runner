@@ -27,6 +27,7 @@ import { takePendingImportFiles } from "../lib/importDialog";
 import { storePendingWrites, UNSAVED_FIRST } from "../lib/pendingWrites";
 import { readWorkspace } from "../lib/workspaceStore";
 import { ToolNeedsSetup } from "./ToolNeedsSetup";
+import { lostLockNote } from "../lib/tools/environment";
 import "./dlg.css";
 import "./importDialog.css";
 
@@ -416,6 +417,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
             takenName={uniqueName(selectedChoice.name.trim() || selectedChoice.item.name, new Set(namesOf(current, selectedChoice.item.kind).map((n) => n.trim().toLowerCase())))}
             environments={current.environments}
             importedEnvironments={outcome.importedEnvironments}
+            unlocked={outcome.unlocked.has(selectedChoice.item.key)}
             onChange={(change) => patch(selectedChoice.item.key, change)}
             revealed={revealed}
             onToggleReveal={toggleReveal}
@@ -522,12 +524,13 @@ interface DetailProps {
   takenName: string;
   environments: readonly Environment[];
   importedEnvironments: ReadonlyMap<string, Environment>;
+  unlocked: boolean;
   onChange: (c: Partial<ImportChoice>) => void;
   revealed: ReadonlySet<string>;
   onToggleReveal: (itemKey: string, rowId: string) => void;
 }
 
-function ItemDetail({ choice, clash, takenName, environments, importedEnvironments, onChange, revealed, onToggleReveal }: DetailProps) {
+function ItemDetail({ choice, clash, takenName, environments, importedEnvironments, unlocked, onChange, revealed, onToggleReveal }: DetailProps) {
   const { item } = choice;
   const note = originNote(item);
   const canRename = item.kind !== "certificates";
@@ -607,6 +610,12 @@ function ItemDetail({ choice, clash, takenName, environments, importedEnvironmen
       </div>
       {item.kind === "tool" && item.needs && item.needs.length > 0 && (
         <ToolNeedsSetup environment={item.tool!.settings.environment} toolName={choice.name.trim() || item.name} needs={item.needs} environments={environments} importedEnvironments={importedEnvironments} setup={choice.setup} disabled={!choice.checked} onChange={(setup) => onChange({ setup })} />
+      )}
+      {unlocked && (
+        <div className="dlg-banner" role="status">
+          <AlertIcon size={14} />
+          <span className="dlg-banner-text">{lostLockNote(choice.name.trim() || item.name)}</span>
+        </div>
       )}
       {choice.checked && item.warnings.length > 0 && (
         <div className="dlg-banner" role="status">
