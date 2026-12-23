@@ -529,6 +529,22 @@ describe("runWriteCall", () => {
     expect(s.sent).toHaveLength(1);
   });
 
+  it("asks on an environment marked as production, whatever its colour", async () => {
+    const s = server(() => ({}));
+    const marked = { ...env("none"), isProduction: true };
+    const confirm = vi.fn(async () => false);
+    const r = await runWriteCall(tool(), "w", {}, { findRequest: defs(), envVars: {}, send: s.send, scripts: inlineScriptRunner, prior: prior("1"), environment: marked, confirm });
+    expect(r.reason).toBe("not-confirmed");
+    expect(s.sent).toHaveLength(0);
+    expect(writeCallGuard(marked)).toEqual({ name: "Prod", cssColor: "var(--danger)", production: true });
+    expect(writeCallGuard(marked, false)).toBeNull();
+  });
+
+  it("still asks on a colour alone, and with the setting off", () => {
+    expect(writeCallGuard(env("green"))?.production).toBe(false);
+    expect(writeCallGuard({ ...env("red"), isProduction: true }, false)?.name).toBe("Prod");
+  });
+
   it("asks for no confirmation on an unmarked environment", async () => {
     const s = server(() => ({}));
     const confirm = vi.fn(async () => false);

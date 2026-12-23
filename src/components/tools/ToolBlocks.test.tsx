@@ -144,7 +144,7 @@ describe("block types", () => {
   });
 
   it("action: says which production environment it asks about, and is off while sending or looking up", () => {
-    const guarded = cardWith(stateOf([]), { guard: { name: "Prod", cssColor: "var(--env-red)" } });
+    const guarded = cardWith(stateOf([]), { guard: { name: "Prod", cssColor: "var(--env-red)", production: true } });
     expect(guarded).toContain("on Prod");
     expect(guarded).toContain("guarded");
     expect(cardWith(stateOf([], { writing: ["c-suspend"] }))).toMatch(/<button[^>]*disabled=""[^>]*>Sending…/);
@@ -156,7 +156,7 @@ describe("block types", () => {
       writing: ["c-suspend"],
       writingOn: { "c-suspend": { id: "local", name: "Local" } },
     });
-    const html = cardWith(state, { guard: { name: "Production", cssColor: "var(--env-red)" } });
+    const html = cardWith(state, { guard: { name: "Production", cssColor: "var(--env-red)", production: true } });
     expect(html).toContain("Sending on Local…");
   });
 
