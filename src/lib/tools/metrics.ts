@@ -438,8 +438,9 @@ export function metricsRecorder(sink: MetricsSink, onAlerts: (tool: Tool, alerts
     const current = await Promise.all(alerts.map(async (alert) => {
       if (!sink.newest) return true;
       const latest = await sink.newest(tool.id, alert.metricKey).catch(() => undefined);
-      // A newer reading only withdraws the notice when it matches another rule; one that is as bad raises no notice of its own.
-      return !latest || severity(latest.value, alert.field) === SEVERITY[alert.tone];
+      // A newer reading as bad or milder raises no notice of its own, so this one stays. A worse one does, and a fine one ends it.
+      const now = latest ? severity(latest.value, alert.field) : SEVERITY[alert.tone];
+      return now > 0 && now <= SEVERITY[alert.tone];
     }));
     const active = alerts.filter((_, i) => current[i]);
     if (active.length > 0 && live().has(tool.id)) {
