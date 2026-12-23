@@ -85,16 +85,18 @@ function releaseResponseSlot() {
   else activeResponses--;
 }
 
-async function responseSlot(signal?: AbortSignal): Promise<number> {
+async function responseSlot(onStart: () => void, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) throw transportError("cancelled");
   if (activeResponses < 4) {
     activeResponses++;
-    return performance.now();
+    onStart();
+    return;
   }
   return new Promise((resolve, reject) => {
     const start = () => {
       signal?.removeEventListener("abort", cancel);
-      resolve(performance.now());
+      onStart();
+      resolve();
     };
     const cancel = () => {
       const index = waitingResponses.indexOf(start);
@@ -235,8 +237,8 @@ export async function sendRequest(req: PreparedRequest, signal?: AbortSignal, ma
       throw transportError("preparation", "The request URL must use HTTP or HTTPS.");
     }
 
-    const startedAt = await responseSlot(signal);
-    const deadline = timeout === 0 ? Infinity : startedAt + timeout * 1000;
+    let deadline = Infinity;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const expire = () => controller.abort(transportError("timeout"));
     const remaining = () => {
       const ms = Math.ceil(deadline - performance.now());
@@ -249,9 +251,13 @@ export async function sendRequest(req: PreparedRequest, signal?: AbortSignal, ma
       if (performance.now() >= deadline) expire();
       else controller.abort(transportError("cancelled"));
     };
-    const timer = timeout ? setTimeout(expire, Math.max(0, deadline - performance.now())) : undefined;
-    signal?.addEventListener("abort", stop, { once: true });
-    if (signal?.aborted) stop();
+    await responseSlot(() => {
+      if (timeout) {
+        deadline = performance.now() + timeout * 1000;
+        timer = setTimeout(expire, Math.max(0, Math.ceil(deadline - performance.now())));
+      }
+      signal?.addEventListener("abort", stop, { once: true });
+    }, signal);
     try {
       let response: ResponseResult;
       if (desktop) {
