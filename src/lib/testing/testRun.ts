@@ -1,3 +1,4 @@
+import type { RunEnvironment } from "../runEnvironment";
 import { durationOf, MAX_SAVED_BODY, type RunLogLine } from "../run";
 import type { SendOutcome } from "../types";
 import { describeMode } from "./describe";
@@ -24,13 +25,12 @@ export function sourceLabel(source: TestRunSource | undefined): string | null {
   return `${source.trigger === "manual" ? "" : "⏱ "}via flow ${name}`;
 }
 
-export interface TestRunSummary {
+export interface TestRunSummary extends RunEnvironment {
   id: string;
   kind: "test";
   suiteId: string;
   suiteName: string;
   csvName?: string;
-  environmentName?: string;
   startedAt: string;
   finishedAt: string;
   end: SuiteRunEnd;
@@ -107,13 +107,12 @@ export function caseStats(run: TestRun): CaseStats[] {
     .map(({ totalMs, ...s }) => ({ ...s, avgMs: s.runs ? Math.round(totalMs / s.runs) : 0 }));
 }
 
-export interface TestRunInput {
+export interface TestRunInput extends RunEnvironment {
   id: string;
   suite: TestSuite;
   csvName?: string;
   columns: string[];
   iterations: number;
-  environmentName?: string;
   startedAt: string;
   finishedAt: string;
   end: SuiteRunEnd;
@@ -171,6 +170,7 @@ export function buildTestRun(input: TestRunInput): TestRun {
     suiteName: input.suite.name,
     csvName: input.csvName,
     environmentName: input.environmentName,
+    environmentDetails: input.environmentDetails,
     startedAt: input.startedAt,
     finishedAt: input.finishedAt,
     end: input.end,

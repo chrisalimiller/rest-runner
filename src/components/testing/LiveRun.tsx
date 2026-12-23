@@ -1,10 +1,11 @@
+import type { RunEnvironment } from "../../lib/runEnvironment";
 import { useEffect, useState } from "react";
 import { iterationText } from "../../lib/testing/caseStatus";
 import type { CaseResult, SuiteRunEnd } from "../../lib/testing/types";
 import { CaseResultView } from "./CaseResultView";
 import { ResultRow } from "./ResultRow";
 
-export interface LiveRunState {
+export interface LiveRunState extends RunEnvironment {
   suiteId: string;
   running: boolean;
   planned: number;

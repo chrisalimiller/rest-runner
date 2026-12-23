@@ -46,6 +46,7 @@ import { TitleSwitcher } from "../shell/TitleSwitcher";
 import { useCollapsed } from "../shell/useCollapsed";
 import { RunningLine } from "./RunningLine";
 import { FlowCanvas, type NodeRunState } from "./FlowCanvas";
+import { captureRunEnvironment } from "../../lib/runEnvironment";
 import { FlowRunPanel, type FlowRunView } from "./FlowRunPanel";
 import { FlowRunReport } from "./FlowRunReport";
 import { FlowsSidebar, type ScheduleInfo } from "./FlowsSidebar";
@@ -73,6 +74,8 @@ interface Props {
 function viewOf(run: FlowRun): FlowRunView {
   return {
     flowId: run.flowId,
+    environmentName: run.environmentName,
+    environmentDetails: run.environmentDetails,
     running: false,
     steps: run.stepList,
     runningNodeIds: [],
@@ -259,13 +262,14 @@ export function FlowsApp({ active, shell, command }: Props) {
     aborts.current.set(f.id, controller);
     // The run panel takes the right-hand side; a step picked while it runs shows read-only settings.
     if (f.id === openFlowId) closeSettings();
-    setLives((all) => ({ ...all, [f.id]: { flowId: f.id, running: true, steps: [], runningNodeIds: [], startedAt: Date.now() } }));
+    const runEnvironment = captureRunEnvironment(runEnv);
+    setLives((all) => ({ ...all, [f.id]: { ...runEnvironment, flowId: f.id, running: true, steps: [], runningNodeIds: [], startedAt: Date.now() } }));
     try {
       const result = await runFlow(f, {
         suites: fresh.suites,
         findRequest: fresh.findRequest,
         envVars: environmentVars(runEnv),
-        environmentName: runEnv?.name,
+        ...runEnvironment,
         captureSecrets: usableSecrets(storedSecrets()),
         send: sendRequest,
         scripts: scripts.run,
@@ -625,6 +629,7 @@ export function FlowsApp({ active, shell, command }: Props) {
           <main className="workspace full-view">
             <FlowRunReport
               runId={reportId}
+              currentEnvironment={appEnv}
               notice={notice}
               onBack={() => setReportId(null)}
               onDelete={(id) => {
@@ -785,6 +790,7 @@ export function FlowsApp({ active, shell, command }: Props) {
             <FlowRunPanel
               problems={problems}
               run={shownRun}
+              currentEnvironment={appEnv}
               labelFor={labelFor}
               onFocusNode={focusNode}
               onOpenReport={shownRun?.runId ? () => openRunReport(shownRun.runId!) : undefined}

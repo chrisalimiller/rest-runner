@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { newCollection, requestNode, type Collection } from "./collections";
 import { newEnvironment, type Environment } from "./environments";
-import { applyToAllClashes, canImport, computeImport, defaultChoice, resolutionsFor, scanText, uniqueName, type ImportChoice } from "./importFlow";
+import { applyToAllClashes, canImport, computeImport, defaultChoice, defaultToolSetup, resolutionsFor, scanText, uniqueName, type ImportChoice, type Resolution } from "./importFlow";
 import { newRequest } from "./defaults";
 import { toWorkspaceFile, type Workspace } from "./workspace";
 import { newSuite } from "./testing/suites";
 import { newFlow } from "./flows/flows";
+import { sampleTool } from "./tools/sample";
+import { toToolsFile } from "./tools/toolsFile";
 import { newTool } from "./tools/tools";
 import type { Flow } from "./flows/types";
 import type { TestSuite } from "./testing/types";
@@ -278,5 +280,44 @@ describe("helpers", () => {
     expect(resolutionsFor("environment")).toContain("merge");
     expect(resolutionsFor("suite")).not.toContain("merge");
     expect(resolutionsFor("flow")).toEqual(["replace", "keep-both"]);
+  });
+});
+
+
+describe("tool environment at import", () => {
+  const production = env("Production", []);
+  const staging = env("Staging", []);
+  const environments = [production, staging];
+  const source = sampleTool();
+  const original = { ...source, settings: { ...source.settings, environment: { kind: "locked" as const, environmentId: staging.id } } };
+  const requests = { ...newCollection("Requests"), items: [requestNode({ ...newRequest(), id: source.calls[0].requestId, url: "{{baseUrl}}/read" })] };
+  const choicesFor = (tool: typeof source) => scanText("tool.json", toToolsFile([tool], [requests])).items.map((item) => ({
+    ...defaultChoice(item),
+    setup: defaultToolSetup(item, environments, production.id),
+  }));
+
+  it.each<Resolution>(["replace", "keep-both"])("prefills the file's locked environment on %s", (resolution) => {
+    const choices = choicesFor(original);
+    const choice = choices.find((c) => c.item.kind === "tool")!;
+    expect(choice.item.needs?.map((need) => need.name)).toEqual(["baseUrl"]);
+    expect(choice.setup.target).toEqual({ kind: "existing", envId: staging.id });
+    choice.resolution = resolution;
+    const existing = { ...source, settings: { ...source.settings, environment: { kind: "locked" as const, environmentId: production.id } } };
+    const { workspace } = computeImport({ ...empty, environments, tools: [existing] }, choices);
+    expect(workspace.tools.at(-1)?.settings.environment).toEqual(original.settings.environment);
+    if (resolution === "keep-both") expect(workspace.tools[0].settings.environment).toEqual(existing.settings.environment);
+  });
+
+  it("fills variables in the app environment and keeps following unless the target changes", () => {
+    const choices = choicesFor(source);
+    const choice = choices.find((c) => c.item.kind === "tool")!;
+    expect(choice.setup.target).toEqual({ kind: "existing", envId: production.id });
+    choice.setup.values = { baseUrl: "https://api.test" };
+    const here = { ...empty, environments };
+    const { workspace } = computeImport(here, choices);
+    expect(workspace.tools[0].settings.environment).toEqual({ kind: "follow" });
+    expect(workspace.environments[0].vars[0]).toMatchObject({ key: "baseUrl", value: "https://api.test" });
+    choice.setup.target = { kind: "existing", envId: staging.id };
+    expect(computeImport(here, choices).workspace.tools[0].settings.environment).toEqual({ kind: "locked", environmentId: staging.id });
   });
 });

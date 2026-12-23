@@ -33,7 +33,8 @@ export function unlockNeedsConfirm(on: ResolvedToolEnvironment, appEnvironment: 
 }
 
 /** Legacy lookups carry only a name. Return undefined if that name no longer resolves. */
-export function recordEnvironmentId(record: Pick<LookupRecord, "environmentId" | "environmentName">, environments: readonly Environment[]): string | null | undefined {
+export function recordEnvironmentId(record: Pick<LookupRecord, "environmentId" | "environmentName" | "sample">, environments: readonly Environment[]): string | null | undefined {
+  if (record.sample) return undefined;
   if (record.environmentId !== undefined) return record.environmentId;
   if (record.environmentName === undefined) return null;
   return environments.find((e) => e.name === record.environmentName)?.id;

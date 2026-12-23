@@ -7,7 +7,7 @@ import { inputScope, metricKey, recordRun, type RecordMetrics } from "./metrics"
 import { memoryMetricsSink } from "./metricsTestHelper";
 import { runInFlight } from "./refresh";
 import { sampleFindRequest, sampleReply, sampleTool } from "./sample";
-import { ToolSession, type LookupDeps } from "./session";
+import { RECORD_WAIT_MS, ToolSession, type LookupDeps } from "./session";
 import type { Tool } from "./types";
 
 /** A fake server that answers from the sample replies, and can be told to fail a url. */
@@ -295,6 +295,23 @@ describe("the session stays busy until the readings are stored", () => {
     slow.release();
     await run;
     expect(runInFlight(session.getState())).toBe(false);
+  });
+
+  it("is free again after a short wait when the readings cannot be stored yet", async () => {
+    vi.useFakeTimers();
+    try {
+      const slow = slowRecord();
+      const session = new ToolSession("t");
+      const run = session.lookup(trackedTool(), depsOf(server().send, { record: slow.record }), INPUTS);
+      while (!session.getState().recording) await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(RECORD_WAIT_MS - 2);
+      expect(session.getState().recording).toBe(true);
+      await vi.advanceTimersByTimeAsync(2);
+      await run;
+      expect(session.getState().recording).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("is not busy any more after a record that fails", async () => {

@@ -26,13 +26,16 @@ import { ConfirmProductionDialog } from "./shell/ConfirmProductionDialog";
 import { RainbowText } from "./RainbowText";
 import { RowPicker } from "./RowPicker";
 import { ScriptExportPanel } from "./ScriptExportPanel";
+import type { Environment } from "../lib/environments";
+import { captureRunEnvironment, type RunEnvironment } from "../lib/runEnvironment";
+import { RunEnvironmentLabel } from "./RunEnvironmentLabel";
 
 interface Props {
   def: RequestDef;
   envVars: Vars;
   /** Variables set by request scripts on earlier sends. Each row's scripts start with a copy. */
   scriptVars?: Vars;
-  envName?: string;
+  environment: Environment | null;
   /** Called when a run is about to start: the name of a production environment to confirm, or null to go ahead. */
   confirmProduction?: () => string | null;
   onRunningChange: (running: boolean) => void;
@@ -67,7 +70,7 @@ function formatElapsed(ms: number): string {
 
 const NO_VARS: Vars = {};
 
-export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirmProduction, onRunningChange, onWideChange, onRunSaved, onOpenRun }: Props) {
+export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, confirmProduction, onRunningChange, onWideChange, onRunSaved, onOpenRun }: Props) {
   const [file, setFile] = useState<LoadedFile | null>(null);
   /** 0-based CSV rows the next run will send. Remembered per file. */
   const [selected, setSelectedRows] = useState<Set<number>>(new Set());
@@ -77,6 +80,8 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirm
   const [options, setOptions] = useState<BatchOptions>(() => ({ ...DEFAULT_BATCH_OPTIONS, ...load(OPTIONS_KEY, {}, isPlainObject) }));
   const [results, setResults] = useState<BatchItemResult[]>([]);
   const [running, setRunning] = useState(false);
+  const [runEnvironment, setRunEnvironment] = useState<RunEnvironment>();
+  const envName = environment?.name;
   const [end, setEnd] = useState<BatchEnd | null>(null);
   const [startedAt, setStartedAt] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -229,6 +234,8 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirm
     const t0 = Date.now();
     setStartedAt(t0);
     setElapsed(0);
+    const runEnvironment = captureRunEnvironment(environment);
+    setRunEnvironment(runEnvironment);
     setRunning(true);
     setTotal(runRows.length);
     const snapshot = structuredClone(runDef);
@@ -271,7 +278,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirm
         end: result,
         results: all,
         missingPlaceholders: missing,
-        environmentName: envName,
+        environmentName: runEnvironment.environmentName,
         rerunOf,
         captureRules: runRules,
         captureSecrets: usableSecrets(storedSecrets()),
@@ -550,7 +557,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, envName, confirm
           </div>
           <div className="batch-tiles">
             <div className="batch-tile">
-              <span className="muted small">{running ? "Running" : end ? describeEnd(end) : ""}</span>
+              <span className="muted small">{running ? "Running" : end ? describeEnd(end) : ""}{" · "}<RunEnvironmentLabel run={runEnvironment} current={environment} /></span>
               <strong>
                 {done} / {total}
               </strong>

@@ -57,7 +57,7 @@ export interface AnswersFrom {
 export function answersElsewhere(state: Pick<SessionState, "results" | "writes" | "answersFrom">, now: { id: string | null; name?: string }): string | null {
   const from = state.answersFrom;
   if (!from || (Object.keys(state.results).length === 0 && Object.keys(state.writes).length === 0)) return null;
-  const same = from.id === undefined ? from.name === now.name : from.id === now.id;
+  const same = from.id !== undefined && from.id === now.id;
   return same ? null : from.name || (from.id === null ? "No environment" : "(unnamed)");
 }
 
@@ -146,6 +146,9 @@ export interface LookupDeps {
   /** Use mode's call sharing (with `fresh` for Refresh and Retry). Build mode's sample runs pass none, so they always send. */
   share?: CallSharing;
 }
+
+/** The history can wait on an upgrade or another window for as long as it takes; the tool cannot. The readings are stored later. */
+export const RECORD_WAIT_MS = 1000;
 
 const START: SessionState = {
   inputs: {},
@@ -256,6 +259,16 @@ export class ToolSession {
     return () => this.listeners.delete(l);
   };
 
+  private replacePage() {
+    this.page++;
+    this.refreshAbort?.abort();
+    this.refreshAbort = null;
+  }
+
+  private onPage(page: number): boolean {
+    return this.page === page;
+  }
+
   private set(patch: Partial<SessionState>) {
     this.state = { ...this.state, ...patch };
     this.listeners.forEach((l) => l());
@@ -275,13 +288,13 @@ export class ToolSession {
    */
   show(record: LookupRecord, environments: readonly Environment[] = []) {
     if (this.state.running) return;
-    this.page++;
+    this.replacePage();
     const results: Record<string, CallResult> = {};
     for (const r of record.results) results[r.callId] = r;
     this.shownInputs = { ...record.inputs };
-    const answersFrom = { id: recordEnvironmentId(record, environments), name: record.environmentName };
+    const answersFrom = { id: recordEnvironmentId(record, environments), name: record.sample ? "the imported sample" : record.environmentName };
     const stamp = { at: startedMs(record.startedAt), inputs: { ...record.inputs } };
-    this.set({ inputs: { ...record.inputs }, results, sending: [], writes: {}, writing: [], startedAt: record.startedAt, stamps: Object.fromEntries(record.results.map((r) => [r.callId, stamp])), viewing: record, recordId: record.id, answersFrom, lateAction: null, pending: [], error: null, stopped: record.stopped, ranAt: null, refreshFailed: [], releasedFrom: null, answersLost: false });
+    this.set({ inputs: { ...record.inputs }, results, sending: [], writes: {}, refreshing: false, startedAt: record.startedAt, stamps: Object.fromEntries(record.results.map((r) => [r.callId, stamp])), viewing: record, recordId: record.id, answersFrom, lateAction: null, pending: [], error: null, stopped: record.stopped, ranAt: null, refreshFailed: [], releasedFrom: null, answersLost: false });
   }
 
   /**
@@ -333,13 +346,14 @@ export class ToolSession {
   async restore(load: LoadLookup): Promise<void> {
     const id = this.state.releasedFrom;
     if (id === null) return;
+    const page = this.page;
     let saved: LookupRecord | undefined;
     try {
       saved = await load(id);
     } catch {
       saved = undefined;
     }
-    if (this.state.releasedFrom !== id) return;
+    if (!this.onPage(page) || this.state.releasedFrom !== id) return;
     const swapped = saved && swapBodies(this.state.results, saved, (live, kept) => (kept ? withBody(live, kept) : null));
     if (swapped) this.set({ results: swapped.results, viewing: withViewed(this.state.viewing, swapped.results), releasedFrom: null });
     else this.set({ results: {}, stamps: {}, answersFrom: null, viewing: null, recordId: null, startedAt: null, ranAt: null, stopped: false, refreshFailed: [], releasedFrom: null, answersLost: true });
@@ -368,29 +382,30 @@ export class ToolSession {
    */
   async runAction(tool: Tool, callId: string, deps: ActionDeps, confirmAlways = false): Promise<CallResult | null> {
     if (this.state.running || this.state.releasedFrom !== null || this.state.writing.includes(callId)) return null;
+    const page = this.page;
     this.set({ writing: [...this.state.writing, callId] });
     const finish = (r: CallResult) => {
-      this.set({ writes: { ...this.state.writes, [callId]: r }, writing: this.state.writing.filter((id) => id !== callId) });
+      this.set({ ...(this.onPage(page) ? { writes: { ...this.state.writes, [callId]: r } } : {}), writing: this.state.writing.filter((id) => id !== callId) });
       return r;
     };
     const name = tool.calls.find((c) => c.id === callId)?.name ?? "";
     const from = this.elsewhere(deps);
     if (from !== null) return finish({ callId, name, state: "skipped", reason: "other-environment", message: `Not sent: the answers on this page are from ${from}. Look up again first.` });
-    const page = this.page;
-    // If an intervening lookup changed environments, report the Action separately.
+    // A late answer from another environment belongs in the activity notice.
     const land = (r: CallResult) => {
-      if (page === this.page || this.elsewhere(deps) === null) {
-        if (Object.keys(this.state.results).length === 0) this.set({ answersFrom: { id: deps.environmentId ?? null, name: deps.environmentName } });
+      if (this.onPage(page) && this.elsewhere(deps) === null) {
+        if (r.state !== "skipped" && Object.keys(this.state.results).length === 0) this.set({ answersFrom: { id: deps.environmentId ?? null, name: deps.environmentName } });
         return finish(r);
       }
       const outcome = r.response ? `answered ${r.response.status}` : r.state === "skipped" ? "was not sent" : "failed";
-      this.set({ writing: this.state.writing.filter((id) => id !== callId), lateAction: `${name || "The action"} on ${deps.environmentName ?? "No environment"} ${outcome}.` });
+      this.set({ writing: this.state.writing.filter((id) => id !== callId), lateAction: `${name || "The action"} on ${deps.environmentName || (deps.environmentId ? "(unnamed)" : "No environment")} ${outcome}.` });
       return r;
     };
     try {
       if (confirmAlways && !writeCallGuard(deps.environment) && !(await deps.confirm(null, callId))) {
         return finish({ callId, name, state: "skipped", reason: "not-confirmed", message: "Not sent: not confirmed." });
       }
+      if (!this.onPage(page)) return finish({ callId, name, state: "skipped", reason: "not-confirmed", message: "Not sent: the lookup changed." });
       const result = await runWriteCall(tool, callId, this.state.inputs, {
         findRequest: deps.findRequest,
         envVars: deps.envVars,
@@ -399,7 +414,7 @@ export class ToolSession {
         share: deps.share,
         prior: this.state.results,
         environment: deps.environment,
-        confirm: (guard) => deps.confirm(guard, callId),
+        confirm: async (guard) => (await deps.confirm(guard, callId)) && this.onPage(page),
       });
       return land(result);
     } catch (e) {
@@ -482,15 +497,16 @@ export class ToolSession {
     const sequence = order.ok ? order.order.filter((c) => affected.has(c.id)).map((c) => c.id) : [...affected];
     const results = { ...this.state.results, [callId]: next };
     for (const id of sequence) delete results[id];
-    this.set({ results, sending: [...this.state.sending, ...sequence], refreshFailed: this.state.refreshFailed.filter((x) => !affected.has(x)) });
     const page = this.page;
+    this.set({ results, sending: [...this.state.sending, ...sequence], refreshFailed: this.state.refreshFailed.filter((x) => !affected.has(x)) });
     for (const id of sequence) {
-      if (page !== this.page) return;
+      if (!this.onPage(page)) return;
       try {
         const r = await runLookupCall(tool, id, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, share: deps.share, prior: this.state.results });
-        if (page !== this.page) return;
+        if (!this.onPage(page)) return;
         this.set({ results: { ...this.state.results, [id]: r }, stamps: this.restamp(tool, [id]), sending: this.state.sending.filter((x) => x !== id) });
       } catch {
+        if (!this.onPage(page)) return;
         this.set({ sending: this.state.sending.filter((x) => x !== id) });
       }
     }
@@ -521,6 +537,7 @@ export class ToolSession {
   async refreshAll(tool: Tool, deps: Omit<LookupDeps, "save">): Promise<void> {
     const before = this.state;
     if (this.busy || this.elsewhere(deps) !== null || before.viewing || before.ranAt === null) return;
+    const page = this.page;
     const controller = new AbortController();
     this.refreshAbort = controller;
     this.set({ refreshing: true });
@@ -536,8 +553,7 @@ export class ToolSession {
         pickRow: ({ call, rows }) => Promise.resolve(refreshPickRow(prior[call.id], rows)),
         pickItem: ({ call, list, items }) => Promise.resolve(refreshPickItem(list, items, prior[call.id]?.picks?.[list.id])),
       });
-      // A lookup started meanwhile has taken over the page.
-      if (this.refreshAbort !== controller) return;
+      if (!this.onPage(page)) return;
       if (controller.signal.aborted) {
         this.set({ refreshing: false, stopped: true });
         return;
@@ -550,7 +566,7 @@ export class ToolSession {
       // The new answers only: an old answer kept for a call that failed this time is not a reading of now.
       await this.record(tool, Object.fromEntries(run.results.map((r) => [r.callId, r])), stamp, deps);
     } catch {
-      if (this.refreshAbort !== controller) return;
+      if (!this.onPage(page)) return;
       this.set({ refreshing: false, ranAt: Date.now(), refreshFailed: tool.calls.filter((c) => !c.write).map((c) => c.id) });
     } finally {
       if (this.refreshAbort === controller) this.refreshAbort = null;
@@ -559,13 +575,16 @@ export class ToolSession {
 
   /**
    * Hands the answers of a finished run to the metrics store, with when the run started and the inputs it ran with. The session stays busy
-   * until they are stored. Never throws: history is a convenience.
+   * until they are stored, or for RECORD_WAIT_MS. Never throws: history is a convenience.
    */
   private async record(tool: Tool, results: Record<string, CallResult>, run: RunStamp, deps: Pick<LookupDeps, "record" | "environmentId">): Promise<void> {
     if (!deps.record) return;
     this.set({ recording: true });
     try {
-      await deps.record(tool, results, run.at, inputScope(tool, run.inputs), deps.environmentId ?? null);
+      const stored = deps.record(tool, results, run.at, inputScope(tool, run.inputs), deps.environmentId ?? null);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const waited = new Promise<void>((resolve) => (timer = setTimeout(resolve, RECORD_WAIT_MS)));
+      await Promise.race([stored, waited]).finally(() => clearTimeout(timer));
     } catch {
       // The readings could not be stored; the answers on screen are still good.
     } finally {
@@ -580,10 +599,11 @@ export class ToolSession {
     this.set({ sending: [...this.state.sending, callId] });
     try {
       const r = await runLookupCall(tool, callId, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, share: deps.share, prior: this.state.results });
-      if (page !== this.page) return null;
+      if (!this.onPage(page)) return null;
       this.set({ results: { ...this.state.results, [callId]: r }, stamps: this.restamp(tool, [callId]), sending: this.state.sending.filter((id) => id !== callId), refreshFailed: this.state.refreshFailed.filter((id) => id !== callId) });
       return r;
     } catch {
+      if (!this.onPage(page)) return null;
       this.set({ sending: this.state.sending.filter((id) => id !== callId) });
       return null;
     }
@@ -607,7 +627,7 @@ export class ToolSession {
       entry = { ...old, state: "network-error" as const, error: e instanceof Error ? e.message : String(e) };
     }
     const now = this.state.results[callId];
-    if (!now || page !== this.page) return;
+    if (!now || !this.onPage(page)) return;
     this.set({ results: { ...this.state.results, [callId]: withEachResult(now, entry) } });
   }
 
@@ -619,13 +639,10 @@ export class ToolSession {
     if (this.state.running || this.state.recording) return null;
     const controller = new AbortController();
     this.abort = controller;
-    // A refresh under way is dropped: this lookup replaces what is on screen.
-    this.refreshAbort?.abort();
-    this.refreshAbort = null;
     const inputs = resolveInputs(tool, rawInputs);
     // Looking up again with the same inputs: an item picked before is picked again when a row with the same label comes back.
     const earlier = sameInputs(this.shownInputs, inputs) && this.elsewhere(deps) === null ? this.state.results : {};
-    this.page++;
+    this.replacePage();
     this.shownInputs = inputs;
     this.picks.clear();
     const startedAt = new Date().toISOString();
@@ -685,8 +702,10 @@ export class ToolSession {
       this.set({ running: false, sending: [], pending: [], error: message });
       return null;
     } finally {
-      this.abort = null;
-      this.picks.clear();
+      if (this.abort === controller) {
+        this.abort = null;
+        this.picks.clear();
+      }
     }
   }
 }

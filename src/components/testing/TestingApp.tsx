@@ -35,6 +35,7 @@ import { getTestRun } from "../../lib/testing/testRunStore";
 import type { TestRun } from "../../lib/testing/testRun";
 import type { ShellCommand, ShellProps } from "../../Root";
 import { TopBar } from "../shell/TopBar";
+import { captureRunEnvironment } from "../../lib/runEnvironment";
 import { LastRunPanel } from "./LastRunPanel";
 import type { LiveRunState } from "./LiveRun";
 import { SuiteEditor } from "./SuiteEditor";
@@ -201,7 +202,8 @@ export function TestingApp({ active, shell, command }: Props) {
     bufferRef.current = [];
     const startedAt = new Date();
     const all: CaseResult[] = [];
-    setLive({ suiteId: s.id, running: true, planned, iterations, results: [], startedAt: startedAt.getTime() });
+    const runEnvironment = captureRunEnvironment(env);
+    setLive({ ...runEnvironment, suiteId: s.id, running: true, planned, iterations, results: [], startedAt: startedAt.getTime() });
     // Fresh run results replace earlier Try case results for this suite's cases.
     setTryResults((t) => Object.fromEntries(Object.entries(t).filter(([id]) => !s.cases.some((c) => c.id === id))));
 
@@ -229,7 +231,7 @@ export function TestingApp({ active, shell, command }: Props) {
       csvName: snapshot.data?.name,
       columns,
       iterations,
-      environmentName: env?.name,
+      ...runEnvironment,
       startedAt: startedAt.toISOString(),
       finishedAt: finishedAt.toISOString(),
       end,
@@ -471,6 +473,7 @@ export function TestingApp({ active, shell, command }: Props) {
             />
             <LastRunPanel
               live={suiteLive}
+              currentEnvironment={env}
               run={latestRun && latestRun.suiteId === suite.id ? latestRun : null}
               onOpenReport={(id, caseId, index, check) => setReport({ id, caseId, index, check })}
             />

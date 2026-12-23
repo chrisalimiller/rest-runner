@@ -197,6 +197,7 @@ export type ToolSetupTarget = { kind: "none" } | { kind: "existing"; envId: stri
 
 export interface ToolSetup {
   target: ToolSetupTarget;
+  defaultEnvironmentId?: string;
   /** What was typed for a variable, by its name. A blank value sets nothing. */
   values: Record<string, string>;
 }
@@ -207,11 +208,14 @@ export function defaultChoice(item: ImportItem): ImportChoice {
   return { item, checked: item.defaultChecked, name: item.name, isProduction: false, markSecrets: true, resolution: null, setup: NO_SETUP };
 }
 
-/** The setup a tool starts with: the selected environment when there is one, else the first, else a new one named after the tool. */
+/** Prefill variable setup from the file's lock, or from the app selection. */
 export function defaultToolSetup(item: ImportItem, environments: readonly Environment[], activeEnvId: string | null): ToolSetup {
   if (!item.needs?.length) return NO_SETUP;
-  const env = environments.find((e) => e.id === activeEnvId) ?? environments[0];
-  return { target: env ? { kind: "existing", envId: env.id } : { kind: "new", name: item.name }, values: {} };
+  const lock = item.tool?.settings.environment;
+  if (lock?.kind === "locked" && lock.environmentId === null) return NO_SETUP;
+  const locked = lock?.kind === "locked" ? environments.find((e) => e.id === lock.environmentId) : undefined;
+  const env = locked ?? environments.find((e) => e.id === activeEnvId);
+  return env ? { target: { kind: "existing", envId: env.id }, defaultEnvironmentId: env.id, values: {} } : environments.length === 0 ? { target: { kind: "new", name: item.name }, values: {} } : NO_SETUP;
 }
 
 /** The environment a setup points at, or undefined for none or for a new one. */
@@ -450,7 +454,7 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
       if (item.needs?.length) {
         const setup = applyToolSetup(ws.environments, item.needs, choice.setup);
         ws = { ...ws, environments: setup.environments };
-        chosen = setup.environmentId;
+        if (setup.environmentId !== choice.setup.defaultEnvironmentId) chosen = setup.environmentId;
       }
       if (mode === "replace") {
         const old = clashing as Tool;

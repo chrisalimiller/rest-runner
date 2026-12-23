@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useState, type ComponentProps } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { requestPlaceholders } from "../../lib/request";
 import { callBody } from "../../lib/tools/engine";
@@ -102,12 +102,20 @@ interface Props {
   findRequest: RequestLookup;
   state: SessionState;
   onRunSample: (tool: Tool) => void;
+  blocked?: string;
   onStop: () => void;
   onCancel: () => void;
   onDone: (tool: Tool) => void;
 }
 
-export function ConnectDialog({ tool, target, findRequest, state, onRunSample, onStop, onCancel, onDone }: Props) {
+const SampleBlocked = createContext<string | undefined>(undefined);
+
+function RunSampleButton({ disabled, ...props }: ComponentProps<"button">) {
+  const blocked = useContext(SampleBlocked);
+  return <button {...props} disabled={disabled || !!blocked} title={blocked} />;
+}
+
+export function ConnectDialog({ tool, target, findRequest, state, blocked, onRunSample, onStop, onCancel, onDone }: Props) {
   const [work, setWork] = useState<Tool>(tool);
   const blockId = "blockId" in target ? target.blockId : undefined;
   const block = blockId ? work.blocks.find((b) => b.id === blockId) : undefined;
@@ -166,15 +174,18 @@ export function ConnectDialog({ tool, target, findRequest, state, onRunSample, o
         </div>
       )}
       <div className="cd-body">
-        {suggestions.length > 0 && (step === "fill" || step === "fields") && <SuggestionCards suggestions={suggestions} onChoose={useSuggestion} onByHand={() => setByHand(true)} />}
-        {step === "request" && block && <StepRequest work={work} setWork={setWork} block={block} setBlock={setBlock} findRequest={findRequest} />}
-        {step === "fill" && call && <StepFill work={work} setWork={setWork} call={call} findRequest={findRequest} state={state} onRunSample={() => onRunSample(work)} />}
-        {step === "fields" && block?.type === "chart" && call && <ChartFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
-        {step === "fields" && block && block.type !== "chart" && call && <StepFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
-        {step === "format" && block && <StepFormat work={work} block={block} setBlock={setBlock} call={call} state={state} />}
-        {step === "input" && block && <StepInput work={work} setWork={setWork} block={block} setBlock={setBlock} />}
-        {step === "note" && block && <StepNote block={block} setBlock={setBlock} />}
-        {(step === "fill" || step === "fields") && !call && <p className="muted">Choose a request first.</p>}
+        <SampleBlocked.Provider value={blocked}>
+          {blocked && <p className="cd-sample-help small muted" role="status">{blocked}</p>}
+          {suggestions.length > 0 && (step === "fill" || step === "fields") && <SuggestionCards suggestions={suggestions} onChoose={useSuggestion} onByHand={() => setByHand(true)} />}
+          {step === "request" && block && <StepRequest work={work} setWork={setWork} block={block} setBlock={setBlock} findRequest={findRequest} />}
+          {step === "fill" && call && <StepFill work={work} setWork={setWork} call={call} findRequest={findRequest} state={state} onRunSample={() => onRunSample(work)} />}
+          {step === "fields" && block?.type === "chart" && call && <ChartFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
+          {step === "fields" && block && block.type !== "chart" && call && <StepFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
+          {step === "format" && block && <StepFormat work={work} block={block} setBlock={setBlock} call={call} state={state} />}
+          {step === "input" && block && <StepInput work={work} setWork={setWork} block={block} setBlock={setBlock} />}
+          {step === "note" && block && <StepNote block={block} setBlock={setBlock} />}
+          {(step === "fill" || step === "fields") && !call && <p className="muted">Choose a request first.</p>}
+        </SampleBlocked.Provider>
       </div>
       <div className="modal-foot cd-foot">
         {blockers.length > 0 ? (
@@ -335,9 +346,9 @@ function SampleStatus({ call, state, onRunSample }: { call: ToolCall; state: Ses
       <p className="small muted">
         {result?.message ?? result?.error ?? (state.running ? "Running with sample values…" : "No sample response yet. Run with sample to fetch one and click the fields you want.")}
       </p>
-      <button className="secondary" onClick={onRunSample} disabled={state.running}>
+      <RunSampleButton className="secondary" onClick={onRunSample} disabled={state.running}>
         Run with sample
-      </button>
+      </RunSampleButton>
     </div>
   );
 }
@@ -506,9 +517,9 @@ export function PaginateEditor({ setWork, call, state, onRunSample }: { setWork:
           {!sampled && (
             <div className="cd-sample-help">
               <p className="small muted">Run with sample to pick the paths from a real response.</p>
-              <button type="button" className="secondary" onClick={onRunSample} disabled={state.running}>
+              <RunSampleButton type="button" className="secondary" onClick={onRunSample} disabled={state.running}>
                 Run with sample
-              </button>
+              </RunSampleButton>
             </div>
           )}
           {run && <p className="small muted" role="status">The sample fetched {pagesLabel(run.pages)}{run.stoppedReason ? `. ${run.stoppedReason}` : ""}.</p>}
@@ -786,9 +797,9 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
         ) : result && result.state !== "done" ? (
           <div className="cd-sample-help">
             <p className="small tone-warn">{result.message ?? result.error ?? "No response."}</p>
-            <button className="secondary" onClick={onRunSample} disabled={state.running}>
+            <RunSampleButton className="secondary" onClick={onRunSample} disabled={state.running}>
               Run with sample again
-            </button>
+            </RunSampleButton>
           </div>
         ) : state.running ? (
           <div className="cd-sample-help">
@@ -806,9 +817,9 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
         ) : (
           <div className="cd-sample-help">
             <p className="small muted">No sample response yet. Run with sample, then click the values you want.</p>
-            <button className="secondary" onClick={onRunSample}>
+            <RunSampleButton className="secondary" onClick={onRunSample}>
               Run with sample
-            </button>
+            </RunSampleButton>
           </div>
         )}
         {reshaped.map(({ list, item }) => (
@@ -925,9 +936,9 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
           </div>
         )}
         {result?.state === "done" && (
-          <button className="link-btn small" onClick={onRunSample} disabled={state.running}>
+          <RunSampleButton className="link-btn small" onClick={onRunSample} disabled={state.running}>
             Run with sample again
-          </button>
+          </RunSampleButton>
         )}
       </div>
     </div>
@@ -942,9 +953,9 @@ function ChartFields({ work, setWork, block, setBlock, call, state, onRunSample,
     result && result.state !== "done" ? (
       <div className="cd-sample-help">
         <p className="small tone-warn">{result.message ?? result.error ?? "No response."}</p>
-        <button className="secondary" onClick={onRunSample} disabled={state.running}>
+        <RunSampleButton className="secondary" onClick={onRunSample} disabled={state.running}>
           Run with sample again
-        </button>
+        </RunSampleButton>
       </div>
     ) : state.running ? (
       <div className="cd-sample-help">
@@ -960,9 +971,9 @@ function ChartFields({ work, setWork, block, setBlock, call, state, onRunSample,
     ) : (
       <div className="cd-sample-help">
         <p className="small muted">No sample response yet. Run with sample, then click the values you want.</p>
-        <button className="secondary" onClick={onRunSample}>
+        <RunSampleButton className="secondary" onClick={onRunSample}>
           Run with sample
-        </button>
+        </RunSampleButton>
       </div>
     );
   return <StepChartFields block={block} setBlock={setBlock} sample={sample} sampleHelp={help} lists={!call.pickRow ? <TableList work={work} setWork={setWork} block={block} call={call} state={state} /> : null} />;
@@ -1052,9 +1063,9 @@ function PerItemColumns({ work, block, setBlock, call, state, onRunSample }: { w
             ) : (
               <div className="cd-sample-help">
                 <p className="small muted">{state.running ? "Running with sample values…" : result?.each ? "No item got a usable answer yet." : `No sample answer yet. Run with sample to see ${c.name}'s answer for the first item.`}</p>
-                <button className="secondary" onClick={onRunSample} disabled={state.running}>
+                <RunSampleButton className="secondary" onClick={onRunSample} disabled={state.running}>
                   Run with sample
-                </button>
+                </RunSampleButton>
               </div>
             )}
           </div>

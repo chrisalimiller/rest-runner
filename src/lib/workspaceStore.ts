@@ -1,6 +1,6 @@
 import { cleanCollections } from "./collections";
 import { loadEnvironments, saveEnvironments } from "./environments";
-import { cleanFlows, FLOWS_KEY, holdSchedulePin, loadFlows, pinFollowingSchedules, saveFlows } from "./flows/flows";
+import { FLOWS_KEY, holdSchedulePin, loadFlows, pinFollowingSchedules, saveFlows } from "./flows/flows";
 import { isString, load, save } from "./storage";
 import { loadTools, saveTools } from "./tools/tools";
 import { cleanSuites } from "./testing/suites";
@@ -16,14 +16,14 @@ export function readWorkspace(): Workspace {
     collections: cleanCollections(load(COLLECTIONS_KEY, [])),
     environments: loadEnvironments(),
     suites: cleanSuites(load(SUITES_KEY, [])),
-    flows: cleanFlows(load(FLOWS_KEY, [])),
+    flows: loadFlows(),
     tools: loadTools(),
   };
 }
 
 /** Saves every part. Returns false when storage refused one of them. */
 export function writeWorkspace(ws: Workspace): boolean {
-  const results = [save(COLLECTIONS_KEY, ws.collections), saveEnvironments(ws.environments), save(SUITES_KEY, ws.suites), save(FLOWS_KEY, ws.flows), saveTools(ws.tools)];
+  const results = [save(COLLECTIONS_KEY, ws.collections), saveEnvironments(ws.environments), save(SUITES_KEY, ws.suites), saveFlows(ws.flows), saveTools(ws.tools)];
   return results.every(Boolean);
 }
 
@@ -42,19 +42,29 @@ const SCHEDULES_PINNED_KEY = "rest-runner.schedule-environments-saved";
 const OLD_TEST_ENV_KEY = "rest-runner.test-environment";
 const OLD_FLOW_ENV_KEY = "rest-runner.flow-environment";
 
-/** Preserve the old Flows selection on unattended schedules. Retry on the next start if saving fails. */
+/** Preserve the old Flows selection on unattended schedules. */
 export function upgradeEnvironmentStorage(): void {
   holdSchedulePin(undefined);
   if (!load<boolean>(SCHEDULES_PINNED_KEY, false)) {
     const old = load<string | null>(OLD_FLOW_ENV_KEY, null, isString);
     const environmentId = loadEnvironments().some((e) => e.id === old) ? old : null;
-    const flows = loadFlows();
-    const pinned = pinFollowingSchedules(flows, environmentId);
-    if ((pinned !== flows && !saveFlows(pinned)) || !save(SCHEDULES_PINNED_KEY, true)) {
-      holdSchedulePin(environmentId);
-      return;
-    }
+    const finish = () => {
+      if (!load<boolean>(SCHEDULES_PINNED_KEY, false)) {
+        const flows = loadFlows(false);
+        const pinned = pinFollowingSchedules(flows, environmentId);
+        // Commit the legacy pins before saving edits, which may explicitly opt out.
+        if ((pinned !== flows && !save(FLOWS_KEY, pinned)) || !save(SCHEDULES_PINNED_KEY, true)) return false;
+      }
+      clearLegacyEnvironmentKeys();
+      return true;
+    };
+    if (!finish()) holdSchedulePin({ environmentId, finish });
+    return;
   }
+  clearLegacyEnvironmentKeys();
+}
+
+function clearLegacyEnvironmentKeys(): void {
   try {
     localStorage.removeItem(OLD_FLOW_ENV_KEY);
     localStorage.removeItem(OLD_TEST_ENV_KEY);

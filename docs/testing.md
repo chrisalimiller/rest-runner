@@ -8,7 +8,7 @@ Testing mode (the **Testing** tab at the top right) runs **test suites**. A suit
 - **Name in the top bar:** click the suite name to switch suites. The list on the left can be hidden with **«**; this is remembered.
 - **Middle:** the open suite, read as a runbook: one step per case, each with a status disc (✓ passed, ✕ failed, a number when it has not run, a grey number when skipped, a spinner while running). One case is open at a time.
 - **Right:** the **Last run** panel, then live progress while a suite runs. When Testing has 1200 px of width or less it moves under the suite.
-- **Top bar:** Quick open, and the environment switch. It is the one selection the whole app uses, so switching here also switches Requests, Flows and Tools that follow the app. A suite that is already running keeps the environment it started with. The pencil is not shown here: environments are edited in Requests mode.
+- **Top bar:** Quick open, and the environment switch. It is the one selection the whole app uses, so switching here also switches Requests, Flows and Tools that follow the app. A suite keeps the environment it started with. The run panel shows that environment during and after the run, including **No environment**. A dotted underline marks a run whose environment differs from the current app selection. The pencil is not shown here: environments are edited in Requests mode.
 
 ## Suites
 
