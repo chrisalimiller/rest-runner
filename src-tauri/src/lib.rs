@@ -13,8 +13,9 @@ use tauri::Manager;
 async fn http_send(
     state: tauri::State<'_, Arc<http::HttpState>>,
     request: http::HttpRequest,
-) -> Result<http::HttpResponse, String> {
-    state.inner().send(request).await
+    started: tauri::ipc::Channel<()>,
+) -> Result<http::HttpResponse, http::HttpError> {
+    state.inner().send(request, move || { let _ = started.send(()); }).await
 }
 
 /// Aborts a call started by `http_send`.

@@ -273,22 +273,20 @@ export function formatFingerprint(sha256: string): string {
   return (sha256.toUpperCase().match(/.{1,2}/g) ?? []).join(":");
 }
 
-/**
- * Turns a failed send's low-level error into plain words when a certificate is the likely cause.
- * Returns the original message when it has nothing better to say.
- */
+/** Explains a typed TLS failure without putting the native error chain in the sentence. */
 export function explainTlsError(message: string, ctx: { host: string; usedCertificate?: string }): string {
+  // rustls names are stable. This text only selects advice after the native TLS classification.
   const m = message.toLowerCase();
   if (/unknownissuer|unknown issuer|self.signed|not trusted/.test(m)) {
-    return `${message}\nThe server's certificate is not trusted. If it comes from a private CA, add the CA file under Certificates for ${ctx.host}.`;
+    return "The certificate from " + ctx.host + " is untrusted, so add the CA file under Certificates if it comes from a private CA.";
   }
-  if (/certificaterequired|certificate required|no certificates|peer sent no certificates|bad certificate|handshake failure/.test(m)) {
+  if (/certificaterequired|certificate required|no certificates|bad certificate|handshake failure/.test(m)) {
     return ctx.usedCertificate
-      ? `${message}\nThe server did not accept the certificate "${ctx.usedCertificate}".`
-      : `${message}\nThe server asked for a client certificate and none matched ${ctx.host}. Add one under Certificates.`;
+      ? ctx.host + ' did not accept the certificate "' + ctx.usedCertificate.replace(/\s+/g, " ") + '".'
+      : "Add a client certificate under Certificates because the server asked for one and none matched " + ctx.host + ".";
   }
-  if (/expired/.test(m)) return `${message}\nA certificate in this connection has expired.`;
-  return message;
+  if (/expired/.test(m)) return "A certificate in the connection to " + ctx.host + " has expired.";
+  return "A TLS or certificate problem prevented a connection to " + ctx.host + ".";
 }
 
 // A small shared store, so the manager, the URL bar chip and sendRequest all see the same list.

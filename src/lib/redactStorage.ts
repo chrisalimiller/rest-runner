@@ -79,9 +79,7 @@ export function redactForStorage<T>(value: T, secrets: readonly string[] = store
 
 /** A saved run (batch, test or flow) with secrets masked, using the same rules as exported reports. */
 export function redactRunForStorage<T>(run: T, secrets: readonly string[] = storedSecrets()): T {
-  const usable = usableSecrets(secrets);
-  if (usable.length === 0) return run;
-  return redactReport(run, usable);
+  return redactReport(run, usableSecrets(secrets));
 }
 
 /**

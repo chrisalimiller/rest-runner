@@ -78,13 +78,17 @@ export function currentMasker(): (text: string) => string {
 export function redactReport<T>(value: T, secrets: readonly string[], field = ""): T {
   if (typeof value === "string") {
     // These are structural discriminants consumed by report logic, not user text.
-    if (["status", "end", "method", "type", "nodeType"].includes(field)) return value;
+    if (["status", "end", "method", "type", "nodeType", "kind"].includes(field)) return value;
     return maskSecrets(value, secrets) as T;
   }
   if (Array.isArray(value)) return value.map((v) => redactReport(v, secrets)) as T;
   if (value && typeof value === "object") {
     const dynamicKeys = ["vars", "scriptVars", "varsBefore", "varsAfter", "before", "after"].includes(field);
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [dynamicKeys ? maskSecrets(k, secrets) : k, redactReport(v, secrets, dynamicKeys ? "" : k)])) as T;
+    // Transport diagnostics can contain literal credentials the secret store does not know.
+    const failedSend = field === "outcome" && "ok" in value && value.ok === false;
+    return Object.fromEntries(Object.entries(value)
+      .filter(([key]) => !failedSend || key !== "detail")
+      .map(([key, entry]) => [dynamicKeys ? maskSecrets(key, secrets) : key, redactReport(entry, secrets, dynamicKeys ? "" : key)])) as T;
   }
   return value;
 }

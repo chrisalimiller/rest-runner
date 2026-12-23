@@ -1910,6 +1910,20 @@ button.unfilled-dot:hover {
   font-size: var(--fs-sm);
 }
 
+.response-error-details {
+  margin-top: 8px;
+}
+
+.response-error-details summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.response-error-details pre {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
 .error-box p {
   margin: 0;
   color: var(--muted);

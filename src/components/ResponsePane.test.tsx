@@ -1,9 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import type { SendOutcome } from "../lib/types";
 import { ResponsePane } from "./ResponsePane";
 
-const outcome = {
-  ok: false as const,
+const outcome: Omit<Extract<SendOutcome, { ok: false }>, "error"> = {
+  ok: false,
   request: { method: "GET", url: "http://127.0.0.1:5840", headers: [] },
   sentAt: "2026-12-23T00:00:00Z",
   durationMs: 42,

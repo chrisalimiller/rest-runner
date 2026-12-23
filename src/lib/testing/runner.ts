@@ -154,7 +154,7 @@ async function runCaseOnce(run: CaseRun, options: SuiteRunOptions, ctx: Omit<Sui
   const vars = { ...ctx.envVars, ...iter.data, ...runVars };
   const prepared = prepareRequest(def, vars);
   const outcome = await ctx.send(prepared, ctx.signal);
-  if (ctx.signal.aborted && !outcome.ok) return null;
+  if (ctx.signal.aborted && !outcome.ok && outcome.kind !== "timeout") return null;
 
   const unfilled = new Set([
     ...findPlaceholders(prepared.url),
@@ -166,7 +166,8 @@ async function runCaseOnce(run: CaseRun, options: SuiteRunOptions, ctx: Omit<Sui
   const checks: Check[] = scriptChecks(preScript, "pre-script");
   if (!outcome.ok) {
     checks.push({ name: "Response received", passed: false, message: outcome.error, source: "status" });
-    notes.push(`No response: ${outcome.error}. Assertions and the post-response script were skipped.`);
+    const sentence = /[.!?]$/.test(outcome.error) ? outcome.error : outcome.error + ".";
+    notes.push(`No response: ${sentence} Assertions and the post-response script were skipped.`);
     return { ...base, vars, outcome, preScript, checks, passed: false, notes, durationMs: Date.now() - start };
   }
 

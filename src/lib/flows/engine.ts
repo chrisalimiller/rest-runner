@@ -275,7 +275,7 @@ async function runSimpleNode(e: Engine, lane: Lane, node: FlowNode): Promise<Ste
       }
       const note = retryNote(attempts, last.passed, node.retry.times);
       if (note) notes.push(note);
-      if (!last.passed && last.reason) notes.push(last.reason + ".");
+      if (!last.passed && last.reason) notes.push(/[.!?]$/.test(last.reason) ? last.reason : last.reason + ".");
       lane.lastResult = last.passed ? "passed" : "failed";
       lane.lastResponse = last.lastResponse;
       const frame = node.type === "run-request" ? lane.innermostLoopCapture : undefined;
