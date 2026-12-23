@@ -22,8 +22,8 @@ A batch run sends the open request once per row of a CSV file, filling `{{column
 A file is known by what it holds: the column names and every row value, in order. The file name, quoting, separator and line endings do not matter.
 
 - The rows you select are remembered for those contents. Load the same data again, even from a renamed copy, and the selection comes back.
-- If a file of the same name now holds something else (an edited value, another column name, rows added, removed or reordered), every row is selected and the pane says the file changed, so the earlier selection was cleared. Loading the original contents again brings its selection back.
-- A selection saved by an older version of the app cannot be checked against the file, so it is treated as changed, once.
+- If a file of the same name now holds something else (an edited value, another column name, rows added, removed or reordered), every row is selected and the pane says the file changed, so the earlier selection was cleared. After you change the selection, the notice only explains why the earlier selection was cleared. Loading the original contents again brings its selection back.
+- A selection saved by an older version of the app cannot be checked against the file, so all rows are selected. Loading the same contents again skips the change notice, even if you kept all rows selected. The same applies after loading a changed file.
 
 The **last run** column and **Select rows not yet run** / **Select failed rows** use only saved runs of the same contents and the same request. Runs saved by an older version give no marks. Their reports open and read as before.
 
@@ -68,7 +68,7 @@ If something unexpected goes wrong inside the app during a run, the run ends as 
 
 ### Re-running failed rows
 
-When a run has ended, **Re-run N failed** (next to the All / Failed filter) sends only the rows that failed, including rows with no response and rows whose pre-request script failed. It uses the request, rows, options (concurrency, delay, count 4xx/5xx, stop on first failure) and capture columns of the run on screen, as they were when that run started, not what is in the editor now. Environment values and script variables are the ones current now. The text under the button, and the production question if one is asked, say this and name the environment it will use, calling it out when it differs from the run's. The new run's notes about placeholders with no value are worked out from those same things. It is disabled, with the reason as its tooltip, while a run is going or when nothing failed.
+When a run has ended, **Re-run N failed** (next to the All / Failed filter) sends only the rows that failed, including rows with no response and rows that failed before sending. It uses the request, rows, options (concurrency, delay, count 4xx/5xx, stop on first failure) and capture columns of the run on screen, as they were when that run started, not what is in the editor now. The text under the button and in the production question describes these saved inputs. Both messages name the current environment and say that the retry uses the current script variables. If the environment changed, both messages also name the previous one. The new run's notes about placeholders with no value are worked out from those same things. It is disabled, with the reason as its tooltip, while a run is going or when nothing failed.
 
 The re-run is saved as a **new run**; the original is not changed. Row numbers stay the CSV row numbers (a re-run of rows 3 and 7 shows rows 3 and 7), and `rr.iteration` is the original 0-based row number. The new run records `rerunOf`, the id of the run it re-ran, and its run explorer header links back to it. You can re-run the failures of a re-run again. The rows come from the saved results, so the CSV file does not need to be on disk.
 
@@ -146,7 +146,7 @@ Open a saved run from **Quick open → Batch runs**, from the earlier sends pick
 
 - **Totals**: sent, passed, failed, total time, average, and 95th percentile response time.
 - **Status code chips**: counts per status code (and `Error` for no response). Click one to filter the list.
-- **The run log**: start, settings, environment, scripts, any placeholders with no value, first failure, why the run stopped, and the final count.
+- **The run log**: start, settings, environment, scripts, any placeholders with no value, first failure, why the run stopped, and the final count. The sent count includes recorded sends. Rows that failed during preparation still count as failures. If you stop during the final post-response script, the log says all rows were already sent.
 - **Every call**, searchable by row, URL, CSV value, note or script output. Use the up and down arrow keys to move through calls. Each call shows its notes, the CSV values, the full request, the response body, and the response headers, plus a Scripts tab when scripts ran.
 
 Each call gets plain-language **notes** when something is worth knowing: a placeholder with no value, an HTTP error and whether it counted as a failure, no response, a JSON response that does not parse, a redirect status, a body cut short, and script errors, failed `rr.test` checks, or a post-response script that did not run because no response came back.
@@ -179,7 +179,7 @@ If nothing changed you see **No differences** together with the summary. Compari
 
 ## Reports
 
-Both exports open the native Save dialog in the app (in a plain browser they download).
+Both exports open the native Save dialog in the app (in a plain browser they download). Row notes give the reason a request could not be prepared and name unfilled placeholders sent in the request, including URL-encoded placeholders. If you stop a post-response script, both exports show the interruption as a note. Script failures still appear as errors.
 
 **HTML report** is one self-contained file with a summary, the run details (request, data file and columns, environment), response-time stats, the run log, and every call as an expandable section. It has All / Failed / Passed filters, search, and Expand all. It opens in any browser, supports light and dark mode, and prints cleanly. All content is HTML-escaped.
 

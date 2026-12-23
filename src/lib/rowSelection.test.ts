@@ -70,8 +70,8 @@ describe("matchingRuns", () => {
 
 it("updates the change notice after the user deselects rows", () => {
   const picker = { name: "data.csv", rowCount: 5 };
-  expect(selectionChangeNotice({ ...picker, selectedCount: 5 })).toContain("all rows are selected");
-  expect(selectionChangeNotice({ ...picker, selectedCount: 2 })).not.toContain("all rows are selected");
+  expect(selectionChangeNotice({ ...picker, selectedCount: 5 })).toMatch(/all rows are selected/i);
+  expect(selectionChangeNotice({ ...picker, selectedCount: 2 })).not.toMatch(/all rows are selected/i);
 });
 
 describe("remembered selection", () => {

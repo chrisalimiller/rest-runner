@@ -34,14 +34,14 @@ interface RetryInput {
 
 export function retryContext({ def, columns, envVars, scriptVars, environment, runEnvironment }: RetryInput) {
   const now = captureRunEnvironment(environment);
-  const named = (e: RunEnvironment) => e.environmentName || "no environment";
+  const named = (e: RunEnvironment) => e.environmentName || "none";
   const environmentChanged = now.environmentDetails.id !== runEnvironment.environmentDetails?.id;
-  const start = "Sends the request as it was when this run started";
+  const start = "Sends the failed rows again with the request, row values, and options from the start of this run.";
   return {
     missing: classifyPlaceholders(def, columns, envVars, scriptVars).missing,
     environmentChanged,
     note: environmentChanged
-      ? `${start}, but with a different environment: ${named(now)} now, not ${named(runEnvironment)} as in the run.`
-      : `${start}, with the environment selected now: ${named(now)}.`,
+      ? `${start} Uses the current script variables and environment (now ${named(now)}, previously ${named(runEnvironment)}).`
+      : `${start} Uses the current environment (${named(now)}) and script variables.`,
   };
 }
