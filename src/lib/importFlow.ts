@@ -198,6 +198,7 @@ export type ToolSetupTarget = { kind: "none" } | { kind: "existing"; envId: stri
 export interface ToolSetup {
   target: ToolSetupTarget;
   defaultEnvironmentId?: string;
+  useImportedLock?: boolean;
   /** What was typed for a variable, by its name. A blank value sets nothing. */
   values: Record<string, string>;
 }
@@ -215,7 +216,8 @@ export function defaultToolSetup(item: ImportItem, environments: readonly Enviro
   if (lock?.kind === "locked" && lock.environmentId === null) return NO_SETUP;
   const locked = lock?.kind === "locked" ? environments.find((e) => e.id === lock.environmentId) : undefined;
   const env = locked ?? environments.find((e) => e.id === activeEnvId);
-  return env ? { target: { kind: "existing", envId: env.id }, defaultEnvironmentId: env.id, values: {} } : environments.length === 0 ? { target: { kind: "new", name: item.name }, values: {} } : NO_SETUP;
+  const setup: ToolSetup = env ? { target: { kind: "existing", envId: env.id }, defaultEnvironmentId: env.id, values: {} } : environments.length === 0 ? { target: { kind: "new", name: item.name }, values: {} } : NO_SETUP;
+  return lock?.kind === "locked" ? { ...setup, useImportedLock: true } : setup;
 }
 
 /** The environment a setup points at, or undefined for none or for a new one. */
@@ -270,6 +272,7 @@ export function uniqueName(name: string, taken: ReadonlySet<string>): string {
 
 export interface ImportOutcome {
   workspace: Workspace;
+  importedEnvironments: ReadonlyMap<string, Environment>;
   /** For each choice, whether its name clashes with something already there (or imported earlier). */
   clashes: boolean[];
   /** Checked choices that clash and have no resolution yet. */
@@ -362,7 +365,7 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
   const samples: LookupRecord[] = [];
   // Resolve tool locks after import has assigned the final environment IDs.
   const environmentIds = new Map<string, string>();
-  const imported = new Map<string, string | null>();
+  const imported: { id: string; choice: ImportChoice }[] = [];
   const counts = { added: 0, merged: 0, replaced: 0 };
   let unresolved = 0;
   const warn = (w: string) => {
@@ -450,24 +453,18 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
       }
     } else if (item.kind === "tool") {
       let tool = { ...item.tool!, name: finalName };
-      let chosen: string | null = null;
-      if (item.needs?.length) {
-        const setup = applyToolSetup(ws.environments, item.needs, choice.setup);
-        ws = { ...ws, environments: setup.environments };
-        if (setup.environmentId !== choice.setup.defaultEnvironmentId) chosen = setup.environmentId;
-      }
       if (mode === "replace") {
         const old = clashing as Tool;
         tool = { ...tool, id: old.id, name: old.name };
         ws = { ...ws, tools: ws.tools.map((t) => (t.id === old.id ? tool : t)) };
-        imported.set(tool.id, chosen);
+        imported.push({ id: tool.id, choice });
         counts.replaced += 1;
         lines.push(`Replaced ${label}.`);
       } else {
         const idTaken = ws.tools.some((t) => t.id === tool.id);
         tool = { ...tool, id: mode === "keep-both" || idTaken ? newId() : tool.id };
         ws = { ...ws, tools: [...ws.tools, tool] };
-        imported.set(tool.id, chosen);
+        imported.push({ id: tool.id, choice });
         counts.added += 1;
         lines.push(`Added ${label}.`);
       }
@@ -490,15 +487,35 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
       }
     }
   }
+  const importedEnvironments = new Map<string, Environment>();
+  for (const [source, id] of environmentIds) {
+    const env = ws.environments.find((e) => e.id === id);
+    if (env) importedEnvironments.set(source, env);
+  }
+  const toolLocks = new Map<string, string | null>();
+  for (const { id, choice } of imported) {
+    let chosen: string | null = null;
+    if (choice.item.needs?.length) {
+      const lock = choice.item.tool?.settings.environment;
+      const incoming = lock?.kind === "locked" && lock.environmentId !== null ? importedEnvironments.get(lock.environmentId) : undefined;
+      const setup = choice.setup.useImportedLock && incoming
+        ? { ...choice.setup, target: { kind: "existing" as const, envId: incoming.id }, defaultEnvironmentId: incoming.id }
+        : choice.setup;
+      const applied = applyToolSetup(ws.environments, choice.item.needs, setup);
+      ws = { ...ws, environments: applied.environments };
+      if (applied.environmentId !== setup.defaultEnvironmentId || (incoming && setup.useImportedLock === false)) chosen = applied.environmentId;
+    }
+    toolLocks.set(id, chosen);
+  }
   ws = {
     ...ws,
     tools: ws.tools.map((t) => {
-      const chosen = imported.get(t.id);
+      const chosen = toolLocks.get(t.id);
       if (chosen === undefined) return t;
       return chosen === null ? arriveTool(t, ws.environments, environmentIds) : { ...t, settings: { ...t.settings, environment: { kind: "locked", environmentId: chosen } } };
     }),
   };
-  return { workspace: ws, clashes, unresolved, lines, warnings, counts, samples };
+  return { workspace: ws, importedEnvironments, clashes, unresolved, lines, warnings, counts, samples };
 }
 
 /** Sets the same resolution on every checked, clashing item that has none (the "apply to all clashes" shortcut). */

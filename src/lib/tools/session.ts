@@ -62,13 +62,11 @@ export function answersElsewhere(state: Pick<SessionState, "results" | "writes" 
 }
 
 /**
- * The environment whose history goes with what is on screen: that of the answers, else `current` (where the tool runs now).
- * "" matches no stored reading: a saved lookup whose environment is not known.
+ * Trends compare an answer to earlier readings from the same environment. An unknown origin matches no readings.
  */
-export function historyEnvironment(state: Pick<SessionState, "answersFrom">, current: string | null): string | null {
-  const from = state.answersFrom;
-  if (!from) return current;
-  return from.id === undefined ? "" : from.id;
+export function answerHistoryEnvironment({ answersFrom }: Pick<SessionState, "answersFrom">): string | null {
+  if (!answersFrom) return null;
+  return answersFrom.id === undefined ? "" : answersFrom.id;
 }
 
 /** The time a run started as ms; the clock when the text is not a date. */
@@ -101,8 +99,9 @@ export interface SessionState {
   recordId: string | null;
   /** What Action buttons got back, by write call id. Cleared when a lookup starts or a saved lookup is shown. */
   writes: Record<string, CallResult>;
-  /** Write calls that were sent and have not finished. */
+  /** Actions still in progress, including confirmation. */
   writing: string[];
+  writingOn?: Record<string, AnswersFrom>;
   /** A pick-a-row call is waiting for the user to choose a row. */
   pending: PendingPick[];
   /** Why Look up could not start. */
@@ -156,6 +155,7 @@ const START: SessionState = {
   sending: [],
   writes: {},
   writing: [],
+  writingOn: {},
   running: false,
   startedAt: null,
   stamps: {},
@@ -286,13 +286,13 @@ export class ToolSession {
    * Shows a saved lookup: its answers and the inputs it was made with. Nothing is sent.
    * Ignored while a lookup is running. `environments` name the environment of a lookup saved before its id was kept.
    */
-  show(record: LookupRecord, environments: readonly Environment[] = []) {
+  show(record: LookupRecord, environments: readonly Environment[] = [], current?: string | null) {
     if (this.state.running) return;
     this.replacePage();
     const results: Record<string, CallResult> = {};
     for (const r of record.results) results[r.callId] = r;
     this.shownInputs = { ...record.inputs };
-    const answersFrom = { id: recordEnvironmentId(record, environments), name: record.sample ? "the imported sample" : record.environmentName };
+    const answersFrom = { id: recordEnvironmentId(record, environments, current), name: record.sample ? "the imported sample" : record.environmentName };
     const stamp = { at: startedMs(record.startedAt), inputs: { ...record.inputs } };
     this.set({ inputs: { ...record.inputs }, results, sending: [], writes: {}, refreshing: false, startedAt: record.startedAt, stamps: Object.fromEntries(record.results.map((r) => [r.callId, stamp])), viewing: record, recordId: record.id, answersFrom, lateAction: null, pending: [], error: null, stopped: record.stopped, ranAt: null, refreshFailed: [], releasedFrom: null, answersLost: false });
   }
@@ -356,7 +356,7 @@ export class ToolSession {
     if (!this.onPage(page) || this.state.releasedFrom !== id) return;
     const swapped = saved && swapBodies(this.state.results, saved, (live, kept) => (kept ? withBody(live, kept) : null));
     if (swapped) this.set({ results: swapped.results, viewing: withViewed(this.state.viewing, swapped.results), releasedFrom: null });
-    else this.set({ results: {}, stamps: {}, answersFrom: null, viewing: null, recordId: null, startedAt: null, ranAt: null, stopped: false, refreshFailed: [], releasedFrom: null, answersLost: true });
+    else this.set({ results: {}, writes: {}, stamps: {}, answersFrom: null, viewing: null, recordId: null, startedAt: null, ranAt: null, stopped: false, refreshFailed: [], releasedFrom: null, answersLost: true });
   }
 
   /** The answers of these calls were made again with the inputs typed now (a block's refresh, a changed pick): their history is the one of those inputs. */
@@ -382,10 +382,19 @@ export class ToolSession {
    */
   async runAction(tool: Tool, callId: string, deps: ActionDeps, confirmAlways = false): Promise<CallResult | null> {
     if (this.state.running || this.state.releasedFrom !== null || this.state.writing.includes(callId)) return null;
+    const origin = { id: deps.environmentId ?? null, name: deps.environmentName };
+    if (tool.calls.every((c) => c.write) && Object.keys(this.state.results).length === 0 && this.state.writing.length === 0 && this.elsewhere(deps) !== null) {
+      this.set({ writes: {}, answersFrom: null });
+    }
     const page = this.page;
-    this.set({ writing: [...this.state.writing, callId] });
+    this.set({ writing: [...this.state.writing, callId], writingOn: { ...this.state.writingOn, [callId]: origin } });
+    const settled = () => {
+      const writingOn = { ...this.state.writingOn };
+      delete writingOn[callId];
+      return { writingOn, writing: this.state.writing.filter((id) => id !== callId) };
+    };
     const finish = (r: CallResult) => {
-      this.set({ ...(this.onPage(page) ? { writes: { ...this.state.writes, [callId]: r } } : {}), writing: this.state.writing.filter((id) => id !== callId) });
+      this.set({ ...(this.onPage(page) ? { writes: { ...this.state.writes, [callId]: r } } : {}), ...settled() });
       return r;
     };
     const name = tool.calls.find((c) => c.id === callId)?.name ?? "";
@@ -394,11 +403,11 @@ export class ToolSession {
     // A late answer from another environment belongs in the activity notice.
     const land = (r: CallResult) => {
       if (this.onPage(page) && this.elsewhere(deps) === null) {
-        if (r.state !== "skipped" && Object.keys(this.state.results).length === 0) this.set({ answersFrom: { id: deps.environmentId ?? null, name: deps.environmentName } });
+        if (r.state !== "skipped" && Object.keys(this.state.results).length === 0) this.set({ answersFrom: origin });
         return finish(r);
       }
       const outcome = r.response ? `answered ${r.response.status}` : r.state === "skipped" ? "was not sent" : "failed";
-      this.set({ writing: this.state.writing.filter((id) => id !== callId), lateAction: `${name || "The action"} on ${deps.environmentName || (deps.environmentId ? "(unnamed)" : "No environment")} ${outcome}.` });
+      this.set({ ...settled(), lateAction: `${name || "The action"} on ${deps.environmentName || (deps.environmentId ? "(unnamed)" : "No environment")} ${outcome}.` });
       return r;
     };
     try {
@@ -577,11 +586,11 @@ export class ToolSession {
    * Hands the answers of a finished run to the metrics store, with when the run started and the inputs it ran with. The session stays busy
    * until they are stored, or for RECORD_WAIT_MS. Never throws: history is a convenience.
    */
-  private async record(tool: Tool, results: Record<string, CallResult>, run: RunStamp, deps: Pick<LookupDeps, "record" | "environmentId">): Promise<void> {
+  private async record(tool: Tool, results: Record<string, CallResult>, run: RunStamp, deps: Pick<LookupDeps, "record" | "environmentId" | "environmentName">): Promise<void> {
     if (!deps.record) return;
     this.set({ recording: true });
     try {
-      const stored = deps.record(tool, results, run.at, inputScope(tool, run.inputs), deps.environmentId ?? null);
+      const stored = deps.record(tool, results, run.at, inputScope(tool, run.inputs), deps.environmentId ?? null, deps.environmentName);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const waited = new Promise<void>((resolve) => (timer = setTimeout(resolve, RECORD_WAIT_MS)));
       await Promise.race([stored, waited]).finally(() => clearTimeout(timer));

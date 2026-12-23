@@ -33,7 +33,7 @@ describe("where the tool runs", () => {
     const out = html({ usable: false, locked: true, environmentId: "gone" }, prod, "Staging");
     expect(out).toContain("Locked to an environment that was deleted");
     expect(out).toContain("Look up is off until you pick another environment or unlock.");
-    expect(out).not.toContain("These answers are from");
+    expect(out).toContain("These answers are from <strong>Staging</strong>");
   });
 
   it("names the environment old answers came from", () => {

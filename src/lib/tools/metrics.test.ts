@@ -680,6 +680,16 @@ describe("metricsRecorder", () => {
   const tool = toolWith([numberBlock({}, field("$.cpu", { alert: true, rules: [critical("90")] }))]);
   const liveSet = new Set(["tool"]);
   const live = () => liveSet;
+
+  it("suppresses a queued alert when the stored series has a newer reading", async () => {
+    const sink = {
+      ...sinkOf([], 10),
+      newest: async () => ({ toolId: "tool", metricKey: "cpu", at: 3000, value: 20 }),
+    };
+    const onAlerts = vi.fn();
+    await metricsRecorder(sink, onAlerts, () => {}, live)(tool, { c1: done("c1", { cpu: 99 }) }, 2000, null, null);
+    expect(onAlerts).not.toHaveBeenCalled();
+  });
   const sinkOf = (log: string[], prevValue?: number): MetricsSink => ({
     append: async () => {
       log.push("stored");

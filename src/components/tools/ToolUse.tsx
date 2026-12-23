@@ -122,7 +122,7 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
             disabled={state.running || errors.length > 0 || !!blocked}
             title={blocked ?? (errors[0]?.message ?? "Send this tool's requests and fill in the blocks")}
           >
-            {blocked || (!guard && !locked) ? "Look up" : environment ? `Look up on ${environment.name || "(unnamed)"}` : "Look up with no environment"}
+            {state.running || blocked || (!guard && !locked) ? "Look up" : environment ? `Look up on ${environment.name || "(unnamed)"}` : "Look up with no environment"}
           </button>
           <div className={`tool-status ${state.viewing ? "saved" : ""}`} role="status" >
             {state.viewing && (
