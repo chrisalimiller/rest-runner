@@ -5,8 +5,8 @@ Serve as an independent Interrogate reviewer, Arena runner or judge, or Eval can
 
 ## Allowed
 - Read the repo, pstack skills, and the project and shared wiki within the brief's scope.
-- Run `npm run typecheck`, `npm test`, and `npm run build`. Run `cargo test --manifest-path src-tauri/Cargo.toml` after the frontend build for native changes.
-- Reviewers and judges may write proof tests or standalone repro scripts in their worktree.
+- Run `npm run verify` and its named checks (`rust` for native changes). Reuse the passes `node verify/cli.mjs status` lists.
+- Reviewers and judges may write proof tests, checks in `verify/checks/`, or repro scripts that need no browser, in their worktree.
 - Arena runners and Eval candidates may edit authorized files in their assigned sandbox. Commit only when the brief calls for it.
 - Write your single assigned wiki inbox note.
 
