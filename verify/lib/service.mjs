@@ -17,12 +17,12 @@ const { spawn } = childProcess;
 childProcess.spawn = (command, args, options) => spawn(command, args, { ...options, windowsHide: true });
 
 /** `run` is held for a whole command, so the service never goes away under one. */
-const pools = Object.fromEntries(Object.entries({ run: Infinity, page: 4, separate: 1, build: 1, heavy: 1 }).map(([name, size]) => [name, { size, busy: 0, queue: [] }]));
+const pools = new Map(Object.entries({ run: Infinity, page: 4, separate: 1, build: 1, heavy: 1 }).map(([name, size]) => [name, { size, busy: 0, queue: [] }]));
 let retiring = false;
 let lastUsed = Date.now();
 let browser = null;
 
-const quiet = () => Object.values(pools).every((p) => p.busy === 0 && p.queue.length === 0);
+const quiet = () => [...pools.values()].every((p) => p.busy === 0 && p.queue.length === 0);
 async function exit() {
   await browser?.then((b) => b.close()).catch(() => {});
   process.exit(0);
@@ -34,7 +34,7 @@ function settle() {
 
 /** The turn lasts as long as the connection, so a killed agent gives it back. */
 function turn(pool, res) {
-  if (retiring && pool === pools.run) return res.writeHead(503).end();
+  if (retiring && pool === pools.get("run")) return res.writeHead(503).end();
   let held = false;
   const grant = () => {
     held = true;
@@ -84,9 +84,9 @@ async function handle(req, res) {
   // A web page can send requests here, but not with this header. Only the pages the checks open need to go without it.
   if (["/__rr/turn", "/__rr/browser", "/__rr/retire"].includes(url.pathname) && !req.headers["x-rr-verify"]) return res.writeHead(403).end();
   if (url.pathname === "/__rr/info")
-    return json({ service: "rest-runner-verify", id: ID, pid: process.pid, cwd: process.cwd(), script: import.meta.filename, browser: !!browser, retiring, pools: Object.fromEntries(Object.entries(pools).map(([n, p]) => [n, { busy: p.busy, waiting: p.queue.length }])) });
+    return json({ service: "rest-runner-verify", id: ID, pid: process.pid, cwd: process.cwd(), script: import.meta.filename, browser: !!browser, retiring, pools: Object.fromEntries([...pools].map(([n, p]) => [n, { busy: p.busy, waiting: p.queue.length }])) });
   if (url.pathname === "/__rr/turn") {
-    const pool = Object.hasOwn(pools, url.searchParams.get("pool")) ? pools[url.searchParams.get("pool")] : null;
+    const pool = pools.get(url.searchParams.get("pool"));
     return pool ? turn(pool, res) : res.writeHead(400).end();
   }
   if (url.pathname === "/__rr/browser") return json({ endpoint: (await launch()).wsEndpoint() });
