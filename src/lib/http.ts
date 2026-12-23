@@ -13,7 +13,8 @@ export function isTauri(): boolean {
 /** The error of a send the user stopped. */
 export const CANCELLED = "Request cancelled";
 
-type TransportKind = SendFailureKind | "refused" | "dns" | "tls" | "closed" | "unreachable" | "redirect" | "preparation";
+type TransportKind = SendFailureKind | "refused" | "dns" | "tls" | "closed" | "unreachable"
+  | "connection-timeout" | "unreadable-response" | "redirect" | "preparation";
 type TransportError = { kind: TransportKind; message: string };
 
 function transportError(kind: TransportKind, message = ""): TransportError {
@@ -25,6 +26,7 @@ function readTransportError(value: unknown): TransportError {
     switch (value.kind) {
       case "invalid": case "timeout": case "cancelled": case "too-large": case "connection":
       case "refused": case "dns": case "tls": case "closed": case "unreachable": case "redirect": case "preparation":
+      case "connection-timeout": case "unreadable-response":
         return transportError(value.kind, value.message);
     }
   }
@@ -337,6 +339,8 @@ function explainFailure(
     case "dns": return connection("The host name for " + host + " could not be found.");
     case "closed": return connection("The connection to " + host + " was closed or reset.");
     case "unreachable": return connection("The network could not reach " + host + ".");
+    case "connection-timeout": return connection("The connection to " + host + " timed out.");
+    case "unreadable-response": return connection(host + " answered, but the response could not be read.");
     case "tls": return connection(explainTlsError(failure.message, { host, usedCertificate: certificate?.name }));
     case "connection": return desktop
       ? connection("Could not connect to " + host + ".")

@@ -129,6 +129,7 @@ pub const CANCELLED: &str = "Request cancelled";
 #[serde(rename_all = "kebab-case")]
 pub enum HttpErrorKind {
     Invalid,
+    Preparation,
     Timeout,
     Cancelled,
     TooLarge,
@@ -137,6 +138,8 @@ pub enum HttpErrorKind {
     Tls,
     Closed,
     Unreachable,
+    ConnectionTimeout,
+    UnreadableResponse,
     Connection,
 }
 
@@ -152,8 +155,8 @@ impl HttpError {
     }
 
     fn from_reqwest(error: reqwest::Error) -> Self {
-        let kind = if error.is_timeout() {
-            HttpErrorKind::Timeout
+        let kind = if error.is_connect() && error.is_timeout() {
+            HttpErrorKind::ConnectionTimeout
         } else if error.is_builder() {
             HttpErrorKind::Invalid
         } else {
@@ -187,7 +190,6 @@ fn connection_kind(error: &reqwest::Error) -> HttpErrorKind {
                 | io::ErrorKind::BrokenPipe
                 | io::ErrorKind::UnexpectedEof => Some(HttpErrorKind::Closed),
                 io::ErrorKind::NetworkUnreachable | io::ErrorKind::HostUnreachable => Some(HttpErrorKind::Unreachable),
-                io::ErrorKind::TimedOut => Some(HttpErrorKind::Timeout),
                 _ => None,
             };
             if let Some(kind) = kind {
@@ -195,6 +197,9 @@ fn connection_kind(error: &reqwest::Error) -> HttpErrorKind {
             }
         }
         if let Some(error) = cause.downcast_ref::<hyper::Error>() {
+            if error.is_parse() {
+                return HttpErrorKind::UnreadableResponse;
+            }
             if error.is_incomplete_message() || error.is_closed() {
                 return HttpErrorKind::Closed;
             }
@@ -319,7 +324,7 @@ impl HttpState {
                 let client = tokio::task::spawn_blocking(move || client_state.client_for(&tls))
                     .await
                     .map_err(|e| HttpError::new(HttpErrorKind::Connection, format!("The request stopped unexpectedly: {e}")))?
-                    .map_err(|e| HttpError::new(HttpErrorKind::Tls, e))?;
+                    .map_err(|e| HttpError::new(HttpErrorKind::Preparation, e))?;
                 perform(client, req).await
             };
             if let Some(deadline) = deadline {
@@ -376,7 +381,9 @@ async fn perform(client: Client, req: HttpRequest) -> Result<HttpResponse, HttpE
         .map(|(name, value)| (name.to_string(), String::from_utf8_lossy(value.as_bytes()).into_owned()))
         .collect();
     let mut bytes = Vec::new();
-    while let Some(chunk) = res.chunk().await.map_err(HttpError::from_reqwest)? {
+    while let Some(chunk) = res.chunk().await.map_err(|error| {
+        HttpError::new(HttpErrorKind::UnreadableResponse, describe(&error))
+    })? {
         if chunk.len() > limit - bytes.len() {
             return Err(HttpError::new(HttpErrorKind::TooLarge, format!("Response exceeded {limit} bytes")));
         }
@@ -461,6 +468,45 @@ mod tests {
             fn delete(&self, _: &str) {}
         }
         Arc::new(HttpState::new(Arc::new(CertStore::new(std::env::temp_dir().join("rr-none"), Arc::new(None_)))))
+    }
+
+    #[tokio::test]
+    async fn a_missing_ca_file_is_a_preparation_failure() {
+        let mut req = request("https://127.0.0.1:9/");
+        req.tls.ca_ids.push("missing-ca-for-test".into());
+        let error = plain_state().send(req, || {}).await.unwrap_err();
+        assert_eq!(error.message, "The CA file is missing. Import the certificate again.");
+        assert_eq!(serde_json::to_value(error.kind).unwrap(), "preparation");
+    }
+
+    #[tokio::test]
+    async fn reports_unreadable_server_responses() {
+        for response in [
+            "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot gzip",
+            "SSH-2.0-synthetic\r\n",
+        ] {
+            let url = serve(response, 0).await;
+            let error = plain_state().send(request(&url), || {}).await.unwrap_err();
+            assert_eq!(serde_json::to_value(&error.kind).unwrap(), "unreadable-response", "{error:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_connect_timeout_is_distinct_from_the_request_deadline() {
+        struct TimedOutResolver;
+        impl reqwest::dns::Resolve for TimedOutResolver {
+            fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
+                Box::pin(async {
+                    Err(io::Error::from(io::ErrorKind::TimedOut).into())
+                })
+            }
+        }
+        let client = reqwest::Client::builder().no_proxy()
+            .dns_resolver(Arc::new(TimedOutResolver)).build().unwrap();
+        let error = client.get("http://api.test/").send().await.unwrap_err();
+        assert!(error.is_connect() && error.is_timeout(), "{error:?}");
+        let error = HttpError::from_reqwest(error);
+        assert_eq!(serde_json::to_value(&error.kind).unwrap(), "connection-timeout");
     }
 
     #[tokio::test]

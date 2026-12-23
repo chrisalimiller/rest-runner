@@ -41,61 +41,80 @@ function hasHeader(headers: [string, string][], name: string): boolean {
   return headers.some(([k]) => k.toLowerCase() === lower);
 }
 
+class InvalidRequestUnicode extends Error {}
+
+function checkUnicode(text: string, part: string): string {
+  // In Unicode mode this range matches only unpaired UTF-16 surrogates.
+  if (/[\uD800-\uDFFF]/u.test(text)) throw new InvalidRequestUnicode(`${part} contains invalid Unicode.`);
+  return text;
+}
+
 /** Fills in placeholders, applies auth and body settings, and returns what will be sent. */
 export function prepareRequest(def: RequestDef, vars: Vars = {}, unfilled?: Set<string>): PreparedRequest {
   try {
     return buildRequest(def, vars, unfilled);
-  } catch {
-    return { method: def.method, url: def.url, headers: [], error: "The request could not be prepared." };
+  } catch (err) {
+    const error = err instanceof InvalidRequestUnicode ? err.message : "The request could not be prepared.";
+    return { method: def.method, url: def.url, headers: [], error };
   }
 }
 
 function buildRequest(def: RequestDef, vars: Vars, unfilled?: Set<string>): PreparedRequest {
   const record = (text: string) => {
     if (!unfilled) return;
-    for (const name of findPlaceholders(text)) {
-      if (!Object.prototype.hasOwnProperty.call(vars, name)) unfilled.add(name);
-    }
+    for (const name of findPlaceholders(text)) unfilled.add(name);
   };
-  const fill = (text: string) => {
-    record(text);
-    return applyTemplate(text, vars);
+  const fill = (part: string) => (text: string) => {
+    const filled = checkUnicode(applyTemplate(checkUnicode(text, part), vars), part);
+    record(filled);
+    return filled;
   };
-  const fillJson = (text: string) => {
-    record(text);
-    return applyJsonTemplate(text, vars);
+  // Validate only values actually substituted, before the formatter can escape a lone surrogate.
+  const escapedVars = (part: string, recordValue?: (text: string) => void): Vars => new Proxy(vars, {
+    get(target, key, receiver) {
+      const value = checkUnicode(Reflect.get(target, key, receiver), part);
+      recordValue?.(value);
+      return value;
+    },
+  });
+  const fillJson = (part: string) => (text: string) => {
+    const filled = applyJsonTemplate(checkUnicode(text, part), escapedVars(part));
+    record(filled);
+    return filled;
   };
 
-  let url = normalizeUrl(fill(def.url));
-  const query = activeRows(def.params, fill);
-  const headers = activeRows(def.headers, fill);
+  const url = normalizeUrl(fill("The URL")(def.url));
+  const query = activeRows(def.params, fill("The query"));
+  const headers = activeRows(def.headers, fill("A request header"));
   const auth = withAuthDefaults(def.auth);
+  const fillAuth = fill("The request authentication");
   const credentialHeaders: string[] = [];
 
   switch (auth.type) {
     case "bearer":
       if (!hasHeader(headers, "Authorization")) {
-        headers.push(["Authorization", `Bearer ${fill(auth.token)}`]);
+        headers.push(["Authorization", `Bearer ${fillAuth(auth.token)}`]);
       }
       break;
     case "basic":
       if (!hasHeader(headers, "Authorization")) {
-        const creds = `${fill(auth.username)}:${fill(auth.password)}`;
+        const creds = `${fillAuth(auth.username)}:${fillAuth(auth.password)}`;
         headers.push(["Authorization", `Basic ${toBase64(creds)}`]);
       }
       break;
     case "apikey": {
-      const key = applyTemplate(auth.key, vars).trim();
+      const part = auth.addTo === "header" ? "The request authentication" : "The query";
+      const key = checkUnicode(applyTemplate(checkUnicode(auth.key, part), vars), part).trim();
       if (key !== "") {
         if (auth.addTo === "header") {
           credentialHeaders.push(key);
           if (!hasHeader(headers, key)) {
-            record(auth.key);
-            headers.push([key, fill(auth.value)]);
+            record(key);
+            headers.push([key, fillAuth(auth.value)]);
           }
         } else {
-          record(auth.key);
-          query.push([key, fill(auth.value)]);
+          record(key);
+          query.push([key, fill(part)(auth.value)]);
         }
       }
       break;
@@ -112,36 +131,31 @@ function buildRequest(def: RequestDef, vars: Vars, unfilled?: Set<string>): Prep
     if (def.bodyMode === "graphql") {
       graphql = { errorsFail: def.graphqlErrorsFail !== false };
       try {
-        body = buildGraphqlBody({ ...def, graphqlOperationName: fill(def.graphqlOperationName ?? "") }, vars, fillJson, unfilled);
+        const part = "The GraphQL body";
+        body = buildGraphqlBody({
+          ...def,
+          body: checkUnicode(def.body, part),
+          graphqlOperationName: fill("The GraphQL operation name")(def.graphqlOperationName ?? ""),
+        }, escapedVars(part, record), fillJson("The GraphQL variables"), unfilled);
       } catch (err) {
+        if (err instanceof InvalidRequestUnicode) throw err;
         error = err instanceof GraphqlVariablesError ? err.message : "GraphQL variables could not be prepared.";
       }
       if (!hasHeader(headers, "Content-Type")) headers.push(["Content-Type", "application/json"]);
     } else if (def.bodyMode === "json" || def.bodyMode === "text") {
-      body = def.bodyMode === "json" ? fillJson(stripJsonComments(def.body)) : fill(def.body);
+      body = def.bodyMode === "json" ? fillJson("The JSON body")(stripJsonComments(def.body)) : fill("The text body")(def.body);
       if (!hasHeader(headers, "Content-Type")) {
         headers.push(["Content-Type", def.bodyMode === "json" ? "application/json" : "text/plain"]);
       }
     } else if (def.bodyMode === "urlencoded") {
-      try {
-        body = encodePairs(activeRows(def.formBody, fill));
-      } catch (err) {
-        if (!(err instanceof URIError)) throw err;
-        error = "The form body contains invalid Unicode.";
-      }
+      body = encodePairs(activeRows(def.formBody, fill("The form body")));
       if (!hasHeader(headers, "Content-Type")) {
         headers.push(["Content-Type", "application/x-www-form-urlencoded"]);
       }
     }
   }
 
-  try {
-    url = appendQuery(url, query);
-  } catch (err) {
-    if (!(err instanceof URIError)) throw err;
-    error ??= "The query contains invalid Unicode.";
-  }
-  return { method: def.method, url, headers, body, ...(credentialHeaders.length ? { credentialHeaders } : {}), ...(def.noCertificate ? { noCertificate: true } : {}), ...(graphql ? { graphql } : {}), ...(error ? { error } : {}) };
+  return { method: def.method, url: appendQuery(url, query), headers, body, ...(credentialHeaders.length ? { credentialHeaders } : {}), ...(def.noCertificate ? { noCertificate: true } : {}), ...(graphql ? { graphql } : {}), ...(error ? { error } : {}) };
 }
 
 /** Lists the {{placeholders}} a request uses in the parts that will actually be sent. */

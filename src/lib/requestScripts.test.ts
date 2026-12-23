@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runBatch, type BatchItemResult, type SendFn } from "./batch";
 import { newRequest } from "./defaults";
+import { requestToCurl } from "./curl";
 import { toCsvReport, toHtmlReport } from "./report";
 import { combineScripts, hasScripts, scriptNotes, sendWithScripts } from "./requestScripts";
 import { buildRun } from "./run";
@@ -29,6 +30,45 @@ function req(extra: Partial<RequestDef>): RequestDef {
 const base = { env: { host: "api.test" }, data: {}, vars: {}, iteration: 0, scripts: inlineScriptRunner };
 
 describe("sendWithScripts", () => {
+  it.each([
+    ["URL", { url: "https://api.test/{{bad}}" }],
+    ["header", { headers: [{ id: "h", key: "{{bad}}", value: "plain", enabled: true }] }],
+    ["header", { headers: [{ id: "h", key: "X-Name", value: "{{bad}}", enabled: true }] }],
+    ["text body", { method: "POST", bodyMode: "text", body: "{{bad}}" }],
+    ["JSON body", { method: "POST", bodyMode: "json", body: '{"name":"{{bad}}"}' }],
+    ["GraphQL body", { method: "POST", bodyMode: "graphql", body: '{ person(name: "{{bad}}") { id } }' }],
+    ["GraphQL variables", { method: "POST", bodyMode: "graphql", body: "{ person { id } }", graphqlVariables: '{"name":"{{bad}}"}' }],
+    ["auth", { auth: { type: "bearer", token: "{{bad}}" } }],
+    ["auth", { auth: { type: "basic", username: "user", password: "{{bad}}" } }],
+    ["auth", { auth: { type: "apikey", key: "{{bad}}", value: "key", addTo: "header" } }],
+  ] satisfies [string, Partial<RequestDef>][])("rejects invalid Unicode in %s before Send or cURL", async (part, fields) => {
+    const server = fakeServer();
+    const env = { ...base.env, bad: "synthetic-sensitive-value\ud800" };
+    const def = req(fields);
+    const result = await sendWithScripts({ ...base, env, def, send: server.send });
+    expect(result).toMatchObject({ sent: false, outcome: { ok: false, kind: "invalid" } });
+    expect(server.sent).toEqual([]);
+    const outcome = result!.outcome;
+    if (outcome.ok) throw new Error("Expected a preparation failure");
+    expect(outcome.error).toContain(part);
+    expect(outcome.error).not.toContain("synthetic-sensitive-value");
+    for (const shell of ["bash", "cmd"] as const) {
+      expect(requestToCurl(def, env, shell)).toMatchObject({ command: "", notes: [outcome.error] });
+    }
+  });
+
+  it("records names inserted by a variable, even when the second name also has a value", async () => {
+    const def = req({
+      method: "POST", url: "{{base}}/people", bodyMode: "graphql",
+      body: '# {{ignored}}\n{ person(name: "{{name}}") { id } }',
+    });
+    const env = { base: "https://api.test/{{tenant}}", tenant: "present", name: "{{person}}" };
+    const result = await sendWithScripts({ ...base, env, def, send: fakeServer().send });
+    expect(result?.outcome).toMatchObject({
+      ok: true, request: { url: "https://api.test/{{tenant}}/people" }, unfilledPlaceholders: ["tenant", "person"],
+    });
+  });
+
   it("returns an invalid outcome before calling the sender when preparation fails", async () => {
     const server = fakeServer();
     const def = req({ method: "POST", bodyMode: "graphql", graphqlVariables: "[]" });
