@@ -889,13 +889,14 @@ textarea.code {
   overflow-y: auto;
 }
 
-/* With results on screen the setup area scrolls on its own so the results keep their space. */
-.batch.wide .batch-scroll {
-  overflow-y: hidden;
+/* The pane scrolls, so nothing in it is squeezed to make room. */
+.batch-scroll > * {
+  flex-shrink: 0;
 }
 
+/* With results on screen the setup area scrolls on its own so the results keep their space. */
 .batch.wide .batch-setup {
-  flex: 0 1 auto;
+  flex: none;
   max-height: 45%;
   overflow-y: auto;
 }
@@ -1077,6 +1078,8 @@ textarea.code {
 
 .batch.wide .batch-results {
   grid-template-columns: minmax(420px, 55%) 1fr;
+  /* On a short window the pane scrolls instead of squeezing the results away. */
+  min-height: 220px;
 }
 
 
