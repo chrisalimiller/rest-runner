@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Environment } from "../environments";
 import { addStepAfter, cleanFlows, cleanImportedFlows, newFlow, newNode } from "./flows";
 import { scheduleChip } from "./scheduleChip";
-import { scheduleEnvironment, scheduleEnvironmentText } from "./scheduleEnv";
+import { flowRunEnvironment, manualScheduleEntry, scheduleEnvironment, scheduleEnvironmentText } from "./scheduleEnv";
 import type { Flow, ScheduleNode } from "./types";
 import { hasErrors, validateFlow } from "./validate";
 
@@ -94,5 +94,24 @@ describe("chip text", () => {
     delete old.environmentId;
     expect(scheduleChip(flowWith(old), now, envs, "local")?.environment).toBe("App environment");
     expect(scheduleChip(flowWith(sched({ environmentId: null })), now, envs, "local")?.environment).toBe("No environment");
+  });
+});
+
+describe("flowRunEnvironment", () => {
+  const flow = flowWith(sched({ environmentId: "prod" }));
+  it("uses the Schedule step's own environment when the run starts there", () => {
+    expect(flowRunEnvironment(flow, "s", envs, "local")?.id).toBe("prod");
+  });
+  it("uses the app's environment for a run from Start", () => {
+    expect(flowRunEnvironment(flow, undefined, envs, "local")?.id).toBe("local");
+    expect(flowRunEnvironment(flow, undefined, envs, null)).toBeNull();
+  });
+  it("uses the app's environment for a manual run when the flow has both Start and Schedule", () => {
+    const withStart = { ...flow, nodes: [newNode("start"), ...flow.nodes] };
+    expect(flowRunEnvironment(withStart, manualScheduleEntry(withStart)?.id, envs, "local")).toBe(envs[0]);
+  });
+  it("uses the app's environment for a step that follows it, and none for a step set to none", () => {
+    expect(flowRunEnvironment(flowWith(sched({ environmentId: undefined })), "s", envs, "local")?.id).toBe("local");
+    expect(flowRunEnvironment(flowWith(sched({ environmentId: null })), "s", envs, "prod")).toBeNull();
   });
 });

@@ -14,7 +14,7 @@ interface Props {
   selectedStep?: number | null;
   /** Opens a step's full test report, for steps with several calls. */
   onOpenChild?: (stepIndex: number) => void;
-  /** Runs the whole flow again from Start with this Loop limited to these rows. Missing hides the button. */
+  /** Runs the flow again with this Loop limited to these rows. Missing hides the button. */
   onRerunFailed?: (loopNodeId: string, rows: number[]) => void;
   /** Why the button is off (for example, the flow is running). */
   rerunOff?: string;
@@ -137,7 +137,7 @@ export function FlowRowsView({ steps, selectedStep, onOpenChild, onRerunFailed, 
           <button
             className="secondary"
             disabled={!!rerunOff}
-            title={rerunOff ?? "Runs the whole flow again from Start. This loop goes only through the failed rows, with fresh variables."}
+            title={rerunOff ?? "Runs the flow again with fresh variables. This loop runs only the failed rows."}
             onClick={() => onRerunFailed(loop.nodeId, outcomes.filter((o) => o.result === "failed").map((o) => o.row))}
           >
             Re-run {t.failed} failed row{t.failed === 1 ? "" : "s"}

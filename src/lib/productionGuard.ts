@@ -25,3 +25,33 @@ export function productionToConfirm(env: Environment | null | undefined, enabled
   if (!enabled || !env || !isProductionEnv(env)) return null;
   return env.name.trim() || "(unnamed)";
 }
+
+/** A run waiting for the person to confirm it. `confirm` starts it, the first time only. */
+export interface ProductionAsk {
+  envName: string;
+  what: string;
+  confirm: () => void;
+}
+
+/**
+ * Starts a run the person asked for, or returns the question to put to them first. `env` is the environment the run
+ * uses: `start` must already hold it, so changing the selection while the question is open cannot move the run.
+ * Runs nobody started by hand (schedules) do not come through here.
+ */
+export function askBeforeProduction(env: Environment | null | undefined, what: string, enabled: boolean, start: () => void): ProductionAsk | null {
+  const envName = productionToConfirm(env, enabled);
+  if (envName === null) {
+    start();
+    return null;
+  }
+  let started = false;
+  return {
+    envName,
+    what,
+    confirm: () => {
+      if (started) return;
+      started = true;
+      start();
+    },
+  };
+}

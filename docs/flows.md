@@ -134,7 +134,7 @@ A Run request step keeps its own **4xx/5xx counts as failed** setting; the Loop 
 
 **End row.** Wire an **End row** step wherever a row should stop early, for example on a branch of an If. Choose **Skipped**, **Passed** or **Failed** and type a reason; `{{placeholders}}` fill from the row's CSV columns, the environment and flow variables, so `status is {{status}}` reads `status is ACTIVE`. The row's later steps do not run, and its result and reason appear in the step list, the Rows view and the reports like any other row outcome. A Failed row counts as failed (it fails the loop once every row has run, or stops it at the first one with **Stop at the first failed row**); Skipped never does. End row has no outputs. Inside a Parallel branch it ends that branch only. Outside a loop, Failed fails the flow and the other two end it as passed, and the editor warns that the step is not in a loop.
 
-**Re-run failed rows.** When a loop has failed rows, the Rows view shows **Re-run N failed rows** (for a loop that is not nested inside another loop; skipped rows are never included). It runs the whole flow again from Start using the flow as it is now, but that Loop goes only through the rows that failed, in file order, with its other settings (delay, stop at first failure) in place. Variables start empty, so nothing from the earlier run carries over. It is a new run with its own report, and its Loop step notes say it was a re-run. The button is off while the flow is running.
+**Re-run failed rows.** When a loop has failed rows, the Rows view shows **Re-run N failed rows** (for a loop that is not nested inside another loop; skipped rows are never included). It runs the current flow again from its entry step, with that Loop going only through the rows that failed, in file order, with its other settings (delay, stop at first failure) in place. The re-run uses the same environment as **Run**, including the environment of a lone Schedule entry. If that step’s pinned environment was deleted, the re-run is blocked. Variables start empty, so nothing from the earlier run carries over. It is a new run with its own report, and its Loop step notes say it was a re-run. The button is off while the flow is running.
 
 A flows file that uses these settings or an End row step is saved as file version 3 (a workspace file with them as version 6) and needs this app or newer; files from flows that do not use them stay readable by older versions.
 
@@ -198,6 +198,12 @@ The flow's header shows the first schedule as a chip, for example **⏱ Daily at
 - A run that comes due while the flow **has an error to fix** (for example a deleted case or a deleted environment) is skipped.
 
 Each skip is noted in the Schedule step's settings and under the flow in the list, with the reason. The step's settings also show the next run and the last one. A scheduled run is saved under **Flow runs** like any other, marked with a ⏱ and **Scheduled · Daily at 09:00** in the list and in the report header.
+
+### Running on production
+
+A run you start yourself asks first when its environment has **Production environment** ticked (see [Environments](requests.md#environments)): **Run**, **Run** on a flow that starts from its Schedule step (checked against that step's environment), and **Re-run failed rows**. It asks once, at the start, however many steps or suites the flow runs. The dialog names the action, flow name, and environment, and **Cancel** (which has focus) sends nothing. The run uses the environment the dialog names, even if the selection changes while it is open. Leaving Flows with the dialog open cancels it. If a schedule has started the same flow and it is still running when you confirm, nothing new starts and the app says so.
+
+**Scheduled runs never ask.** A run started by the timer goes ahead on production without a prompt, so it cannot sit waiting while you are away. **Confirm production requests**, in Settings under General, turns the prompt off.
 
 ## Export and import
 

@@ -299,7 +299,7 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
               vars={envVars}
               aria-describedby={finalUrl ? summaryId : undefined}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && onEnter) onEnter();
+                if (e.key === "Enter" && !e.repeat && !e.metaKey && !e.ctrlKey && onEnter) onEnter();
               }}
             />
             {finalUrl && (

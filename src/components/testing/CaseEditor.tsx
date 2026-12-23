@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { requestSummaryLine } from "../../lib/requestSummary";
 import type { Vars } from "../../lib/template";
 import type { Environment } from "../../lib/environments";
@@ -62,6 +62,7 @@ export function CaseEditor(props: Props) {
   const { testCase: tc, onChange, latest } = props;
   const [tab, setTab] = useState<Tab>("assertions");
   const [editing, setEditing] = useState(false);
+  const tryRef = useRef<HTMLSpanElement>(null);
   const [lastTryOpen, setLastTryOpen] = useState(false);
   const def = tc.request;
   const patchReq = (p: Partial<RequestDef>) => onChange({ ...tc, request: { ...def, ...p } });
@@ -126,8 +127,8 @@ export function CaseEditor(props: Props) {
               { label: "Delete case", icon: <TrashIcon />, onSelect: props.onDelete, danger: true, separated: true },
             ]}
           />
-          <span className="split-btn">
-            <button className="secondary try-btn" onClick={props.onTry} disabled={props.trying || def.url.trim() === ""} title="Send this case once, with its scripts and assertions">
+          <span className="split-btn" ref={tryRef}>
+            <button className="secondary try-btn" onClick={() => { if (!props.trying) props.onTry(); }} aria-disabled={props.trying || undefined} disabled={def.url.trim() === ""} title="Send this case once, with its scripts and assertions">
               <PlayFilledIcon size={10} />
               {props.trying ? "Running…" : "Try case"}
             </button>
@@ -136,9 +137,18 @@ export function CaseEditor(props: Props) {
               triggerTitle="More ways to try"
               triggerClass="secondary split-caret"
               trigger={<span aria-hidden>▾</span>}
-              disabled={props.trying || props.first}
+              disabled={props.first}
+              ariaDisabled={props.trying}
               items={[
-                { label: "Try up to here", onSelect: props.onTryUpTo, title: "Run the enabled cases before this one, then this one, so variables they set are available" },
+                {
+                  label: "Try up to here",
+                  title: "Run the enabled cases before this one, then this one, so variables they set are available",
+                  onSelect: () => {
+                    // The menu item is gone by the time a confirmation closes; leave focus on the menu's button.
+                    tryRef.current?.querySelector<HTMLElement>(".split-caret")?.focus({ preventScroll: true });
+                    props.onTryUpTo();
+                  },
+                },
               ]}
             />
           </span>

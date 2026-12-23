@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanEnvironments, newEnvironment } from "./environments";
-import { CONFIRM_PRODUCTION_KEY, isProductionEnv, loadConfirmProduction, productionToConfirm, saveConfirmProduction } from "./productionGuard";
+import { askBeforeProduction, CONFIRM_PRODUCTION_KEY, isProductionEnv, loadConfirmProduction, productionToConfirm, saveConfirmProduction } from "./productionGuard";
 import { exportEnvironments, importWorkspaceFile, toWorkspaceFile } from "./workspace";
 
 const store = new Map<string, string>();
@@ -54,5 +54,27 @@ describe("production flag", () => {
     expect(exportEnvironments([env], false)[0].isProduction).toBe(true);
     const text = toWorkspaceFile([], [env], { suites: [], flows: [] });
     expect(importWorkspaceFile(text, [], []).environments[0].isProduction).toBe(true);
+  });
+});
+
+describe("starting a run by hand", () => {
+  const live = { ...newEnvironment("Live"), color: "none" as const, isProduction: true };
+
+  it("starts at once, without asking, outside production or with the setting off", () => {
+    for (const [env, on] of [[null, true], [{ ...live, isProduction: false, color: "red" as const }, true], [live, false]] as const) {
+      const start = vi.fn();
+      expect(askBeforeProduction(env, "Run suite", on, start)).toBeNull();
+      expect(start).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("starts nothing until confirmed, and only once when confirmed twice", () => {
+    const start = vi.fn();
+    const ask = askBeforeProduction(live, "Run suite", true, start);
+    expect(ask).toMatchObject({ envName: "Live", what: "Run suite" });
+    expect(start).not.toHaveBeenCalled();
+    ask!.confirm();
+    ask!.confirm();
+    expect(start).toHaveBeenCalledTimes(1);
   });
 });

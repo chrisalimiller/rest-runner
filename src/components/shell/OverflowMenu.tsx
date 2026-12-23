@@ -24,6 +24,7 @@ interface Props {
   /** Accessible name for the ⋯ button. */
   label?: string;
   disabled?: boolean;
+  ariaDisabled?: boolean;
   /** What the button shows instead of ⋯. */
   trigger?: React.ReactNode;
   triggerClass?: string;
@@ -31,7 +32,7 @@ interface Props {
 }
 
 /** A ⋯ button that opens a menu. Closes with Escape or a click elsewhere; arrow keys, Home and End move between items. */
-export function OverflowMenu({ items, label = "More actions", disabled, trigger, triggerClass, triggerTitle }: Props) {
+export function OverflowMenu({ items, label = "More actions", disabled, ariaDisabled, trigger, triggerClass, triggerTitle }: Props) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -76,11 +77,12 @@ export function OverflowMenu({ items, label = "More actions", disabled, trigger,
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled}
-        onClick={() => setOpen((o) => !o)}
+        aria-disabled={ariaDisabled || undefined}
+        onClick={() => { if (!ariaDisabled) setOpen((o) => !o); }}
       >
         {trigger ?? <MoreIcon />}
       </button>
-      {open && (
+      {open && !ariaDisabled && (
         <ExitDiv className="overflow-popover rr-pop rr-pop-tr" role="menu" aria-label={label} ref={menu} onKeyDown={onKeyDown} style={pos ? { top: pos.top, right: pos.right } : { visibility: "hidden" }}>
           {items.map((item) => (
             <button
