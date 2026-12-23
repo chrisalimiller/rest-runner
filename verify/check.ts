@@ -1,7 +1,6 @@
 // What every check uses: a private browser session with seeded data, and a fake API. See README.md.
 import { chromium, expect, test as base, type BrowserContext, type Page } from "@playwright/test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { API, storage, type Seed } from "./data";
 import { takeTurn } from "./lib/client.mjs";
@@ -150,9 +149,9 @@ export const test = base.extend<Fixtures & { build: string; out: string }>({
     expect(problems).toEqual([]);
   },
   separate: [
-    async ({ build, api, shots }, use) => {
+    async ({ build, api, shots, out }, use) => {
       const release = await takeTurn("separate");
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rr-verify-"));
+      const dir = fs.mkdtempSync(path.join(out, "profile-"));
       const problems: string[][] = [];
       let context: BrowserContext | null = null;
       await use({

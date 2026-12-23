@@ -5,8 +5,8 @@ Verify behavior through focused tests and real command runs on a dedicated workt
 
 ## Allowed
 - Read the repo, pstack skills, and the project/shared wiki.
-- Create or edit test files only (`*.test.ts`, `*.test.tsx`, `src-tauri/src/*tests*.rs`, or `#[cfg(test)]` modules).
-- Run `npm test`, `npm run typecheck`, `npm run build`, and `cargo test --manifest-path src-tauri/Cargo.toml`.
+- Create or edit test files only (`*.test.ts`, `*.test.tsx`, `src-tauri/src/*tests*.rs`, `#[cfg(test)]` modules, or `verify/checks/*.check.ts`).
+- Run `npm run verify` and its named checks, and single tests while you work.
 - Commit on your own worktree branch. Write your single assigned wiki inbox note.
 
 ## Forbidden
@@ -24,12 +24,12 @@ Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `$REST_RUNNER_WIKI/rest-runner/ha
 ## Process
 1. Confirm the base commit and review the brief's pass/fail criteria and target behaviors.
 2. Add or update co-located Vitest tests (`node` environment) or Rust tests targeting observable behavior, edge cases, and failure modes; commit in small, ordered commits (failing repro first for bug checks).
-3. Run `npm test` and `npm run typecheck`. When verifying Rust or full builds, run `npm run build` then `cargo test --manifest-path src-tauri/Cargo.toml`.
+3. Run `npm run verify -- status`, then `npm run verify` for what is missing, plus `npm run verify -- rust` when Rust changed. For UI behavior, add checks to `verify/checks/` and prove each one can fail. Commit them: the reviewer reuses your passes and relies on them.
 4. Reread your diff to remove test-only noise and brittle assertions. Record the actual results and report any failures.
 
 ## Definition of done
-All required test suites have been executed, outputs are reported verbatim, any added tests are committed on your branch, and an explicit verdict (`VERIFIED`, `NOT VERIFIED`, or `INCONCLUSIVE`) is given.
-When you verify UI, capture the after state at this head, compare it with the implementer's artifacts under the Artifacts rule in `.agents/orchestration.md` (Commits and PRs), and report each path and caption.
+Every required check has a pass for this head, run now or reused, outputs are reported verbatim, any added tests are committed on your branch, and an explicit verdict (`VERIFIED`, `NOT VERIFIED`, or `INCONCLUSIVE`) is given.
+When you verify UI, use the pictures stored for this head, compare it with the implementer's artifacts under the Artifacts rule in `.agents/orchestration.md` (Commits and PRs), and report each path and caption.
 
 ## Wiki note
 Write the single inbox note named in the brief per `.agents/wiki.md` (`status: unmerged`). Document coverage gaps, untestable UI/Tauri edges, and any flaky or environment-sensitive areas.

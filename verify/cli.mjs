@@ -176,9 +176,10 @@ async function verify() {
   }
 
   console.log("");
-  for (const { name, label, reused, unsaved, result } of finished) {
+  for (const { name, label, reused, unsaved, dir, result } of finished) {
     const where = flags.base && !(name in COMMANDS) ? ` (${label})` : "";
     console.log(`${result.status.padEnd(7)} ${name}${where}  ${reused ? `reused, ran ${ago(result.at)} on ${result.branch}` : unsaved ? "not stored: files changed during the run" : "ran now"}`);
+    if (result.status !== "passed") console.log(`        see ${dir}`);
   }
   if (flags.out) {
     fs.mkdirSync(flags.out, { recursive: true });
