@@ -3,7 +3,12 @@ import { once } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.fn();
-vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => invoke(...args),
+  Channel: class {
+    constructor(readonly onmessage: (value: unknown) => void) {}
+  },
+}));
 
 import { resetCertificateCache, saveCertificates, type CertificateEntry } from "./certificates";
 import { sendRequest } from "./http";
@@ -85,15 +90,22 @@ describe("sendRequest in the desktop app", () => {
   it("asks Rust to cancel when the signal aborts", async () => {
     const controller = new AbortController();
     let finish!: (value: unknown) => void;
-    invoke.mockImplementation((command: string) =>
-      command === "http_send" ? new Promise((resolve) => (finish = resolve)) : Promise.resolve(),
-    );
+    let register!: () => void;
+    invoke.mockImplementation((command: string, args) => {
+      if (command === "http_send") {
+        register = () => args.started.onmessage(null);
+        return new Promise((resolve) => (finish = resolve));
+      }
+      return Promise.resolve();
+    });
     const pending = sendRequest(req, controller.signal);
     await Promise.resolve();
     controller.abort();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    register();
     expect(invoke).toHaveBeenCalledWith("http_cancel", { id: invoke.mock.calls[0][1].request.id });
     finish(undefined);
-    await pending;
+    expect(await pending).toMatchObject({ kind: "cancelled" });
   });
 
   it("does not call Rust when already cancelled", async () => {
@@ -137,9 +149,19 @@ describe("sendRequest in the desktop app", () => {
       expect(invoke.mock.calls[1][1].request.tls.certId).toBeUndefined();
     });
 
+    it("explains TLS failure using the certificate selected for the failing hop", async () => {
+      invoke
+        .mockResolvedValueOnce(reply(302, [["location", "https://elsewhere.test:8443/"]]))
+        .mockRejectedValueOnce({ kind: "tls", message: "received fatal alert: CertificateRequired" });
+      expect(await sendRequest(req)).toMatchObject({
+        kind: "connection",
+        error: expect.stringContaining("none matched elsewhere.test:8443"),
+      });
+    });
+
     it("explains a missing client certificate in plain words", async () => {
       saveCertificates([]);
-      invoke.mockRejectedValueOnce("error sending request: received fatal alert: CertificateRequired");
+      invoke.mockRejectedValueOnce({ kind: "tls", message: "error sending request: received fatal alert: CertificateRequired" });
       const out = await sendRequest(req);
       expect(!out.ok && out.error).toMatch(/none matched api\.acme\.com/);
     });
@@ -175,10 +197,10 @@ describe("browser response limit", () => {
 });
 
 it("fails closed on browser redirects", async () => {
-  const fetch = vi.fn().mockRejectedValue(new TypeError("redirect blocked"));
+  const fetch = vi.fn((_request: Request) => Promise.reject(new TypeError("redirect blocked")));
   vi.stubGlobal("window", { fetch });
   const out = await sendRequest(req);
-  expect(fetch.mock.calls[0][1].redirect).toBe("error");
+  expect(fetch.mock.calls[0][0].redirect).toBe("error");
   expect(out.ok).toBe(false);
 });
 
@@ -249,7 +271,9 @@ describe("request deadline", () => {
     const pending = sendRequest(req);
     await vi.advanceTimersByTimeAsync(1200);
     expect(budgets).toEqual([1000, 600, 200]);
-    expect(await pending).toMatchObject({ ok: false, kind: "timeout", error: "The request timed out after 1 second." });
+    const result = await pending;
+    expect(result).toMatchObject({ ok: false, kind: "timeout", error: "The request timed out after 1 second." });
+    expect(result).not.toHaveProperty("detail");
   });
 
   function stalledFetch() {
