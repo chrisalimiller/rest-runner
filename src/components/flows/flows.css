@@ -523,6 +523,12 @@
   gap: 8px;
 }
 
+.flow-panel-head > .section-title,
+.flow-panel-head > .mono {
+  flex: none;
+  white-space: nowrap;
+}
+
 .flow-panel p {
   margin: 0;
 }

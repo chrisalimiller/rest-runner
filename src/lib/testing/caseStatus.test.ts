@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { assertionResults, failureLine, failureReason, latestCaseResult, runFailures } from "./caseStatus";
+import type { Environment } from "../environments";
+import { assertionResults, caseDiscLabel, failureLine, failureReason, latestCaseResult, runFailures } from "./caseStatus";
 import { newAssertion } from "./suites";
 import type { TestRun } from "./testRun";
 import type { CaseResult } from "./types";
@@ -91,5 +92,22 @@ describe("failure text", () => {
     const list = runFailures(runOf([result(), failed]));
     expect(runFailures(runOf([result({ passed: false, iteration: 2 })]))[0].where).toBe("iter 3");
     expect(list).toEqual([{ index: 1, where: "row 17", caseId: "c1", caseName: "Get ticket", reason: "412 ms" }]);
+  });
+});
+
+describe("caseDiscLabel", () => {
+  const local: Environment = { id: "local", name: "Local", color: "amber", vars: [] };
+  const staging: Environment = { id: "staging", name: "Staging", color: "green", vars: [] };
+
+  it("returns Passed/Failed when no try environment was recorded", () => {
+    expect(caseDiscLabel(true, undefined, staging)).toBe("Passed");
+    expect(caseDiscLabel(false, {}, staging)).toBe("Failed");
+  });
+
+  it("names the try environment and notes when the app moved on", () => {
+    expect(caseDiscLabel(true, { environmentName: "Local", environmentDetails: { id: "local" } }, local)).toBe("Passed on Local");
+    expect(caseDiscLabel(true, { environmentName: "Local", environmentDetails: { id: "local" } }, staging)).toBe("Passed on Local (app is on Staging)");
+    expect(caseDiscLabel(false, { environmentName: "", environmentDetails: { id: null } }, staging)).toBe("Failed No environment (app is on Staging)");
+    expect(caseDiscLabel(true, { environmentName: "", environmentDetails: { id: null } }, null)).toBe("Passed No environment");
   });
 });

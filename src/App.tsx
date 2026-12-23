@@ -927,14 +927,18 @@ export default function App({ active = true, shell, command }: Props) {
 
   /** The environment name to confirm before sending, or null. Read at click time so the About setting applies at once. */
   const productionName = useCallback(() => productionToConfirm(activeEnv, loadConfirmProduction()), [activeEnv]);
-  const [prodConfirm, setProdConfirm] = useState<{ envName: string; what: string; run: () => void } | null>(null);
+  const [prodConfirm, setProdConfirm] = useState<{ envId: string | null; envName: string; what: string; run: () => void } | null>(null);
+  const currentEnvId = activeEnv?.id ?? null;
+  useEffect(() => {
+    setProdConfirm((ask) => (ask && ask.envId !== currentEnvId ? null : ask));
+  }, [currentEnvId]);
   /** Send, after asking first when the active environment is flagged production (and the setting is on). */
   const requestSend = useCallback(async () => {
     if (rt.sending || def.url.trim() === "") return;
     const envName = productionName();
-    if (envName) setProdConfirm({ envName, what: "Send", run: () => void send() });
+    if (envName) setProdConfirm({ envId: currentEnvId, envName, what: "Send", run: () => void send() });
     else await send();
-  }, [rt.sending, def.url, productionName, send]);
+  }, [rt.sending, def.url, productionName, currentEnvId, send]);
 
   /** Cancels the send in the tab on screen; other tabs keep going. */
   const cancel = () => aborts.current.get(activeId)?.abort();
@@ -1936,12 +1940,16 @@ export default function App({ active = true, shell, command }: Props) {
           })}
         />
       )}
-      {prodConfirm && (
+      {prodConfirm && prodConfirm.envId === currentEnvId && (
         <ConfirmProductionDialog
           envName={prodConfirm.envName}
           what={prodConfirm.what}
           onCancel={() => setProdConfirm(null)}
           onConfirm={() => {
+            if (prodConfirm.envId !== currentEnvId) {
+              setProdConfirm(null);
+              return;
+            }
             const run = prodConfirm.run;
             setProdConfirm(null);
             run();

@@ -196,11 +196,15 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     }
   };
 
-  const [prodAsk, setProdAsk] = useState<{ envName: string; what: string; run: () => void } | null>(null);
+  const [prodAsk, setProdAsk] = useState<{ envId: string | null; envName: string; what: string; run: () => void } | null>(null);
+  const currentEnvId = environment?.id ?? null;
+  useEffect(() => {
+    setProdAsk((ask) => (ask && ask.envId !== currentEnvId ? null : ask));
+  }, [currentEnvId]);
   /** Runs now, or after the production confirmation when the active environment is flagged. */
   const guarded = (what: string, run: () => void) => {
     const envName = confirmProduction?.() ?? null;
-    if (envName) setProdAsk({ envName, what, run });
+    if (envName) setProdAsk({ envId: currentEnvId, envName, what, run });
     else run();
   };
 
@@ -557,7 +561,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
           </div>
           <div className="batch-tiles">
             <div className="batch-tile">
-              <span className="muted small">{running ? "Running" : end ? describeEnd(end) : ""}{" · "}<RunEnvironmentLabel run={runEnvironment} current={environment} /></span>
+              <span className="muted small batch-tile-label"><span>{running ? "Running" : end ? describeEnd(end) : ""}{" ·"}</span><RunEnvironmentLabel run={runEnvironment} current={environment} /></span>
               <strong>
                 {done} / {total}
               </strong>
@@ -659,12 +663,16 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
           </div>
         </div>
       )}
-      {prodAsk && (
+      {prodAsk && prodAsk.envId === currentEnvId && (
         <ConfirmProductionDialog
           envName={prodAsk.envName}
           what={prodAsk.what}
           onCancel={() => setProdAsk(null)}
           onConfirm={() => {
+            if (prodAsk.envId !== currentEnvId) {
+              setProdAsk(null);
+              return;
+            }
             const run = prodAsk.run;
             setProdAsk(null);
             run();

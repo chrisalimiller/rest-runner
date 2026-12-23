@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { requestSummaryLine } from "../../lib/requestSummary";
 import type { Vars } from "../../lib/template";
-import { assertionResults, failureLine } from "../../lib/testing/caseStatus";
+import type { Environment } from "../../lib/environments";
+import type { RunEnvironment } from "../../lib/runEnvironment";
+import { assertionResults, failureLine, type TryResult } from "../../lib/testing/caseStatus";
+import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
 import { detectVarSets } from "../../lib/testing/varsDetect";
 import { caseRuns } from "../../lib/testing/plan";
 import { NO_RETRY, type CaseResult, type CaseRuns, type TestCase } from "../../lib/testing/types";
@@ -35,7 +38,8 @@ interface Props {
   /** Runs the cases from the first through this one, once. */
   onTryUpTo: () => void;
   trying: boolean;
-  tryResult: CaseResult | null;
+  tryingEnvironment?: RunEnvironment;
+  tryResult: TryResult | null;
   /** The latest result: the Try case result, or from the latest run. */
   latest: CaseResult | null;
   /** Name of the saved request this case was copied from, when it still exists. */
@@ -48,6 +52,7 @@ interface Props {
   onOpenFlow?: (flowId: string, nodeId: string) => void;
   envVars: Vars;
   envName?: string;
+  currentEnvironment?: Environment | null;
   /** A run is in progress: the case can be read but not changed until it ends. */
   locked?: boolean;
 }
@@ -223,14 +228,26 @@ export function CaseEditor(props: Props) {
           </div>
         )}
 
+        {props.trying && (
+          <p className="small muted" role="status">
+            Running <RunEnvironmentLabel run={props.tryingEnvironment} current={props.currentEnvironment} />…
+          </p>
+        )}
+
         {props.tryResult ? (
           <details className="case-try">
             <summary>
               Last try: {props.tryResult.passed ? "passed" : "failed"} · {props.tryResult.checks.filter((c) => c.passed).length}/{props.tryResult.checks.length} checks
+              {props.tryResult.environmentName !== undefined && (
+                <>
+                  {" · "}
+                  <RunEnvironmentLabel run={props.tryResult} current={props.currentEnvironment} />
+                </>
+              )}
             </summary>
             <CaseResultView key={props.tryResult.startedAt} result={props.tryResult} title="Last try" />
           </details>
-        ) : (
+        ) : props.trying ? null : (
           <p className="muted small">
             <b>Try case</b> sends this case once and fills in Last result. Variables set by earlier cases are not available when trying one case on its own.
           </p>

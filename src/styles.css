@@ -1041,6 +1041,20 @@ textarea.code {
   white-space: nowrap;
 }
 
+.batch-tile:first-child {
+  flex: 0 1 auto;
+  min-width: 84px;
+  overflow: hidden;
+}
+
+.batch-tile-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .batch-tile strong {
   font-size: var(--fs-lg);
 }
