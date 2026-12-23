@@ -38,6 +38,15 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("sendRequest in the desktop app", () => {
+  it.each([
+    ["connection-timeout", "The connection to api.acme.com:443 timed out."],
+    ["unreadable-response", "api.acme.com:443 answered, but the response could not be read."],
+  ])("explains the native %s failure with its host and port", async (kind, error) => {
+    const detail = "Synthetic native diagnostic";
+    invoke.mockRejectedValueOnce({ kind, message: detail });
+    expect(await sendRequest(req)).toMatchObject({ ok: false, kind: "connection", error, detail });
+  });
+
   it("sends through http_send and returns the response", async () => {
     invoke.mockResolvedValueOnce(reply(200, [], "ok"));
     const out = await sendRequest(req);

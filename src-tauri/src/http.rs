@@ -464,6 +464,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reports_unreadable_server_responses() {
+        for response in [
+            "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot gzip",
+            "SSH-2.0-synthetic\r\n",
+        ] {
+            let url = serve(response, 0).await;
+            let error = plain_state().send(request(&url), || {}).await.unwrap_err();
+            assert_eq!(serde_json::to_value(&error.kind).unwrap(), "unreadable-response", "{error:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_connect_timeout_is_distinct_from_the_request_deadline() {
+        struct TimedOutResolver;
+        impl reqwest::dns::Resolve for TimedOutResolver {
+            fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
+                Box::pin(async {
+                    Err(io::Error::from(io::ErrorKind::TimedOut).into())
+                })
+            }
+        }
+        let client = reqwest::Client::builder().no_proxy()
+            .dns_resolver(Arc::new(TimedOutResolver)).build().unwrap();
+        let error = client.get("http://api.test/").send().await.unwrap_err();
+        assert!(error.is_connect() && error.is_timeout(), "{error:?}");
+        let error = HttpError::from_reqwest(error);
+        assert_eq!(serde_json::to_value(&error.kind).unwrap(), "connection-timeout");
+    }
+
+    #[tokio::test]
     async fn response_limit_counts_streamed_bytes() {
         for (wire, expected) in [
             ("HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nabcd", true),
