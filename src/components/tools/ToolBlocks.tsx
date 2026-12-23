@@ -80,6 +80,7 @@ export interface BoardActions {
   /** The coloured (production-marked) environment in use, when there is one. Action buttons say so and ask first. */
   guard?: { name: string; cssColor: string } | null;
   environmentId?: string | null;
+  environmentName?: string;
   blocked?: string;
   /** Change the row picked in a pick-a-row call after the lookup finished; only the calls that read from it run again. Without this the picked row is read-only. */
   onChangeRow?: (callId: string, index: number | null, listId?: string) => void;
@@ -111,7 +112,7 @@ const tabDomId = (panelId: string, sectionId: string) => `${panelId}-tab-${secti
 export function useStableActions(actions: BoardActions): BoardActions {
   const latest = useRef(actions);
   latest.current = actions;
-  const { onRefreshBlock, onRetryItem, onChangeRow, onChooseRequest, retryAlone, guard, environmentId, blocked } = actions;
+  const { onRefreshBlock, onRetryItem, onChangeRow, onChooseRequest, retryAlone, guard, environmentId, environmentName, blocked } = actions;
   const has = [!!onRefreshBlock, !!onRetryItem, !!onChangeRow, !!onChooseRequest, !!retryAlone];
   return useMemo((): BoardActions => {
     const [refresh, retryItem, changeRow, chooseRequest, alone] = has;
@@ -126,6 +127,7 @@ export function useStableActions(actions: BoardActions): BoardActions {
       onRunAction: (callId) => a().onRunAction(callId),
       guard: guard ? { name: guard.name, cssColor: guard.cssColor } : guard,
       environmentId,
+      environmentName,
       blocked,
       ...(refresh ? { onRefreshBlock: (callId: string) => a().onRefreshBlock?.(callId) } : {}),
       ...(retryItem ? { onRetryItem: (callId: string, index: number) => a().onRetryItem?.(callId, index) } : {}),
@@ -133,7 +135,7 @@ export function useStableActions(actions: BoardActions): BoardActions {
       ...(chooseRequest ? { onChooseRequest: (blockId: string) => a().onChooseRequest?.(blockId) } : {}),
       ...(alone ? { retryAlone: (callId: string) => a().retryAlone?.(callId) ?? false } : {}),
     };
-  }, [...has, guard === undefined, guard?.name, guard?.cssColor, environmentId, blocked]);
+  }, [...has, guard === undefined, guard?.name, guard?.cssColor, environmentId, environmentName, blocked]);
 }
 
 export function ToolBoard({ tool, state, findRequest, actions: pageActions, widthPx }: BoardProps) {
@@ -340,11 +342,13 @@ function BlockCardView({ block, tool, state, findRequest, actions, edit, onRevea
   }
   if (block.type === "chart" && block.chart?.source.kind === "metric") {
     const metricTitle = block.title || "History";
+    const otherOrigin = !edit && !!state.answersFrom && state.answersFrom.id !== (actions.environmentId ?? null);
     return (
       <section className="tool-block tool-data" data-block="chart" data-source="metric">
         <header className="tool-block-head">{edit ? heading : <h3 className="tool-block-title">{metricTitle}</h3>}</header>
         <div className="tool-block-body">
           {edit && <ChartEdit block={block} tool={tool} edit={edit} />}
+          {otherOrigin && actions.environmentName && <p className="muted small">History on {actions.environmentName}</p>}
           <MetricChartBody block={block} tool={tool} state={state} title={metricTitle} environmentId={actions.environmentId ?? null} />
         </div>
       </section>

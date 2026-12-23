@@ -383,7 +383,7 @@ export class ToolSession {
   async runAction(tool: Tool, callId: string, deps: ActionDeps, confirmAlways = false): Promise<CallResult | null> {
     if (this.state.running || this.state.releasedFrom !== null || this.state.writing.includes(callId)) return null;
     const origin = { id: deps.environmentId ?? null, name: deps.environmentName };
-    if (tool.calls.every((c) => c.write) && Object.keys(this.state.results).length === 0 && this.state.writing.length === 0 && this.elsewhere(deps) !== null) {
+    if (tool.calls.every((c) => c.write) && Object.keys(this.state.results).length === 0 && this.elsewhere(deps) !== null) {
       this.set({ writes: {}, answersFrom: null });
     }
     const page = this.page;

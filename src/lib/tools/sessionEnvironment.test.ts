@@ -38,3 +38,23 @@ it("runs an action-only tool after switching and replaces the old answer", async
   expect(response?.request?.url).toContain("staging.test");
   expect(s.getState().answersFrom?.name).toBe("Staging");
 });
+
+it("runs one action on the new environment while another is still running on the old one", async () => {
+  const sample = sampleTool();
+  const first = sample.calls.find((c) => c.write)!;
+  const slow = { ...first, id: "slow" };
+  const tool = { ...sample, calls: [first, slow] };
+  const s = new ToolSession(tool.id);
+  s.setInput("subscriberId", "100234");
+  await s.runAction(tool, first.id, on("local", "Local"));
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  const running = s.runAction(tool, slow.id, { ...on("local", "Local"), send: async (request, ...rest) => (await held, send(request, ...rest)) });
+  const response = await s.runAction(tool, first.id, on("staging", "Staging"));
+  expect(response?.request?.url).toContain("staging.test");
+  answer();
+  await running;
+  expect(s.getState().answersFrom?.name).toBe("Staging");
+  expect(s.getState().writes.slow).toBeUndefined();
+  expect(s.getState().lateAction).toContain("on Local answered 200");
+});

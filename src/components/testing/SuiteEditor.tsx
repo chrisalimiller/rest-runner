@@ -336,9 +336,10 @@ export function SuiteEditor(props: Props) {
             const group = groups[phase];
             const groupAt = group.findIndex((s) => s.testCase.id === c.id);
             const title = grouped && (di === 0 || caseRuns(displayed[di - 1].testCase) !== phase) ? GROUP_TITLES[phase] : null;
-            const tried = props.tryResults[c.id];
-            const latest = latestCaseResult(c.id, tried, props.latestRun);
-            const disc: Disc = !c.enabled ? "skipped" : props.running ? "running" : latest ? (latest.passed ? "passed" : "failed") : "none";
+            const trying = props.tryingCaseId === c.id;
+            const tried = trying ? undefined : props.tryResults[c.id];
+            const latest = trying ? null : latestCaseResult(c.id, tried, props.latestRun);
+            const disc: Disc = !c.enabled ? "skipped" : props.running || trying ? "running" : latest ? (latest.passed ? "passed" : "failed") : "none";
             const tally = disc === "running" && props.live ? caseTally(props.live.results, c.id) : undefined;
             const open = openCaseId === c.id;
             const source = c.sourceRequestId ? sources.find((r) => r.id === c.sourceRequestId) : undefined;
@@ -401,8 +402,8 @@ export function SuiteEditor(props: Props) {
                       onCollapse={() => onOpenCase(null)}
                       onTry={() => props.onTryCase(c)}
                       onTryUpTo={() => props.onTryUpTo(c)}
-                      trying={props.tryingCaseId === c.id}
-                      tryingEnvironment={props.tryingCaseId === c.id ? props.tryingEnvironment : undefined}
+                      trying={trying}
+                      tryingEnvironment={trying ? props.tryingEnvironment : undefined}
                       tryResult={tried ?? null}
                       latest={latest}
                       sourceName={source?.path.join(" › ")}
@@ -416,7 +417,7 @@ export function SuiteEditor(props: Props) {
                       locked={props.running}
                     />
                   ) : (
-                    <CaseSummary testCase={c} latest={latest} tried={tried} currentEnvironment={props.currentEnvironment} locked={props.running} onOpen={() => onOpenCase(c.id)} onToggle={(enabled) => updateCase({ ...c, enabled })} />
+                    <CaseSummary testCase={c} latest={latest} tried={trying ? props.tryingEnvironment : tried} currentEnvironment={props.currentEnvironment} locked={props.running} onOpen={() => onOpenCase(c.id)} onToggle={(enabled) => updateCase({ ...c, enabled })} />
                   )}
                 </div>
               </section>
@@ -494,7 +495,7 @@ function StatusDisc({ disc, n, tally, tried, currentEnvironment }: { disc: Disc;
 }
 
 /** A closed case: one line with its checkbox, name, method, path, checks and the variables it sets. */
-function CaseSummary({ testCase: c, latest, tried, currentEnvironment, locked, onOpen, onToggle }: { testCase: TestCase; latest: CaseResult | null; tried?: TryResult; currentEnvironment?: Environment | null; locked: boolean; onOpen: () => void; onToggle: (enabled: boolean) => void }) {
+function CaseSummary({ testCase: c, latest, tried, currentEnvironment, locked, onOpen, onToggle }: { testCase: TestCase; latest: CaseResult | null; tried?: RunEnvironment; currentEnvironment?: Environment | null; locked: boolean; onOpen: () => void; onToggle: (enabled: boolean) => void }) {
   const counts = latest ? checkCounts(latest) : null;
   const sets = latest?.passed ? detectVarSets(c.postScript) : [];
   const failed = c.enabled && latest && !latest.passed;
