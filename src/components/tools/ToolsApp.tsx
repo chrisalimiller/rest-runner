@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { setBusy } from "../../lib/busyWork";
 import { cleanCollections, COLLECTIONS_KEY } from "../../lib/collections";
 import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
-import { guardFor, loadEnvironments } from "../../lib/environments";
+import { loadEnvironments } from "../../lib/environments";
 import { lostLockNote, environmentDeps, resolveToolEnvironment, type EnvironmentDeps } from "../../lib/tools/environment";
 import { requireStoredWrites, storePendingWrites, UNSAVED_FIRST } from "../../lib/pendingWrites";
 import { useEnvironments, type EnvironmentsChange } from "../useEnvironments";
@@ -19,7 +19,7 @@ import { useScriptRunner } from "../../lib/testing/useScriptRunner";
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
 import { connectSuggestion, isDirty, saveBlockers, tidyTool, uniqueName } from "../../lib/tools/builder";
 import { CallShare } from "../../lib/tools/callShare";
-import { canRetryAlone, type CallSharing } from "../../lib/tools/engine";
+import { canRetryAlone, writeCallGuard, type CallSharing, type WriteGuard } from "../../lib/tools/engine";
 import { applyTopSuggestion, fillBlankTool, isBlankTool, toolFromRequest, viewStillShown } from "../../lib/tools/fromRequest";
 import { clearToolLayoutState } from "../../lib/tools/layoutState";
 import { clearLookups, deleteLookups, getLookup, listLookups } from "../../lib/tools/lookupStore";
@@ -110,7 +110,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   const [starter, setStarter] = useState<Starter | null>(null);
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   // The confirm step of an Action button: the dialog on screen, and the answer it will give.
-  const [asking, setAsking] = useState<{ action: string; request: string; toolId: string; environmentId: string | null; environmentName: string; guard: { name: string; cssColor: string } | null; text?: string; answer: (ok: boolean) => void } | null>(null);
+  const [asking, setAsking] = useState<{ action: string; request: string; toolId: string; environmentId: string | null; environmentName: string; guard: WriteGuard | null; text?: string; answer: (ok: boolean) => void } | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
   const scripts = useScriptRunner();
@@ -203,8 +203,7 @@ export function ToolsApp({ active, shell, command }: Props) {
       setAsking(null);
     }
   }, [asking, questionCurrent]);
-  const guardInfo = guardFor(environment);
-  const guard = guardInfo ? { name: guardInfo.name, cssColor: guardInfo.cssColor } : null;
+  const guard = writeCallGuard(environment);
 
   const retryAlone = (t: Tool, s: SessionState, callId: string, requests: RequestLookup, env: Pick<EnvironmentDeps, "environmentId" | "environmentName">) =>
     canRetryAlone(t, callId, requests) && answersElsewhere(s, { id: env.environmentId, name: env.environmentName }) === null;
@@ -335,8 +334,8 @@ export function ToolsApp({ active, shell, command }: Props) {
     },
     [buildRegistry, scripts],
   );
-  /** Asks before an Action button sends: on a coloured environment, or when the block has confirm text. */
-  const askToConfirm = useCallback((t: Tool, callId: string, env: EnvironmentDeps, guard: { name: string; cssColor: string } | null): Promise<boolean> => {
+  /** Asks before an Action button sends: on a guarded environment, or when the block has confirm text. */
+  const askToConfirm = useCallback((t: Tool, callId: string, env: EnvironmentDeps, guard: WriteGuard | null): Promise<boolean> => {
     const call = t.calls.find((c) => c.id === callId);
     const block = t.blocks.find((b) => b.type === "action" && b.callId === callId);
     const line = requestLine(call ? readRequests()(call.requestId) : null);
@@ -359,7 +358,7 @@ export function ToolsApp({ active, shell, command }: Props) {
       await s.runAction(
         t,
         callId,
-        { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, share: shareFor(env, true), confirm: (guard) => askToConfirm(t, callId, env, guard ? { name: guard.name, cssColor: guard.cssColor } : null) },
+        { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, share: shareFor(env, true), confirm: (guard) => askToConfirm(t, callId, env, guard) },
         !!block?.text?.trim(),
       );
     },

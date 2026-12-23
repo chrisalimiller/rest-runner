@@ -301,6 +301,16 @@ export function remove(collections: Collection[], id: string): Collection[] {
   );
 }
 
+/** Undo of an import: removes its requests, then each folder or collection it made (inner first) that nothing else was put in. */
+export function removeImported(collections: Collection[], requestIds: readonly string[], containerIds: readonly string[]): Collection[] {
+  const without = requestIds.reduce(remove, collections);
+  return containerIds.reduce((acc, id) => {
+    const at = locate(acc, id);
+    const items = at?.kind === "collection" ? at.collection.items : at?.kind === "folder" ? at.folder.items : null;
+    return items?.length === 0 ? remove(acc, id) : acc;
+  }, without);
+}
+
 /**
  * Like `remove`, but also returns a function that puts the item back where it was
  * (same parent, same position) in whatever the collections look like by then.

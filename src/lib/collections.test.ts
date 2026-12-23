@@ -18,12 +18,14 @@ import {
   newCollection,
   newFolder,
   remove,
+  removeImported,
   removeWithRestore,
   rename,
   requestNode,
   updateExample,
   updateRequest,
   type Collection,
+  type TreeNode,
 } from "./collections";
 import { newRequest } from "./defaults";
 import type { RequestDef, ResponseResult } from "./types";
@@ -277,5 +279,26 @@ describe("examples from a send", () => {
   ])("sees a changed %s body: %o", (bodyMode, change) => {
     const base: RequestDef = { ...newRequest(), bodyMode, body: "1" };
     expect(requestDiffers(base, { ...base, ...change })).toBe(true);
+  });
+});
+
+describe("undoing an import that made its own collection", () => {
+  const imported = requestNode({ ...newRequest(), id: "imported" });
+  const later = requestNode({ ...newRequest(), id: "later" });
+  const col = (items: TreeNode[]) => [{ ...newCollection("From cURL"), id: "col", items }];
+
+  it("removes the collection when only the imported requests are in it", () => {
+    expect(removeImported(col([imported]), ["imported"], ["col"])).toEqual([]);
+    expect(removeImported(col([{ ...newFolder("Batch"), id: "f", items: [imported] }]), ["imported"], ["f", "col"])).toEqual([]);
+  });
+
+  it("keeps the collection and folder when something was added since", () => {
+    expect(removeImported(col([imported, later]), ["imported"], ["col"])[0].items).toEqual([later]);
+    const folder = { ...newFolder("Batch"), id: "f", items: [imported, later] };
+    expect(removeImported(col([folder]), ["imported"], ["f", "col"])[0].items).toEqual([{ ...folder, items: [later] }]);
+  });
+
+  it("keeps a collection the import did not make", () => {
+    expect(removeImported(col([imported]), ["imported"], [])).toMatchObject([{ id: "col", items: [] }]);
   });
 });

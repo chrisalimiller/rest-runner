@@ -46,7 +46,7 @@ import {
   type CellStatus,
   type RowDetail,
 } from "../../lib/tools/view";
-import { eachFailed, inputChoices } from "../../lib/tools/engine";
+import { eachFailed, inputChoices, type WriteGuard } from "../../lib/tools/engine";
 import { BodyView } from "../BodyView";
 import { RainbowText } from "../RainbowText";
 import { ChevronDownIcon } from "../shell/Icons";
@@ -77,8 +77,8 @@ export interface BoardActions {
   onPick: (callId: string, index: number | null, listId?: string) => void;
   /** An Action button was pressed: run this write call. */
   onRunAction: (callId: string) => void;
-  /** The coloured (production-marked) environment in use, when there is one. Action buttons say so and ask first. */
-  guard?: { name: string; cssColor: string } | null;
+  /** Set when the environment in use asks before a write. Action buttons say so and ask first. */
+  guard?: WriteGuard | null;
   environmentId?: string | null;
   environmentName?: string;
   blocked?: string;
@@ -125,7 +125,7 @@ export function useStableActions(actions: BoardActions): BoardActions {
       onCopy: (text) => a().onCopy(text),
       onPick: (callId, index, listId) => a().onPick(callId, index, listId),
       onRunAction: (callId) => a().onRunAction(callId),
-      guard: guard ? { name: guard.name, cssColor: guard.cssColor } : guard,
+      guard,
       environmentId,
       environmentName,
       blocked,
@@ -135,7 +135,7 @@ export function useStableActions(actions: BoardActions): BoardActions {
       ...(chooseRequest ? { onChooseRequest: (blockId: string) => a().onChooseRequest?.(blockId) } : {}),
       ...(alone ? { retryAlone: (callId: string) => a().retryAlone?.(callId) ?? false } : {}),
     };
-  }, [...has, guard === undefined, guard?.name, guard?.cssColor, environmentId, environmentName, blocked]);
+  }, [...has, guard === undefined, guard?.name, guard?.cssColor, guard?.production, environmentId, environmentName, blocked]);
 }
 
 export function ToolBoard({ tool, state, findRequest, actions: pageActions, widthPx }: BoardProps) {
@@ -578,7 +578,7 @@ function ActionBody({ block, call, title, hasRequest, state, actions }: ActionPr
           className={`secondary tool-action-btn ${guarded ? "guarded" : ""}`}
           disabled={!usable || !!actions.blocked || state.running || writing}
           style={guarded ? ({ "--guard": actions.guard?.cssColor } as React.CSSProperties) : undefined}
-          title={why || (guarded ? `Asks first: ${actions.guard?.name} is marked as production` : block.text ? "Asks first" : "Sends this write request")}
+          title={why || (guarded ? actions.guard?.production ? `Asks first: ${actions.guard.name} is marked as production` : "Asks first" : block.text ? "Asks first" : "Sends this write request")}
           onClick={() => call && actions.onRunAction(call.id)}
         >
           {writing ? sendingLabel : label}

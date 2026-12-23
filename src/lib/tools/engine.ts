@@ -1,6 +1,7 @@
 import { failingGraphqlErrors, graphqlErrorMessages } from "../graphqlErrors";
 import type { SendFn } from "../batch";
 import { guardFor, type Environment } from "../environments";
+import { isProductionEnv, loadConfirmProduction, productionToConfirm } from "../productionGuard";
 import type { RequestLookup } from "../flows/flows";
 import { newId } from "../ids";
 import { shareKey, type CallShare, type ShareScope } from "./callShare";
@@ -84,15 +85,28 @@ export interface LookupContext extends ToolRunContext {
 export interface WriteCallContext extends ToolRunContext {
   /** Results of the last lookup, for the fields (and picked row) this call's placeholders map to. */
   prior?: Record<string, CallResult>;
-  /** The environment in use. A coloured environment is a production guard: the call needs `confirm`. */
+  /** The environment in use. One that is marked as production or coloured needs `confirm`. */
   environment?: Environment | null;
   /** The confirm step for guarded environments (PR 4 supplies the dialog). Without it a guarded write call is not sent. */
-  confirm?: (guard: NonNullable<ReturnType<typeof guardFor>>, call: ToolCall) => Promise<boolean>;
+  confirm?: (guard: WriteGuard, call: ToolCall) => Promise<boolean>;
 }
 
-/** The guard info when the environment is marked (coloured), so a write call must be confirmed first. */
-export function writeCallGuard(environment: Environment | null | undefined) {
-  return guardFor(environment);
+export interface WriteGuard {
+  name: string;
+  cssColor: string;
+  /** The Production environment checkbox is ticked, not only a colour chosen. */
+  production: boolean;
+}
+
+/**
+ * Set when a write call must be confirmed first: the environment is marked as production (unless the setting turned that off),
+ * or it has a colour, which always asks.
+ */
+export function writeCallGuard(environment: Environment | null | undefined, confirmProduction = loadConfirmProduction()): WriteGuard | null {
+  const colored = guardFor(environment);
+  const name = productionToConfirm(environment, confirmProduction) ?? colored?.name;
+  if (name === undefined) return null;
+  return { name, cssColor: colored?.cssColor ?? "var(--danger)", production: isProductionEnv(environment) };
 }
 
 // ---- reading values out of finished calls ----
@@ -845,7 +859,7 @@ export async function runLookup(tool: Tool, rawInputs: Record<string, string>, c
 
 /**
  * Runs one write call (an Action button). It reads its placeholders from the typed inputs and from `prior`
- * results of the last lookup. On a marked (coloured) environment the call is sent only when `confirm` says yes.
+ * results of the last lookup. On an environment with a guard (writeCallGuard) the call is sent only when `confirm` says yes.
  */
 export async function runWriteCall(tool: Tool, callId: string, rawInputs: Record<string, string>, ctx: WriteCallContext): Promise<CallResult> {
   const call = tool.calls.find((c) => c.id === callId);

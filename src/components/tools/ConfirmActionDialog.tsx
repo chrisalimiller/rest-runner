@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import type { WriteGuard } from "../../lib/tools/engine";
 import { Modal } from "../shell/Modal";
 
 interface Props {
@@ -7,15 +8,15 @@ interface Props {
   environmentName: string;
   /** The write request, "POST /subscribers/42/suspend". */
   request: string;
-  /** The coloured environment this goes to, or null when the block asked on an ordinary one. */
-  guard: { name: string; cssColor: string } | null;
+  /** Why the environment asks, or null when only the block does. */
+  guard: WriteGuard | null;
   /** The block's own confirm text, if it has one. */
   text?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-/** Asked before an Action button sends to a production-marked environment (or when the block has confirm text). Cancel is the focused button. */
+/** Asked before an Action button sends to a guarded environment (or when the block has confirm text). Cancel is the focused button. */
 export function ConfirmActionDialog({ action, environmentName, request, guard, text, onConfirm, onCancel }: Props) {
   const [method, ...rest] = request.split(" ");
   const url = rest.join(" ");
@@ -28,7 +29,7 @@ export function ConfirmActionDialog({ action, environmentName, request, guard, t
         {text && <p>{text}</p>}
         {guard && (
           <p>
-            This sends to <strong>{guard.name}</strong>, which is marked as production.
+            This sends to <strong>{guard.name}</strong>{guard.production ? ", which is marked as production." : "."}
           </p>
         )}
         <p className="confirm-request mono">

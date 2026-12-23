@@ -5,7 +5,7 @@ import type { Vars } from "../template";
 import { requestPlaceholders } from "../request";
 import type { Environment } from "../environments";
 import { recordEnvironmentId } from "./environment";
-import { type CallSharing, dependentCalls, effectiveInputs, listSource, resolveInputs, runEachItem, runLookup, runLookupCall, runWriteCall, ToolNotRunnableError, valueResolver, withEachResult, withPicks, writeCallGuard } from "./engine";
+import { type CallSharing, dependentCalls, effectiveInputs, listSource, resolveInputs, runEachItem, runLookup, runLookupCall, runWriteCall, ToolNotRunnableError, valueResolver, withEachResult, withPicks, writeCallGuard, type WriteGuard } from "./engine";
 import { callNeeds, descendantListIds, findList, pickOf, readList, rememberedIndex } from "./lists";
 import { saveLookup } from "./lookupStore";
 import { inputScope, type RecordMetrics } from "./metrics";
@@ -176,13 +176,13 @@ const START: SessionState = {
 };
 
 export interface ActionDeps extends Omit<LookupDeps, "save"> {
-  /** The environment in use. A coloured one needs confirming first. */
+  /** The environment in use. One that is marked as production or coloured needs confirming first. */
   environment?: Environment | null;
   /**
-   * Asked before the write call is sent: on a coloured environment (with its guard), or on any environment when the block has
+   * Asked before the write call is sent: on a guarded environment (see writeCallGuard), or on any environment when the block has
    * confirm text (guard is null then). Resolve true to send.
    */
-  confirm: (guard: ReturnType<typeof writeCallGuard>, callId: string) => Promise<boolean>;
+  confirm: (guard: WriteGuard | null, callId: string) => Promise<boolean>;
 }
 
 /** Reads one saved lookup by id, bodies ready to show (getLookup); undefined when it is not stored. */
