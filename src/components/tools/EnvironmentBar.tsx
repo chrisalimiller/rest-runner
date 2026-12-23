@@ -1,3 +1,4 @@
+import { environmentDisplayName } from "../../lib/runEnvironment";
 import { useEffect, useRef, useState } from "react";
 import { ENV_COLOR_VARS, type Environment } from "../../lib/environments";
 import { unlockNeedsConfirm, type ResolvedToolEnvironment } from "../../lib/tools/environment";
@@ -6,7 +7,7 @@ import { LockIcon } from "../shell/Icons";
 import { useEscape } from "../useEscape";
 import "./environmentBar.css";
 
-export const environmentLabel = (e: Environment | null) => (e ? e.name || "(unnamed)" : "No environment");
+export const environmentLabel = (e: Environment | null) => (e ? environmentDisplayName(e) : "No environment");
 
 export function lockColor(on: ResolvedToolEnvironment): string {
   if (!on.usable) return "var(--danger)";

@@ -42,7 +42,7 @@ A **locked** tool always runs on one environment (or on **No environment**), wha
 - **Switching with answers on screen.** A run that is going keeps the environment it started with. After a switch the page says **These answers are from Staging**, and nothing adds to them: blocks have no ↻ or row choice, Action buttons are off (they stay on in a tool that has no lookups), automatic refresh pauses, and Retry runs the whole lookup on the new environment. **Look up** updates the page, and switching back restores all of these. A history chart always shows the environment the tool runs on now, and says which when the answers are from another one.
 - **Variables panel.** It shows the environment the tool runs on. Picking another one there changes the lock of a locked tool, and the app's selection otherwise.
 - **Tools saved before this** start locked to the environment they ran with, **No environment** included.
-- **Imported tools** are never locked to an environment you do not have. A lock on one you have is kept; otherwise the tool follows the app, and the import says so. When the Import dialog puts a tool's variables into an environment, the tool is locked to it. An older REST Runner opens the files but drops the lock, so the tool runs with no environment there.
+- **Imported tools** are never locked to an environment you do not have. A lock on one you have is kept; otherwise the tool follows the app, and the Import dialog and the tools list say so (the import on the welcome screen does not). When the Import dialog puts a tool's variables into an environment, the tool is locked to it. An older REST Runner opens the files but drops the lock, so the tool runs with no environment there.
 
 ### How a call ends (states)
 

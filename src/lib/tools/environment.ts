@@ -1,4 +1,5 @@
 import { environmentVars, type Environment } from "../environments";
+import { environmentDisplayName } from "../runEnvironment";
 import type { Vars } from "../template";
 import type { LookupRecord, Tool } from "./types";
 
@@ -25,7 +26,7 @@ export interface EnvironmentDeps {
 export function environmentDeps(on: ResolvedToolEnvironment): EnvironmentDeps | null {
   if (!on.usable) return null;
   const { environment } = on;
-  return { envVars: environmentVars(environment), environmentId: environment?.id ?? null, environmentName: environment?.name, environment };
+  return { envVars: environmentVars(environment), environmentId: environment?.id ?? null, environmentName: environment ? environmentDisplayName(environment) : undefined, environment };
 }
 
 export function unlockNeedsConfirm(on: ResolvedToolEnvironment, appEnvironment: Environment | null): boolean {

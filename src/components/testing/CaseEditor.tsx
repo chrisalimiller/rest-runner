@@ -62,6 +62,7 @@ export function CaseEditor(props: Props) {
   const { testCase: tc, onChange, latest } = props;
   const [tab, setTab] = useState<Tab>("assertions");
   const [editing, setEditing] = useState(false);
+  const [lastTryOpen, setLastTryOpen] = useState(false);
   const def = tc.request;
   const patchReq = (p: Partial<RequestDef>) => onChange({ ...tc, request: { ...def, ...p } });
   const activeAssertions = tc.assertions.filter((a) => a.enabled).length;
@@ -231,7 +232,7 @@ export function CaseEditor(props: Props) {
         )}
 
         {props.tryResult ? (
-          <details className="case-try">
+          <details className="case-try" open={lastTryOpen} onToggle={(e) => setLastTryOpen(e.currentTarget.open)}>
             <summary>
               Last try: {props.tryResult.passed ? "passed" : "failed"} · {props.tryResult.checks.filter((c) => c.passed).length}/{props.tryResult.checks.length} checks
               {props.tryResult.environmentName !== undefined && (
