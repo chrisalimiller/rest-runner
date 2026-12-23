@@ -109,6 +109,17 @@ describe("classifyRow", () => {
     expect(classifyRow(3, null, entry(ok(200, 1)))!.kind).toBe("new");
     expect(classifyRow(3, null, null)).toBeNull();
   });
+  it("labels unsent rows as Not sent separately from Error", () => {
+    const unsent = { ...entry(err(0)), sent: false };
+    const connErr = entry(err(5));
+    const c = classifyRow(0, connErr, unsent)!;
+    expect(c.baseStatus).toBe("Error");
+    expect(c.currentStatus).toBe("Not sent");
+    expect(c.statusChanged).toBe(true);
+    expect(c.regression).toBe(false);
+    expect(c.fix).toBe(false);
+    expect(c.kind).toBe("status");
+  });
 });
 
 describe("compareRuns", () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_BATCH_OPTIONS, runBatch, type BatchItemResult } from "./batch";
 import { newRequest } from "./defaults";
-import { buildRun, entryNotes, MAX_SAVED_BODY, runStats } from "./run";
+import { buildRun, entryNotes, MAX_SAVED_BODY, runStats, statusLabel } from "./run";
 import type { PreparedRequest, SendOutcome } from "./types";
 
 const req = { method: "POST" as const, url: "https://a.test/u/1", headers: [] as [string, string][], body: '{"a":1}' };
@@ -176,5 +176,40 @@ describe("buildRun and runStats", () => {
     const saved = r.entries[0].outcome;
     expect(saved.ok && saved.response.body.length).toBe(MAX_SAVED_BODY);
     expect(r.entries[0].notes.join(" ")).toMatch(/only the first/);
+  });
+
+  it("labels unsent rows as Not sent separately from Error and keeps legacy rows as Error", () => {
+    expect.soft(statusLabel(err(5), false)).toBe("Not sent");
+    expect.soft(statusLabel(err(5), true)).toBe("Error");
+    expect.soft(statusLabel(err(5))).toBe("Error");
+    expect.soft(statusLabel(ok(200, 5), false)).toBe("Not sent");
+    expect.soft(statusLabel(ok(200, 5))).toBe("200");
+
+    const mixed = buildRun({
+      id: "r-mixed",
+      request: run.request,
+      csvName: "users.csv",
+      columns: ["id"],
+      totalRows: 4,
+      options: DEFAULT_BATCH_OPTIONS,
+      startedAt: "2026-10-22T10:00:00.000Z",
+      finishedAt: "2026-10-22T10:00:01.000Z",
+      end: "completed",
+      results: [
+        item(0, ok(200, 10), false),
+        { ...item(1, err(0), true), sent: false },
+        item(2, err(20), true),
+        item(3, ok(200, 15), false),
+      ],
+      missingPlaceholders: [],
+    });
+
+    const st = runStats(mixed);
+    expect.soft(st.statusCounts).toEqual([
+      ["200", 2],
+      ["Error", 1],
+      ["Not sent", 1],
+    ]);
+    expect.soft(mixed.log.map((l) => l.message).join("\n")).toMatch(/First failure on row 2 \(Not sent\)/);
   });
 });
