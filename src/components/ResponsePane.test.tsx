@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { newRequest } from "../lib/defaults";
+import { cleanHistory, historyOutcome } from "../lib/history";
 import type { SendOutcome } from "../lib/types";
 import { ResponsePane } from "./ResponsePane";
 
@@ -11,6 +13,32 @@ const outcome: Omit<Extract<SendOutcome, { ok: false }>, "error"> = {
 };
 
 describe("failed response", () => {
+  it("omits the reachability hint when the request could not be prepared", () => {
+    const error = "GraphQL variables are not valid JSON.";
+    const html = renderToStaticMarkup(<ResponsePane
+      sending={false}
+      errorHint="Check that the server is reachable from this computer, or switch environments."
+      outcome={{ ...outcome, kind: "invalid", error }}
+    />);
+    expect(html).toContain(error);
+    expect(html).not.toContain("Check that the server is reachable");
+  });
+
+  it("omits the reachability hint for a preparation failure restored from storage", () => {
+    const [entry] = cleanHistory([{
+      id: "h1", sentAt: outcome.sentAt, def: newRequest(), status: null,
+      error: "GraphQL variables are not valid JSON.", notSent: true,
+    }]);
+    const html = renderToStaticMarkup(<ResponsePane
+      sending={false}
+      isSample
+      errorHint="Check that the server is reachable from this computer, or switch environments."
+      outcome={historyOutcome(entry)}
+    />);
+    expect(html).toContain(entry.error);
+    expect(html).not.toContain("Check that the server is reachable");
+  });
+
   it("shows a plain sentence and puts the raw chain in closed, copyable details", () => {
     const html = renderToStaticMarkup(<ResponsePane sending={false} outcome={{
       ...outcome,

@@ -25,7 +25,14 @@ export function historyOutcome(h: HistoryEntry): SendOutcome {
   const request = { method: h.method, url: h.url, headers: [] as [string, string][] };
   const unfilled = h.unfilledPlaceholders?.length ? { unfilledPlaceholders: h.unfilledPlaceholders } : {};
   if (h.response) return { ok: true, request, response: h.response, sentAt: h.sentAt, ...unfilled };
-  if (h.status === null) return { ok: false, request, error: h.error ?? "No response came back.", durationMs: h.durationMs ?? 0, sentAt: h.sentAt };
+  if (h.status === null) return {
+    ok: false,
+    request,
+    error: h.error ?? "No response came back.",
+    durationMs: h.durationMs ?? 0,
+    sentAt: h.sentAt,
+    ...(h.notSent ? { kind: "invalid" } : {}),
+  };
   return {
     ok: true,
     request,
@@ -98,6 +105,7 @@ export function cleanHistory(x: unknown): HistoryEntry[] {
       url: typeof h.url === "string" ? h.url : def.url,
       status: typeof h.status === "number" ? h.status : null,
       response: response as HistoryEntry["response"],
+      notSent: h.notSent === true ? true : undefined,
       unfilledPlaceholders: Array.isArray(h.unfilledPlaceholders) && h.unfilledPlaceholders.every((name) => typeof name === "string") ? h.unfilledPlaceholders : undefined,
       retention: isRetention(h.retention) ? h.retention : undefined,
     });
