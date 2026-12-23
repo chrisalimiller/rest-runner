@@ -21,6 +21,8 @@ it("starts a due flow from its Schedule step in Production while the app is on L
   const plan = planScheduledRuns([flow], initial.next, now, started, new Set(), items, [local, production], local.id);
   expect(plan.toRun).toEqual([{ flow, entryNodeId: schedule.id, env: production }]);
   expect(planScheduledRuns([flow], plan.next, now, started, new Set(), items, [local, production], local.id).toRun).toEqual([]);
+  const running = planScheduledRuns([flow], initial.next, now, started, new Set([flow.id]), items, [local, production], local.id);
+  expect(running.toRun).toEqual([]);
   const deleted = planScheduledRuns([flow], initial.next, now, started, new Set(), items, [local], local.id);
   expect(deleted.toRun).toEqual([]);
   expect(deleted.next[schedule.id].skipped?.reason).toBe("its environment was deleted");
