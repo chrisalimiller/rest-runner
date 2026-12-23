@@ -64,3 +64,18 @@ it("keeps the lock when a tool with needs arrives with its environment", () => {
     expect(importedTool.settings.environment).toEqual({ kind: "locked", environmentId: "env-prod" });
   }
 });
+
+it("says when a tool in a workspace file loses the lock it had", () => {
+  const environments = [{ id: "env-prod", name: "Production", vars: [] }];
+  const tool: Tool = { id: "t", name: "Status", description: "", inputs: [], calls: [], blocks: [], settings: { environment: { kind: "locked", environmentId: "env-prod" }, runOnOpen: false, keepHistory: true } };
+  const text = JSON.stringify({ app: "rest-runner", version: 2, environments, tools: [tool] });
+  const here: Workspace = { collections: [], environments: [{ id: "live", name: "Live", vars: [] }], suites: [], flows: [], tools: [] };
+  const choices = scanText("w.json", text, "1").items.map(defaultChoice);
+  const kept = computeImport(here, choices);
+  expect([...kept.unlocked, ...kept.warnings]).toEqual([]);
+
+  const without = computeImport(here, choices.map((c) => (c.item.kind === "environment" ? { ...c, checked: false } : c)));
+  expect(without.workspace.tools[0].settings.environment).toEqual({ kind: "follow" });
+  expect([...without.unlocked]).toEqual([choices.find((c) => c.item.kind === "tool")!.item.key]);
+  expect(without.warnings.join()).toMatch(/"Status" was locked to an environment that is not here, so it follows the app environment/);
+});

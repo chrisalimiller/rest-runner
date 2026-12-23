@@ -68,7 +68,7 @@ How they compare:
 
 On a narrow card (under 560 px) Last result moves under each Expected value instead of taking its own column.
 
-The **Last result** column shows each assertion's outcome (✓ or ✕) and the value seen, from the last **Try case** or, if none, the latest run of the suite.
+The **Last result** column shows each assertion's outcome (✓ or ✕) and the value seen, from the last **Try case** or, if none, the latest run of the suite. A tried case names the environment it ran on at the top of its card.
 
 ## Run settings & data
 

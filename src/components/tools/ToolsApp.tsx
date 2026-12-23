@@ -3,7 +3,7 @@ import { setBusy } from "../../lib/busyWork";
 import { cleanCollections, COLLECTIONS_KEY } from "../../lib/collections";
 import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { guardFor, loadEnvironments } from "../../lib/environments";
-import { environmentDeps, resolveToolEnvironment, type EnvironmentDeps } from "../../lib/tools/environment";
+import { lostLockNote, environmentDeps, resolveToolEnvironment, type EnvironmentDeps } from "../../lib/tools/environment";
 import { requireStoredWrites, storePendingWrites, UNSAVED_FIRST } from "../../lib/pendingWrites";
 import { useEnvironments, type EnvironmentsChange } from "../useEnvironments";
 import type { RequestLookup } from "../../lib/flows/flows";
@@ -658,7 +658,7 @@ export function ToolsApp({ active, shell, command }: Props) {
       setFindRequest(() => readRequests());
       const replacedNames = result.replacedIds.map((id) => tools.find((t) => t.id === id)?.name || "(unnamed)");
       // Stays on screen for a minute unless dismissed: it says what changed.
-      toast.show({ message: describeToolsImport(file.name, result.counts, replacedNames), ms: 60000 });
+      toast.show({ message: [describeToolsImport(file.name, result.counts, replacedNames), ...result.unlocked.map(lostLockNote)].join(" "), ms: 60000 });
     } catch (e) {
       setNotice(`Could not import ${file.name}: ${e instanceof Error ? e.message : String(e)}`);
     }
