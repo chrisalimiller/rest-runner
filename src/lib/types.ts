@@ -82,9 +82,27 @@ export interface ResponseResult {
   addedHeaders?: [string, string][];
 }
 
+/**
+ * Why a send has no response. "invalid" never left the app; "timeout" ran out of the time the user allows; "cancelled" was stopped
+ * by the user; "connection" is any failure to reach the server or read its answer; "too-large" went over the response size limit.
+ */
+export type SendFailureKind = "invalid" | "timeout" | "cancelled" | "connection" | "too-large";
+
 export type SendOutcome =
   | { ok: true; request: PreparedRequest; response: ResponseResult; sentAt: string; certificate?: CertificateUse; finalUrl?: string }
-  | { ok: false; request: PreparedRequest; error: string; durationMs: number; sentAt: string; certificate?: CertificateUse };
+  | {
+      ok: false;
+      request: PreparedRequest;
+      /** One plain sentence. */
+      error: string;
+      /** Missing on records saved before kinds existed. */
+      kind?: SendFailureKind;
+      /** The technical message behind `error`, when it says more. */
+      detail?: string;
+      durationMs: number;
+      sentAt: string;
+      certificate?: CertificateUse;
+    };
 
 /** What a history entry's kept response leaves out. */
 export interface HistoryRetention {
