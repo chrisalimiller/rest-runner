@@ -135,6 +135,8 @@ export interface HistoryEntry extends RunEnvironment {
   retention?: HistoryRetention;
   /** Why no response came back. */
   error?: string;
+  /** Recorded when preparation failed before sending the request. */
+  notSent?: true;
   /** What the request's scripts did on this send. */
   preScript?: ScriptOutput;
   postScript?: ScriptOutput;

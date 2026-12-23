@@ -334,7 +334,7 @@ export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironm
                 </p>
               ) : failure?.kind === "too-large" || isResponseLimitError(failure?.error ?? "") ? (
                 <p className="small">{RESPONSE_LIMIT_HINT}</p>
-              ) : errorHint || !plainFailure ? (
+              ) : failure?.kind !== "invalid" && (errorHint || !plainFailure) ? (
                 <p className="small">{errorHint ?? "Check that the server is reachable from this computer, or switch environments."}</p>
               ) : null}
             </div>

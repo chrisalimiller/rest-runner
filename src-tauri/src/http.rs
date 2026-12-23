@@ -129,6 +129,7 @@ pub const CANCELLED: &str = "Request cancelled";
 #[serde(rename_all = "kebab-case")]
 pub enum HttpErrorKind {
     Invalid,
+    Preparation,
     Timeout,
     Cancelled,
     TooLarge,
@@ -323,7 +324,7 @@ impl HttpState {
                 let client = tokio::task::spawn_blocking(move || client_state.client_for(&tls))
                     .await
                     .map_err(|e| HttpError::new(HttpErrorKind::Connection, format!("The request stopped unexpectedly: {e}")))?
-                    .map_err(|e| HttpError::new(HttpErrorKind::Tls, e))?;
+                    .map_err(|e| HttpError::new(HttpErrorKind::Preparation, e))?;
                 perform(client, req).await
             };
             if let Some(deadline) = deadline {

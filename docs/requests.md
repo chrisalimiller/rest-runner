@@ -222,6 +222,8 @@ If the operating system gives up connecting, the desktop app reports a connectio
 
 If a request contains an unpaired Unicode surrogate in an outgoing field, Send and Copy as cURL identify that part of the request and stop preparation.
 
+If a configured client certificate or CA file cannot be loaded, the failure explains what went wrong before a connection is attempted. For new preparation failures, the response pane shows the same reason when you reopen the send from history.
+
 ### Response size limits
 
 Responses are limited to 4 MiB of decoded body bytes per request, including each redirect hop in the desktop app. A response exceeding the limit fails rather than displaying or saving a partial success; the error points you at the setting. Up to four responses are read at once. Use **Response size limit** on the **General** page of Settings (the info button in the top bar) to set a limit from 1 byte to 16 MiB. Memory use can be higher than the limit because decoded text and desktop IPC create copies. Batch and test results may retain multiple responses; use smaller batches when responses are large.
