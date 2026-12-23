@@ -1088,6 +1088,12 @@ textarea.code {
   min-height: 0;
 }
 
+.retry-note {
+  margin: 0;
+  padding: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
 .run-actions {
   display: flex;
   gap: 8px;

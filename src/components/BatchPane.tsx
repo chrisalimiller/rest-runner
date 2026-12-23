@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { buildRerunInput, DEFAULT_BATCH_OPTIONS,rerunDisabledReason, rerunLabel, runBatch, type BatchEnd, type BatchItemResult, type BatchOptions } from "../lib/batch";
 import { RunnerMark } from "./shell/RunnerMark";
 import { cleanCaptureRules, loadRequestCaptures, parseSample, saveRequestCaptures, type CaptureRule } from "../lib/capture";
@@ -13,10 +13,10 @@ import { newId } from "../lib/ids";
 import { buildRun, entryNotes, type RunEntry } from "../lib/run";
 import { getRun, listRuns, saveRun } from "../lib/runStore";
 import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, type Marks } from "../lib/rowSelection";
-import { prepareRequest, requestPlaceholders } from "../lib/request";
+import { prepareRequest } from "../lib/request";
+import { classifyPlaceholders, retryContext } from "../lib/batchContext";
 import { requestScriptRunner } from "../lib/requestScripts";
 import type { ScriptExportInput } from "../lib/scriptExport";
-import { detectVarSets } from "../lib/testing/varsDetect";
 import { isPlainObject, load, save } from "../lib/storage";
 import type { Vars } from "../lib/template";
 import type { RequestDef } from "../lib/types";
@@ -54,6 +54,23 @@ interface LoadedFile {
 }
 
 type Filter = "all" | "failed";
+
+/** What a run was started with, kept so its call notes and a retry use these and not what is on screen since. */
+interface RunSnapshot {
+  def: RequestDef;
+  options: BatchOptions;
+  rules: CaptureRule[];
+  file: { name: string; id: string; columns: string[] };
+  environment: RunEnvironment;
+}
+
+/** The rows of one run or retry, and what to record about them. */
+interface RunPlan extends Omit<RunSnapshot, "environment"> {
+  rows: Vars[];
+  indices?: number[];
+  rerunOf?: string;
+  missing: string[];
+}
 
 const OPTIONS_KEY = "rest-runner.batch-options";
 const FLUSH_MS = 150;
@@ -100,13 +117,13 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const [saveError, setSaveError] = useState<string | null>(null);
   /** Rows sent by the current run: all CSV rows, or just the failed ones in a re-run. */
   const [total, setTotal] = useState(0);
-  /** The request and options a run started with, to write notes for the call detail. */
-  const snapshotRef = useRef<{ def: RequestDef; options: BatchOptions; rules: CaptureRule[] } | null>(null);
+  const snapshotRef = useRef<RunSnapshot | null>(null);
   /** Values to read from each response of the next run. Remembered per request. */
   const [captureRules, setCaptureRules] = useState<CaptureRule[]>(() => loadRequestCaptures(def.id));
   const abortRef = useRef<AbortController | null>(null);
   const bufferRef = useRef<BatchItemResult[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const retryNoteId = useId();
 
   useEffect(() => {
     save(OPTIONS_KEY, options);
@@ -166,16 +183,12 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     return () => clearInterval(timer);
   }, [running, startedAt]);
 
-  const placeholders = useMemo(() => requestPlaceholders(def), [def]);
   const columns = file?.data.headers ?? [];
-  const fromEnv = placeholders.filter((p) => !columns.includes(p) && Object.prototype.hasOwnProperty.call(envVars, p));
-  // Names the pre-request script sets, or that earlier sends' scripts left behind.
-  const scriptSet = useMemo(() => new Set([...Object.keys(scriptVars), ...detectVarSets(def.preScript ?? "").map((v) => v.name)]), [scriptVars, def.preScript]);
-  const fromScripts = placeholders.filter((p) => !columns.includes(p) && !fromEnv.includes(p) && scriptSet.has(p));
-  const missing = placeholders.filter((p) => !columns.includes(p) && !fromEnv.includes(p) && !fromScripts.includes(p));
+  const { placeholders, matched, fromEnv, fromScripts, missing, unused } = useMemo(
+    () => classifyPlaceholders(def, file?.data.headers ?? [], envVars, scriptVars),
+    [def, file, envVars, scriptVars],
+  );
   const scriptLabel = [(def.preScript ?? "").trim() && "pre-request", (def.postScript ?? "").trim() && "post-response"].filter(Boolean).join(" and ");
-  const matched = placeholders.filter((p) => columns.includes(p));
-  const unused = columns.filter((c) => !placeholders.includes(c));
   const rows = file?.data.rows ?? [];
   /** The selected rows in file order, dropping any that no longer exist. */
   const chosen = useMemo(() => [...selected].filter((i) => i < rows.length).sort((a, b) => a - b), [selected, rows.length]);
@@ -209,35 +222,51 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     }
   };
 
-  const [prodAsk, setProdAsk] = useState<{ envId: string | null; envName: string; what: string; run: () => void } | null>(null);
+  const [prodAsk, setProdAsk] = useState<{ envId: string | null; envName: string; what: string; note?: string; run: () => void } | null>(null);
   const currentEnvId = environment?.id ?? null;
   useEffect(() => {
     setProdAsk((ask) => (ask && ask.envId !== currentEnvId ? null : ask));
   }, [currentEnvId]);
   /** Runs now, or after the production confirmation when the active environment is flagged. */
-  const guarded = (what: string, run: () => void) => {
+  const guarded = (what: string, run: () => void, note?: string) => {
     const envName = confirmProduction?.() ?? null;
-    if (envName) setProdAsk({ envId: currentEnvId, envName, what, run });
+    if (envName) setProdAsk({ envId: currentEnvId, envName, what, note, run });
     else run();
   };
 
   const start = () => {
     if (!file || chosen.length === 0 || running) return;
-    const runRows = chosen.map((i) => rows[i]);
-    guarded(`Run ${chosen.length} ${chosen.length === 1 ? "request" : "requests"}`, () => void execute(def, options, runRows, chosen, undefined, cleanCaptureRules(captureRules)));
+    const plan: RunPlan = {
+      def,
+      options,
+      rules: cleanCaptureRules(captureRules),
+      file: { name: file.name, id: file.id, columns },
+      rows: chosen.map((i) => rows[i]),
+      indices: chosen,
+      missing,
+    };
+    guarded(`Run ${chosen.length} ${chosen.length === 1 ? "request" : "requests"}`, () => void execute(plan));
+  };
+
+  /** What a retry of the run on screen would send, or null when there is nothing to retry. */
+  const retry = () => {
+    const snap = snapshotRef.current;
+    if (!snap) return null;
+    return { snap, ...retryContext({ def: snap.def, columns: snap.file.columns, envVars, scriptVars, environment, runEnvironment: snap.environment }) };
   };
 
   /** Sends only the failed rows again with the request and options of the run on screen. */
   const rerunFailed = () => {
-    const snap = snapshotRef.current;
-    if (!snap || running) return;
+    const again = retry();
+    if (!again || running) return;
     const input = buildRerunInput(results);
     if (input.rows.length === 0) return;
-    guarded(`Run ${input.rows.length} failed ${input.rows.length === 1 ? "request" : "requests"} again`, () => void execute(snap.def, snap.options, input.rows, input.indices, savedRunId ?? undefined, snap.rules));
+    const { def: runDef, options: runOptions, rules, file: runFile } = again.snap;
+    const plan: RunPlan = { def: runDef, options: runOptions, rules, file: runFile, ...input, rerunOf: savedRunId ?? undefined, missing: again.missing };
+    guarded(`Run ${input.rows.length} failed ${input.rows.length === 1 ? "request" : "requests"} again`, () => void execute(plan), again.note);
   };
 
-  const execute = async (runDef: RequestDef, runOpts: BatchOptions, runRows: Vars[], indices?: number[], rerunOf?: string, runRules: CaptureRule[] = []) => {
-    if (!file) return;
+  const execute = async ({ def: runDef, options: runOpts, rules: runRules, file: runFile, rows: runRows, indices, rerunOf, missing: runMissing }: RunPlan) => {
     const controller = new AbortController();
     abortRef.current = controller;
     bufferRef.current = [];
@@ -257,7 +286,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     setTotal(runRows.length);
     const snapshot = structuredClone(runDef);
     const runOptions = { ...runOpts };
-    snapshotRef.current = { def: snapshot, options: runOptions, rules: runRules };
+    snapshotRef.current = { def: snapshot, options: runOptions, rules: runRules, file: runFile, environment: runEnvironment };
     const startVars = { ...scriptVars };
     const all: BatchItemResult[] = [];
     const result = await runBatch(
@@ -286,16 +315,16 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
       const run = buildRun({
         id: newId(),
         request: snapshot,
-        csvName: file.name,
-        csvId: file.id,
-        columns,
+        csvName: runFile.name,
+        csvId: runFile.id,
+        columns: runFile.columns,
         totalRows: runRows.length,
         options: runOptions,
         startedAt: new Date(t0).toISOString(),
         finishedAt: new Date().toISOString(),
         end: result,
         results: all,
-        missingPlaceholders: missing,
+        missingPlaceholders: runMissing,
         environmentName: runEnvironment.environmentName,
         rerunOf,
         captureRules: runRules,
@@ -344,6 +373,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     : null;
 
   const rerunReason = rerunDisabledReason(failed, running);
+  const retryShown = rerunReason === null ? retry() : null;
 
   const loadSample = async (): Promise<CaptureSample> => {
     for (const live of sorted) {
@@ -625,12 +655,18 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
                 className="link-btn"
                 onClick={() => void rerunFailed()}
                 disabled={rerunReason !== null || !snapshotRef.current}
-                title={rerunReason ?? "Send only the failed rows again with the same request and options. Saved as a new run; row numbers stay the same."}
+                title={rerunReason ?? "Send only the failed rows again. Saved as a new run; row numbers stay the same."}
+                aria-describedby={retryShown ? retryNoteId : undefined}
                 aria-label={rerunReason ? `${rerunLabel(failed)} (unavailable: ${rerunReason})` : `${rerunLabel(failed)} rows again as a new run`}
               >
                 {rerunLabel(failed)}
               </button>
             </div>
+            {retryShown && (
+              <p id={retryNoteId} className={`small retry-note ${retryShown.environmentChanged ? "warning" : "muted"}`}>
+                {retryShown.note}
+              </p>
+            )}
             <div className="results-scroll">
               <table className="results">
                 <thead>
@@ -686,6 +722,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
         <ConfirmProductionDialog
           envName={prodAsk.envName}
           what={prodAsk.what}
+          note={prodAsk.note}
           onCancel={() => setProdAsk(null)}
           onConfirm={() => {
             if (prodAsk.envId !== currentEnvId) {

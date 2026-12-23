@@ -11,7 +11,7 @@ export function preventRepeatedButtonActivation(event: KeyboardEvent) {
 }
 
 /** Asks before something is sent to an environment flagged as production. `what` is e.g. "Send" or "Run 12 requests". */
-export function ConfirmProductionDialog({ envName, what, targetName, onConfirm, onCancel }: { envName: string; what: string; targetName?: string; onConfirm: () => void; onCancel: () => void }) {
+export function ConfirmProductionDialog({ envName, what, targetName, note, onConfirm, onCancel }: { envName: string; what: string; targetName?: string; note?: string; onConfirm: () => void; onCancel: () => void }) {
   const single = what === "Send";
   const relation = single ? "to" : "on";
   const target = targetName ? ` “${targetName}”` : "";
@@ -22,6 +22,7 @@ export function ConfirmProductionDialog({ envName, what, targetName, onConfirm, 
         <p className="production-confirm-label"><span aria-hidden="true" />Production environment</p>
         <h3>{what}{targetName && <> “<bdi>{targetName}</bdi>”</>} {relation} <bdi>{envName}</bdi>?</h3>
         <p className="production-confirm-description">{single ? "This sends a real request to your production environment." : "This sends real requests to your production environment."}</p>
+        {note && <p className="production-confirm-description">{note}</p>}
         <p className="muted small">You can turn this prompt off in Settings, under General.</p>
         <div className="production-confirm-actions">
           <button className="secondary" onClick={onCancel} autoFocus>
