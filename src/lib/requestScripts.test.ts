@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { runBatch, type BatchItemResult, type SendFn } from "./batch";
 import { newRequest } from "./defaults";
 import { toCsvReport, toHtmlReport } from "./report";
-import { combineScripts, hasScripts, sendWithScripts } from "./requestScripts";
+import { combineScripts, hasScripts, scriptNotes, sendWithScripts } from "./requestScripts";
 import { buildRun } from "./run";
+import type { ScriptContext } from "./testing/sandbox";
 import { inlineScriptRunner } from "./testing/scriptTestHelper";
 import type { PreparedRequest, RequestDef, SendOutcome } from "./types";
 
@@ -36,14 +37,38 @@ describe("sendWithScripts", () => {
     expect(server.sent).toEqual([]);
   });
 
-  it.each(["pre", "send", "post"] as const)("handles unexpected rejection during %s", async (phase) => {
+  it("fails the send with a readable reason when the pre-request script or the sender rejects", async () => {
     const server = fakeServer();
     const rejected = async () => { throw new Error("synthetic-sensitive-value"); };
-    const def = req({ preScript: phase === "pre" ? "pre" : "", postScript: phase === "post" ? "post" : "" });
-    const result = await sendWithScripts({ ...base, def, send: phase === "send" ? rejected : server.send, scripts: rejected });
-    expect(result).toMatchObject({ sent: phase !== "pre", outcome: { ok: false } });
-    if (phase === "send") expect(result?.outcome).toMatchObject({ kind: "connection", error: "synthetic-sensitive-value" });
-    else expect(JSON.stringify(result?.outcome)).not.toContain("synthetic-sensitive-value");
+    const pre = await sendWithScripts({ ...base, def: req({ preScript: "pre" }), send: server.send, scripts: rejected });
+    expect(pre).toMatchObject({ sent: false, scriptFailed: true, preScript: { error: "The script could not run." }, outcome: { ok: false } });
+    expect(JSON.stringify(pre)).not.toContain("synthetic-sensitive-value");
+    expect(server.sent).toEqual([]);
+    const send = await sendWithScripts({ ...base, def: req({}), send: rejected });
+    expect(send).toMatchObject({ sent: true, outcome: { ok: false, kind: "connection", error: "synthetic-sensitive-value" } });
+  });
+
+  it("keeps the response when the post-response script crashes", async () => {
+    const result = await sendWithScripts({ ...base, def: req({ postScript: "post" }), send: fakeServer().send, scripts: async () => { throw new Error("x"); } });
+    expect(result).toMatchObject({ sent: true, scriptFailed: true, outcome: { ok: true }, postScript: { error: "The script could not run." } });
+  });
+
+  it("keeps a response that arrived before Stop, and does not call the unfinished script a failure", async () => {
+    const controller = new AbortController();
+    const stopped = async (_code: string, ctx: ScriptContext) => {
+      controller.abort();
+      return { tests: [], logs: [], vars: ctx.vars, error: "Stopped before it finished", stopped: true as const, durationMs: 1 };
+    };
+    const result = await sendWithScripts({ ...base, def: req({ postScript: "post" }), send: fakeServer().send, scripts: stopped, signal: controller.signal });
+    expect(result).toMatchObject({ sent: true, scriptFailed: false, outcome: { ok: true }, postScript: { stopped: true } });
+    expect(scriptNotes(result!, true, true)).toEqual(["Stopped before the post-response script finished, so its checks and variables are missing. Not counted as a failure."]);
+  });
+
+  it("keeps a response when Stop is pressed as it arrives", async () => {
+    const controller = new AbortController();
+    const server = fakeServer();
+    const send: typeof server.send = async (r, signal) => { const o = await server.send(r, signal); controller.abort(); return o; };
+    expect(await sendWithScripts({ ...base, def: req({}), send, signal: controller.signal })).toMatchObject({ sent: true, outcome: { ok: true } });
   });
 
   it("returns null when Stop interrupts a script runner", async () => {

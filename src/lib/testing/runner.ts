@@ -136,6 +136,7 @@ async function runCaseOnce(run: CaseRun, options: SuiteRunOptions, ctx: Omit<Sui
   let preScript: ScriptOutput | undefined;
   if (preCode.trim() !== "") {
     preScript = await ctx.scripts(preCode, scriptCtx("pre"), options.scriptTimeoutMs, ctx.signal);
+    if (preScript.stopped) return null;
     replaceVars(runVars, preScript.vars);
     if (preScript.error) {
       notes.push(`Pre-request script failed, so the request was not sent: ${preScript.error}`);
@@ -176,6 +177,7 @@ async function runCaseOnce(run: CaseRun, options: SuiteRunOptions, ctx: Omit<Sui
     c.request = { method: prepared.method, url: prepared.url, headers: prepared.headers, body: prepared.body };
     c.response = outcome.response;
     postScript = await ctx.scripts(postCode, c, options.scriptTimeoutMs, ctx.signal);
+    if (postScript.stopped) return null;
     replaceVars(runVars, postScript.vars);
   }
 

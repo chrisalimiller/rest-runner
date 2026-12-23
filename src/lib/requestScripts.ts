@@ -73,14 +73,14 @@ function scriptContext(phase: "pre" | "post", input: ScriptedSendInput, vars: Va
 }
 
 function outputFailed(o: ScriptOutput | undefined): boolean {
-  return !!o && (!!o.error || o.tests.some((t) => !t.passed));
+  return !!o && !o.stopped && (!!o.error || o.tests.some((t) => !t.passed));
 }
 
 /**
  * Runs a request the way the Testing section runs a case: pre-request script, then the request
  * with placeholders filled from environment, CSV row and script variables (in that order of
  * priority, lowest first), then the post-response script. A pre-request script error stops the send.
- * Returns null when Stop cut the request off.
+ * Returns null when Stop came before an answer. Never rejects.
  */
 export async function sendWithScripts(input: ScriptedSendInput): Promise<ScriptedSendResult | null> {
   const timeout = input.timeoutMs ?? REQUEST_SCRIPT_TIMEOUT_MS;
@@ -89,7 +89,8 @@ export async function sendWithScripts(input: ScriptedSendInput): Promise<Scripte
   let vars: Vars = { ...input.vars };
   const changes: VarChange[] = [];
   const run = async (code: string, ctx: ScriptContext): Promise<ScriptOutput> => {
-    const { changes: made = [], ...out } = await input.scripts(code, ctx, timeout, input.signal);
+    const { changes: made = [], ...out } = await input.scripts(code, ctx, timeout, input.signal)
+      .catch((): ScriptOutput => ({ tests: [], logs: [], vars: ctx.vars, error: "The script could not run.", ...(input.signal?.aborted ? { stopped: true } : {}), durationMs: 0 }));
     changes.push(...made);
     vars = { ...out.vars };
     return out;
@@ -98,7 +99,6 @@ export async function sendWithScripts(input: ScriptedSendInput): Promise<Scripte
   let preScript: ScriptOutput | undefined;
   let postScript: ScriptOutput | undefined;
   let prepared: PreparedRequest | undefined;
-  let phase: "pre" | "send" | "post" = "pre";
   const unfilled = new Set<string>();
   const prepare = () => prepareRequest(input.def, { ...input.env, ...input.data, ...vars }, unfilled);
   const failed = (error: string, sent: boolean, scriptFailed: boolean, kind?: SendFailureKind): ScriptedSendResult => ({
@@ -116,17 +116,15 @@ export async function sendWithScripts(input: ScriptedSendInput): Promise<Scripte
 
     prepared = prepare();
     if (prepared.error) return failed(prepared.error, false, outputFailed(preScript), "invalid");
-    phase = "send";
     const outcome = await input.send(prepared, input.signal);
-    if (input.signal?.aborted) return null;
+    // A response that arrived is kept even after Stop: the server has already acted on the request.
+    if (input.signal?.aborted && !outcome.ok) return null;
 
     if (outcome.ok && post.trim() !== "") {
-      phase = "post";
       const ctx = scriptContext("post", input, vars);
       ctx.request = { method: prepared.method, url: prepared.url, headers: prepared.headers, body: prepared.body };
       ctx.response = outcome.response;
       postScript = await run(post, ctx);
-      if (input.signal?.aborted) return null;
     }
 
     return {
@@ -135,8 +133,6 @@ export async function sendWithScripts(input: ScriptedSendInput): Promise<Scripte
     };
   } catch (err) {
     if (input.signal?.aborted) return null;
-    if (phase === "pre") return failed("Not sent: the pre-request script could not run.", false, true);
-    if (phase === "post") return failed("The post-response script could not run.", true, true);
     const error = err instanceof Error ? err.message : typeof err === "string" ? err : "";
     return failed(error || "The request could not be sent.", true, outputFailed(preScript), "connection");
   }
@@ -146,7 +142,8 @@ export async function sendWithScripts(input: ScriptedSendInput): Promise<Scripte
 export function scriptNotes(r: { sent?: boolean; preScript?: ScriptOutput; postScript?: ScriptOutput }, hasPostScript: boolean, gotResponse: boolean): string[] {
   const notes: string[] = [];
   if (r.preScript?.error) notes.push(`Pre-request script failed, so the request was not sent: ${r.preScript.error}`);
-  if (r.postScript?.error) notes.push(`Post-response script failed: ${r.postScript.error}. Counted as a failure.`);
+  if (r.postScript?.stopped) notes.push("Stopped before the post-response script finished, so its checks and variables are missing. Not counted as a failure.");
+  else if (r.postScript?.error) notes.push(`Post-response script failed: ${r.postScript.error}. Counted as a failure.`);
   const tests = [...(r.preScript?.tests ?? []), ...(r.postScript?.tests ?? [])];
   const failed = tests.filter((t) => !t.passed);
   if (failed.length) notes.push(`${failed.length} of ${tests.length} script tests failed: ${failed.map((t) => t.name).join(", ")}. Counted as a failure.`);

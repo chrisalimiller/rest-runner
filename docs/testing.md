@@ -111,7 +111,7 @@ A line at the bottom says what the next run will do, for example "3 cases × 4 i
 
 ## Running a suite
 
-Press **Run suite**. Only one suite can run at a time, and Requests mode keeps working meanwhile. You see live progress, with each result as it lands. **Stop** ends the run early; results so far are kept.
+Press **Run suite**. Only one suite can run at a time, and Requests mode keeps working meanwhile. You see live progress, with each result as it lands. **Stop** ends the run early; results so far are kept, and a case whose script was still running gets no result.
 
 ### Running on production
 

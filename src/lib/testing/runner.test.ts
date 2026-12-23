@@ -169,6 +169,19 @@ describe("runSuite", () => {
     expect(server.sent).toHaveLength(8);
   });
 
+  it.each(["preScript", "postScript"] as const)("reports no result for a case stopped in its %s", async (script) => {
+    const server = fakeServer(() => ({ status: 200 }));
+    const controller = new AbortController();
+    const results: CaseResult[] = [];
+    const suite = suiteOf([{ ...makeCase("A", "https://x/a"), [script]: "work()" }]);
+    const end = await runSuite(suite, {
+      envVars: {}, startVars: {}, rows: null, send: server.send, signal: controller.signal, onResult: (r) => results.push(r),
+      scripts: async (_code, ctx) => { controller.abort(); return { tests: [], logs: [], vars: ctx.vars, error: "Stopped before it finished", stopped: true, durationMs: 1 }; },
+    });
+    expect(end).toBe("cancelled");
+    expect(results).toEqual([]);
+  });
+
   it("stops when cancelled and does not report the cut-off request", async () => {
     const server = fakeServer(() => ({ status: 200 }), 20);
     const controller = new AbortController();
