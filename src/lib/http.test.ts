@@ -74,10 +74,12 @@ describe("sendRequest in the desktop app", () => {
     expect(invoke).toHaveBeenCalledTimes(11);
   });
 
-  it("reports an error string from Rust", async () => {
-    invoke.mockRejectedValueOnce("error sending request: connection refused");
-    const out = await sendRequest(req);
-    expect(!out.ok && out.error).toBe("error sending request: connection refused");
+  it("reports a typed refusal with the raw chain in detail", async () => {
+    const detail = "error sending request: translated system diagnostic";
+    invoke.mockRejectedValueOnce({ kind: "refused", message: detail });
+    expect(await sendRequest(req)).toMatchObject({
+      ok: false, kind: "connection", error: "api.acme.com:443 refused the connection.", detail,
+    });
   });
 
   it("asks Rust to cancel when the signal aborts", async () => {
@@ -216,4 +218,93 @@ it("does not forward credentials through a real two-origin redirect chain", asyn
   } finally {
     await Promise.all(servers.map((server) => new Promise<void>((resolve) => server.close(() => resolve()))));
   }
+});
+
+describe("request deadline", () => {
+  const timeoutKey = "rest-runner.request-timeout-seconds";
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === timeoutKey ? "1" : null });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("shares one deadline across two desktop redirects", async () => {
+    const budgets: number[] = [];
+    let hops = 0;
+    let rejectHop: (error: unknown) => void;
+    invoke.mockImplementation((command, args) => {
+      if (command === "http_cancel") {
+        rejectHop({ kind: "cancelled", message: "Request cancelled" });
+        return Promise.resolve();
+      }
+      args.started?.onmessage(null);
+      budgets.push(args.request.timeoutMs);
+      const hop = ++hops;
+      return new Promise((resolve, reject) => {
+        rejectHop = reject;
+        setTimeout(() => resolve(hop < 3 ? reply(302, [["location", "/next"]]) : reply(200)), 400);
+      });
+    });
+    const pending = sendRequest(req);
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(budgets).toEqual([1000, 600, 200]);
+    expect(await pending).toMatchObject({ ok: false, kind: "timeout", error: "The request timed out after 1 second." });
+  });
+
+  function stalledFetch() {
+    const fetch = vi.fn((_req: Request, options?: RequestInit): Promise<Response> => {
+      const signal = options?.signal ?? _req.signal;
+      return new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason), { once: true }));
+    });
+    vi.stubGlobal("window", { fetch });
+    return fetch;
+  }
+
+  it("gives a queued request its entire budget once a slot frees up", async () => {
+    const fetch = stalledFetch();
+    const controllers = Array.from({ length: 4 }, () => new AbortController());
+    const first = controllers.map((controller) => sendRequest(req, controller.signal));
+    const queuedController = new AbortController();
+    const queued = sendRequest(req, queuedController.signal);
+    await vi.advanceTimersByTimeAsync(750);
+    expect(fetch).toHaveBeenCalledTimes(4);
+    controllers[0].abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(5);
+    await vi.advanceTimersByTimeAsync(999);
+    const finished = vi.fn();
+    void queued.then(finished);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(finished).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    queuedController.abort();
+    controllers.forEach((controller) => controller.abort());
+    await Promise.all(first);
+    expect(await queued).toMatchObject({ kind: "timeout" });
+  });
+
+  it.each([true, false])("keeps the first stopping cause (user first: %s)", async (userFirst) => {
+    stalledFetch();
+    const caller = new AbortController();
+    const pending = sendRequest(req, caller.signal);
+    await vi.advanceTimersByTimeAsync(userFirst ? 999 : 1000);
+    if (!userFirst) expect(caller.signal.aborted).toBe(false);
+    caller.abort();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pending).toMatchObject({ kind: userFirst ? "cancelled" : "timeout" });
+  });
+
+  it("allows the limit to be turned off", async () => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === timeoutKey ? "0" : null });
+    stalledFetch();
+    const caller = new AbortController();
+    const pending = sendRequest(req, caller.signal);
+    const finished = vi.fn();
+    void pending.then(finished);
+    await vi.advanceTimersByTimeAsync(300_001);
+    expect(finished).not.toHaveBeenCalled();
+    caller.abort();
+    expect(await pending).toMatchObject({ kind: "cancelled" });
+  });
 });

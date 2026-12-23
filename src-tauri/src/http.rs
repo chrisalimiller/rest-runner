@@ -516,23 +516,49 @@ mod tests {
         };
         tokio::time::sleep(Duration::from_millis(200)).await;
         state.cancel("t1");
-        assert_eq!(running.await.unwrap().unwrap_err(), CANCELLED);
+        assert_eq!(running.await.unwrap().unwrap_err().kind, HttpErrorKind::Cancelled);
     }
 
     #[tokio::test]
-    async fn times_out() {
+    async fn times_out_while_waiting_for_headers() {
         let url = serve("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", 5000).await;
         let state = plain_state();
         let mut req = request(&url);
         req.timeout_ms = Some(100);
-        assert!(state.send(req).await.is_err());
+        assert_eq!(state.send(req).await.unwrap_err().kind, HttpErrorKind::Timeout);
     }
 
     #[tokio::test]
-    async fn reports_why_a_connection_failed() {
-        let state = plain_state();
-        let err = state.send(request("http://127.0.0.1:1/")).await.unwrap_err();
-        assert!(err.contains("error sending request"), "{err}");
-        assert!(err.len() > "error sending request".len() + 10, "{err}");
+    async fn times_out_while_waiting_for_the_body() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let peer = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0; 1024]).await.unwrap();
+            socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nhi").await.unwrap();
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        });
+        let mut req = request(&format!("http://{addr}/"));
+        req.timeout_ms = Some(500);
+        assert_eq!(plain_state().send(req).await.unwrap_err().kind, HttpErrorKind::Timeout);
+        peer.abort();
+    }
+
+    #[tokio::test]
+    async fn classifies_a_refused_loopback_port() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        drop(listener);
+        let err = plain_state().send(request(&format!("http://{addr}/"))).await.unwrap_err();
+        assert_eq!(err.kind, HttpErrorKind::Refused, "{err:?}");
+        assert!(!err.message.is_empty());
+    }
+
+    #[tokio::test]
+    async fn classifies_an_unresolvable_host() {
+        let mut req = request("http://rest-runner-transport-test.invalid/");
+        req.timeout_ms = Some(5000);
+        let err = plain_state().send(req).await.unwrap_err();
+        assert_eq!(err.kind, HttpErrorKind::Dns, "{err:?}");
     }
 }
