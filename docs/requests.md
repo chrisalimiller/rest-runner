@@ -72,7 +72,7 @@ The Scripts section holds a **Pre-request** and a **Post-response** script. The 
 
 ## Placeholders and variables
 
-`{{name}}` (spaces inside the braces are ignored, so `{{ name }}` works) can be used in the URL, param, header and form keys and values, the body, and every auth field. A placeholder with no value is **left as written**. The unfilled dot and the batch placeholder check flag names before sending. When the request gets a response, the amber **Sent with 1 unfilled placeholder** tag counts the names that were still missing after the pre-request script. Hover over the tag for the names. Earlier sends show the tag when history recorded the names.
+`{{name}}` (spaces inside the braces are ignored, so `{{ name }}` works) can be used in the URL, param, header and form keys and values, the body, and every auth field. A placeholder with no value is **left as written**. The unfilled dot and the batch placeholder check flag names before sending. When the request gets a response, the amber **Sent with 1 unfilled placeholder** tag counts the names left in the request after filling placeholders, including any introduced by a variable's value. Hover over the tag for the names. Earlier sends show the tag when history recorded the names.
 
 If the query or form body contains invalid Unicode, or GraphQL variables cannot be parsed as a JSON object, preparation fails before sending. A batch reports the reason for that row and continues with the other rows unless **Stop on first failure** is on.
 
@@ -216,7 +216,11 @@ Each HTTP request has 5 minutes by default. The clock starts when the request le
 
 To change the limit, open **Request time limit (seconds)** under **Settings**, **General**. Enter **0** to turn it off. **Stop** still cancels a request.
 
-If the connection fails or times out, the response pane explains what happened. When available, expand **Details** to read and copy the underlying diagnostic. In a regular browser, the browser may report a failure without revealing its cause.
+Closing Settings saves edits to the request time limit and response size limit. If a value is invalid or cannot be saved, Settings stays open and shows the reason.
+
+If the operating system gives up connecting, the desktop app reports a connection timeout and names the host and port. If the server answers but the app cannot read the response, the response pane says so. When available, expand **Details** to read and copy the underlying diagnostic. In a regular browser, the browser may report a failure without revealing its cause.
+
+If a request contains an unpaired Unicode surrogate in an outgoing field, Send and Copy as cURL identify that part of the request and stop preparation.
 
 ### Response size limits
 

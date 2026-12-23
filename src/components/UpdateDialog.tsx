@@ -76,18 +76,34 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
 
   const saveLimit = () => {
     const value = Number(limit);
+    if (value === getResponseLimit()) return true;
     if (!Number.isSafeInteger(value) || value < 1 || value > MAX_RESPONSE_LIMIT) {
-      return setLimitError(`Enter a whole number from 1 to ${MAX_RESPONSE_LIMIT.toLocaleString("en-US")}.`);
+      setLimitError(`Enter a whole number from 1 to ${MAX_RESPONSE_LIMIT.toLocaleString("en-US")}.`);
+      return false;
     }
-    setLimitError(setResponseLimit(value) ? "" : "Could not save the limit.");
+    const saved = setResponseLimit(value);
+    setLimitError(saved ? "" : "Could not save the limit.");
+    return saved;
   };
 
   const saveTimeout = () => {
     const seconds = timeout.trim() === "" ? NaN : Number(timeout);
+    if (seconds === getRequestTimeoutSeconds()) return true;
     if (!isRequestTimeoutSeconds(seconds)) {
-      return setTimeoutError("Enter a whole number from 0 to " + MAX_REQUEST_TIMEOUT_SECONDS.toLocaleString("en-US") + ".");
+      setTimeoutError("Enter a whole number from 0 to " + MAX_REQUEST_TIMEOUT_SECONDS.toLocaleString("en-US") + ".");
+      return false;
     }
-    setTimeoutError(setRequestTimeoutSeconds(seconds) ? "" : "Could not save the time limit.");
+    const saved = setRequestTimeoutSeconds(seconds);
+    setTimeoutError(saved ? "" : "Could not save the time limit.");
+    return saved;
+  };
+
+  const close = () => {
+    if (working) return;
+    const limitSaved = saveLimit();
+    const timeoutSaved = saveTimeout();
+    if (limitSaved && timeoutSaved) onClose();
+    else setPage("general");
   };
 
   const onInstallClick = (info: UpdateInfo) => {
@@ -96,10 +112,10 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal label="Settings" onClose={() => !working && onClose()} className="update-modal">
+    <Modal label="Settings" onClose={close} className="update-modal">
       <div className="modal-head">
         <div><h3>Settings</h3><p className="settings-subtitle">Manage your REST Runner preferences</p></div>
-        <button className="icon-btn" onClick={onClose} aria-label="Close" disabled={working}>
+        <button className="icon-btn" onClick={close} aria-label="Close" disabled={working}>
           ×
         </button>
       </div>
@@ -163,7 +179,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       <div className="update-foot">
-        {page === "about" ? <Actions state={state} supported={supported} onClose={onClose} onCheck={() => void check()} onInstall={onInstallClick} onConfirm={(info) => void install(info)} onBack={(info) => setState({ kind: "available", info })} /> : <button className="secondary" onClick={onClose}>Close</button>}
+        {page === "about" ? <Actions state={state} supported={supported} onClose={close} onCheck={() => void check()} onInstall={onInstallClick} onConfirm={(info) => void install(info)} onBack={(info) => setState({ kind: "available", info })} /> : <button className="secondary" onClick={close}>Close</button>}
       </div>
     </Modal>
   );

@@ -32,8 +32,8 @@ const base = { env: { host: "api.test" }, data: {}, vars: {}, iteration: 0, scri
 describe("sendWithScripts", () => {
   it.each([
     ["URL", { url: "https://api.test/{{bad}}" }],
-    ["headers", { headers: [{ id: "h", key: "{{bad}}", value: "plain", enabled: true }] }],
-    ["headers", { headers: [{ id: "h", key: "X-Name", value: "{{bad}}", enabled: true }] }],
+    ["header", { headers: [{ id: "h", key: "{{bad}}", value: "plain", enabled: true }] }],
+    ["header", { headers: [{ id: "h", key: "X-Name", value: "{{bad}}", enabled: true }] }],
     ["text body", { method: "POST", bodyMode: "text", body: "{{bad}}" }],
     ["JSON body", { method: "POST", bodyMode: "json", body: '{"name":"{{bad}}"}' }],
     ["GraphQL body", { method: "POST", bodyMode: "graphql", body: '{ person(name: "{{bad}}") { id } }' }],
@@ -41,7 +41,7 @@ describe("sendWithScripts", () => {
     ["auth", { auth: { type: "bearer", token: "{{bad}}" } }],
     ["auth", { auth: { type: "basic", username: "user", password: "{{bad}}" } }],
     ["auth", { auth: { type: "apikey", key: "{{bad}}", value: "key", addTo: "header" } }],
-  ] satisfies [string, Partial<RequestDef>][] )("rejects invalid Unicode in %s before Send or cURL", async (part, fields) => {
+  ] satisfies [string, Partial<RequestDef>][])("rejects invalid Unicode in %s before Send or cURL", async (part, fields) => {
     const server = fakeServer();
     const env = { ...base.env, bad: "synthetic-sensitive-value\ud800" };
     const def = req(fields);
