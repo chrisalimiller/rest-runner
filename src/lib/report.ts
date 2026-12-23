@@ -41,7 +41,7 @@ export function toCsvReport(run: Run, options?: CsvOptions): string {
     rows.push([
       e.index + 1,
       e.failed ? "FAIL" : "PASS",
-      ...callCellsFor(e.outcome, options ?? {}, gql),
+      ...callCellsFor(e.outcome, options ?? {}, gql, e.sent),
       e.notes.join("\n"),
       scriptTestsText(e),
       scriptLogText(e),
@@ -141,16 +141,17 @@ export function toHtmlReport(run: Run, options?: { secrets?: readonly string[] }
     .map((e) => {
       const o = e.outcome;
       const res = o.ok ? o.response : null;
-      const search = `${e.index + 1} ${statusLabel(o)} ${o.request.url} ${Object.values(e.vars).join(" ")} ${scriptLogText(e)}`.toLowerCase();
+      const status = e.sent === false ? "Not sent" : statusLabel(o);
+      const search = `${e.index + 1} ${status} ${o.request.url} ${Object.values(e.vars).join(" ")} ${scriptLogText(e)}`.toLowerCase();
       return `<details class="call ${e.failed ? "failed" : "passed"}" data-search="${esc(search)}">
-<summary><span class="row">#${e.index + 1}</span><span class="status ${statusClass(e)}">${esc(statusLabel(o))}</span><span class="ms">${durationOf(o)} ms</span><span class="url">${esc(o.request.method)} ${esc(o.request.url)}</span>${e.notes.length ? `<span class="note-flag" title="Has notes">●</span>` : ""}</summary>
+<summary><span class="row">#${e.index + 1}</span><span class="status ${statusClass(e)}">${esc(status)}</span><span class="ms">${durationOf(o)} ms</span><span class="url">${esc(o.request.method)} ${esc(o.request.url)}</span>${e.notes.length ? `<span class="note-flag" title="Has notes">●</span>` : ""}</summary>
 <div class="call-body">
 ${e.notes.length ? `<h4>Notes</h4><ul class="notes">${e.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
 <h4>CSV values</h4>${headerTable(Object.entries(e.vars))}
 ${scriptsHtml(e)}
 <h4>Request</h4>
 <p class="mono">${esc(o.request.method)} ${esc(o.request.url)}</p>
-${o.ok && o.finalUrl ? `<p class="muted">Redirected to <span class="mono">${esc(o.finalUrl)}</span></p>\n` : ""}<p class="muted">Sent ${esc(formatTime(o.sentAt))}${o.certificate ? ` · Certificate: ${esc(certificateLabel(o.certificate))}` : ""}</p>
+${o.ok && o.finalUrl ? `<p class="muted">Redirected to <span class="mono">${esc(o.finalUrl)}</span></p>\n` : ""}<p class="muted">${e.sent === false ? "Preparation failed" : "Sent"} ${esc(formatTime(o.sentAt))}${o.certificate ? ` · Certificate: ${esc(certificateLabel(o.certificate))}` : ""}</p>
 ${headerTable(o.request.headers)}
 ${o.request.body ? `<pre>${esc(pretty(reportBody(o.request.body, o.request.headers)))}</pre>` : ""}
 <h4>Response</h4>
@@ -208,7 +209,7 @@ pre { background: var(--soft); padding: 10px; border-radius: 4px; white-space: p
 <p class="muted">REST Runner report · ${esc(formatTime(run.startedAt))}</p>
 
 <div class="cards">
-  <div class="card"><b>${st.completed} / ${run.totalRows}</b><span>requests sent</span></div>
+  <div class="card"><b>${st.sent} / ${run.totalRows}</b><span>requests sent${st.notSent > 0 ? ` · ${st.notSent} not sent` : ""}</span></div>
   <div class="card"><b class="status ok">${st.passed}</b><span>passed</span></div>
   <div class="card"><b class="status ${st.failed ? "bad" : ""}">${st.failed}</b><span>failed${st.connectionErrors ? ` (${st.connectionErrors} with no response)` : ""}</span></div>
   <div class="card"><b>${formatDuration(st.wallMs)}</b><span>total time</span></div>

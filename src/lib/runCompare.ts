@@ -180,9 +180,10 @@ export function compareRuns(base: Run, current: Run): Comparison {
   } else if (base.csvId !== current.csvId) {
     warnings.push(`The runs used different CSV data${names}. ${byRow}`);
   }
-  if (base.totalRows !== current.totalRows || bs.completed !== cs.completed) {
+  const differentRowCounts = base.totalRows !== current.totalRows || bs.completed !== cs.completed;
+  if (differentRowCounts || bs.sent !== cs.sent) {
     warnings.push(
-      `The runs have different row counts (${bs.completed} of ${base.totalRows} sent, against ${cs.completed} of ${current.totalRows}). Rows are matched by row number; rows present in only one run are listed separately.`,
+      `The runs have different ${differentRowCounts ? "row counts" : "send counts"} (${bs.sent} of ${base.totalRows} sent, against ${cs.sent} of ${current.totalRows} sent). Rows are matched by row number; rows present in only one run are listed separately.`,
     );
   }
   if (base.method !== current.method || base.urlTemplate !== current.urlTemplate) {

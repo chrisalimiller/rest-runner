@@ -123,7 +123,7 @@ The results CSV has one line per request with these columns:
 | --- | --- |
 | `row` | The CSV row number |
 | `result` | `PASS` or `FAIL` |
-| `status` | The HTTP status code, or `ERR` when no response came back |
+| `status` | The HTTP status code, `ERR` when no response came back, or `Not sent` when the Python script could not prepare the request |
 | `duration_ms` | How long the request took |
 | `url` | The URL that was sent, with placeholders and query parameters filled in |
 | `request` | The request as sent: method and URL, headers, a blank line and the body |
@@ -144,7 +144,7 @@ Differences from a run in the app:
 
 Open a saved run from **Quick open → Batch runs**, from the earlier sends picker in the response band, or the link after a run. It shows:
 
-- **Totals**: sent, passed, failed, total time, average, and 95th percentile response time.
+- **Totals**: sent, passed, failed, total time, average, and 95th percentile response time. The sent count includes only requests that went out and shows how many selected rows were not sent.
 - **Status code chips**: counts per status code (and `Error` for no response). Click one to filter the list.
 - **The run log**: start, settings, environment, scripts, any placeholders with no value, first failure, why the run stopped, and the final count. The sent count includes recorded sends. Rows that failed during preparation still count as failures. If you stop during the final post-response script, the log says all rows were already sent.
 - **Every call**, searchable by row, URL, CSV value, note or script output. Use the up and down arrow keys to move through calls. Each call shows its notes, the CSV values, the full request, the response body, and the response headers, plus a Scripts tab when scripts ran.
@@ -179,7 +179,7 @@ If nothing changed you see **No differences** together with the summary. Compari
 
 ## Reports
 
-Both exports open the native Save dialog in the app (in a plain browser they download). Row notes give the reason a request could not be prepared and name unfilled placeholders sent in the request, including URL-encoded placeholders. If you stop a post-response script, both exports show the interruption as a note. Script failures still appear as errors.
+Both exports open the native Save dialog in the app (in a plain browser they download). Rows that could not be prepared show **Not sent**, with a blank `sent_at` in the CSV. Row notes give the reason a request could not be prepared and name unfilled placeholders sent in the request, including URL-encoded placeholders. If you stop a post-response script, both exports show the interruption as a note. Script failures still appear as errors.
 
 **HTML report** is one self-contained file with a summary, the run details (request, data file and columns, environment), response-time stats, the run log, and every call as an expandable section. It has All / Failed / Passed filters, search, and Expand all. It opens in any browser, supports light and dark mode, and prints cleanly. All content is HTML-escaped.
 

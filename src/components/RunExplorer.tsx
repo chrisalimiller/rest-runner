@@ -194,9 +194,9 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
       <div className="stat-cards">
         <div className="stat">
           <b>
-            {stats.completed} / {run.totalRows}
+            {stats.sent} / {run.totalRows}
           </b>
-          <span>sent</span>
+          <span>sent{stats.notSent > 0 ? ` · ${stats.notSent} not sent` : ""}</span>
         </div>
         <div className="stat">
           <b className="status ok">{stats.passed}</b>

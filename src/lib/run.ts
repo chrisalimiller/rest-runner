@@ -70,6 +70,8 @@ export interface Run extends RunSummary {
 
 export interface RunStats {
   completed: number;
+  sent: number;
+  notSent: number;
   passed: number;
   failed: number;
   connectionErrors: number;
@@ -97,17 +99,24 @@ function percentile(sorted: number[], p: number): number {
   return sorted[i];
 }
 
+function countSent(entries: RunEntry[]): number {
+  return entries.filter((e) => e.sent !== false).length;
+}
+
 export function runStats(run: Run): RunStats {
   const durations = run.entries.map((e) => durationOf(e.outcome)).sort((a, b) => a - b);
   const counts = new Map<string, number>();
   for (const e of run.entries) counts.set(statusLabel(e.outcome), (counts.get(statusLabel(e.outcome)) ?? 0) + 1);
   const passed = run.entries.filter((e) => !e.failed).length;
+  const sent = countSent(run.entries);
   const total = durations.reduce((s, d) => s + d, 0);
   return {
     completed: run.entries.length,
+    sent,
+    notSent: run.totalRows - sent,
     passed,
     failed: run.entries.length - passed,
-    connectionErrors: run.entries.filter((e) => !e.outcome.ok).length,
+    connectionErrors: run.entries.filter((e) => e.sent !== false && !e.outcome.ok).length,
     notRun: run.totalRows - run.entries.length,
     statusCounts: [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0])),
     minMs: durations[0] ?? 0,
@@ -237,7 +246,7 @@ export function buildRun(input: RunInput): Run {
     }));
   const passed = entries.filter((e) => !e.failed).length;
   const failed = entries.length - passed;
-  const sent = entries.filter((e) => e.sent !== false).length;
+  const sent = countSent(entries);
   const allSent = sent === input.totalRows;
 
   const log: RunLogLine[] = [
