@@ -54,6 +54,20 @@ describe("toCsvReport", () => {
   });
 });
 
+it("exports a stopped script as a note and keeps real script errors", () => {
+  const script = { tests: [], logs: [], vars: {}, durationMs: 1 };
+  const scripted: typeof run = { ...run, entries: [
+    { ...run.entries[0], postScript: { ...script, error: "Stopped before it finished", stopped: true } },
+    { ...run.entries[1], postScript: { ...script, error: "Script timed out" } },
+  ] };
+  const html = toHtmlReport(scripted);
+  const csv = toCsvReport(scripted);
+  expect.soft(html).toContain('<p class="muted">Stopped before it finished</p>');
+  expect.soft(html).toContain('<p class="status bad">Script error: Script timed out</p>');
+  expect.soft(csv).toContain("[post] Stopped before it finished");
+  expect.soft(csv).toContain("[post] ERROR Script timed out");
+});
+
 it("guards batch variables, notes and script text at export", () => {
   const modified = { ...run, columns: ["=heading"], entries: run.entries.map((e) => ({ ...e, vars: { "=heading": "+1+2" }, notes: ["=note"] })) };
   const [head, row] = parseRecords(toCsvReport(modified).slice(1).trimEnd(), ",");

@@ -18,7 +18,7 @@ export interface RunEntry {
   failed: boolean;
   /** Plain-language notes about this call, for the explorer and reports. */
   notes: string[];
-  /** False when the pre-request script failed and nothing was sent. Missing means sent. */
+  /** False when the request could not be prepared or a pre-request script failed. Missing means sent. */
   sent?: boolean;
   /** What the request's scripts did for this row. Runs saved before scripts existed don't have these. */
   preScript?: ScriptOutput;
@@ -128,10 +128,14 @@ export function entryNotes(result: BatchItemResult, options: BatchOptions, def?:
   const notes: string[] = [];
   const { outcome } = result;
   const fromScripts = scriptNotes(result, (def?.postScript ?? "").trim() !== "", outcome.ok);
-  if (result.sent === false) return fromScripts;
+  if (result.sent === false) {
+    if (!outcome.ok && !result.preScript?.error) return [`Not sent: ${outcome.error}`, ...fromScripts];
+    return fromScripts;
+  }
   const req = outcome.request;
 
   const unfilled = new Set([
+    ...(outcome.ok ? outcome.unfilledPlaceholders ?? [] : []),
     ...findPlaceholders(req.url),
     ...req.headers.flatMap(([k, v]) => [...findPlaceholders(k), ...findPlaceholders(v)]),
     ...findPlaceholders(req.body ?? ""),
@@ -233,6 +237,8 @@ export function buildRun(input: RunInput): Run {
     }));
   const passed = entries.filter((e) => !e.failed).length;
   const failed = entries.length - passed;
+  const sent = entries.filter((e) => e.sent !== false).length;
+  const allSent = sent === input.totalRows;
 
   const log: RunLogLine[] = [
     {
@@ -256,7 +262,7 @@ export function buildRun(input: RunInput): Run {
   if (input.missingPlaceholders.length) {
     log.push({
       at: input.startedAt,
-      message: `No CSV column or environment variable for ${input.missingPlaceholders.map((p) => `{{${p}}}`).join(", ")}; these were sent as written.`,
+      message: `No CSV column or environment variable for ${input.missingPlaceholders.map((p) => `{{${p}}}`).join(", ")}.`,
     });
   }
   const firstFailure = entries.filter((e) => e.failed).sort((a, b) => a.outcome.sentAt.localeCompare(b.outcome.sentAt))[0];
@@ -268,14 +274,14 @@ export function buildRun(input: RunInput): Run {
   const endMessage = input.error
     ? `The run ended early because of an unexpected error: ${input.error}. Results up to then were kept.`
     : input.end === "cancelled"
-      ? "Stopped by you before all rows were sent."
+      ? (allSent ? "Stopped by you after all rows were sent." : "Stopped by you.")
       : input.end === "stopped-on-failure"
         ? "Stopped after a failure (\"Stop on first failure\" was on)."
-        : "All rows were sent.";
+        : allSent ? "All rows were sent." : "Some rows could not be sent.";
   log.push({ at: input.finishedAt, message: endMessage });
   log.push({
     at: input.finishedAt,
-    message: `Finished: ${entries.length} of ${input.totalRows} sent, ${passed} passed, ${failed} failed.`,
+    message: `Finished: ${sent} of ${input.totalRows} sent, ${passed} passed, ${failed} failed.`,
   });
 
   return {

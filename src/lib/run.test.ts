@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { DEFAULT_BATCH_OPTIONS, type BatchItemResult } from "./batch";
+import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_BATCH_OPTIONS, runBatch, type BatchItemResult } from "./batch";
 import { newRequest } from "./defaults";
 import { buildRun, entryNotes, MAX_SAVED_BODY, runStats } from "./run";
-import type { SendOutcome } from "./types";
+import type { PreparedRequest, SendOutcome } from "./types";
 
 const req = { method: "POST" as const, url: "https://a.test/u/1", headers: [] as [string, string][], body: '{"a":1}' };
 
@@ -58,6 +58,67 @@ describe("script failures in the run log", () => {
   it("counts a failed script but not one that was stopped", () => {
     expect(messages([scripted(0), scripted(1, true)])).toEqual(["Scripts failed or had failing tests on 1 row."]);
     expect(messages([scripted(0, true)])).toEqual([]);
+  });
+});
+
+describe("batch send reporting", () => {
+  const options = { ...DEFAULT_BATCH_OPTIONS, concurrency: 1 };
+  const rows = [{ id: "1" }, { id: "2" }];
+
+  const runRows = async (
+    extra: Partial<ReturnType<typeof newRequest>>,
+    send = vi.fn<(request: PreparedRequest) => Promise<SendOutcome>>(async () => ok(200, 5)),
+    controller = new AbortController(),
+    scripts?: Parameters<typeof runBatch>[7],
+  ) => {
+    const request = { ...newRequest(), url: "https://a.test/u/{{id}}", ...extra };
+    const results: BatchItemResult[] = [];
+    const end = await runBatch(request, rows, options, send, (r) => results.push(r), controller.signal, {}, scripts);
+    return buildRun({
+      id: "test", request, csvName: "a.csv", columns: ["id"], totalRows: rows.length, options,
+      startedAt: "2026-10-22T10:00:00.000Z", finishedAt: "2026-10-22T10:00:01.000Z",
+      end, results, missingPlaceholders: [],
+    });
+  };
+
+  it("explains preparation failures and excludes unsent rows from the sent tally", async () => {
+    const send = vi.fn(async (): Promise<SendOutcome> => ok(200, 5));
+    const run = await runRows({ method: "POST", bodyMode: "graphql", body: "{ a }", graphqlVariables: '{"id": {{id}}' }, send);
+    expect(send).not.toHaveBeenCalled();
+    expect.soft(run.entries.map((entry) => entry.notes)).toEqual([
+      ["Not sent: GraphQL variables are not valid JSON."],
+      ["Not sent: GraphQL variables are not valid JSON."],
+    ]);
+    expect.soft(run.log.at(-2)?.message).not.toBe("All rows were sent.");
+    expect.soft(run.log.at(-1)?.message).toBe("Finished: 0 of 2 sent, 0 passed, 2 failed.");
+  });
+
+  it("counts a Stop during the last row's script as a Stop after all rows were sent", async () => {
+    const controller = new AbortController();
+    const send = vi.fn(async (): Promise<SendOutcome> => ok(200, 5));
+    const run = await runRows({ postScript: "run" }, send, controller, { runner: async (_code, ctx) => {
+      const output = { tests: [], logs: [], vars: ctx.vars, durationMs: 1 };
+      if (ctx.iteration !== 1) return output;
+      controller.abort();
+      return { ...output, error: "Stopped before it finished", stopped: true };
+    } });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(run.log.slice(-2).map((line) => line.message)).toEqual([
+      "Stopped by you after all rows were sent.",
+      "Finished: 2 of 2 sent, 2 passed, 0 failed.",
+    ]);
+  });
+
+  it("names encoded and plain placeholders recorded by the send", async () => {
+    const send = vi.fn(async (prepared: PreparedRequest): Promise<SendOutcome> => ({
+      ...ok(200, 5), request: prepared,
+    }));
+    const run = await runRows({
+      url: "https://a.test/{{plain}}/{{id}}",
+      params: [{ id: "p", key: "q", value: "{{encoded}}", enabled: true }],
+    }, send);
+    expect(run.entries[0].outcome).toMatchObject({ ok: true, unfilledPlaceholders: ["plain", "encoded"] });
+    expect(run.entries[0].notes).toEqual(["Placeholders with no value were sent as written: {{plain}}, {{encoded}}."]);
   });
 });
 

@@ -121,6 +121,11 @@ export function latestOnly(): () => () => boolean {
 }
 
 
+export function selectionChangeNotice({ name, selectedCount, rowCount }: { name: string; selectedCount: number; rowCount: number }): string {
+  const reset = `${name} changed. The previous selection was cleared.`;
+  return selectedCount === rowCount ? `${reset} All rows are selected.` : reset;
+}
+
 const SELECTION_KEY = "rest-runner.batch-selection";
 const MAX_REMEMBERED = 50;
 
@@ -162,7 +167,9 @@ export function loadSelection(csvId: string, csvName: string, count: number): { 
   const hit = all[csvId];
   if (isPlainObject(hit) && validRanges(hit.ranges)) return { selected: fromRanges(hit.ranges, count), changed: false };
   const changed = Object.entries(all).some(([key, entry]) => key === csvName || (isPlainObject(entry) && entry.name === csvName));
-  return { selected: new Set(Array.from({ length: count }, (_, i) => i)), changed };
+  const selected = new Set(Array.from({ length: count }, (_, i) => i));
+  if (changed) saveSelection(csvId, csvName, selected);
+  return { selected, changed };
 }
 
 export function saveSelection(csvId: string, csvName: string, selected: ReadonlySet<number>): void {

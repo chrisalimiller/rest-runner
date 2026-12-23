@@ -21,7 +21,10 @@ function scriptTestsText(e: RunEntry): string {
 
 function scriptLogText(e: RunEntry): string {
   return scriptParts(e)
-    .flatMap(({ label, output }) => [...output.logs.map((l) => `[${label}] ${l}`), ...(output.error ? [`[${label}] ERROR ${output.error}`] : [])])
+    .flatMap(({ label, output }) => {
+      const message = output.stopped ? output.error ?? "Stopped before it finished" : output.error && `ERROR ${output.error}`;
+      return [...output.logs.map((l) => `[${label}] ${l}`), ...(message ? [`[${label}] ${message}`] : [])];
+    })
     .join("\n");
 }
 
@@ -118,9 +121,11 @@ function scriptsHtml(e: RunEntry): string {
     const tests = output.tests.length
       ? `<ul class="tests">${output.tests.map((t) => `<li class="status ${t.passed ? "ok" : "bad"}">${t.passed ? "PASS" : "FAIL"} <span>${esc(t.name)}${t.error ? ` · ${esc(t.error)}` : ""}</span></li>`).join("")}</ul>`
       : "";
-    const error = output.error ? `<p class="status bad">Script error: ${esc(output.error)}</p>` : "";
+    const notice = output.stopped
+      ? `<p class="muted">${esc(output.error ?? "Stopped before it finished")}</p>`
+      : output.error ? `<p class="status bad">Script error: ${esc(output.error)}</p>` : "";
     const logs = output.logs.length ? `<pre>${esc(output.logs.join("\n"))}</pre>` : `<p class="muted">No console output.</p>`;
-    return `<h4>${title} <span class="muted">(${output.durationMs} ms)</span></h4>${error}${tests}${logs}`;
+    return `<h4>${title} <span class="muted">(${output.durationMs} ms)</span></h4>${notice}${tests}${logs}`;
   };
   const vars = e.scriptVars && Object.keys(e.scriptVars).length ? `<h4>Script variables after this row</h4>${headerTable(Object.entries(e.scriptVars))}` : "";
   return parts.map(block).join("\n") + vars;

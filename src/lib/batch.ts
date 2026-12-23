@@ -31,7 +31,7 @@ export interface BatchItemResult {
   vars: Vars;
   outcome: SendOutcome;
   failed: boolean;
-  /** False when the pre-request script failed and the request was not sent. Missing means sent. */
+  /** False when the request could not be prepared or a pre-request script failed. Missing means sent. */
   sent?: boolean;
   preScript?: ScriptOutput;
   postScript?: ScriptOutput;

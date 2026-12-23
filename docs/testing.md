@@ -175,6 +175,8 @@ Opening a run (from the sidebar, the panel, or Quick open) shows the full report
 - Every result, searchable by case, URL, value or check. Each shows its checks (pass or fail with the value seen), notes, variables, the request, response, headers, and script output.
 - **Export HTML report** and **Export CSV report**, and **Delete run** in the ⋯ menu (no confirmation; an **Undo** toast appears for 8 seconds). Report exports always mask [secret values](requests.md#secret-values).
 
+Both exports show a recorded script interruption as a note. Script failures still appear as errors.
+
 The **HTML report** is a self-contained file with the same content, filters (All / Failed / Passed), search, a clickable case table, and Expand all. The **CSV report** has one line per case per iteration with these columns:
 
 `iteration`, `csv_row`, `repeat`, `case_number`, `case`, `result`, `checks_passed`, `checks_total`, `failed_checks`, `all_checks`, `status`, `duration_ms`, `started_at`, `method`, `url`, `request_headers`, `request_body`, `response_headers`, `response_body`, `error`, `script_output`, `notes`, then a `var:<column>` column per CSV column.

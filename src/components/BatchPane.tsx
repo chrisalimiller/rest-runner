@@ -12,7 +12,7 @@ import { sendRequest } from "../lib/http";
 import { newId } from "../lib/ids";
 import { buildRun, entryNotes, type RunEntry } from "../lib/run";
 import { getRun, listRuns, saveRun } from "../lib/runStore";
-import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, type Marks } from "../lib/rowSelection";
+import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, selectionChangeNotice, type Marks } from "../lib/rowSelection";
 import { prepareRequest } from "../lib/request";
 import { classifyPlaceholders, retryContext } from "../lib/batchContext";
 import { settleBatch } from "../lib/batchRun";
@@ -408,7 +408,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
           {fileError && <p className="warning small">{fileError}</p>}
           {file && fileChanged && (
             <p className="warning small" role="status">
-              {file.name} has changed since its rows were last selected, so that selection was cleared and all rows are selected.
+              {selectionChangeNotice({ name: file.name, selectedCount: chosen.length, rowCount: rows.length })}
             </p>
           )}
           {file && !wide && <RowPicker key={file.id} csv={file.data} selected={selected} onChange={setSelection} statuses={statuses} hasHistory={statuses.size > 0} disabled={running} />}

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { dropdownOptions, filterRows, fromRanges, isContiguous, loadSelection, matchingRuns, NO_FILTERS, latestOnly, marksFor, marksKey, saveSelection, rangeIndices, selectionSpan, toRanges, type RowStatus } from "./rowSelection";
+import { dropdownOptions, filterRows, fromRanges, isContiguous, loadSelection, matchingRuns, NO_FILTERS, latestOnly, marksFor, marksKey, saveSelection, rangeIndices, selectionChangeNotice, selectionSpan, toRanges, type RowStatus } from "./rowSelection";
 
 const rows = [
   { name: "Ada", plan: "Pro" },
@@ -68,6 +68,12 @@ describe("matchingRuns", () => {
   });
 });
 
+it("updates the change notice after the user deselects rows", () => {
+  const picker = { name: "data.csv", rowCount: 5 };
+  expect(selectionChangeNotice({ ...picker, selectedCount: 5 })).toMatch(/all rows are selected/i);
+  expect(selectionChangeNotice({ ...picker, selectedCount: 2 })).not.toMatch(/all rows are selected/i);
+});
+
 describe("remembered selection", () => {
   const store = new Map<string, string>();
   beforeEach(() => {
@@ -91,13 +97,16 @@ describe("remembered selection", () => {
   it("selects every row and says so when a remembered file has other contents, and keeps the original's", () => {
     saveSelection("v1:a", "data.csv", new Set([1, 2]));
     expect(picked("v1:b", "data.csv")).toEqual([all, true]);
+    expect(picked("v1:b", "data.csv")).toEqual([all, false]);
     saveSelection("v1:b", "data.csv", new Set([4]));
     expect(picked("v1:a", "data.csv")).toEqual([[1, 2], false]);
     expect(picked("v1:b", "data.csv")).toEqual([[4], false]);
   });
-  it("treats an entry saved before identities existed as changed, until a new one replaces it", () => {
+  it("treats an entry saved before identities existed as changed once, even without a selection edit", () => {
     store.set("rest-runner.batch-selection", JSON.stringify({ "data.csv": { rows: 5, ranges: [[1, 2]] } }));
     expect(picked("v1:a", "data.csv")).toEqual([all, true]);
+    expect(picked("v1:a", "data.csv")).toEqual([all, false]);
+    expect(picked("v1:a", "data.csv")).toEqual([all, false]);
     saveSelection("v1:a", "data.csv", new Set([3]));
     expect(Object.keys(JSON.parse(store.get("rest-runner.batch-selection")!))).toEqual(["v1:a"]);
     expect(picked("v1:a", "data.csv")).toEqual([[3], false]);
