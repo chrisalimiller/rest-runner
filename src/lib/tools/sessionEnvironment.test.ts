@@ -26,3 +26,16 @@ describe("answers that could not be restored", () => {
     expect({ left, from: answersElsewhere(state, { id: "staging", name: "Staging" }) }).toSatisfy((x: { left: unknown[]; from: string | null }) => x.left.length === 0 || x.from === "Local");
   });
 });
+
+it("runs an action-only tool after switching and replaces the old answer", async () => {
+  const sample = sampleTool();
+  const write = sample.calls.find((c) => c.write)!;
+  const tool = { ...sample, calls: [write] };
+  const s = new ToolSession(tool.id);
+  s.setInput("subscriberId", "100234");
+  await s.runAction(tool, write.id, on("local", "Local"));
+  expect(answersElsewhere(s.getState(), { id: "staging" })).toBe("Local");
+  const response = await s.runAction(tool, write.id, on("staging", "Staging"));
+  expect(response?.request?.url).toContain("staging.test");
+  expect(s.getState().answersFrom?.name).toBe("Staging");
+});

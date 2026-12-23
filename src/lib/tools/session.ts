@@ -103,6 +103,7 @@ export interface SessionState {
   writes: Record<string, CallResult>;
   /** Write calls that were sent and have not finished. */
   writing: string[];
+  writingOn?: Record<string, AnswersFrom>;
   /** A pick-a-row call is waiting for the user to choose a row. */
   pending: PendingPick[];
   /** Why Look up could not start. */
@@ -156,6 +157,7 @@ const START: SessionState = {
   sending: [],
   writes: {},
   writing: [],
+  writingOn: {},
   running: false,
   startedAt: null,
   stamps: {},
@@ -286,13 +288,13 @@ export class ToolSession {
    * Shows a saved lookup: its answers and the inputs it was made with. Nothing is sent.
    * Ignored while a lookup is running. `environments` name the environment of a lookup saved before its id was kept.
    */
-  show(record: LookupRecord, environments: readonly Environment[] = []) {
+  show(record: LookupRecord, environments: readonly Environment[] = [], current?: string | null) {
     if (this.state.running) return;
     this.replacePage();
     const results: Record<string, CallResult> = {};
     for (const r of record.results) results[r.callId] = r;
     this.shownInputs = { ...record.inputs };
-    const answersFrom = { id: recordEnvironmentId(record, environments), name: record.sample ? "the imported sample" : record.environmentName };
+    const answersFrom = { id: recordEnvironmentId(record, environments, current), name: record.sample ? "the imported sample" : record.environmentName };
     const stamp = { at: startedMs(record.startedAt), inputs: { ...record.inputs } };
     this.set({ inputs: { ...record.inputs }, results, sending: [], writes: {}, refreshing: false, startedAt: record.startedAt, stamps: Object.fromEntries(record.results.map((r) => [r.callId, stamp])), viewing: record, recordId: record.id, answersFrom, lateAction: null, pending: [], error: null, stopped: record.stopped, ranAt: null, refreshFailed: [], releasedFrom: null, answersLost: false });
   }
@@ -356,7 +358,7 @@ export class ToolSession {
     if (!this.onPage(page) || this.state.releasedFrom !== id) return;
     const swapped = saved && swapBodies(this.state.results, saved, (live, kept) => (kept ? withBody(live, kept) : null));
     if (swapped) this.set({ results: swapped.results, viewing: withViewed(this.state.viewing, swapped.results), releasedFrom: null });
-    else this.set({ results: {}, stamps: {}, answersFrom: null, viewing: null, recordId: null, startedAt: null, ranAt: null, stopped: false, refreshFailed: [], releasedFrom: null, answersLost: true });
+    else this.set({ results: {}, writes: {}, stamps: {}, answersFrom: null, viewing: null, recordId: null, startedAt: null, ranAt: null, stopped: false, refreshFailed: [], releasedFrom: null, answersLost: true });
   }
 
   /** The answers of these calls were made again with the inputs typed now (a block's refresh, a changed pick): their history is the one of those inputs. */
@@ -382,10 +384,19 @@ export class ToolSession {
    */
   async runAction(tool: Tool, callId: string, deps: ActionDeps, confirmAlways = false): Promise<CallResult | null> {
     if (this.state.running || this.state.releasedFrom !== null || this.state.writing.includes(callId)) return null;
+    const origin = { id: deps.environmentId ?? null, name: deps.environmentName };
+    if (tool.calls.every((c) => c.write) && Object.keys(this.state.results).length === 0 && this.state.writing.length === 0 && this.elsewhere(deps) !== null) {
+      this.set({ writes: {}, answersFrom: null });
+    }
     const page = this.page;
-    this.set({ writing: [...this.state.writing, callId] });
+    this.set({ writing: [...this.state.writing, callId], writingOn: { ...this.state.writingOn, [callId]: origin } });
+    const settled = () => {
+      const writingOn = { ...this.state.writingOn };
+      delete writingOn[callId];
+      return { writingOn, writing: this.state.writing.filter((id) => id !== callId) };
+    };
     const finish = (r: CallResult) => {
-      this.set({ ...(this.onPage(page) ? { writes: { ...this.state.writes, [callId]: r } } : {}), writing: this.state.writing.filter((id) => id !== callId) });
+      this.set({ ...(this.onPage(page) ? { writes: { ...this.state.writes, [callId]: r } } : {}), ...settled() });
       return r;
     };
     const name = tool.calls.find((c) => c.id === callId)?.name ?? "";
@@ -398,7 +409,7 @@ export class ToolSession {
         return finish(r);
       }
       const outcome = r.response ? `answered ${r.response.status}` : r.state === "skipped" ? "was not sent" : "failed";
-      this.set({ writing: this.state.writing.filter((id) => id !== callId), lateAction: `${name || "The action"} on ${deps.environmentName || (deps.environmentId ? "(unnamed)" : "No environment")} ${outcome}.` });
+      this.set({ ...settled(), lateAction: `${name || "The action"} on ${deps.environmentName || (deps.environmentId ? "(unnamed)" : "No environment")} ${outcome}.` });
       return r;
     };
     try {
@@ -577,11 +588,11 @@ export class ToolSession {
    * Hands the answers of a finished run to the metrics store, with when the run started and the inputs it ran with. The session stays busy
    * until they are stored, or for RECORD_WAIT_MS. Never throws: history is a convenience.
    */
-  private async record(tool: Tool, results: Record<string, CallResult>, run: RunStamp, deps: Pick<LookupDeps, "record" | "environmentId">): Promise<void> {
+  private async record(tool: Tool, results: Record<string, CallResult>, run: RunStamp, deps: Pick<LookupDeps, "record" | "environmentId" | "environmentName">): Promise<void> {
     if (!deps.record) return;
     this.set({ recording: true });
     try {
-      const stored = deps.record(tool, results, run.at, inputScope(tool, run.inputs), deps.environmentId ?? null);
+      const stored = deps.record(tool, results, run.at, inputScope(tool, run.inputs), deps.environmentId ?? null, deps.environmentName);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const waited = new Promise<void>((resolve) => (timer = setTimeout(resolve, RECORD_WAIT_MS)));
       await Promise.race([stored, waited]).finally(() => clearTimeout(timer));

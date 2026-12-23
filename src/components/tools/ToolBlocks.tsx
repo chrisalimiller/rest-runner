@@ -345,7 +345,7 @@ function BlockCardView({ block, tool, state, findRequest, actions, edit, onRevea
         <header className="tool-block-head">{edit ? heading : <h3 className="tool-block-title">{metricTitle}</h3>}</header>
         <div className="tool-block-body">
           {edit && <ChartEdit block={block} tool={tool} edit={edit} />}
-          <MetricChartBody block={block} tool={tool} state={state} title={metricTitle} environmentId={historyEnvironment(state, actions.environmentId ?? null)} />
+          <MetricChartBody block={block} tool={tool} state={state} title={metricTitle} environmentId={actions.environmentId ?? null} />
         </div>
       </section>
     );

@@ -54,7 +54,9 @@ The oldest runs are removed automatically past those limits; for tool numbers th
 
 Because environments, collections and suites can hold tokens and passwords you typed in, treat the app's data folder and any export file as sensitive. Tokens you type straight into a request (a header, or the Bearer, Basic or API key fields) are stored as plain text. Values of environment variables marked [secret](requests.md#secret-values) are the exception: they are kept in the system keychain, not in local storage. See the next section.
 
-**Upgrading to one environment.** Earlier versions kept a separate environment selection in Requests, Testing and Flows (`rest-runner.test-environment` and `rest-runner.flow-environment`). The app now starts from the Requests selection. On the first start, each Schedule step that followed the Flows switch gets the environment the switch showed saved on it (**No environment** for None), so scheduled runs keep going where they went. Then both old keys are removed. If local storage is too full to save the flows, the old Flows key stays and the app tries again at the next start.
+**Upgrading to one environment.** Earlier versions kept a separate environment selection in Requests, Testing and Flows (`rest-runner.test-environment` and `rest-runner.flow-environment`). The app now starts from the Requests selection. On the first start, each Schedule step that followed the Flows switch gets the environment the switch showed saved on it (**No environment** for None), so scheduled runs keep going where they went. Then both old keys are removed. If local storage is too full to save the flows, the old Flows key stays and the app tries again with the next save that succeeds and at the next start.
+
+Tool history readings from before this version count toward the environment the tool used when it was upgraded.
 
 ## Secret variables and the system keychain
 

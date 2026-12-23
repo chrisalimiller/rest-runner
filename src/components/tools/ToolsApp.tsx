@@ -24,10 +24,10 @@ import { applyTopSuggestion, fillBlankTool, isBlankTool, toolFromRequest, viewSt
 import { clearToolLayoutState } from "../../lib/tools/layoutState";
 import { clearLookups, deleteLookups, getLookup, listLookups } from "../../lib/tools/lookupStore";
 import { alertMessage, metricsRecorder } from "../../lib/tools/metrics";
-import { deleteMetrics, metricsSink, notifyMetrics } from "../../lib/tools/metricsStore";
+import { deleteMetrics, metricsSink, notifyMetrics, seriesFor } from "../../lib/tools/metricsStore";
 import { refreshBlocker, runInFlight, withRefresh } from "../../lib/tools/refresh";
 import { sampleCollection, sampleTool, SAMPLE_COLLECTION_NAME } from "../../lib/tools/sample";
-import { answersElsewhere, historyEnvironment, RELEASE_HIDDEN_AFTER_MS, SessionRegistry, type SessionState, type ToolSession } from "../../lib/tools/session";
+import { answersElsewhere, RELEASE_HIDDEN_AFTER_MS, SessionRegistry, type SessionState, type ToolSession } from "../../lib/tools/session";
 import type { Suggestion } from "../../lib/tools/suggest";
 import { snapshotFileName, toToolSnapshot } from "../../lib/tools/snapshot";
 import { inputProblems } from "../../lib/tools/inputs";
@@ -142,7 +142,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   const liveToolIds = useCallback((): ReadonlySet<string> => new Set([...toolsRef.current.map((t) => t.id), ...loadTools().map((t) => t.id), ...undoing.current]), []);
   // Stores the readings of fields with Keep history after a lookup or refresh in Use mode (Build's sample runs store none).
   // The app has no system notifications, so an alert (a Critical or Warning colour rule that just started to match) is a toast.
-  const recordMetrics = useMemo(() => metricsRecorder(metricsSink, (t, alerts) => toast.show({ message: alertMessage(t.name, alerts) }), notifyMetrics, liveToolIds), [toast, liveToolIds]);
+  const recordMetrics = useMemo(() => metricsRecorder(metricsSink, (t, alerts, origin) => toast.show({ message: alertMessage(t.name, alerts, origin) }), notifyMetrics, liveToolIds), [toast, liveToolIds]);
   // Readings of a tool that is gone (deleted, and the app closed before the notice ended) are removed when the app opens.
   useEffect(() => void metricsSink.removeOrphans(liveToolIds()).catch(() => {}), [liveToolIds]);
 
@@ -193,6 +193,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   // Read the environment again at send time in case it changed since render.
   const on = tool ? resolveToolEnvironment(tool, environments, appEnvironmentId) : null;
   const environment = on?.usable ? on.environment : null;
+  const toolEnvironmentId = on && !on.usable ? on.environmentId : environment?.id ?? null;
   const questionCurrent = active && asking && on?.usable && asking.toolId === tool?.id
     && asking.environmentId === (environment?.id ?? null) && asking.environmentName === environmentLabel(environment);
   useEffect(() => {
@@ -208,8 +209,9 @@ export function ToolsApp({ active, shell, command }: Props) {
     canRetryAlone(t, callId, requests) && answersElsewhere(s, { id: env.environmentId, name: env.environmentName }) === null;
   const displayedEnvironment = { environmentId: environment?.id ?? null, environmentName: environment?.name };
 
-  const blockedBy = (s: SessionState): string | undefined => {
+  const blockedBy = (s: SessionState, t = tool): string | undefined => {
     if (on && !on.usable) return "The locked environment was deleted.";
+    if (t?.calls.every((c) => c.write) && Object.keys(s.results).length === 0) return undefined;
     const from = answersElsewhere(s, { id: environment?.id ?? null, name: environment?.name });
     return from === null ? undefined : `The answers are from ${from}. Look up again first.`;
   };
@@ -445,7 +447,11 @@ export function ToolsApp({ active, shell, command }: Props) {
         if (st.running || Object.keys(st.results).length > 0) return;
         const t = toolRef.current;
         if (runOnOpen && t) void lookUpRef.current(t);
-        else if (list[0]) s.show(list[0], loadEnvironments());
+        else if (list[0] && t) {
+          const envs = loadEnvironments();
+          const resolved = resolveToolEnvironment(t, envs, getActiveEnvironmentId());
+          s.show(list[0], envs, resolved.usable ? resolved.environment?.id ?? null : undefined);
+        }
       })
       .catch(() => on && registry.get(toolId).markLoaded());
     return () => {
@@ -574,6 +580,9 @@ export function ToolsApp({ active, shell, command }: Props) {
   const saveHtml = async (t: Tool) => {
     const st = registry.get(t.id).getState();
     const inputs = st.viewing?.inputs ?? st.inputs;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let omittedHistory = false;
+    const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 1000); });
     try {
       const html = await toToolSnapshot({
         tool: t,
@@ -582,14 +591,27 @@ export function ToolsApp({ active, shell, command }: Props) {
         metricInputsByCall: Object.fromEntries(Object.entries(st.stamps).map(([id, stamp]) => [id, stamp.inputs])),
         findRequest: readRequests(),
         environmentName: st.answersFrom?.name,
-        metricEnvironmentId: historyEnvironment(st, null),
+        metricEnvironmentId: toolEnvironmentId,
+        metricEnvironmentName: st.answersFrom && st.answersFrom.id !== toolEnvironmentId
+          ? on && !on.usable ? "Deleted environment" : environmentLabel(environment)
+          : undefined,
+        history: async (toolId, key) => {
+          const points = await Promise.race([seriesFor(toolId, key), timeout]);
+          if (points === null) omittedHistory = true;
+          return points;
+        },
         at: st.startedAt ?? undefined,
         secrets: storedSecrets(),
       });
       const result = await saveTextFile(snapshotFileName(t, inputs), html, "HTML page", "html");
-      if (result.saved) setNotice(result.path ? `Saved to ${result.path}` : "Page downloaded.");
+      if (result.saved) {
+        const saved = result.path ? `Saved to ${result.path}.` : "Page downloaded.";
+        setNotice(omittedHistory ? `${saved} History was still loading, so the history chart was left out.` : saved);
+      }
     } catch (e) {
       setNotice(`Could not save the page: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      clearTimeout(timer);
     }
   };
 
@@ -726,15 +748,26 @@ export function ToolsApp({ active, shell, command }: Props) {
 
   const environmentOf = (t: Tool) => resolveToolEnvironment(t, environments, appEnvironmentId);
   const deleted = on && !on.usable ? "The locked environment was deleted." : undefined;
+  const shown = mode === "build" ? buildState : state;
+  const app = environments.find((e) => e.id === appEnvironmentId) ?? null;
+  const runLabel = (from: SessionState["answersFrom"]) => {
+    if (!from || (from.id === appEnvironmentId && from.id === (environment?.id ?? null) && on?.usable)) return null;
+    return from.name || (from.id === null ? "No environment" : "(unnamed)");
+  };
+  const runningOn = runLabel(shown.running || shown.refreshing || shown.sending.length ? shown.answersFrom : null);
+  const actionsOn = [...new Set(Object.values(shown.writingOn ?? {}).map(runLabel).filter((name) => name !== null))];
   const environmentBar = on && (
     <EnvironmentBar
       // A question or menu left open belongs to the tool it was asked about.
       key={tool!.id}
       on={on}
-      app={environments.find((e) => e.id === appEnvironmentId) ?? null}
+      app={app}
       environments={environments}
-      answersFrom={answersElsewhere(mode === "build" ? buildState : state, { id: environment?.id ?? null, name: environment?.name })}
-      lateAction={(mode === "build" ? buildState : state).lateAction}
+      answersFrom={on.usable ? answersElsewhere(shown, { id: toolEnvironmentId }) : shown.answersFrom ? shown.answersFrom.name || (shown.answersFrom.id === null ? "No environment" : "(unnamed)") : null}
+      actionOnly={(mode === "build" ? draft ?? tool : tool)?.calls.every((c) => c.write)}
+      runningOn={runningOn}
+      actionsOn={actionsOn}
+      lateAction={shown.lateAction}
       onChange={changeLock}
     />
   );
@@ -785,7 +818,7 @@ export function ToolsApp({ active, shell, command }: Props) {
           onOpenRecord={(r) =>
             guarded(() => {
               setMode("use");
-              session.show(r, environments);
+              session.show(r, environments, on?.usable ? environment?.id ?? null : undefined);
             })
           }
           onClearHistory={() => {
@@ -833,8 +866,8 @@ export function ToolsApp({ active, shell, command }: Props) {
                   onRetryItem: (callId, index) => void retryItem(buildSession, draft ?? tool, callId, index, false),
                   onRunAction: (callId) => void runAction(buildSession, draft ?? tool, callId),
                   guard,
-                  environmentId: environment?.id ?? null,
-                  blocked: blockedBy(buildState),
+                  environmentId: toolEnvironmentId,
+                  blocked: blockedBy(buildState, draft ?? tool),
                   retryAlone: (callId) => retryAlone(draft ?? tool, buildState, callId, findRequest, displayedEnvironment),
                 }}
               />
@@ -861,7 +894,7 @@ export function ToolsApp({ active, shell, command }: Props) {
                   onRetry: (callId) => void retry(session, tool, callId, () => void lookUp(tool, true), true),
                   onRunAction: (callId) => void runAction(session, tool, callId),
                   guard,
-                  environmentId: environment?.id ?? null,
+                  environmentId: toolEnvironmentId,
                   blocked: blockedBy(state),
                   retryAlone: (callId) => retryAlone(tool, state, callId, findRequest, displayedEnvironment),
                   onOpenRequest: shell.onOpenRequest,
