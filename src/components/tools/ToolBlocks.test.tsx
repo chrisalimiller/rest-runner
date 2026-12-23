@@ -151,6 +151,15 @@ describe("block types", () => {
     expect(cardWith(stateOf([], { running: true }))).toMatch(/<button[^>]*disabled=""/);
   });
 
+  it("labels an in-flight Action with the environment it started on", () => {
+    const state = stateOf([], {
+      writing: ["c-suspend"],
+      writingOn: { "c-suspend": { id: "local", name: "Local" } },
+    });
+    const html = cardWith(state, { guard: { name: "Production", cssColor: "var(--env-red)" } });
+    expect(html).toContain("Sending on Local…");
+  });
+
   it("action: a lookup call cannot be run from a button", () => {
     const t = { ...tool, blocks: tool.blocks.map((b) => (b.id === "b-suspend" ? { ...b, callId: "c-subscriber" } : b)) };
     const html = renderToStaticMarkup(<BlockCard block={t.blocks.find((b) => b.id === "b-suspend")!} tool={t} state={stateOf([])} findRequest={findRequest} actions={actions} />);

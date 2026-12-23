@@ -22,11 +22,10 @@ interface Props {
   lateAction?: string | null;
   actionOnly?: boolean;
   runningOn?: string | null;
-  actionsOn?: readonly string[];
   onChange: (environment: ToolEnvironment) => void;
 }
 
-export function EnvironmentBar({ on, app, environments, answersFrom, lateAction, actionOnly, runningOn, actionsOn, onChange }: Props) {
+export function EnvironmentBar({ on, app, environments, answersFrom, lateAction, actionOnly, runningOn, onChange }: Props) {
   const [menu, setMenu] = useState(false);
   const [asking, setAsking] = useState(false);
   const menuBox = useRef<HTMLDivElement>(null);
@@ -143,7 +142,6 @@ export function EnvironmentBar({ on, app, environments, answersFrom, lateAction,
         </div>
       )}
       {runningOn && <p className="env-stale" role="status">Looking up on <strong>{runningOn}</strong>…</p>}
-      {actionsOn?.map((origin) => <p key={origin} className="env-stale" role="status">Running an Action on <strong>{origin}</strong>…</p>)}
       {answersFrom !== null && !runningOn && (
         <p className="env-stale" role="status">
           These answers are from <strong>{answersFrom}</strong>.

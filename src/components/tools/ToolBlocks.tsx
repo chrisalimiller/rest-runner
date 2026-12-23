@@ -560,7 +560,11 @@ function ActionBody({ block, call, title, hasRequest, state, actions }: ActionPr
   const writing = !!call && state.writing.includes(call.id);
   const usable = !!call && call.write && hasRequest;
   const why = !call ? "No request chosen for this button." : !call.write ? "This is a lookup call, so it runs with Look up." : !hasRequest ? "The request is missing." : actions.blocked ? actions.blocked : state.running ? "Wait for the lookup to finish." : "";
-  const guarded = !!actions.guard;
+  const origin = call && state.writingOn?.[call.id];
+  const sendingLabel = !origin ? "Sending…" : origin.id === null
+    ? "Sending without an environment…"
+    : `Sending on ${origin.name || "(unnamed)"}…`;
+  const guarded = !writing && !!actions.guard;
   const view = result ? callView({ result, sending: false, lookingUp: false }) : null;
   return (
     <section className="tool-block tool-action" data-block="action" data-state={writing ? "running" : (view?.kind ?? "idle")} aria-busy={writing}>
@@ -573,7 +577,7 @@ function ActionBody({ block, call, title, hasRequest, state, actions }: ActionPr
           title={why || (guarded ? `Asks first: ${actions.guard?.name} is marked as production` : block.text ? "Asks first" : "Sends this write request")}
           onClick={() => call && actions.onRunAction(call.id)}
         >
-          {writing ? "Sending…" : label}
+          {writing ? sendingLabel : label}
         </button>
         {guarded && <span className="tool-action-env small">on {actions.guard?.name}</span>}
         {why && <span className="muted small">{why}</span>}

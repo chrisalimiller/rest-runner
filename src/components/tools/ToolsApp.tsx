@@ -606,7 +606,8 @@ export function ToolsApp({ active, shell, command }: Props) {
       const result = await saveTextFile(snapshotFileName(t, inputs), html, "HTML page", "html");
       if (result.saved) {
         const saved = result.path ? `Saved to ${result.path}.` : "Page downloaded.";
-        setNotice(omittedHistory ? `${saved} History was still loading, so the history chart was left out.` : saved);
+        if (omittedHistory) toast.show({ message: `${saved} History was still loading, so the history chart was left out.` });
+        else setNotice(saved);
       }
     } catch (e) {
       setNotice(`Could not save the page: ${e instanceof Error ? e.message : String(e)}`);
@@ -756,7 +757,6 @@ export function ToolsApp({ active, shell, command }: Props) {
     return originName(from);
   };
   const runningOn = runLabel(shown.running || shown.refreshing || shown.sending.length ? shown.answersFrom : null);
-  const actionsOn = [...new Set(Object.values(shown.writingOn ?? {}).map(runLabel).filter((name) => name !== null))];
   const oldAnswers = deleted && shown.answersFrom
     ? originName(shown.answersFrom)
     : answersElsewhere(shown, { id: toolEnvironmentId });
@@ -770,7 +770,6 @@ export function ToolsApp({ active, shell, command }: Props) {
       answersFrom={oldAnswers}
       actionOnly={(mode === "build" ? draft ?? tool : tool)?.calls.every((c) => c.write)}
       runningOn={runningOn}
-      actionsOn={actionsOn}
       lateAction={shown.lateAction}
       onChange={changeLock}
     />
