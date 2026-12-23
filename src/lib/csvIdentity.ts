@@ -1,6 +1,5 @@
 import type { CsvData } from "./csv";
 
-/** cyrb53: a plain, fast 53-bit hash. It guards against mistakes, not against someone forging a match. */
 function hash(text: string): string {
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;

@@ -28,7 +28,6 @@ pub struct HttpRequest {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub body: Option<String>,
-    /// The remaining budget for this hop. Missing when the caller turned off the limit.
     pub timeout_ms: Option<u64>,
     /// Maximum decoded body bytes; independently validated at the native boundary.
     pub max_response_bytes: Option<usize>,
@@ -205,8 +204,7 @@ fn connection_kind(error: &reqwest::Error) -> HttpErrorKind {
     HttpErrorKind::Connection
 }
 
-/// Retain the resolver stage as a type. getaddrinfo's error kinds and messages
-/// vary by operating system, including when the name doesn't exist.
+/// getaddrinfo reports DNS failures differently across platforms.
 struct SystemDns;
 
 #[derive(Debug)]

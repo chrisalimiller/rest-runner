@@ -41,7 +41,6 @@ export interface ScriptedSendInput {
 
 export interface ScriptedSendResult {
   outcome: SendOutcome;
-  /** Whether the request reached the sender. */
   sent: boolean;
   preScript?: ScriptOutput;
   postScript?: ScriptOutput;
@@ -117,7 +116,7 @@ export async function sendWithScripts(input: ScriptedSendInput): Promise<Scripte
     prepared = prepare();
     if (prepared.error) return failed(prepared.error, false, outputFailed(preScript), "invalid");
     const outcome = await input.send(prepared, input.signal);
-    // Kept even after Stop: a response, because the server has already acted on it, and a time limit that ran out first.
+    // Keep a response because Stop cannot undo server work. Keep a timeout that preceded Stop.
     if (input.signal?.aborted && !outcome.ok && outcome.kind !== "timeout") return null;
 
     if (outcome.ok && post.trim() !== "") {

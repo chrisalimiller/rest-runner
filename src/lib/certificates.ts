@@ -273,7 +273,6 @@ export function formatFingerprint(sha256: string): string {
   return (sha256.toUpperCase().match(/.{1,2}/g) ?? []).join(":");
 }
 
-/** Explains a typed TLS failure without putting the native error chain in the sentence. */
 export function explainTlsError(message: string, ctx: { host: string; usedCertificate?: string }): string {
   // rustls names are stable. This text only selects advice after the native TLS classification.
   const m = message.toLowerCase();

@@ -879,7 +879,6 @@ textarea.code {
   min-height: 0;
 }
 
-/* Everything but the Run row, which stays at the bottom of the pane. */
 .batch-scroll {
   flex: 1;
   display: flex;
@@ -889,12 +888,10 @@ textarea.code {
   overflow-y: auto;
 }
 
-/* The pane scrolls, so nothing in it is squeezed to make room. */
 .batch-scroll > * {
   flex-shrink: 0;
 }
 
-/* With results on screen the setup area scrolls on its own so the results keep their space. */
 .batch.wide .batch-setup {
   flex: none;
   max-height: 45%;
@@ -1078,7 +1075,6 @@ textarea.code {
 
 .batch.wide .batch-results {
   grid-template-columns: minmax(420px, 55%) 1fr;
-  /* On a short window the pane scrolls instead of squeezing the results away. */
   min-height: 220px;
 }
 
@@ -2756,7 +2752,6 @@ table.results.row-picker-table tr.rp-filters th {
   margin: 0;
 }
 
-/* The two row numbers stay beside their slider; the group wraps as one. */
 .rp-range {
   flex: 1 1 280px;
   max-width: 600px;

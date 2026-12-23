@@ -102,11 +102,9 @@ export type SendOutcome =
   | {
       ok: false;
       request: PreparedRequest;
-      /** One plain sentence. */
       error: string;
       /** Missing on records saved before kinds existed. */
       kind?: SendFailureKind;
-      /** The technical message behind `error`, when it says more. */
       detail?: string;
       durationMs: number;
       sentAt: string;

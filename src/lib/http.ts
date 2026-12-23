@@ -110,7 +110,6 @@ async function responseSlot(onStart: () => void, signal?: AbortSignal): Promise<
 
 let nextCallId = 0;
 
-/** One call through Rust. Redirects are followed by sendRequest. */
 async function nativeSend(req: PreparedRequest, tls: TlsSpec | undefined, limit: number, signal: AbortSignal, timeoutMs?: number): Promise<ResponseResult> {
   signal.throwIfAborted();
   const id = "call-" + ++nextCallId;

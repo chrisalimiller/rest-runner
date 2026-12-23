@@ -94,15 +94,11 @@ export function rowStatuses(runs: Run[]): Map<number, RowStatus> {
   return map;
 }
 
-/**
- * The saved runs of this request over this data, oldest first. A run saved before identities existed cannot be
- * verified, so it never matches, whatever its file was called.
- */
+/** Matching runs, oldest first. Legacy runs lack a CSV identity and cannot match. */
 export function matchingRuns<T extends { csvId?: string; requestId?: string; startedAt: string }>(runs: T[], csvId: string, requestId: string): T[] {
   return runs.filter((r) => r.csvId === csvId && r.requestId === requestId).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 }
 
-/** Last-run marks, with what they were read for. */
 export interface Marks {
   key: string;
   statuses: ReadonlyMap<number, RowStatus>;
@@ -112,12 +108,10 @@ export const marksKey = (csvId: string, requestId: string) => `${requestId}\n${c
 
 const NO_MARKS: ReadonlyMap<number, RowStatus> = new Map();
 
-/** The marks to show: none while the ones held were read for another file or request. */
 export function marksFor(marks: Marks | null, key: string): ReadonlyMap<number, RowStatus> {
   return marks?.key === key ? marks.statuses : NO_MARKS;
 }
 
-/** For reads that can finish out of order: call it when one starts, and ask the result whether a newer one has started. */
 export function latestOnly(): () => () => boolean {
   let newest = 0;
   return () => {
@@ -126,12 +120,11 @@ export function latestOnly(): () => () => boolean {
   };
 }
 
-// ---- Remembering which rows were selected, per CSV contents ----
 
 const SELECTION_KEY = "rest-runner.batch-selection";
 const MAX_REMEMBERED = 50;
 
-/** Stored under the data's identity. Entries saved before identities existed are stored under the file name instead. */
+/** Legacy entries are keyed by file name, newer entries by CSV identity. */
 interface Remembered {
   name: string;
   /** Inclusive [start, end] runs of 0-based row indices. */

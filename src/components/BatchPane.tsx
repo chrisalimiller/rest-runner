@@ -50,13 +50,11 @@ interface Props {
 interface LoadedFile {
   name: string;
   data: CsvData;
-  /** `csvIdentity` of the data. */
   id: string;
 }
 
 type Filter = "all" | "failed";
 
-/** What a run was started with, kept so its call notes and a retry use these and not what is on screen since. */
 interface RunSnapshot {
   def: RequestDef;
   options: BatchOptions;
@@ -65,7 +63,6 @@ interface RunSnapshot {
   environment: RunEnvironment;
 }
 
-/** The rows of one run or retry, and what to record about them. */
 interface RunPlan extends Omit<RunSnapshot, "environment"> {
   rows: Vars[];
   indices?: number[];
@@ -93,11 +90,8 @@ const NO_VARS: Vars = {};
 
 export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, confirmProduction, onRunningChange, onWideChange, onRunSaved, onOpenRun }: Props) {
   const [file, setFile] = useState<LoadedFile | null>(null);
-  /** 0-based CSV rows the next run will send. Remembered per CSV contents. */
   const [selected, setSelectedRows] = useState<Set<number>>(new Set());
-  /** A selection was remembered for a file of this name with other contents, so every row is selected. */
   const [fileChanged, setFileChanged] = useState(false);
-  /** What the latest saved runs of this request and data did with each row. */
   const [marks, setMarks] = useState<Marks | null>(null);
   const [takePick] = useState(latestOnly);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -148,7 +142,6 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     [file],
   );
 
-  // What earlier saved runs of this request and data did with each row, so "not yet run" and "failed" can be picked.
   const marksWanted = file ? marksKey(file.id, def.id) : "";
   const statuses = marksFor(marks, marksWanted);
   useEffect(() => {
@@ -162,7 +155,6 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
         const runs = (await Promise.all(mine.map((r) => getRun(r.id)))).filter((r) => r !== undefined);
         found = rowStatuses(runs);
       } catch {
-        /* no marks */
       }
       if (live) setMarks({ key: marksWanted, statuses: found });
     })();
@@ -250,7 +242,6 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     guarded(`Run ${chosen.length} ${chosen.length === 1 ? "request" : "requests"}`, () => void execute(plan));
   };
 
-  /** What a retry of the run on screen would send, or null when there is nothing to retry. */
   const retry = () => {
     const snap = snapshotRef.current;
     if (!snap) return null;

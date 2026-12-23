@@ -811,7 +811,6 @@ body.dragging-split {
 /* A batch run is on screen: the request folds into a bar and the results take the full width. */
 .inspector.request-folded {
   grid-template-columns: minmax(0, 1fr);
-  /* The stacked layout has three rows; with the request folded away the results take the whole height. */
   grid-template-rows: minmax(0, 1fr);
 }
 

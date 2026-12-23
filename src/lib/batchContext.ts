@@ -5,7 +5,6 @@ import type { Vars } from "./template";
 import { detectVarSets } from "./testing/varsDetect";
 import type { RequestDef } from "./types";
 
-/** Where each placeholder of a request gets its value in a batch over these columns. */
 export function classifyPlaceholders(def: RequestDef, columns: string[], envVars: Vars, scriptVars: Vars) {
   const placeholders = requestPlaceholders(def);
   // Names the pre-request script sets, or that earlier sends' scripts left behind.
@@ -30,11 +29,9 @@ interface RetryInput {
   envVars: Vars;
   scriptVars: Vars;
   environment: Environment | null;
-  /** The environment the run was started with. */
   runEnvironment: RunEnvironment;
 }
 
-/** What a retry of failed rows will send and where, for the text beside the button and the production question. */
 export function retryContext({ def, columns, envVars, scriptVars, environment, runEnvironment }: RetryInput) {
   const now = captureRunEnvironment(environment);
   const named = (e: RunEnvironment) => e.environmentName || "no environment";

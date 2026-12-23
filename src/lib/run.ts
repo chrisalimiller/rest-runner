@@ -43,7 +43,7 @@ export interface RunSummary {
   method: string;
   urlTemplate: string;
   csvName: string;
-  /** Identity of the whole CSV's data (`csvIdentity`), the same on a re-run of some of its rows. Missing on old runs. */
+  /** Whole-CSV identity, including for partial reruns. Legacy runs omit it. */
   csvId?: string;
   /** Name of the environment used, if any. */
   environmentName?: string;

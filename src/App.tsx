@@ -882,7 +882,6 @@ export default function App({ active = true, shell, command }: Props) {
         scripts: requestScriptRunner(),
         signal: controller.signal,
       });
-      // Stop cancelled this send.
       const result: SendOutcome = scripted?.outcome ?? {
         ok: false,
         request: prepareRequest(sentDef, sendVars),
