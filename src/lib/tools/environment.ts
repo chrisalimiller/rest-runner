@@ -19,7 +19,7 @@ export interface EnvironmentDeps {
   envVars: Vars;
   environmentId: string | null;
   environmentName?: string;
-  /** A coloured one makes write calls ask first. */
+  /** One that is coloured or marked as production makes write calls ask first. */
   environment: Environment | null;
 }
 
