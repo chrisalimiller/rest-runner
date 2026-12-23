@@ -106,7 +106,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
                 <span>Confirm production requests</span>
                 <input type="checkbox" checked={confirmProd} onChange={(e) => { setConfirmProd(e.target.checked); saveConfirmProduction(e.target.checked); }} />
               </label>
-              <p className="muted small">Ask before single sends and batch runs to environments marked Production.</p>
+              <p className="muted small">Ask before you start a send, batch, suite, case, flow or Tools action on an environment marked as production.</p>
             </section>
             <section className="settings-block">
               <label className="update-setting">
