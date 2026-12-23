@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { onSecretsHydrated, type Environment } from "../lib/environments";
 import { EnvironmentCopy } from "../lib/environmentSync";
-import { recordEnvironmentSave, storePendingWrites } from "../lib/pendingWrites";
+import { recordEnvironmentSave, storePendingEnvironments } from "../lib/pendingWrites";
 
 export type EnvironmentsChange = Environment[] | ((current: Environment[]) => Environment[]);
 
@@ -30,9 +30,9 @@ export function useEnvironments() {
     [copy, setEnvironments],
   );
   const prepareRunEnvironments = (): Environment[] | null => {
-    const pending = storePendingWrites();
+    const pendingSaved = storePendingEnvironments();
     const saved = !copy.hasEdits(current.current) || storeEnvironments();
-    if (!pending.environments || !saved) return null;
+    if (!pendingSaved || !saved) return null;
     const fresh = copy.read();
     setEnvironments(fresh);
     return fresh;

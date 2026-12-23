@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commitImport } from "./importCommit";
 import { defaultChoice, scanText } from "./importFlow";
-import { setPendingWrites } from "./pendingWrites";
+import { recordEnvironmentSave, setPendingWrites, storePendingEnvironments, storePendingWrites } from "./pendingWrites";
 
 const data = new Map<string, string>();
 beforeEach(() => {
@@ -32,5 +32,28 @@ describe("importing while Requests has a refused change", () => {
     await commitImport(choices());
     expect(order).toEqual(["flush with 0 keys"]);
     expect(data.get("rest-runner.environments")).toContain("Imported");
+  });
+});
+
+describe("which refused change is still waiting", () => {
+  const retry = (environments: boolean, all: boolean) =>
+    setPendingWrites(() => {
+      recordEnvironmentSave(environments);
+      return all;
+    });
+
+  it("lets a run start when only something else is refused, but not an import", () => {
+    retry(true, false);
+    expect(storePendingEnvironments()).toBe(true);
+    expect(storePendingWrites()).toBe(false);
+  });
+
+  it("stops both when environments are refused, and forgets it by the next try", () => {
+    retry(false, false);
+    expect(storePendingEnvironments()).toBe(false);
+    expect(storePendingWrites()).toBe(false);
+    retry(true, true);
+    expect(storePendingEnvironments()).toBe(true);
+    expect(storePendingWrites()).toBe(true);
   });
 });

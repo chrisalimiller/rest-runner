@@ -18,8 +18,7 @@ export function recordEnvironmentSave(saved: boolean): void {
   recordEnvironmentWrite?.(saved);
 }
 
-/** Reports whether all refused writes were saved, and whether any environment write failed. */
-export function storePendingWrites(): { all: boolean; environments: boolean } {
+function retryWrites(): { all: boolean; environments: boolean } {
   let environments = true;
   recordEnvironmentWrite = (saved) => { environments = environments && saved; };
   try {
@@ -30,6 +29,16 @@ export function storePendingWrites(): { all: boolean; environments: boolean } {
   }
 }
 
+/** Tries to store anything Requests was refused. True when nothing is left waiting. */
+export function storePendingWrites(): boolean {
+  return retryWrites().all;
+}
+
+/** The same try, but false only when environments are what is left waiting. */
+export function storePendingEnvironments(): boolean {
+  return retryWrites().environments;
+}
+
 export function requireStoredWrites(): void {
-  if (!storePendingWrites().all) throw new Error(UNSAVED_FIRST);
+  if (!storePendingWrites()) throw new Error(UNSAVED_FIRST);
 }
