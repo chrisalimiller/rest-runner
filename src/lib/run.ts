@@ -263,7 +263,7 @@ export function buildRun(input: RunInput): Run {
   if (firstFailure) {
     log.push({ at: firstFailure.outcome.sentAt, message: `First failure on row ${firstFailure.index + 1} (${statusLabel(firstFailure.outcome)}).` });
   }
-  const scriptFailures = entries.filter((e) => e.preScript?.error || e.postScript?.error || [...(e.preScript?.tests ?? []), ...(e.postScript?.tests ?? [])].some((t) => !t.passed)).length;
+  const scriptFailures = entries.filter((e) => [e.preScript, e.postScript].some((s) => s?.error && !s.stopped) || [...(e.preScript?.tests ?? []), ...(e.postScript?.tests ?? [])].some((t) => !t.passed)).length;
   if (scriptFailures) log.push({ at: input.finishedAt, message: `Scripts failed or had failing tests on ${scriptFailures} ${scriptFailures === 1 ? "row" : "rows"}.` });
   const endMessage = input.error
     ? `The run ended early because of an unexpected error: ${input.error}. Results up to then were kept.`

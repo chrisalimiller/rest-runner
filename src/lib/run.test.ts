@@ -42,6 +42,23 @@ describe("entryNotes", () => {
   });
 });
 
+describe("script failures in the run log", () => {
+  const scripted = (index: number, stopped?: true): BatchItemResult => ({
+    ...item(index, ok(200, 5), !stopped),
+    postScript: { tests: [], logs: [], vars: {}, error: "no", stopped, durationMs: 1 },
+  });
+  const messages = (results: BatchItemResult[]) =>
+    buildRun({
+      id: "r", request: newRequest(), csvName: "a.csv", columns: [], totalRows: results.length, options: DEFAULT_BATCH_OPTIONS,
+      startedAt: "2026-10-22T10:00:00.000Z", finishedAt: "2026-10-22T10:00:01.000Z", end: "cancelled", results, missingPlaceholders: [],
+    }).log.map((l) => l.message).filter((m) => m.startsWith("Scripts failed"));
+
+  it("counts a failed script but not one that was stopped", () => {
+    expect(messages([scripted(0), scripted(1, true)])).toEqual(["Scripts failed or had failing tests on 1 row."]);
+    expect(messages([scripted(0, true)])).toEqual([]);
+  });
+});
+
 describe("buildRun and runStats", () => {
   const results = [item(2, ok(200, 30), false), item(0, ok(200, 10), false), item(1, err(20), true)];
   const run = buildRun({

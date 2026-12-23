@@ -553,6 +553,13 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
             </p>
             {chosen.slice(0, 3).map((i) => {
               const p = prepareRequest(def, { ...envVars, ...scriptVars, ...rows[i] });
+              if (p.error) {
+                return (
+                  <p key={i} className="warning small">
+                    Row {i + 1} will not be sent: {p.error}
+                  </p>
+                );
+              }
               return (
                 <pre key={i} className="code-view">
                   <span className="muted">Row {i + 1}</span>
