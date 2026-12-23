@@ -415,6 +415,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
             clash={selectedChoice.checked && outcome.clashes[selectedIndex]}
             takenName={uniqueName(selectedChoice.name.trim() || selectedChoice.item.name, new Set(namesOf(current, selectedChoice.item.kind).map((n) => n.trim().toLowerCase())))}
             environments={current.environments}
+            importedEnvironments={outcome.importedEnvironments}
             onChange={(change) => patch(selectedChoice.item.key, change)}
             revealed={revealed}
             onToggleReveal={toggleReveal}
@@ -520,12 +521,13 @@ interface DetailProps {
   clash: boolean;
   takenName: string;
   environments: readonly Environment[];
+  importedEnvironments: ReadonlyMap<string, Environment>;
   onChange: (c: Partial<ImportChoice>) => void;
   revealed: ReadonlySet<string>;
   onToggleReveal: (itemKey: string, rowId: string) => void;
 }
 
-function ItemDetail({ choice, clash, takenName, environments, onChange, revealed, onToggleReveal }: DetailProps) {
+function ItemDetail({ choice, clash, takenName, environments, importedEnvironments, onChange, revealed, onToggleReveal }: DetailProps) {
   const { item } = choice;
   const note = originNote(item);
   const canRename = item.kind !== "certificates";
@@ -604,7 +606,7 @@ function ItemDetail({ choice, clash, takenName, environments, onChange, revealed
         {note && <p className="dlg-hint">{note}</p>}
       </div>
       {item.kind === "tool" && item.needs && item.needs.length > 0 && (
-        <ToolNeedsSetup environment={item.tool!.settings.environment} toolName={choice.name.trim() || item.name} needs={item.needs} environments={environments} setup={choice.setup} disabled={!choice.checked} onChange={(setup) => onChange({ setup })} />
+        <ToolNeedsSetup environment={item.tool!.settings.environment} toolName={choice.name.trim() || item.name} needs={item.needs} environments={environments} importedEnvironments={importedEnvironments} setup={choice.setup} disabled={!choice.checked} onChange={(setup) => onChange({ setup })} />
       )}
       {choice.checked && item.warnings.length > 0 && (
         <div className="dlg-banner" role="status">

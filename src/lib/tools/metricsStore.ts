@@ -134,6 +134,11 @@ async function newestPerSeries(store: IDBObjectStore, toolId: string): Promise<M
 
 /** The real place readings are kept. */
 export const metricsSink: MetricsSink = {
+  async newest(toolId, metricKey) {
+    const db = await openMetricsDb();
+    return newestPoint(db.transaction(POINTS).objectStore(POINTS), toolId, metricKey);
+  },
+
   async append(points, now) {
     const before = new Map<string, MetricPoint>();
     if (points.length === 0) return before;

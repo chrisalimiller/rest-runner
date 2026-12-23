@@ -162,7 +162,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
 
   const childStep = child !== null ? steps.find((s) => s.index === child) : undefined;
   if (childStep?.child) {
-    return <TestRunExplorer preloaded={childStep.child} backLabel={`← Back to the flow run`} onBack={() => setChild(null)} />;
+    return <TestRunExplorer preloaded={childStep.child} currentEnvironment={currentEnvironment ?? null} backLabel={`← Back to the flow run`} onBack={() => setChild(null)} />;
   }
 
   const hasRows = loopSteps(steps).length > 0;
@@ -188,8 +188,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
           </button>
           <h2>{run.flowName}</h2>
           <p className="muted small">
-            {new Date(run.startedAt).toLocaleString()} · {triggerText(run) ?? "Run button"}
-            {run.environmentName !== undefined && <> · <RunEnvironmentLabel run={run} current={currentEnvironment} /></>}
+            {new Date(run.startedAt).toLocaleString()} · {triggerText(run) ?? "Run button"} · <RunEnvironmentLabel run={run.environmentName === undefined ? { environmentName: "" } : run} current={currentEnvironment} />
           </p>
         </div>
         <div className="explorer-actions">

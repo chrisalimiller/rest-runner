@@ -20,10 +20,12 @@ interface Props {
   environments: Environment[];
   answersFrom: string | null;
   lateAction?: string | null;
+  actionOnly?: boolean;
+  runningOn?: string | null;
   onChange: (environment: ToolEnvironment) => void;
 }
 
-export function EnvironmentBar({ on, app, environments, answersFrom, lateAction, onChange }: Props) {
+export function EnvironmentBar({ on, app, environments, answersFrom, lateAction, actionOnly, runningOn, onChange }: Props) {
   const [menu, setMenu] = useState(false);
   const [asking, setAsking] = useState(false);
   const menuBox = useRef<HTMLDivElement>(null);
@@ -139,9 +141,11 @@ export function EnvironmentBar({ on, app, environments, answersFrom, lateAction,
           </button>
         </div>
       )}
-      {answersFrom !== null && on.usable && (
+      {runningOn && <p className="env-stale" role="status">Looking up on <strong>{runningOn}</strong>…</p>}
+      {answersFrom !== null && !runningOn && (
         <p className="env-stale" role="status">
-          These answers are from <strong>{answersFrom}</strong>. The tool now runs on <strong>{name}</strong>. Look up to update them.
+          These answers are from <strong>{answersFrom}</strong>.
+          {on.usable && <> The tool now runs on <strong>{name}</strong>.{!actionOnly && " Look up to update them."}</>}
         </p>
       )}
       {lateAction && (

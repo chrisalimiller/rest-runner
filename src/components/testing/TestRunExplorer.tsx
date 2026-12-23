@@ -13,12 +13,15 @@ import { getTestRun } from "../../lib/testing/testRunStore";
 import { keepSelected } from "../../lib/selection";
 import { CaseResultView } from "./CaseResultView";
 import { ResultRow, resultStatus } from "./ResultRow";
+import type { Environment } from "../../lib/environments";
+import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
 
 interface Props {
   /** A saved test run to load. */
   runId?: string;
   /** Or a run already in hand (a flow step's report). */
   preloaded?: TestRun;
+  currentEnvironment?: Environment | null;
   onBack: () => void;
   /** For a run a flow started: opens that flow run's report in Flows. */
   onOpenFlowRun?: (flowRunId: string) => void;
@@ -42,7 +45,7 @@ function formatDuration(ms: number): string {
 }
 
 /** A saved test run: summary, per-case breakdown, run log, and every case result. */
-export function TestRunExplorer({ runId, preloaded, onBack, onOpenFlowRun, backLabel = "← Back to suite", onDelete, initialCaseId, initialCheck, initialIndex }: Props) {
+export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, onOpenFlowRun, backLabel = "← Back to suite", onDelete, initialCaseId, initialCheck, initialIndex }: Props) {
   const [run, setRun] = useState<TestRun | null | undefined>(undefined);
   const [filter, setFilter] = useState<Filter>("all");
   const [selection, setSelection] = useState<ReportSelection>(null);
@@ -160,7 +163,14 @@ export function TestRunExplorer({ runId, preloaded, onBack, onOpenFlowRun, backL
           <p className="muted small">
             {new Date(run.startedAt).toLocaleString()} · {iterationsLabel(run)} iteration{run.iterations === 1 ? "" : "s"}
             {run.csvName ? ` from ${run.csvName}` : ""}
-            {run.environmentName ? ` · ${run.environmentName}` : ""} · {describeMode(run.options)} · {endLabel}
+            {run.environmentName !== undefined && (
+              <>
+                {" · "}
+                {currentEnvironment !== undefined
+                  ? <RunEnvironmentLabel run={run} current={currentEnvironment} />
+                  : (run.environmentName || "No environment")}
+              </>
+            )} · {describeMode(run.options)} · {endLabel}
           </p>
           {run.source && (
             <p className="muted small">

@@ -1,4 +1,4 @@
-// The one-time upgrade of a version 1 metrics database: `npm i --no-save fake-indexeddb@6.2.9`; the suite skips without it.
+// The one-time upgrade of a version 1 metrics database, run on an in-memory IndexedDB.
 import { beforeAll, describe, expect, it } from "vitest";
 import { ACTIVE_ENV_KEY } from "../storage";
 import { ENVIRONMENTS_KEY } from "../environments";

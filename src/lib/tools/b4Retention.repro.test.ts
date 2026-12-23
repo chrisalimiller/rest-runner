@@ -1,5 +1,4 @@
 // B4 interrogate repro against the real metricsStore code on an in-memory IndexedDB.
-// Needs `npm i --no-save fake-indexeddb@6.2.9` (not a project dependency; not committed to package.json); skips without it.
 import { describe, expect, it } from "vitest";
 import { installFakeIndexedDb } from "./fakeIndexedDbHelper";
 import { MAX_METRIC_AGE_MS, recordRun } from "./metrics";

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Interrogate repros for B4 (metric history). They run the real store on fake-indexeddb: `npm i --no-save fake-indexeddb@6.2.9` (package.json is not changed); without it the suites skip.
+// Interrogate repros for B4 (metric history). They run the real store on fake-indexeddb.
 import { describe, expect, it } from "vitest";
 import { installFakeIndexedDb } from "./fakeIndexedDbHelper";
 import type { SendFn } from "../batch";

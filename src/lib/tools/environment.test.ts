@@ -166,4 +166,13 @@ describe("answers from another environment", () => {
     expect(recordEnvironmentId({ environmentName: "Renamed since" }, environments)).toBeUndefined();
     expect(recordEnvironmentId({}, environments)).toBeNull();
   });
+  it("resolves duplicate names to the current tool environment only when it matches", () => {
+    const duplicate = [...environments, { ...environments.find((e) => e.id === "prod")!, id: "duplicate" }];
+    const record = { environmentName: "Production" };
+    expect(recordEnvironmentId(record, duplicate, "duplicate")).toBe("duplicate");
+    expect(recordEnvironmentId(record, duplicate, "staging")).toBeUndefined();
+    expect(recordEnvironmentId(record, environments, "staging")).toBe("prod");
+    expect(recordEnvironmentId(record, environments.filter((e) => e.id !== "prod"), "staging")).toBeUndefined();
+    expect(recordEnvironmentId(record, environments.map((e) => e.id === "prod" ? { ...e, name: "Renamed" } : e), "prod")).toBeUndefined();
+  });
 });

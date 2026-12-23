@@ -17,11 +17,12 @@ export function RunEnvironmentLabel({ run, current }: Props) {
   const title = changed ? `This run's environment: ${name}. The app's: ${currentName || "No environment"}.` : `This run's environment: ${name}`;
   return (
     <span className={`run-environment${changed ? " differs" : ""}`} title={title}>
-      {run.environmentName && <span>on</span>}
+      {run.environmentName && <span className="run-environment-on">on</span>}
       {color && color !== "none" && (
         <span className="env-dot" style={{ background: ENV_COLOR_VARS[color] }} aria-hidden />
       )}
       <span className="run-environment-name">{name}</span>
+      {changed && <span className="visually-hidden">, app is on {currentName || "No environment"}</span>}
     </span>
   );
 }

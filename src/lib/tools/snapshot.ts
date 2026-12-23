@@ -40,10 +40,11 @@ export interface SnapshotInput {
   /** How a Text block's pattern is searched: in a worker, stopped at a time limit. Tests give their own. */
   search?: PatternSearch;
   /** The stored readings of one value, for a Chart block of history. The real store by default; a store that cannot be read gives none. */
-  history?: (toolId: string, metricKey: string) => Promise<MetricPoint[]>;
+  history?: (toolId: string, metricKey: string) => Promise<MetricPoint[] | null>;
   metricInputsByCall?: Readonly<Record<string, Record<string, string>>>;
   metricInputFallback?: Record<string, string>;
   metricEnvironmentId?: string | null;
+  metricEnvironmentName?: string;
 }
 
 /** A Chart block of stored history, drawn from the readings of the inputs the page was saved with. */
@@ -55,9 +56,11 @@ async function metricChartHtml(block: ToolBlock, input: SnapshotInput, head: str
   const callId = tool.blocks.find((candidate) => candidate.id === found.source.blockId)?.callId;
   const inputs = (callId ? input.metricInputsByCall?.[callId] : undefined) ?? input.metricInputFallback ?? input.inputs;
   const resolved = resolveMetric(tool, found.source, inputs, input.metricEnvironmentId ?? null);
-  const section = (body: string) => `<section class="block">${head || `<h3>${esc(title)}</h3>`}${body}</section>`;
+  const origin = input.metricEnvironmentName ? `<p class="muted">History on ${esc(input.metricEnvironmentName)}</p>` : "";
+  const section = (body: string) => `<section class="block">${head || `<h3>${esc(title)}</h3>`}${origin}${body}</section>`;
   if (!resolved.ok) return section(`<p class="muted">${esc(metricEmptyMessage(resolved.reason, resolved.label, tool.inputs.length > 0))}</p>`);
   const points = await (input.history ?? seriesFor)(tool.id, resolved.key);
+  if (points === null) return section('<p class="muted">History was still loading when this page was saved.</p>');
   if (points.length === 0) return section(`<p class="muted">${esc(metricEmptyMessage("no-history", resolved.label, tool.inputs.length > 0))}</p>`);
   const data = metricChartData(found.spec.kind, resolved.label, resolved.format, points);
   return section(chartMarkup(chartLayout(data, data.kind === "sparkline" ? SAVED_SPARKLINE_SIZE : SAVED_CHART_SIZE), data, chartSummary(data, title)));

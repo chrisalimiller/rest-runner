@@ -35,7 +35,8 @@ import { getTestRun } from "../../lib/testing/testRunStore";
 import type { TestRun } from "../../lib/testing/testRun";
 import type { ShellCommand, ShellProps } from "../../Root";
 import { TopBar } from "../shell/TopBar";
-import { captureRunEnvironment } from "../../lib/runEnvironment";
+import { captureRunEnvironment, type RunEnvironment } from "../../lib/runEnvironment";
+import type { TryResult } from "../../lib/testing/caseStatus";
 import { LastRunPanel } from "./LastRunPanel";
 import type { LiveRunState } from "./LiveRun";
 import { SuiteEditor } from "./SuiteEditor";
@@ -98,7 +99,8 @@ export function TestingApp({ active, shell, command }: Props) {
   const [live, setLive] = useState<LiveRunState | null>(null);
   const [tryingCaseId, setTryingCaseId] = useState<string | null>(null);
   const tryingCase = useRef(false);
-  const [tryResults, setTryResults] = useState<Record<string, CaseResult>>({});
+  const [tryingEnvironment, setTryingEnvironment] = useState<RunEnvironment>();
+  const [tryResults, setTryResults] = useState<Record<string, TryResult>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const bufferRef = useRef<CaseResult[]>([]);
@@ -259,11 +261,13 @@ export function TestingApp({ active, shell, command }: Props) {
       if (caseIsRunning()) return;
       tryingCase.current = true;
       setTryingCaseId(tc.id);
+      setTryingEnvironment(captureRunEnvironment(env));
       try {
         await start(env);
       } finally {
         tryingCase.current = false;
         setTryingCaseId(null);
+        setTryingEnvironment(undefined);
       }
     });
   };
@@ -277,18 +281,19 @@ export function TestingApp({ active, shell, command }: Props) {
       s.options,
       { envVars: environmentVars(env), send: sendRequest, scripts: scripts.run, signal: controller.signal },
     );
-    if (result) setTryResults((t) => ({ ...t, [tc.id]: result }));
+    if (result) setTryResults((t) => ({ ...t, [tc.id]: { ...result, ...captureRunEnvironment(env) } }));
   };
 
   const tryUpTo = async (s: TestSuite, tc: TestCase, env: Environment | null) => {
     const { rows } = rowsFor(s);
+    const runEnvironment = captureRunEnvironment(env);
     const results = await runUpTo(s, s.cases.indexOf(tc), {
       rows,
       envVars: environmentVars(env),
       send: sendRequest,
       scripts: scripts.run,
       signal: new AbortController().signal,
-      onResult: (r) => setTryResults((t) => ({ ...t, [r.caseId]: r })),
+      onResult: (r) => setTryResults((t) => ({ ...t, [r.caseId]: { ...r, ...runEnvironment } })),
     });
     const failed = results.find((r) => !r.passed);
     setNotice(failed ? `Try up to here stopped at "${failed.caseName}", which failed.` : `Tried ${results.length} case${results.length === 1 ? "" : "s"} up to "${tc.name}".`);
@@ -425,6 +430,7 @@ export function TestingApp({ active, shell, command }: Props) {
           <main className="workspace full-view">
             <TestRunExplorer
               runId={report.id}
+              currentEnvironment={env}
               initialCaseId={report.caseId}
               initialIndex={report.index}
               initialCheck={report.check}
@@ -472,10 +478,12 @@ export function TestingApp({ active, shell, command }: Props) {
               onTryCase={(tc) => tryByHand("Try case", tc, (env) => tryCase(suite, tc, env))}
               onTryUpTo={(tc) => tryByHand("Try up to here", tc, (env) => tryUpTo(suite, tc, env))}
               tryingCaseId={tryingCaseId}
+              tryingEnvironment={tryingEnvironment}
               tryResults={tryResults}
               latestRun={latestRun && latestRun.suiteId === suite.id ? latestRun : null}
               envVars={envVars}
               envName={env?.name}
+              currentEnvironment={env}
               guard={guardFor(env)}
               notice={notice}
               flows={flows}

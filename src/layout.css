@@ -879,6 +879,20 @@ body.dragging-split {
   background: var(--bg);
 }
 
+/* Side panels float at narrow window widths. In Requests,
+   make room for it so it cannot cover the editor or its footer actions. */
+@media (width < 1100px) {
+  .app-body:has(> .side-panel-slot > :is(.variables-panel, .certs-panel))
+    .mode:has(#request-panel) {
+    padding-right: 320px;
+  }
+
+  .app-body:has(> .side-panel-slot > :is(.variables-panel, .certs-panel))
+    .mode:has(#request-panel) > .topbar {
+    margin-right: -320px;
+  }
+}
+
 .response-col {
   overflow: hidden;
 }
@@ -1012,6 +1026,29 @@ body.dragging-split {
   gap: 8px;
   flex: none;
   padding: 10px 12px;
+}
+
+.request-editor-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Keep the URL row and its popovers outside the scrollport. Tall cURL content
+   scrolls with the tabs and editor in the space above the docked footer. */
+#request-panel .request-editor-content:has(.curl-banner, .curl-panel) {
+  overflow: auto;
+  scroll-padding-block: 4px;
+}
+
+#request-panel .request-editor-content > :is(.curl-banner, .curl-panel) {
+  flex: none;
+  margin: 0 12px 8px;
+}
+
+#request-panel .request-editor-content:has(.curl-banner, .curl-panel) .req-body-area {
+  min-height: 160px;
 }
 
 /* The URL row is always one line: the URL box gives way, Send and the menu keep their size. */
@@ -1354,6 +1391,26 @@ button.unfilled-dot:hover {
   overflow: hidden;
 }
 
+/* Keep short body tabs scrollable when their toolbar, editor, and messages
+   need more room than the space below the tabs. */
+#request-panel .req-body-block:has(> .body-editor) {
+  overflow: auto;
+}
+
+#request-panel .body-editor .code-editor-frame {
+  contain: size;
+  min-height: calc(52px * var(--ui-scale));
+}
+
+#request-panel .body-editor,
+#request-panel .body-editor :is(.graphql-editor, .graphql-pane) {
+  min-height: min-content;
+}
+
+#request-panel .body-editor :is(.warning, .graphql-label, .graphql-toggle) {
+  flex-shrink: 0;
+}
+
 .block-icon-btn {
   flex: none;
   display: inline-flex;
@@ -1377,11 +1434,6 @@ button.unfilled-dot:hover {
   min-height: 0;
   gap: 0;
   height: auto;
-}
-
-/* The floating Unsaved bar sits over the bottom of the column, so keep the last lines (a JSON error, the final row) above it. */
-.request-col:has(.unsaved-bar) .req-body-area {
-  padding-bottom: 54px;
 }
 
 .req-body-area .body-editor > .muted,
@@ -2067,6 +2119,7 @@ button.unfilled-dot:hover {
 /* Stack by the room the Requests area has, not the window, since a side panel can take 320px of it. */
 @container requests-main (max-width: 1000px) {
   .inspector {
+    --request-panes-stacked: 1;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) 1px minmax(0, 1fr);
   }
@@ -3591,6 +3644,12 @@ select:focus-visible,
   overflow-wrap: anywhere;
 }
 
+#request-panel .url-field.expanded .url-input {
+  max-height: calc(70px * var(--ui-scale));
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
 /* No padding, so the marked text lines up with the input's characters; the shadow gives the mark room instead. */
 .url-var {
   color: var(--placeholder-fg);
@@ -3790,27 +3849,23 @@ select:focus-visible,
   letter-spacing: 0.04em;
 }
 
-/* Floating bar over the bottom of the request column while the request has changes. */
+/* Docked footer of the request column while the request has changes. */
 .unsaved-bar {
-  position: absolute;
-  left: 50%;
-  bottom: 14px;
-  z-index: 5;
-  transform: translateX(-50%);
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: calc(100% - 24px);
-  padding: 6px 6px 6px 14px;
-  border-radius: var(--r-lg);
+  min-width: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
   background: var(--bg-soft);
-  box-shadow: 0 0 0 1px var(--border), 0 12px 28px var(--shadow-pop);
   font-size: var(--fs-sm);
   white-space: nowrap;
   animation: unsaved-in 140ms ease-out;
 }
 
 .unsaved-bar-label {
+  flex: 1;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -3841,7 +3896,6 @@ select:focus-visible,
 @keyframes unsaved-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 8px);
   }
 }
 

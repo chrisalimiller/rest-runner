@@ -48,7 +48,7 @@ export function RunSummary({ run, mask, onOpenRun }: { run: Run; mask: (text: st
   return (
     <p className="muted small">
       {new Date(run.startedAt).toLocaleString()} · {run.method} <span className="mono">{mask(run.urlTemplate)}</span> · {run.csvName}
-      {run.environmentName ? ` · ${run.environmentName}` : ""} · {endLabel}
+      {run.environmentName !== undefined ? ` · ${run.environmentName || "No environment"}` : ""} · {endLabel}
       {run.rerunOf && (
         <>
           {" · "}

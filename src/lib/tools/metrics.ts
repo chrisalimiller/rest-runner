@@ -384,13 +384,14 @@ export function newAlerts(samples: readonly Sample[], previous: ReadonlyMap<stri
 const MAX_NAMED = 3;
 
 /** The one notice for a run's alerts: "Sales: Error rate is now critical (12)", or a count and the first few names. Empty for none. */
-export function alertMessage(toolName: string, alerts: readonly MetricAlert[]): string {
+export function alertMessage(toolName: string, alerts: readonly MetricAlert[], environmentName?: string): string {
   const tool = toolName.trim() || "Tool";
+  const subject = environmentName === undefined ? tool : `${tool} on ${environmentName}`;
   if (alerts.length === 0) return "";
-  if (alerts.length === 1) return `${tool}: ${alerts[0].name} is now ${alerts[0].tone} (${alerts[0].text})`;
+  if (alerts.length === 1) return `${subject}: ${alerts[0].name} is now ${alerts[0].tone} (${alerts[0].text})`;
   const named = alerts.slice(0, MAX_NAMED).map((a) => `${a.name} (${a.tone})`);
   const more = alerts.length - named.length;
-  return `${tool}: ${alerts.length} values need attention: ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  return `${subject}: ${alerts.length} values need attention: ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 }
 
 // ---- writing a run ----
@@ -407,6 +408,7 @@ export interface MetricsSink {
   append(points: readonly MetricPoint[], now: number): Promise<Map<string, MetricPoint>>;
   /** Removes the readings of every tool not in `live`. */
   removeOrphans(live: ReadonlySet<string>): Promise<void>;
+  newest?(toolId: string, metricKey: string): Promise<MetricPoint | undefined>;
 }
 
 export async function recordRun(sink: MetricsSink, tool: Tool, results: Readonly<Record<string, CallResult>>, at: number, now: number = at, scope: string | null = null, environmentId: string | null = null): Promise<MetricAlert[]> {
@@ -416,15 +418,15 @@ export async function recordRun(sink: MetricsSink, tool: Tool, results: Readonly
   return newAlerts(samples, previous, at);
 }
 
-export type RecordMetrics = (tool: Tool, results: Readonly<Record<string, CallResult>>, at: number, scope: string | null, environmentId: string | null) => Promise<void>;
+export type RecordMetrics = (tool: Tool, results: Readonly<Record<string, CallResult>>, at: number, scope: string | null, environmentId: string | null, environmentName?: string) => Promise<void>;
 
 /**
  * The function a session calls: stores the run, tells `onWritten` which tool got new readings (so a block reads again), and hands the
  * run's alerts to `onAlerts` only after they are stored, so a notice never comes from a run that was not kept. `live` is the ids of the
  * tools that exist: a run of a tool that was deleted meanwhile is not stored, and what was stored of it is removed, with no notice.
  */
-export function metricsRecorder(sink: MetricsSink, onAlerts: (tool: Tool, alerts: MetricAlert[]) => void, onWritten: (toolId: string) => void, live: () => ReadonlySet<string>): RecordMetrics {
-  return async (tool, results, at, scope, environmentId) => {
+export function metricsRecorder(sink: MetricsSink, onAlerts: (tool: Tool, alerts: MetricAlert[], environmentName: string) => void, onWritten: (toolId: string) => void, live: () => ReadonlySet<string>): RecordMetrics {
+  return async (tool, results, at, scope, environmentId, environmentName) => {
     if (!live().has(tool.id)) return;
     const alerts = await recordRun(sink, tool, results, at, Date.now(), scope, environmentId);
     const exists = live();
@@ -432,6 +434,14 @@ export function metricsRecorder(sink: MetricsSink, onAlerts: (tool: Tool, alerts
     await sink.removeOrphans(exists).catch(() => {});
     if (!exists.has(tool.id)) return;
     onWritten(tool.id);
-    if (alerts.length > 0) onAlerts(tool, alerts);
+    const current = await Promise.all(alerts.map(async (alert) => {
+      if (!sink.newest) return true;
+      const latest = await sink.newest(tool.id, alert.metricKey);
+      return latest?.at === at;
+    }));
+    const active = alerts.filter((_, i) => current[i]);
+    if (active.length > 0 && live().has(tool.id)) {
+      onAlerts(tool, active, environmentName || (environmentId === null ? "No environment" : "(unnamed)"));
+    }
   };
 }

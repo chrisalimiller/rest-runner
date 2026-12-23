@@ -1,5 +1,4 @@
 // @vitest-environment node
-// Needs `npm i --no-save fake-indexeddb@6.2.9`; skips without it.
 import { expect, it } from "vitest";
 import { installFakeIndexedDb } from "./fakeIndexedDbHelper";
 import { metricsSink, deleteMetrics, seriesFor } from "./metricsStore";
