@@ -41,6 +41,15 @@ describe("percentile", () => {
   });
 });
 
+it("compares sent counts even when both runs recorded the same number of rows", () => {
+  const base = mk("base", [ok(200, 10), err()]);
+  const current = mk("current", [ok(200, 10), err()]);
+  current.entries[1].sent = false;
+  const comparison = compareRuns(base, current);
+  expect(comparison.warnings.join(" ")).toContain("2 of 2 sent, against 1 of 2 sent");
+  expect(comparison.summary.failed).toEqual({ base: 1, current: 1, delta: 0 });
+});
+
 describe("statusClassLabel", () => {
   it("groups by class", () => {
     expect(statusClassLabel("200")).toBe("2xx");

@@ -273,6 +273,15 @@ describe.skipIf(!curl && !python)("script export against a server", () => {
     });
   }
 
+  it.skipIf(!python)("Python: excludes rows with invalid GraphQL variables from the sent count", async () => {
+    const def = request({ method: "POST", url: `127.0.0.1:${port}/gql`, bodyMode: "graphql", body: "{ user }", graphqlVariables: '{"id": {{id}}}' });
+    const input: ScriptExportInput = { def, options: DEFAULT_BATCH_OPTIONS, defaults: {} };
+    const { sub, script } = writeScript("python", input, "id\n1\nbroken\n2\n", "data.csv", { RESULTS_FILE: "out.csv" });
+    const r = await run(python!, [script, "data.csv"], sub);
+    expect(r.code, r.stderr).toBe(1);
+    expect(r.stdout).toContain("Finished: 2 of 3 sent, 2 passed, 1 failed");
+  });
+
   it.skipIf(!windows || !python)("writes the results CSV when started with pythonw", async () => {
     const def = request({ url: `http://127.0.0.1:${port}/users/{{id}}` });
     const input: ScriptExportInput = { def, options: DEFAULT_BATCH_OPTIONS, defaults: {} };
