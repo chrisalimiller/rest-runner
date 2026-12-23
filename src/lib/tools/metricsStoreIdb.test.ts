@@ -1,4 +1,4 @@
-// The real metricsStore on an in-memory IndexedDB: `npm i --no-save fake-indexeddb@6.2.9` (it is not a project dependency); the suite skips without it.
+// The real metricsStore on an in-memory IndexedDB.
 import { describe, expect, it } from "vitest";
 import { installFakeIndexedDb } from "./fakeIndexedDbHelper";
 import { MAX_METRIC_AGE_MS, MAX_POINTS_PER_METRIC, MIN_SERIES_KEPT } from "./metrics";
