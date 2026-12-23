@@ -319,6 +319,21 @@ describe("request deadline", () => {
     expect(await pending).toMatchObject({ kind: userFirst ? "cancelled" : "timeout" });
   });
 
+  it("remembers Stop before the dispatch continuation runs", async () => {
+    stalledFetch();
+    const caller = new AbortController();
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    try {
+      const pending = sendRequest(req, caller.signal);
+      clock.mockReturnValue(999);
+      caller.abort();
+      clock.mockReturnValue(1001);
+      expect(await pending).toMatchObject({ kind: "cancelled" });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("allows the limit to be turned off", async () => {
     vi.stubGlobal("localStorage", { getItem: (key: string) => key === timeoutKey ? "0" : null });
     stalledFetch();
