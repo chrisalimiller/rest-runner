@@ -7,7 +7,7 @@ A batch run sends the open request once per row of a CSV file, filling `{{column
 1. Write the request with `{{column name}}` placeholders anywhere: URL, params, headers, body, form fields or auth.
 2. Choose **Run with CSV…** in the ⋯ menu next to Send. The response column turns into the **Batch run** view. A **Response / Batch run** switch lets you go back.
 3. Click **Choose CSV…** (file types `.csv`, `.tsv` and `.txt`).
-4. Check the placeholder list, then **Preview**, then **Run**.
+4. Check the placeholder list, then **Preview**, then **Run**. These buttons stay at the bottom of the pane while the rest scrolls.
 
 ### The CSV file
 
@@ -16,6 +16,16 @@ A batch run sends the open request once per row of a CSV file, filling `{{column
 - Quoted fields, `""` escapes, line breaks inside quotes, and a leading byte-order mark are handled. Blank lines are skipped.
 - Blank header names become `column1`, `column2`, and so on. A repeated header gets a suffix (`name_2`) and a warning.
 - Rows with more or fewer values than the header produce a warning. Missing values are empty and extra values are ignored.
+
+### Which rows are selected, and the last-run marks
+
+A file is known by what it holds: the column names and every row value, in order. The file name, quoting, separator and line endings do not matter.
+
+- The rows you select are remembered for those contents. Load the same data again, even from a renamed copy, and the selection comes back.
+- If a file of the same name now holds something else (an edited value, another column name, rows added, removed or reordered), every row is selected and the pane says the file changed, so the earlier selection was cleared. Loading the original contents again brings its selection back.
+- A selection saved by an older version of the app cannot be checked against the file, so it is treated as changed, once.
+
+The **last run** column and **Select rows not yet run** / **Select failed rows** use only saved runs of the same contents and the same request. Runs saved by an older version give no marks. Their reports open and read as before.
 
 ### The placeholder check
 
@@ -54,9 +64,11 @@ The result table shows Row, Status, Time and the full URL. It can be filtered to
 
 When a run ends (finished, stopped, or stopped after a failure) it is saved automatically, and a link **Open in run explorer and export reports →** appears.
 
+If something unexpected goes wrong inside the app during a run, the run ends as **Stopped by an error** with the message. Requests in flight are cancelled, and the results received up to then are kept and saved. A cancelled request may already have reached the server.
+
 ### Re-running failed rows
 
-When a run has ended, **Re-run N failed** (next to the All / Failed filter) sends only the rows that failed, including rows with no response and rows whose pre-request script failed. It uses the request and options (concurrency, delay, count 4xx/5xx, stop on first failure) of the run on screen, and the environment values selected now. It is disabled, with the reason as its tooltip, while a run is going or when nothing failed.
+When a run has ended, **Re-run N failed** (next to the All / Failed filter) sends only the rows that failed, including rows with no response and rows whose pre-request script failed. It uses the request, rows, options (concurrency, delay, count 4xx/5xx, stop on first failure) and capture columns of the run on screen, as they were when that run started, not what is in the editor now. Environment values and script variables are the ones current now. The text under the button, and the production question if one is asked, say this and name the environment it will use, calling it out when it differs from the run's. The new run's notes about placeholders with no value are worked out from those same things. It is disabled, with the reason as its tooltip, while a run is going or when nothing failed.
 
 The re-run is saved as a **new run**; the original is not changed. Row numbers stay the CSV row numbers (a re-run of rows 3 and 7 shows rows 3 and 7), and `rr.iteration` is the original 0-based row number. The new run records `rerunOf`, the id of the run it re-ran, and its run explorer header links back to it. You can re-run the failures of a re-run again. The rows come from the saved results, so the CSV file does not need to be on disk.
 
@@ -153,8 +165,8 @@ The last 30 runs are kept. Response bodies over 1 MB are cut to 1 MB when a run 
 
 **Compare with…** (in the run explorer) shows what changed between this run and another saved run, for example before and after a deploy.
 
-1. Pick the baseline in **Compare this run with**. The list holds other saved runs of the same request first (matched by request, or by method, URL and name for older runs), then runs of a different request that used the same CSV file name. With no other candidate you see a message instead; run the batch again and come back.
-2. Rows are matched by **row number**. If the runs have different row counts, different CSV files or columns, a different URL, or did not finish, a note above the results says so. Rows that exist in only one run are listed as **New row** or **Not in this run**.
+1. Pick the baseline in **Compare this run with**. The list holds other saved runs of the same request first (matched by request, or by method, URL and name for older runs), then runs of a different request that used the same CSV (same contents or file name). Within each group, runs over the same CSV data come first, and one of them is suggested. With no other candidate you see a message instead; run the batch again and come back.
+2. Rows are matched by **row number**. If the two runs used different CSV data, or it is not known because one was saved by an older version, the first note above the results says so. Notes also appear for different row counts, a different URL, or a run that did not finish. Rows that exist in only one run are listed as **New row** or **Not in this run**.
 3. The summary shows passed, failed, average, median and 95th percentile time in this run, each with the change from the baseline (green is better, red is worse).
 4. The table lists only rows that changed, with the filters **All changes**, **Regressions**, **Fixes** and **Slower**:
    - **Regression**: passed before and fails now, or the status class got worse (for example 4xx to 5xx).
