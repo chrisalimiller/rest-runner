@@ -324,131 +324,134 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
           {sendSlot}
           {fullMenu && <OverflowMenu items={fullMenu} label="More actions" />}
         </div>
-        {banner}
-        {curlOpen && fullMenu && <CurlPanel def={urlInputs.def} vars={urlInputs.envVars} envName={envName} />}
       </div>
 
-      <RequestTabs
-        tabs={tabs}
-        active={tab}
-        onTab={setStored}
-        panelId={panelId}
-        marks={marks}
-        warnings={postmanWarning ? { scripts: postmanWarning } : undefined}
-        end={
-          <>
-            {!methodAllowsBody && <span className="muted">No body for {def.method}</span>}
-            <CertificateChip url={finalUrl} skipped={!!def.noCertificate} onSkip={(skip) => onChange({ noCertificate: skip || undefined })} />
-          </>
-        }
-      />
+      <div className="request-editor-content">
+        {banner}
+        {curlOpen && fullMenu && <CurlPanel def={urlInputs.def} vars={urlInputs.envVars} envName={envName} />}
 
-      <div className="req-body-area" ref={panelRef} role="tabpanel" id={panelId} aria-labelledby={tabDomId(panelId, tab)}>
-        <div className="req-body-block">
-          {tab === "body" ? (
+        <RequestTabs
+          tabs={tabs}
+          active={tab}
+          onTab={setStored}
+          panelId={panelId}
+          marks={marks}
+          warnings={postmanWarning ? { scripts: postmanWarning } : undefined}
+          end={
             <>
-              <div className="editor-strip" role="toolbar" aria-label="Body tools">
-                <div className="editor-strip-start">
-                  <select className="body-mode-select" value={def.bodyMode} onChange={(e) => onChange(bodyModePatch(def, e.target.value as BodyMode))} aria-label="Body type">
-                    {BODY_MODES.map((m) => (
-                      <option key={m} value={m}>
-                        {BODY_LABELS[m]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="editor-strip-end">
-                  {def.bodyMode === "json" && def.body.trim() !== "" && (
-                    <span className={`json-status ${problem ? "bad" : "ok"}`} title={problem ? "Invalid JSON" : "Valid JSON"}>
-                      <span className="json-status-text">{problem ? "Invalid JSON" : "Valid"}</span>
-                    </span>
-                  )}
-                  {def.bodyMode === "json" && (
-                    <button
-                      className={`link-btn small format-btn ${formatted ? "ok" : ""}`}
-                      onClick={() => {
-                        const next = formatJson(def.body);
-                        if (next !== null) {
-                          onChange({ body: next });
-                          confirmFormat();
-                        }
-                      }}
-                      disabled={problem !== null || def.body.trim() === ""}
-                      title="Format (Shift+Alt+F)"
-                    >
-                      <span className="icon-swap" data-active={formatted ? "b" : "a"} aria-hidden="true">
-                        <span className="icon-swap-item a" />
-                        <span className="icon-swap-item b">
-                          <CheckIcon size={11} />
-                        </span>
-                      </span>
-                      <span className="format-label">
-                        <span className="a">Format</span>
-                        <span className="b">Formatted</span>
-                      </span>
-                    </button>
-                  )}
-                  {def.bodyMode === "graphql" && (
-                    <button
-                      className={`link-btn small format-btn ${formatted ? "ok" : ""}`}
-                      onClick={() => {
-                        const query = formatGraphql(def.body);
-                        const variables = (def.graphqlVariables ?? "").trim() === "" ? null : formatJson(def.graphqlVariables ?? "");
-                        const patch: Partial<RequestDef> = {};
-                        if (query !== null) patch.body = query;
-                        if (variables !== null) patch.graphqlVariables = variables;
-                        if (Object.keys(patch).length) {
-                          onChange(patch);
-                          confirmFormat();
-                        }
-                      }}
-                      disabled={findGraphqlProblem(def.body) !== null || def.body.trim() === ""}
-                      title="Format the query and the variables (Shift+Alt+F in either box)"
-                    >
-                      <span className="icon-swap" data-active={formatted ? "b" : "a"} aria-hidden="true">
-                        <span className="icon-swap-item a" />
-                        <span className="icon-swap-item b">
-                          <CheckIcon size={11} />
-                        </span>
-                      </span>
-                      <span className="format-label">
-                        <span className="a">Format</span>
-                        <span className="b">Formatted</span>
-                      </span>
-                    </button>
-                  )}
-                  {(def.bodyMode === "json" || def.bodyMode === "text" || def.bodyMode === "graphql") && (
-                    <CopyMenu payload={bodyCopyPayload} disabled={def.body === ""} label="Copy body" />
-                  )}
-                </div>
-              </div>
-              <BodyEditor
-                toolbar={false}
-                lineNumbers
-                mode={def.bodyMode}
-                body={def.body}
-                formBody={def.formBody}
-                placeholderVars={envVars}
-                methodAllowsBody={methodAllowsBody}
-                onModeChange={(bodyMode) => onChange(bodyModePatch(def, bodyMode))}
-                onBodyChange={(b) => onChange({ body: b })}
-                onFormChange={(formBody) => onChange({ formBody })}
-                graphqlVariables={def.graphqlVariables}
-                graphqlOperationName={def.graphqlOperationName}
-                onGraphqlVariablesChange={(graphqlVariables) => onChange({ graphqlVariables })}
-                onGraphqlOperationNameChange={(graphqlOperationName) => onChange({ graphqlOperationName })}
-                graphqlErrorsFail={def.graphqlErrorsFail}
-                onGraphqlErrorsFailChange={(fail) => onChange({ graphqlErrorsFail: fail ? undefined : false })}
-              />
+              {!methodAllowsBody && <span className="muted">No body for {def.method}</span>}
+              <CertificateChip url={finalUrl} skipped={!!def.noCertificate} onSkip={(skip) => onChange({ noCertificate: skip || undefined })} />
             </>
-          ) : (
-            <div className="req-details-body">
-              {tab === "params" && <KeyValueEditor rows={def.params} onChange={(rows) => onChange({ params: rows })} placeholderVars={envVars} />}
-              {tab === "auth" && <AuthEditor auth={def.auth} onChange={(a) => onChange({ auth: a })} placeholderVars={envVars} literalPath={literal.auth} envName={envName} onConvertLiteral={onConvertLiteral && literal.auth ? () => onConvertLiteral(literal.auth!) : undefined} />}
-              {tab === "headers" && <KeyValueEditor rows={def.headers} onChange={(rows) => onChange({ headers: rows })} placeholderVars={envVars} literalRows={literal.headerRows} />}
-              {tab === "scripts" && <ScriptsPanel def={def} onChange={onChange} scriptVars={scriptVars} onOpenVariables={onOpenVariables} scriptsNote={scriptsNote} />}
-            </div>
-          )}
+          }
+        />
+
+        <div className="req-body-area" ref={panelRef} role="tabpanel" id={panelId} aria-labelledby={tabDomId(panelId, tab)}>
+          <div className="req-body-block">
+            {tab === "body" ? (
+              <>
+                <div className="editor-strip" role="toolbar" aria-label="Body tools">
+                  <div className="editor-strip-start">
+                    <select className="body-mode-select" value={def.bodyMode} onChange={(e) => onChange(bodyModePatch(def, e.target.value as BodyMode))} aria-label="Body type">
+                      {BODY_MODES.map((m) => (
+                        <option key={m} value={m}>
+                          {BODY_LABELS[m]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="editor-strip-end">
+                    {def.bodyMode === "json" && def.body.trim() !== "" && (
+                      <span className={`json-status ${problem ? "bad" : "ok"}`} title={problem ? "Invalid JSON" : "Valid JSON"}>
+                        <span className="json-status-text">{problem ? "Invalid JSON" : "Valid"}</span>
+                      </span>
+                    )}
+                    {def.bodyMode === "json" && (
+                      <button
+                        className={`link-btn small format-btn ${formatted ? "ok" : ""}`}
+                        onClick={() => {
+                          const next = formatJson(def.body);
+                          if (next !== null) {
+                            onChange({ body: next });
+                            confirmFormat();
+                          }
+                        }}
+                        disabled={problem !== null || def.body.trim() === ""}
+                        title="Format (Shift+Alt+F)"
+                      >
+                        <span className="icon-swap" data-active={formatted ? "b" : "a"} aria-hidden="true">
+                          <span className="icon-swap-item a" />
+                          <span className="icon-swap-item b">
+                            <CheckIcon size={11} />
+                          </span>
+                        </span>
+                        <span className="format-label">
+                          <span className="a">Format</span>
+                          <span className="b">Formatted</span>
+                        </span>
+                      </button>
+                    )}
+                    {def.bodyMode === "graphql" && (
+                      <button
+                        className={`link-btn small format-btn ${formatted ? "ok" : ""}`}
+                        onClick={() => {
+                          const query = formatGraphql(def.body);
+                          const variables = (def.graphqlVariables ?? "").trim() === "" ? null : formatJson(def.graphqlVariables ?? "");
+                          const patch: Partial<RequestDef> = {};
+                          if (query !== null) patch.body = query;
+                          if (variables !== null) patch.graphqlVariables = variables;
+                          if (Object.keys(patch).length) {
+                            onChange(patch);
+                            confirmFormat();
+                          }
+                        }}
+                        disabled={findGraphqlProblem(def.body) !== null || def.body.trim() === ""}
+                        title="Format the query and the variables (Shift+Alt+F in either box)"
+                      >
+                        <span className="icon-swap" data-active={formatted ? "b" : "a"} aria-hidden="true">
+                          <span className="icon-swap-item a" />
+                          <span className="icon-swap-item b">
+                            <CheckIcon size={11} />
+                          </span>
+                        </span>
+                        <span className="format-label">
+                          <span className="a">Format</span>
+                          <span className="b">Formatted</span>
+                        </span>
+                      </button>
+                    )}
+                    {(def.bodyMode === "json" || def.bodyMode === "text" || def.bodyMode === "graphql") && (
+                      <CopyMenu payload={bodyCopyPayload} disabled={def.body === ""} label="Copy body" />
+                    )}
+                  </div>
+                </div>
+                <BodyEditor
+                  toolbar={false}
+                  lineNumbers
+                  mode={def.bodyMode}
+                  body={def.body}
+                  formBody={def.formBody}
+                  placeholderVars={envVars}
+                  methodAllowsBody={methodAllowsBody}
+                  onModeChange={(bodyMode) => onChange(bodyModePatch(def, bodyMode))}
+                  onBodyChange={(b) => onChange({ body: b })}
+                  onFormChange={(formBody) => onChange({ formBody })}
+                  graphqlVariables={def.graphqlVariables}
+                  graphqlOperationName={def.graphqlOperationName}
+                  onGraphqlVariablesChange={(graphqlVariables) => onChange({ graphqlVariables })}
+                  onGraphqlOperationNameChange={(graphqlOperationName) => onChange({ graphqlOperationName })}
+                  graphqlErrorsFail={def.graphqlErrorsFail}
+                  onGraphqlErrorsFailChange={(fail) => onChange({ graphqlErrorsFail: fail ? undefined : false })}
+                />
+              </>
+            ) : (
+              <div className="req-details-body">
+                {tab === "params" && <KeyValueEditor rows={def.params} onChange={(rows) => onChange({ params: rows })} placeholderVars={envVars} />}
+                {tab === "auth" && <AuthEditor auth={def.auth} onChange={(a) => onChange({ auth: a })} placeholderVars={envVars} literalPath={literal.auth} envName={envName} onConvertLiteral={onConvertLiteral && literal.auth ? () => onConvertLiteral(literal.auth!) : undefined} />}
+                {tab === "headers" && <KeyValueEditor rows={def.headers} onChange={(rows) => onChange({ headers: rows })} placeholderVars={envVars} literalRows={literal.headerRows} />}
+                {tab === "scripts" && <ScriptsPanel def={def} onChange={onChange} scriptVars={scriptVars} onOpenVariables={onOpenVariables} scriptsNote={scriptsNote} />}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </>
