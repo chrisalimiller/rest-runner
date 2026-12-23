@@ -145,7 +145,7 @@ Differences from a run in the app:
 Open a saved run from **Quick open → Batch runs**, from the earlier sends picker in the response band, or the link after a run. It shows:
 
 - **Totals**: sent, passed, failed, total time, average, and 95th percentile response time. The sent count includes only requests that went out and shows how many selected rows were not sent.
-- **Status code chips**: counts per status code (and `Error` for no response). Click one to filter the list.
+- **Status code chips**: counts per status code (`Error` for no response, `Not sent` for rows that were not sent). Click one to filter the list.
 - **The run log**: start, settings, environment, scripts, any placeholders with no value, first failure, why the run stopped, and the final count. The sent count includes recorded sends. Rows that failed during preparation still count as failures. If you stop during the final post-response script, the log says all rows were already sent.
 - **Every call**, searchable by row, URL, CSV value, note or script output. Use the up and down arrow keys to move through calls. Each call shows its notes, the CSV values, the full request, the response body, and the response headers, plus a Scripts tab when scripts ran.
 

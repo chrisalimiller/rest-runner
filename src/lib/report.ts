@@ -141,7 +141,7 @@ export function toHtmlReport(run: Run, options?: { secrets?: readonly string[] }
     .map((e) => {
       const o = e.outcome;
       const res = o.ok ? o.response : null;
-      const status = e.sent === false ? "Not sent" : statusLabel(o);
+      const status = statusLabel(o, e.sent);
       const search = `${e.index + 1} ${status} ${o.request.url} ${Object.values(e.vars).join(" ")} ${scriptLogText(e)}`.toLowerCase();
       return `<details class="call ${e.failed ? "failed" : "passed"}" data-search="${esc(search)}">
 <summary><span class="row">#${e.index + 1}</span><span class="status ${statusClass(e)}">${esc(status)}</span><span class="ms">${durationOf(o)} ms</span><span class="url">${esc(o.request.method)} ${esc(o.request.url)}</span>${e.notes.length ? `<span class="note-flag" title="Has notes">●</span>` : ""}</summary>

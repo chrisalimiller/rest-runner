@@ -89,7 +89,8 @@ export function durationOf(outcome: SendOutcome): number {
   return outcome.ok ? outcome.response.durationMs : outcome.durationMs;
 }
 
-export function statusLabel(outcome: SendOutcome): string {
+export function statusLabel(outcome: SendOutcome, sent?: boolean): string {
+  if (sent === false) return "Not sent";
   return outcome.ok ? String(outcome.response.status) : "Error";
 }
 
@@ -106,7 +107,10 @@ function countSent(entries: RunEntry[]): number {
 export function runStats(run: Run): RunStats {
   const durations = run.entries.map((e) => durationOf(e.outcome)).sort((a, b) => a - b);
   const counts = new Map<string, number>();
-  for (const e of run.entries) counts.set(statusLabel(e.outcome), (counts.get(statusLabel(e.outcome)) ?? 0) + 1);
+  for (const e of run.entries) {
+    const label = statusLabel(e.outcome, e.sent);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
   const passed = run.entries.filter((e) => !e.failed).length;
   const sent = countSent(run.entries);
   const total = durations.reduce((s, d) => s + d, 0);
@@ -276,7 +280,7 @@ export function buildRun(input: RunInput): Run {
   }
   const firstFailure = entries.filter((e) => e.failed).sort((a, b) => a.outcome.sentAt.localeCompare(b.outcome.sentAt))[0];
   if (firstFailure) {
-    log.push({ at: firstFailure.outcome.sentAt, message: `First failure on row ${firstFailure.index + 1} (${statusLabel(firstFailure.outcome)}).` });
+    log.push({ at: firstFailure.outcome.sentAt, message: `First failure on row ${firstFailure.index + 1} (${statusLabel(firstFailure.outcome, firstFailure.sent)}).` });
   }
   const scriptFailures = entries.filter((e) => [e.preScript, e.postScript].some((s) => s?.error && !s.stopped) || [...(e.preScript?.tests ?? []), ...(e.postScript?.tests ?? [])].some((t) => !t.passed)).length;
   if (scriptFailures) log.push({ at: input.finishedAt, message: `Scripts failed or had failing tests on ${scriptFailures} ${scriptFailures === 1 ? "row" : "rows"}.` });

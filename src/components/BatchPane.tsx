@@ -10,7 +10,7 @@ import { csvIdentity } from "../lib/csvIdentity";
 import { statusClass } from "../lib/format";
 import { sendRequest } from "../lib/http";
 import { newId } from "../lib/ids";
-import { buildRun, entryNotes, type RunEntry } from "../lib/run";
+import { buildRun, entryNotes, statusLabel, type RunEntry } from "../lib/run";
 import { getRun, listRuns, saveRun } from "../lib/runStore";
 import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, selectionChangeNotice, type Marks } from "../lib/rowSelection";
 import { prepareRequest } from "../lib/request";
@@ -662,7 +662,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
                             <span className={`status ${statusClass(r.outcome.response.status)}`}>{r.outcome.response.status}</span>
                           ) : (
                             <span className="status bad" title={r.outcome.error}>
-                              {r.sent === false ? "Not sent" : "Error"}
+                              {statusLabel(r.outcome, r.sent)}
                             </span>
                           )}
                         </td>

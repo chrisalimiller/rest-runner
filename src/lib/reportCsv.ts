@@ -1,6 +1,6 @@
 import { certificateLabel } from "./certificates";
 import { describeGraphqlError, findGraphqlErrors } from "./graphqlErrors";
-import { durationOf } from "./run";
+import { durationOf, statusLabel } from "./run";
 import { maskSecrets } from "./secrets";
 import type { SendOutcome } from "./types";
 
@@ -93,7 +93,7 @@ export function callCells(o: SendOutcome | null | undefined, options: CsvOptions
   const res = o.ok ? o.response : null;
   const reqBody = o.request.body ?? "";
   return [
-    !sent ? "Not sent" : res ? String(res.status) : "Error",
+    statusLabel(o, sent),
     res?.statusText ?? "",
     durationOf(o),
     sent ? o.sentAt : "",

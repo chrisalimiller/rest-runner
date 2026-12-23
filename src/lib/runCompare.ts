@@ -96,8 +96,8 @@ function delta(base: number, current: number): Delta {
 /** Classifies one row. Returns null when both sides exist and nothing meaningful changed. */
 export function classifyRow(index: number, base: RunEntry | null, current: RunEntry | null): RowChange | null {
   if (!base && !current) return null;
-  const baseStatus = base ? statusLabel(base.outcome) : "";
-  const currentStatus = current ? statusLabel(current.outcome) : "";
+  const baseStatus = base ? statusLabel(base.outcome, base.sent) : "";
+  const currentStatus = current ? statusLabel(current.outcome, current.sent) : "";
   const baseMs = base ? durationOf(base.outcome) : null;
   const currentMs = current ? durationOf(current.outcome) : null;
   const out: RowChange = {

@@ -31,7 +31,7 @@ function runLabel(r: RunSummary): string {
 
 function statusCell(label: string, entry: RunEntry | null) {
   if (!entry) return <span className="muted">none</span>;
-  const cls = label === "Error" ? "bad" : statusClass(Number(label));
+  const cls = label === "Error" || label === "Not sent" ? "bad" : statusClass(Number(label));
   return <span className={`status ${cls}`}>{label}</span>;
 }
 
