@@ -211,13 +211,13 @@ describe("compareChoices", () => {
       s("other-req-same-csv", { requestId: "zzz", startedAt: "2026-10-23T00:00:00Z" }),
       s("same-old", { startedAt: "2026-10-20T00:00:00Z" }),
       s("same-new", { startedAt: "2026-10-21T00:00:00Z" }),
-      s("unrelated", { requestId: "q", csvName: "x.csv" }),
+      s("unrelated", { requestId: "q", csvName: "x.csv", csvId: "v1:x" }),
     ];
     expect(compareChoices(base, all).map((c) => c.run.id)).toEqual(["same-new", "same-old", "other-req-same-csv"]);
   });
   it("falls back to method, url and name for runs saved without a request id", () => {
     const base = s("base", { requestId: undefined, csvName: "a.csv" });
-    const all = [s("same", { requestId: undefined, csvName: "b.csv" }), s("diff", { requestId: undefined, csvName: "b.csv", urlTemplate: "https://z" })];
+    const all = [s("same", { requestId: undefined, csvName: "b.csv" }), s("diff", { requestId: undefined, csvName: "b.csv", urlTemplate: "https://z", csvId: "v1:x" })];
     expect(compareChoices(base, all).map((c) => c.run.id)).toEqual(["same"]);
   });
   it("puts runs of the same data ahead of newer ones, and counts a renamed copy as the same CSV", () => {
