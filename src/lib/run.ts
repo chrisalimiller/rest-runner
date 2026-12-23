@@ -51,6 +51,8 @@ export interface RunSummary {
   startedAt: string;
   finishedAt: string;
   end: BatchEnd;
+  /** Set when something unexpected ended the run early; `end` is then "cancelled". */
+  error?: string;
   options: BatchOptions;
   completed: number;
   passed: number;
@@ -195,6 +197,7 @@ export interface RunInput {
   startedAt: string;
   finishedAt: string;
   end: BatchEnd;
+  error?: string;
   results: BatchItemResult[];
   /** Placeholders the request uses that neither the CSV nor the environment fills. */
   missingPlaceholders: string[];
@@ -262,8 +265,9 @@ export function buildRun(input: RunInput): Run {
   }
   const scriptFailures = entries.filter((e) => e.preScript?.error || e.postScript?.error || [...(e.preScript?.tests ?? []), ...(e.postScript?.tests ?? [])].some((t) => !t.passed)).length;
   if (scriptFailures) log.push({ at: input.finishedAt, message: `Scripts failed or had failing tests on ${scriptFailures} ${scriptFailures === 1 ? "row" : "rows"}.` });
-  const endMessage =
-    input.end === "cancelled"
+  const endMessage = input.error
+    ? `The run ended early because of an unexpected error: ${input.error}. Results up to then were kept.`
+    : input.end === "cancelled"
       ? "Stopped by you before all rows were sent."
       : input.end === "stopped-on-failure"
         ? "Stopped after a failure (\"Stop on first failure\" was on)."
@@ -288,6 +292,7 @@ export function buildRun(input: RunInput): Run {
     startedAt: input.startedAt,
     finishedAt: input.finishedAt,
     end: input.end,
+    ...(input.error ? { error: input.error } : {}),
     options: input.options,
     completed: entries.length,
     passed,

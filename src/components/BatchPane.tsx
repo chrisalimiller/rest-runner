@@ -15,6 +15,7 @@ import { getRun, listRuns, saveRun } from "../lib/runStore";
 import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, type Marks } from "../lib/rowSelection";
 import { prepareRequest } from "../lib/request";
 import { classifyPlaceholders, retryContext } from "../lib/batchContext";
+import { settleBatch } from "../lib/batchRun";
 import { requestScriptRunner } from "../lib/requestScripts";
 import type { ScriptExportInput } from "../lib/scriptExport";
 import { isPlainObject, load, save } from "../lib/storage";
@@ -115,6 +116,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [savedRunId, setSavedRunId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
   /** Rows sent by the current run: all CSV rows, or just the failed ones in a re-run. */
   const [total, setTotal] = useState(0);
   const snapshotRef = useRef<RunSnapshot | null>(null);
@@ -277,6 +279,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     setShowPreview(false);
     setSavedRunId(null);
     setSaveError(null);
+    setRunError(null);
     const t0 = Date.now();
     setStartedAt(t0);
     setElapsed(0);
@@ -289,19 +292,13 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     snapshotRef.current = { def: snapshot, options: runOptions, rules: runRules, file: runFile, environment: runEnvironment };
     const startVars = { ...scriptVars };
     const all: BatchItemResult[] = [];
-    const result = await runBatch(
-      snapshot,
-      runRows,
-      runOptions,
-      sendRequest,
+    const { end: result, error } = await settleBatch(
+      (signal, onResult) => runBatch(snapshot, runRows, runOptions, sendRequest, onResult, signal, envVars, { runner: requestScriptRunner(), vars: startVars }, indices),
+      controller,
       (r) => {
         all.push(r);
         bufferRef.current.push(r);
       },
-      controller.signal,
-      envVars,
-      { runner: requestScriptRunner(), vars: startVars },
-      indices,
     );
     const rest = bufferRef.current;
     bufferRef.current = [];
@@ -309,9 +306,11 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     // The run is over whether or not saving it works, so leave "Running" before saving.
     setElapsed(Date.now() - t0);
     setEnd(result);
+    setRunError(error ?? null);
     setRunning(false);
     abortRef.current = null;
-    if (all.length > 0) {
+    if (all.length === 0) return;
+    try {
       const run = buildRun({
         id: newId(),
         request: snapshot,
@@ -323,6 +322,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
         startedAt: new Date(t0).toISOString(),
         finishedAt: new Date().toISOString(),
         end: result,
+        error,
         results: all,
         missingPlaceholders: runMissing,
         environmentName: runEnvironment.environmentName,
@@ -330,13 +330,11 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
         captureRules: runRules,
         captureSecrets: usableSecrets(storedSecrets()),
       });
-      try {
-        await saveRun(run);
-        setSavedRunId(run.id);
-        onRunSaved(run.id);
-      } catch (e) {
-        setSaveError(`The run finished but could not be saved: ${e instanceof Error ? e.message : String(e)}`);
-      }
+      await saveRun(run);
+      setSavedRunId(run.id);
+      onRunSaved(run.id);
+    } catch (e) {
+      setSaveError(`The run finished but could not be saved: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
@@ -610,7 +608,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
           </div>
           <div className="batch-tiles">
             <div className="batch-tile">
-              <span className="muted small batch-tile-label"><span>{running ? "Running" : end ? describeEnd(end) : ""}{" ·"}</span><RunEnvironmentLabel run={runEnvironment} current={environment} /></span>
+              <span className="muted small batch-tile-label"><span>{running ? "Running" : runError ? "Stopped by an error" : end ? describeEnd(end) : ""}{" ·"}</span><RunEnvironmentLabel run={runEnvironment} current={environment} /></span>
               <strong>
                 {done} / {total}
               </strong>
@@ -637,6 +635,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
               </button>
             )}
           </div>
+          {runError && <p className="warning small" role="alert">The run ended early because of an unexpected error: {runError}. Results up to then were kept.</p>}
           {saveError && <p className="warning small">{saveError}</p>}
         </div>
       )}
