@@ -6,9 +6,11 @@ export interface RunEnvironment {
   environmentDetails?: { id: string | null; color?: EnvColor };
 }
 
+export const environmentDisplayName = (env: Environment) => (env.name.trim() ? env.name : "(unnamed)");
+
 export function captureRunEnvironment(env: Environment | null | undefined) {
   return {
-    environmentName: env ? env.name || "(unnamed)" : "",
+    environmentName: env ? environmentDisplayName(env) : "",
     environmentDetails: { id: env?.id ?? null, color: env?.color },
   };
 }

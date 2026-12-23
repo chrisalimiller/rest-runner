@@ -355,6 +355,7 @@ export interface MetricAlert {
   name: string;
   /** The value as the page shows it ("12.5", "1.5 KB"). */
   text: string;
+  field: BlockField;
 }
 
 const SEVERITY: Record<string, number> = { warning: 1, critical: 2 };
@@ -376,7 +377,7 @@ export function newAlerts(samples: readonly Sample[], previous: ReadonlyMap<stri
     const now = severity(s.value, s.field);
     const before = previous.get(s.metricKey);
     if (now === 0 || !before || before.at >= at || severity(before.value, s.field) >= now) continue;
-    out.push({ metricKey: s.metricKey, tone: now === 2 ? "critical" : "warning", name: s.name, text: formatFieldValue(s.value, s.field.format === "text" ? "number" : s.field.format) });
+    out.push({ metricKey: s.metricKey, tone: now === 2 ? "critical" : "warning", name: s.name, text: formatFieldValue(s.value, s.field.format === "text" ? "number" : s.field.format), field: s.field });
   }
   return out;
 }
@@ -384,7 +385,7 @@ export function newAlerts(samples: readonly Sample[], previous: ReadonlyMap<stri
 const MAX_NAMED = 3;
 
 /** The one notice for a run's alerts: "Sales: Error rate is now critical (12)", or a count and the first few names. Empty for none. */
-export function alertMessage(toolName: string, alerts: readonly MetricAlert[], environmentName?: string): string {
+export function alertMessage(toolName: string, alerts: readonly Omit<MetricAlert, "field">[], environmentName?: string): string {
   const tool = toolName.trim() || "Tool";
   const subject = environmentName === undefined ? tool : `${tool} on ${environmentName}`;
   if (alerts.length === 0) return "";
@@ -436,8 +437,9 @@ export function metricsRecorder(sink: MetricsSink, onAlerts: (tool: Tool, alerts
     onWritten(tool.id);
     const current = await Promise.all(alerts.map(async (alert) => {
       if (!sink.newest) return true;
-      const latest = await sink.newest(tool.id, alert.metricKey);
-      return latest?.at === at;
+      const latest = await sink.newest(tool.id, alert.metricKey).catch(() => undefined);
+      // A newer reading only withdraws the notice when it matches another rule; one that is as bad raises no notice of its own.
+      return !latest || severity(latest.value, alert.field) === SEVERITY[alert.tone];
     }));
     const active = alerts.filter((_, i) => current[i]);
     if (active.length > 0 && live().has(tool.id)) {

@@ -194,6 +194,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   const on = tool ? resolveToolEnvironment(tool, environments, appEnvironmentId) : null;
   const environment = on?.usable ? on.environment : null;
   const toolEnvironmentId = on && !on.usable ? on.environmentId : environment?.id ?? null;
+  const toolEnvironmentName = on && !on.usable ? "Deleted environment" : environmentLabel(environment);
   const questionCurrent = active && asking && on?.usable && asking.toolId === tool?.id
     && asking.environmentId === (environment?.id ?? null) && asking.environmentName === environmentLabel(environment);
   useEffect(() => {
@@ -593,7 +594,7 @@ export function ToolsApp({ active, shell, command }: Props) {
         environmentName: st.answersFrom?.name,
         metricEnvironmentId: toolEnvironmentId,
         metricEnvironmentName: st.answersFrom && st.answersFrom.id !== toolEnvironmentId
-          ? on && !on.usable ? "Deleted environment" : environmentLabel(environment)
+          ? toolEnvironmentName
           : undefined,
         history: async (toolId, key) => {
           const points = await Promise.race([seriesFor(toolId, key), timeout]);
@@ -870,6 +871,7 @@ export function ToolsApp({ active, shell, command }: Props) {
                   onRunAction: (callId) => void runAction(buildSession, draft ?? tool, callId),
                   guard,
                   environmentId: toolEnvironmentId,
+                  environmentName: toolEnvironmentName,
                   blocked: blockedBy(buildState, draft ?? tool),
                   retryAlone: (callId) => retryAlone(draft ?? tool, buildState, callId, findRequest, displayedEnvironment),
                 }}
@@ -898,6 +900,7 @@ export function ToolsApp({ active, shell, command }: Props) {
                   onRunAction: (callId) => void runAction(session, tool, callId),
                   guard,
                   environmentId: toolEnvironmentId,
+                  environmentName: toolEnvironmentName,
                   blocked: blockedBy(state),
                   retryAlone: (callId) => retryAlone(tool, state, callId, findRequest, displayedEnvironment),
                   onOpenRequest: shell.onOpenRequest,

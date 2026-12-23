@@ -492,7 +492,7 @@ describe("alerts", () => {
   const AT = 200;
 
   it("raises one alert when a critical rule starts to match", () => {
-    expect(newAlerts([sample(95)], prev(50), AT)).toEqual([{ metricKey: "k", tone: "critical", name: "CPU", text: "95" }]);
+    expect(newAlerts([sample(95)], prev(50), AT)).toMatchObject([{ metricKey: "k", tone: "critical", name: "CPU", text: "95" }]);
   });
 
   it("raises a warning when a warning rule starts to match", () => {

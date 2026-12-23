@@ -1,5 +1,5 @@
 import type { Environment } from "../environments";
-import type { RunEnvironment } from "../runEnvironment";
+import { environmentDisplayName, type RunEnvironment } from "../runEnvironment";
 import { evaluateAssertionAsync } from "./assertions";
 import type { TestRun } from "./testRun";
 import type { Assertion, CaseResult, Check } from "./types";
@@ -14,7 +14,7 @@ export function caseDiscLabel(passed: boolean, tried: RunEnvironment | undefined
   const base = passed ? "Passed" : "Failed";
   if (tried?.environmentName === undefined) return base;
   const name = tried.environmentName || "No environment";
-  const currentName = current ? current.name || "(unnamed)" : "";
+  const currentName = current ? environmentDisplayName(current) : "";
   const changed = tried.environmentName !== currentName
     || (tried.environmentDetails !== undefined && tried.environmentDetails.id !== (current?.id ?? null));
   const where = tried.environmentName ? `on ${name}` : name;
