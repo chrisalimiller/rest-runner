@@ -395,328 +395,331 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
 
   return (
     <section className={`batch ${wide ? "wide" : ""}`}>
-      <div className="batch-setup">
-        <div className="batch-file">
-          <input ref={inputRef} type="file" accept=".csv,.tsv,.txt,text/csv" hidden onChange={(e) => void onPick(e.target.files?.[0])} />
-          <button className="secondary" onClick={() => inputRef.current?.click()} disabled={running}>
-            {file ? "Change CSV…" : "Choose CSV…"}
-          </button>
-          {file ? (
-            <span>
-              <strong>{file.name}</strong>{" "}
-              <span className="muted">
-                · {rows.length} rows · {columns.length} columns
+      <div className="batch-scroll">
+        <div className="batch-setup">
+          <div className="batch-file">
+            <input ref={inputRef} type="file" accept=".csv,.tsv,.txt,text/csv" hidden onChange={(e) => void onPick(e.target.files?.[0])} />
+            <button className="secondary" onClick={() => inputRef.current?.click()} disabled={running}>
+              {file ? "Change CSV…" : "Choose CSV…"}
+            </button>
+            {file ? (
+              <span>
+                <strong>{file.name}</strong>{" "}
+                <span className="muted">
+                  · {rows.length} rows · {columns.length} columns
+                </span>
               </span>
-            </span>
-          ) : (
-            <span className="muted">Choose a CSV whose columns match your {"{{placeholders}}"}. Each row becomes one request.</span>
+            ) : (
+              <span className="muted">Choose a CSV whose columns match your {"{{placeholders}}"}. Each row becomes one request.</span>
+            )}
+          </div>
+
+          {fileError && <p className="warning small">{fileError}</p>}
+          {file && fileChanged && (
+            <p className="warning small" role="status">
+              {file.name} has changed since its rows were last selected, so that selection was cleared and all rows are selected.
+            </p>
           )}
-        </div>
+          {file && !wide && <RowPicker key={file.id} csv={file.data} selected={selected} onChange={setSelection} statuses={statuses} hasHistory={statuses.size > 0} disabled={running} />}
+          {file?.data.warnings.map((w) => (
+            <p key={w} className="warning small">
+              {w}
+            </p>
+          ))}
 
-        {fileError && <p className="warning small">{fileError}</p>}
-        {file && fileChanged && (
-          <p className="warning small" role="status">
-            {file.name} has changed since its rows were last selected, so that selection was cleared and all rows are selected.
-          </p>
-        )}
-        {file && !wide && <RowPicker key={file.id} csv={file.data} selected={selected} onChange={setSelection} statuses={statuses} hasHistory={statuses.size > 0} disabled={running} />}
-        {file?.data.warnings.map((w) => (
-          <p key={w} className="warning small">
-            {w}
-          </p>
-        ))}
-
-        {file && (
-          <div className="placeholder-check small">
-            {placeholders.length === 0 && (
-              <span className="warning">
-                The request has no {"{{placeholders}}"}, so every row sends the same request.
-              </span>
-            )}
-            {matched.length > 0 && (
-              <span>
-                Filled from CSV:{" "}
-                {matched.map((p) => (
-                  <code key={p} className="chip ok">
-                    {p}
-                  </code>
-                ))}
-              </span>
-            )}
-            {fromEnv.length > 0 && (
-              <span>
-                From {envName ?? "environment"}:{" "}
-                {fromEnv.map((p) => (
-                  <code key={p} className="chip env">
-                    {p}
-                  </code>
-                ))}
-              </span>
-            )}
-            {fromScripts.length > 0 && (
-              <span>
-                From scripts:{" "}
-                {fromScripts.map((p) => (
-                  <code key={p} className="chip env">
-                    {p}
-                  </code>
-                ))}
-              </span>
-            )}
-            {scriptLabel && <span className="muted">The {scriptLabel} {scriptLabel.includes(" and ") ? "scripts run" : "script runs"} for every row.</span>}
-            {missing.length > 0 && (
-              <span className="warning">
-                No column or environment value (sent as written):{" "}
-                {missing.map((p) => (
-                  <code key={p} className="chip bad">
-                    {p}
-                  </code>
-                ))}
-              </span>
-            )}
-            {unused.length > 0 && (
-              <span className="muted">
-                Unused columns:{" "}
-                {unused.map((p) => (
-                  <code key={p} className="chip">
-                    {p}
-                  </code>
-                ))}
-              </span>
-            )}
-          </div>
-        )}
-
-        <div className="batch-options">
-          <PresetField
-            label="Concurrent requests"
-            value={options.concurrency}
-            presets={[1, 5, 10, 25]}
-            min={1}
-            max={50}
-            step={1}
-            disabled={running}
-            onChange={(v) => setOptions({ ...options, concurrency: v })}
-          />
-          <PresetField
-            label="Delay between requests"
-            value={options.delayMs}
-            presets={[0, 100, 250, 500, 1000]}
-            min={0}
-            max={600000}
-            step={100}
-            unit="ms"
-            format={(v) => (v === 1000 ? "1 s" : `${v} ms`)}
-            disabled={running}
-            onChange={(v) => setOptions({ ...options, delayMs: v })}
-          />
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={options.httpErrorsFail}
-              disabled={running}
-              onChange={(e) => setOptions({ ...options, httpErrorsFail: e.target.checked })}
-            />
-            Count 4xx/5xx as failures
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={options.stopOnFailure}
-              disabled={running}
-              onChange={(e) => setOptions({ ...options, stopOnFailure: e.target.checked })}
-            />
-            Stop on first failure
-          </label>
-          <div className="run-actions">
-          <button
-            className="secondary"
-            onClick={() => setShowExport((s) => !s)}
-            disabled={running || def.url.trim() === ""}
-            title="Show this batch as a Python or Bash script to copy or save"
-          >
-            {showExport ? "Hide export" : "Export script…"}
-          </button>
-          <button className="secondary" onClick={() => setShowPreview((s) => !s)} disabled={!file || chosen.length === 0 || running}>
-            {showPreview ? "Hide preview" : "Preview"}
-          </button>
-          <button
-            type="button"
-            className={`send batch-send ${running ? "cancel running" : ""}`}
-            onClick={() => (running ? stop() : void start())}
-            disabled={!running && (!file || chosen.length === 0 || def.url.trim() === "")}
-          >
-            <span className="batch-send-a" aria-hidden={running}>
-              {chosen.length === 0 ? "Select rows to run" : `Run ${chosen.length} ${chosen.length === 1 ? "request" : "requests"}`}
-            </span>
-            <span className="batch-send-b" aria-hidden={!running}>
-              Stop
-            </span>
-          </button>
-          </div>
-        </div>
-      </div>
-
-      <details className="batch-capture" open={captureRules.length > 0}>
-        <summary className="capture-summary small">Capture response values{captureRules.length > 0 ? ` (${captureRules.length})` : ""}</summary>
-        <CaptureEditor
-          rules={captureRules}
-          onChange={changeCaptures}
-          disabled={running}
-          hint="Add a column to save a value from each response, such as $.data.account.status, with the run. It appears in the run report and both exports."
-          loadSample={loadSample}
-        />
-      </details>
-
-      {showExport && !running && <ScriptExportPanel input={exportInput} />}
-
-      {showPreview && file && (
-        <div className="batch-preview">
-          <p className="muted small">
-            The first {Math.min(3, chosen.length)} selected requests as they will be sent
-            {(def.preScript ?? "").trim() ? " (before the pre-request script runs, so values it sets are not filled in yet)" : ""}:
-          </p>
-          {chosen.slice(0, 3).map((i) => {
-            const p = prepareRequest(def, { ...envVars, ...scriptVars, ...rows[i] });
-            return (
-              <pre key={i} className="code-view">
-                <span className="muted">Row {i + 1}</span>
-                {"\n"}
-                {`${p.method} ${p.url}\n`}
-                {p.headers.map(([k, v]) => `${k}: ${v}\n`).join("")}
-                {p.body ? (
-                  <>
-                    {"\n"}
-                    <RainbowText text={p.body} />
-                  </>
-                ) : (
-                  ""
-                )}
-              </pre>
-            );
-          })}
-        </div>
-      )}
-
-      {(running || end || results.length > 0) && (
-        <div className="batch-progress">
-          <div className="batch-track" style={{ "--p": Math.min(1, Math.max(0, pct / 100)) } as React.CSSProperties}>
-            <RunnerMark live={running} className={running ? "" : "idle"} />
-            <div className="progress-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-              <div className={`progress-fill ${failed ? "has-failures" : ""}`} style={{ transform: `scaleX(${Math.min(1, Math.max(0, pct / 100))})` }} />
-            </div>
-          </div>
-          <div className="batch-tiles">
-            <div className="batch-tile">
-              <span className="muted small batch-tile-label"><span>{running ? "Running" : runError ? "Stopped by an error" : end ? describeEnd(end) : ""}{" ·"}</span><RunEnvironmentLabel run={runEnvironment} current={environment} /></span>
-              <strong>
-                {done} / {total}
-              </strong>
-            </div>
-            <div className="batch-tile">
-              <span className="muted small">Passed</span>
-              <strong className="status ok">{passed}</strong>
-            </div>
-            <div className="batch-tile">
-              <span className="muted small">Failed</span>
-              <strong className={failed ? "status bad" : "muted"}>{failed}</strong>
-            </div>
-            <div className="batch-tile">
-              <span className="muted small">Elapsed</span>
-              <strong>{formatElapsed(elapsed)}</strong>
-            </div>
-            <div className="batch-tile">
-              <span className="muted small">Average</span>
-              <strong>{avgMs} ms</strong>
-            </div>
-            {savedRunId && !running && (
-              <button className="link-btn" onClick={() => onOpenRun(savedRunId)}>
-                Open in run explorer and export reports →
-              </button>
-            )}
-          </div>
-          {runError && <p className="warning small" role="alert">The run ended early because of an unexpected error: {runError}. Results up to then were kept.</p>}
-          {saveError && <p className="warning small">{saveError}</p>}
-        </div>
-      )}
-
-      {results.length > 0 && (
-        <div className="batch-results">
-          <div className="results-list">
-            <div className="results-toolbar">
-              <label className="radio">
-                <input type="radio" checked={filter === "all"} onChange={() => { setFilter("all"); setLimit(PAGE_SIZE); }} /> All ({sorted.length})
-              </label>
-              <label className="radio">
-                <input type="radio" checked={filter === "failed"} onChange={() => { setFilter("failed"); setLimit(PAGE_SIZE); }} /> Failed ({failed})
-              </label>
-              <button
-                className="link-btn"
-                onClick={() => void rerunFailed()}
-                disabled={rerunReason !== null || !snapshotRef.current}
-                title={rerunReason ?? "Send only the failed rows again. Saved as a new run; row numbers stay the same."}
-                aria-describedby={retryShown ? retryNoteId : undefined}
-                aria-label={rerunReason ? `${rerunLabel(failed)} (unavailable: ${rerunReason})` : `${rerunLabel(failed)} rows again as a new run`}
-              >
-                {rerunLabel(failed)}
-              </button>
-            </div>
-            {retryShown && (
-              <p id={retryNoteId} className={`small retry-note ${retryShown.environmentChanged ? "warning" : "muted"}`}>
-                {retryShown.note}
-              </p>
-            )}
-            <div className="results-scroll">
-              <table className="results">
-                <thead>
-                  <tr>
-                    <th>Row</th>
-                    <th>Status</th>
-                    <th>Time</th>
-                    <th>URL</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visible.map((r) => (
-                    <tr
-                      key={r.index}
-                      className={`${selectedCall === r.index ? "selected" : ""} ${r.failed ? "failed" : ""}`}
-                      onClick={() => setSelected(r.index)}
-                    >
-                      <td>{r.index + 1}</td>
-                      <td>
-                        {r.outcome.ok ? (
-                          <span className={`status ${statusClass(r.outcome.response.status)}`}>{r.outcome.response.status}</span>
-                        ) : (
-                          <span className="status bad" title={r.outcome.error}>
-                            {r.sent === false ? "Not sent" : "Error"}
-                          </span>
-                        )}
-                      </td>
-                      <td>{r.outcome.ok ? r.outcome.response.durationMs : r.outcome.durationMs} ms</td>
-                      <td className="url-cell" title={r.outcome.request.url}>
-                        {r.outcome.request.url}
-                      </td>
-                    </tr>
+          {file && (
+            <div className="placeholder-check small">
+              {placeholders.length === 0 && (
+                <span className="warning">
+                  The request has no {"{{placeholders}}"}, so every row sends the same request.
+                </span>
+              )}
+              {matched.length > 0 && (
+                <span>
+                  Filled from CSV:{" "}
+                  {matched.map((p) => (
+                    <code key={p} className="chip ok">
+                      {p}
+                    </code>
                   ))}
-                </tbody>
-              </table>
-              {filtered.length > visible.length && (
-                <button className="link-btn show-more" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
-                  Showing {visible.length} of {filtered.length}. Show {Math.min(PAGE_SIZE, filtered.length - visible.length)} more
+                </span>
+              )}
+              {fromEnv.length > 0 && (
+                <span>
+                  From {envName ?? "environment"}:{" "}
+                  {fromEnv.map((p) => (
+                    <code key={p} className="chip env">
+                      {p}
+                    </code>
+                  ))}
+                </span>
+              )}
+              {fromScripts.length > 0 && (
+                <span>
+                  From scripts:{" "}
+                  {fromScripts.map((p) => (
+                    <code key={p} className="chip env">
+                      {p}
+                    </code>
+                  ))}
+                </span>
+              )}
+              {scriptLabel && <span className="muted">The {scriptLabel} {scriptLabel.includes(" and ") ? "scripts run" : "script runs"} for every row.</span>}
+              {missing.length > 0 && (
+                <span className="warning">
+                  No column or environment value (sent as written):{" "}
+                  {missing.map((p) => (
+                    <code key={p} className="chip bad">
+                      {p}
+                    </code>
+                  ))}
+                </span>
+              )}
+              {unused.length > 0 && (
+                <span className="muted">
+                  Unused columns:{" "}
+                  {unused.map((p) => (
+                    <code key={p} className="chip">
+                      {p}
+                    </code>
+                  ))}
+                </span>
+              )}
+            </div>
+          )}
+
+          <div className="batch-options">
+            <PresetField
+              label="Concurrent requests"
+              value={options.concurrency}
+              presets={[1, 5, 10, 25]}
+              min={1}
+              max={50}
+              step={1}
+              disabled={running}
+              onChange={(v) => setOptions({ ...options, concurrency: v })}
+            />
+            <PresetField
+              label="Delay between requests"
+              value={options.delayMs}
+              presets={[0, 100, 250, 500, 1000]}
+              min={0}
+              max={600000}
+              step={100}
+              unit="ms"
+              format={(v) => (v === 1000 ? "1 s" : `${v} ms`)}
+              disabled={running}
+              onChange={(v) => setOptions({ ...options, delayMs: v })}
+            />
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={options.httpErrorsFail}
+                disabled={running}
+                onChange={(e) => setOptions({ ...options, httpErrorsFail: e.target.checked })}
+              />
+              Count 4xx/5xx as failures
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={options.stopOnFailure}
+                disabled={running}
+                onChange={(e) => setOptions({ ...options, stopOnFailure: e.target.checked })}
+              />
+              Stop on first failure
+            </label>
+          </div>
+        </div>
+
+        <details className="batch-capture" open={captureRules.length > 0}>
+          <summary className="capture-summary small">Capture response values{captureRules.length > 0 ? ` (${captureRules.length})` : ""}</summary>
+          <CaptureEditor
+            rules={captureRules}
+            onChange={changeCaptures}
+            disabled={running}
+            hint="Add a column to save a value from each response, such as $.data.account.status, with the run. It appears in the run report and both exports."
+            loadSample={loadSample}
+          />
+        </details>
+
+        {showExport && !running && <ScriptExportPanel input={exportInput} />}
+
+        {showPreview && file && (
+          <div className="batch-preview">
+            <p className="muted small">
+              The first {Math.min(3, chosen.length)} selected requests as they will be sent
+              {(def.preScript ?? "").trim() ? " (before the pre-request script runs, so values it sets are not filled in yet)" : ""}:
+            </p>
+            {chosen.slice(0, 3).map((i) => {
+              const p = prepareRequest(def, { ...envVars, ...scriptVars, ...rows[i] });
+              return (
+                <pre key={i} className="code-view">
+                  <span className="muted">Row {i + 1}</span>
+                  {"\n"}
+                  {`${p.method} ${p.url}\n`}
+                  {p.headers.map(([k, v]) => `${k}: ${v}\n`).join("")}
+                  {p.body ? (
+                    <>
+                      {"\n"}
+                      <RainbowText text={p.body} />
+                    </>
+                  ) : (
+                    ""
+                  )}
+                </pre>
+              );
+            })}
+          </div>
+        )}
+
+        {(running || end || results.length > 0) && (
+          <div className="batch-progress">
+            <div className="batch-track" style={{ "--p": Math.min(1, Math.max(0, pct / 100)) } as React.CSSProperties}>
+              <RunnerMark live={running} className={running ? "" : "idle"} />
+              <div className="progress-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                <div className={`progress-fill ${failed ? "has-failures" : ""}`} style={{ transform: `scaleX(${Math.min(1, Math.max(0, pct / 100))})` }} />
+              </div>
+            </div>
+            <div className="batch-tiles">
+              <div className="batch-tile">
+                <span className="muted small batch-tile-label"><span>{running ? "Running" : runError ? "Stopped by an error" : end ? describeEnd(end) : ""}{" ·"}</span><RunEnvironmentLabel run={runEnvironment} current={environment} /></span>
+                <strong>
+                  {done} / {total}
+                </strong>
+              </div>
+              <div className="batch-tile">
+                <span className="muted small">Passed</span>
+                <strong className="status ok">{passed}</strong>
+              </div>
+              <div className="batch-tile">
+                <span className="muted small">Failed</span>
+                <strong className={failed ? "status bad" : "muted"}>{failed}</strong>
+              </div>
+              <div className="batch-tile">
+                <span className="muted small">Elapsed</span>
+                <strong>{formatElapsed(elapsed)}</strong>
+              </div>
+              <div className="batch-tile">
+                <span className="muted small">Average</span>
+                <strong>{avgMs} ms</strong>
+              </div>
+              {savedRunId && !running && (
+                <button className="link-btn" onClick={() => onOpenRun(savedRunId)}>
+                  Open in run explorer and export reports →
                 </button>
               )}
             </div>
+            {runError && <p className="warning small" role="alert">The run ended early because of an unexpected error: {runError}. Results up to then were kept.</p>}
+            {saveError && <p className="warning small">{saveError}</p>}
           </div>
-          <div className="result-detail">
-            {selectedEntry ? (
-              <CallDetail entry={selectedEntry} />
-            ) : (
-              <p className="muted small">Click a row to see its request and response.</p>
-            )}
+        )}
+
+        {results.length > 0 && (
+          <div className="batch-results">
+            <div className="results-list">
+              <div className="results-toolbar">
+                <label className="radio">
+                  <input type="radio" checked={filter === "all"} onChange={() => { setFilter("all"); setLimit(PAGE_SIZE); }} /> All ({sorted.length})
+                </label>
+                <label className="radio">
+                  <input type="radio" checked={filter === "failed"} onChange={() => { setFilter("failed"); setLimit(PAGE_SIZE); }} /> Failed ({failed})
+                </label>
+                <button
+                  className="link-btn"
+                  onClick={() => void rerunFailed()}
+                  disabled={rerunReason !== null || !snapshotRef.current}
+                  title={rerunReason ?? "Send only the failed rows again. Saved as a new run; row numbers stay the same."}
+                  aria-describedby={retryShown ? retryNoteId : undefined}
+                  aria-label={rerunReason ? `${rerunLabel(failed)} (unavailable: ${rerunReason})` : `${rerunLabel(failed)} rows again as a new run`}
+                >
+                  {rerunLabel(failed)}
+                </button>
+              </div>
+              {retryShown && (
+                <p id={retryNoteId} className={`small retry-note ${retryShown.environmentChanged ? "warning" : "muted"}`}>
+                  {retryShown.note}
+                </p>
+              )}
+              <div className="results-scroll">
+                <table className="results">
+                  <thead>
+                    <tr>
+                      <th>Row</th>
+                      <th>Status</th>
+                      <th>Time</th>
+                      <th>URL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visible.map((r) => (
+                      <tr
+                        key={r.index}
+                        className={`${selectedCall === r.index ? "selected" : ""} ${r.failed ? "failed" : ""}`}
+                        onClick={() => setSelected(r.index)}
+                      >
+                        <td>{r.index + 1}</td>
+                        <td>
+                          {r.outcome.ok ? (
+                            <span className={`status ${statusClass(r.outcome.response.status)}`}>{r.outcome.response.status}</span>
+                          ) : (
+                            <span className="status bad" title={r.outcome.error}>
+                              {r.sent === false ? "Not sent" : "Error"}
+                            </span>
+                          )}
+                        </td>
+                        <td>{r.outcome.ok ? r.outcome.response.durationMs : r.outcome.durationMs} ms</td>
+                        <td className="url-cell" title={r.outcome.request.url}>
+                          {r.outcome.request.url}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {filtered.length > visible.length && (
+                  <button className="link-btn show-more" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
+                    Showing {visible.length} of {filtered.length}. Show {Math.min(PAGE_SIZE, filtered.length - visible.length)} more
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="result-detail">
+              {selectedEntry ? (
+                <CallDetail entry={selectedEntry} />
+              ) : (
+                <p className="muted small">Click a row to see its request and response.</p>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
+
+      <div className="run-actions">
+        <button
+          className="secondary"
+          onClick={() => setShowExport((s) => !s)}
+          disabled={running || def.url.trim() === ""}
+          title="Show this batch as a Python or Bash script to copy or save"
+        >
+          {showExport ? "Hide export" : "Export script…"}
+        </button>
+        <button className="secondary" onClick={() => setShowPreview((s) => !s)} disabled={!file || chosen.length === 0 || running}>
+          {showPreview ? "Hide preview" : "Preview"}
+        </button>
+        <button
+          type="button"
+          className={`send batch-send ${running ? "cancel running" : ""}`}
+          onClick={() => (running ? stop() : void start())}
+          disabled={!running && (!file || chosen.length === 0 || def.url.trim() === "")}
+        >
+          <span className="batch-send-a" aria-hidden={running}>
+            {chosen.length === 0 ? "Select rows to run" : `Run ${chosen.length} ${chosen.length === 1 ? "request" : "requests"}`}
+          </span>
+          <span className="batch-send-b" aria-hidden={!running}>
+            Stop
+          </span>
+        </button>
+      </div>
       {prodAsk && prodAsk.envId === currentEnvId && (
         <ConfirmProductionDialog
           envName={prodAsk.envName}
