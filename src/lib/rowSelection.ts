@@ -121,6 +121,10 @@ export function latestOnly(): () => () => boolean {
 }
 
 
+export function selectionChangeNotice({ name }: { name: string; selectedCount: number; rowCount: number }): string {
+  return `${name} has changed since its rows were last selected, so that selection was cleared and all rows are selected.`;
+}
+
 const SELECTION_KEY = "rest-runner.batch-selection";
 const MAX_REMEMBERED = 50;
 

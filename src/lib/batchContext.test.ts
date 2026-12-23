@@ -23,15 +23,15 @@ describe("retryContext", () => {
     expect(context(staging).missing).toEqual(["set", "nope"]);
     expect(context(staging, {} as { base: string }).missing).toEqual(["base", "set", "nope"]);
   });
-  it("says it sends the request from the start of the run, and with which environment", () => {
-    expect(context(staging)).toMatchObject({ environmentChanged: false, note: "Sends the request as it was when this run started, with the environment selected now: Staging." });
+  it("explains which inputs are reused and which ones are current", () => {
+    expect(context(staging)).toMatchObject({ environmentChanged: false, note: "Sends the failed rows again with the request, row values, and options from the start of this run. Uses the current environment (Staging) and script variables." });
   });
   it("says clearly when the environment differs from the run's", () => {
     expect(context(env("p", "Production"))).toMatchObject({
       environmentChanged: true,
-      note: "Sends the request as it was when this run started, but with a different environment: Production now, not Staging as in the run.",
+      note: "Sends the failed rows again with the request, row values, and options from the start of this run. Uses the current script variables and environment (now Production, previously Staging).",
     });
-    expect(context(null).note).toBe("Sends the request as it was when this run started, but with a different environment: no environment now, not Staging as in the run.");
+    expect(context(null).note).toBe("Sends the failed rows again with the request, row values, and options from the start of this run. Uses the current script variables and environment (now none, previously Staging).");
   });
   it("is the same environment after a rename", () => {
     expect(context(env("s", "Stage 2")).environmentChanged).toBe(false);
