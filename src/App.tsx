@@ -870,10 +870,9 @@ export default function App({ active = true, shell, command }: Props) {
     patchRuntime(tabId, { pane: "response", sending: true, sendingEnvironment: runEnvironment });
     const controller = new AbortController();
     aborts.current.set(tabId, controller);
-    const start = startSend(scriptRef.current);
-    let scripted: Awaited<ReturnType<typeof sendWithScripts>>;
     try {
-      scripted = await sendWithScripts({
+      const start = startSend(scriptRef.current);
+      const scripted = await sendWithScripts({
         def: sentDef,
         env: envVars,
         data: {},
@@ -883,43 +882,47 @@ export default function App({ active = true, shell, command }: Props) {
         scripts: requestScriptRunner(),
         signal: controller.signal,
       });
+      // Stop cancelled this send.
+      const result: SendOutcome = scripted?.outcome ?? {
+        ok: false,
+        request: prepareRequest(sentDef, sendVars),
+        error: "Request cancelled",
+        kind: "cancelled",
+        durationMs: 0,
+        sentAt: new Date().toISOString(),
+      };
+      const prepared = result.request;
+      const scripts = scripted && (scripted.preScript || scripted.postScript) ? { pre: scripted.preScript, post: scripted.postScript } : null;
+      if (scripted) commitScriptVars(applySendChanges(scriptRef.current, start, scripted.changes));
+      const entryId = newId();
+      const stillThere = tabsRef.current.tabs.some((t) => t.id === tabId) || tabsRef.current.closed.some((t) => t.id === tabId);
+      if (stillThere)
+        patchRuntime(tabId, { runEnvironment, scriptRun: scripts, scriptVarsAfter: scripts ? scripted?.vars : undefined, outcome: result, outcomeIsSample: false, sampleLabel: undefined, sentDef: structuredClone(sentDef), shownHistoryId: entryId });
+      setHistory((h) =>
+        [
+          {
+            id: entryId,
+            method: prepared.method,
+            url: prepared.url,
+            status: result.ok ? result.response.status : null,
+            sentAt: result.sentAt,
+            def: structuredClone(sentDef),
+            ...runEnvironment,
+            durationMs: result.ok ? result.response.durationMs : result.durationMs,
+            ...(result.ok
+              ? { ...historyPreview(result.response), ...(result.unfilledPlaceholders ? { unfilledPlaceholders: result.unfilledPlaceholders } : {}) }
+              : { error: result.error }),
+            ...(scripts ? { preScript: scripts.pre, postScript: scripts.post } : {}),
+          },
+          ...h,
+        ].slice(0, MAX_HISTORY),
+      );
     } finally {
-      if (aborts.current.get(tabId) === controller) aborts.current.delete(tabId);
+      if (aborts.current.get(tabId) === controller) {
+        aborts.current.delete(tabId);
+        setRuntime((r) => r[tabId] ? { ...r, [tabId]: { ...r[tabId], sending: false, sendingEnvironment: undefined } } : r);
+      }
     }
-    // Cancelled before a response came back: show the cancellation like before.
-    const result: SendOutcome = scripted?.outcome ?? {
-      ok: false,
-      request: prepareRequest(sentDef, sendVars),
-      error: "Request cancelled",
-      durationMs: 0,
-      sentAt: new Date().toISOString(),
-    };
-    const prepared = result.request;
-    const scripts = scripted && (scripted.preScript || scripted.postScript) ? { pre: scripted.preScript, post: scripted.postScript } : null;
-    if (scripted) commitScriptVars(applySendChanges(scriptRef.current, start, scripted.changes));
-    const entryId = newId();
-    const stillThere = tabsRef.current.tabs.some((t) => t.id === tabId) || tabsRef.current.closed.some((t) => t.id === tabId);
-    if (stillThere)
-      patchRuntime(tabId, { sending: false, sendingEnvironment: undefined, runEnvironment, scriptRun: scripts, scriptVarsAfter: scripts ? scripted?.vars : undefined, outcome: result, outcomeIsSample: false, sampleLabel: undefined, sentDef: structuredClone(sentDef), shownHistoryId: entryId });
-    setHistory((h) =>
-      [
-        {
-          id: entryId,
-          method: prepared.method,
-          url: prepared.url,
-          status: result.ok ? result.response.status : null,
-          sentAt: result.sentAt,
-          def: structuredClone(sentDef),
-          ...runEnvironment,
-          durationMs: result.ok ? result.response.durationMs : result.durationMs,
-          ...(result.ok
-            ? historyPreview(result.response)
-            : { error: result.error }),
-          ...(scripts ? { preScript: scripts.pre, postScript: scripts.post } : {}),
-        },
-        ...h,
-      ].slice(0, MAX_HISTORY),
-    );
   }, [def, activeId, rt.sending, envVars, sendVars, activeEnv, applyTabs, patchRuntime, commitScriptVars]);
 
   /** The environment name to confirm before sending, or null. Read at click time so the About setting applies at once. */

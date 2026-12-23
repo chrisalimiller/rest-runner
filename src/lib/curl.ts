@@ -79,6 +79,7 @@ function headerArg(name: string, value: string): string {
 
 /** Builds the curl command for a request that is already prepared (placeholders filled, auth applied). */
 export function preparedToCurl(req: PreparedRequest, shell: CurlShell, isJsonBody = false, certificate: CertificateExport | null = null): Omit<CurlResult, "unresolved"> {
+  if (req.error) return { command: "", notes: [req.error] };
   if (!isHttpMethod(req.method)) return { command: "", notes: ["Unsupported HTTP method; no cURL command was generated."] };
   try {
   const quote = shell === "bash" ? bashQuote : cmdQuote;
@@ -134,7 +135,7 @@ function certificateArgs(cert: CertificateExport, shell: CurlShell, quote: (arg:
 /** The curl command Send would run for this request, with environment and script variables filled in. */
 export function requestToCurl(def: RequestDef, vars: Vars, shell: CurlShell, certificates: readonly CertificateEntry[] = []): CurlResult {
   const prepared = prepareRequest(def, vars);
-  const certificate = certificates.length > 0 ? certificateForExport(prepared.url, certificates, def.noCertificate) : null;
+  const certificate = !prepared.error && certificates.length > 0 ? certificateForExport(prepared.url, certificates, def.noCertificate) : null;
   const { command, notes } = preparedToCurl(prepared, shell, def.bodyMode === "json" || def.bodyMode === "graphql", certificate);
   const texts = [prepared.url, ...prepared.headers.flat(), prepared.body ?? ""];
   const unresolved = [...new Set(texts.flatMap(findPlaceholders))];

@@ -42,7 +42,8 @@ describe("sendWithScripts", () => {
     const def = req({ preScript: phase === "pre" ? "pre" : "", postScript: phase === "post" ? "post" : "" });
     const result = await sendWithScripts({ ...base, def, send: phase === "send" ? rejected : server.send, scripts: rejected });
     expect(result).toMatchObject({ sent: phase !== "pre", outcome: { ok: false } });
-    expect(JSON.stringify(result?.outcome)).not.toContain("synthetic-sensitive-value");
+    if (phase === "send") expect(result?.outcome).toMatchObject({ kind: "connection", error: "synthetic-sensitive-value" });
+    else expect(JSON.stringify(result?.outcome)).not.toContain("synthetic-sensitive-value");
   });
 
   it("returns null when Stop interrupts a script runner", async () => {

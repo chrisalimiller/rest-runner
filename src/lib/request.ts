@@ -1,12 +1,12 @@
-import { buildGraphqlBody, graphqlWithoutComments } from "./graphql";
+import { buildGraphqlBody, GraphqlVariablesError, graphqlWithoutComments } from "./graphql";
 import { stripJsonComments } from "./jsonFormat";
 import { applyJsonTemplate, applyTemplate, findPlaceholders, type Vars } from "./template";
 import type { AuthConfig, KeyValue, PreparedRequest, RequestDef } from "./types";
 
-function activeRows(rows: KeyValue[], vars: Vars): [string, string][] {
+function activeRows(rows: KeyValue[], fill: (text: string) => string): [string, string][] {
   return rows
     .filter((r) => r.enabled && r.key.trim() !== "")
-    .map((r) => [applyTemplate(r.key.trim(), vars), applyTemplate(r.value, vars)]);
+    .map((r) => [fill(r.key.trim()), fill(r.value)]);
 }
 
 function encodePairs(pairs: [string, string][]): string {
@@ -42,33 +42,60 @@ function hasHeader(headers: [string, string][], name: string): boolean {
 }
 
 /** Fills in placeholders, applies auth and body settings, and returns what will be sent. */
-export function prepareRequest(def: RequestDef, vars: Vars = {}): PreparedRequest {
-  const query = activeRows(def.params, vars);
-  const headers = activeRows(def.headers, vars);
+export function prepareRequest(def: RequestDef, vars: Vars = {}, unfilled?: Set<string>): PreparedRequest {
+  try {
+    return buildRequest(def, vars, unfilled);
+  } catch {
+    return { method: def.method, url: def.url, headers: [], error: "The request could not be prepared." };
+  }
+}
+
+function buildRequest(def: RequestDef, vars: Vars, unfilled?: Set<string>): PreparedRequest {
+  const record = (text: string) => {
+    if (!unfilled) return;
+    for (const name of findPlaceholders(text)) {
+      if (!Object.prototype.hasOwnProperty.call(vars, name)) unfilled.add(name);
+    }
+  };
+  const fill = (text: string) => {
+    record(text);
+    return applyTemplate(text, vars);
+  };
+  const fillJson = (text: string) => {
+    record(text);
+    return applyJsonTemplate(text, vars);
+  };
+
+  let url = normalizeUrl(fill(def.url));
+  const query = activeRows(def.params, fill);
+  const headers = activeRows(def.headers, fill);
   const auth = withAuthDefaults(def.auth);
   const credentialHeaders: string[] = [];
 
   switch (auth.type) {
     case "bearer":
       if (!hasHeader(headers, "Authorization")) {
-        headers.push(["Authorization", `Bearer ${applyTemplate(auth.token, vars)}`]);
+        headers.push(["Authorization", `Bearer ${fill(auth.token)}`]);
       }
       break;
     case "basic":
       if (!hasHeader(headers, "Authorization")) {
-        const creds = `${applyTemplate(auth.username, vars)}:${applyTemplate(auth.password, vars)}`;
+        const creds = `${fill(auth.username)}:${fill(auth.password)}`;
         headers.push(["Authorization", `Basic ${toBase64(creds)}`]);
       }
       break;
     case "apikey": {
       const key = applyTemplate(auth.key, vars).trim();
       if (key !== "") {
-        const value = applyTemplate(auth.value, vars);
         if (auth.addTo === "header") {
           credentialHeaders.push(key);
-          if (!hasHeader(headers, key)) headers.push([key, value]);
+          if (!hasHeader(headers, key)) {
+            record(auth.key);
+            headers.push([key, fill(auth.value)]);
+          }
         } else {
-          query.push([key, value]);
+          record(auth.key);
+          query.push([key, fill(auth.value)]);
         }
       }
       break;
@@ -85,25 +112,35 @@ export function prepareRequest(def: RequestDef, vars: Vars = {}): PreparedReques
     if (def.bodyMode === "graphql") {
       graphql = { errorsFail: def.graphqlErrorsFail !== false };
       try {
-        body = buildGraphqlBody({ ...def, graphqlOperationName: applyTemplate(def.graphqlOperationName ?? "", vars) }, vars, (text) => applyJsonTemplate(text, vars));
+        body = buildGraphqlBody({ ...def, graphqlOperationName: fill(def.graphqlOperationName ?? "") }, vars, fillJson, unfilled);
       } catch (err) {
-        error = err instanceof Error ? err.message : String(err);
+        error = err instanceof GraphqlVariablesError ? err.message : "GraphQL variables could not be prepared.";
       }
       if (!hasHeader(headers, "Content-Type")) headers.push(["Content-Type", "application/json"]);
     } else if (def.bodyMode === "json" || def.bodyMode === "text") {
-      body = def.bodyMode === "json" ? applyJsonTemplate(stripJsonComments(def.body), vars) : applyTemplate(def.body, vars);
+      body = def.bodyMode === "json" ? fillJson(stripJsonComments(def.body)) : fill(def.body);
       if (!hasHeader(headers, "Content-Type")) {
         headers.push(["Content-Type", def.bodyMode === "json" ? "application/json" : "text/plain"]);
       }
     } else if (def.bodyMode === "urlencoded") {
-      body = encodePairs(activeRows(def.formBody, vars));
+      try {
+        body = encodePairs(activeRows(def.formBody, fill));
+      } catch (err) {
+        if (!(err instanceof URIError)) throw err;
+        error = "The form body contains invalid Unicode.";
+      }
       if (!hasHeader(headers, "Content-Type")) {
         headers.push(["Content-Type", "application/x-www-form-urlencoded"]);
       }
     }
   }
 
-  const url = appendQuery(normalizeUrl(applyTemplate(def.url, vars)), query);
+  try {
+    url = appendQuery(url, query);
+  } catch (err) {
+    if (!(err instanceof URIError)) throw err;
+    error ??= "The query contains invalid Unicode.";
+  }
   return { method: def.method, url, headers, body, ...(credentialHeaders.length ? { credentialHeaders } : {}), ...(def.noCertificate ? { noCertificate: true } : {}), ...(graphql ? { graphql } : {}), ...(error ? { error } : {}) };
 }
 
