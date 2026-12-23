@@ -105,6 +105,8 @@ export type SendOutcome =
       error: string;
       /** Missing on records saved before kinds existed. */
       kind?: SendFailureKind;
+      /** False only when the request definitely never left the app. Missing on older saved records. */
+      sent?: boolean;
       detail?: string;
       durationMs: number;
       sentAt: string;

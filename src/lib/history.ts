@@ -31,7 +31,7 @@ export function historyOutcome(h: HistoryEntry): SendOutcome {
     error: h.error ?? "No response came back.",
     durationMs: h.durationMs ?? 0,
     sentAt: h.sentAt,
-    ...(h.notSent ? { kind: "invalid" } : {}),
+    ...(h.notSent ? { kind: "invalid", sent: false } : {}),
   };
   return {
     ok: true,

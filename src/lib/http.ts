@@ -218,6 +218,7 @@ export async function sendRequest(req: PreparedRequest, signal?: AbortSignal, ma
   let certificate: CertificateUse | undefined;
   let hopCertificate: CertificateUse | undefined;
   let firstHopAdded: [string, string][] = [];
+  let dispatched = false;
   const controller = new AbortController();
   const callSignal = controller.signal;
   try {
@@ -268,6 +269,7 @@ export async function sendRequest(req: PreparedRequest, signal?: AbortSignal, ma
           hopCertificate = chosen?.used;
           certificate ??= hopCertificate;
           response = await nativeSend(current, chosen?.tls, limit, callSignal, remaining());
+          dispatched = true;
           remaining();
           if (hops === 0) firstHopAdded = response.addedHeaders ?? [];
           const next = nextHop(current, response.status, response.headers);
@@ -298,12 +300,16 @@ export async function sendRequest(req: PreparedRequest, signal?: AbortSignal, ma
   } catch (err) {
     const raw = readTransportError(err);
     const failure = callSignal.aborted ? readTransportError(callSignal.reason) : raw;
-    const { kind, error } = explainFailure(failure, current.url, hopCertificate, timeout, desktop);
+    const sent = dispatched || (failure.kind !== "preparation" && failure.kind !== "invalid");
+    const explained = explainFailure(failure, current.url, hopCertificate, timeout, desktop);
+    const { error } = explained;
+    const kind: SendFailureKind = sent && explained.kind === "invalid" ? "connection" : explained.kind;
     return {
       ok: false,
       request: req,
       sentAt,
       kind,
+      sent,
       error,
       ...(raw.message && raw.message !== error && raw.kind !== "cancelled" && kind !== "cancelled" ? { detail: raw.message } : {}),
       durationMs: Math.round(performance.now() - start),

@@ -101,7 +101,7 @@ export async function sendWithScripts(input: ScriptedSendInput): Promise<Scripte
   const unfilled = new Set<string>();
   const prepare = () => prepareRequest(input.def, { ...input.env, ...input.data, ...vars }, unfilled);
   const failed = (error: string, sent: boolean, scriptFailed: boolean, kind?: SendFailureKind): ScriptedSendResult => ({
-    outcome: { ok: false, request: prepared ?? prepare(), error, kind, durationMs: 0, sentAt: new Date().toISOString() },
+    outcome: { ok: false, request: prepared ?? prepare(), error, kind, ...(sent ? {} : { sent: false }), durationMs: 0, sentAt: new Date().toISOString() },
     sent, preScript, postScript, vars, changes, scriptFailed,
   });
 
@@ -128,7 +128,7 @@ export async function sendWithScripts(input: ScriptedSendInput): Promise<Scripte
 
     return {
       outcome: outcome.ok && unfilled.size ? { ...outcome, unfilledPlaceholders: [...unfilled] } : outcome,
-      sent: true, preScript, postScript, vars, changes, scriptFailed: outputFailed(preScript) || outputFailed(postScript),
+      sent: outcome.ok || outcome.sent !== false, preScript, postScript, vars, changes, scriptFailed: outputFailed(preScript) || outputFailed(postScript),
     };
   } catch (err) {
     if (input.signal?.aborted) return null;

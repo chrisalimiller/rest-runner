@@ -910,7 +910,7 @@ export default function App({ active = true, shell, command }: Props) {
             durationMs: result.ok ? result.response.durationMs : result.durationMs,
             ...(result.ok
               ? { ...historyPreview(result.response), ...(result.unfilledPlaceholders ? { unfilledPlaceholders: result.unfilledPlaceholders } : {}) }
-              : { error: result.error, ...(result.kind === "invalid" ? { notSent: true as const } : {}) }),
+              : { error: result.error, ...(result.sent === false ? { notSent: true as const } : {}) }),
             ...(scripts ? { preScript: scripts.pre, postScript: scripts.post } : {}),
           },
           ...h,
