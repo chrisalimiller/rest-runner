@@ -12,16 +12,39 @@ export const serviceUrl = () => `http://127.0.0.1:${port()}`;
 const HEADERS = { "x-rr-verify": "1" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * One request on a connection of its own. `fetch` keeps connections for reuse, and a build blocks this process long
+ * enough for the service to close one unnoticed.
+ */
+function call(route, { method = "GET", timeout = 0 } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(serviceUrl() + route, { method, headers: HEADERS, agent: false, timeout }, (res) => {
+      let text = "";
+      res.on("data", (part) => (text += part));
+      res.on("end", () => resolve({ ok: res.statusCode === 200, text }));
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(Object.assign(new Error("No answer"), { code: "TIMEOUT" })));
+    req.on("error", reject);
+    req.end();
+  });
+}
+
 /** The running service, or null. Throws when another program has the port. */
 export async function serviceInfo() {
   let res;
   try {
-    res = await fetch(`${serviceUrl()}/__rr/info`, { signal: AbortSignal.timeout(5000) });
+    res = await call("/__rr/info", { timeout: 5000 });
   } catch (error) {
-    if (error.name === "TimeoutError") throw new Error(`Port ${port()} does not answer. Set RR_VERIFY_PORT to use another.`);
+    if (error.code === "TIMEOUT") throw new Error(`Port ${port()} does not answer. Set RR_VERIFY_PORT to use another.`);
     return null;
   }
-  const info = await res.json().catch(() => null);
+  let info = null;
+  try {
+    info = JSON.parse(res.text);
+  } catch {
+    // Not ours: reported below.
+  }
   if (info?.service !== "rest-runner-verify") throw new Error(`Another program uses port ${port()}. Set RR_VERIFY_PORT to use another.`);
   return info;
 }
@@ -56,7 +79,7 @@ function start({ id, script }) {
   fs.closeSync(log);
 }
 
-const retire = () => fetch(`${serviceUrl()}/__rr/retire`, { method: "POST", headers: HEADERS }).catch(() => {});
+const retire = () => call("/__rr/retire", { method: "POST" }).catch(() => {});
 
 /** Starts the service if needed. One from another version is asked to leave once its runs are done. */
 export async function ensureService() {
@@ -100,9 +123,9 @@ export async function takeTurn(pool) {
 }
 
 export async function browserEndpoint() {
-  const res = await fetch(`${serviceUrl()}/__rr/browser`, { headers: HEADERS });
-  if (!res.ok) throw new Error(await res.text());
-  return (await res.json()).endpoint;
+  const { ok, text } = await call("/__rr/browser");
+  if (!ok) throw new Error(text);
+  return JSON.parse(text).endpoint;
 }
 
 /** Ends the service after the runs that are using it. */

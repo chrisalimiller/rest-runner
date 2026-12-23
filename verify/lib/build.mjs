@@ -16,11 +16,12 @@ export async function ensureBuild(root, tree, key, worktree) {
     return false;
   }
   const release = await takeTurn("build");
-  const dir = tempDir("build");
-  const packages = path.join(dir, "node_modules");
+  let dir, packages;
   let linked = false;
   try {
     if (ready()) return false;
+    dir = tempDir("build");
+    packages = path.join(dir, "node_modules");
     const env = { GIT_INDEX_FILE: path.join(dir, ".index"), GIT_WORK_TREE: dir, GIT_DIR: path.resolve(root, git(root, ["rev-parse", "--absolute-git-dir"])) };
     git(dir, ["read-tree", tree], env);
     git(dir, ["checkout-index", "-a"], env);
@@ -43,7 +44,7 @@ export async function ensureBuild(root, tree, key, worktree) {
     try {
       // The link goes first, so the delete below can never reach the worktree's packages.
       if (linked) fs.unlinkSync(packages);
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+      if (dir) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     } catch {
       // The service removes what is left later.
     }

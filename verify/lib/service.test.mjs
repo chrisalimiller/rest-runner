@@ -90,6 +90,13 @@ it("a web page cannot take turns, start the browser or stop the service", async 
   expect(await status("/__rr/retire", { method: "POST" })).toBe(403);
 });
 
+it("answers after a build that kept this process busy for longer than the service keeps a connection", async () => {
+  await ensureService();
+  const { pid } = await serviceInfo();
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 7000);
+  expect((await serviceInfo())?.pid).toBe(pid);
+}, 20_000);
+
 it("a turn inside a run fails when the service is gone", async () => {
   await stopService();
   await expect(takeTurn("page")).rejects.toThrow(/service/);
