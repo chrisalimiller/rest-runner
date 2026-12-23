@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "verify": "node verify/cli.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
