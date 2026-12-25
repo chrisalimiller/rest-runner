@@ -276,7 +276,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
           </button>
         )}
         <span className="spacer" />
-        <button onClick={onClose}>Done</button>
+        <button className="secondary" onClick={onClose}>Done</button>
       </div>
     );
   } else if (stage === "add") {

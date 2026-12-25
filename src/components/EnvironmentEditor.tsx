@@ -297,7 +297,7 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
         <span className="muted small">Changes save automatically</span>
         {pills}
         <span className="spacer" />
-        <button onClick={onClose}>Done</button>
+        <button className="secondary" onClick={onClose}>Done</button>
       </div>
     </Modal>
   );

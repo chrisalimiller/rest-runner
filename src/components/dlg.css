@@ -215,6 +215,10 @@
   font-size: var(--fs-sm);
 }
 
+.dlg-check .dlg-hint {
+  display: block;
+}
+
 /* Pills */
 .dlg-pill {
   display: inline-flex;
