@@ -21,11 +21,13 @@ const three = chain(
   "Runs the Echo checks suite, then asks for a page that does not exist and expects a 404",
 );
 const long = chain("long", "Long flow", [start, runGet("a", 340), runGet("b", 600), runGet("c", 860), runGet("d", 1120), runGet("e", 1380)]);
-const nightly = chain("nightly", "Nightly check of every person", [
-  start,
-  { id: "when", type: "schedule", position: { x: 80, y: 360 }, enabled: true, schedule: { kind: "weekdays", time: "07:30", days: [1, 2, 3, 4, 5] }, environmentId: "production" },
-  runGet("get", 340),
-]);
+// Start and a Schedule, both wired to one request.
+const wired = chain("nightly", "Nightly check of every person", [start, runGet("get", 340)]);
+const nightly: Flow = {
+  ...wired,
+  nodes: [...wired.nodes, { id: "when", type: "schedule", position: { x: 80, y: 360 }, enabled: true, schedule: { kind: "weekdays", time: "07:30", days: [1, 2, 3, 4, 5] }, environmentId: "production" }],
+  edges: [...wired.edges, { id: "timed", source: "when", sourceHandle: "next", target: "get" }],
+};
 const seed = (flow: Flow, extra: Seed = {}): Seed => ({
   section: "flows",
   flows: [flow],
@@ -71,6 +73,7 @@ test("R06: a flow is fitted on open and on every size change until the person mo
   await app.page.waitForTimeout(600);
   await app.shot("R06-U16-900");
   expect.soft(await outside(app.root), "cut off at 900x600").toEqual([]);
+  await expect.soft(node(app.root, "missing").getByText("Ask for a missing page"), "a compact card's long name").toHaveCSS("text-overflow", "ellipsis");
   await expect.soft(app.root.locator(".flow-minimap"), "no minimap on a narrow canvas").toHaveCount(0);
   await size(app.page, 1600, 900);
   await expect(app.root.locator(".flow-minimap")).toBeVisible();
@@ -156,8 +159,8 @@ test("R22: a run report without branches or rows has no Where column and shows t
   await expect(table).toBeVisible();
   await app.shot("R22-U18");
   await expect.soft(table.getByRole("columnheader", { name: "Where" })).toHaveCount(0);
-  const result = table.getByRole("cell", { name: /failed · 404/ });
-  expect(await result.evaluate((e) => e.scrollWidth <= e.clientWidth), "the result is not cut").toBe(true);
+  for (const cell of [table.getByRole("cell", { name: /failed · 404/ }), table.getByRole("cell", { name: /Ask for a missing page/ })])
+    expect.soft(await cell.evaluate((e) => e.scrollWidth <= e.clientWidth), `${await cell.innerText()} is not cut`).toBe(true);
 });
 
 test("R23: the Run request settings call the checkbox a checkbox", async ({ app }) => {
@@ -211,6 +214,7 @@ test("R04: the description and the schedule chip end in an ellipsis and say the 
   await app.shot("R04-U19");
   await expect.soft(description).toHaveCSS("text-overflow", "ellipsis");
   await expect.soft(description).toHaveAttribute("title", flow.description);
+  await expect.soft(app.root.getByRole("textbox", { name: "Flow name" })).toHaveCSS("text-overflow", "ellipsis");
   await expect(app.root.locator(".schedule-chip")).toHaveAttribute("title", /Production · next /);
 });
 

@@ -296,7 +296,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
                 {shown.map((s) => (
                   <tr key={s.index} className={selected === s.index ? "selected" : ""} onClick={() => setSelected(s.index)}>
                     <td className="muted">{s.index + 1}</td>
-                    <td>
+                    <td className="col-step">
                       <span className={`flow-step-mark st-${s.status}`}>{MARK[s.status]}</span> {s.label}
                       <span className="muted small"> · {NODE_TYPE_LABELS[s.nodeType]}</span>
                     </td>

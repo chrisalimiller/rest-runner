@@ -677,7 +677,7 @@ export function FlowsApp({ active, shell, command }: Props) {
                 ) : (
                   <>
                     <div className="flow-title">
-                      <input className="flow-name" value={flow.name} onChange={(e) => updateFlow({ ...flow, name: e.target.value }, "name")} aria-label="Flow name" placeholder="Flow name" />
+                      <input className="flow-name" value={flow.name} onChange={(e) => updateFlow({ ...flow, name: e.target.value }, "name")} aria-label="Flow name" placeholder="Flow name" title={flow.name || undefined} />
                       <input
                         className="flow-desc"
                         value={flow.description}

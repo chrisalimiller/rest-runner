@@ -102,7 +102,7 @@
   border-color: var(--border-muted);
 }
 
-.flow-title input.flow-desc {
+.flow-title input {
   text-overflow: ellipsis;
 }
 
@@ -864,6 +864,12 @@ button.flow-problem:hover:not(:disabled) {
 }
 
 /* Steps table in a flow run report: #, Step, Where, Result, Time. */
+/* A long step name and its type wrap rather than hide. */
+table.results.flow-report-steps td.col-step {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 table.results.flow-report-steps th.col-n { width: 40px; }
 table.results.flow-report-steps th.col-step { width: auto; }
 table.results.flow-report-steps th.col-where { width: 90px; }
@@ -910,9 +916,14 @@ table.results.flow-report-steps td {
   gap: 6px;
   font-weight: 600;
   line-height: 1.15;
+  white-space: nowrap;
+}
+
+/* The ellipsis goes on the text, not the flex container. */
+.flow-node-compact-label > :last-child {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* "+" on an output: add a step already wired */
