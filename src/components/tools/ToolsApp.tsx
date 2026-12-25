@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { setBusy } from "../../lib/busyWork";
 import { cleanCollections, COLLECTIONS_KEY } from "../../lib/collections";
 import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
-import { loadEnvironments } from "../../lib/environments";
+import { guardFor, loadEnvironments } from "../../lib/environments";
 import { lostLockNote, environmentDeps, resolveToolEnvironment, type EnvironmentDeps } from "../../lib/tools/environment";
 import { requireStoredWrites, storePendingWrites, UNSAVED_FIRST } from "../../lib/pendingWrites";
 import { useEnvironments, type EnvironmentsChange } from "../useEnvironments";
@@ -44,6 +44,7 @@ import { OverflowMenu } from "../shell/OverflowMenu";
 import { useToast } from "../shell/Toast";
 import { TopBar } from "../shell/TopBar";
 import { TitleSwitcher } from "../shell/TitleSwitcher";
+import { preventRepeatedButtonActivation, useProductionConfirm } from "../shell/ConfirmProductionDialog";
 import { useCollapsed } from "../shell/useCollapsed";
 import { navHandleProps, useNavWidth } from "../useNavWidth";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
@@ -94,6 +95,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   const [tools, setTools] = useState<Tool[]>(loadTools);
   const [openToolId, setOpenToolId] = useState<string | null>(() => load<string | null>(OPEN_TOOL_KEY, null, isString));
   const [mode, setMode] = useState<ToolsMode>(() => (load<string>(MODE_KEY, "use") === "build" ? "build" : "use"));
+  const sampleConfirm = useProductionConfirm(active);
   /** A block whose request is missing asked for Build with that block selected (see Choose another request). */
   const [buildSelect, setBuildSelect] = useState<string | null>(null);
   const { environments, readEnvironments, storeEnvironments } = useEnvironments();
@@ -324,16 +326,15 @@ export function ToolsApp({ active, shell, command }: Props) {
     [registry, scripts, refreshRecents, recordMetrics, shareFor],
   );
   /** Run with sample: the same lookup, on the draft, answering to Build mode's own session. Nothing is saved to history. */
-  const runSample = useCallback(
-    async (t: Tool) => {
+  const runSample = (t: Tool) => {
+    const env = sendingTo(t);
+    if (!env) return;
+    sampleConfirm.startOrAsk(env.environment, "Run with sample", t.name, () => {
       const requests = readRequests();
       setFindRequest(() => requests);
-      const env = sendingTo(t);
-      if (!env) return;
-      await buildRegistry.get(t.id).lookup(t, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, save: async () => {} });
-    },
-    [buildRegistry, scripts],
-  );
+      void buildRegistry.get(t.id).lookup(t, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, save: async () => {} });
+    });
+  };
   /** Asks before an Action button sends: on a guarded environment, or when the block has confirm text. */
   const askToConfirm = useCallback((t: Tool, callId: string, env: EnvironmentDeps, guard: WriteGuard | null): Promise<boolean> => {
     const call = t.calls.find((c) => c.id === callId);
@@ -786,7 +787,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   ) : null;
 
   return (
-    <div className="mode tools-mode-root">
+    <div className="mode tools-mode-root" onKeyDown={preventRepeatedButtonActivation}>
       <TopBar
         mode="tools"
         onQuickOpen={shell.onQuickOpen}
@@ -853,7 +854,9 @@ export function ToolsApp({ active, shell, command }: Props) {
                 onChange={editDraft}
                 onSave={() => void saveDraft()}
                 onDiscard={() => dropDraft(tool.id)}
-                onRunSample={(t) => void runSample(t)}
+                onRunSample={runSample}
+                sampleGuard={guardFor(environment)}
+                sampleConfirmOpen={!!sampleConfirm.dialog}
                 blocked={deleted}
                 onStop={() => buildSession.stop()}
                 starter={starterHints}
@@ -961,6 +964,7 @@ export function ToolsApp({ active, shell, command }: Props) {
         />
       )}
       {asking && questionCurrent && <ConfirmActionDialog action={asking.action} environmentName={asking.environmentName} request={asking.request} guard={asking.guard} text={asking.text} onConfirm={() => answerAsk(true)} onCancel={() => answerAsk(false)} />}
+      {active && sampleConfirm.dialog}
       {shell.section === "tools" && tool && (
         <SectionVariablesPanel
           environments={environments}
