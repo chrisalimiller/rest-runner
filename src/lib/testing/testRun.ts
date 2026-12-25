@@ -160,7 +160,7 @@ export function buildTestRun(input: TestRunInput): TestRun {
   });
   log.push({
     at: input.finishedAt,
-    message: `Finished: ${results.length} of ${caseRunsLabel(planned)} ran, ${passed} passed, ${results.length - passed} failed; ${checksPassed} of ${checks.length} checks passed.`,
+    message: `Finished: ${results.length} of ${caseRunsLabel(planned)} done, ${passed} passed, ${results.length - passed} failed; ${checksPassed} of ${checks.length} checks passed.`,
   });
 
   return {

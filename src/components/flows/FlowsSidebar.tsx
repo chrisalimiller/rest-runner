@@ -2,6 +2,7 @@ import { triggerText } from "../../lib/flows/scheduleChip";
 import { ImportButton } from "../shell/ImportButton";
 import { END_LABELS } from "../../lib/flows/flowReport";
 import { whenLabel } from "../../lib/earlierSends";
+import { END_MARK } from "../../lib/flows/switcher";
 import type { Flow, FlowRunSummary } from "../../lib/flows/types";
 import { CollapseIcon } from "../shell/Icons";
 
@@ -30,53 +31,12 @@ export interface ScheduleInfo {
   skipped?: string;
 }
 
-const END_MARK = { passed: "✓", "passed-handled": "✓", failed: "✕", cancelled: "■" } as const;
-
-/** Flows and recent flow runs on the left of Flows mode. Below 800px wide it turns into a select at the top. */
+/** Flows and recent flow runs on the left of Flows mode. A small window hides it; the top bar's switcher lists both. */
 export function FlowsSidebar({ collapsed, onToggleCollapsed, flows, activeFlowId, onOpenFlow, onNewFlow, onExport, onImport, runs, activeRunId, onOpenRun, runningFlowIds, scheduleInfo }: Props) {
   const importLink = <ImportButton title="Import flows from a file" onImport={onImport} />;
 
   return (
     <>
-      <div className="runbook-nav-compact">
-        <select
-          value={activeRunId ? `run:${activeRunId}` : activeFlowId ? `flow:${activeFlowId}` : ""}
-          onChange={(e) => {
-            const [kind, id] = e.target.value.split(":");
-            if (kind === "flow") onOpenFlow(id);
-            if (kind === "run") onOpenRun(id);
-          }}
-          aria-label="Flow or flow run"
-        >
-          {!activeFlowId && !activeRunId && <option value="">Pick a flow…</option>}
-          <optgroup label="Flows">
-            {flows.map((f) => (
-              <option key={f.id} value={`flow:${f.id}`}>
-                {f.name || "(unnamed)"}
-              </option>
-            ))}
-          </optgroup>
-          {runs.length > 0 && (
-            <optgroup label="Flow runs">
-              {runs.map((r) => (
-                <option key={r.id} value={`run:${r.id}`}>
-                  {r.flowName} · {whenLabel(r.startedAt)} · {r.end}{triggerText(r) ? ` · ${triggerText(r)}` : ""}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
-        <button className="link-btn small" onClick={onNewFlow}>
-          New
-        </button>
-        {importLink}
-        {flows.length > 0 && (
-          <button className="link-btn small" onClick={onExport} title="Save every flow, with the suites and saved requests they run, to a file">
-            Export
-          </button>
-        )}
-      </div>
-
       {collapsed && (
         <nav className="runbook-nav collapsed" aria-label="Flows and flow runs">
           <button className="icon-btn" onClick={onToggleCollapsed} aria-label="Show flows and flow runs" title="Show the list" aria-expanded={false}>

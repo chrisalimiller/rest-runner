@@ -61,7 +61,7 @@ test("U15: counts of cases times rows say case runs, on screen and in the export
   const file = info.outputPath("report.html");
   await (await download).saveAs(file);
   const html = fs.readFileSync(file, "utf8");
-  for (const label of ["case runs ran", "case runs passed", "case runs failed", "6 of 6 case runs ran"]) expect(html).toContain(label);
+  for (const label of ["case runs done", "case runs passed", "case runs failed", "6 of 6 case runs done"]) expect(html).toContain(label);
 
   await app.root.getByRole("button", { name: /Run settings/ }).click();
   const sheet = app.page.getByRole("dialog");
@@ -70,7 +70,7 @@ test("U15: counts of cases times rows say case runs, on screen and in the export
   await sheet.getByRole("button", { name: "Close" }).click();
 
   await lastRun.getByRole("button", { name: "Open report" }).click();
-  await expect(app.root.locator(".stat-cards")).toContainText("case runs ran");
+  await expect(app.root.locator(".stat-cards")).toContainText("case runs done");
 });
 
 test("R04-U19: the property path and the suite description show in full at 1280", async ({ app, api }) => {
