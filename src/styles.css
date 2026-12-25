@@ -1088,6 +1088,26 @@ textarea.code {
   gap: 12px;
 }
 
+/* A short window has no room for the setup, the totals and the results together: the pane scrolls and the results keep a readable height. */
+@media (height < 760px) {
+  .batch.wide {
+    overflow-y: auto;
+  }
+
+  .batch.wide > * {
+    flex-shrink: 0;
+  }
+
+  .batch.wide .batch-setup {
+    flex: none;
+    max-height: none;
+  }
+
+  .batch.wide .batch-results {
+    min-height: 240px;
+  }
+}
+
 .batch-results > * {
   min-height: 0;
 }

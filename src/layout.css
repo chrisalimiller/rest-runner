@@ -808,7 +808,8 @@ body.dragging-split {
   display: none;
 }
 
-/* A batch run is on screen: the request folds into a bar and the results take the full width. */
+/* A batch run is on screen: the request folds into a bar and the results take the full width,
+   and the full height too when a narrow window stacks the panes. */
 .inspector.request-folded {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -822,6 +823,7 @@ body.dragging-split {
 /* The request's tab row has no room beside the response: the response column steps aside. */
 .inspector.response-hidden {
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .inspector.response-hidden .response-col,

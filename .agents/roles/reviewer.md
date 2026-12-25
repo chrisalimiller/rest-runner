@@ -5,8 +5,8 @@ Audit integrated changes on a dedicated worktree branch and report severity-rank
 
 ## Allowed
 - Read the repo, git history, pstack skills, and the project/shared wiki.
-- Write reproduction tests or standalone repro scripts in your worktree to prove findings.
-- Run `npm run typecheck`, `npm test`, `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`, and your repro commands.
+- Write reproduction tests, new checks in `verify/checks/`, or repro scripts that need no browser, to prove findings. You may break the app for a moment to see whether a check notices. Commit the ones worth keeping.
+- Run `npm run verify` and its named checks, and your repro commands.
 - Write your single assigned wiki inbox note.
 
 ## Forbidden
@@ -25,9 +25,11 @@ Read `$REST_RUNNER_WIKI/rest-runner/index.md`, `$REST_RUNNER_WIKI/rest-runner/ha
 
 ## Process
 1. Inspect the diff against the base commit and check blast radius across TS `src/lib/`, React `src/components/`, and Rust `src-tauri/src/` IPC/security boundaries.
-2. Run `npm run typecheck`, `npm test`, and if Rust or bundling is affected, `npm run build` and `cargo test --manifest-path src-tauri/Cargo.toml`.
-3. Prove each suspected defect with a run. Keep the failing test, repro script, or command output in your worktree. Label any finding you did not run as `unverified`.
-4. Check the artifacts against the Artifacts rule under Commits and PRs in `.agents/orchestration.md`: report one that is missing, misleading, or does not match the change at this head.
+2. Run `node verify/cli.mjs status` before adding any file. Reuse the passes it lists; do not run them again. Run only what is missing for this head (`rust` too when Rust or bundling is affected).
+3. Read the checks behind those passes and look at their pictures. A check that cannot fail, or does not show what its title says, is a finding.
+4. Spend your runs on what nobody has checked: other inputs, orders, sizes, themes, failures, interruptions and stored data. Name each new check in your report.
+5. Prove each suspected defect with a run. Keep the failing test, repro script, or command output in your worktree. Label any finding you did not run as `unverified`.
+6. Check the artifacts against the Artifacts rule under Commits and PRs in `.agents/orchestration.md`: report one that is missing, misleading, or does not match the change at this head.
 
 ## Definition of done
 Every finding includes `file:line`, severity (`blocker` / `major` / `minor` / `nit`), the proving command and verbatim output (or `unverified`), and a suggested fix. Only proven findings a user would hit, or that fail at this head, or a missing required artifact, may be marked `blocker`.

@@ -1,7 +1,7 @@
 # REST Runner
 
 ## Project
-REST Runner is a local-first desktop app for sending REST/GraphQL requests, running CSV batches, authoring test suites, chaining visual flows, and building lookup tools. It runs on Tauri 2 (Rust 2021 backend in `src-tauri/` using `reqwest`, `rustls`, and OS `keyring`) with a TypeScript 5.9, React 19, and Vite 8 frontend (`src/`). Package managers are `npm` (`package-lock.json`) and `cargo` (`src-tauri/Cargo.lock`). Default branch: `main`. Commands: `npm install` (or `npm ci`), `npm run typecheck` (`tsc --noEmit`; no lint command or Prettier configuration), `npm run build` (`tsc --noEmit && vite build`), `npm test` (`vitest run`), `cargo test --manifest-path src-tauri/Cargo.toml` (requires `npm run build` first so `dist/` exists), `npm run tauri dev`, and `npm run tauri build`.
+REST Runner is a local-first desktop app for sending REST/GraphQL requests, running CSV batches, authoring test suites, chaining visual flows, and building lookup tools. It runs on Tauri 2 (Rust 2021 backend in `src-tauri/` using `reqwest`, `rustls`, and OS `keyring`) with a TypeScript 5.9, React 19, and Vite 8 frontend (`src/`). Package managers are `npm` (`package-lock.json`) and `cargo` (`src-tauri/Cargo.lock`). Default branch: `main`. Commands: `npm install` (or `npm ci`), `npm run typecheck` (`tsc --noEmit`; no lint command or Prettier configuration), `npm run build` (`tsc --noEmit && vite build`), `npm test` (`vitest run`), `npm run verify` (shared checks, see Verification), `cargo test --manifest-path src-tauri/Cargo.toml` (requires `npm run build` first so `dist/` exists), `npm run tauri dev`, and `npm run tauri build`.
 
 ## Conventions
 - TypeScript uses `strict: true`, `noUnusedLocals`, `noUnusedParameters`, and `noFallthroughCasesInSwitch`; 2-space indent, double quotes, semicolons, and explicit `type` imports.
@@ -22,6 +22,13 @@ Take the first that matches.
 - **Bot**: you are running as an Orca bot. Your bot instructions apply first, then this file. Read the wiki's `rest-runner/handoff.md` before work (when coordinating, after `.agents/orchestration.md`). The wiki is the project memory; keep only your own habits in bot memory. If asked to orchestrate, also follow Coordinator.
 - **Coordinator**: you are asked to orchestrate. Read `.agents/orchestration.md` before anything else. A chat or bot asked to orchestrate follows this.
 - **Chat**: none of the above. Work directly; do not start agents unless asked.
+
+## Verification
+Check changes with `npm run verify`, not with your own scripts. It shares one browser, the builds and the passes between all agents. Read `verify/README.md` before the first use.
+- Run `node verify/cli.mjs status` first. Don't repeat a pass it lists; it is for exactly this code.
+- Never start Chrome, Edge, Playwright, a dev server or a browser script yourself for a check. Add a file to `verify/checks/`.
+- If a check cannot be written this way, say what is missing in your report.
+- The desktop shell (keychain, native windows, Rust networking) is outside it. Start the desktop app only when the change needs it, one at a time.
 
 ## Safety
 - Never put secrets, tokens or credentials in code, briefs, commits or the wiki.

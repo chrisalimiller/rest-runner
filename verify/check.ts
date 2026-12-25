@@ -1,0 +1,183 @@
+// What every check uses: a private browser session with seeded data, and a fake API. See README.md.
+import { chromium, expect, test as base, type BrowserContext, type Page } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+import { API, storage, type Seed } from "./data";
+import { takeTurn } from "./lib/client.mjs";
+
+export { expect };
+export * from "./data";
+
+const APP = `http://127.0.0.1:${process.env.RR_VERIFY_PORT ?? 47631}`;
+
+export interface Reply {
+  status?: number;
+  json?: unknown;
+  body?: string;
+  headers?: Record<string, string>;
+  /** Waits this long before answering, to look at a run in progress. */
+  delayMs?: number;
+}
+
+/** The API at http://api.example.test. Nothing leaves the computer. */
+class Api {
+  /** Every request the app sent, in order, such as "GET /local/people/1". */
+  readonly calls: string[] = [];
+  readonly bodies: (string | null)[] = [];
+  private replies = new Map<string, Reply | (() => Reply)>();
+
+  /** Answers `call`, such as "GET /local/people/1" (the query is not compared). Anything else gets a 404. */
+  on(call: string, reply: Reply | (() => Reply)) {
+    this.replies.set(call, reply);
+  }
+  reply(method: string, url: URL, body: string | null): Reply {
+    this.calls.push(`${method} ${url.pathname}${url.search}`);
+    this.bodies.push(body);
+    const found = this.replies.get(`${method} ${url.pathname}`);
+    return typeof found === "function" ? found() : (found ?? { status: 404, json: { error: "The check has no reply for this call" } });
+  }
+}
+
+/** The app in one browser session. */
+class App {
+  constructor(
+    readonly page: Page,
+    private readonly shots: string,
+  ) {}
+
+  /** The section on screen. The others stay mounted but hidden, so look for controls in here. */
+  get root() {
+    return this.page.locator(".root-section:not([hidden])");
+  }
+  /** Replaces what is stored, then starts the app. */
+  async open(seed: Seed = {}) {
+    await this.page.goto(`${APP}/__rr/blank`);
+    await this.page.evaluate((items) => {
+      localStorage.clear();
+      for (const [key, value] of Object.entries(items)) localStorage.setItem(key, JSON.stringify(value));
+    }, storage(seed));
+    await this.start();
+  }
+  /** Starts the app on what is already stored. */
+  async start() {
+    await this.page.goto(`${APP}/`);
+    await expect(this.root).toBeVisible();
+  }
+  async section(name: "Requests" | "Testing" | "Flows" | "Tools") {
+    await this.page.locator("footer").getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  }
+  /** Runs a command from Quick open. */
+  async command(name: string) {
+    await this.page.keyboard.press("Control+k");
+    await this.page.keyboard.insertText(`>${name}`);
+    await this.page.getByRole("option", { name }).first().click();
+  }
+  stored<T>(key: string): Promise<T> {
+    return this.page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null"), `rest-runner.${key}`);
+  }
+  /** Saves a picture with the result. `--base` takes the same one on the other version. */
+  async shot(name: string) {
+    await this.page.screenshot({ path: path.join(this.shots, `${name}.png`), animations: "disabled" });
+  }
+}
+
+/** Connects a session to its build and the fake API, and collects what must not happen. */
+async function prepare(context: BrowserContext, build: string, api: Api) {
+  const problems: string[] = [];
+  await context.addCookies([{ name: "rr-build", value: build, url: APP }]);
+  await context.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin === APP) return route.continue();
+    if (url.origin !== API) {
+      problems.push(`Blocked a request to ${url.origin}. Checks may only call ${API}.`);
+      return route.abort();
+    }
+    const { status = 200, json, body = "", headers = {}, delayMs = 0 } = api.reply(request.method(), url, request.postData());
+    if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+    const type = json === undefined ? "text/plain" : "application/json";
+    // The app may have stopped the request, or closed, while it waited.
+    await route
+      .fulfill({ status, headers: { "access-control-allow-origin": "*", "access-control-expose-headers": "*", "content-type": type, ...headers }, body: json === undefined ? body : JSON.stringify(json) })
+      .catch(() => {});
+  });
+  await context.routeWebSocket(/.*/, (socket) => {
+    problems.push(`Blocked a WebSocket to ${new URL(socket.url()).origin}.`);
+    void socket.close();
+  });
+  const watch = (page: Page) => {
+    page.on("pageerror", (error) => problems.push(`Page error: ${error.stack ?? error.message}`));
+    page.on("console", (message) => {
+      if (message.type() === "error" && !message.text().startsWith("Failed to load resource")) problems.push(`Console error: ${message.text()}`);
+    });
+    // Left alone, the unsaved-changes question would keep the page from reloading.
+    page.on("dialog", (dialog) => void (dialog.type() === "beforeunload" ? dialog.accept() : dialog.dismiss()).catch(() => {}));
+  };
+  context.pages().forEach(watch);
+  context.on("page", watch);
+  return problems;
+}
+
+/** A browser of its own, for checks that end it as a crash would. One at a time on the whole computer. */
+interface Separate {
+  /** Starts it, or starts it again on the same stored data. */
+  launch(): Promise<App>;
+  crash(): Promise<void>;
+}
+
+interface Fixtures {
+  api: Api;
+  app: App;
+  separate: Separate;
+  shots: string;
+  turn: void;
+}
+
+export const test = base.extend<Fixtures & { build: string; out: string }>({
+  build: ["", { option: true }],
+  out: ["", { option: true }],
+  shots: async ({ out }, use, info) => use(path.join(out, info.project.name, path.basename(info.file, ".check.ts"))),
+  api: async ({}, use) => use(new Api()),
+  // Waiting for other agents does not count towards the check's own time.
+  turn: [
+    async ({}, use) => {
+      const release = await takeTurn("page");
+      await use();
+      release();
+    },
+    { timeout: 30 * 60_000 },
+  ],
+  app: async ({ turn: _turn, context, build, api, shots }, use) => {
+    const problems = await prepare(context, build, api);
+    await use(new App(await context.newPage(), shots));
+    expect(problems).toEqual([]);
+  },
+  separate: [
+    async ({ build, api, shots, out }, use) => {
+      const release = await takeTurn("separate");
+      const dir = fs.mkdtempSync(path.join(out, "profile-"));
+      const problems: string[][] = [];
+      let context: BrowserContext | null = null;
+      await use({
+        async launch() {
+          context = await chromium.launchPersistentContext(dir, { ignoreDefaultArgs: ["--hide-scrollbars"], viewport: { width: 1280, height: 800 }, colorScheme: "dark", locale: "en-US", timezoneId: "UTC" });
+          problems.push(await prepare(context, build, api));
+          return new App(context.pages()[0] ?? (await context.newPage()), shots);
+        },
+        async crash() {
+          if (!context) throw new Error("Launch the browser first.");
+          const closed = new Promise((resolve) => context!.once("close", resolve));
+          const session = await context.newCDPSession(context.pages()[0]);
+          void session.send("Browser.crash").catch(() => {});
+          await closed;
+          context = null;
+        },
+      });
+      await (context as BrowserContext | null)?.close();
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+      release();
+      expect(problems.flat()).toEqual([]);
+    },
+    { timeout: 30 * 60_000 },
+  ],
+});
