@@ -147,6 +147,12 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.curl-token {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
 .curl-ok {
   color: var(--ok);
 }
