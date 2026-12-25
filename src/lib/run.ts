@@ -117,7 +117,7 @@ export function runStats(run: Run): RunStats {
   return {
     completed: run.entries.length,
     sent,
-    notSent: run.totalRows - sent,
+    notSent: run.entries.length - sent,
     passed,
     failed: run.entries.length - passed,
     connectionErrors: run.entries.filter((e) => e.sent !== false && !e.outcome.ok).length,

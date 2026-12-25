@@ -33,9 +33,18 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   const [limitError, setLimitError] = useState("");
   const [timeout, setTimeoutText] = useState(() => String(getRequestTimeoutSeconds()));
   const [timeoutError, setTimeoutError] = useState("");
+  const [focusTimeout, setFocusTimeout] = useState(false);
+  const timeoutInput = useRef<HTMLInputElement>(null);
   const found = useRef<FoundUpdate | null>(null);
   const supported = canUpdate();
   const working = state.kind === "checking" || state.kind === "downloading" || state.kind === "installing";
+
+  useEffect(() => {
+    if (!focusTimeout) return;
+    timeoutInput.current?.focus({ preventScroll: true });
+    timeoutInput.current?.scrollIntoView({ block: "center" });
+    setFocusTimeout(false);
+  }, [focusTimeout]);
 
   useEffect(() => {
     let live = true;
@@ -103,7 +112,10 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
     const limitSaved = saveLimit();
     const timeoutSaved = saveTimeout();
     if (limitSaved && timeoutSaved) onClose();
-    else setPage("general");
+    else {
+      setPage("general");
+      if (!timeoutSaved) setFocusTimeout(true);
+    }
   };
 
   const onInstallClick = (info: UpdateInfo) => {
@@ -163,11 +175,11 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
             <section className="settings-block">
               <label className="update-setting">
                 <span>Request time limit (seconds)</span>
-                <input type="number" min={0} max={MAX_REQUEST_TIMEOUT_SECONDS} step={1} value={timeout} aria-invalid={timeoutError ? true : undefined} aria-describedby="request-timeout-help"
+                <input ref={timeoutInput} type="number" min={0} max={MAX_REQUEST_TIMEOUT_SECONDS} step={1} value={timeout} aria-invalid={timeoutError ? true : undefined} aria-describedby={timeoutError ? "request-timeout-help request-timeout-error" : "request-timeout-help"}
                   onChange={(e) => { setTimeoutText(e.target.value); setTimeoutError(""); }} onBlur={saveTimeout} />
               </label>
               <p id="request-timeout-help" className="muted small">Time allowed after a request leaves the queue. Default {DEFAULT_REQUEST_TIMEOUT_SECONDS} (5 minutes). Enter 0 to turn off the limit.</p>
-              {timeoutError && <p role="alert" className="update-error">{timeoutError}</p>}
+              {timeoutError && <p id="request-timeout-error" role="alert" className="update-error">{timeoutError}</p>}
             </section>
             <section className="settings-block"><strong>Secret storage</strong><p className="muted small">{keychainNote(typeof navigator === "undefined" ? "" : navigator.platform, isBrowserFallback())}</p></section>
           </>}
