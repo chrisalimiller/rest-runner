@@ -10,7 +10,7 @@ describe("planEstimate", () => {
 
   it("leaves out rows when there is no CSV", () => {
     expect(planEstimate(null, 4, 2).text).toBe("8 case runs planned (4 cases × 2 repeats)");
-    expect(planEstimate(0, 1, 1).text).toBe("1 case planned (1 case × 1 repeat)");
+    expect(planEstimate(0, 1, 1).text).toBe("1 case run planned (1 case × 1 repeat)");
   });
 
   it("is zero when no case is on", () => {
