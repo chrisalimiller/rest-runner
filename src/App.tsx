@@ -1104,11 +1104,11 @@ export default function App({ active = true, shell, command }: Props) {
   };
 
   const openHistory = (h: HistoryEntry, permanent = false) => {
-    const when = sentWhen(h.sentAt);
+    const openedRequest = h.notSent ? "the unsent request" : `the request as sent ${sentWhen(h.sentAt)}`;
     const aside = openAside({ kind: "history", id: h.id }, h.def, !permanent);
     if (aside) {
       if (aside.isNew) patchRuntime(aside.tabId, { ...shownSend(h), pane: "response" });
-      notify(`Showing the request as sent ${when} in its own tab.`);
+      notify(`Showing ${openedRequest} in its own tab.`);
       return;
     }
     // Loading replaces the request of a tab that is already open. If it differs from the send being loaded, keep it so Undo can put it back.
@@ -1119,7 +1119,7 @@ export default function App({ active = true, shell, command }: Props) {
         : null;
     const { id } = openTab(h.def, { permanent, load: true });
     patchRuntime(id, { ...shownSend(h), pane: "response" });
-    const message = `Loaded the request as sent ${when}.`;
+    const message = `Loaded ${openedRequest}.`;
     if (!kept) return notify(message);
     toast.show({
       message,

@@ -210,5 +210,6 @@ test("PR1-4 labels a reopened preparation failure as not sent", async ({ app, ap
   await app.root.locator(".hist-row").filter({ hasText: "Invalid target" }).click();
   await app.shot("PR1-4");
   await expect(app.root.locator(".status-field .viewing-tag")).toHaveText("Not sent");
+  await expect(app.page.getByText("Loaded the unsent request.", { exact: true })).toBeVisible();
   expect(api.calls).toEqual([]);
 });
