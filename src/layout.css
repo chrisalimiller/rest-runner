@@ -228,6 +228,40 @@ body.dragging-split {
   padding-right: 0;
 }
 
+/* A dialog's backdrop covers the top bar, so it draws the window buttons again, above itself (DialogTitleBar). */
+.dialog-titlebar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: calc(var(--topbar-h) - 1px);
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  z-index: 1;
+}
+
+/* A solid ground, so the buttons stay readable over the scrim. */
+.dialog-titlebar .win-controls {
+  padding: 2px;
+  margin-right: 8px;
+  border-radius: var(--r-md);
+  background: var(--bg-inset);
+}
+
+/* Dialogs and sheets keep clear of the title bar, so none of their own controls sits under the window buttons. */
+.custom-titlebar .modal-backdrop:not(.quick-open-backdrop) {
+  padding-top: var(--topbar-h);
+}
+
+.custom-titlebar .modal-backdrop > .modal[role="dialog"] {
+  max-height: calc(100vh - var(--topbar-h) - 8px);
+}
+
+.custom-titlebar .sheet-backdrop > .sheet {
+  height: auto;
+  margin-top: var(--topbar-h);
+  border-top: 1px solid var(--border);
+}
+
 .win-controls {
   display: flex;
   align-items: center;
