@@ -208,7 +208,7 @@ export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironm
             <span className={`hero-code tone-${tone}`}>{res ? res.status : "ERR"}</span>
             <span className="hero-text">{res ? res.statusText || "" : cancelled ? "Cancelled" : "No response"}</span>
           </span>
-          {cancelled ? null : (
+          {!cancelled && failure?.sent !== false && (
             <span className="hero-meta">
               {outcome.ok ? outcome.response.durationMs : outcome.durationMs} <span className="unit">ms</span>
             </span>
@@ -229,7 +229,7 @@ export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironm
               <LockIcon size={11} /> {outcome.certificate.name}
             </span>
           )}
-          {!isSample && outcome.sentAt && <span className="hero-meta response-time">{timeOfDay(outcome.sentAt)}</span>}
+          {!isSample && failure?.sent !== false && outcome.sentAt && <span className="hero-meta response-time">{timeOfDay(outcome.sentAt)}</span>}
           {failedChecks && hasScripts && (
             <button className="checks-chip" onClick={() => setTab("scripts")} title="Open the Scripts tab">
               {failedCount === 1 ? "1 check failed" : `${failedCount} checks failed`}

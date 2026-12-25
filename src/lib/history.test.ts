@@ -50,6 +50,9 @@ describe("historyOutcome", () => {
 });
 
 describe("historyLabel", () => {
+  it("labels a confirmed preparation failure as not sent", () => {
+    expect(historyLabel(entry({ status: null, notSent: true, durationMs: 0 }), now)).toBe("Not sent");
+  });
   it("names the time and duration", () => {
     expect(historyLabel(entry({ response, durationMs: 142 }), now)).toBe("Sent 19m ago · 142 ms");
   });

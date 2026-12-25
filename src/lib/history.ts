@@ -49,6 +49,7 @@ export function responseNotKept(h: HistoryEntry): boolean {
 
 /** Chip text for a shown send: "Sent 13:41 · 142 ms", plus why parts are missing. */
 export function historyLabel(h: HistoryEntry, now: Date = new Date()): string {
+  if (h.notSent) return "Not sent";
   const when = whenLabel(h.sentAt, now);
   const time = h.durationMs !== undefined ? ` · ${formatMs(h.durationMs)}` : "";
   return `Sent ${when || "earlier"}${time}${retentionNote(h)}`;
