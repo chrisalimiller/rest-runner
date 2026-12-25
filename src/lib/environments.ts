@@ -1,7 +1,7 @@
 import { emptyRow } from "./defaults";
 import { newId } from "./ids";
 import type { Vars } from "./template";
-import { deleteEnv, getEnvSecrets, hydrationEpoch, isBrowserFallback, isHydrated, isPersisted, removeSecrets, setSecrets, subscribe, whenFlushed } from "./secretStore";
+import { deleteEnv, getEnvSecrets, hydrationEpoch, isBrowserFallback, isHydrated, isPersisted, keepSecrets, removeSecrets, setSecrets, subscribe, whenFlushed } from "./secretStore";
 import { load, save } from "./storage";
 import type { KeyValue } from "./types";
 
@@ -276,6 +276,7 @@ export function saveEnvironments(envs: readonly Environment[]): boolean {
     const held = getEnvSecrets(env.id);
     if (hydrated || browser) for (const k of Object.keys(held)) if (!(k in keep) && !drop.includes(k)) drop.push(k); // var deleted outright
     const stale = browser || !isHydrated() ? drop : drop.filter((k) => k in held);
+    keepSecrets(env.id, env.vars.filter((v) => v.secret).map((v) => v.id));
     if (stale.length) removeSecrets(env.id, stale);
     if (Object.keys(keep).length) setSecrets(env.id, keep);
   }

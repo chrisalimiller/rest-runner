@@ -347,6 +347,11 @@ export function removeSecrets(envId: string, varIds?: string[]): void {
   notify();
 }
 
+/** The variables are (still) in use: drops a clear waiting for the first load, such as after Undo of a delete. */
+export function keepSecrets(envId: string, varIds: readonly string[]): void {
+  for (const k of varIds) pendingClears.get(envId)?.delete(k);
+}
+
 export function deleteEnv(envId: string): void {
   cache.delete(envId);
   dirty.delete(envId);
