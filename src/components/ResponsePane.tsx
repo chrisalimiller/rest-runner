@@ -11,7 +11,8 @@ import { graphqlOperationLabel } from "../lib/graphqlErrors";
 import { RainbowText } from "./RainbowText";
 import { useSlidingUnderline } from "./useTabMotion";
 import { ScriptResults, ScriptsBadge, scriptsTabLabel, scriptTestCounts, type ScriptRun } from "./ScriptResults";
-import { AlertIcon, LockIcon, PlayIcon } from "./shell/Icons";
+import { AlertIcon, LockIcon } from "./shell/Icons";
+import { RunnerMark } from "./shell/RunnerMark";
 import { MOD_KEY } from "./shell/TopBar";
 import type { SendOutcome } from "../lib/types";
 import type { Environment } from "../lib/environments";
@@ -167,7 +168,7 @@ export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironm
         </Band>
         <IdleTabs />
         <div className="response-body state">
-          <PlayIcon size={28} className="state-icon" />
+          <RunnerMark className="state-icon" />
           <p className="state-title">No response yet</p>
           <p className="muted small">
             Press Send or {MOD_KEY} + Enter to see the response here.{earlier ? " Earlier sends of this request are in the list above." : ""}
@@ -207,13 +208,13 @@ export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironm
             <span className={`hero-code tone-${tone}`}>{res ? res.status : "ERR"}</span>
             <span className="hero-text">{res ? res.statusText || "" : cancelled ? "Cancelled" : "No response"}</span>
           </span>
-          {cancelled ? null : (
+          {!cancelled && failure?.sent !== false && (
             <span className="hero-meta">
               {outcome.ok ? outcome.response.durationMs : outcome.durationMs} <span className="unit">ms</span>
             </span>
           )}
           {res && !bodyNote && (
-            <span className="hero-meta">
+            <span className="hero-meta response-size">
               {splitBytes(res.sizeBytes).value} <span className="unit">{splitBytes(res.sizeBytes).unit}</span>
             </span>
           )}
@@ -228,15 +229,15 @@ export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironm
               <LockIcon size={11} /> {outcome.certificate.name}
             </span>
           )}
-          {!isSample && outcome.sentAt && <span className="hero-meta">{timeOfDay(outcome.sentAt)}</span>}
+          {!isSample && failure?.sent !== false && outcome.sentAt && <span className="hero-meta response-time">{timeOfDay(outcome.sentAt)}</span>}
           {failedChecks && hasScripts && (
             <button className="checks-chip" onClick={() => setTab("scripts")} title="Open the Scripts tab">
               {failedCount === 1 ? "1 check failed" : `${failedCount} checks failed`}
             </button>
           )}
           {isSample && !cancelled && <span className="viewing-tag">{sampleLabel ?? "Sample response"}</span>}
+          {unfilledLabel && <span className="viewing-tag unfilled-tag" role="img" aria-label={`${unfilledLabel}. ${unfilledNames}`} title={unfilledNames}>{unfilledLabel}</span>}
         </span>
-        {unfilledLabel && <span className="viewing-tag unfilled-tag" role="img" aria-label={`${unfilledLabel}. ${unfilledNames}`} title={unfilledNames}>{unfilledLabel}</span>}
         {earlier}
       </Band>
 

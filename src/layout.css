@@ -831,12 +831,21 @@ body.dragging-split {
   display: none;
 }
 
-.response-hidden-note {
+.compact-pane-switch {
   flex: none;
   padding: 6px 24px;
   background: var(--bg-inset);
   color: var(--muted);
-  font-size: var(--fs-sm);
+  display: none;
+  align-items: center;
+}
+
+.compact-pane-switch.can-reveal {
+  display: flex;
+}
+
+.compact-pane-switch.can-reveal + .inspector .pane-switch {
+  display: none;
 }
 
 .request-summary-bar {
@@ -1111,6 +1120,23 @@ body.dragging-split {
   background: var(--bg-inset);
   box-shadow: inset 0 0 0 1px var(--border);
   /* Not overflow: hidden, which would clip the method list that drops below the bar. */
+}
+
+.url-row .send.cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.send.cancel .cancel-runner {
+  position: static;
+  opacity: 1;
+  transform: none;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 21px;
 }
 
 .url-bar:focus-within {
@@ -1656,9 +1682,8 @@ button.unfilled-dot:hover {
   box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
-/* The Response / Batch run switch (or an empty strip) above the response, the same height as the breadcrumb strip above the request, so the bands still line up. */
-.pane-switch,
-.pane-spacer {
+/* Match the height of the request breadcrumb strip. */
+.pane-switch {
   display: flex;
   flex: none;
   box-sizing: border-box;
@@ -1688,16 +1713,17 @@ button.unfilled-dot:hover {
   flex-direction: column;
 }
 
-/* The 60px band (10 + 40 + 10) matches the URL row beside it; the field is built like the URL bar. */
+/* Match the URL row at rest and grow when the metadata wraps. */
 .resp-band {
   flex: none;
   box-sizing: border-box;
-  height: calc(60px * var(--ui-scale));
+  min-height: calc(60px * var(--ui-scale));
   padding: 10px 12px;
+  container-type: inline-size;
 }
 
 .status-field {
-  height: calc(40px * var(--ui-scale));
+  min-height: calc(40px * var(--ui-scale));
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -1712,15 +1738,35 @@ button.unfilled-dot:hover {
   box-shadow: inset 0 0 0 1px var(--warn);
 }
 
-/* Left part (status, timing, size). It clips; the earlier-sends picker at the right end does not. */
+/* Keep complete values and wrap the environment and warning when the pane is narrow. */
 .status-field .field-main {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
-  overflow: hidden;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.status-field .run-environment {
+  white-space: normal;
+}
+
+.status-field .run-environment-name {
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 510px) {
+  .status-field .response-size {
+    display: none;
+  }
+}
+
+@container (max-width: 440px) {
+  .status-field .response-time {
+    display: none;
+  }
 }
 
 .field-note {
@@ -1830,15 +1876,9 @@ button.unfilled-dot:hover {
   background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
 
-.unfilled-tag {
-  display: block;
-  line-height: calc(22px * var(--ui-scale));
+.status-field .unfilled-tag {
+  height: auto;
   flex: 0 1 auto;
-  min-width: 0;
-  max-width: 50%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Request and response panels: segmented switches are pills. */
@@ -1956,9 +1996,10 @@ button.unfilled-dot:hover {
   margin: 0;
 }
 
-.state-icon {
-  color: var(--muted);
-  opacity: 0.6;
+.response-body .state-icon {
+  color: var(--text);
+  width: 28px;
+  height: 32px;
   margin-bottom: 4px;
 }
 
@@ -2139,8 +2180,7 @@ button.unfilled-dot:hover {
   padding: 16px 24px;
 }
 
-.inspector.request-folded .pane-switch,
-.inspector.request-folded .pane-spacer {
+.inspector.request-folded .pane-switch {
   padding: 0 24px;
 }
 
@@ -2154,6 +2194,27 @@ button.unfilled-dot:hover {
 
   .splitter {
     cursor: row-resize;
+  }
+
+  @media (max-height: 700px) {
+    .compact-pane-switch {
+      display: flex;
+    }
+
+    .compact-pane-switch + .inspector .pane-switch {
+      display: none;
+    }
+
+    .inspector.compact-request,
+    .inspector.compact-response {
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .inspector.compact-request .response-col,
+    .inspector.compact-response .request-col,
+    .inspector .splitter {
+      display: none;
+    }
   }
 }
 
@@ -3642,6 +3703,11 @@ select:focus-visible,
   caret-color: var(--text);
 }
 
+.url-bar .url-field .url-input:focus-visible {
+  box-shadow: none;
+  outline: none;
+}
+
 .url-field .url-input::selection {
   color: transparent;
   background: rgba(var(--accent-rgb), 0.4);
@@ -4029,13 +4095,22 @@ select:focus-visible,
   gap: 1px;
 }
 
+.tree [role="treeitem"]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.tree [role="treeitem"]:focus-visible > .tree-row {
+  box-shadow: var(--focus-ring-inset);
+}
+
 .hist-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   width: 100%;
-  height: calc(30px * var(--ui-scale));
-  padding: 0 8px;
+  padding: 5px 8px;
   border: 0;
   border-radius: var(--r-xs);
   background: transparent;
@@ -4065,6 +4140,15 @@ select:focus-visible,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.hist-path {
+  grid-column: 2 / -1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font: var(--fs-xs) var(--mono);
 }
 
 .hist-status {
