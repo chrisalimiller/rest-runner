@@ -3,7 +3,7 @@ import { buildRerunInput, DEFAULT_BATCH_OPTIONS, batchProgress, rerunDisabledRea
 import { RunnerMark } from "./shell/RunnerMark";
 import { cleanCaptureRules, loadRequestCaptures, parseSample, saveRequestCaptures, type CaptureRule } from "../lib/capture";
 import { usableSecrets } from "../lib/redactStorage";
-import { storedSecrets } from "../lib/secrets";
+import { currentMasker, storedSecrets } from "../lib/secrets";
 import { CaptureEditor, type CaptureSample } from "./CaptureEditor";
 import { checkCsvFile, parseCsv, type CsvData } from "../lib/csv";
 import { csvIdentity } from "../lib/csvIdentity";
@@ -12,6 +12,7 @@ import { sendRequest } from "../lib/http";
 import { newId } from "../lib/ids";
 import { buildRun, entryNotes, statusLabel, type RunEntry } from "../lib/run";
 import { getRun, listRuns, saveRun } from "../lib/runStore";
+import { urlLabel, urlValueColumns } from "../lib/runUrl";
 import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, selectionChangeNotice, type Marks } from "../lib/rowSelection";
 import { prepareRequest } from "../lib/request";
 import { classifyPlaceholders, retryContext } from "../lib/batchContext";
@@ -27,6 +28,7 @@ import { PresetField } from "./PresetField";
 import { ConfirmProductionDialog } from "./shell/ConfirmProductionDialog";
 import { RainbowText } from "./RainbowText";
 import { RowPicker } from "./RowPicker";
+import { UrlCell } from "./RunExplorer";
 import { ScriptExportPanel } from "./ScriptExportPanel";
 import type { Environment } from "../lib/environments";
 import { captureRunEnvironment, type RunEnvironment } from "../lib/runEnvironment";
@@ -368,6 +370,13 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     : 0;
 
   const sorted = useMemo(() => [...results].sort((a, b) => a.index - b.index), [results]);
+  const valueColumns = useMemo(() => {
+    const snapshot = snapshotRef.current;
+    return snapshot && results.length
+      ? urlValueColumns({ request: snapshot.def, columns: snapshot.file.columns, entries: results })
+      : null;
+  }, [results]);
+  const mask = currentMasker();
   const filtered = filter === "failed" ? sorted.filter((r) => r.failed) : sorted;
   const visible = filtered.slice(0, limit);
   const selectedResult = selectedCall === null ? null : results.find((r) => r.index === selectedCall) ?? null;
@@ -687,9 +696,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
                           )}
                         </td>
                         <td>{r.outcome.ok ? r.outcome.response.durationMs : r.outcome.durationMs} ms</td>
-                        <td className="url-cell" title={r.outcome.request.url}>
-                          {r.outcome.request.url}
-                        </td>
+                        <UrlCell label={urlLabel(r, valueColumns, mask)} />
                       </tr>
                     ))}
                   </tbody>

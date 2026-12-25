@@ -1090,12 +1090,6 @@ textarea.code {
   white-space: nowrap;
 }
 
-.batch.wide table.results td.url-cell {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-overflow: clip;
-}
-
 .batch.wide .batch-results {
   grid-template-columns: minmax(420px, 55%) 1fr;
   min-height: 220px;
@@ -1128,11 +1122,6 @@ textarea.code {
 
   .batch.wide .batch-results {
     min-height: 240px;
-  }
-
-  .batch.wide:has(.batch-file.collapsed) table.results td.url-cell {
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
 }
 
