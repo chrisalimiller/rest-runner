@@ -72,12 +72,13 @@ import { setPendingWrites } from "./lib/pendingWrites";
 import { loadCertificates, matchCertificate } from "./lib/certificates";
 import { convertLiteralToVariable, isAuthSecretPath } from "./lib/literalToVariable";
 import { setRequestStatus, setSectionStatus } from "./lib/sectionStatus";
-import { resolvedUrl } from "./lib/requestSummary";
+import { csvPlaceholderMarkers } from "./lib/batchContext";
+import { requestTarget, resolvedUrl, type RequestTarget } from "./lib/requestSummary";
 import { certificatesForExport } from "./lib/certificatesFile";
 import { isTauri, sendRequest } from "./lib/http";
 import { newId } from "./lib/ids";
 import { prepareRequest, requestPlaceholders, unresolvedPlaceholders } from "./lib/request";
-import { secretValues } from "./lib/secrets";
+import { secretValues, storedSecrets } from "./lib/secrets";
 import { requestScriptRunner, sendWithScripts } from "./lib/requestScripts";
 import type { Vars } from "./lib/template";
 import type { ScriptOutput } from "./lib/testing/types";
@@ -145,6 +146,7 @@ import type { HistoryEntry, RequestDef, SendOutcome } from "./lib/types";
 import { nextResponseHidden, tabRowNeededWidth, unfoldedRequestWidth } from "./lib/responseFold";
 
 type LowerPane = "response" | "batch";
+type CompactPane = "request" | "response";
 
 /** What a cURL import did to a tab, kept in memory (not saved) so the banner can offer Undo. */
 interface CurlBannerState {
@@ -200,6 +202,7 @@ interface TabRuntime {
   runEnvironment?: RunEnvironment;
   pane: LowerPane;
   batchVisited: boolean;
+  batchColumns?: readonly string[];
   /** A batch is running or its results are on screen: the request column folds into a summary bar. */
   batchWide: boolean;
   batchRunning: boolean;
@@ -306,8 +309,9 @@ function TabBatch({
 }) {
   const id = tab.id;
   const onRunningChange = useCallback((batchRunning: boolean) => patchRuntime(id, { batchRunning }), [id, patchRuntime]);
+  const onColumnsChange = useCallback((batchColumns: readonly string[]) => patchRuntime(id, { batchColumns }), [id, patchRuntime]);
   const onWideChange = useCallback((batchWide: boolean) => patchRuntime(id, { batchWide }), [id, patchRuntime]);
-  return <BatchPane def={tab.def} envVars={envVars} scriptVars={scriptVars} environment={environment} confirmProduction={confirmProduction} onRunningChange={onRunningChange} onWideChange={onWideChange} onRunSaved={onRunSaved} onOpenRun={onOpenRun} />;
+  return <BatchPane onColumnsChange={onColumnsChange} def={tab.def} envVars={envVars} scriptVars={scriptVars} environment={environment} confirmProduction={confirmProduction} onRunningChange={onRunningChange} onWideChange={onWideChange} onRunSaved={onRunSaved} onOpenRun={onOpenRun} />;
 }
 
 export default function App({ active = true, shell, command }: Props) {
@@ -453,7 +457,7 @@ export default function App({ active = true, shell, command }: Props) {
   const activeId = activeTab.id;
   const def = activeTab.def;
   const rt = runtime[activeId] ?? INITIAL_RUNTIME;
-  const { outcome, scriptRun, scriptVarsAfter, outcomeIsSample, sampleLabel, shownHistoryId, sending, pane, batchVisited, batchWide, batchRunning } = rt;
+  const { outcome, scriptRun, scriptVarsAfter, outcomeIsSample, sampleLabel, shownHistoryId, sending, pane, batchWide, batchRunning } = rt;
   const setPane = (p: LowerPane) => patchRuntime(activeId, { pane: p });
 
   const activeEnv = environments.find((e) => e.id === activeEnvId) ?? null;
@@ -926,7 +930,7 @@ export default function App({ active = true, shell, command }: Props) {
 
   /** The environment name to confirm before sending, or null. Read at click time so the About setting applies at once. */
   const productionName = useCallback(() => productionToConfirm(activeEnv, loadConfirmProduction()), [activeEnv]);
-  const [prodConfirm, setProdConfirm] = useState<{ envId: string | null; envName: string; what: string; run: () => void } | null>(null);
+  const [prodConfirm, setProdConfirm] = useState<{ envId: string | null; envName: string; target: RequestTarget; run: () => void } | null>(null);
   const currentEnvId = activeEnv?.id ?? null;
   useEffect(() => {
     setProdConfirm((ask) => (ask && ask.envId !== currentEnvId ? null : ask));
@@ -935,9 +939,14 @@ export default function App({ active = true, shell, command }: Props) {
   const requestSend = useCallback(async () => {
     if (rt.sending || def.url.trim() === "") return;
     const envName = productionName();
-    if (envName) setProdConfirm({ envId: currentEnvId, envName, what: "Send", run: () => void send() });
+    if (envName) setProdConfirm({
+      envId: currentEnvId,
+      envName,
+      target: requestTarget(def, sendVars, storedSecrets()),
+      run: () => void send(),
+    });
     else await send();
-  }, [rt.sending, def.url, productionName, currentEnvId, send]);
+  }, [rt.sending, def, sendVars, productionName, currentEnvId, send]);
 
   /** Cancels the send in the tab on screen; other tabs keep going. */
   const cancel = () => aborts.current.get(activeId)?.abort();
@@ -1381,13 +1390,15 @@ export default function App({ active = true, shell, command }: Props) {
   };
 
   const usedNames = useMemo(() => requestPlaceholders(def), [def]);
+  const batchColumns = pane === "batch" ? rt.batchColumns : undefined;
+  const placeholderVars = useMemo(() => csvPlaceholderMarkers(sendVars, batchColumns), [sendVars, batchColumns]);
   const unfilled = unresolvedPlaceholders(def, sendVars);
 
   // The status bar shows this request's unfilled count and certificate state. Debounced like the URL bar's dot.
   const patchRef = useRef(patch);
   patchRef.current = patch;
   const skipCertificate = useCallback((skip: boolean) => patchRef.current({ noCertificate: skip || undefined }), []);
-  const unfilledCount = unfilled.length;
+  const unfilledCount = unresolvedPlaceholders(def, placeholderVars).length;
   const skippedCertificate = !!def.noCertificate;
   const finalUrl = resolvedUrl(def, sendVars);
   useEffect(() => {
@@ -1407,6 +1418,7 @@ export default function App({ active = true, shell, command }: Props) {
 
   // The request column's tab row must never overlap itself: when the column is too narrow for it, the response column is hidden.
   const [responseHidden, setResponseHidden] = useState(false);
+  const [compactPane, setCompactPane] = useState<CompactPane>("request");
   const measureFold = useCallback(() => {
     const el = inspectorRef.current;
     const row = el?.querySelector<HTMLElement>(".request-col .req-tabs");
@@ -1459,6 +1471,21 @@ export default function App({ active = true, shell, command }: Props) {
     applyTabs((s) => promote(s, activeId));
     patchRuntime(activeId, { pane: "batch", batchVisited: true });
   };
+
+  const paneTabs = (showSelection: boolean) => (
+    <>
+      <button role="tab" aria-selected={showSelection && pane === "response"} className={showSelection && pane === "response" ? "on" : ""} onClick={() => { setCompactPane("response"); setPane("response"); }}>
+        Response
+      </button>
+      <button role="tab" aria-selected={showSelection && pane === "batch"} className={showSelection && pane === "batch" ? "on" : ""} onClick={() => { setCompactPane("response"); openBatch(); }}>
+        {batchRunning && <span className="pulse-dot" aria-label="Running" />}
+        Batch run
+      </button>
+    </>
+  );
+  const compactShowingRequest = compactPane === "request" && !foldRequest;
+  const singlePane = foldRequest || responseHidden;
+  const inspectorLayout = singlePane ? (compactShowingRequest ? "response-hidden" : "request-folded") : "";
 
   /** The collections tree, used by the switcher popover and by the sidebar. `afterOpen` runs after a request is opened for keeps. */
   const renderTree = (cols: Collection[], expandedIds: Set<string>, afterOpen: () => void) => (
@@ -1620,18 +1647,23 @@ export default function App({ active = true, shell, command }: Props) {
           <span className="request-summary-url mono" title={summaryUrl}>
             {readableUrl(summaryUrl)}
           </span>
-          <button className="secondary" onClick={() => setPane("response")} title="Show the request again. The batch results stay where they are.">
+          <button className="secondary" onClick={() => { setCompactPane("request"); setPane("response"); }} title="Show the request again. The batch results stay where they are.">
             Edit request
           </button>
         </div>
       )}
-      {responseHidden && !foldRequest && openRun === null && (
-        <div className="response-hidden-note" role="status">
-          Response hidden: the request needs more room. Widen the window or close a side panel to see it.
+      {!foldRequest && openRun === null && (
+        <div className={`compact-pane-switch ${responseHidden ? "can-reveal" : ""}`}>
+          <div className="segmented" role="tablist" aria-label="Request and results">
+            <button role="tab" aria-selected={compactShowingRequest} className={compactShowingRequest ? "on" : ""} onClick={() => setCompactPane("request")}>
+              Request
+            </button>
+            {paneTabs(!compactShowingRequest)}
+          </div>
         </div>
       )}
       <div
-        className={`inspector ${foldRequest ? "request-folded" : ""} ${responseHidden && !foldRequest ? "response-hidden" : ""}`}
+        className={`inspector ${inspectorLayout} ${foldRequest ? "" : `compact-${compactPane}`}`}
         hidden={openRun !== null}
         ref={inspectorRef}
         // Percent-sized factors: with factors below 1, a column held at its minimum width would leave the rest unused.
@@ -1641,7 +1673,7 @@ export default function App({ active = true, shell, command }: Props) {
           <RequestCrumb
             crumbs={crumbs}
             name={def.name}
-            unsaved={!savedVersion ? "Not saved" : isDirty ? "Unsaved changes" : null}
+            saved={!!savedVersion && !isDirty}
             onReveal={(i) => revealActive(i)}
             renaming={renamingName}
             onRenamingChange={setRenamingName}
@@ -1658,6 +1690,7 @@ export default function App({ active = true, shell, command }: Props) {
             def={def}
             onChange={patch}
             envVars={sendVars}
+            placeholderVars={placeholderVars}
             envName={activeEnv?.name}
             onConvertLiteral={convertLiteral}
             onEnter={() => void requestSend()}
@@ -1674,7 +1707,7 @@ export default function App({ active = true, shell, command }: Props) {
                 guarded={!!guard}
                 style={guardStyle(guard) as React.CSSProperties | undefined}
                 disabled={def.url.trim() === ""}
-                title={unfilled.length > 0 ? `Sends with ${unfilled.map((n) => `{{${n}}}`).join(", ")} as written` : "Send (Ctrl/Cmd + Enter)"}
+                title={unfilled.length > 0 ? `Single send leaves ${unfilled.map((n) => `{{${n}}}`).join(", ")} as written` : "Send (Ctrl/Cmd + Enter)"}
                 onSend={() => void requestSend()}
                 onCancel={cancel}
               />
@@ -1698,7 +1731,13 @@ export default function App({ active = true, shell, command }: Props) {
                 if (!savedVersion) return;
                 pendingSaves.discard(def.id);
                 setHasPendingSaves(pendingSaves.hasPending);
-                applyTabs((s) => updateActiveDef(s, () => structuredClone(savedVersion)));
+                const discarded = structuredClone(def);
+                applyTabs((s) => updateTabDef(s, activeId, () => structuredClone(savedVersion)));
+                const restored = tabsRef.current.tabs.find((tab) => tab.id === activeId)?.def;
+                toast.show({
+                  message: "Discarded request changes",
+                  onUndo: () => applyTabs((s) => updateTabDef(s, activeId, (current) => current === restored ? discarded : current)),
+                });
               }}
             />
           )}
@@ -1718,22 +1757,12 @@ export default function App({ active = true, shell, command }: Props) {
           onDoubleClick={() => setSplit(0.55)}
         />
 
-        <section className="response-col" aria-label="Response">
-          {/* The request side opens with the breadcrumb strip, so this side opens with a strip of the same height. */}
-          {!(batchVisited || batchRunning) && <div className="pane-spacer" aria-hidden />}
-          {(batchVisited || batchRunning) && (
-            <div className="pane-switch">
-              <div className="segmented" role="tablist" aria-label="Response or batch run">
-                <button role="tab" aria-selected={pane === "response"} className={pane === "response" ? "on" : ""} onClick={() => setPane("response")}>
-                  Response
-                </button>
-                <button role="tab" aria-selected={pane === "batch"} className={pane === "batch" ? "on" : ""} onClick={openBatch}>
-                  {batchRunning && <span className="pulse-dot" aria-label="Running" />}
-                  Batch run
-                </button>
-              </div>
+        <section className="response-col" id="response-panel" aria-label="Response">
+          <div className="pane-switch">
+            <div className="segmented" role="tablist" aria-label="Response or batch run">
+              {paneTabs(true)}
             </div>
-          )}
+          </div>
           <div className="response-main" hidden={pane !== "response"}>
             <ResponsePane
               key={activeId}
@@ -1942,7 +1971,8 @@ export default function App({ active = true, shell, command }: Props) {
       {prodConfirm && prodConfirm.envId === currentEnvId && (
         <ConfirmProductionDialog
           envName={prodConfirm.envName}
-          what={prodConfirm.what}
+          what="Send"
+          requestTarget={prodConfirm.target}
           onCancel={() => setProdConfirm(null)}
           onConfirm={() => {
             if (prodConfirm.envId !== currentEnvId) {

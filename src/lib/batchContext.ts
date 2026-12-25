@@ -21,6 +21,12 @@ export function classifyPlaceholders(def: RequestDef, columns: string[], envVars
   };
 }
 
+/** Only display uses these markers. Sends and previews use actual row values. */
+export function csvPlaceholderMarkers(vars: Vars, csvColumns: readonly string[] | undefined): Vars {
+  if (!csvColumns?.length) return vars;
+  return { ...Object.fromEntries(csvColumns.map((name) => [name, ""])), ...vars };
+}
+
 interface RetryInput {
   /** The request and columns of the run being retried, not the ones in the editor. */
   def: RequestDef;

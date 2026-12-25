@@ -5,8 +5,8 @@ interface Props {
   /** Collection, then folders, then (for an example) the request it belongs to. Empty when the request is not saved. */
   crumbs: string[];
   name: string;
-  /** "Unsaved changes" or "Not saved" when the status should call attention to itself, otherwise null. */
-  unsaved: string | null;
+  /** Whether the breadcrumb should show the saved indicator. */
+  saved: boolean;
   /** Open the collections sidebar at a segment: the index into `crumbs`. */
   onReveal: (index: number) => void;
   renaming: boolean;
@@ -17,9 +17,9 @@ interface Props {
 /**
  * Where the open request is saved, as a path above the URL bar: Collection › Folder › Request name.
  * Every segment opens the sidebar at that collection or folder; the name renames in place (double-click, the pencil, or F2).
- * The status sits at the right end.
+ * Saved requests show their status at the right end.
  */
-export function RequestCrumb({ crumbs, name, unsaved, onReveal, renaming, onRenamingChange, onRename }: Props) {
+export function RequestCrumb({ crumbs, name, saved, onReveal, renaming, onRenamingChange, onRename }: Props) {
   const title = name || "Untitled request";
   return (
     <nav className="request-crumb" aria-label="Where this request is saved">
@@ -59,7 +59,7 @@ export function RequestCrumb({ crumbs, name, unsaved, onReveal, renaming, onRena
           </li>
         )}
       </ol>
-      <span className={`crumb-status ${unsaved ? "warn" : ""}`}>{unsaved ?? "Saved"}</span>
+      {saved && <span className="crumb-status">Saved</span>}
     </nav>
   );
 }

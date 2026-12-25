@@ -1,6 +1,7 @@
 import { findJsonProblem } from "./jsonFormat";
 import { prepareRequest } from "./request";
-import type { Vars } from "./template";
+import { maskSecrets, SECRET_MASK } from "./secrets";
+import { applyTemplate, type Vars } from "./template";
 import type { AuthConfig, BodyMode, KeyValue, RequestDef } from "./types";
 
 /** One-line summaries shown on collapsed request sections, so they don't have to be opened to check them. */
@@ -113,6 +114,18 @@ export function resolvedUrl(def: RequestDef, vars: Vars): string {
   } catch {
     return def.url;
   }
+}
+
+export type RequestTarget =
+  | { method: string; url: string; beforeScript: boolean }
+  | { error: string };
+
+export function requestTarget(def: RequestDef, vars: Vars, secrets: readonly string[]): RequestTarget {
+  const prepared = prepareRequest(def, vars);
+  if (prepared.error) return { error: prepared.error };
+  const apiKey = def.auth.type === "apikey" && def.auth.addTo === "query" ? applyTemplate(def.auth.value, vars) : "";
+  const url = prepared.url.replace(/^(\w[\w+.-]*:\/\/)[^/?#]*@/, `$1${SECRET_MASK}@`);
+  return { method: prepared.method, url: maskSecrets(url, [...secrets, apiKey]), beforeScript: !!def.preScript?.trim() };
 }
 
 export interface TextPart {

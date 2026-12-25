@@ -1,4 +1,4 @@
-﻿import { expect, test } from "../check";
+import { expect, test } from "../check";
 import { API, collections, environments, request, saved } from "../data";
 
 test.beforeEach(async ({ app }) => {
@@ -48,7 +48,8 @@ test("R01-U03 leaves the script editor usable at minimum window size", async ({ 
   await app.shot("R01-U03");
   const editor = await app.root.locator("#request-panel .code-editor-frame").boundingBox();
   expect(editor?.height ?? 0).toBeGreaterThan(140);
-  await app.root.getByRole("button", { name: "Show response pane" }).click();
+  await app.root.getByRole("tab", { name: "Response", exact: true }).click();
+  await expect(app.root.locator(".response-body.state")).toBeVisible();
   await expect(app.root.getByRole("tab", { name: "Batch run", exact: true })).toBeVisible();
 });
 
@@ -95,21 +96,33 @@ test("R07 navigates and expands the collection tree with arrows", async ({ app }
   await expect(tree.getByRole("treeitem", { name: /Get person/ })).toBeVisible();
 });
 
-test("U04 marks only CSV columns as filled and preserves the single Send warning", async ({ app }) => {
-  await app.open();
-  await app.page.getByText("Get person", { exact: true }).click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
-  await expect(app.root.getByRole("button", { name: "Run 2 requests" })).toBeVisible();
-  await app.shot("U04");
-  await expect(app.root.locator(".unfilled-dot")).toHaveCount(0);
-  await expect(app.root.getByRole("button", { name: "Send", exact: true })).toHaveAttribute("title", /Single send.*id/);
-  await app.root.getByRole("tab", { name: "Response", exact: true }).click();
-  await expect(app.root.locator(".unfilled-dot")).toBeVisible();
-});
+for (const theme of ["dark", "light"] as const) {
+  test("U04 marks only supplied CSV columns and preserves the single Send warning in " + theme, async ({ app }) => {
+    await app.open({ theme });
+    await app.page.getByText("Get person", { exact: true }).click();
+    await app.command("Run with CSV");
+    const csv = app.root.locator(".batch input[type=file]");
+    await csv.setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
+    await expect(app.root.getByRole("button", { name: "Run 2 requests" })).toBeVisible();
+    const warning = app.root.locator(".unfilled-dot");
+    try {
+      await expect(warning).toHaveCount(0);
+    } finally {
+      await app.shot(theme === "dark" ? "U04" : "U04-light");
+    }
+    await expect(app.root.getByRole("button", { name: "Send", exact: true })).toHaveAttribute("title", /Single send.*id/);
+    await expect(app.page.getByRole("button", { name: "Variables", exact: true })).toBeVisible();
+    await app.root.getByRole("tab", { name: "Response", exact: true }).click();
+    await expect(warning).toBeVisible();
+    await app.root.getByRole("tab", { name: "Batch run", exact: true }).click();
+    await expect(warning).toHaveCount(0);
+    await csv.setInputFiles({ name: "unrelated.csv", mimeType: "text/csv", buffer: Buffer.from("unused\na\n") });
+    await expect(warning).toBeVisible();
+  });
+}
 
 test("U09 includes the dispatched path and query in history", async ({ app, api }) => {
-  api.on("GET /local/people?view=short", { json: [] });
+  api.on("GET /local/people", { json: [] });
   await app.open();
   await app.page.getByText("List people", { exact: true }).click();
   await app.root.getByRole("textbox", { name: "URL" }).fill("{{baseUrl}}/people?view=short");
