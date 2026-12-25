@@ -84,18 +84,6 @@ export function ToolsSidebar({ collapsed, onToggleCollapsed, tools, activeToolId
   return (
     <>
       <div className="runbook-nav-compact">
-        <select value={activeToolId ?? ""} onChange={(e) => e.target.value && onOpenTool(e.target.value)} aria-label="Tool">
-          {!activeToolId && <option value="">Pick a tool…</option>}
-          {tools.map((t) => {
-            const on = environmentOf(t);
-            return (
-              <option key={t.id} value={t.id}>
-                {t.name || "(unnamed)"}
-                {on.locked ? ` (locked: ${lockName(on)})` : ""}
-              </option>
-            );
-          })}
-        </select>
         <button className="link-btn small" onClick={onNewTool}>
           New
         </button>

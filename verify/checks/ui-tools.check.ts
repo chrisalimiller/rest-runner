@@ -34,6 +34,8 @@ for (const theme of ["light", "dark"] as const) {
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(run).toHaveClass(/guarded/);
     await expect(run).toHaveText("Run with sample on Production");
+    await expect(run).toHaveAttribute("style", /--guard: var\(--danger\)/);
+    await expect(run).toHaveCSS("border-top-color", await run.evaluate((el) => getComputedStyle(el).color));
     expect(api.calls).toEqual([]);
     await run.click();
     await app.shot(theme === "light" ? "U02-confirm" : "U02-confirm-dark");
@@ -51,19 +53,50 @@ test("the production setting can turn the sample question off", async ({ app, ap
   await expect.poll(() => api.calls).toEqual(["GET /production/people/7"]);
 });
 
-async function openTools(app: { page: Page; open(seed: Seed): Promise<void> }, mode = use) {
+test("Connect asks before keyboard activation sends a sample to the locked environment", async ({ app, api }) => {
+  const locked: Tool = { ...tool, settings: { ...tool.settings, environment: { kind: "locked", environmentId: "production" } } };
   await app.page.setViewportSize({ width: 1280, height: 850 });
-  await app.open({ section: "tools", theme: "light", tools: [tool], more: mode });
+  api.on("GET /production/people/7", { json: { name: "Ada Example" } });
+  await app.open({ section: "tools", environment: "local", tools: [locked], more: build });
+  await app.root.getByRole("button", { name: "Connect Person", exact: true }).click();
+  const connect = app.page.getByRole("dialog", { name: "Connect fields block" });
+  await connect.getByRole("button", { name: /Fields$/ }).click();
+  const run = connect.getByRole("button", { name: /^Run with sample/ });
+  await run.press("Enter");
+  const confirm = app.page.getByRole("dialog", { name: /^Run with sample.*Production/ });
+  await expect.poll(async () => (await confirm.isVisible()) || api.calls.length > 0).toBe(true);
+  expect(api.calls).toEqual([]);
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await app.page.keyboard.press("Tab");
+  await expect(confirm.getByRole("button", { name: "Run with sample on Production" })).toBeFocused();
+  await app.page.keyboard.press("Enter");
+  await expect.poll(() => api.calls).toEqual(["GET /production/people/7"]);
+  await expect(connect).toBeVisible();
+});
+
+async function openTools(app: { page: Page; open(seed: Seed): Promise<void> }, mode = use, fixture = tool) {
+  await app.page.setViewportSize({ width: 1280, height: 850 });
+  await app.open({ section: "tools", theme: "light", tools: [fixture], more: mode });
 }
 
 test("narrow result cards wrap without clipping titles or buttons", async ({ app, api }) => {
   api.on("GET /local/people/7", { status: 404, json: { error: "Person not found" } });
-  await openTools(app);
+  await openTools(app, use, {
+    ...tool,
+    calls: [...tool.calls, {
+      id: "person-details",
+      name: "Person details",
+      requestId: "get-person",
+      mappings: { id: { call: { callId: "person-call", path: "$.managerId" } } },
+      write: false,
+    }],
+  });
   await app.page.getByRole("button", { name: "Variables", exact: true }).click();
   await app.root.getByRole("button", { name: "Look up", exact: true }).click();
   const card = app.root.locator(".tool-block[data-block=fields]").first();
   const narrow = app.root.locator(".tool-row .tool-cell");
   await expect(card.locator(".tool-error-body")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Run lookup again" })).toBeVisible();
   await app.shot("U01");
   const widths = await narrow.evaluateAll((cells) => cells.map((el) => el.getBoundingClientRect().width));
   expect(Math.min(...widths)).toBeGreaterThanOrEqual(260);
@@ -119,10 +152,14 @@ test("Connect stays quiet until needed and can be reached by keyboard", async ({
   await app.shot("U30");
   await expect(connected).toHaveCSS("opacity", "0");
   await expect(unconnected).toHaveCSS("opacity", "1");
-  await app.root.locator('[data-block-id="person-card"]').hover();
+  const block = app.root.locator('[data-block-id="person-card"]');
+  await block.hover();
   await expect(connected).toHaveCSS("opacity", "1");
   await app.page.mouse.move(0, 0);
-  await connected.focus();
+  await block.focus();
+  await app.page.keyboard.press("Tab");
+  await app.page.keyboard.press("Tab");
+  await expect(connected).toBeFocused();
   await expect(connected).toHaveCSS("opacity", "1");
   await connected.press("Enter");
   await expect(app.page.getByRole("dialog", { name: /^Connect/ })).toBeVisible();

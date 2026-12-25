@@ -793,9 +793,9 @@ export function ToolsApp({ active, shell, command }: Props) {
         onQuickOpen={shell.onQuickOpen}
         searchPlaceholder="Jump to a request, example, run or history…"
         switcher={
-          tool ? (
+          tools.length > 0 ? (
             <>
-              <TitleSwitcher noun="Tools" title={tool.name} items={tools.map((t) => ({ id: t.id, name: t.name }))} activeId={openToolId} onOpen={openTool} onNew={createTool} />
+              <TitleSwitcher noun="Tools" title={tool?.name ?? "Pick a tool"} items={tools.map((t) => ({ id: t.id, name: t.name }))} activeId={tool?.id ?? null} onOpen={openTool} onNew={createTool} />
               {modeSwitch}
             </>
           ) : undefined

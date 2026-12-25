@@ -249,9 +249,10 @@
 }
 
 .tool-row {
+  --tool-row-gap: 16px;
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--tool-row-gap);
   align-items: start;
   min-width: 0;
 }
@@ -261,16 +262,19 @@
   grid-column: span var(--span, 12);
 }
 
+.tool-board .tool-row {
+  display: flex;
+  flex-wrap: wrap;
+}
+
 .tool-cell {
-  min-width: 0;
+  /* Keep the saved grid fractions where they fit and wrap cards that need more room. */
+  flex: 0 0 calc((100% + var(--tool-row-gap)) * var(--span, 12) / 12 - var(--tool-row-gap));
+  min-width: min(260px, 100%);
 }
 
-.tool-board[data-stacked="true"] .tool-row {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.tool-board[data-stacked="true"] .tool-row > * {
-  grid-column: 1 / -1;
+.tool-board[data-stacked="true"] .tool-cell {
+  flex-basis: 100%;
 }
 
 .tool-section {
@@ -387,6 +391,7 @@
 
 .tool-block-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: calc(24px * var(--ui-scale));
@@ -394,15 +399,16 @@
 }
 
 .tool-block-title {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   font-family: var(--display);
   font-size: var(--fs-md);
   font-weight: 600;
 }
 
-/* The status is the quiet part of the header: a 2xx shows only its time, faint. Anything else is plain about it. */
+/* Keep timing quiet and draw attention to statuses that need it. */
 .tool-block-status {
   flex: none;
   font-size: var(--fs-xs);
@@ -861,6 +867,7 @@
 
 .tool-problem-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
 }
@@ -871,6 +878,7 @@
 
 .tool-problem-actions .secondary {
   height: calc(28px * var(--ui-scale));
+  white-space: nowrap;
   padding: 0 12px;
   border: 1px solid var(--btn-border);
 }
@@ -913,6 +921,19 @@
 }
 
 /* Sidebar */
+.tools-layout :is(.nav-group-head .sidebar-actions, .runbook-nav-compact) :is(.link-btn, .icon-btn),
+.tools-layout > .runbook-nav.collapsed .icon-btn {
+  position: relative;
+}
+
+.tools-layout :is(.nav-group-head .sidebar-actions, .runbook-nav-compact) :is(.link-btn, .icon-btn)::after,
+.tools-layout > .runbook-nav.collapsed .icon-btn::after {
+  content: "";
+  position: absolute;
+  inset-block: min(0px, calc((100% - 25px) / 2));
+  inset-inline: min(0px, calc((100% - 25px) / 2));
+}
+
 .tool-keep {
   display: flex;
   align-items: center;
@@ -976,15 +997,12 @@
   .tools-layout > .runbook-nav-compact {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 16px;
+    justify-content: flex-end;
+    gap: 10px;
+    min-height: 24px;
+    padding: 0 16px;
     background: var(--bg-inset);
     border-bottom: 1px solid var(--border-muted);
-  }
-
-  .tools-layout > .runbook-nav-compact select {
-    flex: 1;
-    min-width: 0;
   }
 }
 
@@ -996,6 +1014,10 @@
 
   .tool-row > * {
     grid-column: 1 / -1;
+  }
+
+  .tool-cell {
+    flex-basis: 100%;
   }
 
   .tool-head-top {
@@ -1014,6 +1036,10 @@
 
   .tool-row > * {
     grid-column: 1 / -1;
+  }
+
+  .tool-cell {
+    flex-basis: 100%;
   }
 }
 
