@@ -47,6 +47,7 @@ import { TitleSwitcher } from "../shell/TitleSwitcher";
 import { preventRepeatedButtonActivation, useProductionConfirm } from "../shell/ConfirmProductionDialog";
 import { useCollapsed } from "../shell/useCollapsed";
 import { navHandleProps, useNavWidth } from "../useNavWidth";
+import { useViewportWidth } from "../useViewportWidth";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { EnvironmentBar, environmentLabel } from "./EnvironmentBar";
 import { StartFromRequest } from "./StartFromRequest";
@@ -89,6 +90,7 @@ function readRequests(): RequestLookup {
  * running while another tool or section is on screen.
  */
 export function ToolsApp({ active, shell, command }: Props) {
+  const compactTools = useViewportWidth() < 1100;
   const [navCollapsed, toggleNav, navAnimating] = useCollapsed("rest-runner.tools-nav-collapsed");
   const layoutRef = useRef<HTMLDivElement>(null);
   const nav = useNavWidth("rest-runner.tools-nav-width", layoutRef, 240);
@@ -786,6 +788,35 @@ export function ToolsApp({ active, shell, command }: Props) {
     </div>
   ) : null;
 
+  const sidebar = (
+    <ToolsSidebar
+      compact={compactTools}
+      collapsed={navCollapsed}
+      onToggleCollapsed={() => toggleNav()}
+      tools={tools}
+      activeToolId={tool?.id ?? null}
+      environmentOf={environmentOf}
+      onOpenTool={openTool}
+      onNewTool={createTool}
+      runningToolIds={runningIds}
+      recents={recents}
+      activeRecordId={state.recordId}
+      onOpenRecord={(r) =>
+        guarded(() => {
+          setMode("use");
+          session.show(r, environments, on?.usable ? environment?.id ?? null : undefined);
+        })
+      }
+      onClearHistory={() => {
+        if (tool) removeLookupsWithUndo(tool.id, false);
+      }}
+      onExport={() => void exportTools(tools)}
+      onImport={(f) => void importTools(f)}
+      keepsHistory={tool?.settings.keepHistory ?? true}
+      onKeepHistory={(keep) => patchSettings({ keepHistory: keep })}
+    />
+  );
+
   return (
     <div className="mode tools-mode-root" onKeyDown={preventRepeatedButtonActivation}>
       <TopBar
@@ -793,10 +824,11 @@ export function ToolsApp({ active, shell, command }: Props) {
         onQuickOpen={shell.onQuickOpen}
         searchPlaceholder="Jump to a request, example, run or history…"
         switcher={
-          tools.length > 0 ? (
+          tools.length > 0 || compactTools ? (
             <>
-              <TitleSwitcher noun="Tools" title={tool?.name ?? "Pick a tool"} items={tools.map((t) => ({ id: t.id, name: t.name }))} activeId={tool?.id ?? null} onOpen={openTool} onNew={createTool} />
+              {tools.length > 0 && <TitleSwitcher noun="Tools" title={tool?.name ?? "Pick a tool"} items={tools.map((t) => ({ id: t.id, name: t.name }))} activeId={tool?.id ?? null} onOpen={openTool} onNew={createTool} />}
               {modeSwitch}
+              {compactTools && sidebar}
             </>
           ) : undefined
         }
@@ -808,31 +840,7 @@ export function ToolsApp({ active, shell, command }: Props) {
       />
       <div ref={layoutRef} data-sidebar-animate={navAnimating ? "true" : undefined} className={`tools-layout ${navCollapsed ? "nav-collapsed" : ""}`} style={{ "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}>
         {!navCollapsed && <div className="nav-resize" {...navHandleProps(nav)} />}
-        <ToolsSidebar
-          collapsed={navCollapsed}
-          onToggleCollapsed={() => toggleNav()}
-          tools={tools}
-          activeToolId={openToolId && tool ? openToolId : null}
-          environmentOf={environmentOf}
-          onOpenTool={openTool}
-          onNewTool={createTool}
-          runningToolIds={runningIds}
-          recents={recents}
-          activeRecordId={state.recordId}
-          onOpenRecord={(r) =>
-            guarded(() => {
-              setMode("use");
-              session.show(r, environments, on?.usable ? environment?.id ?? null : undefined);
-            })
-          }
-          onClearHistory={() => {
-            if (tool) removeLookupsWithUndo(tool.id, false);
-          }}
-          onExport={() => void exportTools(tools)}
-          onImport={(f) => void importTools(f)}
-          keepsHistory={tool?.settings.keepHistory ?? true}
-          onKeepHistory={(keep) => patchSettings({ keepHistory: keep })}
-        />
+        {!compactTools && sidebar}
         {tool ? (
           <div className="tool-pane">
             <div className="tool-tab-actions">

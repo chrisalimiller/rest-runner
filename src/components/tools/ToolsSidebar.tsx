@@ -9,6 +9,8 @@ import { ImportButton } from "../shell/ImportButton";
 import { useEscape } from "../useEscape";
 
 interface Props {
+  /** Render the compact actions in the title bar. Its title switcher handles opening tools. */
+  compact?: boolean;
   /** The list is folded to a thin rail; the choice is remembered. */
   collapsed: boolean;
   onToggleCollapsed: () => void;
@@ -30,8 +32,8 @@ interface Props {
   onKeepHistory: (keep: boolean) => void;
 }
 
-/** Tools and the open tool's recent lookups on the left of Tools mode. Below 1100px wide (where the Requests sidebar floats too) it turns into a row at the top, with Recent lookups in a menu. */
-export function ToolsSidebar({ collapsed, onToggleCollapsed, tools, activeToolId, environmentOf, onOpenTool, onNewTool, runningToolIds, recents, activeRecordId, onOpenRecord, onClearHistory, onExport, onImport, keepsHistory, onKeepHistory }: Props) {
+/** Tools and the open tool's recent lookups in the sidebar or compact title bar. */
+export function ToolsSidebar({ compact, collapsed, onToggleCollapsed, tools, activeToolId, environmentOf, onOpenTool, onNewTool, runningToolIds, recents, activeRecordId, onOpenRecord, onClearHistory, onExport, onImport, keepsHistory, onKeepHistory }: Props) {
   const importLink = <ImportButton title="Import tools from a file" onImport={onImport} />;
   const [recentOpen, setRecentOpen] = useState(false);
   const recentBox = useRef<HTMLDivElement>(null);
@@ -81,12 +83,10 @@ export function ToolsSidebar({ collapsed, onToggleCollapsed, tools, activeToolId
       Export
     </button>
   );
-  return (
-    <>
-      <div className="runbook-nav-compact">
-        <button className="link-btn small" onClick={onNewTool}>
-          New
-        </button>
+  if (compact) {
+    return (
+      <div className="tools-compact-actions">
+        {tools.length === 0 && <button className="link-btn" onClick={onNewTool}>New</button>}
         {importLink}
         {tools.length > 0 && exportLink}
         {activeToolId && (
@@ -115,7 +115,11 @@ export function ToolsSidebar({ collapsed, onToggleCollapsed, tools, activeToolId
           </div>
         )}
       </div>
+    );
+  }
 
+  return (
+    <>
       {collapsed && (
         <nav className="runbook-nav collapsed" aria-label="Tools and recent lookups">
           <button className="icon-btn" onClick={onToggleCollapsed} aria-label="Show tools and recent lookups" title="Show the list" aria-expanded={false}>

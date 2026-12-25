@@ -83,6 +83,7 @@ test("narrow result cards wrap without clipping titles or buttons", async ({ app
   api.on("GET /local/people/7", { status: 404, json: { error: "Person not found" } });
   await openTools(app, use, {
     ...tool,
+    blocks: tool.blocks.map((block) => block.id === "person-card" ? { ...block, title: "Person profile and status" } : block),
     calls: [...tool.calls, {
       id: "person-details",
       name: "Person details",
@@ -124,19 +125,22 @@ test("narrow result cards wrap without clipping titles or buttons", async ({ app
   expect(fits).toBe(true);
 });
 
-test("HTTP error cards show their status in the error body once", async ({ app, api }) => {
-  api.on("GET /local/people/7", { status: 404, json: { error: "Person not found" } });
-  await openTools(app);
-  await app.root.getByRole("button", { name: "Look up", exact: true }).click();
-  const cards = app.root.locator(".tool-data.state-http-error");
-  await expect(cards).toHaveCount(2);
-  await app.shot("U31");
-  for (const card of await cards.all()) {
-    await expect(card.locator(".tool-block-status")).toHaveText(/^\d+(?:\.\d+)? ms$/);
-    await expect(card.locator(".tool-problem-text")).toContainText("404");
-    await expect(card.locator(".tool-error-body")).toContainText("Person not found");
-  }
-});
+for (const theme of ["light", "dark"] as const) {
+  test(`HTTP error cards show their status once in ${theme}`, async ({ app, api }) => {
+    api.on("GET /local/people/7", { status: 404, json: { error: "Person not found" } });
+    await app.page.setViewportSize({ width: 1280, height: 850 });
+    await app.open({ section: "tools", theme, tools: [tool], more: use });
+    await app.root.getByRole("button", { name: "Look up", exact: true }).click();
+    const cards = app.root.locator(".tool-data.state-http-error");
+    await expect(cards).toHaveCount(2);
+    await app.shot(theme === "light" ? "U31" : "U31-dark");
+    for (const card of await cards.all()) {
+      await expect(card.locator(".tool-block-status")).toHaveText(/^\d+(?:\.\d+)? ms$/);
+      await expect(card.locator(".tool-problem-text")).toContainText("404");
+      await expect(card.locator(".tool-error-body")).toContainText("Person not found");
+    }
+  });
+}
 
 test("Calls names the environment source once", async ({ app }) => {
   await openTools(app, build);
@@ -176,11 +180,15 @@ test("one compact tool switcher opens another tool at 900 by 600", async ({ app 
   await expect(switcher).toBeVisible();
   await app.shot("R32-U17");
   await expect(app.root.getByRole("combobox", { name: "Tool", exact: true })).toHaveCount(0);
+  const toolbar = await app.root.getByRole("banner").boundingBox();
+  const pane = await app.root.locator(".tool-pane").boundingBox();
+  expect(pane?.y).toBe((toolbar?.y ?? 0) + (toolbar?.height ?? 0));
   await switcher.click();
   const choices = app.page.getByRole("dialog", { name: "Tools", exact: true });
   await choices.getByRole("button", { name: other.name, exact: true }).click();
   await expect(app.root.getByRole("heading", { name: other.name, exact: true })).toBeVisible();
-  await expect(app.root.getByRole("button", { name: "Recent", exact: true })).toBeVisible();
+  await app.root.getByRole("button", { name: "Recent", exact: true }).click();
+  await expect(app.root.getByRole("group", { name: "Recent lookups", exact: true })).toBeVisible();
 });
 
 test("sidebar action hit areas reach 24 by 24 without touching adjacent targets", async ({ app }) => {

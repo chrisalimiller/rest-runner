@@ -921,12 +921,16 @@
 }
 
 /* Sidebar */
-.tools-layout :is(.nav-group-head .sidebar-actions, .runbook-nav-compact) :is(.link-btn, .icon-btn),
+.tools-layout .nav-group-head .sidebar-actions :is(.link-btn, .icon-btn),
+.tools-compact-actions > .link-btn,
+.tools-compact-actions .recent-toggle,
 .tools-layout > .runbook-nav.collapsed .icon-btn {
   position: relative;
 }
 
-.tools-layout :is(.nav-group-head .sidebar-actions, .runbook-nav-compact) :is(.link-btn, .icon-btn)::after,
+.tools-layout .nav-group-head .sidebar-actions :is(.link-btn, .icon-btn)::after,
+.tools-compact-actions > .link-btn::after,
+.tools-compact-actions .recent-toggle::after,
 .tools-layout > .runbook-nav.collapsed .icon-btn::after {
   content: "";
   position: absolute;
@@ -948,6 +952,12 @@
 
 .tools-recent-menu {
   position: relative;
+}
+
+.tools-compact-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .tools-recent-panel {
@@ -987,22 +997,7 @@
 @media (max-width: 1099px) {
   .tools-layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .tools-layout > .runbook-nav {
-    display: none;
-  }
-
-  .tools-layout > .runbook-nav-compact {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 10px;
-    min-height: 24px;
-    padding: 0 16px;
-    background: var(--bg-inset);
-    border-bottom: 1px solid var(--border-muted);
+    grid-template-rows: minmax(0, 1fr);
   }
 }
 
