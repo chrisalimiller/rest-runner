@@ -86,7 +86,7 @@ function StepDetail({ step, onOpenChild }: { step: FlowStep; onOpenChild: () => 
       {child && !call && !notSent && (
         <div className="flow-report-child">
           <span>
-            <strong>{child.suiteName}</strong>: {child.passed} of {child.completed} case{child.completed === 1 ? "" : "s"} passed · {child.checksPassed} of{" "}
+            <strong>{child.suiteName}</strong>: {child.passed} of {child.completed} case run{child.completed === 1 ? "" : "s"} passed · {child.checksPassed} of{" "}
             {child.checksPassed + child.checksFailed} checks
           </span>
           <button className="secondary" onClick={onOpenChild}>

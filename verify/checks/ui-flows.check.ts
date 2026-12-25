@@ -239,3 +239,31 @@ test("R08: New, Import, Export, Undo and Redo have 24px targets", async ({ app }
   await app.root.getByRole("button", { name: "Redo" }).click();
   expect(await has24pxTarget(app.root.getByRole("button", { name: "Undo" })), "Undo").toBe(true);
 });
+
+test("U15: a suite step's counts are case runs, in the run panel, the report and the rows", async ({ app, api }) => {
+  api.on("GET /local/people", { json: [] });
+  const loop: FlowNode = { id: "loop", type: "loop", position: at(340), data: { name: "people.csv", text: "id\n1\n2\n" } };
+  const step: FlowNode = { id: "suite", type: "run-suite", position: at(600), suiteId: "checks", retry: { times: 0, delayMs: 0 } };
+  const flow: Flow = {
+    ...chain("rows", "Every row", [start, loop, step]),
+    edges: [
+      { id: "1", source: "start", sourceHandle: "next", target: "loop" },
+      { id: "2", source: "loop", sourceHandle: "row", target: "suite" },
+    ],
+  };
+  const two = suite("checks", "Echo checks", ["one", "two"].map((id) => testCase(id, id, "{{baseUrl}}/people", [])));
+  await app.open(seed(flow, { suites: [two] }));
+  await app.root.getByRole("button", { name: "Run", exact: true }).click();
+  const panel = app.root.locator(".flow-panel");
+  await expect(panel.getByRole("button", { name: "Open report" })).toBeVisible();
+  await panel.getByRole("button", { name: /Echo checks/ }).first().click();
+  await expect.soft(panel).toContainText("2 of 2 case runs passed");
+  await app.shot("U15");
+  await panel.getByRole("button", { name: "Open report" }).click();
+  const report = app.root.locator(".flow-report");
+  await report.getByRole("cell", { name: /Echo checks/ }).first().click();
+  await expect.soft(report.locator(".flow-report-child")).toContainText("2 of 2 case runs passed");
+  await report.getByRole("tab", { name: "Rows" }).click();
+  await report.getByRole("button", { name: /Echo checks/ }).first().click();
+  await expect(report.locator(".rows-step-body")).toContainText("2 of 2 case runs passed");
+});
