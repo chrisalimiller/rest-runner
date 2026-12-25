@@ -263,7 +263,7 @@ export function SuiteEditor(props: Props) {
     <main className="suite-doc" aria-label="Suite">
       <div className="suite-head">
         <div className="suite-title">
-          <input className="suite-name" value={suite.name} onChange={(e) => onChange({ ...suite, name: e.target.value })} aria-label="Suite name" />
+          <input className="suite-name" title={suite.name} value={suite.name} onChange={(e) => onChange({ ...suite, name: e.target.value })} aria-label="Suite name" />
           {props.running && props.live ? (
             <span className="small running-line" role="status">
               {runningLabel(props.live.results, props.live.iterations, props.live.planned)}
@@ -281,13 +281,18 @@ export function SuiteEditor(props: Props) {
               items={suiteUses.map((u) => ({ label: u.flowName, icon: "→", onSelect: () => props.onOpenFlow(u.flowId, u.nodeId) }))}
             />
           )}
-          <input
-            className="suite-description"
-            value={suite.description}
-            onChange={(e) => onChange({ ...suite, description: e.target.value })}
-            placeholder="Add a description"
-            aria-label="Suite description"
-          />
+          {/* The hidden copy of the text gives the box its height, so a long description wraps. */}
+          <div className="suite-description-grow" data-value={suite.description}>
+            <textarea
+              className="suite-description"
+              rows={1}
+              value={suite.description}
+              onChange={(e) => onChange({ ...suite, description: e.target.value.replace(/[\r\n]+/g, " ") })}
+              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+              placeholder="Add a description"
+              aria-label="Suite description"
+            />
+          </div>
         </div>
         <span className="flex-gap" />
         {props.notice && (

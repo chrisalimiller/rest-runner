@@ -2,7 +2,7 @@ import type { RunEnvironment } from "../runEnvironment";
 import { durationOf, MAX_SAVED_BODY, type RunLogLine } from "../run";
 import type { SendOutcome } from "../types";
 import { describeMode } from "./describe";
-import { plannedCases, splitCases } from "./plan";
+import { caseRunsLabel, plannedCases, splitCases } from "./plan";
 import { textOnly } from "../responseBody";
 import type { CaseResult, SuiteRunEnd, SuiteRunOptions, TestSuite } from "./types";
 
@@ -160,7 +160,7 @@ export function buildTestRun(input: TestRunInput): TestRun {
   });
   log.push({
     at: input.finishedAt,
-    message: `Finished: ${results.length} of ${planned} cases ran, ${passed} passed, ${results.length - passed} failed; ${checksPassed} of ${checks.length} checks passed.`,
+    message: `Finished: ${results.length} of ${caseRunsLabel(planned)} ran, ${passed} passed, ${results.length - passed} failed; ${checksPassed} of ${checks.length} checks passed.`,
   });
 
   return {

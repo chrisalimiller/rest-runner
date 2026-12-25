@@ -317,9 +317,9 @@ pre { background: var(--soft); padding: 10px; border-radius: 4px; white-space: p
 ${run.suite.description ? `<p>${esc(run.suite.description)}</p>` : ""}
 
 <div class="cards">
-  <div class="card"><b>${run.completed} / ${run.plannedCases}</b><span>cases ran</span></div>
-  <div class="card"><b class="status ok">${run.passed}</b><span>cases passed</span></div>
-  <div class="card"><b class="status ${run.failed ? "bad" : ""}">${run.failed}</b><span>cases failed</span></div>
+  <div class="card"><b>${run.completed} / ${run.plannedCases}</b><span>case runs ran</span></div>
+  <div class="card"><b class="status ok">${run.passed}</b><span>case runs passed</span></div>
+  <div class="card"><b class="status ${run.failed ? "bad" : ""}">${run.failed}</b><span>case runs failed</span></div>
   <div class="card"><b>${run.checksPassed} / ${total}</b><span>checks passed</span></div>
   <div class="card"><b>${formatDuration(t.wallMs)}</b><span>total time</span></div>
   <div class="card"><b>${t.avgMs} ms</b><span>average response</span></div>

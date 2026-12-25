@@ -209,7 +209,7 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
           <b>
             {run.completed} / {run.plannedCases}
           </b>
-          <span>cases ran</span>
+          <span>case runs ran</span>
         </div>
         <div className="stat">
           <b className="status ok">{run.passed}</b>

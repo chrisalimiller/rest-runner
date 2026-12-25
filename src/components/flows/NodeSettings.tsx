@@ -85,7 +85,7 @@ function ChecksEditor({ assertions, lastCall, onChange }: { assertions: Assertio
   return (
     <fieldset className="flow-fieldset">
       <legend className="section-title">Checks</legend>
-      <AssertionEditor assertions={assertions} onChange={onChange} results={results} />
+      <AssertionEditor unit="step" assertions={assertions} onChange={onChange} results={results} />
       <p className="muted small">The step fails when an enabled check does. A status code check replaces the 4xx/5xx switch.</p>
     </fieldset>
   );

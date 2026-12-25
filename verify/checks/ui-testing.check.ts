@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import type { Flow } from "../../src/lib/flows/types";
-import { assertion, expect, suite, test, testCase } from "../check";
+import { assertion, expect, suite, test, testCase, type Seed } from "../check";
 
 const description = "Runs once for each row of the CSV, so {{name}} and {{city}} are filled from that row.";
 const echo = {
@@ -14,7 +14,7 @@ const echo = {
   description,
   data: { name: "people.csv", text: "name,city\nAda,London\nAlan,Wilmslow\nGrace,Arlington\n" },
 };
-const seed = { section: "testing", suites: [echo], more: { "test-open-suite": "echo" } } as const;
+const seed: Seed = { section: "testing", suites: [echo], more: { "test-open-suite": "echo" } };
 
 type Api = { on(call: string, reply: { json: unknown; delayMs?: number }): void };
 const answers = (api: Api, delayMs = 0) => {
@@ -86,7 +86,7 @@ test("R04-U19: the property path and the suite description show in full at 1280"
   await expect(field).toHaveValue(description);
   expect(await whole(field)).toBe(true);
   // It stays one line of stored text.
-  await field.press("End");
+  await field.press("Control+End");
   await field.press("Enter");
   await field.pressSequentially("!");
   await expect.poll(async () => (await app.stored<{ description: string }[]>("test-suites"))[0].description).toBe(`${description}!`);
@@ -131,16 +131,17 @@ test("R01-U03: at 900x600 an assertion row shows after a run", async ({ app, api
   await app.page.setViewportSize({ width: 900, height: 600 });
   await app.open({ ...seed, theme: "light" });
   await run(app.root);
+  // The same scroll on both versions: here it takes the suite header with it.
+  await app.root.getByRole("main", { name: "Suite" }).hover();
+  await app.page.mouse.wheel(0, 260);
+  await expect(app.root.getByRole("textbox", { name: "Suite name" })).not.toBeInViewport({ timeout: 2000 }).catch(() => {});
   await app.shot("R01-U03");
   const lastRun = app.root.getByRole("complementary", { name: "Last run" });
   expect((await lastRun.boundingBox())!.height).toBeLessThanOrEqual(48);
   await expect(lastRun).toContainText("4of 6 case runs passed");
   await expect(lastRun.getByRole("button", { name: "Open report" })).toBeInViewport({ ratio: 1 });
-  await expect(app.root.locator(".assertion-table tbody tr").first()).toBeInViewport({ ratio: 1 });
-  // The suite header leaves with the cases.
-  await app.root.locator(".assertions").first().hover();
-  await app.page.mouse.wheel(0, 400);
   await expect(app.root.getByRole("textbox", { name: "Suite name" })).not.toBeInViewport();
+  for (const row of await app.root.locator(".assertion-table tbody tr").all()) await expect(row).toBeInViewport({ ratio: 1 });
 });
 
 const flow: Flow = {

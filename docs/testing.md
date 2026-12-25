@@ -76,7 +76,7 @@ The **Last result** column shows each assertion's outcome (✓ or ✕) and the v
 
 ### Planned runs
 
-At the top of the settings a line states what a run will do, for example **12 iterations × 5 cases = 60 case runs**, taking the CSV rows, repeat count and disabled cases into account. Setup and teardown cases are counted once. **Concurrency** is shown only for the parallel run orders.
+At the top of the settings a line states what a run will do, for example **60 case runs planned (12 rows × 5 cases × 1 repeat)**, taking the CSV rows, repeat count and disabled cases into account. Setup and teardown cases are counted once. **Concurrency** is shown only for the parallel run orders.
 
 ### Run order
 
@@ -107,7 +107,7 @@ Scripts see the current row as `rr.data` and its position as `rr.iteration`.
 
 The sheet lists every placeholder used by the enabled cases: green when a CSV column or the selected environment supplies it, red when nothing does, and plain when only a script mentions it (set with `rr.vars.set`).
 
-A line at the bottom says what the next run will do, for example "3 cases × 4 iterations = 12 requests".
+A line at the bottom says what the next run will do, for example "3 cases × 4 iterations = 12 case runs".
 
 ## Running a suite
 
@@ -139,7 +139,7 @@ A suite with a CSV runs every case once per row, so a Login case would log in ag
 - Setup cases run first, one at a time, in suite order, using the first CSV row (or no data when the suite has none). Whatever they set with `rr.vars.set` (a token, say) is where every row starts, in all three run orders, including the parallel ones.
 - If a setup case fails, the rows and teardown cases are not run. The run ends as **Stopped after a failure** and its log says **Setup failed**.
 - **Once, after the rows** makes a teardown case. It runs one time after all the rows, starting from the variables setup set, even when rows failed. It does not run when you press **Stop**. It does run after "Stop on first failed case" has stopped the rows, so cleanup still happens.
-- Setup and teardown run once per run, not once per repeat. The planned-runs line counts them: **5 cases planned (1 setup + 4 rows × 1 case × 1 repeat)**.
+- Setup and teardown run once per run, not once per repeat. The planned-runs line counts them: **5 case runs planned (1 setup + 4 rows × 1 case × 1 repeat)**.
 - The runbook groups the cases under **Setup · runs once before the rows**, the normal list, and **Teardown · runs once after the rows**. Dragging and Move up / Move down reorder within a group; change **Runs** to move a case to another group.
 - In results they are labelled **Setup** and **Teardown** instead of an iteration number, have no CSV row, and the Grid view gives them their own row at the top and bottom. They count in the totals like any case.
 - **Try up to here** runs the setup cases first, then the cases above the target in the runbook. **Try case** on a single case does not run setup.
@@ -165,7 +165,7 @@ The suite header reads **Running · iteration 3 of 12** (or **Running · 2 of 5*
 
 ## Reports
 
-When a run ends it is saved (the last 50 runs are kept, scheduled and flow-started runs included, as Test runs in the sidebar, with the passed and failed counts). The **Last run** panel shows the latest run of the open suite: cases passed, a pass/fail bar, iterations, checks, average time, 95th percentile, and the failures **grouped by case and check**, most frequent first, for example "Get ticket · Response time < 250 ms · 8 of 12 rows · worst 371 ms". Click a group to open the report filtered to that case and check. A case that failed without a check (a script error, or no response) appears as "Not sent", "No response" or "Failed". In the report, **Failures first** (on by default for runs that used CSV data) lists failed rows before passed ones, and a chip shows the case and check filter. **Export HTML** and **Export CSV** are in the panel.
+When a run ends it is saved (the last 50 runs are kept, scheduled and flow-started runs included, as Test runs in the sidebar, with the passed and failed counts). The **Last run** panel shows the latest run of the open suite: case runs passed (a case run is one case for one row or repeat), a pass/fail bar, iterations, checks, average time, 95th percentile, and the failures **grouped by case and check**, most frequent first, for example "Get ticket · Response time < 250 ms · 8 of 12 rows · worst 371 ms". Click a group to open the report filtered to that case and check. A case that failed without a check (a script error, or no response) appears as "Not sent", "No response" or "Failed". In the report, **Failures first** (on by default for runs that used CSV data) lists failed rows before passed ones, and a chip shows the case and check filter. **Export HTML** and **Export CSV** are in the panel.
 
 Opening a run (from the sidebar, the panel, or Quick open) shows the full report. For a run that used a CSV file, switch **List / Grid** above the results: the grid has one row per CSV row and one column per case, each cell green or red with its status code, failures first when that is on. Click a cell to open that result.
 
