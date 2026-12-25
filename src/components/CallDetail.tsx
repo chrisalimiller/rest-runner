@@ -52,7 +52,7 @@ export function CallDetail({ entry }: { entry: RunEntry }) {
       </div>
       <div className="tabs">
         <button className={tab === "overview" ? "active" : ""} onClick={() => setTab("overview")}>
-          Notes &amp; values{entry.notes.length ? ` (${entry.notes.length})` : ""}
+          Notes
         </button>
         <button className={tab === "request" ? "active" : ""} onClick={() => setTab("request")}>
           Request
@@ -61,7 +61,7 @@ export function CallDetail({ entry }: { entry: RunEntry }) {
           Response
         </button>
         <button className={tab === "headers" ? "active" : ""} onClick={() => setTab("headers")}>
-          Response headers{res ? ` (${res.headers.length})` : ""}
+          Headers{res ? ` ${res.headers.length}` : ""}
         </button>
         {scripts && (
           <button className={tab === "scripts" ? "active" : ""} onClick={() => setTab("scripts")}>

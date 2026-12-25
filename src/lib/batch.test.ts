@@ -1,7 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { buildRerunInput, failedIndices, rerunDisabledReason, rerunLabel, runBatch, type BatchItemResult, type SendFn } from "./batch";
+import { batchProgress, buildRerunInput, failedIndices, rerunDisabledReason, rerunLabel, runBatch, type BatchItemResult, type SendFn } from "./batch";
 import { newRequest } from "./defaults";
 import type { PreparedRequest, SendOutcome } from "./types";
+
+describe("batchProgress", () => {
+  it("reserves space for rows still outstanding", () => {
+    expect(batchProgress({ passed: 4, failed: 1, total: 10 })).toEqual({ passed: 40, failed: 10, completed: 50 });
+  });
+
+  it("keeps segment widths precise and rounds the overall percent", () => {
+    const progress = batchProgress({ passed: 1, failed: 1, total: 3 });
+    expect(progress.passed).toBeCloseTo(33.333);
+    expect(progress.failed).toBeCloseTo(33.333);
+    expect(progress.completed).toBe(67);
+  });
+
+  it("starts empty before the total is known", () => {
+    expect(batchProgress({ passed: 0, failed: 0, total: 0 })).toEqual({ passed: 0, failed: 0, completed: 0 });
+  });
+});
 
 const def = { ...newRequest(), url: "https://api.test/items/{{id}}" };
 const rows = Array.from({ length: 10 }, (_, i) => ({ id: String(i + 1) }));
