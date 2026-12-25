@@ -523,6 +523,11 @@ table.results tr.failed td:first-child {
       display: none;
     }
 
+    .testing-mode .last-run > .section-title + p {
+      display: block;
+      margin: 0;
+    }
+
     .testing-mode .last-run .live-run {
       flex-direction: row;
       align-items: baseline;
