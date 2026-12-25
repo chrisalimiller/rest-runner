@@ -1,5 +1,7 @@
+import type { Page } from "@playwright/test";
 import type { Tool } from "../../src/lib/tools/types";
 import { expect, test } from "../check";
+import type { Seed } from "../data";
 
 const tool: Tool = {
   id: "person",
@@ -8,9 +10,9 @@ const tool: Tool = {
   inputs: [{ name: "id", label: "Person ID", kind: "text", default: "7" }],
   calls: [{ id: "person-call", name: "Person", requestId: "get-person", mappings: { id: { input: "id" } }, write: false }],
   blocks: [
-    { id: "person-card", type: "fields", title: "Person", fields: [{ path: "$.name", label: "Name", format: "text" }], row: 0, callId: "person-call" },
-    { id: "raw-card", type: "json", title: "Person response", row: 0, callId: "person-call" },
-    { id: "empty-card", type: "fields", title: "Unconnected", fields: [], row: 0 },
+    { id: "person-card", type: "fields", title: "Person", fields: [{ path: "$.name", label: "Name", format: "text" }], row: 0, span: 4, callId: "person-call" },
+    { id: "raw-card", type: "json", title: "Person response", row: 0, span: 4, callId: "person-call" },
+    { id: "empty-card", type: "fields", title: "Unconnected", fields: [], row: 0, span: 4 },
   ],
   settings: { environment: { kind: "follow" }, runOnOpen: false, keepHistory: false },
 };
@@ -29,9 +31,9 @@ for (const theme of ["light", "dark"] as const) {
     await run.click();
     await expect.poll(async () => (await dialog.isVisible()) || api.calls.length > 0).toBe(true);
     expect(api.calls).toEqual([]);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(run).toHaveClass(/guarded/);
     await expect(run).toHaveText("Run with sample on Production");
-    await dialog.getByRole("button", { name: "Cancel" }).click();
     expect(api.calls).toEqual([]);
     await run.click();
     await app.shot(theme === "light" ? "U02-confirm" : "U02-confirm-dark");
@@ -39,3 +41,136 @@ for (const theme of ["light", "dark"] as const) {
     await expect.poll(() => api.calls).toEqual(["GET /production/people/7"]);
   });
 }
+
+test("the production setting can turn the sample question off", async ({ app, api }) => {
+  api.on("GET /production/people/7", { json: { name: "Ada Example" } });
+  await app.open({ section: "tools", environment: "production", tools: [tool], more: { ...build, "confirm-production": false } });
+  const run = app.root.getByRole("button", { name: "Run with sample on Production" });
+  await expect(run).toHaveClass(/guarded/);
+  await run.click();
+  await expect.poll(() => api.calls).toEqual(["GET /production/people/7"]);
+});
+
+async function openTools(app: { page: Page; open(seed: Seed): Promise<void> }, mode = use) {
+  await app.page.setViewportSize({ width: 1280, height: 850 });
+  await app.open({ section: "tools", theme: "light", tools: [tool], more: mode });
+}
+
+test("narrow result cards wrap without clipping titles or buttons", async ({ app, api }) => {
+  api.on("GET /local/people/7", { status: 404, json: { error: "Person not found" } });
+  await openTools(app);
+  await app.page.getByRole("button", { name: "Variables", exact: true }).click();
+  await app.root.getByRole("button", { name: "Look up", exact: true }).click();
+  const card = app.root.locator(".tool-block[data-block=fields]").first();
+  const narrow = app.root.locator(".tool-row .tool-cell");
+  await expect(card.locator(".tool-error-body")).toBeVisible();
+  await app.shot("U01");
+  const widths = await narrow.evaluateAll((cells) => cells.map((el) => el.getBoundingClientRect().width));
+  expect(Math.min(...widths)).toBeGreaterThanOrEqual(260);
+  const fits = await card.evaluate((el) => {
+    const title = el.querySelector(".tool-block-title");
+    const heading = el.querySelector(".tool-block-head");
+    const buttons = [...el.querySelectorAll(".tool-problem-actions button")];
+    if (!title || !heading || buttons.length !== 2) return false;
+    const bounds = el.getBoundingClientRect();
+    const titleRange = document.createRange();
+    titleRange.selectNodeContents(title);
+    const text = titleRange.getBoundingClientRect();
+    const siblings = [...heading.children].filter((child) => child !== title);
+    return siblings.every((child) => {
+      const box = child.getBoundingClientRect();
+      return box.top >= text.bottom || box.left >= text.right || box.bottom <= text.top;
+    }) && buttons.every((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const label = range.getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      return box.right <= bounds.right && box.bottom <= bounds.bottom && label.height <= box.height && label.left >= box.left && label.right <= box.right;
+    });
+  });
+  expect(fits).toBe(true);
+});
+
+test("HTTP error cards show their status in the error body once", async ({ app, api }) => {
+  api.on("GET /local/people/7", { status: 404, json: { error: "Person not found" } });
+  await openTools(app);
+  await app.root.getByRole("button", { name: "Look up", exact: true }).click();
+  const cards = app.root.locator(".tool-data.state-http-error");
+  await expect(cards).toHaveCount(2);
+  await app.shot("U31");
+  for (const card of await cards.all()) {
+    await expect(card.locator(".tool-block-status")).toHaveText(/^\d+(?:\.\d+)? ms$/);
+    await expect(card.locator(".tool-problem-text")).toContainText("404");
+    await expect(card.locator(".tool-error-body")).toContainText("Person not found");
+  }
+});
+
+test("Calls names the environment source once", async ({ app }) => {
+  await openTools(app, build);
+  await app.shot("R23-U20");
+  await expect(app.root.locator(".call-chip").filter({ hasText: "baseUrl" })).toHaveText("baseUrl ← environment");
+});
+
+test("Connect stays quiet until needed and can be reached by keyboard", async ({ app }) => {
+  await openTools(app, build);
+  const connected = app.root.getByRole("button", { name: "Connect Person", exact: true });
+  const unconnected = app.root.getByRole("button", { name: "Connect Unconnected", exact: true });
+  await expect(connected).toBeAttached();
+  await app.shot("U30");
+  await expect(connected).toHaveCSS("opacity", "0");
+  await expect(unconnected).toHaveCSS("opacity", "1");
+  await app.root.locator('[data-block-id="person-card"]').hover();
+  await expect(connected).toHaveCSS("opacity", "1");
+  await app.page.mouse.move(0, 0);
+  await connected.focus();
+  await expect(connected).toHaveCSS("opacity", "1");
+  await connected.press("Enter");
+  await expect(app.page.getByRole("dialog", { name: /^Connect/ })).toBeVisible();
+  await app.page.keyboard.press("Escape");
+  await app.root.getByRole("heading", { name: tool.name, exact: true }).click();
+  await expect(connected).toHaveCSS("opacity", "1");
+});
+
+test("one compact tool switcher opens another tool at 900 by 600", async ({ app }) => {
+  const other = { ...tool, id: "customer", name: "Find a customer" };
+  await app.page.setViewportSize({ width: 900, height: 600 });
+  await app.open({ section: "tools", theme: "light", tools: [tool, other], more: use });
+  const switcher = app.root.getByTitle("Switch tools");
+  await expect(switcher).toBeVisible();
+  await app.shot("R32-U17");
+  await expect(app.root.getByRole("combobox", { name: "Tool", exact: true })).toHaveCount(0);
+  await switcher.click();
+  const choices = app.page.getByRole("dialog", { name: "Tools", exact: true });
+  await choices.getByRole("button", { name: other.name, exact: true }).click();
+  await expect(app.root.getByRole("heading", { name: other.name, exact: true })).toBeVisible();
+  await expect(app.root.getByRole("button", { name: "Recent", exact: true })).toBeVisible();
+});
+
+test("sidebar action hit areas reach 24 by 24 without touching adjacent targets", async ({ app }) => {
+  await openTools(app);
+  const sidebar = app.root.getByRole("navigation", { name: "Tools and recent lookups" });
+  const actions = sidebar.locator(".sidebar-actions button");
+  const first = await actions.first().boundingBox();
+  if (!first) throw new Error("Missing sidebar actions");
+  await app.page.mouse.move(first.x + first.width / 2, first.y + first.height / 2 - 11.5);
+  await app.shot("R08-U33");
+  const targets = await actions.evaluateAll((buttons) => buttons.map((button) => {
+    const box = button.getBoundingClientRect();
+    const style = getComputedStyle(button, "::after");
+    const insets = [style.top, style.right, style.bottom, style.left].map((value) => parseFloat(value) || 0);
+    const x = box.x + insets[3];
+    const y = box.y + insets[0];
+    const width = box.width - insets[1] - insets[3];
+    const height = box.height - insets[0] - insets[2];
+    const captures = [0.5, width - 0.5].every((dx) => [0.5, height - 0.5].every((dy) => button.contains(document.elementFromPoint(x + dx, y + dy))));
+    return { x, y, width, height, captures };
+  }));
+  expect(targets).toHaveLength(4);
+  for (const [i, target] of targets.entries()) {
+    expect(target.width).toBeGreaterThanOrEqual(24);
+    expect(target.height).toBeGreaterThanOrEqual(24);
+    expect(target.captures).toBe(true);
+    const next = targets[i + 1];
+    if (next) expect(target.x + target.width).toBeLessThanOrEqual(next.x);
+  }
+});
