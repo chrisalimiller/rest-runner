@@ -376,13 +376,6 @@
   width: 84px;
 }
 
-.dlg-cell-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  justify-content: flex-start;
-}
-
 .dlg-static {
   display: block;
   overflow: hidden;

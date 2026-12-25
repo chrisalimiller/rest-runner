@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ENV_COLORS, ENV_COLOR_VARS, looksUnprotected, newEnvironment, renameEnvironment, type Environment, type EnvColor } from "../lib/environments";
-import { addMissingVar, buildMatrix, findDuplicateNames, joinRowNumbers, revealKey, setVarValue } from "../lib/envVars";
+import { ENV_COLORS, ENV_COLOR_VARS, loadEnvironments, looksUnprotected, newEnvironment, renameEnvironment, type Environment, type EnvColor } from "../lib/environments";
+import { addMissingVar, buildMatrix, findDuplicateNames, joinRowNumbers, removeVar, restoreVar, revealKey, setVarValue } from "../lib/envVars";
 import { filterEnvs } from "../lib/envPicker";
 import { openImportDialog } from "../lib/importDialog";
 import { EnvCompare } from "./EnvCompare";
@@ -34,6 +34,15 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
   const toast = useToast();
   const latest = useRef(environments);
   latest.current = environments;
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  /** The list as it is now, for an Undo clicked later. Once the dialog has closed, storage has the newest one. */
+  const current = () => (open.current ? latest.current : loadEnvironments());
   const body = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(
     () => environments.find((e) => focusVarId && e.vars.some((v) => v.id === focusVarId))?.id ?? activeId ?? environments[0]?.id ?? null,
@@ -97,11 +106,22 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
     toast.show({
       message: `Deleted environment "${env.name || "(unnamed)"}"`,
       onUndo: () => {
-        const cur = latest.current;
+        const cur = current();
         if (cur.some((e) => e.id === env.id)) return;
         onChange([...cur.slice(0, index), env, ...cur.slice(index)]);
         setSelectedId(env.id);
       },
+    });
+  };
+
+  const removeVariable = (envId: string, rowId: string) => {
+    const out = removeVar(environments, envId, rowId);
+    if (!out) return;
+    onChange(out.environments);
+    setRevealed((r) => new Set([...r].filter((key) => key !== revealKey(envId, rowId))));
+    toast.show({
+      message: `Deleted variable "${out.removed.row.key || "(unnamed)"}"`,
+      onUndo: () => onChange(restoreVar(current(), out.removed)),
     });
   };
 
@@ -270,7 +290,7 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
                         </button>
                       </div>
                     )}
-                    <EnvVarsTable envId={selected.id} rows={selected.vars} onChange={(vars) => update({ ...selected, vars })} duplicates={duplicates} revealed={revealed} onToggleReveal={toggleReveal} />
+                    <EnvVarsTable envId={selected.id} rows={selected.vars} onChange={(vars) => update({ ...selected, vars })} onRemove={(rowId) => removeVariable(selected.id, rowId)} duplicates={duplicates} revealed={revealed} onToggleReveal={toggleReveal} />
                     <p className="dlg-hint">
                       Use these anywhere in a request as {"{{name}}"}. In a batch run, a CSV column with the same name wins. Lock a value to mask it on screen and leave it out of exports. The eye shows one value in this environment until you close this dialog.
                     </p>
