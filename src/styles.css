@@ -1433,6 +1433,7 @@ button.chip.active {
 }
 
 .call-detail .tabs button {
+  margin-bottom: 0;
   white-space: nowrap;
 }
 
