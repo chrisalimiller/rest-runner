@@ -1,5 +1,6 @@
 import { emptyRow } from "./defaults";
 import { newId } from "./ids";
+import { reinsert, removeById } from "./listUndo";
 import type { Environment } from "./environments";
 import type { KeyValue } from "./types";
 
@@ -117,6 +118,32 @@ export function addMissingVar(envs: readonly Environment[], envId: string, name:
 /** Change one variable's value in one environment. */
 export function setVarValue(envs: readonly Environment[], envId: string, rowId: string, value: string): Environment[] {
   return envs.map((env) => (env.id === envId ? { ...env, vars: env.vars.map((v) => (v.id === rowId ? { ...v, value } : v)) } : env));
+}
+
+/** A deleted variable, held until its Undo runs out. It may carry a secret value, so it stays in memory only. */
+export interface RemovedVar {
+  envId: string;
+  row: KeyValue;
+  index: number;
+}
+
+/** Takes one row out, leaving an empty row when nothing else is left. Null when there is no such row. */
+export function removeVar(envs: readonly Environment[], envId: string, rowId: string): { environments: Environment[]; removed: RemovedVar } | null {
+  const env = envs.find((e) => e.id === envId);
+  const out = env && removeById(env.vars, rowId);
+  if (!out) return null;
+  const vars = out.list.length ? out.list : [emptyRow()];
+  return { environments: envs.map((e) => (e.id === envId ? { ...e, vars } : e)), removed: { envId, row: out.item, index: out.index } };
+}
+
+/** Puts a deleted row back at its old position, above the empty last row, in the list as it is now. */
+export function restoreVar(envs: readonly Environment[], { envId, row, index }: RemovedVar): Environment[] {
+  return envs.map((env) => {
+    if (env.id !== envId) return env;
+    const last = env.vars[env.vars.length - 1];
+    const end = last && last.key === "" && last.value === "" ? env.vars.length - 1 : env.vars.length;
+    return { ...env, vars: reinsert(env.vars, row, Math.min(index, end)) };
+  });
 }
 
 /** Reveal state is a set of `envId:rowId` keys, so one environment's reveal never shows another's value. */
