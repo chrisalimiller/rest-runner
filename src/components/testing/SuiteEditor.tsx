@@ -508,7 +508,7 @@ function CaseSummary({ testCase: c, latest, tried, currentEnvironment, locked, o
     <div className={`case-card ${failed ? "failed" : ""} ${c.enabled ? "" : "skipped"}`}>
       <div className="case-card-head">
         <input type="checkbox" checked={c.enabled} disabled={locked} onChange={(e) => onToggle(e.target.checked)} aria-label={`Include ${c.name}`} title={locked ? "Edits apply to the next run" : "Include in runs"} />
-        <button className="case-open" onClick={onOpen} title={`Open ${c.name}`}>
+        <button className="case-open" onClick={onOpen} title={`Open ${c.name}\n${c.request.url}`}>
           <span className="case-name">{c.name}</span>
           <span className={`method m-${c.request.method.toLowerCase()}`}>{c.request.method}</span>
           <span className="case-path mono">
