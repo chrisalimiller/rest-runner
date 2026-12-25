@@ -34,7 +34,6 @@ const misses = (target: Locator) =>
     return [[-11.5, -11.5], [11.5, -11.5], [-11.5, 11.5], [11.5, 11.5]].filter(([dx, dy]) => !el.contains(document.elementFromPoint(x + dx, y + dy))).length;
   });
 
-/** True when all of the control's text shows. */
 const whole = (field: Locator) => field.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight);
 
 test("U14: the counts under a running suite's progress bar are spaced apart", async ({ app, api }) => {
@@ -85,7 +84,6 @@ test("R04-U19: the property path and the suite description show in full at 1280"
   const field = app.root.getByRole("textbox", { name: "Suite description" });
   await expect(field).toHaveValue(description);
   expect(await whole(field)).toBe(true);
-  // It stays one line of stored text.
   await field.press("Control+End");
   await field.press("Enter");
   await field.pressSequentially("!");
@@ -111,7 +109,6 @@ for (const theme of ["dark", "light"] as const) {
     await expect(heading).toBeVisible();
     await expect(app.root.locator("main").getByRole("button", { name: "New suite" })).toHaveClass("secondary");
     const box = (await heading.boundingBox())!;
-    // Centred between the list's right edge and the window's.
     const nav = (await app.root.getByRole("navigation", { name: "Suites and test runs" }).boundingBox())!;
     expect(Math.abs(box.x + box.width / 2 - (nav.x + nav.width + 1280) / 2)).toBeLessThan(2);
   });
@@ -131,7 +128,6 @@ test("R01-U03: at 900x600 an assertion row shows after a run", async ({ app, api
   await app.page.setViewportSize({ width: 900, height: 600 });
   await app.open({ ...seed, theme: "light" });
   await run(app.root);
-  // The same scroll on both versions: here it takes the suite header with it.
   await app.root.getByRole("main", { name: "Suite" }).hover();
   await app.page.mouse.wheel(0, 260);
   await expect(app.root.getByRole("textbox", { name: "Suite name" })).not.toBeInViewport({ timeout: 2000 }).catch(() => {});

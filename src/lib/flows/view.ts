@@ -1,4 +1,3 @@
-/** Where the canvas looks: when a flow opens, when its size changes, and when a step is picked. */
 
 /** Below this zoom a flow doesn't fit readably, so it opens at zoom 1 on Start instead of shrinking to fit. */
 export const READABLE_ZOOM = 0.45;
@@ -10,7 +9,6 @@ export const COMPACT_ZOOM = 0.6;
 export const FIT_PADDING = 0.06;
 /** A narrower canvas has no minimap: it would cover too much of it. */
 export const MINIMAP_MIN_WIDTH = 600;
-/** Room kept between a revealed step and the edge of the view. */
 const REVEAL_MARGIN = 16;
 
 /** Gap between the left edge of the view and Start when a big flow opens at zoom 1. */

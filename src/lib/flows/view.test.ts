@@ -21,7 +21,6 @@ describe("chooseView", () => {
   });
 
   it("fits at exactly the readable limit", () => {
-    // usable width 880 / 0.45
     expect(chooseView({ x: 0, y: 0, width: 880 / 0.45, height: 100 }, view, null)).toEqual({ kind: "fit" });
     expect(chooseView({ x: 0, y: 0, width: 881 / 0.45, height: 100 }, view, null).kind).toBe("centre");
   });

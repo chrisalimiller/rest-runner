@@ -31,7 +31,6 @@ export interface ScheduleInfo {
   skipped?: string;
 }
 
-/** Flows and recent flow runs on the left of Flows mode. A small window hides it; the top bar's switcher lists both. */
 export function FlowsSidebar({ collapsed, onToggleCollapsed, flows, activeFlowId, onOpenFlow, onNewFlow, onExport, onImport, runs, activeRunId, onOpenRun, runningFlowIds, scheduleInfo }: Props) {
   const importLink = <ImportButton title="Import flows from a file" onImport={onImport} />;
 

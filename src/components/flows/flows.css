@@ -54,7 +54,6 @@
   white-space: nowrap;
 }
 
-/* Small header buttons keep their size and get a 24px target. */
 .flow-head .icon-btn,
 .flows-layout .nav-group-head .sidebar-actions .link-btn {
   position: relative;
@@ -582,7 +581,6 @@
   resize: vertical;
 }
 
-/* The environment picker is one more field here, not the top bar's bare button. */
 .flow-field .env-picker {
   margin-left: 0;
 }
@@ -864,7 +862,6 @@ button.flow-problem:hover:not(:disabled) {
 }
 
 /* Steps table in a flow run report: #, Step, Where, Result, Time. */
-/* A long step name and its type wrap rather than hide. */
 table.results.flow-report-steps td.col-step {
   white-space: normal;
   overflow-wrap: anywhere;
@@ -875,7 +872,6 @@ table.results.flow-report-steps th.col-step { width: auto; }
 table.results.flow-report-steps th.col-where { width: 90px; }
 table.results.flow-report-steps th.col-result { width: 100px; }
 table.results.flow-report-steps th.col-time { width: 70px; }
-/* With no Where column, Result gets some of its room. */
 table.results.flow-report-steps.no-where th.col-result { width: 120px; }
 
 table.results.flow-report-steps td {
@@ -919,7 +915,6 @@ table.results.flow-report-steps td {
   white-space: nowrap;
 }
 
-/* The ellipsis goes on the text, not the flex container. */
 .flow-node-compact-label > :last-child {
   min-width: 0;
   overflow: hidden;

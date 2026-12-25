@@ -580,7 +580,6 @@ export function FlowsApp({ active, shell, command }: Props) {
   const appEnv = environments.find((e) => e.id === envId);
   const guard = guardFor(flowRunEnvironment(flow ?? { nodes: [] }, runEntry?.id, environments, envId));
   const shownRuns = runs.filter((r) => !runDelete.hidden.has(r.id));
-  // A small window has no side list, so the top bar's switcher also holds the runs and stays on a report.
   const small = viewportWidth <= 1000;
   const openRunId = reportId ?? viewed?.id;
   const showSwitcher = small ? flows.length + shownRuns.length > 0 : !!flow && !reportId;

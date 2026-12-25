@@ -1,7 +1,6 @@
 import { whenLabel } from "../earlierSends";
 import type { Flow, FlowRunEnd, FlowRunSummary } from "./types";
 
-/** How a finished run is marked in lists. */
 export const END_MARK: Record<FlowRunEnd, string> = { passed: "✓", "passed-handled": "✓", failed: "✕", cancelled: "■" };
 
 export type SwitcherTarget = { kind: "flow" | "run"; id: string };

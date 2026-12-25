@@ -2,7 +2,6 @@ import type { Locator, Page } from "@playwright/test";
 import type { Flow, FlowNode } from "../../src/lib/flows/types";
 import { expect, suite, test, testCase, type Seed } from "../check";
 
-// The Flows findings of the 0.3.10 UI review. Pictures are named after the finding.
 
 const at = (x: number) => ({ x, y: 160 });
 const runGet = (id: string, x: number, label = ""): FlowNode => ({ id, type: "run-request", position: at(x), label, requestId: "get-person", retry: { times: 0, delayMs: 0 }, httpErrorsFail: true });
@@ -21,7 +20,6 @@ const three = chain(
   "Runs the Echo checks suite, then asks for a page that does not exist and expects a 404",
 );
 const long = chain("long", "Long flow", [start, runGet("a", 340), runGet("b", 600), runGet("c", 860), runGet("d", 1120), runGet("e", 1380)]);
-// Start and a Schedule, both wired to one request.
 const wired = chain("nightly", "Nightly check of every person", [start, runGet("get", 340)]);
 const nightly: Flow = {
   ...wired,
@@ -52,7 +50,6 @@ async function outside(root: Locator): Promise<string[]> {
 }
 const viewport = (root: Locator) => root.locator(".react-flow__viewport").evaluate((e) => (e as HTMLElement).style.transform);
 
-/** True when a 24px square around the control's middle all belongs to it. */
 function has24pxTarget(control: Locator): Promise<boolean> {
   return control.evaluate((el) => {
     const b = el.getBoundingClientRect();
@@ -98,7 +95,6 @@ test("R05: opening a step's settings brings the step into view", async ({ app })
   await app.open(seed(long, { theme: "light" }));
   await app.page.waitForTimeout(600);
   const canvas = (await app.root.locator(".flow-canvas").boundingBox())!;
-  // The first step that runs off the right edge, clicked on the part that shows.
   let id = "";
   let target = { x: 0, y: 0 };
   for (const n of long.nodes) {
@@ -199,7 +195,6 @@ test("R32: a small window has one flow switcher, with flow runs in it", async ({
   await switcher.click();
   await list.getByRole("button", { name: /Run: First flow/ }).click();
   await expect(app.root.getByRole("heading", { name: "First flow" })).toBeVisible();
-  // The switcher stays on a report, the way back to any flow.
   await switcher.click();
   await list.getByRole("button", { name: /^Second flow/ }).click();
   await expect(app.root.getByRole("textbox", { name: "Flow name" })).toHaveValue("Second flow");
@@ -220,7 +215,6 @@ test("R04: the description and the schedule chip end in an ellipsis and say the 
 
 test("R08: New, Import, Export, Undo and Redo have 24px targets", async ({ app }) => {
   await app.open(seed(three));
-  // An edit, so that Undo and then Redo are both on.
   const name = app.root.getByRole("textbox", { name: "Flow name" });
   await name.fill("Renamed");
   await name.press("Tab");

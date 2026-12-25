@@ -15,7 +15,6 @@
   padding: 6px 14px;
 }
 
-/* 24px hit areas for the list's actions and Remove assertion, without changing their visible size. */
 .testing-mode .sidebar-actions .link-btn,
 .testing-mode .nav-group-head .sidebar-actions .icon-btn,
 .testing-mode .runbook-nav-compact .link-btn,
@@ -495,7 +494,6 @@ table.results tr.failed td:first-child {
 .case-summary table.results th:nth-child(2) { width: auto; }
 .case-summary table.results th:nth-child(n + 3) { width: 80px; }
 
-/* Short windows: Last run is one line under the cases, and the suite header scrolls with them. */
 @media (max-height: 700px) {
   .testing-mode .suite-doc:not(.testing-empty) {
     overflow: auto;
@@ -533,7 +531,6 @@ table.results tr.failed td:first-child {
       align-items: baseline;
     }
 
-    /* The count reads first, then where the report is. */
     .testing-mode .last-run-head {
       order: 1;
       margin-left: auto;

@@ -154,7 +154,6 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
   const [rfNodes, setRfNodes] = useState<RFNode[]>([]);
   const rfNodesRef = useRef(rfNodes);
   rfNodesRef.current = rfNodes;
-  /** True once the person has panned or zoomed: a size change then leaves their view alone. */
   const held = useRef(false);
   const hold = useCallback(() => {
     held.current = true;
@@ -202,7 +201,6 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     [flow.edges, selectedEdges, animatedEdges],
   );
 
-  /** Pans just enough to show one step whole. */
   const reveal = useCallback(
     (nodeId: string) => {
       const n = rf.getNode(nodeId);
@@ -244,14 +242,12 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     if (!el) return;
     const observer = new ResizeObserver(() => {
       const { width, height } = el.getBoundingClientRect();
-      // A hidden section has no size. It keeps the last one, so coming back changes nothing.
       if (width > 0 && height > 0) setSize((s) => (s.width === width && s.height === height ? s : { width, height }));
     });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
-  // A new size refits the flow, unless the view is the person's own. Either way the step being edited stays in view.
   const fittedSize = useRef(size);
   useEffect(() => {
     if (fittedSize.current === size || !opened.current) return;
