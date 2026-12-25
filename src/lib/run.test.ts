@@ -170,6 +170,14 @@ describe("buildRun and runStats", () => {
     ]);
   });
 
+  it("counts only recorded preparation failures as not sent in a stopped run", () => {
+    const stopped = buildRun({
+      ...run, missingPlaceholders: [], totalRows: 5, end: "cancelled",
+      results: [results[0], { ...item(1, err(0), true), sent: false }],
+    });
+    expect(runStats(stopped)).toMatchObject({ sent: 1, notSent: 1, completed: 2, notRun: 3 });
+  });
+
   it("cuts very large bodies and says so", () => {
     const big = "x".repeat(MAX_SAVED_BODY + 10);
     const r = buildRun({ ...run, request: run.request, results: [item(0, ok(200, 1, big, "text/plain"), false)], missingPlaceholders: [] });

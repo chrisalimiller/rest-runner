@@ -21,6 +21,26 @@ test("closing Settings keeps a typed time limit, or says why it cannot", async (
   await app.shot("limit-refused");
 });
 
+test("a refused Settings close brings the invalid time limit into view", async ({ app }) => {
+  await app.page.setViewportSize({ width: 900, height: 600 });
+  await app.open();
+  await app.page.getByRole("button", { name: "Settings and about" }).click();
+  const settings = app.page.getByRole("dialog", { name: "Settings" });
+  const limit = settings.getByLabel("Request time limit (seconds)");
+  await limit.fill("");
+  await settings.getByRole("button", { name: "Keyboard shortcuts" }).click();
+  await settings.getByRole("button", { name: "Close", exact: true }).last().click();
+  const error = settings.getByRole("alert").filter({ hasText: "Enter a whole number from 0 to" });
+  await expect(error).toBeVisible();
+  await app.shot("limit-refused-from-shortcuts");
+  await expect.soft(limit).toBeFocused();
+  await expect.soft(error).toBeInViewport();
+
+  await limit.fill("");
+  await settings.getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(limit).toBeFocused();
+});
+
 test("a send over the time limit ends, names the limit, and the next one works", async ({ app, api }) => {
   let slow = true;
   api.on("GET /local/people", () => (slow ? { json: [], delayMs: 5000 } : { json: [{ name: "Ada Example" }] }));
