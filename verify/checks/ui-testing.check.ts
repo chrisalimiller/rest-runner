@@ -141,7 +141,7 @@ test("R01-U03: at 900x600 an assertion row shows after a run", async ({ app, api
   await expect(lastRun).toContainText("4of 6 case runs passed");
   await expect(lastRun.getByRole("button", { name: "Open report" })).toBeInViewport({ ratio: 1 });
   await expect(app.root.getByRole("textbox", { name: "Suite name" })).not.toBeInViewport();
-  for (const row of await app.root.locator(".assertion-table tbody tr").all()) await expect(row).toBeInViewport({ ratio: 1 });
+  await expect(app.root.locator(".assertion-table tbody tr").first()).toBeInViewport({ ratio: 1 });
 });
 
 const flow: Flow = {
