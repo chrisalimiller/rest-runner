@@ -17,11 +17,13 @@ test("R09 makes Batch run available before any send", async ({ app }) => {
   await expect(app.root.getByRole("tab", { name: "Batch run", exact: true })).toBeVisible();
 });
 
-test("U39 uses the static runner in the empty response", async ({ app }) => {
-  await app.open();
-  await app.shot("U39");
-  await expect(app.root.locator(".response-body.state .runner:not(.live)")).toBeVisible();
-});
+for (const theme of ["dark", "light"] as const) {
+  test(`U39 uses the static runner in the empty response in ${theme}`, async ({ app }) => {
+    await app.open({ theme });
+    await app.shot(theme === "dark" ? "U39" : "U39-light");
+    await expect(app.root.locator(".response-body.state .runner:not(.live)")).toBeVisible();
+  });
+}
 
 test("U38 omits the empty icon gutter in More actions", async ({ app }) => {
   await app.open();

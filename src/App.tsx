@@ -1673,7 +1673,7 @@ export default function App({ active = true, shell, command }: Props) {
           <RequestCrumb
             crumbs={crumbs}
             name={def.name}
-            saved={!!savedVersion && !isDirty}
+            status={dirtyIds.has(activeId) ? null : savedVersion ? "Saved" : "Not saved"}
             onReveal={(i) => revealActive(i)}
             renaming={renamingName}
             onRenamingChange={setRenamingName}
