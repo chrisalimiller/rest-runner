@@ -119,6 +119,10 @@ export function statusTone(status: number | null): "ok" | "redirect" | "warn" | 
 
 /** The path and query from the recorded send. Older malformed URLs remain readable. */
 export function sentPath(url: string): string {
-  const target = URL.parse(url);
-  return target ? target.pathname + target.search : url;
+  try {
+    const target = new URL(url);
+    return target.pathname + target.search;
+  } catch {
+    return url;
+  }
 }
