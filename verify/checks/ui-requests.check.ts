@@ -166,17 +166,49 @@ test("U40 keeps the moving runner inside Cancel and left of the label", async ({
   expect(runner.y + runner.height).toBeLessThanOrEqual(button.y + button.height);
 });
 
-for (const theme of ["dark", "light"] as const) {
-  test(`R03-U11 keeps environment and placeholder warning readable in ${theme}`, async ({ app, api }) => {
+for (const { width, height, theme, shot } of [
+  { width: 900, height: 600, theme: "dark", shot: "R03-U11-900" },
+  { width: 1280, height: 850, theme: "dark", shot: "R03-U11" },
+  { width: 1280, height: 850, theme: "light", shot: "R03-U11-light" },
+  { width: 1440, height: 900, theme: "dark", shot: "R03-U11-1440" },
+] as const) {
+  test(`R03-U11 keeps response metadata readable at ${width} x ${height} in ${theme}`, async ({ app, api }) => {
+    await app.page.setViewportSize({ width, height });
     const name = "Sample Integration Environment";
-    api.on("GET /local/people/%7B%7Bid%7D%7D", { json: [] });
+    api.on("GET /local/people/%7B%7Bid%7D%7D", { json: { result: "sample response with a measured body" } });
     await app.open({ theme, environments: [{ ...environments[0], name }] });
-    await app.page.getByText("Get person", { exact: true }).click();
+    await app.root.getByRole("textbox", { name: "URL" }).fill("{{baseUrl}}/people/{{id}}");
     await app.root.getByRole("button", { name: "Send", exact: true }).click();
-    await expect(app.root.locator(".unfilled-tag")).toBeVisible();
-    await app.shot(theme === "dark" ? "R03-U11" : "R03-U11-light");
-    const environment = app.root.locator(".response .run-environment-name");
-    await expect(environment).toHaveText(name);
-    expect(await environment.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const compact = app.root.getByRole("tablist", { name: "Request and results" });
+    if (await compact.isVisible()) await compact.getByRole("tab", { name: "Response", exact: true }).click();
+    const field = app.root.locator(".status-field");
+    await expect(field.locator(".unfilled-tag")).toBeVisible();
+    await app.shot(shot);
+    await expect(field.locator(".run-environment-name")).toHaveText(name);
+    const clipped = await field.locator(".hero-meta, .run-environment-name, .unfilled-tag").evaluateAll((values) =>
+      values.flatMap((value) => {
+        if (!value.getClientRects().length) return [];
+        const text = document.createRange();
+        text.selectNodeContents(value);
+        const parent = value.closest(".field-main") ?? value.closest(".status-field")!;
+        const band = parent.getBoundingClientRect();
+        return [...text.getClientRects()].some((rect) => rect.left < band.left - 1 || rect.right > band.right + 1)
+          || value.scrollWidth > value.clientWidth + 1 ? [value.textContent] : [];
+      }),
+    );
+    expect(clipped).toEqual([]);
   });
 }
+
+test("PR1-4 labels a reopened preparation failure as not sent", async ({ app, api }) => {
+  const def = request("invalid-target", `${API}/local/invalid`, { name: "Invalid target" });
+  await app.open({ more: { history: [{
+    id: "unsent", method: "GET", url: def.url, def, status: null, sentAt: new Date().toISOString(),
+    durationMs: 0, error: "The request could not be prepared.", notSent: true,
+  }] } });
+  await app.root.getByRole("tab", { name: "History", exact: true }).click();
+  await app.root.locator(".hist-row").filter({ hasText: "Invalid target" }).click();
+  await app.shot("PR1-4");
+  await expect(app.root.locator(".status-field .viewing-tag")).toHaveText("Not sent");
+  expect(api.calls).toEqual([]);
+});
