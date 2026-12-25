@@ -189,7 +189,7 @@ export function pagesLabel(pages: number): string {
 }
 
 /** For result cards, the error body already names HTTP and GraphQL failures. */
-export function headerStatus(view: CallView): { text: string; tone: StatusTone; loud: boolean } | null {
+export function headerStatus(view: CallView): { text: string; tone: StatusTone | "faint"; loud: boolean } | null {
   if (view.kind === "http-error" || (view.kind === "ok" && view.status >= 200 && view.status < 300)) {
     const text = [
       ...(view.pages !== undefined ? [pagesLabel(view.pages)] : []),

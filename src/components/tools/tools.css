@@ -398,6 +398,15 @@
   margin-bottom: 6px;
 }
 
+.tool-block-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
 .tool-block-title {
   flex: 1 1 auto;
   min-width: 0;
@@ -960,6 +969,11 @@
   gap: 10px;
 }
 
+.tools-compact-actions > .link-btn,
+.tools-compact-actions .recent-toggle {
+  padding-inline: 0;
+}
+
 .tools-recent-panel {
   position: absolute;
   top: calc(100% + 6px);
@@ -995,6 +1009,14 @@
 
 /* Matches the app's sidebar-overlay breakpoint (SIDEBAR_OVERLAY_BELOW in App.tsx). */
 @media (max-width: 1099px) {
+  .tools-mode-root .topbar > .switcher {
+    min-width: 94px;
+  }
+
+  .tools-mode-root .title-switcher-btn > svg {
+    flex: none;
+  }
+
   .tools-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);

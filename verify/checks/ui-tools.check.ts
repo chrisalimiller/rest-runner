@@ -11,7 +11,7 @@ const tool: Tool = {
   calls: [{ id: "person-call", name: "Person", requestId: "get-person", mappings: { id: { input: "id" } }, write: false }],
   blocks: [
     { id: "person-card", type: "fields", title: "Person", fields: [{ path: "$.name", label: "Name", format: "text" }], row: 0, span: 4, callId: "person-call" },
-    { id: "raw-card", type: "json", title: "Person response", row: 0, span: 4, callId: "person-call" },
+    { id: "raw-card", type: "json", title: "Person response", fields: [], row: 0, span: 4, callId: "person-call" },
     { id: "empty-card", type: "fields", title: "Unconnected", fields: [], row: 0, span: 4 },
   ],
   settings: { environment: { kind: "follow" }, runOnOpen: false, keepHistory: false },
@@ -183,6 +183,7 @@ test("one compact tool switcher opens another tool at 900 by 600", async ({ app 
   const toolbar = await app.root.getByRole("banner").boundingBox();
   const pane = await app.root.locator(".tool-pane").boundingBox();
   expect(pane?.y).toBe((toolbar?.y ?? 0) + (toolbar?.height ?? 0));
+  expect((await switcher.boundingBox())?.width).toBeGreaterThanOrEqual(76);
   await switcher.click();
   const choices = app.page.getByRole("dialog", { name: "Tools", exact: true });
   await choices.getByRole("button", { name: other.name, exact: true }).click();

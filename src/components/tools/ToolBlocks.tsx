@@ -382,25 +382,27 @@ function BlockCardView({ block, tool, state, findRequest, actions, edit, onRevea
     <section className={`tool-block tool-data state-${view.kind}`} data-block={block.type} data-state={view.kind} aria-busy={view.kind === "running" || view.kind === "waiting"}>
       <header className="tool-block-head">
         {edit ? heading : <h3 className="tool-block-title">{title}</h3>}
-        {head && (
-          <span className={`tool-block-status tone-${head.tone}${head.loud ? " loud" : ""}`} title={sent}>
-            {head.text}
-          </span>
-        )}
-        <ReusedLabel result={result} />
-        {actions.onRefreshBlock && !edit && call && !state.viewing && (
-          <button
-            type="button"
-            className="icon-btn tool-block-refresh"
-            aria-label={`Refresh ${title || "block"}`}
-            title="Look this block up again"
-            disabled={!result || state.running || state.refreshing || state.sending.includes(call.id)}
-            onClick={() => actions.onRefreshBlock?.(call.id)}
-          >
-            ↻
-          </button>
-        )}
-        {menu}
+        <div className="tool-block-head-actions">
+          {head && (
+            <span className={`tool-block-status tone-${head.tone}${head.loud ? " loud" : ""}`} title={sent}>
+              {head.text}
+            </span>
+          )}
+          <ReusedLabel result={result} />
+          {actions.onRefreshBlock && !edit && call && !state.viewing && (
+            <button
+              type="button"
+              className="icon-btn tool-block-refresh"
+              aria-label={`Refresh ${title || "block"}`}
+              title="Look this block up again"
+              disabled={!result || state.running || state.refreshing || state.sending.includes(call.id)}
+              onClick={() => actions.onRefreshBlock?.(call.id)}
+            >
+              ↻
+            </button>
+          )}
+          {menu}
+        </div>
       </header>
       {result?.pageRun?.stoppedReason && (
         <p className="small tone-warn tool-page-note" role="status">
