@@ -268,7 +268,6 @@
 }
 
 .tool-cell {
-  /* Keep the saved grid fractions where they fit and wrap cards that need more room. */
   flex: 0 0 calc((100% + var(--tool-row-gap)) * var(--span, 12) / 12 - var(--tool-row-gap));
   min-width: min(260px, 100%);
 }
@@ -417,7 +416,6 @@
   font-weight: 600;
 }
 
-/* Keep timing quiet and draw attention to statuses that need it. */
 .tool-block-status {
   flex: none;
   font-size: var(--fs-xs);

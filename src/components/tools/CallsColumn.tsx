@@ -278,7 +278,6 @@ function CallCard({ stepOf, tool, call, findRequest, result, onChange, onFillIn,
   );
 }
 
-/** The short mono tag before a mapped value's source. */
 function kindPrefix(kind: "input" | "fixed" | "call", sourceCallId: string | undefined, stepOf: Map<string, number>): string {
   if (kind === "input") return "input";
   if (kind === "fixed") return "fixed";

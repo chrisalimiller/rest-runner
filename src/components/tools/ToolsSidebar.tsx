@@ -9,7 +9,6 @@ import { ImportButton } from "../shell/ImportButton";
 import { useEscape } from "../useEscape";
 
 interface Props {
-  /** Render the compact actions in the title bar. Its title switcher handles opening tools. */
   compact?: boolean;
   /** The list is folded to a thin rail; the choice is remembered. */
   collapsed: boolean;
@@ -32,7 +31,6 @@ interface Props {
   onKeepHistory: (keep: boolean) => void;
 }
 
-/** Tools and the open tool's recent lookups in the sidebar or compact title bar. */
 export function ToolsSidebar({ compact, collapsed, onToggleCollapsed, tools, activeToolId, environmentOf, onOpenTool, onNewTool, runningToolIds, recents, activeRecordId, onOpenRecord, onClearHistory, onExport, onImport, keepsHistory, onKeepHistory }: Props) {
   const importLink = <ImportButton title="Import tools from a file" onImport={onImport} />;
   const [recentOpen, setRecentOpen] = useState(false);
