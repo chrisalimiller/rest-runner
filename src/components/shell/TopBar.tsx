@@ -2,8 +2,6 @@ import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { type Environment } from "../../lib/environments";
 import { BrandLockup } from "../BrandMark";
 import { customWindowControls, overlayTitleBar } from "../../lib/windowChrome";
-import { topBarLayout } from "../../lib/topBar";
-import { useViewportWidth } from "../useViewportWidth";
 import { nameFromVisible } from "./accessibleName";
 import { openUpdateDialog } from "../../lib/updateDialog";
 import { InfoIcon, PencilIcon, SearchIcon } from "./Icons";
@@ -75,13 +73,11 @@ function useCenterFits(ref: RefObject<HTMLElement | null>, enabled: boolean): bo
 
 /** The one bar at the top of each section: brand, switcher, quick open, environment. Sections and tools live in the status bar. */
 export function TopBar(props: Props) {
-  const width = useViewportWidth();
   const headerRef = useRef<HTMLElement>(null);
   const fit = useTopBarFit(headerRef, `${props.mode}|${props.environments.length}|${!!props.envUnused}`);
-  // The width rule is the minimum; the measured level can only collapse more.
-  const rule = topBarLayout(width, props.environments.length);
   const centered = useCenterFits(headerRef, !props.switcher);
-  const layout = { compactSearch: rule.compactSearch || fit >= 2, envDropdown: rule.envDropdown || fit >= 3 };
+  // The search keeps its full field for as long as the bar has room for it; only the measured level shrinks it.
+  const compactSearch = fit >= 2;
   return (
     // With the macOS overlay title bar, empty parts of the top bar drag the window; buttons and fields still click.
     <header
@@ -95,10 +91,10 @@ export function TopBar(props: Props) {
       {props.leading}
       {props.switcher}
       <button
-        className={`quick-open-field ${layout.compactSearch ? "compact" : ""}`}
+        className={`quick-open-field ${compactSearch ? "compact" : ""}`}
         onClick={props.onQuickOpen}
         aria-label={nameFromVisible(props.searchPlaceholder, "Quick open")}
-        title={layout.compactSearch ? `${props.searchPlaceholder} (${MOD_KEY} K)` : undefined}
+        title={compactSearch ? `${props.searchPlaceholder} (${MOD_KEY} K)` : undefined}
         aria-keyshortcuts="Control+K Meta+K"
       >
         <SearchIcon />
@@ -114,7 +110,6 @@ export function TopBar(props: Props) {
           onChange={props.onEnvChange}
           onEdit={props.onEditEnvironments}
           title={props.envTitle}
-          dropdown={layout.envDropdown}
         />
       </div>
       <button className="icon-btn topbar-about" onClick={openUpdateDialog} aria-label="Settings and about" title="Settings and about">
@@ -131,8 +126,6 @@ interface EnvProps {
   onChange: (id: string | null) => void;
   onEdit?: () => void;
   title?: string;
-  /** Unused: the picker is always a popover. */
-  dropdown?: boolean;
 }
 
 /** The environment picker: a fixed-width trigger with a searchable popover, plus the edit pencil. */
