@@ -111,12 +111,11 @@ export function ArrowDownIcon({ size = 14 }: IconProps) {
   );
 }
 
-export function InfoIcon({ size = 14 }: IconProps) {
+export function GearIcon({ size = 14 }: IconProps) {
   return (
-    <svg {...base(size)} strokeWidth={2} strokeLinecap="round">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v5" />
-      <path d="M12 8h.01" />
+    <svg {...base(size)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" data-icon="gear">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M10.3 3h3.4l.5 2.4 1.6.9 2.3-.8 1.7 3-1.8 1.6v1.8l1.8 1.6-1.7 3-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-3 1.8-1.6v-1.8L4.2 8.5l1.7-3 2.3.8 1.6-.9z" />
     </svg>
   );
 }

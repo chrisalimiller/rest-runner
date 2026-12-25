@@ -4,7 +4,7 @@ import { BrandLockup } from "../BrandMark";
 import { customWindowControls, overlayTitleBar } from "../../lib/windowChrome";
 import { nameFromVisible } from "./accessibleName";
 import { openUpdateDialog } from "../../lib/updateDialog";
-import { InfoIcon, PencilIcon, SearchIcon } from "./Icons";
+import { GearIcon, PencilIcon, SearchIcon } from "./Icons";
 import { useTopBarFit } from "./useTopBarFit";
 import { EnvPicker } from "./EnvPicker";
 import { WindowControls } from "./WindowControls";
@@ -113,7 +113,7 @@ export function TopBar(props: Props) {
         />
       </div>
       <button className="icon-btn topbar-about" onClick={openUpdateDialog} aria-label="Settings and about" title="Settings and about">
-        <InfoIcon />
+        <GearIcon />
       </button>
       {customWindowControls && <WindowControls />}
     </header>

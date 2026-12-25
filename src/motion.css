@@ -21,8 +21,7 @@
     color var(--dur-fast) var(--ease-out);
 }
 
-.sb-tab::before,
-.sb-sidebar::before {
+.sb-tab::before {
   transition: transform var(--dur-slow) var(--ease-out);
 }
 

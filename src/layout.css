@@ -342,6 +342,12 @@ body.dragging-split {
   white-space: nowrap;
 }
 
+/* An icon alone is 26 by 19px; the desktop target is at least 24px each way (DESIGN.md). */
+.topbar-about {
+  min-width: max(28px, calc(28px * var(--ui-scale)));
+  height: max(24px, calc(28px * var(--ui-scale)));
+}
+
 .quick-open-field {
   flex: 1 1 260px;
   max-width: 460px;
@@ -484,7 +490,7 @@ body.dragging-split {
 
 .env-edit-btn {
   width: 28px;
-  height: calc(26px * var(--ui-scale));
+  height: max(24px, calc(26px * var(--ui-scale)));
   border-radius: var(--r-sm);
   color: var(--muted);
   display: flex;
@@ -3802,7 +3808,7 @@ select:focus-visible,
   align-items: center;
   gap: 6px;
   width: 168px;
-  height: calc(26px * var(--ui-scale));
+  height: max(24px, calc(26px * var(--ui-scale)));
   padding: 0 8px;
   border: 0;
   border-radius: var(--r-sm);

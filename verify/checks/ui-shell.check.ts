@@ -143,7 +143,8 @@ const smallTargets = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>(".topbar button, .status-bar button, .toast button, .env-picker-popover button, .win-controls button")]
       .map((e) => ({ e, r: e.getBoundingClientRect() }))
-      .filter(({ r }) => r.width > 0 && (r.width < 24 || r.height < 24))
+      // A tenth of slack: a notice is still settling from its 0.96 enter scale.
+      .filter(({ r }) => r.width > 0 && (r.width < 23.9 || r.height < 23.9))
       .map(({ e, r }) => `${e.getAttribute("aria-label") ?? e.textContent} ${r.width.toFixed(1)}x${r.height.toFixed(1)}`),
   );
 

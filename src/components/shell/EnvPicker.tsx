@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { ENV_COLOR_VARS, type Environment } from "../../lib/environments";
 import { filterEnvs, loadRecentEnvs, pushRecent, recentEnvs, saveRecentEnvs } from "../../lib/envPicker";
 import { moveIndex } from "../../lib/listbox";
-import { ChevronDownIcon, SearchIcon } from "./Icons";
+import { CheckIcon, ChevronDownIcon, SearchIcon } from "./Icons";
 import { ExitDiv } from "../ExitDiv";
 import { nameFromVisible } from "./accessibleName";
 
@@ -78,7 +78,8 @@ export function EnvPicker({ environments, activeId, onChange }: Props) {
 
   function show() {
     setQuery("");
-    setActive(0);
+    // Enter right after opening keeps the current environment. `rows` is the unfiltered list here.
+    setActive(Math.max(0, rows.findIndex((r) => r.id === (current?.id ?? null))));
     setOpen(true);
   }
 
@@ -130,6 +131,7 @@ export function EnvPicker({ environments, activeId, onChange }: Props) {
         <span className="env-dot" style={row.color ? { background: row.color } : { visibility: "hidden" }} aria-hidden />
         <span className="env-picker-option-name">{row.name}</span>
         {row.prod && <span className="env-prod-badge">PROD</span>}
+        {selected && <CheckIcon />}
       </div>
     );
   };
