@@ -116,6 +116,34 @@ test("U32 uses short single-line row detail tabs", async ({ app }) => {
   await expect(detail.getByText("x-sample", { exact: true })).toBeVisible();
 });
 
+for (const size of [{ width: 900, height: 600 }, { width: 1280, height: 850 }]) {
+  test(`batch result URLs show each row's ID on one line at ${size.width}×${size.height}`, async ({ app }) => {
+    await openBatch(app, { theme: "light" }, size);
+    await app.root.getByRole("button", { name: "Run 10 requests" }).click();
+    await expect(app.root.getByRole("button", { name: /Open in run explorer/ })).toBeVisible();
+    const cells = app.root.locator(".batch-results td.url-cell");
+    await expect(cells).toHaveCount(rows.length);
+    for (const [index, id] of rows.entries()) {
+      const label = await cells.nth(index).evaluate((cell) => {
+        const text = cell.querySelector('[aria-hidden="true"]') ?? cell;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const rect = range.getBoundingClientRect();
+        const clip = cell.getBoundingClientRect();
+        const css = getComputedStyle(cell);
+        return {
+          text: range.toString().trim(),
+          fitsOnOneLine: range.getClientRects().length === 1 &&
+            rect.left >= clip.left + parseFloat(css.paddingLeft) - 1 &&
+            rect.right <= clip.right - parseFloat(css.paddingRight) + 1,
+        };
+      });
+      expect.soft(label.text, `row ${id}`).toMatch(new RegExp(`(?:^|/)${id}$`));
+      expect.soft(label.fitsOnOneLine, `row ${id}: ${label.text}`).toBe(true);
+    }
+  });
+}
+
 test("R30 keeps row numbers plain while failure notes remain in the explorer", async ({ app }) => {
   await openBatch(app);
   await app.root.getByRole("button", { name: "Run 10 requests" }).click();
