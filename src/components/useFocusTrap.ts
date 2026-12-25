@@ -16,14 +16,16 @@ function visibleFocusables(root: HTMLElement): HTMLElement[] {
 
 /**
  * Keeps Tab and Shift+Tab inside a modal while it is open. Focus moves in when the modal opens
- * (to something with `autoFocus` or the first focusable thing) unless it is already inside.
+ * (to the element marked `data-autofocus`, or the first focusable thing) unless it is already inside.
+ * Mark it rather than relying on `autoFocus`: a menu or sidebar that closes as the modal opens takes focus back
+ * after `autoFocus` has run.
  * Pair it with `useEscape`, which puts focus back where it was when the modal closes.
  */
 export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true): void {
   useEffect(() => {
     const root = ref.current;
     if (!active || !root) return;
-    if (!root.contains(document.activeElement)) (visibleFocusables(root)[0] ?? root).focus({ preventScroll: true });
+    if (!root.contains(document.activeElement)) (root.querySelector<HTMLElement>("[data-autofocus]") ?? visibleFocusables(root)[0] ?? root).focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Tab" || e.defaultPrevented || !ref.current) return;
       const items = visibleFocusables(ref.current);

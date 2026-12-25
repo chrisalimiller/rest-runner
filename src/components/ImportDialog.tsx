@@ -303,7 +303,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
               <p className="import-drop-title">Drop files here</p>
               <p className="dlg-hint">Postman collections, environments and globals; Insomnia (v4 JSON) and Bruno exports; .env files; REST Runner files. The format is detected for you.</p>
               <div className="import-drop-actions">
-                <button className="secondary" onClick={() => input.current?.click()}>
+                <button className="secondary" data-autofocus onClick={() => input.current?.click()}>
                   Choose files…
                 </button>
                 <button className="secondary" onClick={() => setPaste((p) => !p)} aria-expanded={paste}>

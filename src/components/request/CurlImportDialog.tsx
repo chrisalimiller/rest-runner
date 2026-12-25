@@ -387,6 +387,7 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
               aria-label="cURL command"
               spellCheck={false}
               autoFocus
+              data-autofocus
               placeholder={"curl 'https://api.example.com/v1/items' \\\n  -H 'Accept: application/json'"}
             />
             <div className="muted small">Tip: in Chrome or Edge DevTools, right-click a request and choose Copy › Copy as cURL.</div>
