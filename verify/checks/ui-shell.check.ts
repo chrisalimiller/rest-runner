@@ -83,6 +83,7 @@ for (const size of SIZES) {
         "run-settings",
         async () => {
           await app.section("Testing");
+          await app.root.getByText("Smoke checks", { exact: true }).click();
           await app.root.getByRole("button", { name: /Run settings/ }).click();
         },
       ],
@@ -380,6 +381,8 @@ test("R34 nothing clips at 900x600 with the largest text", async ({ app }) => {
   await expect(page.locator("html")).toHaveAttribute("data-density", "larger");
   for (const section of ["Requests", "Testing", "Flows", "Tools"] as const) {
     await app.section(section);
+    const item = { Requests: "List people", Testing: "Smoke checks", Flows: "Nightly checks", Tools: "Look up a person" }[section];
+    await app.root.getByText(item, { exact: true }).first().click();
     await page.waitForTimeout(300);
     await app.shot(`R34-${section.toLowerCase()}-900`);
     expect(await clipped(page), section).toEqual([]);
