@@ -53,6 +53,9 @@ test("R01-U03 leaves the script editor usable at minimum window size", async ({ 
   await app.root.getByRole("tab", { name: "Response", exact: true }).click();
   await expect(app.root.locator(".response-body.state")).toBeVisible();
   await expect(app.root.getByRole("tab", { name: "Batch run", exact: true })).toBeVisible();
+  await app.root.getByRole("tab", { name: "Request", exact: true }).click();
+  await app.command("Run with CSV");
+  await expect(app.root.getByRole("tab", { name: "Batch run", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
 test("U22 shows Unsaved changes once", async ({ app }) => {

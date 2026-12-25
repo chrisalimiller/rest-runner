@@ -1137,12 +1137,16 @@ export default function App({ active = true, shell, command }: Props) {
     const showBatch: Partial<TabRuntime> = { pane: "batch", batchVisited: true };
     const aside = openAside({ kind: "run", id: run.id }, run.request, false);
     if (aside) {
-      if (aside.isNew) patchRuntime(aside.tabId, showBatch);
+      if (aside.isNew) {
+        setCompactPane("response");
+        patchRuntime(aside.tabId, showBatch);
+      }
       notify(`Showing the request from the batch run of ${run.csvName} in its own tab.`);
       return;
     }
     const { id } = openTab(run.request, { permanent: true, load: true });
     applyTabs((s) => promote(s, id));
+    setCompactPane("response");
     patchRuntime(id, showBatch);
     notify(`Loaded the request from the batch run of ${run.csvName}.`);
   };
@@ -1469,6 +1473,7 @@ export default function App({ active = true, shell, command }: Props) {
   const openBatch = () => {
     // A batch belongs to its tab, so the tab must not be replaced as a preview.
     applyTabs((s) => promote(s, activeId));
+    setCompactPane("response");
     patchRuntime(activeId, { pane: "batch", batchVisited: true });
   };
 
@@ -1477,7 +1482,7 @@ export default function App({ active = true, shell, command }: Props) {
       <button role="tab" aria-selected={showSelection && pane === "response"} className={showSelection && pane === "response" ? "on" : ""} onClick={() => { setCompactPane("response"); setPane("response"); }}>
         Response
       </button>
-      <button role="tab" aria-selected={showSelection && pane === "batch"} className={showSelection && pane === "batch" ? "on" : ""} onClick={() => { setCompactPane("response"); openBatch(); }}>
+      <button role="tab" aria-selected={showSelection && pane === "batch"} className={showSelection && pane === "batch" ? "on" : ""} onClick={openBatch}>
         {batchRunning && <span className="pulse-dot" aria-label="Running" />}
         Batch run
       </button>
@@ -1655,7 +1660,7 @@ export default function App({ active = true, shell, command }: Props) {
       {!foldRequest && openRun === null && (
         <div className={`compact-pane-switch ${responseHidden ? "can-reveal" : ""}`}>
           <div className="segmented" role="tablist" aria-label="Request and results">
-            <button role="tab" aria-selected={compactShowingRequest} className={compactShowingRequest ? "on" : ""} onClick={() => setCompactPane("request")}>
+            <button role="tab" aria-selected={compactShowingRequest} className={compactShowingRequest ? "on" : ""} onClick={() => { setCompactPane("request"); setPane("response"); }}>
               Request
             </button>
             {paneTabs(!compactShowingRequest)}
