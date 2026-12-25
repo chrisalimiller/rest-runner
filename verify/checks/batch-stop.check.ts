@@ -30,7 +30,17 @@ test("a stopped batch does not call a row unsent when the server got it", async 
   const report = /<b>[^<]*<\/b><span>requests sent[^<]*/.exec(readFileSync(file, "utf8"))?.[0].replace(/<[^>]*>/g, " ").trim() ?? "";
   console.log(`STOP ${test.info().project.name} server got ${api.calls.length} of 6 | explorer: ${card} | report: ${report} | log: ${log}`);
 
-  const claimed = (text: string) => Number(/(\d+) not sent/.exec(text)?.[1] ?? 0);
-  expect.soft(claimed(card), "rows the run explorer calls not sent").toBeLessThanOrEqual(6 - api.calls.length);
-  expect.soft(claimed(report), "rows the HTML report calls not sent").toBeLessThanOrEqual(6 - api.calls.length);
+  expect.soft(card).not.toContain("not sent");
+  expect.soft(report).not.toContain("not sent");
+
+  for (const n of [2, 3, 4, 5, 6]) api.on(`POST /local/orders/${n}`, { json: {} });
+  await app.root.getByRole("button", { name: /Back to request/ }).click();
+  await app.root.getByRole("button", { name: "Run 6 requests" }).click();
+  await expect(app.root.getByText("Finished").first()).toBeVisible();
+  await app.root.getByRole("button", { name: "Open in run explorer" }).click();
+  await app.root.getByRole("button", { name: /Compare with/ }).click();
+  const comparison = app.root.getByRole("region", { name: "Compare runs" });
+  await comparison.getByRole("row").filter({ hasText: "New row" }).first().click();
+  await app.shot("stopped-comparison");
+  await expect(comparison.locator('[aria-label="Baseline run"]')).toContainText("No result was recorded for this row in the baseline run.");
 });
