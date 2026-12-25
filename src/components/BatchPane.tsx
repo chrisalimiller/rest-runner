@@ -41,6 +41,7 @@ interface Props {
   /** Called when a run is about to start: the name of a production environment to confirm, or null to go ahead. */
   confirmProduction?: () => string | null;
   onRunningChange: (running: boolean) => void;
+  onColumnsChange?: (columns: readonly string[]) => void;
   /** True while a run is going or its results are on screen: the request column gives way to them. */
   onWideChange?: (wide: boolean) => void;
   onRunSaved: (id: string) => void;
@@ -88,7 +89,7 @@ function formatElapsed(ms: number): string {
 
 const NO_VARS: Vars = {};
 
-export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, confirmProduction, onRunningChange, onWideChange, onRunSaved, onOpenRun }: Props) {
+export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, confirmProduction, onRunningChange, onColumnsChange, onWideChange, onRunSaved, onOpenRun }: Props) {
   const [file, setFile] = useState<LoadedFile | null>(null);
   const [selected, setSelectedRows] = useState<Set<number>>(new Set());
   const [fileChanged, setFileChanged] = useState(false);
@@ -177,7 +178,9 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     return () => clearInterval(timer);
   }, [running, startedAt]);
 
-  const columns = file?.data.headers ?? [];
+  const csvHeaders = file?.data.headers;
+  useEffect(() => onColumnsChange?.(csvHeaders ?? []), [csvHeaders, onColumnsChange]);
+  const columns = csvHeaders ?? [];
   const { placeholders, matched, fromEnv, fromScripts, missing, unused } = useMemo(
     () => classifyPlaceholders(def, file?.data.headers ?? [], envVars, scriptVars),
     [def, file, envVars, scriptVars],
