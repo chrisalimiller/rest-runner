@@ -18,7 +18,7 @@ export interface RunEntry {
   failed: boolean;
   /** Plain-language notes about this call, for the explorer and reports. */
   notes: string[];
-  /** False when the request could not be prepared or a pre-request script failed. Missing means sent. */
+  /** False on preparation failure. Older entries omit this and count as sent. */
   sent?: boolean;
   /** What the request's scripts did for this row. Runs saved before scripts existed don't have these. */
   preScript?: ScriptOutput;

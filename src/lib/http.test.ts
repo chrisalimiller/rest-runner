@@ -61,7 +61,6 @@ describe("sendRequest in the desktop app", () => {
   });
 
   describe("when a CA file is missing", () => {
-    // Same failure returned by the native missing-CA test, before the transport connects.
     const error = "The CA file is missing. Import the certificate again.";
     const rejection = { kind: "preparation", message: error };
     const def = { ...newRequest(), url: req.url, postScript: 'rr.log("response");' };
