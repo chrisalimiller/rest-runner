@@ -6,7 +6,7 @@ A **flow** chains your saved work into one run. You place **steps** (nodes) on a
 
 Open it with the **Flows** tab at the top right.
 
-- **Left:** your **Flows** (with **New**, **Import** and **Export**) and recent **Flow runs**. A flow with a schedule shows when it runs next, and the last run it skipped. Below 1000 px wide this becomes a drop-down.
+- **Left:** your **Flows** (with **New**, **Import** and **Export**) and recent **Flow runs**. A flow with a schedule shows when it runs next, and the last run it skipped. At 1000 px wide or less the list is hidden, and the flow name in the top bar lists the flows and then the flow runs.
 - **Name in the top bar:** click the flow name to switch flows. The list on the left can be hidden with **«**; this is remembered.
 - **Middle:** the flow's name and description (edit in place), a **schedule chip** (see [Schedules](#schedules)), undo and redo buttons, a ⋯ menu with **Export**, **Duplicate** and **Delete flow**, and **Run** (**Stop** while running). Under that, the **step bar**, then the **canvas**.
 - **Right:** the settings of the selected step. With nothing selected: anything that stops the flow from running, then the live run or the latest run.
@@ -20,8 +20,8 @@ Flows are saved automatically as you edit. Like the other modes, Flows stays ali
 - **The palette** is the rail on the left of the canvas, grouped Triggers (Start, Schedule), Run (Run case, Run suite, Run request), Logic (If, Parallel, Join, Loop over CSV, End row) and Utility (Wait, Set variable, Sticky note). **Click** an item to add it to the right of the selected step, wired from its first free output; with nothing selected it goes next to the last step. **Drag** it onto the canvas to place it yourself.
 - **Wire steps:** drag from an output dot on the right of a step to the input dot on the left of another. Dragging a new wire from an output that already has one replaces the old wire.
 - **Select** a step to edit it on the right. **Delete** or **Backspace** removes the selected step or wire; so does **Delete step** in its settings. Nothing asks first; use [undo](#undo).
-- **Move around:** drag the background to pan, scroll or pinch to zoom, and use the buttons at the bottom left to zoom or fit the flow. The small map at the bottom right also pans and zooms.
-- **Opening view:** a flow opens at a readable size: the whole flow when it fits at 70% zoom or more, otherwise 100% zoom with Start near the left edge and vertically centred, so the flow runs to the right into view. The fit button does the same. Manual zoom goes down to 30%; below 60% each card shows just its colour and name.
+- **Move around:** drag the background to pan, scroll or pinch to zoom, and use the buttons at the bottom left to zoom or fit the flow. The small map at the bottom right also pans and zooms; a canvas narrower than 600 px has none. Clicking a step that is partly out of view moves it into view.
+- **Opening view:** a flow opens at a readable size: the whole flow when it fits at 45% zoom or more, otherwise 100% zoom with Start near the left edge and vertically centred, so the flow runs to the right into view. When the canvas changes size, the view is fitted again, until you pan or zoom; after that it stays where you put it. The fit button does the same as opening, and turns refitting back on. Manual zoom goes down to 30%; below 60% each card shows just its colour and name.
 - **Tidy layout** (top right of the canvas) arranges the steps left to right with 80 px between columns and 40 px between rows, in the order of their wires. Start stays where it is and sticky notes move with the step they sit closest to. You can undo it.
 
 ### Undo

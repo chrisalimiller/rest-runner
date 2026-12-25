@@ -54,6 +54,29 @@
   white-space: nowrap;
 }
 
+/* Small header buttons keep their size and get a 24px target. */
+.flow-head .icon-btn,
+.flows-layout .nav-group-head .sidebar-actions .link-btn {
+  position: relative;
+}
+
+.flow-head .icon-btn::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
+.flows-layout .nav-group-head .sidebar-actions .link-btn::after {
+  content: "";
+  position: absolute;
+  inset: -4px -1px;
+}
+
+/* The collapse arrow is 14px wide, so its shared hit area needs more at the sides. */
+.flows-layout .nav-group-head .sidebar-actions .icon-btn::after {
+  inset: -4px -5px;
+}
+
 .flow-head .secondary {
   height: calc(30px * var(--ui-scale));
   padding: 0 12px;
@@ -77,6 +100,10 @@
 
 .flow-title input:hover {
   border-color: var(--border-muted);
+}
+
+.flow-title input.flow-desc {
+  text-overflow: ellipsis;
 }
 
 .flow-title input:focus {
@@ -555,6 +582,27 @@
   resize: vertical;
 }
 
+/* The environment picker is one more field here, not the top bar's bare button. */
+.flow-field .env-picker {
+  margin-left: 0;
+}
+
+.flow-field .env-picker-btn > * {
+  flex-shrink: 0;
+}
+
+.flow-field .env-picker-btn .env-dropdown-name {
+  flex: 1;
+}
+
+.flow-field .env-picker-btn {
+  width: 100%;
+  height: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+}
+
 .flow-field-row {
   display: flex;
   align-items: center;
@@ -804,7 +852,6 @@ button.flow-problem:hover:not(:disabled) {
 @media (max-width: 1000px) {
   .flows-layout {
     grid-template-columns: minmax(0, 1fr) var(--panel-w);
-    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .flows-layout.with-report {
@@ -814,29 +861,16 @@ button.flow-problem:hover:not(:disabled) {
   .flows-layout > .runbook-nav {
     display: none;
   }
-
-  .flows-layout > .runbook-nav-compact {
-    display: flex;
-    grid-column: 1 / -1;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 16px;
-    background: var(--bg-inset);
-    border-bottom: 1px solid var(--border-muted);
-  }
-
-  .flows-layout > .runbook-nav-compact select {
-    flex: 1;
-    min-width: 0;
-  }
 }
 
 /* Steps table in a flow run report: #, Step, Where, Result, Time. */
-table.results.flow-report-steps th:nth-child(1) { width: 40px; }
-table.results.flow-report-steps th:nth-child(2) { width: auto; }
-table.results.flow-report-steps th:nth-child(3) { width: 90px; }
-table.results.flow-report-steps th:nth-child(4) { width: 70px; }
-table.results.flow-report-steps th:nth-child(5) { width: 70px; }
+table.results.flow-report-steps th.col-n { width: 40px; }
+table.results.flow-report-steps th.col-step { width: auto; }
+table.results.flow-report-steps th.col-where { width: 90px; }
+table.results.flow-report-steps th.col-result { width: 100px; }
+table.results.flow-report-steps th.col-time { width: 70px; }
+/* With no Where column, Result gets some of its room. */
+table.results.flow-report-steps.no-where th.col-result { width: 120px; }
 
 table.results.flow-report-steps td {
   overflow: hidden;

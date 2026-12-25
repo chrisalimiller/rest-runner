@@ -86,7 +86,7 @@ function ChecksEditor({ assertions, lastCall, onChange }: { assertions: Assertio
     <fieldset className="flow-fieldset">
       <legend className="section-title">Checks</legend>
       <AssertionEditor assertions={assertions} onChange={onChange} results={results} />
-      <p className="muted small">The step fails when an enabled check does. A status code check replaces the 4xx/5xx switch.</p>
+      <p className="muted small">The step fails when an enabled check does. A status code check replaces the 4xx/5xx checkbox.</p>
     </fieldset>
   );
 }
@@ -543,7 +543,7 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
           </label>
           <p className="muted small">
             Runs with the request's own scripts. Passes when a response comes back and every rr.test passes
-            {node.httpErrorsFail !== false ? ", and the status is below 400." : ". With the switch off, a 4xx/5xx alone does not fail it."}
+            {node.httpErrorsFail !== false ? ", and the status is below 400." : ". With this unchecked, a 4xx/5xx alone does not fail it."}
           </p>
         </>
       )}
