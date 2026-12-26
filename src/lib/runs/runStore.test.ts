@@ -113,6 +113,11 @@ describe("saving and reading", () => {
     expect([await listRuns(), await listTestRuns(), await listFlowRuns()].map((l) => l.length)).toEqual([1, 2, 1]);
   });
 
+  it("keeps the results of two cases that share an id", async () => {
+    await saveTestRun(suiteRun("r", ago(0), [caseResult("same", { caseName: "First" }), caseResult("same", { caseName: "Second", caseIndex: 1 })]));
+    expect((await getTestRun("r"))!.results.map((r) => r.caseName)).toEqual(["First", "Second"]);
+  });
+
   it("keeps more than the last 50 suite runs", async () => {
     for (let i = 0; i < 60; i++) await saveTestRun(suiteRun(`r${i}`, ago(1, i * 1000)));
     expect((await listTestRuns()).map((r) => r.id)).toEqual(Array.from({ length: 60 }, (_, i) => `r${59 - i}`));

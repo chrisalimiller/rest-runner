@@ -81,10 +81,11 @@ export interface KeyedItem {
 
 export const itemKey = {
   row: (index: number) => `row:${index}`,
-  caseRun: (r: Pick<CaseResult, "caseId" | "iteration" | "phase">) => `case:${r.phase ?? "each"}:${r.iteration}:${r.caseId}`,
+  /** With its place in the suite: a file made by hand can give two cases one id. */
+  caseRun: (r: Pick<CaseResult, "caseId" | "caseIndex" | "iteration" | "phase">) => `case:${r.phase ?? "each"}:${r.iteration}:${r.caseIndex}:${r.caseId}`,
   step: (index: number) => `step:${index}`,
   /** One finished case of a flow's Run suite step. */
-  stepCase: (step: number, r: Pick<CaseResult, "caseId" | "iteration" | "phase">) => `${itemKey.step(step)}/${itemKey.caseRun(r)}`,
+  stepCase: (step: number, r: Pick<CaseResult, "caseId" | "caseIndex" | "iteration" | "phase">) => `${itemKey.step(step)}/${itemKey.caseRun(r)}`,
   /** How one row of a flow's Loop step ended. */
   loopRow: (step: number, row: number) => `${itemKey.step(step)}/row:${row}`,
   call: (callId: string) => `call:${callId}`,
