@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { modeForShortcut, nextFitLevel, nextModeIndex } from "./topBar";
+import { modeForShortcut, nextFitLevel, nextModeIndex, titleShortfall } from "./topBar";
+
+describe("titleShortfall", () => {
+  it("counts what the bar squeezed off, not what the title's own maximum cuts", () => {
+    expect(titleShortfall(90, 90, 280)).toBe(0);
+    expect(titleShortfall(90, 14, 280)).toBe(76);
+    expect(titleShortfall(400, 280, 280)).toBe(0);
+    expect(titleShortfall(400, 100, 280)).toBe(180);
+  });
+});
 
 describe("modeForShortcut", () => {
   const press = (code: string, mods: Partial<Record<"ctrlKey" | "metaKey" | "shiftKey" | "altKey", boolean>> = {}) =>

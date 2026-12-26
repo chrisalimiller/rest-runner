@@ -6,6 +6,14 @@ export const MAX_FIT_LEVEL = 3;
 export const FIT_SLACK_PX = 24;
 
 /**
+ * How much of the name in the switcher is cut off that would show if the bar gave it room. A name longer than the
+ * title's own maximum width is cut there whatever the bar does, so that part does not count.
+ */
+export function titleShortfall(scrollWidth: number, clientWidth: number, maxWidth: number): number {
+  return Math.max(0, Math.min(scrollWidth, maxWidth) - clientWidth);
+}
+
+/**
  * The next collapse level for the top bar. `overflowPx` is how far the bar's content spills past its edge,
  * `spareWidthPx` the free room it has, and `nextLevelNeedsPx` the width the next level down (one less collapsed) takes back.
  */
