@@ -187,7 +187,6 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri
     use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 
     let item = |c: &MenuCommand| MenuItem::with_id(app, c.id, c.label, true, c.accelerator);
-    // A submenu of app commands, one group per separator.
     let submenu = |title: &str, groups: &[&[MenuCommand]]| -> tauri::Result<Submenu<R>> {
         let menu = Submenu::new(app, title, true)?;
         for (i, group) in groups.iter().enumerate() {
@@ -406,4 +405,3 @@ mod menu_tests {
         assert_eq!(cmd_w, ["close-tab"]);
     }
 }
-

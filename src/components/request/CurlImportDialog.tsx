@@ -54,7 +54,6 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-/** "Pasted" and today's date without the year. */
 export function defaultFolderName(now = new Date()): string {
   return `Pasted ${formatDate(now, { year: false })}`;
 }
