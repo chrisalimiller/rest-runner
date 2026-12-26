@@ -47,6 +47,7 @@ test("shows a server error", async ({ app, api }) => {
 - `app.root` is the section on screen. The other sections stay mounted, so look for controls inside it.
 - `app.section(name)`, `app.command(name)`, `app.stored(key)` and `app.shot(name)` are in `check.ts`. `app.page` is the
   Playwright page, for example `app.page.setViewportSize({ width: 900, height: 600 })`.
+- `app.paste(field, text, from, to)` copies and pastes with the keyboard. Use it for every paste: all checks share one clipboard.
 - `api.on(call, reply)` answers a request and `api.calls` lists what was sent. `delayMs` holds an answer back.
 - `separate` starts a browser of its own and can `crash()` it. Only one runs at a time, so use it only for crashes.
 - Save a download with `download.saveAs(info.outputPath("name"))`. `download.path()` does not work with a shared browser.

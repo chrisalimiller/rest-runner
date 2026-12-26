@@ -208,25 +208,11 @@ const TEXT = "Runs once for each row of the CSV.";
 const described: Seed = { section: "testing", suites: [{ ...suite("first", "First suite", []), description: TEXT }], more: { "test-open-suite": "first" } };
 const description = (root: Locator) => root.getByRole("textbox", { name: "Suite description" });
 const state = (field: Locator) => field.evaluate((el) => ({ value: (el as HTMLTextAreaElement).value, caret: (el as HTMLTextAreaElement).selectionStart }));
-/** Copies text from a plain text box and pastes it over [from, to], as a person does. */
-async function paste(field: Locator, text: string, from: number, to = from) {
-  const keyboard = field.page().keyboard;
-  await field.page().evaluate((t) => {
-    const box = document.body.appendChild(Object.assign(document.createElement("textarea"), { id: "copy-from", value: t }));
-    box.focus();
-    box.select();
-  }, text);
-  await keyboard.press("Control+c");
-  await field.page().evaluate(() => document.getElementById("copy-from")!.remove());
-  await field.focus();
-  await field.evaluate((el, [a, b]) => (el as HTMLTextAreaElement).setSelectionRange(a, b), [from, to]);
-  await keyboard.press("Control+v");
-}
 
 test("typing goes on in one place after pasting the same words on two lines", async ({ app }) => {
   await app.open(described);
   const field = description(app.root);
-  await paste(field, "once\nfor", 5, 13);
+  await app.paste(field, "once\nfor", 5, 13);
   await expect(field).toHaveValue(TEXT);
   await app.page.keyboard.press("End");
   await app.page.keyboard.type(" Twice.");
@@ -236,7 +222,7 @@ test("typing goes on in one place after pasting the same words on two lines", as
 test("Undo takes back a paste of several lines", async ({ app }) => {
   await app.open(described);
   const field = description(app.root);
-  await paste(field, "one\ntwo", 0, TEXT.length);
+  await app.paste(field, "one\ntwo", 0, TEXT.length);
   await expect(field).toHaveValue("one two");
   await app.page.keyboard.press("Control+z");
   await app.page.waitForTimeout(200);
