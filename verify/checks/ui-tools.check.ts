@@ -220,3 +220,60 @@ test("sidebar action hit areas reach 24 by 24 without touching adjacent targets"
     if (next) expect(target.x + target.width).toBeLessThanOrEqual(next.x);
   }
 });
+
+test("Open request truncates inside a narrow Build error card", async ({ app, api }) => {
+  api.on("GET /local/people/7", { status: 404, json: { error: "Person not found" } });
+  await openTools(app, build, tool);
+  await app.page.getByRole("button", { name: "Variables", exact: true }).click();
+  await app.root.getByRole("button", { name: "Run with sample", exact: true }).click();
+  const card = app.root.locator(".tool-block[data-block=fields]").first();
+  const openBtn = card.getByRole("button", { name: "Open request", exact: true });
+  await expect(openBtn).toBeVisible();
+  const layout = await card.evaluate((el) => {
+    const btn = [...el.querySelectorAll(".tool-problem-actions button")].find((b) => b.textContent?.trim() === "Open request");
+    if (!btn) return null;
+    const cardBox = el.getBoundingClientRect();
+    const btnBox = btn.getBoundingClientRect();
+    const style = getComputedStyle(btn);
+    return {
+      overflowsRight: btnBox.right > cardBox.right + 0.5,
+      textOverflow: style.textOverflow,
+      title: btn.getAttribute("title"),
+    };
+  });
+  expect(layout).not.toBeNull();
+  expect(layout!.overflowsRight).toBe(false);
+  expect(layout!.textOverflow).toBe("ellipsis");
+  expect(layout!.title).toBe("Open request");
+});
+
+test("compact tool switcher names locked environments", async ({ app }) => {
+  const locked: Tool = { ...tool, id: "locked-tool", name: "Locked lookup", settings: { ...tool.settings, environment: { kind: "locked", environmentId: "production" } } };
+  await app.page.setViewportSize({ width: 900, height: 600 });
+  await app.open({ section: "tools", theme: "light", tools: [tool, locked], more: use });
+  await app.root.getByTitle("Switch tools").click();
+  const choices = app.page.getByRole("dialog", { name: "Tools", exact: true });
+  await expect(choices.getByRole("button", { name: /Locked lookup.*Production/ })).toBeVisible();
+});
+
+test("Retry on a failed Build card asks before sending to production", async ({ app, api }) => {
+  api.on("GET /production/people/7", { status: 404, json: { error: "Person not found" } });
+  await app.page.setViewportSize({ width: 1280, height: 850 });
+  await app.open({ section: "tools", environment: "production", theme: "light", tools: [tool], more: { ...build, "confirm-production": true } });
+  await app.root.getByRole("button", { name: /^Run with sample/ }).click();
+  const dialog = app.page.getByRole("dialog", { name: /^Run with sample.*Production/ });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Run with sample on Production" }).click();
+  const retryBtn = app.root.locator(".tool-block[data-block=fields]").first().getByRole("button", { name: "Retry", exact: true });
+  await expect(retryBtn).toBeVisible();
+  expect(api.calls).toEqual(["GET /production/people/7"]);
+  await retryBtn.click();
+  await expect.poll(async () => (await dialog.isVisible()) || api.calls.length > 1).toBe(true);
+  expect(api.calls).toEqual(["GET /production/people/7"]);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(api.calls).toEqual(["GET /production/people/7"]);
+  await retryBtn.click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Run with sample on Production" }).click();
+  await expect.poll(() => api.calls).toEqual(["GET /production/people/7", "GET /production/people/7"]);
+});
