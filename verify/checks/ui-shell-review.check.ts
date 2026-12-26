@@ -200,3 +200,68 @@ for (const size of [{ width: 900, height: 600 }, { width: 1280, height: 850 }])
         }
         expect(found).toEqual([]);
       });
+
+/** Fills the browser's storage, so every save from here on is refused. */
+const fillStorage = (page: Page) =>
+  page.evaluate(() => {
+    let filler = "";
+    for (let n = 4_000_000; n > 100; n = Math.floor(n / 2))
+      for (;;) {
+        try {
+          localStorage.setItem("filler", filler + "x".repeat(n));
+          filler += "x".repeat(n);
+        } catch {
+          break;
+        }
+      }
+  });
+
+/** What the notice about refused saves covers, or is covered by, while a dialog is open. */
+const underRefused = (page: Page) =>
+  page.evaluate(() => {
+    const out: string[] = [];
+    const box = (e: Element) => e.getBoundingClientRect();
+    const hit = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+    const notice = document.querySelector(".save-failure")!;
+    const modal = [...document.querySelectorAll<HTMLElement>('[aria-modal="true"]')].filter((e) => e.getClientRects().length && !e.closest("[inert]")).pop()!;
+    const [n, m] = [box(notice), box(modal)];
+    if (hit(n, m)) out.push(`the notice (${Math.round(n.top)}-${Math.round(n.bottom)}) lies over the dialog (${Math.round(m.top)}-${Math.round(m.bottom)})`);
+    if (m.bottom > innerHeight + 0.5) out.push(`the dialog ends ${Math.round(m.bottom - innerHeight)} px below the window`);
+    for (const b of document.querySelectorAll(".dialog-titlebar:not([inert] *) .win-controls button")) if (hit(n, box(b))) out.push("the notice lies on a window button");
+    const last = [...modal.querySelectorAll("[class*='foot'] button, [class*='actions'] button")].filter((b) => box(b).width).pop();
+    if (last && box(last).bottom > Math.min(m.bottom, innerHeight) + 0.5) out.push(`cut off: ${last.textContent}`);
+    return out;
+  });
+
+for (const windows of [true, false])
+  for (const [size, density] of [[{ width: 900, height: 600 }, "default"], [{ width: 900, height: 600 }, "larger"], [{ width: 1280, height: 850 }, "default"]] as const)
+    for (const group of ["shell", "requests", "sections"] as const)
+      test(`while storage is full, the notice about it and every dialog of ${group} keep apart at ${size.width}x${size.height}, ${density}, ${windows ? "Windows" : "browser"} title bar`, async ({ app }) => {
+        test.setTimeout(60_000);
+        const { page } = app;
+        if (windows) await asWindows(page);
+        await page.setViewportSize(size);
+        await app.open(everySection({ more: { density } }));
+        await showSidebar(app);
+        await app.root.getByText("List people", { exact: true }).first().click();
+        await showSidebar(app);
+        await fillStorage(page);
+        await app.root.getByRole("textbox", { name: "URL" }).fill(`http://api.example.test/${"long/".repeat(300)}`);
+        const notice = page.locator(".save-failure");
+        await expect(notice).toBeVisible();
+        const found: string[] = [];
+        const open = page.locator('[aria-modal="true"]:not([inert] *)');
+        // An import is refused while storage is full, so it never finishes.
+        for (const dialog of everyDialog(app)[group].filter((d) => d.name !== "import-finished")) {
+          await dialog.open();
+          await expect(open.last(), dialog.name).toBeVisible();
+          await page.waitForTimeout(300);
+          await expect(notice, dialog.name).toBeVisible();
+          await app.shot(`refused-${dialog.name}-${density}-${size.width}-${windows ? "windows" : "browser"}`);
+          for (const problem of await underRefused(page)) found.push(`${dialog.name}: ${problem}`);
+          for (let i = 0; i < 3 && (await open.count()); i++) await page.keyboard.press("Escape");
+          await expect(page.locator('[aria-modal="true"]'), `${dialog.name} closed`).toHaveCount(0);
+          await dialog.after?.();
+        }
+        expect(found).toEqual([]);
+      });

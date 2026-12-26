@@ -421,8 +421,9 @@ test("U24 pictures", async ({ app, api }) => {
   await app.open(seed());
   await app.root.getByText("Add person", { exact: true }).first().click();
   await app.root.getByRole("button", { name: /^Send/ }).click();
-  await app.root.getByRole("tab", { name: /Scripts/ }).last().click();
-  await expect(app.root.getByText("is down")).toBeVisible();
+  // The response has a Scripts tab too, with the results.
+  await app.root.getByRole("tab", { name: /Scripts.*1\/2/ }).click();
+  await expect(app.root.locator(".pill").filter({ hasText: /^fail$/i })).toBeVisible();
   await app.command("Toggle Variables panel");
   await app.shot("U24");
 });
