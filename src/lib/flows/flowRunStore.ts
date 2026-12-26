@@ -4,9 +4,7 @@ import { testRunSummary } from "../testing/testRun";
 import { flowSuiteRun } from "./shareRuns";
 import type { FlowRun, FlowRunSummary } from "./types";
 
-/** Flow runs, as Flows shows them. They are kept with every other run (runs/runStore.ts). */
 
-/** The newest ones, newest first. */
 export async function listFlowRuns(): Promise<FlowRunSummary[]> {
   return (await listListings("flow")).map((l) => l.row as FlowRunSummary);
 }

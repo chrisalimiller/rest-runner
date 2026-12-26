@@ -5,7 +5,6 @@ import type { TestRun, TestRunSummary } from "./testRun";
 
 /** Suite runs, as Testing shows them: those started there, and the ones inside flow runs, whose results stay in the flow run. */
 
-/** The newest ones, newest first. */
 export async function listTestRuns(): Promise<TestRunSummary[]> {
   return (await listListings("suite")).map((l) => l.row as TestRunSummary);
 }

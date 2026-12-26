@@ -7,9 +7,8 @@ import type { TestRun } from "../testing/testRun";
 import type { CallResult, EachResult, LookupRecord, Tool } from "../tools/types";
 import type { HistoryEntry, HttpMethod, SendOutcome } from "../types";
 
-/** What one saved run is, whatever started it: a short summary, a head (its definition and log) and its items. */
 
-export type RunSubject =
+type RunSubject =
   | { kind: "send"; requestId: string | null; name: string; method: HttpMethod; url: string }
   | { kind: "csv"; requestId: string; name: string; method: HttpMethod; rowsName: string; csvId: string }
   | { kind: "suite"; suiteId: string; name: string; cases: number; rows: number }
@@ -55,11 +54,10 @@ export interface RunSummary {
 }
 
 /** An item with a secret in it leaves the value out and names it here, so nothing can send a mask in its place. */
-export interface Withheld {
+interface Withheld {
   withheld?: string[];
 }
 
-/** Discriminated by the same kind, so a flow cannot carry CSV detail. */
 export type RunHead =
   | { kind: "send"; entry: HistoryEntry }
   | { kind: "csv"; run: Omit<Run, "entries"> }
@@ -237,17 +235,6 @@ export function summarize(head: RunHead, items: readonly RunItem[]): RunSummary 
   }
 }
 
-export type Verdict = "running" | "passed" | "failed" | "stopped";
-
-/** Worked out, never stored. A flow that went on through a failed wire and got to its end passed. */
-export function verdictOf({ state, counts, subject }: Pick<RunSummary, "state" | "counts" | "subject">): Verdict {
-  if (state.at === "running") return "running";
-  if (state.at === "broken" || state.how === "stopped-on-failure") return "failed";
-  if (state.how === "stopped") return "stopped";
-  return counts.failed > 0 && subject.kind !== "flow" ? "failed" : "passed";
-}
-
-/** What IndexedDB holds. */
 export interface StoredRun {
   id: string;
   summary: RunSummary;
@@ -274,7 +261,7 @@ export interface StoredPiece {
 }
 
 /** `[list, startedAt, runId, step]`: list is "suite" for every suite run, or "suite:<id>" for one suite's. */
-export type ListKey = [list: string, startedAt: string, runId: string, step: number];
+type ListKey = [list: string, startedAt: string, runId: string, step: number];
 
 /**
  * One place where something ran: the run itself (step -1), or a suite inside a flow run (the flow's step). The suite's

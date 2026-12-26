@@ -3,9 +3,7 @@ import { SECRET_MASK } from "./secrets";
 import { csvRecord, listing, OWN_STEP, type RunItems } from "./runs/record";
 import { appendPieces, deleteRuns, listListings, readRun } from "./runs/runStore";
 
-/** CSV runs, as Requests shows them. They are kept with every other run (runs/runStore.ts). */
 
-/** The newest ones, newest first. */
 export async function listRuns(): Promise<RunSummary[]> {
   return (await listListings("csv")).map((l) => l.row as RunSummary);
 }

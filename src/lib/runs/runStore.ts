@@ -12,10 +12,9 @@ import { ALL_STORES, BY_LIST, BY_MASK, BY_START, BY_STATE, deleteRunIn, LISTINGS
 /** Items are written when this many bytes wait, or after this long. An app that closes loses at most that. */
 const PIECE_BYTES = 1024 * 1024;
 const FLUSH_MS = 2000;
-/** One page of a list. */
-export const PAGE = 500;
+const PAGE = 500;
 /** How long the secrets must stay unchanged before saved runs are masked again: a value being typed must not mask its first half everywhere. */
-export const SECRETS_SETTLE_MS = 10_000;
+const SECRETS_SETTLE_MS = 10_000;
 
 const CLOSED = "The app closed during this run. The last results may be missing.";
 const FULL = "there is no room left for it on this computer.";
@@ -46,8 +45,6 @@ async function markBroken(db: IDBDatabase): Promise<void> {
   for (const run of cut) store.put({ ...run, summary: { ...run.summary, state: { at: "broken", finishedAt: run.savedAt, error: CLOSED } }, ...(run.pinnedAt ? {} : { trimAt: run.startedAt }) } satisfies StoredRun);
   await committed;
 }
-
-// ---- Masking ----
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -124,8 +121,6 @@ function pack(items: readonly KeyedItem[]): Uint8Array[] {
   close();
   return pieces;
 }
-
-// ---- Writing ----
 
 interface Append {
   head: RunHead;
@@ -220,7 +215,6 @@ export async function appendPieces(append: Append): Promise<void> {
   if (!running) void trimRuns().catch(() => {});
 }
 
-/** Writes a run while it goes on. */
 export class RunWriter {
   private waiting: KeyedItem[] = [];
   private bytes = 0;
@@ -276,15 +270,12 @@ export class RunWriter {
   }
 }
 
-// ---- Reading ----
-
-export interface SavedRun {
+interface SavedRun {
   run: StoredRun;
   head: RunHead;
   items: RunItem[];
 }
 
-/** One run with all of its items; undefined when it is not stored. */
 export async function readRun(id: string): Promise<SavedRun | undefined> {
   const db = await openRuns();
   const tx = db.transaction([RUNS, PIECES]);
@@ -336,9 +327,6 @@ export async function runIdsOf(list: string, upTo: string | [] = []): Promise<st
   return [...new Set((keys as [string, number][]).map(([id]) => id))];
 }
 
-// ---- Removing and pinning ----
-
-/** Removes these runs. `keepPinned` leaves out the pinned ones. */
 export async function deleteRuns(ids: readonly string[], keepPinned = false): Promise<void> {
   const db = await openRuns();
   const tx = db.transaction(ALL_STORES, "readwrite");
@@ -416,13 +404,12 @@ const listeners = new Set<() => void>();
 
 const changed = () => [...listeners].forEach((l) => l());
 
-/** Calls `listener` when runs were removed or brought back, so that lists are read again. */
 export function onRunsRemoved(listener: () => void): () => void {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 }
 
-export interface ClearedRuns {
+interface ClearedRuns {
   count: number;
   undo: () => void;
   /** Removes them for good, except one that was pinned in between. */
@@ -444,8 +431,6 @@ export async function clearRuns(): Promise<ClearedRuns> {
   };
   return { count: runs.length, undo: show, commit: () => commit().finally(show) };
 }
-
-// ---- Masking again ----
 
 let scrubbing: Promise<number> | null = null;
 
@@ -527,8 +512,6 @@ async function scrubRun(db: IDBDatabase, id: string, version: number, needles: N
   }
   await committed;
 }
-
-// ---- Start ----
 
 let stopWatching: (() => void) | null = null;
 

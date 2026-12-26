@@ -5,7 +5,6 @@ import { useToast } from "./shell/Toast";
 
 const runs = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "run" : "runs"}`;
 
-/** Settings, "Saved runs": what they take, how long they stay, and Clear. */
 export function SavedRunsSetting() {
   const toast = useToast();
   const [usage, setUsage] = useState<RunUsage | null>(null);

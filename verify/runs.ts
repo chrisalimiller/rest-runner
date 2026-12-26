@@ -2,7 +2,7 @@
 import type { Page } from "@playwright/test";
 import type { KeyedItem, StoredListing, StoredPiece, StoredRun } from "../src/lib/runs/record";
 
-export interface Copies {
+interface Copies {
   count: number;
   /** About how many bytes each copy takes; at least the size of the run itself. */
   bytes?: number;

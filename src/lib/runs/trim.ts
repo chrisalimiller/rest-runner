@@ -13,7 +13,7 @@ export const ALL_STORES = [RUNS, PIECES, LISTINGS];
 export const BY_START = "start";
 /** `[trimAt, bytes]` and `[pinnedAt, bytes]`: sizes are read from the keys alone. A run without the date is not in the index. */
 export const BY_TRIM = "trim";
-export const BY_PIN = "pin";
+const BY_PIN = "pin";
 export const BY_STATE = "state";
 export const BY_MASK = "mask";
 export const BY_LIST = "list";
@@ -35,7 +35,6 @@ export interface RunLimits {
 }
 export const RUN_LIMITS: RunLimits = { ageMs: 30 * 24 * 60 * 60 * 1000, bytes: 1024 ** 3 };
 
-/** A run as the trim index had it when it was picked. */
 export interface Candidate {
   id: string;
   trimAt: string;
