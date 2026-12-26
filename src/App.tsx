@@ -28,21 +28,18 @@ import { showAllVariables, showOwnVariables, VariablesPanel } from "./components
 import type { ShellCommand, ShellProps } from "./Root";
 import {
   canMove,
-  COLLECTIONS_KEY,
-  cleanCollections,
   countRequests,
   existingExpanded,
   destinations,
   duplicate,
   exampleContent,
   insertAt,
-  isRequestDef,
   locate,
-  migrateSavedRequests,
   move,
   newCollection,
   newFolder,
   removeImported,
+  remove,
   removeWithRestore,
   rename,
   requestDiffers,
@@ -88,8 +85,7 @@ import { deleteRun, listRuns } from "./lib/runStore";
 import { saveTextFile } from "./lib/saveFile";
 import { toWorkspaceFile } from "./lib/workspace";
 import { openImportDialog } from "./lib/importDialog";
-import { readWorkspace } from "./lib/workspaceStore";
-import { loadTools } from "./lib/tools/tools";
+import { libraryStore, updateList, useLibrary } from "./lib/library/libraryStore";
 import { deleteWarning, idsRemovedBy, toolsUsingRequests } from "./lib/tools/usage";
 import { Modal } from "./components/shell/Modal";
 import {
@@ -119,8 +115,6 @@ import {
   goToTab,
   savedVersionOf,
   fitTabs,
-  saveOverDrafts,
-  type StoredTabs,
   tabHasWork,
   stepTab,
   tabShortcut,
@@ -132,11 +126,11 @@ import {
   type TabsState,
 } from "./lib/requestTabs";
 import { exampleChoice, followSample, restoredSends, runtimesAfterRestore, staleSample, undoLoad, type ExampleChoice } from "./lib/requestWiring";
-import { commitSave, PendingSaves, recordSave, saveFailureMessage, type SaveAttempt, type SaveFailures, type SaveStore, type SaveTarget } from "./lib/saveStatus";
+import { PendingSaves, recordSave, saveFailureMessage, type SaveAttempt, type SaveFailures, type SaveStore, type SaveTarget } from "./lib/saveStatus";
 import { planExample, planInsert, planRemoveSample, planSave, planSetSample, removeSampleKey, resolveDest, sampleKey, saveKey, storedVersion, holds } from "./lib/requestSaves";
 import { applySendChanges, changeByHand, initScriptVars, startSend, undoByHand, type ManualChange, type ScriptVarsState } from "./lib/scriptVars";
 import { SaveFailureNotice } from "./components/request/SaveFailureNotice";
-import { isArray, isStringArray, isStringRecord, load, save } from "./lib/storage";
+import { isStringArray, isStringRecord, load, save } from "./lib/storage";
 import { loadConfirmProduction, productionToConfirm } from "./lib/productionGuard";
 import { matchesShortcut } from "./lib/shortcuts";
 import { ExitDiv } from "./components/ExitDiv";
@@ -178,8 +172,6 @@ const SIDEBAR_OVERLAY_BELOW = 1100;
 const LEGACY_DRAFT_KEY = "rest-runner.draft";
 const HISTORY_KEY = "rest-runner.history";
 const MAX_HISTORY = 50;
-/** Old flat list of saved requests; read once to migrate into collections. */
-const SAVED_KEY = "rest-runner.saved";
 const EXPANDED_KEY = "rest-runner.expanded";
 const DETAILS_KEY = "rest-runner.request-details";
 const SPLIT_KEY = "rest-runner.split";
@@ -235,11 +227,9 @@ function readTabs(): TabsState {
   return loadTabs(raw, load<unknown>(LEGACY_DRAFT_KEY, null));
 }
 
-function loadCollections(): Collection[] {
-  const stored = load<unknown>(COLLECTIONS_KEY, null);
-  if (stored !== null) return cleanCollections(stored);
-  return migrateSavedRequests(load<unknown[]>(SAVED_KEY, [], isArray).filter(isRequestDef));
-}
+/** Always the latest collections, for handlers that run after the render that made them. */
+const latestCollections = () => libraryStore.get().collections;
+const setCollections = (change: (collections: Collection[]) => Collection[]) => updateList("collections", change);
 
 /** The response half of a tab's runtime. */
 function shownResponse({ outcome, scriptRun, scriptVarsAfter, outcomeIsSample, sampleLabel, sentDef, shownHistoryId, runEnvironment }: TabRuntime) {
@@ -352,14 +342,12 @@ export default function App({ active = true, shell, command }: Props) {
   );
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [openRun, setOpenRun] = useState<string | null>(null);
-  const [collections, setCollections] = useState<Collection[]>(loadCollections);
-  const collectionsRef = useRef(collections);
-  collectionsRef.current = collections;
+  const collections = useLibrary("collections");
   const [saveFailures, setSaveFailures] = useState<SaveFailures>([]);
   const [pendingSaves] = useState(() => new PendingSaves());
   const [hasPendingSaves, setHasPendingSaves] = useState(false);
   const attemptSave = (key: string, save: (latest: Collection[], seen?: string) => SaveAttempt, target?: SaveTarget) => {
-    pendingSaves.attempt(key, (seen) => save(collectionsRef.current, seen), target);
+    pendingSaves.attempt(key, (seen) => save(latestCollections(), seen), target);
     setHasPendingSaves(pendingSaves.hasPending);
   };
   const cancelSave = (key: string) => {
@@ -386,7 +374,7 @@ export default function App({ active = true, shell, command }: Props) {
   /** The request a save of `name` writes over, so that a Retry never puts it over a newer copy. */
   const saveTarget = (id: string, name: string): SaveTarget => ({
     id,
-    version: () => storedVersion(collectionsRef.current, id),
+    version: () => storedVersion(latestCollections(), id),
     lost: () => notSaved(name, "it was changed or deleted since"),
   });
   const certificateList = useCertificates();
@@ -496,11 +484,9 @@ export default function App({ active = true, shell, command }: Props) {
   const recordStore = useCallback((store: SaveStore, ok: boolean) => {
     setSaveFailures((f) => recordSave(f, store, ok));
   }, []);
-  /** Collections matter more than closed drafts, which stay reopenable until the app closes. */
-  const saveCollections = (value: Collection[]) => saveOverDrafts(() => save(COLLECTIONS_KEY, value), load<StoredTabs | null>(TABS_KEY, null), (t) => save(TABS_KEY, t));
   /** How each store is written from the current state; the effects below and Retry both use these. */
   const writers: Record<SaveStore, () => boolean> = {
-    collections: () => saveCollections(collections),
+    collections: () => libraryStore.store("collections"),
     tabs: () => fitTabs(tabsRef.current, (value) => save(TABS_KEY, value)),
     // Responses make history larger; if storage is full, drop the oldest responses until it fits.
     history: () => fitHistory(history, (h) => save(HISTORY_KEY, h)) !== null,
@@ -512,14 +498,8 @@ export default function App({ active = true, shell, command }: Props) {
     recordStore(store, ok);
     return ok;
   };
-  /** For explicit saves: the collections change on screen only once storage has taken them. */
-  const commitCollections = (next: Collection[]): boolean => {
-    const result = commitSave(next, saveCollections);
-    if (!result.saved) return false;
-    collectionsRef.current = result.value;
-    setCollections(result.value);
-    return true;
-  };
+  /** For explicit saves: the collections change on screen only once storage has taken them. `next` is planned from the latest ones, in one go. */
+  const commitCollections = (next: Collection[]): boolean => libraryStore.update((now) => ({ ...now, collections: next }), { onlyIfStored: true }).stored;
 
   useEffect(() => {
     write("collections");
@@ -557,8 +537,8 @@ export default function App({ active = true, shell, command }: Props) {
     // Ready to type: the new tab's URL box takes focus once it has rendered.
     window.setTimeout(() => document.querySelector<HTMLElement>(".requests-main .url-input")?.focus(), 0);
   };
-  const hasWork = (t: RequestTab) => tabHasWork(t, collectionsRef.current, isBusy(t));
-  const isUnsaved = (t: RequestTab) => isTabDirty(t, collectionsRef.current);
+  const hasWork = (t: RequestTab) => tabHasWork(t, latestCollections(), isBusy(t));
+  const isUnsaved = (t: RequestTab) => isTabDirty(t, latestCollections());
   const isBatchRunning = (t: RequestTab) => !!runtimeRef.current[t.id]?.batchRunning;
   const isBusy = (t: RequestTab) => aborts.current.has(t.id) || !!runtimeRef.current[t.id]?.sending || isBatchRunning(t);
   /** Closes a tab. Unsaved changes are not asked about: the toast offers Undo instead. */
@@ -621,7 +601,7 @@ export default function App({ active = true, shell, command }: Props) {
     });
   };
   const closeSavedTabs = () => {
-    const { gone, restore } = bulkClose((s) => closeSaved(s, isUnsaved, displayOrder(s.tabs, collectionsRef.current), isBusy));
+    const { gone, restore } = bulkClose((s) => closeSaved(s, isUnsaved, displayOrder(s.tabs, latestCollections()), isBusy));
     if (gone.length > 0) toast.show({ message: `Closed ${tabCount(gone.length)}`, onUndo: restore });
   };
   const reopenLast = () => applyTabs((s) => reopenClosed(s));
@@ -637,7 +617,7 @@ export default function App({ active = true, shell, command }: Props) {
     const versions = curlVersions(command, useVars);
     const current = tabsRef.current;
     const active = current.tabs.find((t) => t.id === current.activeId);
-    const plan = curlPlan(current, active && isBusy(active) ? "new" : target, (t) => hasWork(t) || !!savedVersionOf(t.def, collectionsRef.current));
+    const plan = curlPlan(current, active && isBusy(active) ? "new" : target, (t) => hasWork(t) || !!savedVersionOf(t.def, latestCollections()));
     const base = tabsRef.current.tabs.find((t) => t.id === plan.tabId)?.def;
     const literal = mergeCurl(plan, base, versions.literal);
     const withVars = versions.withVars ? mergeCurl(plan, base, versions.withVars) : null;
@@ -725,7 +705,7 @@ export default function App({ active = true, shell, command }: Props) {
         return "saved";
       };
       if (saveChoice) attemptSave("curl", complete);
-      else complete(collectionsRef.current);
+      else complete(latestCollections());
       return;
     }
     if (choice.place === "tabs") {
@@ -992,7 +972,7 @@ export default function App({ active = true, shell, command }: Props) {
     const tab = tabsRef.current.tabs.find((t) => t.id === tabId);
     if (!tab) return;
     const copy = structuredClone(tab.def);
-    const submitted = collectionsRef.current;
+    const submitted = latestCollections();
     attemptSave(saveKey(copy.id), (latest) => {
       const plan = planSave(latest, submitted, copy);
       if ("gone" in plan) {
@@ -1006,7 +986,7 @@ export default function App({ active = true, shell, command }: Props) {
         toast.show({ message: `${message} Its sample response is from an earlier version of the request.`, action: { label: "Remove sample", onAction: () => removeSample(copy.id, stale) } });
       } else notify(message);
       return "saved";
-    }, { ...saveTarget(copy.id, copy.name), covered: () => holds(collectionsRef.current, copy) });
+    }, { ...saveTarget(copy.id, copy.name), covered: () => holds(latestCollections(), copy) });
   };
 
   const saveCurrent = () => {
@@ -1020,7 +1000,7 @@ export default function App({ active = true, shell, command }: Props) {
   /** Keeps the live response as the open example's sample, with the request that got it when that differs. */
   const setSample = (sample: SentSample) => {
     const { id, name } = def;
-    const found = locate(collectionsRef.current, id);
+    const found = locate(latestCollections(), id);
     const notStored = (why: string) => notify(`The sample response of "${name}" was not saved: ${why}.`);
     // Its own key and no staleness: saving the request while this waits leaves it waiting.
     const target: SaveTarget = {
@@ -1220,8 +1200,7 @@ export default function App({ active = true, shell, command }: Props) {
         applyTabs((s) => ({ ...s, tabs: s.tabs.map((t) => (t.def.id === a.id ? { ...t, def: { ...t.def, name: a.name } } : t)) }));
         break;
       case "duplicate": {
-        const r = duplicate(collections, a.id);
-        setCollections(r.collections);
+        setCollections((c) => duplicate(c, a.id).collections);
         break;
       }
       case "move": {
@@ -1250,7 +1229,7 @@ export default function App({ active = true, shell, command }: Props) {
         return;
       }
     }
-    const used = toolsUsingRequests(loadTools(), idsRemovedBy(collections, a.id));
+    const used = toolsUsingRequests(libraryStore.get().tools, idsRemovedBy(collections, a.id));
     if (used.length > 0) {
       setDialog({ type: "delete-used", action: a, tools: used.map((t) => t.name || "(unnamed)") });
       return;
@@ -1259,9 +1238,9 @@ export default function App({ active = true, shell, command }: Props) {
   };
 
   const deleteNow = (a: Extract<TreeAction, { type: "delete" }>) => {
-    const taken = removeWithRestore(collections, a.id);
+    const taken = removeWithRestore(latestCollections(), a.id);
     if (!taken) return;
-    setCollections(taken.collections);
+    setCollections((c) => remove(c, a.id));
     // Tabs showing what was deleted stay open, now unsaved (and Undo makes them saved again).
     const isOrphaned = (t: RequestTab) => locate(collections, t.def.id) && !locate(taken.collections, t.def.id);
     const orphaned = tabsRef.current.tabs.filter(isOrphaned).length;
@@ -1283,7 +1262,8 @@ export default function App({ active = true, shell, command }: Props) {
   const exportWorkspace = async (includeSecrets: boolean, includeCertificateFiles = false) => {
     try {
       const certificates = await certificatesForExport(loadCertificates(), includeCertificateFiles && isTauri());
-      const result = await saveTextFile("rest-runner-export.json", toWorkspaceFile(collections, environments, { includeSecrets, suites: readWorkspace().suites, flows: readWorkspace().flows, tools: readWorkspace().tools, certificates }), "REST Runner export", "json");
+      const { collections, suites, flows, tools } = libraryStore.get();
+      const result = await saveTextFile("rest-runner-export.json", toWorkspaceFile(collections, environments, { includeSecrets, suites, flows, tools, certificates }), "REST Runner export", "json");
       if (result.saved) notify(result.path ? `Exported to ${result.path}` : "Export downloaded.");
     } catch (e) {
       notify(`Could not export: ${e instanceof Error ? e.message : String(e)}`);
@@ -1346,10 +1326,8 @@ export default function App({ active = true, shell, command }: Props) {
       reloadEnvironments();
       setFocusVarId(command.varId);
       setShowEnvEditor(true);
-    } else if (command.type === "reload") {
-      setCollections(loadCollections());
-      reloadEnvironments();
-    } else if (command.type === "action") {
+    } else if (command.type === "environments-changed") reloadEnvironments();
+    else if (command.type === "action") {
       const a = command.action;
       if (a.type === "send") {
         if (def.url.trim() === "") notify("Enter a URL to send.");
@@ -1538,7 +1516,7 @@ export default function App({ active = true, shell, command }: Props) {
       }}
       onAction={onTreeAction}
       onMakeTool={shell.onMakeTool}
-      toolsUsing={(ids) => toolsUsingRequests(loadTools(), ids).map((t) => t.name || "(unnamed)")}
+      toolsUsing={(ids) => toolsUsingRequests(libraryStore.get().tools, ids).map((t) => t.name || "(unnamed)")}
     />
   );
 
@@ -1973,10 +1951,14 @@ export default function App({ active = true, shell, command }: Props) {
           allow={(d) => canMove(collections, dialog.id, d)}
           onClose={() => setDialog(null)}
           onMove={(choice) => {
-            const destination = resolveDest(collections, choice);
-            if (!destination) return;
-            const { cols, dest } = destination;
-            setCollections(move(cols, dialog.id, dest));
+            let dest: Destination | undefined;
+            setCollections((now) => {
+              const destination = resolveDest(now, choice);
+              if (!destination) return now;
+              dest = destination.dest;
+              return move(destination.cols, dialog.id, dest);
+            });
+            if (!dest) return;
             expand(dest.collectionId, dest.folderId);
             setDialog(null);
           }}

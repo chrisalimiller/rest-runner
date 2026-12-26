@@ -33,7 +33,7 @@ import "./importDialog.css";
 
 interface Props {
   onClose: () => void;
-  /** Saved data changed (or an import was undone): other modes read storage again. */
+  /** Saved data changed (or an import was undone): other modes read environments again. */
   onChanged: () => void;
 }
 

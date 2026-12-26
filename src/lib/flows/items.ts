@@ -1,24 +1,20 @@
 import { parseCsv } from "../csv";
-import { load } from "../storage";
+import { libraryStore, type LibraryState } from "../library/libraryStore";
 import { listPickableRequests, type PickableRequest } from "../testing/requestSources";
-import { cleanSuites } from "../testing/suites";
 import type { TestSuite } from "../testing/types";
 import { describeCondition } from "./conditions";
 import { formatMs, type RequestLookup } from "./flows";
 import type { FlowNode } from "./types";
 
-const SUITES_KEY = "rest-runner.test-suites";
-
-/** The saved items a flow can run, read fresh from storage (Testing and Requests save as they change). */
+/** The saved items a flow can run. */
 export interface FlowItems {
   suites: TestSuite[];
   requests: PickableRequest[];
   findRequest: RequestLookup;
 }
 
-export function readFlowItems(): FlowItems {
-  const suites = cleanSuites(load(SUITES_KEY, []));
-  const requests = listPickableRequests();
+export function readFlowItems({ suites, collections }: Pick<LibraryState, "suites" | "collections"> = libraryStore.get()): FlowItems {
+  const requests = listPickableRequests(collections);
   const byId = new Map(requests.map((r) => [r.id, r.request]));
   return { suites, requests, findRequest: (id) => byId.get(id) ?? null };
 }

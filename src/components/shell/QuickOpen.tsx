@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { cleanCollections, migrateSavedRequests, isRequestDef } from "../../lib/collections";
 import {
   batchRunItems,
   collectionItems,
@@ -18,13 +17,11 @@ import { commandItems, type Command, type CommandCtx } from "../../lib/commands"
 import { formatKeys, isMacPlatform } from "../../lib/shortcuts";
 import { looksLikeCurl } from "../../lib/curlImport";
 import { listRuns } from "../../lib/runStore";
-import { isArray, load } from "../../lib/storage";
+import { load } from "../../lib/storage";
+import { libraryStore } from "../../lib/library/libraryStore";
 import { cleanHistory } from "../../lib/history";
-import { cleanSuites } from "../../lib/testing/suites";
 import { listTestRuns } from "../../lib/testing/testRunStore";
 import { listFlowRuns } from "../../lib/flows/flowRunStore";
-import { loadFlows } from "../../lib/flows/flows";
-import { loadTools } from "../../lib/tools/tools";
 import { useEscape } from "../useEscape";
 import { useFocusTrap } from "../useFocusTrap";
 import { DialogTitleBar } from "./WindowControls";
@@ -43,15 +40,13 @@ interface Props {
 }
 
 function readStoredItems(): QuickItem[] {
-  // Each mode saves to local storage as it changes, so reading here sees the latest.
-  const stored = load<unknown>("rest-runner.collections", null);
-  const collections = stored !== null ? cleanCollections(stored) : migrateSavedRequests(load<unknown[]>("rest-runner.saved", [], isArray).filter(isRequestDef));
+  const { collections, suites, flows, tools } = libraryStore.get();
   return [
     ...collectionItems(collections),
     ...historyItems(cleanHistory(load<unknown>("rest-runner.history", []))),
-    ...suiteItems(cleanSuites(load("rest-runner.test-suites", []))),
-    ...flowItems(loadFlows()),
-    ...toolItems(loadTools()),
+    ...suiteItems(suites),
+    ...flowItems(flows),
+    ...toolItems(tools),
   ];
 }
 

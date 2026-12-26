@@ -17,16 +17,15 @@ import { sendRequest } from "../../lib/http";
 import { newId } from "../../lib/ids";
 import { saveTextFile } from "../../lib/saveFile";
 import { isString, load, save } from "../../lib/storage";
+import { libraryStore, updateList, useLibrary } from "../../lib/library/libraryStore";
 import { plannedCases } from "../../lib/testing/plan";
 import { planIterations, runCase, runUpTo, runSuite } from "../../lib/testing/runner";
 import { useScriptRunner } from "../../lib/testing/useScriptRunner";
-import { cleanSuites, newSuite } from "../../lib/testing/suites";
+import { newSuite } from "../../lib/testing/suites";
 import { buildTestRun, type TestRunSummary } from "../../lib/testing/testRun";
 import { flowsUsingSuiteOrItsCases, usedByLabel } from "../../lib/flows/usedBy";
-import type { Flow } from "../../lib/flows/types";
 import { resolveOpenTarget } from "../../lib/testing/openTarget";
 import { ensureScheduleFlow, scheduleEnvironmentId } from "../../lib/flows/suiteSchedule";
-import { loadFlows, saveFlows } from "../../lib/flows/flows";
 import { deleteTestRun, listTestRuns, saveTestRun } from "../../lib/testing/testRunStore";
 import { importSuitesFile, toSuitesFile } from "../../lib/testing/suiteFile";
 import type { CaseResult, TestCase, TestSuite } from "../../lib/testing/types";
@@ -40,7 +39,7 @@ import type { TryResult } from "../../lib/testing/caseStatus";
 import { LastRunPanel } from "./LastRunPanel";
 import type { LiveRunState } from "./LiveRun";
 import { SuiteEditor } from "./SuiteEditor";
-import { MAX_SAVED_CSV, SuiteSettings } from "./SuiteSettings";
+import { SuiteSettings } from "./SuiteSettings";
 import { TestingSidebar } from "./TestingSidebar";
 import { Modal } from "../shell/Modal";
 import { TitleSwitcher } from "../shell/TitleSwitcher";
@@ -51,20 +50,10 @@ import { TestRunExplorer } from "./TestRunExplorer";
 import "../panelsSidebarMotion.css";
 import { CloseIcon } from "../shell/Icons";
 
-const SUITES_KEY = "rest-runner.test-suites";
 const OPEN_SUITE_KEY = "rest-runner.test-open-suite";
 const FLUSH_MS = 150;
 
-/** Saves suites, leaving out CSV data too large for local storage. Returns false when storage refused. */
-function persistSuites(suites: TestSuite[]): boolean {
-  const slim = suites.map((s) => (s.data && s.data.text.length > MAX_SAVED_CSV ? { ...s, data: undefined } : s));
-  try {
-    localStorage.setItem(SUITES_KEY, JSON.stringify(slim));
-    return true;
-  } catch {
-    return false;
-  }
-}
+const setSuites = (change: (suites: TestSuite[]) => TestSuite[]) => updateList("suites", change);
 
 interface Props {
   /** True when the Testing section is on screen. */
@@ -85,7 +74,7 @@ interface OpenReport {
 export function TestingApp({ active, shell, command }: Props) {
   const [navCollapsed, toggleNav, navAnimating] = useCollapsed("rest-runner.testing-nav-collapsed");
   const layoutRef = useRef<HTMLDivElement>(null);
-  const [suites, setSuites] = useState<TestSuite[]>(() => cleanSuites(load(SUITES_KEY, [])));
+  const suites = useLibrary("suites");
   const [openSuiteId, setOpenSuiteId] = useState<string | null>(() => load<string | null>(OPEN_SUITE_KEY, null, isString));
   /** The open case of each suite; null means all collapsed. Missing means the first case. */
   const [openCases, setOpenCases] = useState<Record<string, string | null>>({});
@@ -111,7 +100,7 @@ export function TestingApp({ active, shell, command }: Props) {
   const confirmRun = useProductionConfirm(active);
 
   useEffect(() => {
-    if (!persistSuites(suites)) setNotice("Could not save suites: local storage is full. Try removing large CSV files from suites.");
+    if (!libraryStore.store("suites")) setNotice("Could not save suites: local storage is full. Try removing large CSV files from suites.");
   }, [suites]);
   useEffect(() => {
     save(OPEN_SUITE_KEY, openSuiteId);
@@ -150,11 +139,7 @@ export function TestingApp({ active, shell, command }: Props) {
 
   const env = environments.find((e) => e.id === envId) ?? null;
   const envVars = useMemo(() => environmentVars(env), [env]);
-  // Flows are edited in another section: read them again whenever Testing comes on screen.
-  const [flows, setFlows] = useState<Flow[]>(() => loadFlows());
-  useEffect(() => {
-    if (active) setFlows(loadFlows());
-  }, [active]);
+  const flows = useLibrary("flows", active);
   const suite = suites.find((s) => s.id === openSuiteId) ?? null;
   const nav = useNavWidth("rest-runner.testing-nav-width", layoutRef, 240, suite !== null && openRunId === null ? lastRunColumnWidth : 0);
   const usedNames = useMemo(() => (suite ? suitePlaceholders(suite) : []), [suite]);
@@ -312,8 +297,9 @@ export function TestingApp({ active, shell, command }: Props) {
 
   const importSuites = async (file: File) => {
     try {
-      const result = importSuitesFile(await file.text(), suites);
-      setSuites(result.suites);
+      const text = await file.text();
+      let result!: ReturnType<typeof importSuitesFile>;
+      setSuites((list) => (result = importSuitesFile(text, list)).suites);
       setNotice(`Imported ${file.name}: ${result.added} added, ${result.replaced} updated.`);
     } catch (e) {
       setNotice(`Could not import ${file.name}: ${e instanceof Error ? e.message : String(e)}`);
@@ -360,17 +346,13 @@ export function TestingApp({ active, shell, command }: Props) {
         if (target.notice) setNotice(target.notice);
       }
     }
-    if (command.type === "reload") {
-      setSuites(cleanSuites(load(SUITES_KEY, [])));
-      readEnvironments();
-    }
   }, [command]);
 
   /** Suite ⋯ › Schedule…: open the suite's schedule flow in Flows, making a switched-off one first when there is none. */
   const scheduleSuite = (s: TestSuite) => {
-    const made = ensureScheduleFlow(loadFlows(), s, scheduleEnvironmentId());
+    const made = ensureScheduleFlow(libraryStore.get().flows, s, scheduleEnvironmentId());
     if (made.created) {
-      if (!saveFlows(made.flows)) {
+      if (!libraryStore.update((now) => ({ ...now, flows: [...now.flows, made.flow] }), { onlyIfStored: true }).stored) {
         setNotice("Could not save the schedule: local storage is full.");
         return;
       }
@@ -453,7 +435,7 @@ export function TestingApp({ active, shell, command }: Props) {
               onDelete={() => {
                 const taken = removeById(suites, suite.id);
                 if (!taken) return;
-                setSuites(taken.list);
+                setSuites((list) => list.filter((s) => s.id !== suite.id));
                 setOpenSuiteId(null);
                 const uses = flowsUsingSuiteOrItsCases(flows, suite.id);
                 toast.show({

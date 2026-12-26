@@ -10,7 +10,7 @@ import { requireStoredWrites } from "../../lib/pendingWrites";
 import { markOnboarded, readWorkspace, writeWorkspace } from "../../lib/workspaceStore";
 
 interface Props {
-  /** Called after something was imported (so every mode reads storage again) or the screen was dismissed. */
+  /** Called after something was imported (so every mode reads environments again) or the screen was dismissed. */
   onDone: (changed: boolean) => void;
 }
 

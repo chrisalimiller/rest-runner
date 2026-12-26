@@ -1,30 +1,25 @@
-import { cleanCollections } from "./collections";
 import { loadEnvironments, saveEnvironments } from "./environments";
-import { FLOWS_KEY, holdSchedulePin, loadFlows, pinFollowingSchedules, saveFlows } from "./flows/flows";
+import { FLOWS_KEY, holdSchedulePin, loadFlows, pinFollowingSchedules } from "./flows/flows";
+import { libraryStore } from "./library/libraryStore";
 import { isString, load, save } from "./storage";
-import { loadTools, saveTools } from "./tools/tools";
-import { cleanSuites } from "./testing/suites";
 import type { Workspace } from "./workspace";
 
-const COLLECTIONS_KEY = "rest-runner.collections";
-const SUITES_KEY = "rest-runner.test-suites";
 export const ONBOARDED_KEY = "rest-runner.onboarded";
 
-/** Everything the workspace file holds, as saved on this computer. */
+/** Everything the workspace file holds, as it is on this computer. */
 export function readWorkspace(): Workspace {
-  return {
-    collections: cleanCollections(load(COLLECTIONS_KEY, [])),
-    environments: loadEnvironments(),
-    suites: cleanSuites(load(SUITES_KEY, [])),
-    flows: loadFlows(),
-    tools: loadTools(),
-  };
+  return { ...libraryStore.get(), environments: loadEnvironments() };
 }
 
-/** Saves every part. Returns false when storage refused one of them. */
-export function writeWorkspace(ws: Workspace): boolean {
-  const results = [save(COLLECTIONS_KEY, ws.collections), saveEnvironments(ws.environments), save(SUITES_KEY, ws.suites), saveFlows(ws.flows), saveTools(ws.tools)];
-  return results.every(Boolean);
+/** Saves every part, or none when storage refuses one of them. */
+export function writeWorkspace({ environments, ...items }: Workspace): boolean {
+  const before = readWorkspace();
+  if (!libraryStore.update((now) => ({ ...now, ...items }), { onlyIfStored: true }).stored) return false;
+  if (saveEnvironments(environments)) return true;
+  // The keychain takes secrets even when local storage refuses the rest, so the old ones go back too.
+  saveEnvironments(before.environments);
+  libraryStore.update((now) => ({ ...now, collections: before.collections, suites: before.suites, flows: before.flows, tools: before.tools }));
+  return false;
 }
 
 /** True for a fresh install: nothing saved yet and the first-run screen has not been dealt with. */

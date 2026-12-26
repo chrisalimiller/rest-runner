@@ -1,10 +1,10 @@
 import { getActiveEnvironmentId } from "../activeEnvironment";
 import { loadEnvironments } from "../environments";
 import { openDatabase } from "../idb";
+import { libraryStore } from "../library/libraryStore";
 import { done, result } from "../testing/testRunStore";
 import { resolveToolEnvironment } from "./environment";
 import { evictedSeries, expiredPoints, MAX_METRIC_AGE_MS, selectSeries, withEnvironment, type MetricsSink, type SeriesRange } from "./metrics";
-import { loadTools } from "./tools";
 import type { MetricPoint } from "./types";
 
 /**
@@ -20,12 +20,12 @@ export const METRICS_DB_VERSION = 2;
 const POINTS = "points";
 const BY_AT = "by-at";
 
-/** Each stored tool's environment now, by tool id. A tool on "No environment" is left out: its keys already say so. */
+/** Each tool's environment now, by tool id. A tool on "No environment" is left out: its keys already say so. */
 function toolEnvironments(): Map<string, string> {
   const environments = loadEnvironments();
   const app = getActiveEnvironmentId();
   return new Map(
-    loadTools().flatMap((tool): [string, string][] => {
+    libraryStore.get().tools.flatMap((tool): [string, string][] => {
       const on = resolveToolEnvironment(tool, environments, app);
       const id = on.usable ? on.environment?.id : on.environmentId;
       return id ? [[tool.id, id]] : [];

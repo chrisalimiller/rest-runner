@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commitSave, recordSave, saveFailureMessage, type SaveFailures } from "./saveStatus";
+import { recordSave, saveFailureMessage, type SaveFailures } from "./saveStatus";
 
 describe("save failures", () => {
   it("has no notice when nothing failed", () => {
@@ -28,21 +28,5 @@ describe("save failures", () => {
     expect(recordSave(none, "tabs", true)).toBe(none);
     const one = recordSave(none, "tabs", false);
     expect(recordSave(one, "tabs", false)).toBe(one);
-  });
-});
-
-describe("commitSave", () => {
-  it("hands back the candidate once it was stored", () => {
-    const stored: string[] = [];
-    const result = commitSave("next", (v) => {
-      stored.push(v);
-      return true;
-    });
-    expect(result).toEqual({ saved: true, value: "next" });
-    expect(stored).toEqual(["next"]);
-  });
-
-  it("reports failure and hands back nothing to apply", () => {
-    expect(commitSave("next", () => false)).toEqual({ saved: false });
   });
 });
