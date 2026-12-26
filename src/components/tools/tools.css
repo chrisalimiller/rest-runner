@@ -884,12 +884,11 @@
 }
 
 .tool-problem-actions .secondary {
-  height: calc(28px * var(--ui-scale));
+  min-height: calc(28px * var(--ui-scale));
+  height: auto;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 0 12px;
+  white-space: normal;
+  padding: 2px 12px;
   border: 1px solid var(--btn-border);
 }
 

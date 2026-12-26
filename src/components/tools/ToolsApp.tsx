@@ -97,7 +97,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   const [tools, setTools] = useState<Tool[]>(loadTools);
   const [openToolId, setOpenToolId] = useState<string | null>(() => load<string | null>(OPEN_TOOL_KEY, null, isString));
   const [mode, setMode] = useState<ToolsMode>(() => (load<string>(MODE_KEY, "use") === "build" ? "build" : "use"));
-  const sampleConfirm = useProductionConfirm(active);
+  const sampleConfirm = useProductionConfirm(active && mode === "build");
   /** A block whose request is missing asked for Build with that block selected (see Choose another request). */
   const [buildSelect, setBuildSelect] = useState<string | null>(null);
   const { environments, readEnvironments, storeEnvironments } = useEnvironments();
