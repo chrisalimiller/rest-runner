@@ -1,7 +1,6 @@
 import { Fragment, memo, useCallback, useId, useMemo, useRef, useState } from "react";
 import "../revealsMotion.css";
 import { requestPlaceholders } from "../../lib/request";
-import { formatMs } from "../../lib/earlierSends";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { groupRows, resolveBoardMode, sectionTitle, type LayoutRow } from "../../lib/tools/layout";
 import {
@@ -32,9 +31,8 @@ import {
   requestLine,
   reuseNote,
   statusBadgeView,
-  pagesLabel,
+  headerStatus,
   statusLabel,
-  statusTone,
   tableSortKeys,
   tableView,
   eachCapNote,
@@ -384,25 +382,27 @@ function BlockCardView({ block, tool, state, findRequest, actions, edit, onRevea
     <section className={`tool-block tool-data state-${view.kind}`} data-block={block.type} data-state={view.kind} aria-busy={view.kind === "running" || view.kind === "waiting"}>
       <header className="tool-block-head">
         {edit ? heading : <h3 className="tool-block-title">{title}</h3>}
-        {head && (
-          <span className={`tool-block-status tone-${head.tone}${head.loud ? " loud" : ""}`} title={sent}>
-            {head.text}
-          </span>
-        )}
-        <ReusedLabel result={result} />
-        {actions.onRefreshBlock && !edit && call && !state.viewing && (
-          <button
-            type="button"
-            className="icon-btn tool-block-refresh"
-            aria-label={`Refresh ${title || "block"}`}
-            title="Look this block up again"
-            disabled={!result || state.running || state.refreshing || state.sending.includes(call.id)}
-            onClick={() => actions.onRefreshBlock?.(call.id)}
-          >
-            ↻
-          </button>
-        )}
-        {menu}
+        <div className="tool-block-head-actions">
+          {head && (
+            <span className={`tool-block-status tone-${head.tone}${head.loud ? " loud" : ""}`} title={sent}>
+              {head.text}
+            </span>
+          )}
+          <ReusedLabel result={result} />
+          {actions.onRefreshBlock && !edit && call && !state.viewing && (
+            <button
+              type="button"
+              className="icon-btn tool-block-refresh"
+              aria-label={`Refresh ${title || "block"}`}
+              title="Look this block up again"
+              disabled={!result || state.running || state.refreshing || state.sending.includes(call.id)}
+              onClick={() => actions.onRefreshBlock?.(call.id)}
+            >
+              ↻
+            </button>
+          )}
+          {menu}
+        </div>
       </header>
       {result?.pageRun?.stoppedReason && (
         <p className="small tone-warn tool-page-note" role="status">
@@ -422,11 +422,6 @@ function BlockCardView({ block, tool, state, findRequest, actions, edit, onRevea
   );
 }
 
-/**
- * What the card header says about the call. The request line (method and URL) is not shown on the card: it is in the
- * tooltip of this status, in ⋯ → Show raw response and in Open request. A 2xx is the normal case, so it shows only
- * the time, faint; anything else says its status plainly.
- */
 /** Says in the header when this answer was not sent for this call, and for a kept one how long ago it was fetched. */
 function ReusedLabel({ result }: { result: CallResult | undefined }) {
   const note = reuseNote(result);
@@ -447,15 +442,6 @@ function ReusedLabel({ result }: { result: CallResult | undefined }) {
     );
   }
   return <Ago className="tool-block-status tone-faint" at={note.fetchedAt} prefix="Reused · fetched " title={`${title} Fetched ${new Date(note.fetchedAt).toLocaleString()}.`} />;
-}
-
-export function headerStatus(view: CallView): { text: string; tone: string; loud: boolean } | null {
-  if ((view.kind === "ok" || view.kind === "http-error") && view.status >= 200 && view.status < 300 && !(view.kind === "http-error" && view.graphqlErrors)) {
-    const text = [...(view.pages !== undefined ? [pagesLabel(view.pages)] : []), ...(view.ms !== undefined ? [formatMs(view.ms)] : [])].join(" · ");
-    return text === "" ? null : { text, tone: "faint", loud: false };
-  }
-  const text = statusLabel(view);
-  return text ? { text, tone: statusTone(view), loud: view.kind === "http-error" || view.kind === "network-error" } : null;
 }
 
 /** Where the arrow keys, Home and End move in a list of `count` rows, or null when the key does nothing. */
@@ -726,7 +712,7 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
           <div className="tool-problem-actions">
             <RetryButton call={call} actions={actions} disabled={state.running} />
             {hasRequest && (
-              <button type="button" className="secondary" onClick={() => actions.onOpenRequest(call.requestId)}>
+              <button type="button" className="secondary" title="Open request" onClick={() => actions.onOpenRequest(call.requestId)}>
                 Open request
               </button>
             )}

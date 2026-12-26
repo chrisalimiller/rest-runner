@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { newId } from "../../lib/ids";
 import { addBlock, blankBlock, blockLabel, deleteBlock, duplicateBlock, saveBlockers } from "../../lib/tools/builder";
@@ -17,6 +17,7 @@ import { BuildBody, type BuildTab } from "./BuildBody";
 import { CallsColumn } from "./CallsColumn";
 import { ConnectDialog, type ConnectTarget } from "./ConnectDialog";
 import { InputControl } from "./InputControl";
+import { RunSampleButton, type SampleGuard } from "./RunSampleButton";
 import { StarterViews } from "./StarterViews";
 import { ToolSettingsDialog } from "./ToolSettingsDialog";
 import type { BoardActions } from "./ToolBlocks";
@@ -41,6 +42,8 @@ interface Props {
   onSave: () => void;
   onDiscard: () => void;
   onRunSample: (tool: Tool) => void;
+  sampleGuard?: SampleGuard | null;
+  sampleConfirmOpen?: boolean;
   blocked?: string;
   onStop: () => void;
   actions: Omit<BoardActions, "onRunKey">;
@@ -62,7 +65,7 @@ const NARROW_WINDOW = "(max-width: 1099px)";
  * Run with sample runs the lookup with the sample inputs typed here, so every block fills with a real answer and
  * the Connect dialog can offer them to click.
  */
-export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, state, onChange, onSave, onDiscard, onRunSample, blocked, onStop, actions, starter, onStarterView, onStarterDismiss, onStartFromRequest }: Props) {
+export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, state, onChange, onSave, onDiscard, onRunSample, sampleGuard, sampleConfirmOpen, blocked, onStop, actions, starter, onStarterView, onStarterDismiss, onStartFromRequest }: Props) {
   const [selected, setSelected] = useState<string | null>(initialSelectedId ?? null);
   const [connect, setConnect] = useState<ConnectTarget | null>(null);
   const [settings, setSettings] = useState<"inputs" | "settings" | null>(null);
@@ -228,9 +231,9 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, state, 
         {barInputs.map((i) => (
           <InputControl key={i.name} input={i} value={state.inputs[i.name] ?? ""} onChange={(v) => actions.onInput(i.name, v)} onEnter={run} choices={inputChoices(i, state.results)} />
         ))}
-        <button type="submit" className="send tool-lookup" disabled={!!blocked || state.running || blockers.length > 0 || noCalls} title={blocked ?? blockers[0]?.message ?? (noCalls ? "Add a lookup request first" : "Sends this tool's lookup requests with the sample values and fills every block")}>
+        <RunSampleButton guard={sampleGuard} type="submit" className="send tool-lookup" disabled={!!blocked || state.running || blockers.length > 0 || noCalls} title={blocked ?? blockers[0]?.message ?? (noCalls ? "Add a lookup request first" : "Sends this tool's lookup requests with the sample values and fills every block")}>
           Run with sample
-        </button>
+        </RunSampleButton>
         {state.running && (
           <button type="button" className="send cancel" onClick={onStop}>
             Stop
@@ -300,20 +303,23 @@ export function ToolBuild({ tool, initialSelectedId, dirty, findRequest, state, 
         }
       />
       {connect && (
-        <ConnectDialog
-          tool={tool}
-          target={connect}
-          findRequest={findRequest}
-          state={state}
-          blocked={blocked}
-          onRunSample={onRunSample}
-          onStop={onStop}
-          onCancel={() => setConnect(null)}
-          onDone={(next) => {
-            onChange(next);
-            setConnect(null);
-          }}
-        />
+        <Activity mode={sampleConfirmOpen ? "hidden" : "visible"}>
+          <ConnectDialog
+            tool={tool}
+            target={connect}
+            findRequest={findRequest}
+            state={state}
+            blocked={blocked}
+            sampleGuard={sampleGuard}
+            onRunSample={onRunSample}
+            onStop={onStop}
+            onCancel={() => setConnect(null)}
+            onDone={(next) => {
+              onChange(next);
+              setConnect(null);
+            }}
+          />
+        </Activity>
       )}
       {settings && <ToolSettingsDialog tool={tool} focus={settings} onChange={onChange} onClose={() => setSettings(null)} />}
     </main>
