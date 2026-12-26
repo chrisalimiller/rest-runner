@@ -22,7 +22,7 @@ interface Props {
   runId: string;
   notice?: string | null;
   onBack: () => void;
-  onDelete: (id: string) => void;
+  onDelete: (run: FlowRun) => void;
   /** Show the flow as it was for this run, read-only, with each step's result. */
   onShowCanvas: (run: FlowRun) => void;
   /** Re-runs that flow from Start with the Loop limited to its failed rows. */
@@ -211,7 +211,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
           )}
           <OverflowMenu
             label="Run actions"
-            items={[{ label: "Delete run", icon: <TrashIcon />, onSelect: () => onDelete(run.id), danger: true, title: "Exported reports are not affected" }]}
+            items={[{ label: "Delete run", icon: <TrashIcon />, onSelect: () => onDelete(run), danger: true, title: "Exported reports are not affected" }]}
           />
         </div>
       </div>

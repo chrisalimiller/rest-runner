@@ -10,7 +10,8 @@ import { ThreadWorker } from "../testing/regexTestHelper";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
 import type { PreparedRequest, RequestDef, ResponseResult, SendOutcome } from "../types";
 import { readCallField, runLookup, type LookupContext } from "./engine";
-import { lookupForStorage, restoreBodies } from "./lookupStore";
+import { redactRunForStorage } from "../redactStorage";
+import { restoreBodies, trimLookup } from "./lookupStore";
 import { searchPattern } from "./patternSearch";
 import { responseText } from "./responseValue";
 import { tableText, initialTableState } from "./tableState";
@@ -18,6 +19,9 @@ import { cleanTools, newCall, newTool } from "./tools";
 import { toolsVersionNeeded } from "./toolsFile";
 import { applyTransforms } from "./transforms";
 import type { LookupRecord, Paginate, Tool, ToolCall } from "./types";
+
+/** What a saved lookup holds. */
+const lookupForStorage = (record: LookupRecord, secrets?: readonly string[]) => redactRunForStorage(trimLookup(record), secrets);
 
 const SECRET = "sk-live-0123456789abcdef";
 

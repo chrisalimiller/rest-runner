@@ -70,6 +70,11 @@
   font-weight: 600;
 }
 
+.saved-runs { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 8px 0; font-feature-settings: "tnum" 1; }
+.saved-runs dt { color: var(--muted); }
+.saved-runs dd { margin: 0; }
+.settings-block [aria-disabled="true"] { opacity: 0.5; cursor: default; }
+
 @media (max-width: 560px) {
   .settings-layout { flex-direction: column; }
   .settings-nav { flex: none; display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px; }

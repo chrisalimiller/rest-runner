@@ -628,8 +628,8 @@ export function FlowsApp({ active, shell, command }: Props) {
               currentEnvironment={appEnv}
               notice={notice}
               onBack={() => setReportId(null)}
-              onDelete={(id) => {
-                runDelete.request(id, "Deleted the flow run");
+              onDelete={(run) => {
+                runDelete.request(run.id, run.stepList.some((s) => s.child) ? "Deleted the flow run and its suite results in Testing" : "Deleted the flow run");
                 setReportId(null);
               }}
               onShowCanvas={showRunOnCanvas}

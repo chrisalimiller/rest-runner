@@ -1,7 +1,7 @@
 import { COLLECTIONS_KEY } from "./collections";
 import type { Environment } from "./environments";
-import { status as secretStatus } from "./secretStore";
-import { maskSecrets, redactReport, storedSecrets } from "./secrets";
+import { replacedValues, status as secretStatus } from "./secretStore";
+import { encodedForms, freeName, holdsNames, isTypedRequest, maskSecrets, redactReport, SECRET_MASK, storedSecrets } from "./secrets";
 import { setSaveTransform } from "./storage";
 
 /**
@@ -77,9 +77,57 @@ export function redactForStorage<T>(value: T, secrets: readonly string[] = store
   return walk(value, usable, "") as T;
 }
 
-/** A saved run (batch, test or flow) with secrets masked, using the same rules as exported reports. */
-export function redactRunForStorage<T>(run: T, secrets: readonly string[] = storedSecrets()): T {
-  return redactReport(run, usableSecrets(secrets));
+const remembered = new Set<string>();
+
+/**
+ * Keeps today's secret values for the rest of the session, in memory only. A run that started with a value, or an
+ * answer saved before, may still show it after it was changed or removed. Call it when a run starts and when the list
+ * has settled, not while a value is being typed: each half of a word would be masked from then on.
+ */
+export function rememberSecrets(): void {
+  for (const s of usableSecrets([...storedSecrets(), ...replacedValues()])) remembered.add(s);
+}
+
+/** Every secret value known in this session, also those that were changed or removed since. */
+export function knownSecrets(): string[] {
+  return usableSecrets([...remembered, ...replacedValues(), ...storedSecrets()]);
+}
+
+/** For tests. */
+export function forgetSecretsForTests(): void {
+  remembered.clear();
+}
+
+/** The secrets, and the encoded forms they may come back in. */
+export function withEncodedForms(secrets: readonly string[]): string[] {
+  return usableSecrets(secrets.flatMap((s) => [s, ...encodedForms(s)]));
+}
+
+/** Run data with secrets masked, using the same rules as exported reports. `inRequests`: what to mask inside a request as it was typed. */
+export function redactRunForStorage<T>(run: T, secrets: readonly string[] = knownSecrets(), inRequests: readonly string[] = secrets): T {
+  return redactReport(run, usableSecrets(secrets), "", { inRequests: usableSecrets(inRequests) });
+}
+
+/**
+ * Takes out every value that holds a secret and names it, so that nothing can load the mask again and send it.
+ * `before`: names withheld earlier. All names, kept or withheld, stay different. `hide`: names to withhold whatever they hold.
+ */
+export function withhold(values: Record<string, string>, secrets: readonly string[], before: readonly string[] = [], hide: (name: string) => boolean = () => false): { values: Record<string, string>; withheld: string[] } {
+  const kept = new Map<string, string>();
+  const withheld: string[] = [];
+  const taken = new Set<string>();
+  const shown = (name: string) => {
+    const free = freeName(maskSecrets(name, secrets), (n) => taken.has(n));
+    taken.add(free);
+    return free;
+  };
+  for (const name of before) withheld.push(shown(name));
+  for (const [name, value] of Object.entries(values)) {
+    // The mask itself: what an older copy of these values already hid.
+    if (hide(name) || (typeof value === "string" && (value.includes(SECRET_MASK) || maskString(value, secrets) !== value))) withheld.push(shown(name));
+    else kept.set(shown(name), value);
+  }
+  return { values: Object.fromEntries(kept), withheld };
 }
 
 /**
@@ -89,12 +137,13 @@ export function redactRunForStorage<T>(run: T, secrets: readonly string[] = stor
 export function redactHistoryForStorage(value: unknown, secrets: readonly string[] = storedSecrets()): unknown {
   const usable = usableSecrets(secrets);
   if (usable.length === 0 || !Array.isArray(value)) return value;
-  return value.map((entry) => {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return entry;
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(entry)) out[k] = k === "def" ? v : walk(v, usable, k);
-    return out;
-  });
+  return value.map((entry) => redactHistoryEntry(entry, usable));
+}
+
+/** One send: `def` stays as typed. */
+function redactHistoryEntry<T>(entry: T, usable: readonly string[]): T {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return entry;
+  return Object.fromEntries(Object.entries(entry).map(([k, v]) => [k, k === "def" ? v : walk(v, usable, k)])) as T;
 }
 
 /**
@@ -209,7 +258,8 @@ function scrubLocal(key: string, redact: (v: unknown) => unknown): number {
 
 /**
  * One-time, best-effort cleanup of data stored before redaction existed: rewrites history, tabs,
- * script variables and saved runs (batch, test, flow) with the given secrets masked. Safe to run
+ * script variables and example responses with the given secrets masked. Saved runs have a scrub of
+ * their own (runs/runStore.ts), which knows which runs need it. Safe to run
  * again (a second run changes nothing), never throws, and leaves anything it cannot parse alone.
  * Returns how many records were changed. Call it after secrets were moved out of environments.
  */
@@ -217,27 +267,12 @@ export async function scrubPersistedStores(secrets: readonly string[] = storedSe
   const usable = usableSecrets(secrets);
   let changed = 0;
   try {
-    // Script variable names are masked by name even with no secrets, so only history and runs wait on `usable`.
     changed += scrubLocal(HISTORY_KEY, (v) => redactHistoryForStorage(v, usable));
     changed += scrubLocal(TABS_KEY, (v) => redactTabsForStorage(v, usable));
     changed += scrubLocal(SCRIPT_VARS_KEY, (v) => redactScriptVarsForStorage(v, usable));
     changed += scrubLocal(COLLECTIONS_KEY, (v) => redactCollectionsForStorage(v, usable));
   } catch {
     /* ignore */
-  }
-  if (usable.length === 0) return changed;
-  const redactRun = (record: unknown) => redactReport(record, usable);
-  try {
-    const { rewriteSavedRuns } = await import("./runStore");
-    changed += await rewriteSavedRuns(redactRun);
-  } catch {
-    /* IndexedDB unavailable */
-  }
-  try {
-    const { rewriteSavedTestAndFlowRuns } = await import("./testing/testRunStore");
-    changed += await rewriteSavedTestAndFlowRuns(redactRun);
-  } catch {
-    /* IndexedDB unavailable */
   }
   return changed;
 }
@@ -315,4 +350,65 @@ export function findLiteralSecrets(request: RequestLike): LiteralSecretFinding[]
   else if (a?.type === "basic" && literal(a.password)) out.push({ path: "auth.password", label: "Basic password" });
   else if (a?.type === "apikey" && literal(a.value)) out.push({ path: "auth.value", label: a.key ? `API key ${a.key}` : "API key value" });
   return out;
+}
+
+// ---- Credentials as they are sent ----
+
+/** A shorter one, such as the password "admin" or the session "2024", is also an everyday word or number, and masking it would damage the answers. */
+const MIN_SENT_LENGTH = 8;
+/** An Idempotency-Key is an id of the row, often an order number, and opens nothing. */
+const carriesCredential = (name: string) => isCredentialHeader(name) && !/idempotency/i.test(name);
+
+/** The secret part of a header value: without its scheme, and the password inside a Basic one. */
+function headerCredentials(value: string): string[] {
+  const token = value.replace(SCHEME, "").trim();
+  if (!/^\s*basic\b/i.test(value)) return [token];
+  try {
+    const pair = new TextDecoder().decode(Uint8Array.from(atob(token), (c) => c.charCodeAt(0)));
+    return [token, pair, pair.slice(pair.indexOf(":") + 1)];
+  } catch {
+    return [token];
+  }
+}
+
+function urlCredentials(url: string, names: ReadonlySet<string>): string[] {
+  const query = url.split("#")[0].split("?").slice(1).join("?");
+  return [...new URLSearchParams(query)].flatMap(([name, value]) => (names.has(name) || isSecretKey(name) ? [value] : []));
+}
+
+/**
+ * Every credential in run data, in the form it was sent: from the headers and address of each request that went out, and
+ * those typed straight into a saved request. The secret store does not know them, or only knows them before encoding.
+ * `keyNames`: names an API key is sent under. Those found here are added to it.
+ */
+export function sentCredentials(data: unknown, keyNames = new Set<string>()): string[] {
+  const found = new Set<string>();
+  const urls: string[] = [];
+  const visit = (value: unknown, field = ""): void => {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) return value.forEach((v) => visit(v));
+    // Columns and variables can have any name, also "auth" or "headers".
+    if (holdsNames(field, value)) return;
+    const v = value as Record<string, unknown>;
+    if (isTypedRequest(value)) {
+      const a: NonNullable<RequestLike["auth"]> = value.auth;
+      const headers = value.headers.filter((h): h is { key: string; value: string; enabled?: boolean } => {
+        const { key, value: text } = (h ?? {}) as Record<string, unknown>;
+        return typeof key === "string" && typeof text === "string";
+      });
+      const typed = [a.token, a.password, a.type === "apikey" ? a.value : undefined, ...headers.filter((h) => h.enabled !== false && carriesCredential(h.key) && looksLikeLiteralSecret(h.key, h.value)).flatMap((h) => headerCredentials(h.value))];
+      for (const t of typed) if (typeof t === "string" && t && !isPlaceholderOnly(t)) found.add(t);
+      if (a.type === "apikey" && typeof a.key === "string" && a.key) keyNames.add(a.key);
+    } else if (typeof v.url === "string" && typeof v.method === "string") {
+      urls.push(v.url);
+      const own = new Set((Array.isArray(v.credentialHeaders) ? v.credentialHeaders : []).map((n) => String(n).toLowerCase()));
+      const headers = (Array.isArray(v.headers) ? v.headers : []).filter((h): h is [string, string] => Array.isArray(h) && typeof h[0] === "string" && typeof h[1] === "string");
+      for (const [name, text] of headers) if (carriesCredential(name) || own.has(name.toLowerCase())) headerCredentials(text).forEach((c) => found.add(c));
+    }
+    if (typeof v.finalUrl === "string") urls.push(v.finalUrl);
+    for (const [k, child] of Object.entries(v)) visit(child, k);
+  };
+  visit(data);
+  for (const url of urls) urlCredentials(url, keyNames).forEach((c) => found.add(c));
+  return usableSecrets([...found].filter((c) => c.length >= MIN_SENT_LENGTH && !c.includes(SECRET_MASK) && !isPlaceholderOnly(c)));
 }

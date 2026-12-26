@@ -1,23 +1,11 @@
 import { collections, environments, expect, request, saved, test, type App } from "../check";
+import { csvRuns, everyStoredByte } from "../runs";
 
 const OLD = "tokmadeup7733qq";
 const local = { ...environments[0], vars: [...environments[0].vars, { id: "t", key: "token", value: OLD, enabled: true, secret: true }] };
 const answer = { echo: `Bearer ${OLD}`, token: OLD, under: { [OLD]: "named by the secret" }, city: "Leeds" };
 
-/** The saved CSV runs, as they are stored. */
-const stored = (app: App) =>
-  app.page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((done) => {
-      const open = indexedDB.open("rest-runner");
-      open.onsuccess = () => done(open.result);
-    });
-    const all = await new Promise<unknown>((done) => {
-      const get = db.transaction("runs").objectStore("runs").getAll();
-      get.onsuccess = () => done(get.result);
-    });
-    db.close();
-    return JSON.stringify(all);
-  });
+const stored = (app: App) => everyStoredByte(app.page);
 
 const changes = {
   changed: async (app: App) => {
@@ -56,7 +44,8 @@ for (const [how, change] of Object.entries(changes)) {
       await box.getByRole("option", { name: new RegExp(`^${name}:`) }).click();
       await app.root.getByRole("button", { name: "Make a column" }).click();
     }
-    await expect.poll(async () => (await stored(app)).includes("Leeds") && JSON.parse(await stored(app))[0].capture?.columns.length).toBe(3);
+    await expect.poll(async () => (await csvRuns(app.page))[0].capture?.columns.length).toBe(3);
+    expect((await csvRuns(app.page))[0].entries[0].captures?.[2]).toEqual({ status: "ok", value: "Leeds" });
     expect.soft(await stored(app)).not.toContain(OLD);
     for (const row of [0, 1]) await expect.soft(app.root.locator(".batch-results tbody tr").nth(row).locator("td.capture-cell")).toHaveText(["Bearer ••••••", "••••••", "Leeds"]);
     await app.shot(`secret-${how}`);

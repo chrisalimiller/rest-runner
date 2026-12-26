@@ -161,7 +161,7 @@ Buttons at the top of the explorer:
 - **Export HTML report**, **Export CSV report**
 - **Delete**: removes the run (exported reports are not affected).
 
-The last 30 runs are kept. Response bodies over 1 MB are cut to 1 MB when a run is saved, and the call's notes say so.
+Runs are [kept for 30 days](data-and-storage.md#what-is-saved-and-where), and the newest 500 are listed. Response bodies over 1 MB are cut to 1 MB when a run is saved, and the call's notes say so.
 
 ## Comparing two runs
 

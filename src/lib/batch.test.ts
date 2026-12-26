@@ -141,7 +141,7 @@ describe("re-running failed rows", () => {
   });
 
   it("builds the input from the failed results only, keeping row indices", () => {
-    expect(buildRerunInput(results)).toEqual({ rows: [{ id: "3" }, { id: "5" }], indices: [2, 4] });
+    expect(buildRerunInput(results)).toEqual({ rows: [{ id: "3" }, { id: "5" }], indices: [2, 4], refused: [] });
   });
 
   it("labels the action and explains when it is unavailable", () => {

@@ -1,4 +1,6 @@
 import { collections, environments, expect, request, saved, test, type App } from "../check";
+import { test as alone } from "../measure";
+import { everyStoredByte } from "../runs";
 
 const secrets = (values: string[]) => [{ ...environments[0], vars: [...environments[0].vars, ...values.map((value, i) => ({ id: `s${i}`, key: `secret${i}`, value, enabled: true, secret: true }))] }];
 
@@ -14,7 +16,8 @@ async function runTwo(app: App, values: string[]) {
   await app.root.locator(".call-detail .tabs").getByRole("button", { name: "Response" }).click();
 }
 
-test("a 1 MB answer opens fast with 20 secrets saved", async ({ app, api }) => {
+// Alone, as every check with a time in it: beside others it takes up to twice as long.
+alone("a 1 MB answer opens fast with 20 secrets saved", async ({ app, api }) => {
   const items = Array.from({ length: 14000 }, (_, i) => ({ id: i, name: `Person ${i}`, tags: ["a", "b"], active: i % 2 === 0, note: null }));
   const body = JSON.stringify({ items, token: "made-up-secret-value-7-abcdef", pad: "x".repeat(60_000) });
   api.on("GET /local/people/1", { body, headers: { "content-type": "application/json" } });
@@ -52,20 +55,10 @@ const onScreen = (app: App) =>
     return hits;
   }, [SECRET, PIN]);
 /** Where a secret is stored, other than with its own environment. */
-const stored = (app: App) =>
-  app.page.evaluate(async (known) => {
-    const db = await new Promise<IDBDatabase>((done) => {
-      const open = indexedDB.open("rest-runner");
-      open.onsuccess = () => done(open.result);
-    });
-    const runs = await new Promise<unknown[]>((done) => {
-      const get = db.transaction("runs").objectStore("runs").getAll();
-      get.onsuccess = () => done(get.result);
-    });
-    db.close();
-    const texts = Object.entries(localStorage).filter(([key]) => !key.endsWith(".environments")).map(([key, value]) => `${key} ${value}`);
-    return [...texts, JSON.stringify(runs)].filter((text) => known.some((s) => text.toLowerCase().includes(s))).map((text) => text.slice(0, 300));
-  }, [SECRET, PIN]);
+const stored = async (app: App) => {
+  const text = (await everyStoredByte(app.page)).toLowerCase();
+  return [SECRET, PIN].filter((s) => text.includes(s.toLowerCase()));
+};
 
 test("a secret in an answer is masked on screen, in names for a screen reader, when copied and when saved", async ({ app, api }) => {
   for (const id of [1, 2]) api.on(`GET /local/people/${id}`, { json: answer });

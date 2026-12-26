@@ -168,12 +168,26 @@ export interface RerunInput {
   rows: Vars[];
   /** Original 0-based CSV row index of each entry in `rows`. */
   indices: number[];
+  /** Failed rows that cannot be sent: these columns were not saved, and there is no live value for them. */
+  refused: { index: number; columns: string[] }[];
 }
 
-/** The rows to send again: only the failed ones, each keeping its original row index. */
-export function buildRerunInput(results: Pick<BatchItemResult, "index" | "failed" | "vars">[]): RerunInput {
-  const failed = results.filter((r) => r.failed).sort((a, b) => a.index - b.index);
-  return { rows: failed.map((r) => r.vars), indices: failed.map((r) => r.index) };
+/**
+ * The rows to send again: only the failed ones, each keeping its original row index.
+ * `live`: the row as the open file has it, for the columns a saved run left out.
+ */
+export function buildRerunInput(results: (Pick<BatchItemResult, "index" | "failed" | "vars"> & { withheld?: string[] })[], live: (index: number) => Vars | undefined = () => undefined): RerunInput {
+  const input: RerunInput = { rows: [], indices: [], refused: [] };
+  for (const { index, vars, withheld = [] } of results.filter((r) => r.failed).sort((a, b) => a.index - b.index)) {
+    const now = live(index) ?? {};
+    const columns = withheld.filter((name) => !Object.hasOwn(now, name));
+    if (columns.length) input.refused.push({ index, columns });
+    else {
+      input.rows.push({ ...vars, ...Object.fromEntries(withheld.map((name) => [name, now[name]])) });
+      input.indices.push(index);
+    }
+  }
+  return input;
 }
 
 export function rerunLabel(count: number): string {

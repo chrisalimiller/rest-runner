@@ -1,95 +1,39 @@
-import { openDatabase, rewriteStores } from "../idb";
-import { redactRunForStorage } from "../redactStorage";
-import { testRunSummary, type TestRun, type TestRunSummary } from "./testRun";
+import { listing, OWN_STEP, suiteRecord, type RunItems } from "../runs/record";
+import { appendPieces, deleteListing, deleteRuns, listListings, readRun } from "../runs/runStore";
+import { flowSuiteRun, parseFlowSuiteRunId } from "../flows/shareRuns";
+import type { TestRun, TestRunSummary } from "./testRun";
 
-/** Test runs live in their own IndexedDB database, next to batch runs. Oldest are removed past this count. */
-export const MAX_SAVED_TEST_RUNS = 50;
+/** Suite runs, as Testing shows them: those started there, and the ones inside flow runs, whose results stay in the flow run. */
 
-const DB_NAME = "rest-runner-tests";
-const SUMMARIES = "summaries";
-const RUNS = "runs";
-/** Flow runs share this database (added in version 2). */
-export const FLOW_SUMMARIES = "flow-summaries";
-export const FLOW_RUNS = "flow-runs";
-/** Tool lookups share this database too (added in version 3). */
-export const TOOL_LOOKUPS = "tool-lookups";
-/** Lists and trims one tool's lookups in time order without reading any other tool's (added in version 4). */
-export const LOOKUPS_BY_TOOL = "toolId-startedAt";
-const STORES = [SUMMARIES, RUNS, FLOW_SUMMARIES, FLOW_RUNS, TOOL_LOOKUPS];
-
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-export function openDb(): Promise<IDBDatabase> {
-  if (!dbPromise) {
-    dbPromise = openDatabase(
-      indexedDB,
-      DB_NAME,
-      4,
-      (db, tx) => {
-        for (const name of STORES) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: "id" });
-        // Creating the index indexes the lookups already stored, so older histories stay listed.
-        const lookups = tx.objectStore(TOOL_LOOKUPS);
-        if (!lookups.indexNames.contains(LOOKUPS_BY_TOOL)) lookups.createIndex(LOOKUPS_BY_TOOL, ["toolId", "startedAt"]);
-      },
-      () => {
-        dbPromise = null;
-      },
-    ).catch((e) => {
-      dbPromise = null;
-      throw e;
-    });
-  }
-  return dbPromise;
-}
-
-export function done(tx: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
-  });
-}
-
-export function result<T>(req: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-/** Newest first. */
 export async function listTestRuns(): Promise<TestRunSummary[]> {
-  const db = await openDb();
-  const all = await result(db.transaction(SUMMARIES).objectStore(SUMMARIES).getAll() as IDBRequest<TestRunSummary[]>);
-  return all.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  return (await listListings("suite")).map((l) => l.row as TestRunSummary);
 }
 
 export async function getTestRun(id: string): Promise<TestRun | undefined> {
-  const db = await openDb();
-  return result(db.transaction(RUNS).objectStore(RUNS).get(id) as IDBRequest<TestRun | undefined>);
+  const inFlow = parseFlowSuiteRunId(id);
+  const saved = await readRun(inFlow?.flowRunId ?? id);
+  if (inFlow && saved?.head.kind === "flow") {
+    const step = (saved.items as RunItems["flow"][]).find((s) => s.index === inFlow.step);
+    return step?.child && flowSuiteRun({ ...saved.head.run, id: inFlow.flowRunId }, step.index, step.child);
+  }
+  return saved?.head.kind === "suite" ? { ...saved.head.run, results: saved.items as RunItems["suite"][] } : undefined;
 }
 
 export async function deleteTestRun(id: string): Promise<void> {
-  const db = await openDb();
-  const tx = db.transaction([SUMMARIES, RUNS], "readwrite");
-  tx.objectStore(SUMMARIES).delete(id);
-  tx.objectStore(RUNS).delete(id);
-  await done(tx);
+  const inFlow = parseFlowSuiteRunId(id);
+  await (inFlow ? deleteListing(inFlow.flowRunId, inFlow.step) : deleteRuns([id]));
 }
 
-export async function saveTestRun(live: TestRun): Promise<void> {
-  // Only the stored copy is redacted; the caller keeps showing the live run.
-  const run = redactRunForStorage(live);
-  const db = await openDb();
-  const tx = db.transaction([SUMMARIES, RUNS], "readwrite");
-  tx.objectStore(SUMMARIES).put(testRunSummary(run));
-  tx.objectStore(RUNS).put(run);
-  await done(tx);
-  const runs = await listTestRuns();
-  for (const old of runs.slice(MAX_SAVED_TEST_RUNS)) await deleteTestRun(old.id);
-}
-
-/** Rewrites every saved test run and flow run (and summary) through `transform`; returns how many changed. */
-export async function rewriteSavedTestAndFlowRuns(transform: (record: unknown) => unknown): Promise<number> {
-  return rewriteStores(await openDb(), STORES, transform);
+export async function saveTestRun(run: TestRun): Promise<void> {
+  // Already saved, with its flow run.
+  if (run.source) return;
+  await appendPieces({
+    ...suiteRecord(run),
+    whole: true,
+    listings: (head) => {
+      if (head.kind !== "suite") return [];
+      const { suite: _s, columns: _c, log: _l, ...row } = head.run;
+      return [listing(run.id, OWN_STEP, "suite", run.suiteId, run.startedAt, row satisfies TestRunSummary)];
+    },
+  });
 }

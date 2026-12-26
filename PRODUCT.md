@@ -43,7 +43,7 @@ Evidenced mechanisms: everything is local (no account, server or sync; requests 
 ## Capabilities and Constraints
 - Methods GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS; auth: bearer, basic, API key.
 - Terminology to preserve: Requests, Testing, Flows, collections, examples, environments, variables, placeholders `{{name}}`, suites, cases, assertions, runs, flows, steps, `rr` scripting object.
-- Limits: last 50 sends, last 30 batch runs, last 50 test runs; response bodies cut at 1 MB in saved runs; suite CSV up to 2 MB.
+- Limits: last 50 sends; saved runs and lookups 30 days and about 1 GB, pinned ones longer; response bodies cut at 1 MB in saved runs; suite CSV up to 2 MB.
 - Secrets are masked on screen, in cURL panel and reports, and left out of workspace export by default.
 - Scripts run in a background worker with a time limit (5 s default).
 - Platforms: macOS (universal) and Windows (x64) only. No sync, accounts or telemetry.
