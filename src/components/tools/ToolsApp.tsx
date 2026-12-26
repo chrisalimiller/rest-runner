@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { setBusy } from "../../lib/busyWork";
+import { loadCollections } from "../../lib/collections";
 import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { guardFor, loadEnvironments } from "../../lib/environments";
 import { lostLockNote, environmentDeps, resolveToolEnvironment, type EnvironmentDeps } from "../../lib/tools/environment";
@@ -640,7 +641,8 @@ export function ToolsApp({ active, shell, command }: Props) {
   /** Export writes the saved tools (unsaved Build edits are not in the file), with the saved requests they use. */
   const exportTools = async (list: Tool[], withSamples = false) => {
     try {
-      const { collections } = libraryStore.get();
+      // As stored: an answer there is masked with the secrets known when it was saved, also one that was replaced since.
+      const collections = loadCollections();
       const fileName = list.length === 1 ? `${list[0].name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "tool"}.tool.json` : "rest-runner-tools.json";
       let samples: ToolSample[] | undefined;
       let omitted = 0;
