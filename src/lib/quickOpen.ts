@@ -6,6 +6,8 @@ import type { HistoryEntry } from "./types";
 import type { Flow, FlowRunSummary } from "./flows/types";
 import type { Tool } from "./tools/types";
 import { whenLabel } from "./earlierSends";
+import { maskSentUrl } from "./requestSummary";
+import { storedSecrets } from "./secrets";
 
 /** Quick open (Ctrl/Cmd + K): one search over everything you can jump to. */
 
@@ -139,11 +141,12 @@ export function readableUrl(url: string): string {
 }
 
 export function historyItems(history: HistoryEntry[]): QuickItem[] {
-  return history.map((h) => ({
+  const secrets = storedSecrets();
+  return history.map((h) => [h, maskSentUrl(h.url, h.def, secrets)] as const).map(([h, url]) => ({
     kind: "history",
     id: h.id,
-    title: h.def?.name?.trim() || readableUrl(h.url) || "(no URL)",
-    detail: [h.status ?? "ERR", whenLabel(h.sentAt), readableUrl(h.url)].filter(Boolean).join(" · "),
+    title: h.def?.name?.trim() || readableUrl(url) || "(no URL)",
+    detail: [h.status ?? "ERR", whenLabel(h.sentAt), readableUrl(url)].filter(Boolean).join(" · "),
     method: h.method,
     at: h.sentAt,
   }));

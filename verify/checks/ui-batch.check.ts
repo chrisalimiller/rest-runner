@@ -77,6 +77,8 @@ test("U13 brings the request preview into view and focuses it", async ({ app }) 
   await app.root.getByRole("button", { name: "Preview", exact: true }).click();
   const preview = app.root.locator(".batch-preview");
   await expect(preview).toBeAttached();
+  // The unfilled mark in the URL bar is debounced: let it catch up with the loaded CSV.
+  await app.page.waitForTimeout(400);
   await app.shot("U13");
   await expect(preview).toBeFocused();
   await expect(preview.locator(".code-view").first()).toBeInViewport({ ratio: 0.5 });

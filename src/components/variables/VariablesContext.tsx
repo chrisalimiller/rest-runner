@@ -56,6 +56,8 @@ interface ProviderProps {
   setActiveEnvId: (id: string | null) => void;
   changeScriptVar: ChangeScriptVar;
   onShowInSidebar: (name?: string) => void;
+  /** Columns of the CSV loaded in the batch pane on screen. */
+  batchColumns?: readonly string[];
   children: React.ReactNode;
 }
 
@@ -122,7 +124,7 @@ export function useVariablesCore({ environments, activeEnvId, scriptVars, setEnv
   );
 }
 
-export function VariablesProvider({ environments, activeEnvId, scriptVars, setEnvironments, setActiveEnvId, changeScriptVar, onShowInSidebar, children }: ProviderProps) {
+export function VariablesProvider({ environments, activeEnvId, scriptVars, setEnvironments, setActiveEnvId, changeScriptVar, onShowInSidebar, batchColumns, children }: ProviderProps) {
   const core = useVariablesCore({ environments, activeEnvId, scriptVars, setEnvironments, setActiveEnvId, changeScriptVar, onShowInSidebar });
   const [card, setCard] = useState<HoverTarget | null>(null);
   const cardRef = useRef<HoverTarget | null>(null);
@@ -184,6 +186,7 @@ export function VariablesProvider({ environments, activeEnvId, scriptVars, setEn
           <VariableHoverCard
             api={api}
             target={card}
+            batchColumns={batchColumns}
             onEnter={() => window.clearTimeout(closeTimer.current)}
             onLeave={api.hoverLeave}
             onPin={pin}

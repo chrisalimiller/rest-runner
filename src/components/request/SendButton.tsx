@@ -17,15 +17,27 @@ interface Props {
 export function SendButton({ sending, label, guarded = false, style, disabled = false, title, onSend, onCancel }: Props) {
   return (
     <button
-      className={`send ${sending ? "cancel" : guarded ? "guarded" : ""}`}
+      className={`send ${sending ? (guarded ? "cancel was-guarded" : "cancel") : guarded ? "guarded" : ""}`}
       style={sending ? undefined : style}
       onClick={sending ? onCancel : onSend}
       disabled={!sending && disabled}
       title={sending ? "Cancel the request" : title}
       aria-label={sending ? "Cancel" : label.replace("⚠ ", "")}
     >
-      {sending && <RunnerMark live className="cancel-runner" />}
-      <span>{sending ? "Cancel" : label}</span>
+      {sending ? (
+        <>
+          <span className="send-face">
+            <RunnerMark live className="cancel-runner" />
+            <span>Cancel</span>
+          </span>
+          {/* Never seen: it holds the width the button had before the send. */}
+          <span className="send-size" aria-hidden>
+            {label}
+          </span>
+        </>
+      ) : (
+        <span>{label}</span>
+      )}
     </button>
   );
 }

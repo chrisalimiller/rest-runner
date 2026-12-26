@@ -20,7 +20,7 @@ export interface HoverTarget {
 interface Props {
   api: VariablesApi;
   target: HoverTarget;
-  batchColumns?: string[];
+  batchColumns?: readonly string[];
   onEnter: () => void;
   onLeave: () => void;
   onPin: () => void;

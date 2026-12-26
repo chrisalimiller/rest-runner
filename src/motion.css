@@ -196,92 +196,6 @@
   transform: scale(0.98);
 }
 
-/* Send and Cancel are two lines of one label, so they can crossfade. */
-.send-label {
-  position: relative;
-  display: block;
-  height: 20px;
-  line-height: 20px;
-  overflow: hidden;
-}
-
-.send-a,
-.send-b {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transition:
-    transform var(--dur-base) var(--ease-out),
-    opacity var(--dur-base) var(--ease-out);
-}
-
-.send-b {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  transform: translateY(8px);
-}
-
-.send.running .send-a {
-  opacity: 0;
-  transform: translateY(-8px);
-}
-
-.send.running .send-b {
-  opacity: 1;
-  transform: none;
-}
-
-.send-rail {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 2px;
-  height: 1px;
-  background: var(--border);
-  opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-out);
-}
-
-.send.running .send-rail {
-  opacity: 0.7;
-}
-
-/* The runner jogs toward the far side without reaching it, then dashes off the end when the response is in.
-   It travels by transform inside a button-sized track; the track is a size container so cqw is the button's width. */
-.send-track {
-  position: absolute;
-  inset: 0;
-  container-type: size;
-  pointer-events: none;
-}
-
-.send .runner {
-  position: absolute;
-  left: 0;
-  bottom: 3px;
-  width: 13px;
-  height: 15px;
-  opacity: 0;
-  transform: translateX(-16px);
-}
-
-.send.running .runner {
-  transform: translateX(80cqw);
-  opacity: 1;
-  transition:
-    transform 2.4s var(--ease-out),
-    opacity var(--dur-fast) var(--ease-out);
-}
-
-.send.finish .runner {
-  transform: translateX(calc(100cqw + 16px));
-  opacity: 0;
-  transition:
-    transform 240ms var(--ease-out),
-    opacity 240ms var(--ease-out);
-}
-
 /* ---------- Batch progress: the runner stands at the progress ---------- */
 .batch-track {
   position: relative;
@@ -354,21 +268,6 @@
 
   .url-row .send:active:not(:disabled) {
     transform: none;
-  }
-
-  .send-a,
-  .send-b {
-    transform: none !important;
-  }
-
-  .send.running .runner {
-    transform: translateX(40cqw);
-    transition: opacity var(--dur-base) linear;
-    animation: rr-pulse 2.4s ease-in-out infinite;
-  }
-
-  .send.finish .runner {
-    transition: opacity var(--dur-base) linear;
   }
 
   .runner.live .pose-a,

@@ -35,6 +35,18 @@ export function urlPathAndQuery(url: string): string {
   return rest.startsWith("/") ? rest : `/${rest}`;
 }
 
+/**
+ * Paths as a narrow list shows them, one to a line: a long start shared with another path is cut down,
+ * so rows that differ only near the end can be told apart.
+ */
+export function pathLabels(paths: string[]): string[] {
+  return paths.map((path) => {
+    if (path.length <= VISIBLE_URL_CHARS) return path;
+    const shared = paths.reduce((longest, other) => (other.startsWith(path) ? longest : Math.max(longest, commonLength(path, other))), 0);
+    return shared > LONG_START ? shorten(path, path.slice(0, shared)) : path;
+  });
+}
+
 function commonLength(a: string, b: string): number {
   let i = 0;
   while (i < a.length && a[i] === b[i]) i++;

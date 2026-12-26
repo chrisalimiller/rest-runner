@@ -1426,6 +1426,17 @@ button.chip.active {
   white-space: nowrap;
 }
 
+/* In a narrow window the detail column has room for all five tabs only when they sit closer. */
+@media (max-width: 1100px) {
+  .call-detail .tabs {
+    gap: 0;
+  }
+
+  .call-detail .tabs button {
+    padding-inline: 4px;
+  }
+}
+
 .call-detail-body {
   flex: 1;
   overflow: auto;

@@ -124,8 +124,26 @@ export function requestTarget(def: RequestDef, vars: Vars, secrets: readonly str
   const prepared = prepareRequest(def, vars);
   if (prepared.error) return { error: prepared.error };
   const apiKey = def.auth.type === "apikey" && def.auth.addTo === "query" ? applyTemplate(def.auth.value, vars) : "";
-  const url = prepared.url.replace(/^(\w[\w+.-]*:\/\/)[^/?#]*@/, `$1${SECRET_MASK}@`);
-  return { method: prepared.method, url: maskSecrets(url, [...secrets, apiKey]), beforeScript: !!def.preScript?.trim() };
+  return { method: prepared.method, url: maskSentUrl(prepared.url, def, [...secrets, apiKey]), beforeScript: !!def.preScript?.trim() };
+}
+
+function decodedName(name: string): string {
+  try {
+    return decodeURIComponent(name.replace(/\+/g, " "));
+  } catch {
+    return name;
+  }
+}
+
+/** A request URL safe to show: no user info, no saved secret, and no API key that Auth puts in the query. */
+export function maskSentUrl(url: string, def: Pick<RequestDef, "auth"> | undefined, secrets: readonly string[]): string {
+  let shown = url.replace(/^(\w[\w+.-]*:\/\/)[^/?#]*@/, `$1${SECRET_MASK}@`);
+  const auth = def?.auth;
+  if (auth?.type !== "apikey" || auth.addTo !== "query") return maskSecrets(shown, secrets);
+  const key = auth.key.trim();
+  // By name, since the value may have come from a variable that has changed since.
+  shown = shown.replace(/([?&])([^=&#]*)=[^&#]*/g, (pair, mark: string, name: string) => (decodedName(name) === key ? `${mark}${name}=${SECRET_MASK}` : pair));
+  return maskSecrets(shown, auth.value.includes("{{") ? secrets : [...secrets, auth.value]);
 }
 
 export interface TextPart {
