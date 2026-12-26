@@ -1,43 +1,35 @@
-import { done, FLOW_RUNS, FLOW_SUMMARIES, openDb, result } from "../testing/testRunStore";
-import { redactRunForStorage } from "../redactStorage";
+import { flowRecord, listing, OWN_STEP, type RunHead, type RunItem, type RunItems, type StoredListing } from "../runs/record";
+import { appendPieces, deleteRuns, listListings, readRun } from "../runs/runStore";
+import { testRunSummary } from "../testing/testRun";
+import { flowSuiteRun } from "./shareRuns";
 import type { FlowRun, FlowRunSummary } from "./types";
 
-/** Flow runs live next to test runs in IndexedDB. Oldest are removed past this count. */
-export const MAX_SAVED_FLOW_RUNS = 50;
+/** Flow runs, as Flows shows them. They are kept with every other run (runs/runStore.ts). */
 
-export function flowRunSummary(run: FlowRun): FlowRunSummary {
-  const { flow: _f, stepList: _s, vars: _v, log: _l, ...summary } = run;
-  return summary;
-}
-
-/** Newest first. */
+/** The newest ones, newest first. */
 export async function listFlowRuns(): Promise<FlowRunSummary[]> {
-  const db = await openDb();
-  const all = await result(db.transaction(FLOW_SUMMARIES).objectStore(FLOW_SUMMARIES).getAll() as IDBRequest<FlowRunSummary[]>);
-  return all.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  return (await listListings("flow")).map((l) => l.row as FlowRunSummary);
 }
 
 export async function getFlowRun(id: string): Promise<FlowRun | undefined> {
-  const db = await openDb();
-  return result(db.transaction(FLOW_RUNS).objectStore(FLOW_RUNS).get(id) as IDBRequest<FlowRun | undefined>);
+  const saved = await readRun(id);
+  return saved?.head.kind === "flow" ? { ...saved.head.run, stepList: saved.items as RunItems["flow"][] } : undefined;
 }
 
 export async function deleteFlowRun(id: string): Promise<void> {
-  const db = await openDb();
-  const tx = db.transaction([FLOW_SUMMARIES, FLOW_RUNS], "readwrite");
-  tx.objectStore(FLOW_SUMMARIES).delete(id);
-  tx.objectStore(FLOW_RUNS).delete(id);
-  await done(tx);
+  await deleteRuns([id]);
 }
 
-export async function saveFlowRun(live: FlowRun): Promise<void> {
-  // Only the stored copy is redacted; the caller keeps showing the live run.
-  const run = redactRunForStorage(live);
-  const db = await openDb();
-  const tx = db.transaction([FLOW_SUMMARIES, FLOW_RUNS], "readwrite");
-  tx.objectStore(FLOW_SUMMARIES).put(flowRunSummary(run));
-  tx.objectStore(FLOW_RUNS).put(run);
-  await done(tx);
-  const runs = await listFlowRuns();
-  for (const old of runs.slice(MAX_SAVED_FLOW_RUNS)) await deleteFlowRun(old.id);
+/** The flow run itself, and each suite it ran at the time that suite started. */
+export function flowListings(head: RunHead, items: readonly RunItem[]): StoredListing[] {
+  if (head.kind !== "flow") return [];
+  const { flow: _f, vars: _v, log: _l, ...row } = head.run;
+  const suites = (items as RunItems["flow"][]).flatMap((s) =>
+    s.nodeType === "run-suite" && s.child ? [listing(row.id, s.index, "suite", s.child.suiteId, s.child.startedAt, testRunSummary(flowSuiteRun(row, s.index, s.child)))] : [],
+  );
+  return [listing(row.id, OWN_STEP, "flow", row.flowId, row.startedAt, row satisfies FlowRunSummary), ...suites];
+}
+
+export async function saveFlowRun(run: FlowRun): Promise<void> {
+  await appendPieces({ ...flowRecord(run), whole: true, listings: flowListings });
 }

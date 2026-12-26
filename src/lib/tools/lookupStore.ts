@@ -1,12 +1,12 @@
-import { redactRunForStorage } from "../redactStorage";
-import { done, LOOKUPS_BY_TOOL, openDb, result, TOOL_LOOKUPS } from "../testing/testRunStore";
+import { listing, lookupRecord, OWN_STEP, type RunItems } from "../runs/record";
+import { appendPieces, deleteRuns, listListings, readRun, runIdsOf } from "../runs/runStore";
 import { base64ToBytes, lossyText, textOnly } from "../responseBody";
 import type { ResponseResult } from "../types";
 import { isImageResponse } from "./responseValue";
 import type { LookupRecord } from "./types";
 
-/** Recent lookups kept for each tool. Older ones are removed. */
-export const MAX_LOOKUPS_PER_TOOL = 20;
+/** How many of a tool's lookups its page lists. Older ones stay saved as long as any other run. */
+export const LISTED_LOOKUPS = 20;
 
 /** One response body of a saved lookup is cut at this many characters (Requests history keeps its own, smaller limit). */
 export const MAX_LOOKUP_BODY = 1024 * 1024;
@@ -92,86 +92,46 @@ export function trimLookup(record: LookupRecord, maxBody = MAX_LOOKUP_BODY, maxT
   return { ...record, results: out };
 }
 
-/**
- * The copy that is written to storage: bodies cut to the lookup limit, then secret environment values masked
- * with the same rules as saved runs. The caller keeps showing the live record.
- */
-export function lookupForStorage(record: LookupRecord, secrets?: readonly string[]): LookupRecord {
-  return redactRunForStorage(trimLookup(record), secrets);
-}
-
-/** The ids to remove so only the newest `max` of one tool's lookups stay. */
-export function expiredLookupIds(records: readonly Pick<LookupRecord, "id" | "startedAt">[], max = MAX_LOOKUPS_PER_TOOL): string[] {
-  return [...records].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(max).map((r) => r.id);
-}
-
-/** Every index key of one tool: `[toolId, startedAt]` for any startedAt (an array key sorts after every string). */
-function ofTool(toolId: string): IDBKeyRange {
-  return IDBKeyRange.bound([toolId], [toolId, []]);
-}
-
-/** Newest first. Reads only this tool's lookups, through the tool/time index. */
+/** The newest LISTED_LOOKUPS, newest first. */
 export async function listLookups(toolId: string): Promise<LookupRecord[]> {
-  const db = await openDb();
-  const index = db.transaction(TOOL_LOOKUPS).objectStore(TOOL_LOOKUPS).index(LOOKUPS_BY_TOOL);
-  const all = await result(index.getAll(ofTool(toolId)) as IDBRequest<LookupRecord[]>);
-  // Index order is oldest first with ties by id, the order a filtered getAll gave, so this stable sort orders ties as before.
-  return all.map(restoreBodies).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const listed = await listListings(`tool:${toolId}`, LISTED_LOOKUPS);
+  return (await Promise.all(listed.map((l) => getLookup(l.runId)))).flatMap((r) => r ?? []);
 }
 
-/** The id and startedAt of each of one tool's lookups, read from index keys alone (no bodies). */
-function trimLookups(store: IDBObjectStore, toolId: string): void {
-  const keys: Pick<LookupRecord, "id" | "startedAt">[] = [];
-  const req = store.index(LOOKUPS_BY_TOOL).openKeyCursor(ofTool(toolId));
-  req.onsuccess = () => {
-    const cursor = req.result;
-    if (cursor) {
-      keys.push({ id: cursor.primaryKey as string, startedAt: (cursor.key as [string, string])[1] });
-      cursor.continue();
-    } else {
-      for (const id of expiredLookupIds(keys)) store.delete(id);
-    }
-  };
+/** How many lookups `clearLookups` would find. */
+export async function countLookups(toolId: string): Promise<number> {
+  return (await runIdsOf(`tool:${toolId}`)).length;
 }
 
-/**
- * Saves a lookup and removes the tool's oldest ones past MAX_LOOKUPS_PER_TOOL, in one transaction that reads only
- * this tool's index keys. With `keepHistory` false (the tool's keep-nothing switch) nothing is written. Returns whether it was saved.
- */
+/** With `keepHistory` false (the tool's keep-nothing switch) nothing is written. Returns whether it was saved. */
 export async function saveLookup(live: LookupRecord, keepHistory = true): Promise<boolean> {
   if (!keepHistory) return false;
-  const record = lookupForStorage(live);
-  const db = await openDb();
-  const tx = db.transaction(TOOL_LOOKUPS, "readwrite");
-  const store = tx.objectStore(TOOL_LOOKUPS);
-  store.put(record);
-  trimLookups(store, record.toolId);
-  await done(tx);
+  const record = trimLookup(live);
+  await appendPieces({
+    ...lookupRecord(record),
+    whole: true,
+    listings: () => [listing(record.id, OWN_STEP, "lookup", record.toolId, record.startedAt)],
+    // A sample can be older than runs are kept. Its days begin with the import.
+    ...(record.sample ? { trimAt: new Date().toISOString() } : {}),
+  });
   return true;
 }
 
 export async function deleteLookups(ids: string[]): Promise<void> {
-  const db = await openDb();
-  const tx = db.transaction(TOOL_LOOKUPS, "readwrite");
-  for (const id of ids) tx.objectStore(TOOL_LOOKUPS).delete(id);
-  await done(tx);
+  await deleteRuns(ids);
 }
 
-/** Clear history: removes every saved lookup of one tool (also used when the tool is deleted or set to keep nothing). */
-export async function clearLookups(toolId: string): Promise<void> {
-  const db = await openDb();
-  const tx = db.transaction(TOOL_LOOKUPS, "readwrite");
-  const store = tx.objectStore(TOOL_LOOKUPS);
-  const req = store.index(LOOKUPS_BY_TOOL).getAllKeys(ofTool(toolId));
-  req.onsuccess = () => {
-    for (const id of req.result) store.delete(id);
-  };
-  await done(tx);
+/** Removes the saved lookups of one tool, or those that started up to `upTo` (also used when the tool is deleted or set to keep nothing). Pinned ones stay. */
+export async function clearLookups(toolId: string, upTo?: string): Promise<void> {
+  await deleteRuns(await runIdsOf(`tool:${toolId}`, upTo), true);
 }
 
 /** One saved lookup by its id, with its bodies made ready to show (see restoreBodies); undefined when it is not stored. */
 export async function getLookup(id: string): Promise<LookupRecord | undefined> {
-  const db = await openDb();
-  const record = await result(db.transaction(TOOL_LOOKUPS).objectStore(TOOL_LOOKUPS).get(id) as IDBRequest<LookupRecord | undefined>);
-  return record ? restoreBodies(record) : undefined;
+  const saved = await readRun(id);
+  if (saved?.head.kind !== "lookup") return undefined;
+  const { withheld = [], ...run } = saved.head.run;
+  // An input that was not kept is empty, so that it is typed again and no mask is sent.
+  const inputs = { ...run.inputs, ...Object.fromEntries(withheld.map((name) => [name, ""])) };
+  return restoreBodies({ ...run, inputs, results: saved.items as RunItems["lookup"][] });
 }

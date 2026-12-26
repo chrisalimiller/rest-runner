@@ -10,6 +10,10 @@ export type StoreStatus = "ready" | "browser-fallback" | "unavailable" | "denied
 /** Dev-only, per-tab. Secrets are never put in localStorage. */
 const SESSION_KEY = "rest-runner.dev-secrets";
 
+/** Goes up with every added or changed secret, so a saved run knows whether it was masked with today's list. It says nothing about them. */
+const VERSION_KEY = "rest-runner.secrets-version";
+let version = 0;
+
 let backend: SecretBackend = nativeBackend;
 let timeoutMs = 3000;
 let retryDelaysMs = [200, 800, 2000];
@@ -31,6 +35,8 @@ const holds = new Set<{ envId: string; varId?: string; values: Map<string, strin
 const persisted = new Map<string, Map<string, string>>();
 /** Counts successful keychain loads; environments hydrated at an older epoch must not delete secrets. */
 let epoch = 0;
+/** Values the first load found in the keychain but did not keep, because they were changed or deleted before it. */
+const replacedAtLoad = new Set<string>();
 let repumpTimer: ReturnType<typeof setTimeout> | null = null;
 let repumpCount = 0;
 
@@ -143,6 +149,7 @@ async function load(): Promise<void> {
       const m = envMap(id);
       const local = editedBeforeLoad.has(id) || dirty.has(id);
       for (const [k, v] of Object.entries(vars)) if (!local || !m.has(k)) m.set(k, v);
+      for (const [k, v] of Object.entries(vars)) if (m.get(k) !== v || pendingDeletes.has(id) || pendingClears.get(id)?.has(k)) replacedAtLoad.add(v);
       persisted.set(id, new Map(Object.entries(vars)));
     }
     loaded = true;
@@ -334,8 +341,31 @@ export function setSecrets(envId: string, entries: Record<string, string>): void
     }
   }
   if (!changed) return;
+  bumpVersion();
   markDirty(envId);
   notify();
+}
+
+function readVersion(): number {
+  try {
+    return Number(localStorage.getItem(VERSION_KEY)) || 1;
+  } catch {
+    return 1;
+  }
+}
+
+function bumpVersion() {
+  version = secretsVersion() + 1;
+  try {
+    localStorage.setItem(VERSION_KEY, String(version));
+  } catch {
+    /* storage unavailable: counted for this session */
+  }
+}
+
+/** The version of the secret list as it is now, at least 1. */
+export function secretsVersion(): number {
+  return (version ||= readVersion());
 }
 
 export function removeSecrets(envId: string, varIds?: string[]): void {
@@ -396,6 +426,16 @@ export function deleteEnv(envId: string): void {
     pendingDeletes.add(envId);
   }
   notify();
+}
+
+/** Resolves when no read of the keychain is under way: it succeeded, failed, or was never started. */
+export async function keychainAnswered(): Promise<void> {
+  while (loadInFlight) await loadInFlight;
+}
+
+/** Values the keychain held that the first load gave up for newer ones. Saved runs may still show them. */
+export function replacedValues(): string[] {
+  return [...replacedAtLoad];
 }
 
 /** Every non-empty secret value, for masking. */
@@ -474,6 +514,8 @@ export function resetSecretStoreForTests(): void {
   pendingClears.clear();
   holds.clear();
   persisted.clear();
+  replacedAtLoad.clear();
+  version = 0;
   epoch = 0;
   if (repumpTimer !== null) clearTimeout(repumpTimer);
   repumpTimer = null;

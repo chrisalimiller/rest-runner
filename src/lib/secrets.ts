@@ -74,21 +74,36 @@ export function currentMasker(): (text: string) => string {
   return (text) => maskSecrets(text, secrets);
 }
 
-/** Copy report data and redact user-controlled strings before any formatting or escaping. */
-export function redactReport<T>(value: T, secrets: readonly string[], field = ""): T {
-  if (typeof value === "string") {
-    // These are structural discriminants consumed by report logic, not user text.
-    if (["status", "end", "method", "type", "nodeType", "kind"].includes(field)) return value;
-    return maskSecrets(value, secrets) as T;
-  }
-  if (Array.isArray(value)) return value.map((v) => redactReport(v, secrets)) as T;
+/** Fixed words, ids and times the app writes and reads back, not text from the user or a server. */
+const STRUCTURAL = /^(status|end|method|type|nodeType|kind|state|how|unit|trigger|source|target|at|id|rerunOf|.*Id|startedAt|finishedAt|sentAt)$/;
+/** Objects whose keys are names someone chose: variables, columns and inputs. */
+const NAMED = new Set(["vars", "scriptVars", "varsBefore", "varsAfter", "before", "after", "inputs", "values"]);
+
+/** `name`, or `name (2)` when another name already became the same text, so two entries stay two. */
+export function freeName(name: string, taken: (name: string) => boolean): string {
+  let free = name;
+  for (let n = 2; taken(free); n++) free = `${name} (${n})`;
+  return free;
+}
+
+/**
+ * Copy report data and redact user-controlled strings before any formatting or escaping.
+ * `inRequests`: what to mask inside a request as it was typed, when that is less than everywhere else.
+ */
+export function redactReport<T>(value: T, secrets: readonly string[], field = "", inRequests: readonly string[] = secrets): T {
+  if (typeof value === "string") return (STRUCTURAL.test(field) ? value : maskSecrets(value, secrets)) as T;
+  if (Array.isArray(value)) return value.map((v) => redactReport(v, secrets, "", inRequests)) as T;
   if (value && typeof value === "object") {
-    const dynamicKeys = ["vars", "scriptVars", "varsBefore", "varsAfter", "before", "after"].includes(field);
+    if ("auth" in value && "params" in value) secrets = inRequests;
+    const named = NAMED.has(field);
     // Transport diagnostics can contain literal credentials the secret store does not know.
     const failedSend = field === "outcome" && "ok" in value && value.ok === false;
-    return Object.fromEntries(Object.entries(value)
-      .filter(([key]) => !failedSend || key !== "detail")
-      .map(([key, entry]) => [dynamicKeys ? maskSecrets(key, secrets) : key, redactReport(entry, secrets, dynamicKeys ? "" : key)])) as T;
+    const out = new Map<string, unknown>();
+    for (const [key, entry] of Object.entries(value)) {
+      if (failedSend && key === "detail") continue;
+      out.set(named ? freeName(maskSecrets(key, secrets), (k) => out.has(k)) : key, redactReport(entry, secrets, named ? "" : key, inRequests));
+    }
+    return Object.fromEntries(out) as T;
   }
   return value;
 }

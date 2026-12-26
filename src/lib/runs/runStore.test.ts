@@ -1,0 +1,451 @@
+// The real store on an in-memory IndexedDB. Each test starts with an empty database.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildRerunInput, DEFAULT_BATCH_OPTIONS, runBatch, type BatchItemResult, type SendFn } from "../batch";
+import { newRequest } from "../defaults";
+import type { FlowRun, FlowStep } from "../flows/types";
+import { deleteFlowRun, flowListings, getFlowRun, listFlowRuns, saveFlowRun } from "../flows/flowRunStore";
+import { forgetSecretsForTests, rememberSecrets } from "../redactStorage";
+import { buildRun, type Run } from "../run";
+import { captureRunEnvironment, captureRunValues } from "../runEnvironment";
+import { getRun, listRuns, saveRun } from "../runStore";
+import { SECRET_MASK } from "../secrets";
+import { createFakeBackend, initSecretStore, resetSecretStoreForTests, setBackend, setSecrets, whenFlushed } from "../secretStore";
+import { newSuite } from "../testing/suites";
+import { buildTestRun, type TestRun } from "../testing/testRun";
+import { deleteTestRun, getTestRun, listTestRuns, saveTestRun } from "../testing/testRunStore";
+import type { CaseResult } from "../testing/types";
+import { getLookup, saveLookup } from "../tools/lookupStore";
+import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
+import type { HistoryEntry, RequestDef } from "../types";
+import { flowRecord, itemKey, suiteRecord, type KeyedItem, type RunCounts, type RunItems, type StoredRun } from "./record";
+import { appendPieces, clearRuns, closeRunsForTests, listListings, listRunPage, onRunsRemoved, readRun, RunWriter, runUsage, scrubRuns, setPinned, trimRuns } from "./runStore";
+import { ALL_STORES, PIECES, RUNS, RUNS_DB } from "./trim";
+
+const DAY = 24 * 60 * 60_000;
+const ago = (days: number, ms = 0) => new Date(Date.now() - days * DAY + ms).toISOString();
+
+beforeAll(async () => {
+  await installFakeIndexedDb();
+});
+beforeEach(() => {
+  const stored = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v), removeItem: (k: string) => void stored.delete(k) });
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  await closeRunsForTests();
+  await new Promise((resolve) => (indexedDB.deleteDatabase(RUNS_DB).onsuccess = resolve));
+  resetSecretStoreForTests();
+  forgetSecretsForTests();
+  vi.unstubAllGlobals();
+});
+
+/** The desktop app with a keychain that holds `stored`. */
+async function desktop(stored: Record<string, Record<string, string>> = {}, delayMs = 0) {
+  vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
+  const backend = createFakeBackend();
+  for (const [env, vars] of Object.entries(stored)) backend.data.set(env, JSON.stringify(vars));
+  if (delayMs) {
+    const read = backend.readEnv.bind(backend);
+    backend.readEnv = async (id) => {
+      await new Promise((r) => setTimeout(r, delayMs));
+      return read(id);
+    };
+  }
+  setBackend(backend);
+  const ready = initSecretStore();
+  if (!delayMs) await ready;
+  return { backend, ready };
+}
+
+function openRaw(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(RUNS_DB);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+/** Every stored byte as text. */
+async function allStored(): Promise<string> {
+  const db = await openRaw();
+  const tx = db.transaction(ALL_STORES);
+  const lists = await Promise.all(ALL_STORES.map((s) => new Promise<unknown[]>((resolve) => (tx.objectStore(s).getAll().onsuccess = (e) => resolve((e.target as IDBRequest<unknown[]>).result)))));
+  db.close();
+  return JSON.stringify(lists, (_k, v) => (v instanceof Uint8Array ? new TextDecoder().decode(v) : v));
+}
+
+function caseResult(id: string, extra: Partial<CaseResult> = {}): CaseResult {
+  return { iteration: 0, rowIndex: null, repeatIndex: 0, caseId: id, caseName: id, caseIndex: 0, vars: {}, checks: [], passed: true, notes: [], startedAt: ago(0), durationMs: 1, ...extra };
+}
+function suiteRun(id: string, startedAt = ago(0), results = [caseResult("c1")], suiteId = "s1"): TestRun {
+  return { ...buildTestRun({ id, suite: { ...newSuite("Smoke"), id: suiteId }, columns: [], iterations: 1, startedAt, finishedAt: startedAt, end: "completed", results }), environmentName: "" };
+}
+const suiteCounts = (passed: number): RunCounts => ({ unit: "case runs", passed, failed: 0, planned: 10 });
+const response = (body: string, status = 200) => ({ status, statusText: "", headers: [] as [string, string][], body, durationMs: 1, sizeBytes: body.length });
+
+async function csvRun(id: string, def: RequestDef, rows: Record<string, string>[], send: SendFn, env = {}): Promise<Run> {
+  const results: BatchItemResult[] = [];
+  await runBatch(def, rows, { ...DEFAULT_BATCH_OPTIONS, concurrency: 1 }, send, (r) => results.push(r), new AbortController().signal, env);
+  return buildRun({ id, request: def, csvName: "rows.csv", columns: Object.keys(rows[0]), totalRows: rows.length, options: DEFAULT_BATCH_OPTIONS, startedAt: ago(0), finishedAt: ago(0), end: "completed", results, missingPlaceholders: [] });
+}
+
+function flowRun(id: string, startedAt: string, suites: { suiteId: string; startedAt: string }[]): FlowRun {
+  const step = (index: number, child?: TestRun): FlowStep => ({ index, nodeId: `n${index}`, nodeType: child ? "run-suite" : "start", label: `Step ${index}`, status: "done", startedAt, durationMs: 1, varsBefore: {}, varsAfter: {}, notes: [], ...(child ? { child } : {}) });
+  return {
+    id, kind: "flow", flowId: "f1", flowName: "Nightly", trigger: "manual", startedAt, finishedAt: startedAt, end: "passed", steps: 1, passedSteps: 1, failedSteps: 0,
+    flow: { id: "f1", name: "Nightly", description: "", nodes: [], edges: [] }, vars: {}, log: [],
+    stepList: [step(0), ...suites.map((s, i) => step(i + 1, suiteRun(`child-${id}-${i}`, s.startedAt, undefined, s.suiteId)))],
+  };
+}
+
+describe("saving and reading", () => {
+  it("gives every kind back as it was saved", async () => {
+    const csv = await csvRun("csv", { ...newRequest(), url: "https://api.test/{{id}}" }, [{ id: "1" }, { id: "2" }], async (request) => ({ request, sentAt: ago(0), ok: true, response: response("{}") }));
+    await saveRun(csv);
+    expect(await getRun("csv")).toEqual(JSON.parse(JSON.stringify(csv)));
+    const suite = suiteRun("suite");
+    await saveTestRun(suite);
+    expect(await getTestRun("suite")).toEqual(JSON.parse(JSON.stringify(suite)));
+    const flow = flowRun("flow", ago(0), [{ suiteId: "s1", startedAt: ago(0) }]);
+    await saveFlowRun(flow);
+    expect(await getFlowRun("flow")).toEqual(JSON.parse(JSON.stringify(flow)));
+    expect([await listRuns(), await listTestRuns(), await listFlowRuns()].map((l) => l.length)).toEqual([1, 2, 1]);
+  });
+
+  it("keeps more than the last 50 suite runs", async () => {
+    for (let i = 0; i < 60; i++) await saveTestRun(suiteRun(`r${i}`, ago(1, i * 1000)));
+    expect((await listTestRuns()).map((r) => r.id)).toEqual(Array.from({ length: 60 }, (_, i) => `r${59 - i}`));
+  });
+
+  it("saving a run again takes the place of the first, and keeps its pin", async () => {
+    await saveTestRun(suiteRun("r", ago(0), [caseResult("c1"), caseResult("c2")]));
+    await setPinned("r", true);
+    await saveTestRun(suiteRun("r", ago(0), [caseResult("c3")]));
+    expect((await getTestRun("r"))!.results.map((r) => r.caseId)).toEqual(["c3"]);
+    expect((await listRunPage())[0].pinnedAt).toBeDefined();
+  });
+
+  it("goes on after a page of runs that started together, without a gap or a repeat", async () => {
+    const same = ago(1);
+    for (let i = 0; i < 7; i++) await saveTestRun(suiteRun(`same-${i}`, same));
+    const seen: string[] = [];
+    for (let last: StoredRun | undefined; ; ) {
+      const page = await listRunPage(last, 3);
+      if (!page.length) break;
+      seen.push(...page.map((r) => r.id));
+      last = page.at(-1);
+    }
+    expect(seen).toEqual([6, 5, 4, 3, 2, 1, 0].map((i) => `same-${i}`));
+  });
+
+  it("finds the last run of a suite by when the suite started, also inside flows, with its results stored once", async () => {
+    // The flow that started first ran the suite last.
+    await saveFlowRun(flowRun("new-flow", ago(1, 5000), [{ suiteId: "s1", startedAt: ago(1, 6000) }]));
+    await saveFlowRun(flowRun("old-flow", ago(1, 0), [{ suiteId: "s1", startedAt: ago(1, 8000) }, { suiteId: "s1", startedAt: ago(1, 9000) }]));
+    await saveTestRun(suiteRun("by-hand", ago(1, 7000)));
+    expect((await listListings("suite:s1")).map((l) => [l.runId, l.step])).toEqual([["old-flow", 2], ["old-flow", 1], ["by-hand", -1], ["new-flow", 1]]);
+    const [last] = await listTestRuns();
+    expect(last).toMatchObject({ id: "old-flow:2", source: { flowRunId: "old-flow" } });
+    const report = await getTestRun("old-flow:2");
+    expect(report!.results).toHaveLength(1);
+    // What FlowsApp does after it saved the flow run.
+    await saveTestRun(report!);
+    expect(await listTestRuns()).toHaveLength(4);
+    await deleteTestRun("old-flow:2");
+    expect((await listTestRuns())[0].id).toBe("old-flow:1");
+    expect((await getFlowRun("old-flow"))!.stepList).toHaveLength(3);
+    await deleteFlowRun("old-flow");
+    expect((await listTestRuns()).map((r) => r.id)).toEqual(["by-hand", "new-flow:1"]);
+  });
+});
+
+describe("a run that is written while it goes on", () => {
+  const listings = () => [];
+  const item = (id: string): KeyedItem => ({ key: itemKey.caseRun(caseResult(id)), item: caseResult(id) });
+  const caseIds = async (id: string) => ((await readRun(id))!.items as CaseResult[]).map((r) => r.caseId);
+
+  it("keeps what was written when the app closes, and says what may be missing", async () => {
+    const { head } = suiteRecord(suiteRun("cut", ago(40)));
+    const writer = new RunWriter(head, suiteCounts(0), { listings });
+    writer.add(item("c1"), suiteCounts(1));
+    await vi.waitFor(async () => expect(await caseIds("cut")).toEqual(["c1"]), { timeout: 4000 });
+    // Done, but its two seconds are not over when the app closes.
+    writer.add(item("c2"), suiteCounts(2));
+    await trimRuns();
+    await closeRunsForTests();
+    const saved = (await readRun("cut"))!;
+    expect((saved.items as CaseResult[]).map((r) => r.caseId)).toEqual(["c1"]);
+    expect(saved.run.summary.state).toMatchObject({ at: "broken", error: "The app closed during this run. The last results may be missing." });
+    expect(saved.run.summary.counts.passed).toBe(1);
+    // Only now is it old enough to go.
+    await trimRuns();
+    expect(await readRun("cut")).toBeUndefined();
+    clearTimeout((writer as unknown as { timer: ReturnType<typeof setTimeout> }).timer);
+  });
+
+  it("writes at once when 1 MB waits, and the rest at the end", async () => {
+    const { head } = suiteRecord(suiteRun("big"));
+    const writer = new RunWriter(head, suiteCounts(0), { listings });
+    writer.add({ key: "case:big", item: caseResult("big", { notes: ["x".repeat(1024 * 1024)] }) }, suiteCounts(1));
+    writer.add(item("small"), suiteCounts(2));
+    await writer.finish(head);
+    const saved = (await readRun("big"))!;
+    expect((saved.items as CaseResult[]).map((r) => r.caseId)).toEqual(["big", "small"]);
+    expect(saved.run).toMatchObject({ nextSeq: 3, summary: { state: { at: "ended" } }, trimAt: saved.run.startedAt });
+  });
+
+  it("a later item with the same key replaces the earlier one in its place", async () => {
+    const run = flowRun("rows", ago(0), []);
+    const [step] = run.stepList;
+    const { head } = flowRecord(run);
+    await appendPieces({ head, items: [{ key: itemKey.step(0), item: step }, { key: itemKey.step(1), item: { ...step, index: 1 } }], state: { at: "running" }, listings: flowListings });
+    await appendPieces({ head, items: [{ key: itemKey.step(0), item: { ...step, rowResult: "passed" } }], listings: flowListings });
+    expect(((await readRun("rows"))!.items as FlowStep[]).map((s) => [s.index, s.rowResult])).toEqual([[0, "passed"], [1, undefined]]);
+  });
+});
+
+describe("30 days, 1 GB and pins", () => {
+  it("removes by age, then the oldest above the size, and never a pinned or running run", async () => {
+    await saveTestRun(suiteRun("pinned", ago(29)));
+    await setPinned("pinned", true);
+    await appendPieces({ ...suiteRecord(suiteRun("running", ago(60))), state: { at: "running" }, listings: () => [] });
+    for (const [id, days] of [["a", 5], ["b", 4], ["c", 3]] as const) await saveTestRun(suiteRun(id, ago(days)));
+    const size = (await listRunPage()).find((r) => r.id === "c")!.bytes;
+    await trimRuns(Date.now() + 25.5 * DAY, { ageMs: 30 * DAY, bytes: 1024 ** 3 });
+    expect((await listRunPage()).map((r) => r.id)).toEqual(["b", "c"].reverse().concat("pinned", "running"));
+    await trimRuns(Date.now(), { ageMs: 30 * DAY, bytes: size });
+    expect((await listRunPage()).map((r) => r.id)).toEqual(["c", "pinned", "running"]);
+    expect((await listListings("suite")).map((l) => l.runId)).toEqual(["c", "pinned"]);
+    await setPinned("pinned", false);
+    await trimRuns(Date.now(), { ageMs: 30 * DAY, bytes: size });
+    expect((await listRunPage()).map((r) => r.id)).toEqual(["c", "running"]);
+  });
+
+  it("counts the bytes it stored", async () => {
+    await saveTestRun(suiteRun("r", ago(0), [caseResult("c1", { notes: ["💡".repeat(8)] })]));
+    const db = await openRaw();
+    const pieces = await new Promise<{ json: Uint8Array }[]>((resolve) => (db.transaction(PIECES).objectStore(PIECES).getAll().onsuccess = (e) => resolve((e.target as IDBRequest).result)));
+    db.close();
+    const bytes = pieces.reduce((n, p) => n + p.json.byteLength, 0);
+    expect(await runUsage()).toEqual({ runs: 1, bytes, pinnedRuns: 0, pinnedBytes: 0 });
+    await setPinned("r", true);
+    expect(await runUsage()).toEqual({ runs: 1, bytes, pinnedRuns: 1, pinnedBytes: bytes });
+  });
+
+  it("a pin saved after the run was picked for removal wins", async () => {
+    await saveTestRun(suiteRun("old", ago(29)));
+    const cursor = IDBIndex.prototype.openKeyCursor;
+    let pinning: Promise<void> | undefined;
+    vi.spyOn(IDBIndex.prototype, "openKeyCursor").mockImplementation(function (this: IDBIndex, ...args) {
+      // Its transaction waits behind the read that picks, and before the one that removes.
+      if (this.name === "trim") pinning ??= Promise.resolve().then(() => setPinned("old", true));
+      return cursor.apply(this, args);
+    });
+    await trimRuns(Date.now() + 10 * DAY);
+    await pinning;
+    expect((await listRunPage()).map((r) => r.id)).toEqual(["old"]);
+  });
+
+  describe("when the storage is full", () => {
+    /** Refuses pieces of `id` while fewer than `room` runs have been removed in the same transaction. */
+    function fillStorage(id: string, room: number) {
+      const removed = new WeakMap<IDBTransaction, number>();
+      const remove = IDBObjectStore.prototype.delete;
+      vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementation(function (this: IDBObjectStore, key) {
+        if (this.name === RUNS && key !== id) removed.set(this.transaction, (removed.get(this.transaction) ?? 0) + 1);
+        return remove.call(this, key);
+      });
+      const put = IDBObjectStore.prototype.put;
+      vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, value, ...rest) {
+        if (this.name === PIECES && value.runId === id && (removed.get(this.transaction) ?? 0) < room) throw new DOMException("full", "QuotaExceededError");
+        return put.call(this, value, ...rest);
+      });
+    }
+
+    it("the oldest tenth makes room for the new run", async () => {
+      for (let i = 0; i < 11; i++) await saveTestRun(suiteRun(`old-${String(i).padStart(2, "0")}`, ago(5, i)));
+      fillStorage("new", 2);
+      await saveTestRun(suiteRun("new"));
+      expect((await listRunPage()).map((r) => r.id).sort()).toEqual(["new", ...Array.from({ length: 9 }, (_, i) => `old-${String(i + 2).padStart(2, "0")}`)]);
+    });
+
+    it("nothing old is lost when there is still no room, and the error says so", async () => {
+      await saveTestRun(suiteRun("old", ago(5)));
+      fillStorage("new", Infinity);
+      await expect(saveTestRun(suiteRun("new"))).rejects.toThrow("no room left");
+      expect((await listRunPage()).map((r) => r.id)).toEqual(["old"]);
+      expect((await getTestRun("old"))!.results).toHaveLength(1);
+    });
+  });
+
+  it("Clear hides runs until its Undo is gone, and leaves pinned and newer ones", async () => {
+    for (const [i, id] of ["a", "b", "late-pin", "pinned"].entries()) await saveTestRun(suiteRun(id, ago(1, i * 1000)));
+    await setPinned("pinned", true);
+    const listener = vi.fn();
+    const stop = onRunsRemoved(listener);
+    const cleared = await clearRuns();
+    expect(cleared.count).toBe(3);
+    expect((await listTestRuns()).map((r) => r.id)).toEqual(["pinned"]);
+    expect((await runUsage()).runs).toBe(1);
+    cleared.undo();
+    expect(await listTestRuns()).toHaveLength(4);
+    const again = await clearRuns();
+    await saveTestRun(suiteRun("new"));
+    await setPinned("late-pin", true);
+    await again.commit();
+    expect((await listTestRuns()).map((r) => r.id)).toEqual(["new", "pinned", "late-pin"]);
+    expect(listener).toHaveBeenCalled();
+    stop();
+  });
+});
+
+describe("secrets", () => {
+  const secret = "made-up-secret-value";
+
+  it("masks a value that was changed while the run went on", async () => {
+    await desktop();
+    setSecrets("env", { token: secret });
+    captureRunEnvironment(null); // the run starts
+    setSecrets("env", { token: "another-made-up-value" });
+    await saveTestRun(suiteRun("r", ago(0), [caseResult("c1", { notes: [`got ${secret}`] })]));
+    expect(await allStored()).not.toContain(secret);
+  });
+
+  it("waits for the keychain, then masks with what it held, also when that was replaced before", async () => {
+    const { ready } = await desktop({ env: { token: secret } }, 50);
+    setSecrets("env", { token: "typed-before-the-answer" });
+    const saving = saveTestRun(suiteRun("r", ago(0), [caseResult("c1", { notes: [secret, "typed-before-the-answer"] })]));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(await allStored()).toBe("[[],[],[]]");
+    await Promise.all([saving, ready]);
+    const stored = await allStored();
+    expect(stored).not.toContain(secret);
+    expect(stored).not.toContain("typed-before-the-answer");
+    expect((await listRunPage())[0].maskedAt).toBeGreaterThan(0);
+  });
+
+  it("a run saved while the keychain could not be read is masked once it can", async () => {
+    const { backend } = await desktop({ env: { token: secret } });
+    resetSecretStoreForTests();
+    setBackend({ ...backend, available: async () => { throw new Error("locked"); } });
+    expect(await initSecretStore()).toBe("unavailable");
+    await saveTestRun(suiteRun("r", ago(0), [caseResult("c1", { notes: [secret] })]));
+    expect((await listRunPage())[0].maskedAt).toBe(0);
+    resetSecretStoreForTests();
+    setBackend(backend);
+    await initSecretStore();
+    expect(await scrubRuns()).toBe(1);
+    expect(await allStored()).not.toContain(secret);
+  });
+
+  it("the scrub finds every older piece, the head, the summary and the lists, and does each run once", async () => {
+    await desktop();
+    const run = { ...suiteRun("r", ago(0), [caseResult("c1", { passed: false, checks: [{ name: secret, passed: false, source: "assertion" }] })]), suiteName: secret, csvName: `${secret}.csv` };
+    const record = suiteRecord(run);
+    const listings = (head: Parameters<Parameters<typeof appendPieces>[0]["listings"]>[0]) => (head.kind === "suite" ? [{ runId: "r", step: -1, lists: [], row: { suiteName: head.run.suiteName } }] : []);
+    const values = { environmentId: "e", environmentName: "Local", values: { host: `https://${secret}.test`, plain: "x" }, withheld: [] };
+    await appendPieces({ ...record, state: { at: "running" }, listings, environment: values });
+    setSecrets("env", { token: secret });
+    // A later piece knows the secret; the first one must still be found.
+    await appendPieces({ ...record, items: [{ key: "case:2", item: caseResult("c2", { notes: [secret] }) }], listings, environment: values });
+    expect(await allStored()).toContain(secret);
+    expect(await scrubRuns()).toBe(1);
+    expect(await allStored()).not.toContain(secret);
+    expect((await listRunPage())[0].summary).toMatchObject({ subject: { name: SECRET_MASK }, cause: `c1: ${SECRET_MASK}`, environment: { values: { plain: "x" }, withheld: ["host"] } });
+    expect(await scrubRuns()).toBe(0);
+  });
+
+  it("goes on after an interrupted scrub, and keeps the size right", async () => {
+    await desktop();
+    const notes = [secret, "x".repeat(1024 * 1024)];
+    await saveTestRun(suiteRun("r", ago(0), [caseResult("c1", { notes }), caseResult("c2", { notes, iteration: 1 })]));
+    setSecrets("env", { token: secret });
+    const put = IDBObjectStore.prototype.put;
+    let writes = 0;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, value, ...rest) {
+      if (this.name === PIECES && ++writes === 2) throw new Error("stopped");
+      return put.call(this, value, ...rest);
+    });
+    expect(await scrubRuns()).toBe(0);
+    spy.mockRestore();
+    expect(await allStored()).toContain(secret);
+    expect(await scrubRuns()).toBe(1);
+    const stored = await allStored();
+    expect(stored).not.toContain(secret);
+    const [run] = await listRunPage();
+    const pieces = (JSON.parse(stored) as [unknown, { json: string }[]])[1];
+    expect(run.bytes).toBe(pieces.reduce((n, p) => n + new TextEncoder().encode(p.json).byteLength, 0));
+  });
+
+  it("masks a secret in names too, and keeps two names that become the same apart", async () => {
+    await desktop();
+    const secret = "hidden-made-up-value"; // a name with "secret" in it is left out anyway
+    setSecrets("env", { token: secret, other: "second-made-up-value" });
+    const { values, withheld } = captureRunValues({ id: "e", name: `Env ${secret}`, vars: [`a-${secret}`, "a-second-made-up-value", `token-${secret}`].map((key, i) => ({ id: String(i), key, value: `v${i}`, enabled: true })) });
+    expect(values).toEqual({ [`a-${SECRET_MASK}`]: "v0", [`a-${SECRET_MASK} (2)`]: "v1" });
+    expect(withheld).toEqual([`token-${SECRET_MASK}`]);
+    await saveLookup({ id: "l", toolId: "t", toolName: secret, startedAt: ago(0), inputs: { [secret]: "ordinary", "second-made-up-value": "too" }, stopped: false, results: [] });
+    expect((await getLookup("l"))!.inputs).toEqual({ [SECRET_MASK]: "ordinary", [`${SECRET_MASK} (2)`]: "too" });
+    expect(await allStored()).not.toContain(secret);
+  });
+
+  it("masks credentials as they were sent, and leaves the request as typed", async () => {
+    const def: RequestDef = { ...newRequest(), url: "https://api.test/{{id}}", auth: { type: "basic", username: "ada", password: "typed-made-up-password" } };
+    const echo: SendFn = async (request) => ({ request, sentAt: ago(0), ok: true, response: response(request.headers.map((h) => h.join(": ")).join("\n") + " typed-made-up-password") });
+    await saveRun(await csvRun("basic", def, [{ id: "1" }], echo));
+    const run = (await getRun("basic"))!;
+    const encoded = btoa("ada:typed-made-up-password");
+    expect(JSON.stringify(run.entries)).not.toContain(encoded);
+    expect(JSON.stringify(run.entries)).not.toContain("typed-made-up-password");
+    expect(run.request.auth).toEqual(def.auth);
+
+    const apiKey: RequestDef = { ...newRequest(), url: "https://api.test/{{id}}", auth: { type: "apikey", key: "who", value: "{{plain}}", addTo: "query" } };
+    await saveRun(await csvRun("query", apiKey, [{ id: "1" }], async (request) => ({ request, sentAt: ago(0), ok: true, response: response(`you are ${new URL(request.url).searchParams.get("who")}`) }), { plain: "made up & sent" }));
+    const [entry] = (await getRun("query"))!.entries;
+    expect(entry.outcome.request.url).toBe(`https://api.test/1?who=${SECRET_MASK}`);
+    expect(entry.outcome.ok && entry.outcome.response.body).toBe(`you are ${SECRET_MASK}`);
+  });
+
+  it("a row value with a secret is left out and named, so that no re-run can send the mask", async () => {
+    await desktop();
+    setSecrets("env", { token: secret });
+    await saveRun(await csvRun("rows", { ...newRequest(), url: "https://api.test/{{id}}" }, [{ id: "1", access: secret }], async (request) => ({ request, sentAt: ago(0), ok: true, response: response("", 500) })));
+    const items = (await readRun("rows"))!.items as RunItems["csv"][];
+    expect(items[0]).toMatchObject({ vars: { id: "1" }, withheld: ["access"] });
+    // What a re-run builds from the stored rows. The environment's value is used, because no column hides it.
+    expect(buildRerunInput(items).rows).toEqual([{ id: "1" }]);
+    // The report still shows that the column had a value.
+    expect((await getRun("rows"))!.entries[0].vars).toEqual({ id: "1", access: SECRET_MASK });
+  });
+
+  it("says when a secret was masked inside the saved definition", async () => {
+    await desktop();
+    setSecrets("env", { token: secret });
+    const run = suiteRun("r");
+    await saveTestRun({ ...run, suite: { ...run.suite, data: { name: "rows.csv", text: `key\n${secret}` } } });
+    await saveTestRun(suiteRun("clean"));
+    expect(Object.fromEntries((await listRunPage()).map((r) => [r.id, r.summary.definitionMasked]))).toEqual({ r: true, clean: undefined });
+  });
+
+  it("a single send follows the history rule, with its name masked in the summary", async () => {
+    await desktop();
+    setSecrets("env", { token: secret });
+    const def = { ...newRequest(), name: secret, url: "https://api.test/{{path}}" };
+    const entry: HistoryEntry = { id: "send", sentAt: ago(0), status: null, method: "GET", url: `https://api.test/${secret}`, error: `no ${secret}`, def };
+    await appendPieces({ head: { kind: "send", entry }, items: [], listings: () => [] });
+    const { head, run } = (await readRun("send"))!;
+    expect(head).toMatchObject({ entry: { url: `https://api.test/${SECRET_MASK}`, error: `no ${SECRET_MASK}`, def } });
+    expect(run.summary).toMatchObject({ subject: { name: SECRET_MASK, url: `https://api.test/${SECRET_MASK}` }, cause: `no ${SECRET_MASK}` });
+  });
+
+  it("does not mask ids and times, which the app needs to find things again", async () => {
+    await desktop();
+    setSecrets("env", { token: ago(0).slice(0, 4), other: "suite-one" });
+    rememberSecrets();
+    const run = suiteRun("suite-one-run", ago(0), undefined, "suite-one");
+    await saveTestRun(run);
+    expect(await getTestRun("suite-one-run")).toMatchObject({ id: "suite-one-run", suiteId: "suite-one", startedAt: run.startedAt });
+    await whenFlushed();
+  });
+});

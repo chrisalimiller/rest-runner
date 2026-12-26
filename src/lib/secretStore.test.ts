@@ -200,7 +200,8 @@ describe("browser fallback", () => {
     await whenFlushed();
     expect(JSON.parse(store.get("rest-runner.dev-secrets")!)).toEqual({ e1: { v1: "dev" } });
     expect(fake.writes).toEqual([]);
-    expect(local.setItem).not.toHaveBeenCalled();
+    // Only the count of changes, never a value.
+    expect(local.setItem.mock.calls).toEqual([["rest-runner.secrets-version", "2"]]);
   });
 
   it("restores from sessionStorage and survives missing storage", async () => {

@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { SendFn } from "../batch";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
 import type { PreparedRequest, SendOutcome } from "../types";
-import { lookupForStorage, MAX_LOOKUP_BODY, restoreBodies } from "./lookupStore";
+import { redactRunForStorage } from "../redactStorage";
+import { MAX_LOOKUP_BODY, restoreBodies, trimLookup } from "./lookupStore";
 import { sampleFindRequest, sampleReply, sampleTool } from "./sample";
 import { SessionRegistry, ToolSession, type LookupDeps } from "./session";
 import type { CallResult, LookupRecord, Tool } from "./types";
+
+/** What a saved lookup holds. */
+const lookupForStorage = (record: LookupRecord, secrets?: readonly string[]) => redactRunForStorage(trimLookup(record), secrets);
 
 /** A fake server: sample replies, or `replies[url suffix]` when set; records what was sent. */
 function server() {
