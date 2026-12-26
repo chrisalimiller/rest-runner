@@ -295,6 +295,17 @@ body.dragging-split {
   color: var(--danger);
 }
 
+/* Windows contrast themes replace the hover fills with the page's own colour, so hover takes the system highlight,
+   as the native caption buttons do. */
+@media (forced-colors: active) {
+  .win-controls button:hover,
+  .win-controls button.close:hover {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
 .win-controls svg {
   width: 10px;
   height: 10px;

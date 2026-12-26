@@ -329,6 +329,19 @@
   transform: scaleX(1);
 }
 
+/* Contrast themes drop background colours, and with them the open section's rule and a pressed button's fill. */
+@media (forced-colors: active) {
+  .sb-tab.on::before {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .sb-item.on {
+    outline: 1px solid Highlight;
+    outline-offset: -3px;
+  }
+}
+
 .sb-tab.on svg {
   color: var(--brand);
 }
