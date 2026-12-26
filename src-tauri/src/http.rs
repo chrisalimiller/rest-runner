@@ -503,7 +503,7 @@ mod tests {
         }
         let client = reqwest::Client::builder().no_proxy()
             .dns_resolver(Arc::new(TimedOutResolver)).build().unwrap();
-        let error = client.get("http://api.test/").send().await.unwrap_err();
+        let error = client.get("https://api.test/").send().await.unwrap_err();
         assert!(error.is_connect() && error.is_timeout(), "{error:?}");
         let error = HttpError::from_reqwest(error);
         assert_eq!(serde_json::to_value(&error.kind).unwrap(), "connection-timeout");

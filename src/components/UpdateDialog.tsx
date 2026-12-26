@@ -33,18 +33,22 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   const [limitError, setLimitError] = useState("");
   const [timeout, setTimeoutText] = useState(() => String(getRequestTimeoutSeconds()));
   const [timeoutError, setTimeoutError] = useState("");
-  const [focusTimeout, setFocusTimeout] = useState(false);
+  const [focusField, setFocusField] = useState<"limit" | "timeout" | null>(null);
+  const limitInput = useRef<HTMLInputElement>(null);
   const timeoutInput = useRef<HTMLInputElement>(null);
   const found = useRef<FoundUpdate | null>(null);
   const supported = canUpdate();
   const working = state.kind === "checking" || state.kind === "downloading" || state.kind === "installing";
 
   useEffect(() => {
-    if (!focusTimeout) return;
-    timeoutInput.current?.focus({ preventScroll: true });
-    timeoutInput.current?.scrollIntoView({ block: "center" });
-    setFocusTimeout(false);
-  }, [focusTimeout]);
+    if (!focusField) return;
+    const target = focusField === "limit" ? limitInput : timeoutInput;
+    const focus = () => target.current?.focus({ preventScroll: true });
+    focus();
+    target.current?.scrollIntoView({ block: "center" });
+    requestAnimationFrame(focus);
+    setFocusField(null);
+  }, [focusField]);
 
   useEffect(() => {
     let live = true;
@@ -114,7 +118,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
     if (limitSaved && timeoutSaved) onClose();
     else {
       setPage("general");
-      if (!timeoutSaved) setFocusTimeout(true);
+      setFocusField(!limitSaved ? "limit" : "timeout");
     }
   };
 
@@ -166,11 +170,11 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
             <section className="settings-block">
               <label className="update-setting">
                 <span>Response size limit (bytes)</span>
-                <input type="number" min={1} max={MAX_RESPONSE_LIMIT} step={1} value={limit} aria-invalid={limitError ? true : undefined} aria-describedby="response-limit-help"
+                <input ref={limitInput} type="number" min={1} max={MAX_RESPONSE_LIMIT} step={1} value={limit} aria-invalid={limitError ? true : undefined} aria-describedby={limitError ? "response-limit-help response-limit-error" : "response-limit-help"}
                   onChange={(e) => { setLimit(e.target.value); setLimitError(""); }} onBlur={saveLimit} />
               </label>
               <p id="response-limit-help" className="muted small">Largest decoded response body a request may return, up to {MAX_RESPONSE_LIMIT.toLocaleString("en-US")}. Larger responses fail instead of being shown. Default: {DEFAULT_RESPONSE_LIMIT.toLocaleString("en-US")}.</p>
-              {limitError && <p role="alert" className="update-error">{limitError}</p>}
+              {limitError && <p id="response-limit-error" role="alert" className="update-error">{limitError}</p>}
             </section>
             <section className="settings-block">
               <label className="update-setting">
