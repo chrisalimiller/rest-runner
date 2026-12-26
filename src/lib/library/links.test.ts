@@ -91,12 +91,35 @@ describe("the first start with suites from 0.3", () => {
     expect(data.has(OLD_SUITES_KEY)).toBe(false);
   });
 
-  it("keeps the old text when a later start cannot read all cases", () => {
+  it.each([
+    ["one case", (text: string) => text.replace('"kind":"linked"', '"kind":"other"')],
+    ["anything", (text: string) => text.slice(0, 200)],
+  ])("takes the old text when the next start cannot read %s, and gives it up once a start has read all", (_, spoil) => {
     const text = start();
-    loadSuites(find);
-    data.set(SUITES_KEY, data.get(SUITES_KEY)!.replace('"kind":"linked"', '"kind":"other"'));
-    loadSuites(find);
+    const suites = loadSuites(find);
+    data.set(SUITES_KEY, spoil(data.get(SUITES_KEY)!));
+    const back = loadSuites(find);
+    expect(back).toEqual(suites);
     expect(data.get(OLD_SUITES_KEY)).toBe(text);
+    // The store writes the lists again after a start.
+    saveSuites(back);
+    expect(loadSuites(find)).toEqual(suites);
+    expect(data.has(OLD_SUITES_KEY)).toBe(false);
+  });
+
+  it("takes each case from its own suite, also when a copy of the suite has the same case ids", () => {
+    const [one] = JSON.parse(start()) as TestSuite[];
+    const copy = { ...one, id: "copy", cases: one.cases.map((c) => ({ ...c, request: { ...c.request, body: "of the copy" } })) };
+    data.set(SUITES_KEY, JSON.stringify([one, copy]));
+    const suites = loadSuites(find);
+    data.set(SUITES_KEY, data.get(SUITES_KEY)!.replaceAll('"kind":"linked"', '"kind":"other"'));
+    expect(loadSuites(find)).toEqual(suites);
+  });
+
+  it("does not bring back a case that was deleted since", () => {
+    start();
+    saveSuites(loadSuites(find).map((s) => ({ ...s, cases: [] })));
+    expect(loadSuites(find)[0].cases).toEqual([]);
   });
 
   it("loses nothing without room for both, and stores the links with the first change", () => {

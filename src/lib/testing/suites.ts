@@ -93,15 +93,18 @@ function readOldCase(rest: CaseRest, request: unknown, sourceRequestId: string |
   return own?.kind === "own" ? { ...rest, request: own.request, sourceRequestId } : null;
 }
 
-/** Reads stored suites of either shape and drops what cannot be used. A case with a whole request is linked to the saved request it came from. */
-export function cleanSuites(input: unknown, find: FindRequest): SavedSuite[] {
+/**
+ * Reads stored suites of either shape and drops what cannot be used. A case with a whole request is linked to the saved request it
+ * came from. One whose request cannot be read takes the one it has in `spare`.
+ */
+export function cleanSuites(input: unknown, find: FindRequest, spare: SavedCase[] = []): SavedSuite[] {
   return readSuites<SavedCase>(input, (rest, x, sourceId) => {
     if (!isCaseRequest(x)) {
       const old = readOldCase(rest, x, sourceId);
       return old && migrateCase(old, find);
     }
-    const request = cleanCaseRequest(x);
-    return request && { ...rest, request };
+    const request = cleanCaseRequest(x) ?? spare.find((c) => c.id === rest.id)?.request;
+    return request ? { ...rest, request } : null;
   });
 }
 
@@ -138,15 +141,20 @@ let sameAsOldText: SavedSuite[] | null = null;
 
 /**
  * The first start with suites in the old form stores them in the new one. It keeps the old text until a later start has read the
- * new form. Without room for both, the old text stays as it is until the user changes a suite or a saved request.
+ * new form whole, and takes from it what that start cannot read. Without room for both, the old text stays as it is until the user changes a suite or a saved request.
  */
 export function loadSuites(find: FindRequest): SavedSuite[] {
-  const stored = load<unknown>(SUITES_KEY, []);
+  const stored = load<unknown>(SUITES_KEY, null);
   const suites = cleanSuites(stored, find);
   if (!hasOldCases(stored)) {
-    // A text that could not be read whole is no reason to give up the old one.
-    if (readText(SUITES_KEY) && countCases(stored) === countCases(suites)) putBackText(OLD_SUITES_KEY, null);
-    return suites;
+    if (readText(OLD_SUITES_KEY) === null) return suites;
+    if (countCases(stored) === countCases(suites)) {
+      putBackText(OLD_SUITES_KEY, null);
+      return suites;
+    }
+    const old = cleanSuites(load<unknown>(OLD_SUITES_KEY, []), find);
+    // Per suite: a copy of a suite has the same case ids.
+    return Array.isArray(stored) ? stored.flatMap((s) => cleanSuites([s], find, old.find((o) => o.id === s?.id)?.cases)) : old;
   }
   if (!putBackText(OLD_SUITES_KEY, readText(SUITES_KEY)) || !saveSuites(suites)) {
     putBackText(OLD_SUITES_KEY, null);
