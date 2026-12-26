@@ -39,7 +39,7 @@ async function asDesktop(page: Page, platform: "Win32" | "MacIntel" = "Win32") {
 }
 
 const many = [...environments, { ...environments[0], id: "sample", name: "Sample" }];
-const smoke = suite("smoke", "Smoke checks", [testCase("one", "List people", "{{baseUrl}}/people", [assertion("a", "status", "", "equals", "200")])]);
+const smoke = suite("smoke", "Smoke checks", [testCase("one", "List people", "{{baseUrl}}/people", [assertion("a", "status", "", "eq", "200")])]);
 
 const SIZES = [
   { width: 900, height: 600 },
@@ -126,7 +126,7 @@ test("U29 quick open keeps its field while there is room", async ({ app }) => {
 
 test("U36 the environment picker opens on the current environment", async ({ app }) => {
   const { page } = app;
-  await app.open({ environments: many, environment: "sample" });
+  await app.open({ environments: many, more: { "active-environment": "sample" } });
   await app.root.locator(".env-picker-btn").click();
   const search = page.getByRole("combobox", { name: "Search environments" });
   await expect(search).toBeFocused();
