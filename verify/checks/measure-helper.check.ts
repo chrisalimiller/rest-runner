@@ -26,3 +26,9 @@ test("a step that takes 200 ms shows 200 ms, and at most the frame it ends on", 
     if (kind === "at once") expect(numbers.longTaskMs).toBeGreaterThanOrEqual(199);
   }
 });
+
+test("a `done` that is never true says so, with the name of the step", async ({ app, measure }) => {
+  test.setTimeout(6_000);
+  await app.page.goto(blank);
+  await expect(measure("press a key", { run: () => app.page.keyboard.press("a"), done: () => false })).rejects.toThrow("press a key: `done` was not true within 3 s after the step.");
+});

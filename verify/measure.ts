@@ -1,5 +1,5 @@
 // For checks that fail on a number. Import `test` from here instead of from "./check". See README.md.
-import type { Page } from "@playwright/test";
+import { errors, type Page } from "@playwright/test";
 import { expect, test as base } from "./check";
 import { overLimits, summarize, takeMeasureTurn, type Limits, type Numbers, type Run } from "./lib/measure.mjs";
 
@@ -78,12 +78,14 @@ function arm(page: Page, done: Step["done"]) {
   }).toString()})(${done ? `(${done.toString()})` : "null"})`);
 }
 
-async function once(page: Page, step: Step): Promise<Run> {
+async function once(page: Page, name: string, step: Step, wait: number): Promise<Run> {
   await step.reset?.();
   await arm(page, step.done);
   await step.run();
   await page.evaluate(() => window.__rrMeasure!.finish());
-  await page.waitForFunction(() => window.__rrMeasure!.result, undefined, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__rrMeasure!.result, undefined, { timeout: wait }).catch((error) => {
+    throw error instanceof errors.TimeoutError ? new Error(`${name}: \`done\` was not true within ${wait / 1000} s after the step.`) : error;
+  });
   const result = await page.evaluate(() => window.__rrMeasure!.result!);
   return { ...result, elements: step.count ? await page.locator(step.count).count() : null };
 }
@@ -102,7 +104,9 @@ export const test = base.extend<{ measure: (name: string, step: Step) => Promise
   measure: async ({ app }, use, info) => {
     await use(async (name, step) => {
       const runs: Run[] = [];
-      for (let i = 0; i <= (step.times ?? 5); i++) runs.push(await once(app.page, step));
+      // Shorter than the test's own time, which would end the test without naming the step.
+      const wait = Math.min(30_000, info.timeout / 2);
+      for (let i = 0; i <= (step.times ?? 5); i++) runs.push(await once(app.page, name, step, wait));
       runs.shift();
       const numbers = summarize(name, runs);
       info.annotations.push({ type: "measure", description: JSON.stringify(numbers) });
