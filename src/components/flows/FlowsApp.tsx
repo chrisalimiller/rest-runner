@@ -23,7 +23,7 @@ import { saveTestRun } from "../../lib/testing/testRunStore";
 import { deleteFlowRun, getFlowRun, listFlowRuns, saveFlowRun } from "../../lib/flows/flowRunStore";
 import { newFlow, nodeLabel, shownSteps } from "../../lib/flows/flows";
 import { readFlowItems } from "../../lib/flows/items";
-import { libraryStore, updateList, useLibrary } from "../../lib/library/libraryStore";
+import { libraryStore, maskAnswers, updateList, useLibrary } from "../../lib/library/libraryStore";
 import { nextDueAfter } from "../../lib/flows/schedule";
 import { planScheduledRuns, type SchedulesState } from "../../lib/flows/scheduledRuns";
 import type { Flow, FlowNode, FlowRun, FlowRunSummary } from "../../lib/flows/types";
@@ -486,7 +486,7 @@ export function FlowsApp({ active, shell, command }: Props) {
       const { stored } = libraryStore.update((now) => {
         result = importFlowsFile(text, now);
         const [added, replaced] = result.counts.suites;
-        return { ...now, flows: result.flows, suites: added + replaced > 0 ? result.suites : now.suites, collections: result.collections };
+        return { ...now, flows: result.flows, suites: added + replaced > 0 ? result.suites : now.suites, collections: maskAnswers(result.collections) };
       }, { onlyIfStored: true });
       if (!stored) throw new Error("local storage is full");
       setNotice(describeImport(file.name, result.counts));

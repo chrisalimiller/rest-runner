@@ -1,10 +1,11 @@
 // What the live store must not make worse: secrets in files and storage, Undo of an import, and what a flow runs.
 import fs from "node:fs";
 import type { TestInfo } from "@playwright/test";
+import type { Collection } from "../../src/lib/collections";
 import type { Environment } from "../../src/lib/environments";
 import type { Flow } from "../../src/lib/flows/types";
 import type { Tool } from "../../src/lib/tools/types";
-import { environments, expect, test, type App } from "../check";
+import { environments, expect, request, saved, test, type App } from "../check";
 
 const OLD = "made-up-old-token-7f3a";
 const NEW = "made-up-new-token-91bc";
@@ -30,17 +31,30 @@ const lookup: Tool = {
   settings: { environment: { kind: "follow" }, runOnOpen: false, keepHistory: false },
 };
 
-/** Gives the secret another value in the Variables panel, as after a token ran out. */
+const file = (content: object) => ({ name: "import.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ app: "rest-runner", version: 1, exportedAt: "", ...content })) });
+const workspace = (content: object) => file({ kind: "workspace", version: 4, collections: [], environments: [], suites: [], flows: [], tools: [], ...content });
+
+async function bringIn(app: App, content: object, answer?: string) {
+  await app.command("Import…");
+  const dialog = app.page.getByRole("dialog", { name: "Import" });
+  await dialog.locator("input[type=file]").setInputFiles(workspace(content));
+  await dialog.getByRole("button", { name: "Review" }).click();
+  if (answer) await dialog.getByText(answer, { exact: true }).click();
+  await dialog.getByRole("button", { name: /^Import \d/ }).click();
+  await expect(dialog.getByRole("heading", { name: "Import finished" })).toBeVisible();
+  return dialog;
+}
+
+/** Gives the secret another value, as after a token ran out. */
 async function changeToken(app: App) {
-  await app.command("Toggle Variables panel");
-  const panel = app.page.getByLabel("Variables", { exact: true });
-  await panel.getByRole("button", { name: "All", exact: true }).click();
-  await panel.getByRole("button", { name: /^Edit token/ }).click();
-  const value = panel.getByLabel(/^Value of token/);
+  await app.section("Requests");
+  await app.page.getByRole("button", { name: "Edit environments" }).click();
+  const dialog = app.page.getByRole("dialog", { name: "Environments" });
+  const value = dialog.getByLabel("token value (secret)");
+  await value.click();
   await value.fill(NEW);
-  await value.press("Enter");
+  await dialog.getByRole("button", { name: "Done" }).click();
   await expect.poll(async () => JSON.stringify(await app.stored("environments"))).toContain(NEW);
-  await app.command("Toggle Variables panel");
 }
 
 async function exported(app: App, info: TestInfo, menu: string, item: string) {
@@ -75,3 +89,36 @@ test("a token that was replaced since stays out of flow and tool files", async (
   expect(tools).toContain("Example 1");
   expect.soft(tools, "the tool file").not.toContain(OLD);
 });
+
+const signedIn = (() => {
+  const def = request("whoami", "{{baseUrl}}/me", { name: "Who am I" });
+  const response = { status: 200, statusText: "OK", headers: [], body: JSON.stringify({ token: OLD }), truncated: false };
+  return { ...saved(def), examples: [{ id: "x", name: "Signed in", request: { ...def, id: "x" }, response }] };
+})();
+const along = { requests: [{ collectionName: "Theirs", folderPath: [], node: signedIn }] };
+const imports: Record<string, (app: App) => Promise<void>> = {
+  "the Import dialog": async (app) => {
+    const dialog = await bringIn(app, { collections: [{ id: "theirs", name: "Theirs", items: [signedIn] }] });
+    await dialog.getByRole("button", { name: "Done" }).click();
+  },
+  "a flow file": (app) => importInto(app, "Flows", { kind: "flows", flows: [], suites: [], ...along }),
+  "a tool file": (app) => importInto(app, "Tools", { kind: "tools", tools: [], ...along }),
+};
+async function importInto(app: App, section: "Flows" | "Tools", content: object) {
+  await app.section(section);
+  const chooser = app.page.waitForEvent("filechooser");
+  await app.root.getByRole("button", { name: "Import", exact: true }).first().click();
+  await (await chooser).setFiles(file(content));
+}
+
+for (const [way, bring] of Object.entries(imports))
+  test(`an answer from ${way} is masked in memory too, so a replaced token is never stored`, async ({ app }) => {
+    await app.open({ environments: withToken });
+    await bring(app);
+    await expect.poll(async () => JSON.stringify(await app.stored("collections"))).toContain("Signed in");
+    expect(JSON.stringify(await app.stored("collections"))).not.toContain(OLD);
+    await changeToken(app);
+    await app.command("New collection");
+    await expect.poll(async () => (await app.stored<Collection[]>("collections")).length).toBe(3);
+    expect(JSON.stringify(await app.stored("collections"))).not.toContain(OLD);
+  });

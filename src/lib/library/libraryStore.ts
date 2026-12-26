@@ -2,7 +2,7 @@ import { useRef, useSyncExternalStore } from "react";
 import { COLLECTIONS_KEY, loadCollections, type Collection } from "../collections";
 import { loadFlows, saveFlows } from "../flows/flows";
 import type { Flow } from "../flows/types";
-import { TABS_KEY } from "../redactStorage";
+import { redactCollectionsForStorage, TABS_KEY } from "../redactStorage";
 import { saveOverDrafts, type StoredTabs } from "../requestTabs";
 import { load, save } from "../storage";
 import { loadSuites, saveSuites } from "../testing/suites";
@@ -99,6 +99,12 @@ export function createLibraryStore(): LibraryStore {
 }
 
 export const libraryStore = createLibraryStore();
+
+/**
+ * For collections that take in requests from a file. Masks known secrets in example answers in memory too: a secret that is replaced
+ * later is no longer known, and the next save would write it as it is.
+ */
+export const maskAnswers = (collections: Collection[]) => redactCollectionsForStorage(collections) as Collection[];
 
 /** Changes one list. See `LibraryStore.update`. */
 export function updateList<K extends LibraryList>(list: K, change: (now: LibraryState[K]) => LibraryState[K]): void {

@@ -1,6 +1,6 @@
 import { loadEnvironments, saveEnvironments } from "./environments";
 import { FLOWS_KEY, holdSchedulePin, loadFlows, pinFollowingSchedules } from "./flows/flows";
-import { libraryStore } from "./library/libraryStore";
+import { libraryStore, maskAnswers } from "./library/libraryStore";
 import { isString, load, save } from "./storage";
 import type { Workspace } from "./workspace";
 
@@ -14,7 +14,8 @@ export function readWorkspace(): Workspace {
 /** Saves every part, or none when storage refuses one of them. */
 export function writeWorkspace({ environments, ...items }: Workspace): boolean {
   const before = readWorkspace();
-  if (!libraryStore.update((now) => ({ ...now, ...items }), { onlyIfStored: true }).stored) return false;
+  const collections = maskAnswers(items.collections);
+  if (!libraryStore.update((now) => ({ ...now, ...items, collections }), { onlyIfStored: true }).stored) return false;
   if (saveEnvironments(environments)) return true;
   // The keychain takes secrets even when local storage refuses the rest, so the old ones go back too.
   saveEnvironments(before.environments);

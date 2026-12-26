@@ -7,7 +7,7 @@ import { lostLockNote, environmentDeps, resolveToolEnvironment, type Environment
 import { requireStoredWrites, storePendingWrites, UNSAVED_FIRST } from "../../lib/pendingWrites";
 import { useEnvironments, type EnvironmentsChange } from "../useEnvironments";
 import type { RequestLookup } from "../../lib/flows/flows";
-import { libraryStore, useLibrary, type LibraryState } from "../../lib/library/libraryStore";
+import { libraryStore, maskAnswers, useLibrary, type LibraryState } from "../../lib/library/libraryStore";
 import { subscribeCertificates } from "../../lib/certificates";
 import { getRequestTimeoutSeconds, getResponseLimit, sendRequest } from "../../lib/http";
 import { saveTextFile } from "../../lib/saveFile";
@@ -674,7 +674,7 @@ export function ToolsApp({ active, shell, command }: Props) {
       let result!: ToolsImport;
       const importInto = (now: LibraryState): LibraryState => {
         result = importToolsFile(text, { ...now, environments: loadEnvironments() });
-        return { ...now, tools: result.tools, collections: result.collections };
+        return { ...now, tools: result.tools, collections: maskAnswers(result.collections) };
       };
       if (!updateLibrary(importInto, { onlyIfStored: true })) throw new Error("local storage is full");
       result.replacedIds.forEach((id) => dropDraft(id));
