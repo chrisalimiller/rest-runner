@@ -131,7 +131,7 @@ test("lines dropped in the middle of a suite description go in there, and Undo t
   await expect(field).toHaveValue("Runs once for each row.");
 });
 
-// ---- found in the review of the shell and dialogs pull request: these fail at 6194909 ----
+// ---- found in the review of the shell and dialogs pull request ----
 
 test("dropping lines into a suite description works where document.caretPositionFromPoint is missing", async ({ app }) => {
   // Safari, and so the macOS app's web view, has it only from 26.2.
@@ -177,6 +177,43 @@ test("the reports of a scheduled flow keep the schedule's time as it was saved",
   }
 });
 
+for (const [who, label, shown] of [
+  ["a schedule without a name", undefined, "Daily at 09:30 PM"],
+  ["a name the user typed, though it looks like a schedule", "Daily at 21:30", "Daily at 21:30"],
+] as const)
+  test(`the run panel and report show ${who} as "${shown}"`, async ({ app }) => {
+    await app.page.clock.install({ time: new Date("2026-12-25T21:29:50Z") });
+    const [schedule] = nightly.nodes;
+    await app.open(openFlow([{ ...schedule, label }]));
+    const panel = app.root.getByRole("complementary", { name: "Flow run" });
+    const report = panel.getByRole("button", { name: "Open report" });
+    await expect(async () => {
+      await app.page.clock.runFor(5_000);
+      await expect(report).toBeVisible({ timeout: 500 });
+    }).toPass();
+    const inPanel = panel.locator(".flow-step-name");
+    await expect(inPanel).toHaveText(shown);
+    await inPanel.click();
+    await expect(panel.locator(".flow-step-body p")).toHaveText("Started by its schedule: Daily at 09:30 PM.");
+    await report.click();
+    await expect(app.root.locator(".flow-report-detail h3")).toHaveText(shown);
+    await expect(app.root.locator(".flow-report-steps td.col-step")).toContainText(shown);
+    await expect(app.root.locator(".flow-report-notes li")).toHaveText("Started by its schedule: Daily at 09:30 PM.");
+  });
+
+test("a zoomed out schedule step shows AM or PM at 900x600", async ({ app }) => {
+  await app.page.setViewportSize({ width: 900, height: 600 });
+  // Wide enough that the whole flow is shown zoomed out, with the steps compact.
+  const wait = (id: string, x: number): FlowNode => ({ id, type: "wait", position: { x, y: 160 }, ms: 1 });
+  await app.open(openFlow([start, wait("a", 340), wait("b", 600), daily("daily", 340, "21:30")]));
+  const name = app.root.locator(".flow-node.compact.type-schedule .flow-node-compact-label > span");
+  await expect(name).toBeVisible();
+  await view(app);
+  await app.shot("compact-schedule-900");
+  await expect(name).toHaveText("Daily at 09:30 PM");
+  expect(await name.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+});
+
 test("the clock on a flow's schedule chip is as wide as it is high", async ({ app }) => {
   await app.page.setViewportSize({ width: 900, height: 600 });
   await app.open({ section: "flows", flows: [nightly], more: { "flow-open": "nightly" } });
@@ -195,5 +232,11 @@ test("typing in the middle of a sticky note stays there however fast the keys co
   await box.click();
   await box.evaluate((e) => (e as HTMLTextAreaElement).setSelectionRange(5, 5));
   await app.page.keyboard.type(" the quick brown fox");
+  await expect(box).toHaveValue("First the quick brown fox last");
+  // Undo and Redo of the flow change the note from outside, to texts it has held before.
+  await box.evaluate((e) => (e as HTMLTextAreaElement).blur());
+  await app.page.keyboard.press("Control+z");
+  await expect(box).toHaveValue("First last");
+  await app.page.keyboard.press("Control+y");
   await expect(box).toHaveValue("First the quick brown fox last");
 });

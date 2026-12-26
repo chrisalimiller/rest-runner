@@ -106,7 +106,6 @@ async function everyView(app: App, visit: (name: string) => Promise<void>) {
   await visit("certificates");
   await page.getByRole("button", { name: "Close Certificates" }).click();
 
-  // Testing
   await app.section("Testing");
   await root.getByRole("button", { name: "Run suite" }).click();
   await expect(root.getByRole("button", { name: "Open report" }).first()).toBeVisible();
@@ -122,12 +121,12 @@ async function everyView(app: App, visit: (name: string) => Promise<void>) {
   await root.getByRole("button", { name: /Back to/ }).click();
   await dialog("run-settings", () => root.getByRole("button", { name: /Run settings/ }).click());
 
-  // Flows
   await app.section("Flows");
   await root.getByRole("button", { name: /^Run( ·|$)/ }).click();
   await expect(root.getByRole("button", { name: /Open report/ }).first()).toBeVisible();
   await visit("flows");
   await root.locator('.react-flow__node[data-id="daily"]').click();
+  await expect(root.getByRole("complementary", { name: "Step settings" })).toBeVisible();
   await visit("flows-schedule-settings");
   await escape();
   await root.locator('.react-flow__node[data-id="get"]').click();
@@ -138,7 +137,6 @@ async function everyView(app: App, visit: (name: string) => Promise<void>) {
   await visit("flows-report");
   await root.getByRole("button", { name: /Back to flow/ }).click();
 
-  // Tools
   await app.section("Tools");
   await root.getByRole("button", { name: "Look up", exact: true }).click();
   await expect(root.getByText("Ada").first()).toBeVisible();
@@ -153,7 +151,10 @@ async function everyView(app: App, visit: (name: string) => Promise<void>) {
   await dialog("shortcuts", () => app.command("Keyboard shortcuts"));
   await dialog("settings", () => root.getByRole("button", { name: "Settings and about" }).click());
   await dialog("environments", () => root.getByRole("button", { name: "Edit environments" }).click());
-  await dialog("curl", () => app.command("Import from cURL…"), () => page.locator('[role="dialog"] textarea').fill("curl http://api.example.test/local/people -H 'Accept: */*'"));
+  await dialog("curl", () => app.command("Import from cURL…"), async () => {
+    await page.locator('[role="dialog"] textarea').fill("curl http://api.example.test/local/people -H 'Accept: */*'");
+    await expect(page.locator(".curl-swaps li").first()).toBeVisible();
+  });
   await dialog("import", () => app.command("Import…"));
   await dialog("save", async () => {
     await app.command("New request");
@@ -418,7 +419,7 @@ test("U24 pictures", async ({ app, api }) => {
   await app.shot("U24");
 });
 
-// ---- the same three rules in what the later branches added ----
+// ---- the same three rules in history rows, batch results, Undo notices and Retry questions ----
 
 test("U24 U25 U28 hold in history rows, batch results, Undo notices, the empty Flows screen and Retry questions", async ({ app, api }) => {
   test.setTimeout(120_000);
