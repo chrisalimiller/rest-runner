@@ -54,6 +54,7 @@ for (const slip of [1, 2]) {
     await app.page.mouse.move(b.x + 8 + slip, b.y + 12);
     await app.page.mouse.up();
     await app.page.waitForTimeout(450);
+    await app.shot(`slip-${slip}px`);
     await expect.soft(app.root.getByRole("complementary", { name: "Step settings" })).toBeVisible({ timeout: 1000 });
     const after = (await step.boundingBox())!;
     expect(after.x + after.width).toBeLessThanOrEqual(edge);
@@ -99,6 +100,8 @@ test("typing in the middle of a note stays in the middle", async ({ app }) => {
   await box.click();
   await box.evaluate((e) => (e as HTMLTextAreaElement).setSelectionRange(5, 5));
   await app.page.keyboard.type("abc", { delay: 150 });
+  await app.page.waitForTimeout(200);
+  await app.shot("note-caret");
   await expect(box).toHaveValue("Firstabc last", { timeout: 1000 });
 });
 
@@ -132,5 +135,6 @@ test("coming back to a flow after picking a problem does not open the step again
   };
   await open("Two");
   await open("One");
+  await app.shot("back-to-the-flow");
   await expect(settings).toBeHidden();
 });

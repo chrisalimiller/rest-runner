@@ -417,3 +417,53 @@ test("U24 pictures", async ({ app, api }) => {
   await app.command("Toggle Variables panel");
   await app.shot("U24");
 });
+
+// ---- the same three rules in what the later branches added ----
+
+test("U24 U25 U28 hold in history rows, batch results, Undo notices, the empty Flows screen and Retry questions", async ({ app, api }) => {
+  test.setTimeout(120_000);
+  const { page, root } = app;
+  await page.setViewportSize({ width: 1280, height: 850 });
+  const found: string[] = [];
+  const visit = async (name: string) => {
+    await app.shot(`later-${name}`);
+    for (const t of [...(await glyphs(app)), ...(await shouting(app)), ...(await otherClocks(app))]) found.push(`${name}: ${t}`);
+  };
+  const def = request("old", "{{baseUrl}}/people", { name: "" });
+  const hours = [1, 26, 24 * 40];
+  const history = hours.map((h, i) => ({ id: `h${i}`, method: "GET", url: "http://api.example.test/local/people", def, status: i ? 500 : null, durationMs: 5, sentAt: new Date(Date.now() - h * 3_600_000).toISOString(), ...(i ? {} : { error: "No connection.", notSent: true }) }));
+
+  api.on("GET /local/people/1", { json: { name: "Ada" } });
+  api.on("GET /local/people/2", { status: 500, json: { error: "down" } });
+  await app.open(seed({ more: { history } }));
+  await root.getByText("Get person", { exact: true }).first().click();
+  await app.command("Run with CSV");
+  await root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2") });
+  await root.getByRole("button", { name: "Run 2 requests" }).click();
+  await expect(root.getByRole("button", { name: /Open in run explorer/ })).toBeVisible();
+  await visit("batch-results");
+  await root.getByRole("tab", { name: "History", exact: true }).click();
+  await expect(root.locator(".hist-row")).toHaveCount(3);
+  await visit("history");
+  await page.keyboard.press("Control+k");
+  await page.getByRole("button", { name: "Clear history" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  await visit("history-cleared");
+
+  await app.section("Flows");
+  await root.getByRole("button", { name: "Flow actions" }).first().click();
+  await page.getByRole("menuitem", { name: "Delete flow" }).click();
+  await expect(root.getByRole("button", { name: "Create a flow" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo", exact: true }).last()).toBeVisible();
+  await visit("flows-empty");
+
+  api.on("GET /production/people/1", { status: 500, json: { error: "down" } });
+  await app.open(seed({ section: "tools", environment: "production", more: { "tools-mode": "build" } }));
+  await root.getByRole("button", { name: /^Run with sample/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Run with sample on Production" }).click();
+  await root.getByRole("button", { name: /^(Retry|Run lookup again)$/ }).first().click();
+  await expect(page.getByRole("dialog", { name: /on Production\?$/ })).toBeVisible();
+  await visit("retry-question");
+  expect(found).toEqual([]);
+});
