@@ -2951,3 +2951,16 @@ table.results.row-picker-table tr.rp-filters th {
   --ui-scale: 1.1;
   --type-scale: 1.08;
 }
+
+.batch .results-list {
+  container: batch-list / inline-size;
+}
+
+/* Under 354px the URL column is narrower than the 20 characters its labels count on, so they wrap. */
+@container batch-list (max-width: 353px) {
+  .batch td.url-cell,
+  .batch td.url-cell * {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

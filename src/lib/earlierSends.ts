@@ -118,13 +118,3 @@ export function statusTone(status: number | null): "ok" | "redirect" | "warn" | 
   if (status >= 400 && status < 500) return "warn";
   return "bad";
 }
-
-/** The path and query from the recorded send. Older malformed URLs remain readable. */
-export function sentPath(url: string): string {
-  try {
-    const target = new URL(url);
-    return target.pathname + target.search;
-  } catch {
-    return url;
-  }
-}
