@@ -28,9 +28,10 @@ export interface LibraryStore {
    * alone as they are.
    *
    * When storage refuses a change of one list, the change stays in memory and is written with the next one. A change of several lists
-   * belongs together, so a refusal changes nothing, in memory or in storage. `onlyIfStored` asks the same for one list.
+   * belongs together, so a refusal changes nothing, in memory or in storage. `onlyIfStored` asks the same for one list. `also` writes
+   * something outside the library that belongs with the change, after the lists. Its refusal (false) counts like that of a list.
    */
-  update(change: (now: LibraryState) => LibraryState, options?: { onlyIfStored?: boolean }): { stored: boolean };
+  update(change: (now: LibraryState) => LibraryState, options?: { onlyIfStored?: boolean; also?: () => boolean }): { stored: boolean };
   /** Writes a list again if storage does not have it as it is now. False when it is still refused. */
   store(list: LibraryList): boolean;
 }
@@ -76,23 +77,26 @@ export function createLibraryStore(): LibraryStore {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    update(change, { onlyIfStored = false } = {}) {
+    update(change, { onlyIfStored = false, also } = {}) {
       const now = get();
       const next = change(now);
       const changed = LISTS.filter((list) => next[list] !== now[list]);
-      if (changed.length === 0) return { stored: true };
+      if (changed.length === 0) return { stored: also?.() ?? true };
       const before = stored;
       const wasWaiting = [...waiting];
       const refused = changed.findIndex((list) => !keep(list, next));
-      if (refused !== -1 && (onlyIfStored || changed.length > 1)) {
-        const notPutBack = changed.slice(0, refused).filter((list) => !keep(list, before));
+      const complete = refused === -1 && (also?.() ?? true);
+      if (!complete && (onlyIfStored || also || changed.length > 1)) {
+        const written = refused === -1 ? changed : changed.slice(0, refused);
+        // Last one first: storage goes back through sizes that fitted on the way.
+        const notPutBack = written.reverse().filter((list) => !keep(list, before));
         waiting.clear();
         for (const list of [...wasWaiting, ...notPutBack]) waiting.add(list);
         return { stored: false };
       }
       state = next;
       for (const listener of [...listeners]) listener();
-      return { stored: refused === -1 };
+      return { stored: complete };
     },
     store: (list) => !waiting.has(list) || keep(list, get()),
   };

@@ -6,14 +6,17 @@ import { libraryStore, updateList } from "./libraryStore";
 
 const data = new Map<string, string>();
 let refused: string[] = [];
+/** Text that is too long for storage. */
+let tooLong: string | null = null;
 beforeEach(() => {
   data.clear();
   refused = [];
+  tooLong = null;
   vi.stubGlobal("localStorage", {
     getItem: (k: string) => data.get(k) ?? null,
     removeItem: (k: string) => void data.delete(k),
     setItem: (k: string, v: string) => {
-      if (refused.includes(k)) throw new Error("full");
+      if (refused.includes(k) || (tooLong && v.includes(tooLong))) throw new Error("full");
       data.set(k, v);
     },
   });
@@ -52,6 +55,21 @@ describe("an import through the library store", () => {
     await expect(commitImport(choices())).rejects.toThrow("local storage is full");
     expect(libraryStore.get()).toEqual(before);
     expect(JSON.stringify([...data].filter(([k]) => k !== "rest-runner.environments").sort())).toBe(texts);
+  });
+
+  it("changes nothing when the environments are refused while an earlier change waits for room", async () => {
+    tooLong = "A long text";
+    updateList("suites", (list) => list.map((s) => ({ ...s, description: "A long text" })));
+    const before = libraryStore.get();
+    refused = ["rest-runner.environments"];
+    const replace = choices().map((c) => (c.item.kind === "suite" ? { ...c, name: "Mine", resolution: "replace" as const } : c));
+    const text = data.get("rest-runner.test-suites");
+    await expect(commitImport(replace)).rejects.toThrow("local storage is full");
+    expect(libraryStore.get()).toEqual(before);
+    expect(data.get("rest-runner.test-suites")).toBe(text);
+    tooLong = null;
+    expect(libraryStore.store("suites")).toBe(true);
+    expect(data.get("rest-runner.test-suites")).toContain("A long text");
   });
 
   it("can be undone later when storage refuses the Undo", async () => {

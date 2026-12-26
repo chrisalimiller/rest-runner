@@ -180,6 +180,37 @@ describe("when storage refuses", () => {
     expect(names(reloaded().suites)).toEqual(["One", "Two", "Three"]);
   });
 
+  it("changes nothing when what belongs with the change is refused, also with an earlier change waiting", () => {
+    const store = start();
+    refused = [SUITES_KEY];
+    store.update(addSuite("Three"));
+    refused = [];
+    const before = store.get();
+    const texts = new Map(data);
+    const heard = vi.fn();
+    store.subscribe(heard);
+    const empty = (): LibraryState => ({ collections: [], suites: [], flows: [], tools: [] });
+    expect(store.update(empty, { also: () => false })).toEqual({ stored: false });
+    expect(store.get()).toBe(before);
+    expect(new Map(data)).toEqual(texts);
+    expect(heard).not.toHaveBeenCalled();
+    expect(store.store("suites")).toBe(true);
+    expect(names(reloaded().suites)).toEqual(["One", "Two", "Three"]);
+    expect(store.update(empty, { also: () => true })).toEqual({ stored: true });
+    expect(reloaded()).toEqual(empty());
+  });
+
+  it("puts everything back when each part fits only after the one before it got smaller", () => {
+    const store = start();
+    const long = "x".repeat(4000);
+    store.update((now) => ({ ...now, suites: now.suites.map((s) => ({ ...s, description: long })) }));
+    room = [...data.values()].reduce((n, v) => n + v.length, 0) + 100;
+    const texts = new Map(data);
+    const swap = (now: LibraryState): LibraryState => ({ ...now, suites: [], flows: now.flows.map((f) => ({ ...f, description: long + long })) });
+    expect(store.update(swap, { also: () => false })).toEqual({ stored: false });
+    expect(new Map(data)).toEqual(texts);
+  });
+
   it("gives up closed drafts for collections, as before", () => {
     const store = start();
     const draft = (id: string) => ({ id, def: { ...newRequest(), body: "x".repeat(2000) }, pinned: false, preview: false });

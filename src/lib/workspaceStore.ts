@@ -13,14 +13,15 @@ export function readWorkspace(): Workspace {
 
 /** Saves every part, or none when storage refuses one of them. */
 export function writeWorkspace({ environments, ...items }: Workspace): boolean {
-  const before = readWorkspace();
+  const before = loadEnvironments();
   const collections = maskAnswers(items.collections);
-  if (!libraryStore.update((now) => ({ ...now, ...items, collections }), { onlyIfStored: true }).stored) return false;
-  if (saveEnvironments(environments)) return true;
-  // The keychain takes secrets even when local storage refuses the rest, so the old ones go back too.
-  saveEnvironments(before.environments);
-  libraryStore.update((now) => ({ ...now, collections: before.collections, suites: before.suites, flows: before.flows, tools: before.tools }));
-  return false;
+  const also = () => {
+    if (saveEnvironments(environments)) return true;
+    // The keychain takes secrets even when local storage refuses the rest, so the old ones go back too.
+    saveEnvironments(before);
+    return false;
+  };
+  return libraryStore.update((now) => ({ ...now, ...items, collections }), { also }).stored;
 }
 
 /** True for a fresh install: nothing saved yet and the first-run screen has not been dealt with. */
