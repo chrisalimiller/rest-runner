@@ -8,6 +8,9 @@ export const RUNS = "runs";
 export const PIECES = "pieces";
 export const LISTINGS = "listings";
 export const ALL_STORES = [RUNS, PIECES, LISTINGS];
+/** One number under MASK_VERSION: it goes up with every added or changed secret, and says nothing about them. */
+export const META = "meta";
+export const MASK_VERSION = "mask-version";
 
 /** `[startedAt, id]`: runs of the same moment have an order too, so a page can go on after any of them. */
 export const BY_START = "start";
@@ -25,6 +28,7 @@ export function upgradeRuns(db: IDBDatabase): void {
   runs.createIndex(BY_PIN, ["pinnedAt", "bytes"]);
   runs.createIndex(BY_STATE, "summary.state.at");
   runs.createIndex(BY_MASK, "maskedAt");
+  db.createObjectStore(META);
   db.createObjectStore(PIECES, { keyPath: ["runId", "seq"] }).createIndex(BY_MASK, ["runId", "maskedAt"]);
   db.createObjectStore(LISTINGS, { keyPath: ["runId", "step"] }).createIndex(BY_LIST, "lists", { multiEntry: true });
 }

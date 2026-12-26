@@ -14,6 +14,8 @@ export interface RunEntry {
   /** 0-based CSV data row. */
   index: number;
   vars: Vars;
+  /** Columns whose value was not saved because it held a secret. In `vars` they show the mask, which must never be sent. */
+  withheld?: string[];
   outcome: SendOutcome;
   failed: boolean;
   /** Plain-language notes about this call, for the explorer and reports. */

@@ -112,7 +112,7 @@ export async function saveLookup(live: LookupRecord, keepHistory = true): Promis
     whole: true,
     listings: () => [listing(record.id, OWN_STEP, "lookup", record.toolId, record.startedAt)],
     // A sample can be older than runs are kept. Its days begin with the import.
-    ...(record.sample ? { trimAt: new Date().toISOString() } : {}),
+    ...(record.sample ? { keptFrom: new Date().toISOString() } : {}),
   });
   return true;
 }

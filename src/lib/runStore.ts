@@ -11,7 +11,7 @@ export async function listRuns(): Promise<RunSummary[]> {
 export async function getRun(id: string): Promise<Run | undefined> {
   const saved = await readRun(id);
   if (saved?.head.kind !== "csv") return undefined;
-  const entries = (saved.items as RunItems["csv"][]).map(({ withheld, ...entry }) => (withheld ? { ...entry, vars: { ...entry.vars, ...Object.fromEntries(withheld.map((name) => [name, SECRET_MASK])) } } : entry));
+  const entries = (saved.items as RunItems["csv"][]).map((entry) => (entry.withheld ? { ...entry, vars: { ...entry.vars, ...Object.fromEntries(entry.withheld.map((name) => [name, SECRET_MASK])) } } : entry));
   return { ...saved.head.run, entries };
 }
 

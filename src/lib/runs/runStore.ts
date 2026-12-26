@@ -1,8 +1,9 @@
 import { done, openDatabase, result } from "../idb";
-import { knownSecrets, redactHistoryEntry, redactRunForStorage, rememberSecrets, sentCredentials, usableSecrets, withhold } from "../redactStorage";
-import { hydrationEpoch, isHydrated, keychainAnswered, secretsVersion, subscribe } from "../secretStore";
-import { runIdOf, summarize, type KeyedItem, type RunCounts, type RunHead, type RunItem, type RunKind, type RunState, type RunSummary, type StoredListing, type StoredPiece, type StoredRun } from "./record";
-import { ALL_STORES, BY_LIST, BY_MASK, BY_START, BY_STATE, deleteRunIn, LISTINGS, overLimits, pause, pinned, PIECES, removable, removeCandidates, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB, upgradeRuns, type Candidate, type RunLimits } from "./trim";
+import { knownSecrets, redactRunForStorage, rememberSecrets, sentCredentials, usableSecrets, withEncodedForms, withhold } from "../redactStorage";
+import { beforeSecretsAreSaved, hydrationEpoch, isHydrated, keychainAnswered, secretChanges, subscribe } from "../secretStore";
+import { maskSecrets } from "../secrets";
+import { runIdOf, summarize, type KeyedItem, type RunCounts, type RunHead, type RunItem, type RunItems, type RunKind, type RunState, type RunSummary, type StoredListing, type StoredPiece, type StoredRun } from "./record";
+import { ALL_STORES, BY_LIST, BY_MASK, BY_START, BY_STATE, deleteRunIn, LISTINGS, MASK_VERSION, META, overLimits, pause, pinned, PIECES, removable, removeCandidates, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB, upgradeRuns, type Candidate, type RunLimits } from "./trim";
 
 /**
  * Every saved run of every kind, in one IndexedDB database. Only one copy of the app runs (see src-tauri/src/lib.rs),
@@ -22,10 +23,34 @@ const FULL = "there is no room left for it on this computer.";
 let dbPromise: Promise<IDBDatabase> | null = null;
 let recovered = false;
 
+/**
+ * The version of the secret list. Every piece notes the one it was masked with. It is kept beside the runs, so both are
+ * saved or neither is: what the database had when the app started, plus the changes since.
+ */
+let versionAtStart = 1;
+let versionSaved = 0;
+const maskVersion = () => versionAtStart + secretChanges();
+const putVersion = (tx: IDBTransaction) => void tx.objectStore(META).put(maskVersion(), MASK_VERSION);
+
+/** A secret reaches the keychain only after this, so the next start knows that older runs need masking again. */
+async function saveVersion(): Promise<void> {
+  const db = await openRuns();
+  const version = maskVersion();
+  if (version <= versionSaved) return;
+  const tx = db.transaction(META, "readwrite");
+  putVersion(tx);
+  await done(tx);
+  versionSaved = version;
+}
+beforeSecretsAreSaved(saveVersion);
+
 function openRuns(): Promise<IDBDatabase> {
   dbPromise ??= openDatabase(indexedDB, RUNS_DB, 1, upgradeRuns, () => (dbPromise = null))
     .then(async (db) => {
-      if (!recovered) await markBroken(db);
+      if (!recovered) {
+        versionAtStart = versionSaved = (await result(db.transaction(META).objectStore(META).get(MASK_VERSION) as IDBRequest<number | undefined>)) ?? 1;
+        await markBroken(db);
+      }
       recovered = true;
       return db;
     })
@@ -42,7 +67,7 @@ async function markBroken(db: IDBDatabase): Promise<void> {
   const store = tx.objectStore(RUNS);
   const committed = done(tx);
   const cut = await result(store.index(BY_STATE).getAll("running") as IDBRequest<StoredRun[]>);
-  for (const run of cut) store.put({ ...run, summary: { ...run.summary, state: { at: "broken", finishedAt: run.savedAt, error: CLOSED } }, ...(run.pinnedAt ? {} : { trimAt: run.startedAt }) } satisfies StoredRun);
+  for (const run of cut) store.put({ ...run, summary: { ...run.summary, state: { at: "broken", finishedAt: run.savedAt, error: CLOSED } }, ...(run.pinnedAt ? {} : { trimAt: run.keptFrom }) } satisfies StoredRun);
   await committed;
 }
 
@@ -59,28 +84,33 @@ interface Needles {
   keyNames: ReadonlySet<string>;
   /** From the secret store. */
   known: readonly string[];
-  /** Sent by this run, in the form they were sent. A request as it was typed keeps them. */
-  sent: readonly string[];
+  /** Those, and what this run sent, in the form it was sent. A request as it was typed keeps the latter. */
+  all: readonly string[];
+}
+
+function needlesFor(sent: Iterable<string> = [], keyNames: ReadonlySet<string> = new Set()): Needles {
+  const known = withEncodedForms(knownSecrets());
+  return { keyNames, known, all: usableSecrets([...known, ...withEncodedForms([...sent])]) };
 }
 
 function maskItem(kind: RunKind, item: RunItem, needles: Needles): RunItem {
-  const secrets = usableSecrets([...needles.known, ...needles.sent, ...sentCredentials(item, new Set(needles.keyNames))]);
-  if (kind === "csv" && "vars" in item) {
-    const { values, withheld } = withhold(item.vars, secrets);
-    const before = "withheld" in item && Array.isArray(item.withheld) ? item.withheld : [];
-    const all = [...before, ...withheld];
-    item = { ...item, vars: values, ...(all.length ? { withheld: all } : {}) } as RunItem;
+  const own = sentCredentials(item, new Set(needles.keyNames)).filter((c) => !needles.all.includes(c));
+  const secrets = own.length ? usableSecrets([...needles.all, ...withEncodedForms(own)]) : needles.all;
+  if (kind === "csv") {
+    const entry = item as RunItems["csv"];
+    const { values, withheld } = withhold(entry.vars, secrets, entry.withheld);
+    item = { ...entry, vars: values, ...(withheld.length ? { withheld } : {}) };
   }
   return redactRunForStorage(item, secrets, needles.known);
 }
 
 function maskHead(head: RunHead, needles: Needles): { head: RunHead; definitionMasked: boolean } {
-  const secrets = usableSecrets([...needles.known, ...needles.sent]);
-  if (head.kind === "send") return { head: { kind: "send", entry: redactHistoryEntry(head.entry, secrets) }, definitionMasked: false };
+  const secrets = needles.all;
+  // The request stays as typed, as in the history.
+  if (head.kind === "send") return { head: { kind: "send", entry: { ...redactRunForStorage({ ...head.entry, def: null }, secrets), def: head.entry.def } }, definitionMasked: false };
   if (head.kind === "lookup") {
-    const { values, withheld } = withhold(head.run.inputs, secrets);
-    const all = [...(head.run.withheld ?? []), ...withheld];
-    head = { ...head, run: { ...head.run, inputs: values, ...(all.length ? { withheld: all } : {}) } };
+    const { values, withheld } = withhold(head.run.inputs, secrets, head.run.withheld);
+    head = { ...head, run: { ...head.run, inputs: values, ...(withheld.length ? { withheld } : {}) } };
   }
   const masked = redactRunForStorage(head, secrets, needles.known);
   const definition = (h: RunHead) => JSON.stringify(h.kind === "csv" ? h.run.request : h.kind === "suite" ? h.run.suite : h.kind === "flow" ? h.run.flow : null);
@@ -88,8 +118,7 @@ function maskHead(head: RunHead, needles: Needles): { head: RunHead; definitionM
 }
 
 function maskSummary(summary: RunSummary, secrets: readonly string[]): RunSummary {
-  const { values, withheld } = withhold(summary.environment.values ?? {}, secrets);
-  const environment = summary.environment.values ? { ...summary.environment, values, withheld: [...(summary.environment.withheld ?? []), ...withheld] } : summary.environment;
+  const environment = summary.environment.values ? { ...summary.environment, ...withhold(summary.environment.values, secrets, summary.environment.withheld) } : summary.environment;
   return redactRunForStorage({ ...summary, environment }, secrets);
 }
 
@@ -129,15 +158,16 @@ interface Append {
   state?: RunState;
   counts?: RunCounts;
   environment?: RunSummary["environment"];
-  /** Credentials of earlier items of the run. */
-  sent?: readonly string[];
   /** The whole run at once: takes the place of what is stored under its id. */
   whole?: true;
   /** The rows for the lists of Requests, Testing and Flows, from the masked data. */
   listings: (head: RunHead, items: RunItem[]) => StoredListing[];
   /** When its 30 days begin, if not at its start. */
-  trimAt?: string;
+  keptFrom?: string;
 }
+
+/** The credentials each running run has sent so far. */
+const sentBy = new Map<string, ReadonlySet<string>>();
 
 const isFull = (e: unknown) => e instanceof Error && e.name === "QuotaExceededError";
 
@@ -146,29 +176,35 @@ export async function appendPieces(append: Append): Promise<void> {
   const db = await openRuns();
   // Until the keychain has answered, nobody knows what to mask, so the data waits in memory.
   await keychainAnswered();
-  const maskedAt = isHydrated() ? secretsVersion() : 0;
+  const maskedAt = isHydrated() ? maskVersion() : 0;
   const raw = append.items.map((i) => i.item);
   const keyNames = new Set<string>();
   const typed = sentCredentials(append.head, keyNames);
-  const used = new Set([...(append.sent ?? []), ...sentCredentials(raw, keyNames)]);
-  const needles: Needles = { keyNames, known: knownSecrets(), sent: used.size > MAX_SHARED_CREDENTIALS ? typed : [...typed, ...used] };
+  const id = runIdOf(append.head);
+  const before = sentBy.get(id) ?? new Set();
+  const used = new Set([...before, ...typed, ...sentCredentials(raw, keyNames)]);
+  const shared = used.size <= MAX_SHARED_CREDENTIALS;
+  const needles = needlesFor(shared ? used : typed, keyNames);
   const { head, definitionMasked } = maskHead(append.head, needles);
   const items = append.items.map(({ key, item }) => ({ key, item: maskItem(append.head.kind, item, needles) }));
   const plain = items.map((i) => i.item);
   const listings = append.listings(head, plain);
   const summary = maskSummary(
     { ...summarize(head, plain), ...(append.state ? { state: append.state } : {}), ...(append.counts ? { counts: append.counts } : {}), ...(append.environment ? { environment: append.environment } : {}), ...(definitionMasked ? { definitionMasked } : {}) },
-    [...needles.known, ...needles.sent],
+    needles.all,
   );
-  const id = runIdOf(append.head);
+  const keptFrom = append.keptFrom ?? summary.startedAt;
   const headJson = encode(head);
   const packed = pack(items);
   const running = summary.state.at === "running";
+  // An earlier piece may show a credential that only this one tells apart. It is masked there before this piece is saved.
+  if (!append.whole && shared && used.size > before.size) await maskRun(db, id, maskedAt, needles, true);
 
   const write = async (remove: readonly Candidate[]) => {
-    const tx = db.transaction(ALL_STORES, "readwrite");
+    const tx = db.transaction([...ALL_STORES, META], "readwrite");
     const committed = done(tx);
     const put = async () => {
+      putVersion(tx);
       await removeCandidates(tx, remove);
       const runs = tx.objectStore(RUNS);
       const stored = await result(runs.get(id) as IDBRequest<StoredRun | undefined>);
@@ -181,14 +217,15 @@ export async function appendPieces(append: Append): Promise<void> {
       for (const l of listings) tx.objectStore(LISTINGS).put(l);
       runs.put({
         id,
-        summary: { ...summary, ...(before?.summary.cause ? { cause: before.summary.cause } : {}) },
+        summary: { ...summary, ...(before?.summary.cause ? { cause: maskSecrets(before.summary.cause, needles.all) } : {}) },
         startedAt: summary.startedAt,
         bytes: (before ? before.bytes - before.headBytes : 0) + headJson.byteLength + packed.reduce((n, p) => n + p.byteLength, 0),
         headBytes: headJson.byteLength,
         nextSeq: seq,
         savedAt: new Date().toISOString(),
         maskedAt: Math.min(maskedAt, before?.maskedAt ?? maskedAt),
-        ...(stored?.pinnedAt ? { pinnedAt: stored.pinnedAt } : running ? {} : { trimAt: append.trimAt ?? summary.startedAt }),
+        keptFrom,
+        ...(stored?.pinnedAt ? { pinnedAt: stored.pinnedAt } : running ? {} : { trimAt: keptFrom }),
       } satisfies StoredRun);
     };
     // Part of a run is never kept. When the database refused a request, the transaction has the reason.
@@ -212,7 +249,11 @@ export async function appendPieces(append: Append): Promise<void> {
       throw isFull(again) ? new Error(FULL) : again;
     }
   }
-  if (!running) void trimRuns().catch(() => {});
+  if (running) sentBy.set(id, used);
+  else {
+    sentBy.delete(id);
+    void trimRuns().catch(() => {});
+  }
 }
 
 export class RunWriter {
@@ -220,7 +261,6 @@ export class RunWriter {
   private bytes = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private last: Promise<void>;
-  private readonly sent = new Set<string>();
 
   /** Saves the run as running at once. `head` is what is known at the start, its end as if it were stopped now. */
   constructor(
@@ -260,9 +300,8 @@ export class RunWriter {
     const items = this.waiting;
     this.waiting = [];
     this.bytes = 0;
-    for (const c of sentCredentials(items.map((i) => i.item))) this.sent.add(c);
     try {
-      await appendPieces({ ...this.options, head: this.head, items, state, ...(state?.at === "running" ? { counts: this.counts } : {}), sent: [...this.sent] });
+      await appendPieces({ ...this.options, head: this.head, items, state, ...(state?.at === "running" ? { counts: this.counts } : {}) });
     } catch (e) {
       this.waiting = [...items, ...this.waiting];
       throw e;
@@ -362,7 +401,7 @@ export async function setPinned(id: string, pin: boolean): Promise<void> {
     if (!req.result) return;
     const { pinnedAt, trimAt: _trim, ...run } = req.result;
     const running = run.summary.state.at === "running";
-    store.put({ ...run, ...(pin ? { pinnedAt: pinnedAt ?? new Date().toISOString() } : running ? {} : { trimAt: run.startedAt }) } satisfies StoredRun);
+    store.put({ ...run, ...(pin ? { pinnedAt: pinnedAt ?? new Date().toISOString() } : running ? {} : { trimAt: run.keptFrom }) } satisfies StoredRun);
   };
   await done(tx);
 }
@@ -446,15 +485,15 @@ export function scrubRuns(): Promise<number> {
 
 async function scrubOnce(): Promise<number> {
   if (!isHydrated()) return 0;
-  const version = secretsVersion();
-  const needles: Needles = { known: knownSecrets(), sent: [], keyNames: new Set() };
-  if (!needles.known.length) return 0;
   const db = await openRuns();
+  const version = maskVersion();
+  const needles = needlesFor();
+  if (!needles.known.length) return 0;
   const old = await result(db.transaction(RUNS).objectStore(RUNS).index(BY_MASK).getAllKeys(IDBKeyRange.upperBound(version, true)));
   let count = 0;
   for (const id of old as string[]) {
     try {
-      await scrubRun(db, id, version, needles);
+      await maskRun(db, id, version, needles);
       count++;
     } catch {
       /* the run keeps its old version, so the next scrub tries it again */
@@ -463,52 +502,50 @@ async function scrubOnce(): Promise<number> {
   return count;
 }
 
-const piecesBefore = (id: string, version: number) => IDBKeyRange.bound([id, 0], [id, version], false, true);
+const piecesBefore = (id: string, version: number) => IDBKeyRange.bound([id, 0], [id, Math.max(version, 1)], false, true);
 
-async function scrubRun(db: IDBDatabase, id: string, version: number, needles: Needles): Promise<void> {
-  const keys = await result(db.transaction(PIECES).objectStore(PIECES).index(BY_MASK).getAllKeys(piecesBefore(id, version)));
-  let definitionMasked = false;
-  let kind: RunKind | undefined;
+/** Masks the pieces of a run again, one in each transaction: those with an older mask, or `every` one except the head. */
+async function maskRun(db: IDBDatabase, id: string, version: number, needles: Needles, every = false): Promise<void> {
+  const pieces = db.transaction(PIECES).objectStore(PIECES);
+  const keys = await result(every ? pieces.getAllKeys(IDBKeyRange.bound([id, 1], [id, []])) : pieces.index(BY_MASK).getAllKeys(piecesBefore(id, version)));
+  if (every && !keys.length) return;
   for (const key of keys) {
-    const read = db.transaction([RUNS, PIECES]);
-    const [piece, run] = await Promise.all([result(read.objectStore(PIECES).get(key) as IDBRequest<StoredPiece | undefined>), result(read.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>)]);
-    if (!piece || !run) continue;
-    kind = run.summary.subject.kind;
-    let json: Uint8Array;
-    if (piece.seq === 0) {
-      const masked = maskHead(decode<RunHead>(piece), needles);
-      definitionMasked = masked.definitionMasked;
-      json = encode(masked.head);
-    } else {
-      json = encode(decode<KeyedItem[]>(piece).map((i) => ({ key: i.key, item: maskItem(kind!, i.item, needles) })));
-    }
     const tx = db.transaction([RUNS, PIECES], "readwrite");
     const committed = done(tx);
-    const [now, owner] = await Promise.all([result(tx.objectStore(PIECES).get(key) as IDBRequest<StoredPiece | undefined>), result(tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>)]);
-    // Removed, or written again by its run, since it was read.
-    if (now && owner && now.maskedAt === piece.maskedAt && now.json.byteLength === piece.json.byteLength) {
+    const [piece, run] = await Promise.all([result(tx.objectStore(PIECES).get(key) as IDBRequest<StoredPiece | undefined>), result(tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>)]);
+    if (piece && run) {
+      let json: Uint8Array;
+      let definitionMasked = false;
+      if (piece.seq === 0) {
+        const masked = maskHead(decode<RunHead>(piece), needles);
+        definitionMasked = masked.definitionMasked;
+        json = encode(masked.head);
+      } else {
+        json = encode(decode<KeyedItem[]>(piece).map((i) => ({ key: i.key, item: maskItem(run.summary.subject.kind, i.item, needles) })));
+      }
       tx.objectStore(PIECES).put({ ...piece, json, maskedAt: version } satisfies StoredPiece);
       const change = json.byteLength - piece.json.byteLength;
       tx.objectStore(RUNS).put({
-        ...owner,
-        bytes: owner.bytes + change,
-        headBytes: owner.headBytes + (piece.seq === 0 ? change : 0),
-        summary: { ...owner.summary, ...(definitionMasked ? { definitionMasked } : {}) },
+        ...run,
+        bytes: run.bytes + change,
+        headBytes: run.headBytes + (piece.seq === 0 ? change : 0),
+        summary: { ...run.summary, ...(definitionMasked ? { definitionMasked } : {}) },
       } satisfies StoredRun);
     }
     await committed;
     await pause();
   }
-  const tx = db.transaction(ALL_STORES, "readwrite");
+  const tx = db.transaction([...ALL_STORES, META], "readwrite");
   const committed = done(tx);
+  putVersion(tx);
   const [run, rows, left] = await Promise.all([
     result(tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>),
     result(tx.objectStore(LISTINGS).getAll(IDBKeyRange.bound([id], [id, []])) as IDBRequest<StoredListing[]>),
     result(tx.objectStore(PIECES).index(BY_MASK).getAllKeys(piecesBefore(id, version), 1)),
   ]);
   if (run) {
-    for (const l of rows) tx.objectStore(LISTINGS).put({ ...l, row: redactRunForStorage(l.row, needles.known) });
-    tx.objectStore(RUNS).put({ ...run, summary: maskSummary(run.summary, needles.known), ...(left.length ? {} : { maskedAt: version }) } satisfies StoredRun);
+    for (const l of rows) tx.objectStore(LISTINGS).put({ ...l, row: redactRunForStorage(l.row, needles.all) });
+    tx.objectStore(RUNS).put({ ...run, summary: maskSummary(run.summary, needles.all), ...(left.length ? {} : { maskedAt: version }) } satisfies StoredRun);
   }
   await committed;
 }
@@ -518,14 +555,15 @@ let stopWatching: (() => void) | null = null;
 /** Call once when the app has started: tidies up what the last session left, and masks saved runs again when secrets change. */
 export function startRunStore(): void {
   if (stopWatching) return;
-  let seen = `${secretsVersion()} ${hydrationEpoch()}`;
+  let seen = `${secretChanges()} ${hydrationEpoch()}`;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const settled = () => {
     rememberSecrets();
+    void saveVersion().catch(() => {});
     void scrubRuns().catch(() => {});
   };
   stopWatching = subscribe(() => {
-    const now = `${secretsVersion()} ${hydrationEpoch()}`;
+    const now = `${secretChanges()} ${hydrationEpoch()}`;
     if (now === seen) return;
     seen = now;
     clearTimeout(timer);
@@ -544,6 +582,7 @@ export async function closeRunsForTests(): Promise<void> {
   (await dbPromise?.catch(() => null))?.close();
   dbPromise = null;
   recovered = false;
+  sentBy.clear();
   clearing.clear();
   stopWatching?.();
   stopWatching = null;

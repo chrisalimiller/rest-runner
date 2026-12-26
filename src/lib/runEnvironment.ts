@@ -24,14 +24,12 @@ export function captureRunEnvironment(env: Environment | null | undefined) {
 export function captureRunValues(env: Environment | null | undefined, secrets: readonly string[] = knownSecrets()): RunValues {
   if (!env) return { environmentId: null, environmentName: "", values: {}, withheld: [] };
   const secretNames = new Set(env.vars.filter((v) => v.enabled && v.secret).map((v) => v.key.trim()));
-  const all = Object.entries(environmentVars(env));
-  const hidden = ([name]: [string, string]) => secretNames.has(name) || isSecretKey(name);
-  const { values, withheld } = withhold(Object.fromEntries(all.filter((v) => !hidden(v))), secrets);
+  const { values, withheld } = withhold(environmentVars(env), secrets, [], (name) => secretNames.has(name) || isSecretKey(name));
   return {
     environmentId: env.id,
     environmentName: maskSecrets(environmentDisplayName(env), secrets),
     ...(env.color ? { color: env.color } : {}),
     values,
-    withheld: [...withheld, ...all.filter(hidden).map(([name]) => maskSecrets(name, secrets))],
+    withheld,
   };
 }

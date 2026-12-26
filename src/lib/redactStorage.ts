@@ -1,7 +1,7 @@
 import { COLLECTIONS_KEY } from "./collections";
 import type { Environment } from "./environments";
 import { replacedValues, status as secretStatus } from "./secretStore";
-import { freeName, maskSecrets, redactReport, SECRET_MASK, storedSecrets } from "./secrets";
+import { encodedForms, freeName, holdsNames, isTypedRequest, maskSecrets, redactReport, SECRET_MASK, storedSecrets } from "./secrets";
 import { setSaveTransform } from "./storage";
 
 /**
@@ -98,20 +98,34 @@ export function forgetSecretsForTests(): void {
   remembered.clear();
 }
 
-/** Run data with secrets masked, using the same rules as exported reports. `inRequests`: see redactReport. */
-export function redactRunForStorage<T>(run: T, secrets: readonly string[] = knownSecrets(), inRequests: readonly string[] = secrets): T {
-  return redactReport(run, usableSecrets(secrets), "", usableSecrets(inRequests));
+/** The secrets, and the encoded forms they may come back in. */
+export function withEncodedForms(secrets: readonly string[]): string[] {
+  return usableSecrets(secrets.flatMap((s) => [s, ...encodedForms(s)]));
 }
 
-/** Takes out every value that holds a secret and names it, so that nothing can load the mask again and send it. */
-export function withhold(values: Record<string, string>, secrets: readonly string[]): { values: Record<string, string>; withheld: string[] } {
+/** Run data with secrets masked, using the same rules as exported reports. `inRequests`: what to mask inside a request as it was typed. */
+export function redactRunForStorage<T>(run: T, secrets: readonly string[] = knownSecrets(), inRequests: readonly string[] = secrets): T {
+  return redactReport(run, usableSecrets(secrets), "", { inRequests: usableSecrets(inRequests) });
+}
+
+/**
+ * Takes out every value that holds a secret and names it, so that nothing can load the mask again and send it.
+ * `before`: names withheld earlier. All names, kept or withheld, stay different. `hide`: names to withhold whatever they hold.
+ */
+export function withhold(values: Record<string, string>, secrets: readonly string[], before: readonly string[] = [], hide: (name: string) => boolean = () => false): { values: Record<string, string>; withheld: string[] } {
   const kept = new Map<string, string>();
   const withheld: string[] = [];
+  const taken = new Set<string>();
+  const shown = (name: string) => {
+    const free = freeName(maskSecrets(name, secrets), (n) => taken.has(n));
+    taken.add(free);
+    return free;
+  };
+  for (const name of before) withheld.push(shown(name));
   for (const [name, value] of Object.entries(values)) {
-    const shown = maskSecrets(name, secrets);
     // The mask itself: what an older copy of these values already hid.
-    if (typeof value === "string" && (value.includes(SECRET_MASK) || maskString(value, secrets) !== value)) withheld.push(shown);
-    else kept.set(freeName(shown, (n) => kept.has(n)), value);
+    if (hide(name) || (typeof value === "string" && (value.includes(SECRET_MASK) || maskString(value, secrets) !== value))) withheld.push(shown(name));
+    else kept.set(shown(name), value);
   }
   return { values: Object.fromEntries(kept), withheld };
 }
@@ -126,8 +140,8 @@ export function redactHistoryForStorage(value: unknown, secrets: readonly string
   return value.map((entry) => redactHistoryEntry(entry, usable));
 }
 
-/** One send, by the history rule: `def` stays as typed. */
-export function redactHistoryEntry<T>(entry: T, usable: readonly string[]): T {
+/** One send: `def` stays as typed. */
+function redactHistoryEntry<T>(entry: T, usable: readonly string[]): T {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) return entry;
   return Object.fromEntries(Object.entries(entry).map(([k, v]) => [k, k === "def" ? v : walk(v, usable, k)])) as T;
 }
@@ -365,23 +379,29 @@ function urlCredentials(url: string, names: ReadonlySet<string>): string[] {
 export function sentCredentials(data: unknown, keyNames = new Set<string>()): string[] {
   const found = new Set<string>();
   const urls: string[] = [];
-  const visit = (value: unknown): void => {
+  const visit = (value: unknown, field = ""): void => {
     if (!value || typeof value !== "object") return;
-    if (Array.isArray(value)) return value.forEach(visit);
+    if (Array.isArray(value)) return value.forEach((v) => visit(v));
+    // Columns and variables can have any name, also "auth" or "headers".
+    if (holdsNames(field, value)) return;
     const v = value as Record<string, unknown>;
-    if ("auth" in v && "params" in v) {
-      const def = v as unknown as RequestLike;
-      const a = def.auth;
-      const typed = [a?.token, a?.password, a?.type === "apikey" ? a.value : undefined, ...(def.headers ?? []).filter((h) => h.enabled !== false && looksLikeLiteralSecret(h.key, h.value)).flatMap((h) => headerCredentials(h.value))];
-      for (const t of typed) if (t && !isPlaceholderOnly(t)) found.add(t);
-      if (a?.type === "apikey" && a.key) keyNames.add(a.key);
+    if (isTypedRequest(value)) {
+      const a: NonNullable<RequestLike["auth"]> = value.auth;
+      const headers = value.headers.filter((h): h is { key: string; value: string; enabled?: boolean } => {
+        const { key, value: text } = (h ?? {}) as Record<string, unknown>;
+        return typeof key === "string" && typeof text === "string";
+      });
+      const typed = [a.token, a.password, a.type === "apikey" ? a.value : undefined, ...headers.filter((h) => h.enabled !== false && looksLikeLiteralSecret(h.key, h.value)).flatMap((h) => headerCredentials(h.value))];
+      for (const t of typed) if (typeof t === "string" && t && !isPlaceholderOnly(t)) found.add(t);
+      if (a.type === "apikey" && typeof a.key === "string" && a.key) keyNames.add(a.key);
     } else if (typeof v.url === "string" && typeof v.method === "string") {
       urls.push(v.url);
-      const own = new Set(((v.credentialHeaders as string[] | undefined) ?? []).map((n) => n.toLowerCase()));
-      for (const [name, text] of (v.headers as [string, string][] | undefined) ?? []) if (isCredentialHeader(name) || own.has(name.toLowerCase())) headerCredentials(text).forEach((c) => found.add(c));
+      const own = new Set((Array.isArray(v.credentialHeaders) ? v.credentialHeaders : []).map((n) => String(n).toLowerCase()));
+      const headers = (Array.isArray(v.headers) ? v.headers : []).filter((h): h is [string, string] => Array.isArray(h) && typeof h[0] === "string" && typeof h[1] === "string");
+      for (const [name, text] of headers) if (isCredentialHeader(name) || own.has(name.toLowerCase())) headerCredentials(text).forEach((c) => found.add(c));
     }
     if (typeof v.finalUrl === "string") urls.push(v.finalUrl);
-    Object.values(v).forEach(visit);
+    for (const [k, child] of Object.entries(v)) visit(child, k);
   };
   visit(data);
   for (const url of urls) urlCredentials(url, keyNames).forEach((c) => found.add(c));

@@ -422,8 +422,7 @@ describe("secrets", () => {
     await saveRun(await csvRun("rows", { ...newRequest(), url: "https://api.test/{{id}}" }, [{ id: "1", access: secret }], async (request) => ({ request, sentAt: ago(0), ok: true, response: response("", 500) })));
     const items = (await readRun("rows"))!.items as RunItems["csv"][];
     expect(items[0]).toMatchObject({ vars: { id: "1" }, withheld: ["access"] });
-    // What a re-run builds from the stored rows. The environment's value is used, because no column hides it.
-    expect(buildRerunInput(items).rows).toEqual([{ id: "1" }]);
+    expect(buildRerunInput(items)).toEqual({ rows: [], indices: [], refused: [{ index: 0, columns: ["access"] }] });
     // The report still shows that the column had a value.
     expect((await getRun("rows"))!.entries[0].vars).toEqual({ id: "1", access: SECRET_MASK });
   });

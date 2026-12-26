@@ -66,7 +66,7 @@ export type RunHead =
   | { kind: "lookup"; run: Omit<LookupRecord, "results"> & Withheld; tool?: Tool };
 export interface RunItems {
   send: never;
-  csv: RunEntry & Withheld;
+  csv: RunEntry;
   suite: CaseResult;
   flow: FlowStep;
   lookup: CallResult;
@@ -245,7 +245,9 @@ export interface StoredRun {
   headBytes: number;
   nextSeq: number;
   savedAt: string;
-  /** Set once the run has ended, unless it is pinned: the trim index holds only runs that may go. */
+  /** When its 30 days begin: its start, or the import of a sample. It stays while the run is pinned. */
+  keptFrom: string;
+  /** `keptFrom`, once the run has ended, unless it is pinned: the trim index holds only runs that may go. */
   trimAt?: string;
   pinnedAt?: string;
   /** The oldest secret list any of its pieces was masked with. */

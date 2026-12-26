@@ -41,7 +41,7 @@ export function copyRun(page: Page, { count, bytes = 0, daysAgo = 0, prefix = "c
         for (let n = i; n < Math.min(count, i + 100); n++) {
           const id = `${prefix}-${n}`;
           const startedAt = new Date(newest - n * 60_000).toISOString();
-          tx.objectStore("runs").put({ ...run, id, startedAt, trimAt: startedAt, summary: { ...run.summary, id, startedAt } });
+          tx.objectStore("runs").put({ ...run, id, startedAt, keptFrom: startedAt, trimAt: startedAt, summary: { ...run.summary, id, startedAt } });
           for (const p of own) tx.objectStore("pieces").put({ ...p, runId: id });
           for (const l of rows) {
             const row = { ...(l.row as object), id, startedAt };

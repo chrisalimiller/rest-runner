@@ -10,9 +10,10 @@ export type StoreStatus = "ready" | "browser-fallback" | "unavailable" | "denied
 /** Dev-only, per-tab. Secrets are never put in localStorage. */
 const SESSION_KEY = "rest-runner.dev-secrets";
 
-/** Goes up with every added or changed secret, so a saved run knows whether it was masked with today's list. It says nothing about them. */
-const VERSION_KEY = "rest-runner.secrets-version";
-let version = 0;
+/** How many secrets were added or changed in this session. */
+let changes = 0;
+/** Runs before a changed secret is saved. */
+let beforeSave: (() => Promise<unknown>) | null = null;
 
 let backend: SecretBackend = nativeBackend;
 let timeoutMs = 3000;
@@ -35,8 +36,8 @@ const holds = new Set<{ envId: string; varId?: string; values: Map<string, strin
 const persisted = new Map<string, Map<string, string>>();
 /** Counts successful keychain loads; environments hydrated at an older epoch must not delete secrets. */
 let epoch = 0;
-/** Values the first load found in the keychain but did not keep, because they were changed or deleted before it. */
-const replacedAtLoad = new Set<string>();
+/** Values that were changed or removed in this session. In memory only. */
+const replaced = new Set<string>();
 let repumpTimer: ReturnType<typeof setTimeout> | null = null;
 let repumpCount = 0;
 
@@ -149,7 +150,7 @@ async function load(): Promise<void> {
       const m = envMap(id);
       const local = editedBeforeLoad.has(id) || dirty.has(id);
       for (const [k, v] of Object.entries(vars)) if (!local || !m.has(k)) m.set(k, v);
-      for (const [k, v] of Object.entries(vars)) if (m.get(k) !== v || pendingDeletes.has(id) || pendingClears.get(id)?.has(k)) replacedAtLoad.add(v);
+      for (const [k, v] of Object.entries(vars)) if (m.get(k) !== v || pendingDeletes.has(id) || pendingClears.get(id)?.has(k)) replaced.add(v);
       persisted.set(id, new Map(Object.entries(vars)));
     }
     loaded = true;
@@ -280,6 +281,7 @@ function pump() {
         else deleted.add(id);
       } else {
         dirty.delete(id);
+        await beforeSave?.().catch(() => {});
         const entries = [...(cache.get(id) ?? [])];
         const json = JSON.stringify(Object.fromEntries(entries));
         ok = await writeWithRetry(() => backend.writeEnv(id, json));
@@ -306,6 +308,7 @@ function pump() {
 
 function markDirty(envId: string) {
   if (browser) {
+    void beforeSave?.().catch(() => {});
     saveSession();
     return;
   }
@@ -329,43 +332,45 @@ export function getEnvSecrets(envId: string): Record<string, string> {
   return Object.fromEntries(cache.get(envId) ?? []);
 }
 
+/** One character was added, removed or changed: someone is typing. */
+function isKeystroke(from: string, to: string): boolean {
+  if (Math.abs(from.length - to.length) > 1) return false;
+  const shorter = Math.min(from.length, to.length);
+  let start = 0;
+  while (start < shorter && from[start] === to[start]) start++;
+  let end = 0;
+  while (end < shorter - start && from.at(-1 - end) === to.at(-1 - end)) end++;
+  return start + end >= Math.max(from.length, to.length) - 1;
+}
+
 export function setSecrets(envId: string, entries: Record<string, string>): void {
   const m = envMap(envId);
   let changed = false;
   pendingDeletes.delete(envId);
   for (const k of Object.keys(entries)) pendingClears.get(envId)?.delete(k);
   for (const [k, v] of Object.entries(entries)) {
-    if (m.get(k) !== v) {
+    const old = m.get(k);
+    if (old !== v) {
+      // Not every half of a value that is being typed: it would be masked in ordinary text.
+      if (old && !isKeystroke(old, v)) replaced.add(old);
       m.set(k, v);
       changed = true;
     }
   }
   if (!changed) return;
-  bumpVersion();
+  changes++;
   markDirty(envId);
   notify();
 }
 
-function readVersion(): number {
-  try {
-    return Number(localStorage.getItem(VERSION_KEY)) || 1;
-  } catch {
-    return 1;
-  }
+/** How many times a secret was added or changed since the app was opened. */
+export function secretChanges(): number {
+  return changes;
 }
 
-function bumpVersion() {
-  version = secretsVersion() + 1;
-  try {
-    localStorage.setItem(VERSION_KEY, String(version));
-  } catch {
-    /* storage unavailable: counted for this session */
-  }
-}
-
-/** The version of the secret list as it is now, at least 1. */
-export function secretsVersion(): number {
-  return (version ||= readVersion());
+/** `fn` runs, and is waited for, before a changed secret goes to the keychain. */
+export function beforeSecretsAreSaved(fn: () => Promise<unknown>): void {
+  beforeSave = fn;
 }
 
 export function removeSecrets(envId: string, varIds?: string[]): void {
@@ -378,7 +383,11 @@ export function removeSecrets(envId: string, varIds?: string[]): void {
   const m = cache.get(envId);
   if (!m) return;
   let changed = false;
-  for (const k of varIds ?? [...m.keys()]) changed = m.delete(k) || changed;
+  for (const k of varIds ?? [...m.keys()]) {
+    const old = m.get(k);
+    if (old) replaced.add(old);
+    changed = m.delete(k) || changed;
+  }
   if (!changed) return;
   markDirty(envId);
   notify();
@@ -415,6 +424,7 @@ export function holdSecrets(envId: string, varId?: string): HeldSecrets {
 }
 
 export function deleteEnv(envId: string): void {
+  for (const v of cache.get(envId)?.values() ?? []) if (v) replaced.add(v);
   cache.delete(envId);
   dirty.delete(envId);
   editedBeforeLoad.delete(envId);
@@ -433,9 +443,9 @@ export async function keychainAnswered(): Promise<void> {
   while (loadInFlight) await loadInFlight;
 }
 
-/** Values the keychain held that the first load gave up for newer ones. Saved runs may still show them. */
+/** Values that were changed or removed in this session. A run that goes on, or a saved one, may still show them. */
 export function replacedValues(): string[] {
-  return [...replacedAtLoad];
+  return [...replaced];
 }
 
 /** Every non-empty secret value, for masking. */
@@ -514,8 +524,8 @@ export function resetSecretStoreForTests(): void {
   pendingClears.clear();
   holds.clear();
   persisted.clear();
-  replacedAtLoad.clear();
-  version = 0;
+  replaced.clear();
+  changes = 0;
   epoch = 0;
   if (repumpTimer !== null) clearTimeout(repumpTimer);
   repumpTimer = null;
