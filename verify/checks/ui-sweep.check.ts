@@ -58,6 +58,13 @@ function answers(api: Api) {
   api.on("GET /local/people/{{id}}", { json: { name: "Ada" } });
 }
 
+/** The step settings, once they have slid all the way in. */
+const opened = async (root: App["root"]) => {
+  const panel = root.getByRole("complementary", { name: "Step settings" });
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  await panel.evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished)));
+};
+
 /** Opens every section and main dialog in turn, with runs behind them, and hands each to `visit`. */
 async function everyView(app: App, visit: (name: string) => Promise<void>) {
   const { page, root } = app;
@@ -126,7 +133,7 @@ async function everyView(app: App, visit: (name: string) => Promise<void>) {
   await expect(root.getByRole("button", { name: /Open report/ }).first()).toBeVisible();
   await visit("flows");
   await root.locator('.react-flow__node[data-id="daily"]').click();
-  await expect(root.getByRole("complementary", { name: "Step settings" })).toBeVisible();
+  await opened(root);
   await visit("flows-schedule-settings");
   await escape();
   await root.locator('.react-flow__node[data-id="get"]').click();
@@ -256,7 +263,7 @@ test("U28 the schedule reads in the clock of the locale", async ({ app }) => {
   await app.page.setViewportSize({ width: 1280, height: 850 });
   await app.open(seed({ section: "flows" }));
   await app.root.locator('.react-flow__node[data-id="daily"]').click();
-  await expect(app.root.getByRole("complementary", { name: "Step settings" })).toBeVisible();
+  await opened(app.root);
   await app.shot("U28");
   await expect(app.root.locator(".schedule-chip")).toContainText("Daily at 09:30 PM");
   await expect(app.root.locator('.react-flow__node[data-id="daily"]')).toContainText("Daily at 09:30 PM");
