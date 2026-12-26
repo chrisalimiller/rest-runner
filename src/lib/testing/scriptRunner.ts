@@ -7,7 +7,8 @@ export function createWorkerScriptRunner(): { run: ScriptRunner; dispose: () => 
   const run: ScriptRunner = (code, ctx, timeoutMs, signal) => new Promise((resolve) => {
     const start = Date.now();
     const failed = (error: string): ScriptOutput => ({ tests: [], logs: [], vars: ctx.vars, error, durationMs: Date.now() - start });
-    if (signal?.aborted) { resolve(failed("Script was cancelled")); return; }
+    const stopped = (): ScriptOutput => ({ ...failed("Stopped before it finished"), stopped: true });
+    if (signal?.aborted) { resolve(stopped()); return; }
     if (disposed || typeof Worker === "undefined") { resolve(failed("Script worker is unavailable")); return; }
     let worker: Worker;
     try { worker = new Worker(new URL("./scriptWorker.ts", import.meta.url), { type: "module" }); }
@@ -22,7 +23,7 @@ export function createWorkerScriptRunner(): { run: ScriptRunner; dispose: () => 
       worker.terminate();
       resolve(output);
     };
-    const cancel = () => finish(failed("Script was cancelled"));
+    const cancel = () => finish(stopped());
     const timer = setTimeout(() => finish(failed(`Script did not finish within ${timeoutMs} ms and was stopped`)), timeoutMs);
     pending.add(cancel);
     signal?.addEventListener("abort", cancel, { once: true });

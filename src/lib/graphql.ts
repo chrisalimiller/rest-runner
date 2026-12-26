@@ -62,12 +62,15 @@ export const GRAPHQL_PLACEHOLDER = /\{\{\s*([^{}]+?)\s*\}\}/g;
  * Fills {{placeholders}} in GraphQL text. A value inside a "string" is escaped like JSON, one inside a
  * """block string""" has any """ escaped, and one anywhere else is inserted as written. # comments are left alone.
  */
-export function applyGraphqlTemplate(input: string, vars: Vars): string {
+export function applyGraphqlTemplate(input: string, vars: Vars, unfilled?: Set<string>): string {
   return splitGraphql(input)
     .map((p) => {
       if (p.kind === "comment") return p.text;
       return p.text.replace(GRAPHQL_PLACEHOLDER, (match, name: string) => {
-        if (!Object.prototype.hasOwnProperty.call(vars, name)) return match;
+        if (!Object.prototype.hasOwnProperty.call(vars, name)) {
+          unfilled?.add(name);
+          return match;
+        }
         const value = vars[name];
         if (p.kind === "string") return JSON.stringify(value).slice(1, -1);
         if (p.kind === "block") {
@@ -90,18 +93,20 @@ export function graphqlWithoutComments(input: string): string {
     .join("");
 }
 
+export class GraphqlVariablesError extends Error {}
+
 /** The query with its variables and operation name as the JSON body GraphQL servers read. Throws a readable error when the variables are not a JSON object. */
-export function buildGraphqlBody(def: Pick<RequestDef, "body" | "graphqlVariables" | "graphqlOperationName">, vars: Vars, fill: (s: string) => string): string {
-  const parts = [`"query":${JSON.stringify(applyGraphqlTemplate(def.body, vars))}`];
+export function buildGraphqlBody(def: Pick<RequestDef, "body" | "graphqlVariables" | "graphqlOperationName">, vars: Vars, fill: (s: string) => string, unfilled?: Set<string>): string {
+  const parts = [`"query":${JSON.stringify(applyGraphqlTemplate(def.body, vars, unfilled))}`];
   const variables = fill(stripJsonComments(def.graphqlVariables ?? "")).trim();
   if (variables !== "") {
     let parsed: unknown;
     try {
       parsed = JSON.parse(variables);
-    } catch (err) {
-      throw new Error(`GraphQL variables are not valid JSON: ${err instanceof Error ? err.message : String(err)}`);
+    } catch {
+      throw new GraphqlVariablesError("GraphQL variables are not valid JSON.");
     }
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("GraphQL variables must be a JSON object.");
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new GraphqlVariablesError("GraphQL variables must be a JSON object.");
     // The filled text is sent as written, so large numbers keep every digit.
     parts.push(`"variables":${variables}`);
   }

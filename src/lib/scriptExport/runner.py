@@ -295,7 +295,7 @@ def main():
         return 0
 
     out_path = RESULTS_FILE or "%s-results-%s.csv" % (os.path.splitext(os.path.basename(csv_file))[0], datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
-    sent = failed = 0
+    sent = passed = failed = 0
     end = "Finished"
     started = time.perf_counter()
     print("Sending %d requests..." % len(rows), flush=True)
@@ -310,10 +310,9 @@ def main():
                 try:
                     method, url, headers, body = build_request({**VALUES, **row})
                 except ValueError as e:  # the variables are not valid JSON: nothing is sent
-                    sent += 1
                     failed += 1
-                    print("FAIL ERR %6d ms  row %d  %s" % (0, i + 1, e), flush=True)
-                    out.writerow(map(cell, [i + 1, "FAIL", "ERR", 0, "", "", "", str(e)]))
+                    print("FAIL Not sent  row %d  %s" % (i + 1, e), flush=True)
+                    out.writerow(map(cell, [i + 1, "FAIL", "Not sent", 0, "", "", "", str(e)]))
                     if STOP_ON_FAILURE and i + 1 < len(rows):
                         end = "Stopped after a failure"
                         break
@@ -333,6 +332,7 @@ def main():
                     error = "GraphQL errors counted as a failure: %s." % found
 #@end
                 sent += 1
+                passed += ok
                 failed += not ok
                 result = "PASS" if ok else "FAIL"
                 print("%s %3s %6d ms  row %d  %s %s  %s" % (result, status or "ERR", ms, i + 1, method, url, error), flush=True)
@@ -342,7 +342,7 @@ def main():
                     break
         except KeyboardInterrupt:
             end = "Stopped"
-    print("%s: %d of %d sent, %d passed, %d failed in %.1f s. Results: %s" % (end, sent, len(rows), sent - failed, failed, time.perf_counter() - started, out_path))
+    print("%s: %d of %d sent, %d passed, %d failed in %.1f s. Results: %s" % (end, sent, len(rows), passed, failed, time.perf_counter() - started, out_path))
     return 1 if failed or end == "Stopped" else 0
 
 

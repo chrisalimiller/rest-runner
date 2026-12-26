@@ -87,7 +87,7 @@ export function CallDetail({ entry }: { entry: RunEntry }) {
             <HeaderTable headers={Object.entries(entry.vars).map(([k, v]) => [k, mask(String(v))])} />
             <h4>Timing</h4>
             <p className="small">
-              Sent {new Date(o.sentAt).toLocaleString()} · took {res ? res.durationMs : o.ok ? 0 : o.durationMs} ms
+              {entry.sent === false ? "Preparation failed" : "Sent"} {new Date(o.sentAt).toLocaleString()} · took {res ? res.durationMs : o.ok ? 0 : o.durationMs} ms
             </p>
           </>
         )}

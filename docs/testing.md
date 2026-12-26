@@ -111,7 +111,7 @@ A line at the bottom says what the next run will do, for example "3 cases × 4 i
 
 ## Running a suite
 
-Press **Run suite**. Only one suite can run at a time, and Requests mode keeps working meanwhile. You see live progress, with each result as it lands. **Stop** ends the run early; results so far are kept.
+Press **Run suite**. Only one suite can run at a time, and Requests mode keeps working meanwhile. You see live progress, with each result as it lands. **Stop** ends the run early; results so far are kept, and a case whose script was still running gets no result.
 
 ### Running on production
 
@@ -174,6 +174,8 @@ Opening a run (from the sidebar, the panel, or Quick open) shows the full report
 - The run log: start (cases × iterations, data file), run order, environment, first failure, how it ended, final count.
 - Every result, searchable by case, URL, value or check. Each shows its checks (pass or fail with the value seen), notes, variables, the request, response, headers, and script output.
 - **Export HTML report** and **Export CSV report**, and **Delete run** in the ⋯ menu (no confirmation; an **Undo** toast appears for 8 seconds). Report exports always mask [secret values](requests.md#secret-values).
+
+Both exports show a recorded script interruption as a note. Script failures still appear as errors.
 
 The **HTML report** is a self-contained file with the same content, filters (All / Failed / Passed), search, a clickable case table, and Expand all. The **CSV report** has one line per case per iteration with these columns:
 

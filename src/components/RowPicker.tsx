@@ -112,34 +112,36 @@ export const RowPicker = memo(function RowPicker({ csv, selected, onChange, stat
 
       <div className="row-picker-tools">
         <span className="muted">Select by row number</span>
-        <input
-          type="number"
-          className="rp-box"
-          min={1}
-          max={total}
-          aria-label="From row"
-          value={boxValue("lo")}
-          disabled={disabled}
-          onChange={(e) => typed("lo", e.target.value)}
-          onBlur={() => setDraft(null)}
-        />
-        <div className={`rp-dual ${span ? "" : "off"}`}>
-          <div className="rp-track" />
-          <div className="rp-fill" style={{ left: `calc(8px + (100% - 16px) * ${frac(lo)})`, right: `calc(8px + (100% - 16px) * ${1 - frac(hi)})` }} />
-          <input type="range" min={1} max={total} value={lo} aria-label="First row" disabled={disabled} onChange={(e) => setSpan(Math.min(Number(e.target.value), hi), hi)} />
-          <input type="range" min={1} max={total} value={hi} aria-label="Last row" disabled={disabled} onChange={(e) => setSpan(lo, Math.max(Number(e.target.value), lo))} />
+        <div className="rp-range">
+          <input
+            type="number"
+            className="rp-box"
+            min={1}
+            max={total}
+            aria-label="From row"
+            value={boxValue("lo")}
+            disabled={disabled}
+            onChange={(e) => typed("lo", e.target.value)}
+            onBlur={() => setDraft(null)}
+          />
+          <div className={`rp-dual ${span ? "" : "off"}`}>
+            <div className="rp-track" />
+            <div className="rp-fill" style={{ left: `calc(8px + (100% - 16px) * ${frac(lo)})`, right: `calc(8px + (100% - 16px) * ${1 - frac(hi)})` }} />
+            <input type="range" min={1} max={total} value={lo} aria-label="First row" disabled={disabled} onChange={(e) => setSpan(Math.min(Number(e.target.value), hi), hi)} />
+            <input type="range" min={1} max={total} value={hi} aria-label="Last row" disabled={disabled} onChange={(e) => setSpan(lo, Math.max(Number(e.target.value), lo))} />
+          </div>
+          <input
+            type="number"
+            className="rp-box"
+            min={1}
+            max={total}
+            aria-label="To row"
+            value={boxValue("hi")}
+            disabled={disabled}
+            onChange={(e) => typed("hi", e.target.value)}
+            onBlur={() => setDraft(null)}
+          />
         </div>
-        <input
-          type="number"
-          className="rp-box"
-          min={1}
-          max={total}
-          aria-label="To row"
-          value={boxValue("hi")}
-          disabled={disabled}
-          onChange={(e) => typed("hi", e.target.value)}
-          onBlur={() => setDraft(null)}
-        />
         <span className="row-picker-spacer" />
         {!contiguous && <span className="muted">Rows {lo} to {hi} contain gaps; moving the slider replaces the selection</span>}
         <button className="secondary" disabled={disabled || selected.size === 0} onClick={() => onChange(new Set())}>

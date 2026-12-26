@@ -106,8 +106,11 @@ function statusText(r: CaseResult): string {
 }
 
 export function scriptLog(r: CaseResult): string {
-  const part = (label: string, s?: ScriptOutput) =>
-    s ? [...s.logs.map((l) => `[${label}] ${l}`), ...(s.error ? [`[${label}] ERROR ${s.error}`] : [])] : [];
+  const part = (label: string, s?: ScriptOutput) => {
+    if (!s) return [];
+    const message = s.stopped ? s.error ?? "Stopped before it finished" : s.error && `ERROR ${s.error}`;
+    return [...s.logs.map((l) => `[${label}] ${l}`), ...(message ? [`[${label}] ${message}`] : [])];
+  };
   return [...part("pre", r.preScript), ...part("post", r.postScript)].join("\n");
 }
 
@@ -205,7 +208,10 @@ function formatDuration(ms: number): string {
 
 function scriptHtml(title: string, s?: ScriptOutput): string {
   if (!s) return "";
-  return `<h4>${esc(title)} <span class="muted">(${s.durationMs} ms)</span></h4>${s.error ? `<p class="status bad">Error: ${esc(s.error)}</p>` : ""}${
+  const notice = s.stopped
+    ? `<p class="muted">${esc(s.error ?? "Stopped before it finished")}</p>`
+    : s.error ? `<p class="status bad">Error: ${esc(s.error)}</p>` : "";
+  return `<h4>${esc(title)} <span class="muted">(${s.durationMs} ms)</span></h4>${notice}${
     s.logs.length ? `<pre>${esc(s.logs.join("\n"))}</pre>` : `<p class="muted">No console output.</p>`
   }`;
 }

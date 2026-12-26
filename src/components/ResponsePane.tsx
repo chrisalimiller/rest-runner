@@ -180,13 +180,19 @@ export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironm
   }
 
   const res = outcome.ok ? outcome.response : null;
+  const unfilled = outcome.ok ? outcome.unfilledPlaceholders : undefined;
+  const unfilledLabel = unfilled?.length ? `Sent with ${unfilled.length} unfilled ${unfilled.length === 1 ? "placeholder" : "placeholders"}` : "";
+  const unfilledNames = unfilled?.map((name) => `{{${name}}}`).join(", ");
   const hasScripts = !!(scripts && (scripts.pre || scripts.post));
   const notSent = !!scripts?.pre?.error && !res;
-  const cancelled = !outcome.ok && outcome.error === CANCELLED;
+  const failure = outcome.ok ? null : outcome;
+  const cancelled = failure?.kind === "cancelled" || failure?.error === CANCELLED;
+  const plainFailure = failure?.kind && !notSent && !cancelled ? failure.error : undefined;
   const tab: Tab =
     (isSample && chosenTab === "request") || ((!res || bodyNote) && chosenTab === "headers") || (!hasScripts && chosenTab === "scripts") ? "body" : chosenTab;
   const tone = statusTone(res ? res.status : null);
   const mask = currentMasker();
+  const detail = failure?.detail ? mask(failure.detail) : undefined;
   // Only the raw view needs it (Pretty parses the body itself); skipped otherwise so big bodies are not parsed twice.
   const body = res && !pretty ? prettyBody(res.body) : { isJson: false, text: "" };
   const contentType = res?.headers.find(([k]) => k.toLowerCase() === "content-type")?.[1].split(";")[0].trim() || "No content type";
@@ -230,6 +236,7 @@ export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironm
           )}
           {isSample && !cancelled && <span className="viewing-tag">{sampleLabel ?? "Sample response"}</span>}
         </span>
+        {unfilledLabel && <span className="viewing-tag unfilled-tag" role="img" aria-label={`${unfilledLabel}. ${unfilledNames}`} title={unfilledNames}>{unfilledLabel}</span>}
         {earlier}
       </Band>
 
@@ -306,9 +313,16 @@ export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironm
             <div className="error-box">
               <div className="error-title">
                 <AlertIcon />
-                <strong>{notSent ? "The request was not sent." : cancelled ? "You cancelled this request." : "Could not get a response."}</strong>
+                <strong>{notSent ? "The request was not sent." : cancelled ? "You cancelled this request." : plainFailure ?? "Could not get a response."}</strong>
               </div>
-              {!cancelled && <pre>{outcome.ok ? "" : outcome.error}</pre>}
+              {!cancelled && !plainFailure && <pre>{failure?.error}</pre>}
+              {detail && (
+                <details className="response-error-details" key={outcome.sentAt}>
+                  <summary>Details</summary>
+                  <pre>{detail}</pre>
+                  <CopyMenu payload={{ raw: detail, language: "text" }} label="Copy error details" />
+                </details>
+              )}
               {cancelled ? (
                 <p className="small">It was stopped before a response came back. Send it again when you are ready.</p>
               ) : notSent ? (
@@ -318,9 +332,11 @@ export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironm
                     See script output
                   </button>
                 </p>
-              ) : (
-                <p className="small">{isResponseLimitError(outcome.ok ? "" : outcome.error) ? RESPONSE_LIMIT_HINT : errorHint ?? "Check that the server is reachable from this computer, or switch environments."}</p>
-              )}
+              ) : failure?.kind === "too-large" || isResponseLimitError(failure?.error ?? "") ? (
+                <p className="small">{RESPONSE_LIMIT_HINT}</p>
+              ) : failure?.sent !== false && failure?.kind !== "invalid" && (errorHint || !plainFailure) ? (
+                <p className="small">{errorHint ?? "Check that the server is reachable from this computer, or switch environments."}</p>
+              ) : null}
             </div>
           ))}
 

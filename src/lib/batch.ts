@@ -31,7 +31,7 @@ export interface BatchItemResult {
   vars: Vars;
   outcome: SendOutcome;
   failed: boolean;
-  /** False when the pre-request script failed and the request was not sent. Missing means sent. */
+  /** False on preparation failure. Missing means sent. */
   sent?: boolean;
   preScript?: ScriptOutput;
   postScript?: ScriptOutput;
@@ -126,8 +126,10 @@ export async function runBatch(
       const { outcome } = r;
       const failed = isFailure(outcome, options.httpErrorsFail) || r.scriptFailed;
       if (failed && options.stopOnFailure) stoppedOnFailure = true;
-      const scripted = r.preScript || r.postScript ? { sent: r.sent, preScript: r.preScript, postScript: r.postScript, scriptVars: r.vars } : {};
-      onResult({ index, vars, outcome, failed, ...scripted });
+      const details = r.preScript || r.postScript
+        ? { sent: r.sent, preScript: r.preScript, postScript: r.postScript, scriptVars: r.vars }
+        : r.sent ? {} : { sent: false };
+      onResult({ index, vars, outcome, failed, ...details });
     }
   };
 

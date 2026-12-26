@@ -82,9 +82,36 @@ export interface ResponseResult {
   addedHeaders?: [string, string][];
 }
 
+/**
+ * Why a send has no response. "invalid" never left the app; "timeout" ran out of the time the user allows; "cancelled" was stopped
+ * by the user; "connection" is any failure to reach the server or read its answer; "too-large" went over the response size limit.
+ */
+export type SendFailureKind = "invalid" | "timeout" | "cancelled" | "connection" | "too-large";
+
 export type SendOutcome =
-  | { ok: true; request: PreparedRequest; response: ResponseResult; sentAt: string; certificate?: CertificateUse; finalUrl?: string }
-  | { ok: false; request: PreparedRequest; error: string; durationMs: number; sentAt: string; certificate?: CertificateUse };
+  | {
+      ok: true;
+      request: PreparedRequest;
+      response: ResponseResult;
+      sentAt: string;
+      certificate?: CertificateUse;
+      finalUrl?: string;
+      /** Names without a value when this request was prepared for sending. */
+      unfilledPlaceholders?: string[];
+    }
+  | {
+      ok: false;
+      request: PreparedRequest;
+      error: string;
+      /** Missing on records saved before kinds existed. */
+      kind?: SendFailureKind;
+      /** False only if no send occurred. Older records omit this. */
+      sent?: boolean;
+      detail?: string;
+      durationMs: number;
+      sentAt: string;
+      certificate?: CertificateUse;
+    };
 
 /** What a history entry's kept response leaves out. */
 export interface HistoryRetention {
@@ -104,10 +131,14 @@ export interface HistoryEntry extends RunEnvironment {
   durationMs?: number;
   /** The response, with its body cut to a size local storage can hold. */
   response?: ResponseResult;
+  /** Names without a value when the request was sent. */
+  unfilledPlaceholders?: string[];
   /** Recorded with the response. Older entries don't have it. */
   retention?: HistoryRetention;
   /** Why no response came back. */
   error?: string;
+  /** Recorded when preparation failed before sending the request. */
+  notSent?: true;
   /** What the request's scripts did on this send. */
   preScript?: ScriptOutput;
   postScript?: ScriptOutput;

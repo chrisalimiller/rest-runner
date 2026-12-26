@@ -44,7 +44,7 @@ export function UrlCell({ label: { url, path, values } }: { label: UrlLabel }) {
 
 /** The line under a run's name: when and what it sent, and how it ended. */
 export function RunSummary({ run, mask, onOpenRun }: { run: Run; mask: (text: string) => string; onOpenRun?: (id: string) => void }) {
-  const endLabel = run.end === "cancelled" ? "Stopped by you" : run.end === "stopped-on-failure" ? "Stopped after a failure" : "Completed";
+  const endLabel = run.error ? "Stopped by an error" : run.end === "cancelled" ? "Stopped by you" : run.end === "stopped-on-failure" ? "Stopped after a failure" : "Completed";
   return (
     <p className="muted small">
       {new Date(run.startedAt).toLocaleString()} · {run.method} <span className="mono">{mask(run.urlTemplate)}</span> · {run.csvName}
@@ -101,9 +101,9 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
     return run.entries.filter((e) => {
       if (filter === "passed" && e.failed) return false;
       if (filter === "failed" && !e.failed) return false;
-      if (status && statusLabel(e.outcome) !== status) return false;
+      if (status && statusLabel(e.outcome, e.sent) !== status) return false;
       if (!q) return true;
-      const hay = `${e.index + 1} ${statusLabel(e.outcome)} ${e.outcome.request.url} ${Object.values(e.vars).join(" ")} ${e.notes.join(" ")} ${[...(e.preScript?.logs ?? []), ...(e.postScript?.logs ?? [])].join(" ")}`;
+      const hay = `${e.index + 1} ${statusLabel(e.outcome, e.sent)} ${e.outcome.request.url} ${Object.values(e.vars).join(" ")} ${e.notes.join(" ")} ${[...(e.preScript?.logs ?? []), ...(e.postScript?.logs ?? [])].join(" ")}`;
       return hay.toLowerCase().includes(q);
     });
   }, [run, filter, status, query]);
@@ -194,9 +194,9 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
       <div className="stat-cards">
         <div className="stat">
           <b>
-            {stats.completed} / {run.totalRows}
+            {stats.sent} / {run.totalRows}
           </b>
-          <span>sent</span>
+          <span>sent{stats.notSent > 0 ? ` · ${stats.notSent} not sent` : ""}</span>
         </div>
         <div className="stat">
           <b className="status ok">{stats.passed}</b>
@@ -225,7 +225,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
         {stats.statusCounts.map(([s, n]) => (
           <button
             key={s}
-            className={`chip ${status === s ? "active" : ""} ${s === "Error" || Number(s) >= 400 ? "bad" : Number(s) < 300 ? "ok" : ""}`}
+            className={`chip ${status === s ? "active" : ""} ${s === "Error" || s === "Not sent" || Number(s) >= 400 ? "bad" : Number(s) < 300 ? "ok" : ""}`}
             onClick={() => setStatus(status === s ? null : s)}
             title="Filter by this status"
           >
@@ -286,7 +286,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
                       {e.notes.length > 0 && <span className="note-dot" title={e.notes.join("\n")}> ●</span>}
                     </td>
                     <td>
-                      <span className={`status ${e.outcome.ok ? statusClass(e.outcome.response.status) : "bad"}`}>{statusLabel(e.outcome)}</span>
+                      <span className={`status ${e.sent !== false && e.outcome.ok ? statusClass(e.outcome.response.status) : "bad"}`}>{statusLabel(e.outcome, e.sent)}</span>
                     </td>
                     <td>{durationOf(e.outcome)} ms</td>
                     <UrlCell label={urlLabel(e, valueColumns, mask)} />
