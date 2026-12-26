@@ -217,9 +217,10 @@ test("a zoomed out schedule step shows AM or PM at 900x600", async ({ app }) => 
 test("the clock on a flow's schedule chip is as wide as it is high", async ({ app }) => {
   await app.page.setViewportSize({ width: 900, height: 600 });
   await app.open({ section: "flows", flows: [nightly], more: { "flow-open": "nightly" } });
+  await expect(app.root.locator(".schedule-chip")).toContainText("Daily at");
+  await app.shot("schedule-chip-900");
   const icon = app.root.locator(".schedule-chip svg").first();
   await expect(icon).toBeVisible();
-  await app.shot("schedule-chip-900");
   const { width, height } = (await icon.boundingBox())!;
   expect(width).toBeCloseTo(height, 0);
 });
