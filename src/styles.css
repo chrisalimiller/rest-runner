@@ -908,7 +908,7 @@ textarea.code {
   overflow-wrap: anywhere;
 }
 
-.batch-setup {
+.batch-setup:not([hidden]) {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -918,6 +918,17 @@ textarea.code {
   display: flex;
   gap: 10px;
   align-items: center;
+}
+
+.batch-file.collapsed .batch-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.batch-file.collapsed button {
+  flex-shrink: 0;
+  padding-block: 4px;
 }
 
 .batch-setup p {
@@ -1010,6 +1021,18 @@ textarea.code {
   overflow: hidden;
 }
 
+.batch-progress-bar {
+  display: flex;
+}
+
+.batch-progress-passed {
+  background: var(--ok);
+}
+
+.batch-progress-failed {
+  background: var(--bad);
+}
+
 .progress-fill {
   width: 100%;
   height: 100%;
@@ -1067,14 +1090,9 @@ textarea.code {
   white-space: nowrap;
 }
 
-.batch.wide table.results td.url-cell {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-overflow: clip;
-}
-
 .batch.wide .batch-results {
-  grid-template-columns: minmax(420px, 55%) 1fr;
+  /* The list gives way before the row's detail is left too narrow for one of its tabs. */
+  grid-template-columns: minmax(min(420px, 100% - 232px), 55%) 1fr;
   min-height: 220px;
 }
 
@@ -1374,6 +1392,7 @@ button.chip.active {
   flex-direction: column;
   min-height: 0;
   height: 100%;
+  container: call-detail / inline-size;
 }
 
 .call-detail-head {
@@ -1397,6 +1416,27 @@ button.chip.active {
 
 .pill.bad {
   background: var(--bad);
+}
+
+.call-detail .tabs {
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.call-detail .tabs button {
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
+/* A narrow detail column has room for all five tabs only when they sit closer. Narrower still, they wrap. */
+@container call-detail (max-width: 420px) {
+  .call-detail .tabs {
+    gap: 0;
+  }
+
+  .call-detail .tabs button {
+    padding-inline: 3px;
+  }
 }
 
 .call-detail-body {
@@ -2910,4 +2950,17 @@ table.results.row-picker-table tr.rp-filters th {
 :root[data-density="comfortable"] {
   --ui-scale: 1.1;
   --type-scale: 1.08;
+}
+
+.batch .results-list {
+  container: batch-list / inline-size;
+}
+
+/* Under 354px the URL column is narrower than the 20 characters its labels count on, so they wrap. */
+@container batch-list (max-width: 353px) {
+  .batch td.url-cell,
+  .batch td.url-cell * {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

@@ -1,4 +1,6 @@
+import { maskSentUrl } from "./requestSummary";
 import type { RunSummary } from "./run";
+import { storedSecrets } from "./secrets";
 import type { HistoryEntry, RequestDef } from "./types";
 
 /** One pill in the "Earlier sends of this request" strip. */
@@ -86,7 +88,7 @@ export function previousSend(history: HistoryEntry[], entry: HistoryEntry): Hist
 /** Tooltip for a pill: the full time, the environment, and what changed since the previous send. */
 export function sendTooltip(entry: HistoryEntry, history: HistoryEntry[]): string {
   const prev = previousSend(history, entry);
-  const lines = [`${entry.method} ${entry.url}`, new Date(entry.sentAt).toLocaleString()];
+  const lines = [`${entry.method} ${maskSentUrl(entry.url, entry.def, storedSecrets())}`, new Date(entry.sentAt).toLocaleString()];
   if (entry.environmentName !== undefined) lines.push(`Environment: ${entry.environmentName || "none"}`);
   if (prev && entry.def && prev.def) lines.push(`Since the previous send: ${diffSummary(prev.def, entry.def) ?? "nothing changed"}`);
   return lines.join("\n");

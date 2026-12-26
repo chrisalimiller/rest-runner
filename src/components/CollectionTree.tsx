@@ -4,7 +4,7 @@ import { useEscape } from "./useEscape";
 import { usedByLabel } from "../lib/tools/usage";
 import { TreeChildren } from "./TreeChildren";
 import { ExitDiv } from "./ExitDiv";
-import { countVisibleRows } from "../lib/treeMotion";
+import { countVisibleRows, treeKeyAction, visibleTreeRows } from "../lib/treeMotion";
 import {
   countRequests,
   type Collection,
@@ -51,6 +51,47 @@ interface MenuItem {
 /** The sidebar tree of collections, folders, requests and their examples. */
 export function CollectionTree(props: Props) {
   const { collections, expanded, onToggle, onAction, renamingId, onRenamingChange } = props;
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const treeRef = useRef<HTMLUListElement>(null);
+  const rows = visibleTreeRows(collections, expanded);
+  const stop = rows.find((row) => row.id === focusedId)
+    ?? rows.find((row) => row.id === props.activeId)
+    ?? rows[0];
+  const treeItem = (id: string, label: string, level: number, open?: boolean) => ({
+    role: "treeitem",
+    tabIndex: id === stop?.id ? 0 : -1,
+    "aria-label": label,
+    "aria-level": level,
+    "aria-expanded": open,
+    "aria-current": props.activeId === id ? "true" as const : undefined,
+    "data-tree-id": id,
+    onFocus: (event: React.FocusEvent<HTMLLIElement>) => {
+      if (event.target.closest("[data-tree-id]") === event.currentTarget) setFocusedId(id);
+    },
+  });
+
+  const onTreeKeys = (event: React.KeyboardEvent<HTMLUListElement>) => {
+    if (!(event.target instanceof HTMLElement) || event.target.matches("input")) return;
+    const item = event.target.closest<HTMLElement>("[data-tree-id]");
+    const id = item?.dataset.treeId;
+    if (!item || !id) return;
+    const action = treeKeyAction(rows, id, event.key);
+    if (action) {
+      event.preventDefault();
+      if (action.toggle !== undefined) onToggle(id, action.toggle);
+      if (action.focus) {
+        const target = treeRef.current?.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(action.focus)}"]`);
+        target?.focus();
+      }
+    } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      event.preventDefault();
+      item.querySelector<HTMLButtonElement>(".tree-menu-btn")?.click();
+    } else if (event.target === item && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      item.querySelector<HTMLButtonElement>(".tree-main")?.click();
+    }
+  };
+
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; items: MenuItem[] } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [shift, setShift] = useState({ x: 0, y: 0 });
@@ -71,6 +112,7 @@ export function CollectionTree(props: Props) {
 
   useEffect(() => {
     if (!menu) return;
+    menuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
     const close = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(null);
     };
@@ -124,7 +166,7 @@ export function CollectionTree(props: Props) {
       { label: "Delete", danger: true, run: run(() => onAction({ type: "delete", id: folder.id, label: `the folder "${folder.name}" and everything in it` })) },
     ];
     return (
-      <li key={folder.id}>
+      <li key={folder.id} {...treeItem(folder.id, folder.name, depth + 1, open)}>
         <div className={`tree-row ${menu?.id === folder.id ? "menu-open" : ""}`} data-node-id={folder.id} style={indent(depth)} onContextMenu={(e) => openMenu(e, folder.id, menuItems)}>
           {renamingId === folder.id ? (
             <span className="tree-main">
@@ -133,7 +175,7 @@ export function CollectionTree(props: Props) {
               {renameInput(folder.id, folder.name)}
             </span>
           ) : (
-            <button className="tree-main" onClick={() => onToggle(folder.id)} title={folder.name} aria-expanded={open}>
+            <button tabIndex={-1} className="tree-main" onClick={() => onToggle(folder.id)} title={folder.name} aria-expanded={open}>
               <Chevron open={open} />
               <FolderIcon />
               <span className="tree-label">{folder.name}</span>
@@ -141,14 +183,16 @@ export function CollectionTree(props: Props) {
           )}
           <MenuButton label={folder.name} onClick={(e) => openMenu(e, folder.id, menuItems)} />
         </div>
-        <TreeChildren open={open} rows={countVisibleRows(folder.items, expanded)}>
+        <div role="group">
+          <TreeChildren open={open} rows={countVisibleRows(folder.items, expanded)}>
             {renderNodes(collectionId, folder.items, depth + 1)}
             {folder.items.length === 0 && (
               <li className="tree-empty muted small" style={indent(depth + 1)}>
                 Empty folder
               </li>
             )}
-        </TreeChildren>
+          </TreeChildren>
+        </div>
       </li>
     );
   };
@@ -169,7 +213,7 @@ export function CollectionTree(props: Props) {
       { label: "Delete", danger: true, run: run(() => onAction({ type: "delete", id: node.id, label: `the request "${r.name}"${hasExamples ? " and its examples" : ""}` })) },
     ];
     return (
-      <li key={node.id}>
+      <li key={node.id} {...treeItem(node.id, r.name, depth + 1, hasExamples ? open : undefined)}>
         <div
           className={`tree-row ${props.activeId === node.id ? "active" : ""} ${menu?.id === node.id ? "menu-open" : ""}`}
           style={indent(depth)}
@@ -180,7 +224,7 @@ export function CollectionTree(props: Props) {
             onClick={() => onToggle(node.id)}
             aria-label={`Examples of ${r.name}`}
             aria-expanded={hasExamples ? open : undefined}
-            tabIndex={hasExamples ? 0 : -1}
+            tabIndex={-1}
           >
             <Chevron open={open} />
           </button>
@@ -190,7 +234,7 @@ export function CollectionTree(props: Props) {
               {renameInput(node.id, r.name)}
             </span>
           ) : (
-            <button className="tree-main" onClick={() => props.onOpenRequest(node)} onDoubleClick={() => props.onOpenRequest(node, true)} title={r.url || r.name}>
+            <button tabIndex={-1} className="tree-main" onClick={() => props.onOpenRequest(node)} onDoubleClick={() => props.onOpenRequest(node, true)} title={r.url || r.name}>
               <MethodTag method={r.method} />
               <span className="tree-label">{r.name}</span>
               {hasExamples && <span className="tree-count">{node.examples.length}</span>}
@@ -199,39 +243,41 @@ export function CollectionTree(props: Props) {
           <MenuButton label={r.name} onClick={(e) => openMenu(e, node.id, menuItems)} />
         </div>
         {hasExamples && (
-          <TreeChildren open={open} rows={node.examples.length}>
-            {node.examples.map((ex) => {
-              const exItems: MenuItem[] = [
-                { label: "Open in new tab", run: run(() => props.onOpenExample(node, ex, true)) },
-                { label: "Rename", run: run(() => onRenamingChange(ex.id)) },
-                { label: "Duplicate", run: run(() => onAction({ type: "duplicate", id: ex.id })) },
-                { label: "Delete", danger: true, run: run(() => onAction({ type: "delete", id: ex.id, label: `the example "${ex.name}"` })) },
-              ];
-              return (
-                <li key={ex.id}>
-                  <div
-                    className={`tree-row example ${props.activeId === ex.id ? "active" : ""} ${menu?.id === ex.id ? "menu-open" : ""}`}
-                    style={indent(depth + 1)}
-                    onContextMenu={(e) => openMenu(e, ex.id, exItems)}
-                  >
-                    {renamingId === ex.id ? (
-                      <span className="tree-main">
-                        <ExampleIcon />
-                        {renameInput(ex.id, ex.name)}
-                      </span>
-                    ) : (
-                      <button className="tree-main" onClick={() => props.onOpenExample(node, ex)} onDoubleClick={() => props.onOpenExample(node, ex, true)} title={`Example of ${r.name}`}>
-                        <ExampleIcon />
-                        <span className="tree-label">{ex.name}</span>
-                        {ex.response && <span className={`tree-status s${String(ex.response.status)[0]}`}>{ex.response.status}</span>}
-                      </button>
-                    )}
-                    <MenuButton label={ex.name} onClick={(e) => openMenu(e, ex.id, exItems)} />
-                  </div>
-                </li>
-              );
-            })}
-          </TreeChildren>
+          <div role="group">
+            <TreeChildren open={open} rows={node.examples.length}>
+              {node.examples.map((ex) => {
+                const exItems: MenuItem[] = [
+                  { label: "Open in new tab", run: run(() => props.onOpenExample(node, ex, true)) },
+                  { label: "Rename", run: run(() => onRenamingChange(ex.id)) },
+                  { label: "Duplicate", run: run(() => onAction({ type: "duplicate", id: ex.id })) },
+                  { label: "Delete", danger: true, run: run(() => onAction({ type: "delete", id: ex.id, label: `the example "${ex.name}"` })) },
+                ];
+                return (
+                  <li key={ex.id} {...treeItem(ex.id, ex.name, depth + 2)}>
+                    <div
+                      className={`tree-row example ${props.activeId === ex.id ? "active" : ""} ${menu?.id === ex.id ? "menu-open" : ""}`}
+                      style={indent(depth + 1)}
+                      onContextMenu={(e) => openMenu(e, ex.id, exItems)}
+                    >
+                      {renamingId === ex.id ? (
+                        <span className="tree-main">
+                          <ExampleIcon />
+                          {renameInput(ex.id, ex.name)}
+                        </span>
+                      ) : (
+                        <button tabIndex={-1} className="tree-main" onClick={() => props.onOpenExample(node, ex)} onDoubleClick={() => props.onOpenExample(node, ex, true)} title={`Example of ${r.name}`}>
+                          <ExampleIcon />
+                          <span className="tree-label">{ex.name}</span>
+                          {ex.response && <span className={`tree-status s${String(ex.response.status)[0]}`}>{ex.response.status}</span>}
+                        </button>
+                      )}
+                      <MenuButton label={ex.name} onClick={(e) => openMenu(e, ex.id, exItems)} />
+                    </div>
+                  </li>
+                );
+              })}
+            </TreeChildren>
+          </div>
         )}
       </li>
     );
@@ -239,7 +285,7 @@ export function CollectionTree(props: Props) {
 
   return (
     <>
-      <ul className="tree root">
+      <ul className="tree root" role="tree" aria-label="Collections" ref={treeRef} onKeyDown={onTreeKeys}>
         {collections.map((c) => {
           const open = expanded.has(c.id);
           const menuItems: MenuItem[] = [
@@ -247,7 +293,7 @@ export function CollectionTree(props: Props) {
             { label: "Delete", danger: true, run: run(() => onAction({ type: "delete", id: c.id, label: `the collection "${c.name}" and everything in it` })) },
           ];
           return (
-            <li key={c.id}>
+            <li key={c.id} {...treeItem(c.id, c.name, 1, open)}>
               <div className={`tree-row collection ${menu?.id === c.id ? "menu-open" : ""}`} data-node-id={c.id} onContextMenu={(e) => openMenu(e, c.id, menuItems)}>
                 {renamingId === c.id ? (
                   <span className="tree-main">
@@ -255,7 +301,7 @@ export function CollectionTree(props: Props) {
                     {renameInput(c.id, c.name)}
                   </span>
                 ) : (
-                  <button className="tree-main" onClick={() => onToggle(c.id)} title={c.name} aria-expanded={open}>
+                  <button tabIndex={-1} className="tree-main" onClick={() => onToggle(c.id)} title={c.name} aria-expanded={open}>
                     <Chevron open={open} />
                     <span className="tree-label">{c.name}</span>
                     <span className="tree-count">{countRequests(c.items)}</span>
@@ -263,7 +309,8 @@ export function CollectionTree(props: Props) {
                 )}
                 <MenuButton label={c.name} onClick={(e) => openMenu(e, c.id, menuItems)} />
               </div>
-              <TreeChildren open={open} rows={countVisibleRows(c.items, expanded)}>
+              <div role="group">
+                <TreeChildren open={open} rows={countVisibleRows(c.items, expanded)}>
                   {renderNodes(c.id, c.items, 1)}
                   {c.items.length === 0 && (
                     <li className="tree-empty small" style={indent(1)}>
@@ -272,7 +319,8 @@ export function CollectionTree(props: Props) {
                       </button>
                     </li>
                   )}
-              </TreeChildren>
+                </TreeChildren>
+              </div>
             </li>
           );
         })}
@@ -307,7 +355,7 @@ function indent(depth: number): React.CSSProperties {
 
 function MenuButton({ label, onClick }: { label: string; onClick: (e: React.MouseEvent) => void }) {
   return (
-    <button className="icon-btn tree-menu-btn" aria-label={`Actions for ${label}`} title="More actions" onClick={onClick}>
+    <button className="icon-btn tree-menu-btn" tabIndex={-1} aria-label={`Actions for ${label}`} title="More actions" onClick={onClick}>
       <MoreIcon size={16} />
     </button>
   );

@@ -1,4 +1,7 @@
 import { statusTone, whenLabel } from "../../lib/earlierSends";
+import { maskSentUrl } from "../../lib/requestSummary";
+import { pathLabels, urlPathAndQuery } from "../../lib/runUrl";
+import { storedSecrets } from "../../lib/secrets";
 import type { HistoryEntry } from "../../lib/types";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
 import { SearchIcon } from "../shell/Icons";
@@ -37,6 +40,9 @@ export function RequestsSidebar(props: Props) {
     .filter((h) => q === "" || (h.def?.name ?? "").toLowerCase().includes(q) || h.url.toLowerCase().includes(q))
     .slice(0, MAX_HISTORY_ROWS);
   const now = new Date();
+  const secrets = props.tab === "history" ? storedSecrets() : [];
+  const urls = props.tab === "history" ? rows.map((h) => maskSentUrl(h.url, h.def, secrets)) : [];
+  const paths = pathLabels(urls.map(urlPathAndQuery));
 
   return (
     <aside className={`requests-sidebar ${props.overlay ? "overlay" : ""}`} aria-label="Collections and history">
@@ -75,12 +81,13 @@ export function RequestsSidebar(props: Props) {
           <p className="muted small side-note">{props.history.length === 0 ? "Nothing sent yet." : "No sends match."}</p>
         ) : (
           <div className="hist-list">
-            {rows.map((h) => (
-              <button key={h.id} className={`hist-row ${h.id === props.currentHistoryId ? "current" : ""}`} onClick={() => props.onOpenHistory(h)} title={`${h.method} ${h.url}`}>
+            {rows.map((h, i) => (
+              <button key={h.id} className={`hist-row ${h.id === props.currentHistoryId ? "current" : ""}`} onClick={() => props.onOpenHistory(h)} title={`${h.method} ${urls[i]}`}>
                 <span className={`method m-${h.method.toLowerCase()}`}>{h.method}</span>
-                <span className="hist-name">{h.def?.name || h.url}</span>
+                <span className="hist-name">{h.def?.name || urls[i]}</span>
                 <span className={`hist-status tone-${statusTone(h.status)}`}>{h.status ?? "ERR"}</span>
                 <span className="hist-when">{whenLabel(h.sentAt, now)}</span>
+                <span className="hist-path">{paths[i]}</span>
               </button>
             ))}
           </div>

@@ -44,6 +44,13 @@
   color: var(--muted);
 }
 
+/* A very long URL scrolls by itself, so the question, the method and the host stay on screen. */
+.production-confirm-description code {
+  display: block;
+  max-height: 7.5em;
+  overflow: auto;
+}
+
 .production-confirm-actions {
   display: flex;
   justify-content: flex-end;

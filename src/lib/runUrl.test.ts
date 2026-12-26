@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newRequest } from "./defaults";
 import type { Vars } from "./template";
-import { urlLabel, urlPathAndQuery, urlValueColumns, VISIBLE_URL_CHARS } from "./runUrl";
+import { urlLabel, urlPathAndQuery, urlValueColumns, VISIBLE_URL_CHARS, pathLabels } from "./runUrl";
 
 describe("urlPathAndQuery", () => {
   it("drops the scheme and host", () => {
@@ -111,5 +111,21 @@ describe("masking split", () => {
   it("uses the masker it is given each time", () => {
     expect(full(urlLabel(rows[1], [column("name")], plain))).toEqual([["name", "s3cr3t"]]);
     expect(full(urlLabel(rows[1], [column("name")], mask))).toEqual([["name", "••••"]]);
+  });
+});
+
+describe("pathLabels", () => {
+  it("cuts a long shared start so the differing ends show", () => {
+    expect(pathLabels(["/local/customers/orders/1001", "/local/customers/orders/1002", "/short"])).toEqual(["…/1001", "…/1002", "/short"]);
+  });
+
+  it("gives different paths different labels", () => {
+    const paths = [41, 57].flatMap((customer) => [1, 2].map((order) => `/api/customers/${customer}/orders/${order}`));
+    expect(pathLabels(paths)).toEqual(["…ers/41/orders/1", "…ers/41/orders/2", "…ers/57/orders/1", "…ers/57/orders/2"]);
+    expect(pathLabels([paths[0], paths[0]])).toEqual([paths[0], paths[0]].map(() => paths[0]));
+  });
+
+  it("leaves a path alone when the only similar one extends it", () => {
+    expect(pathLabels(["/local/customers/orders", "/local/customers/orders/1001"])[0]).toBe("/local/customers/orders");
   });
 });

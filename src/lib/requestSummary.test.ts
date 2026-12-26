@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newRequest } from "./defaults";
 import { prepareRequest } from "./request";
-import { authConfigured, authSummary, bodyModePatch, bodySummary, countsLabel, loadEditorTab, methodPatch, paramsText, requestSummaryLine, resolvedUrl, placeholderAt, rowCounts, splitPlaceholders } from "./requestSummary";
+import { authConfigured, authSummary, bodyModePatch, bodySummary, countsLabel, loadEditorTab, methodPatch, paramsText, requestSummaryLine, requestTarget, resolvedUrl, placeholderAt, rowCounts, splitPlaceholders, maskSentUrl } from "./requestSummary";
 import type { KeyValue, RequestDef } from "./types";
 
 const row = (key: string, value: string, enabled = true): KeyValue => ({ id: key + value, key, value, enabled });
@@ -60,6 +60,21 @@ describe("resolvedUrl", () => {
 
   it("is empty with no URL", () => {
     expect(resolvedUrl(req({ url: "  " }), {})).toBe("");
+  });
+});
+
+describe("requestTarget", () => {
+  it("uses the prepared target and masks credentials, even in encoded query values", () => {
+    const def = req({
+      method: "POST",
+      url: "https://example.test/{{account}}",
+      params: [row("key", "{{secret}}")],
+      auth: { type: "apikey", key: "token", value: "synthetic API key", addTo: "query" },
+      preScript: "rr.vars.set('account', 'later');",
+    });
+    expect(requestTarget(def, { account: "sample", secret: "synthetic & value" }, ["synthetic & value"])).toEqual({
+      method: "POST", url: "https://example.test/sample?key=••••••&token=••••••", beforeScript: true,
+    });
   });
 });
 
@@ -145,5 +160,18 @@ describe("bodyModePatch", () => {
     expect(bodyModePatch(req({ method: "GET" }), "graphql")).toEqual({ bodyMode: "graphql", method: "POST" });
     expect(bodyModePatch(req({ method: "PUT" }), "graphql")).toEqual({ bodyMode: "graphql" });
     expect(bodyModePatch(req({ method: "GET" }), "json")).toEqual({ bodyMode: "json" });
+  });
+});
+
+describe("maskSentUrl", () => {
+  const def = { auth: { type: "apikey", key: "api key", value: "{{k}}", addTo: "query" } as const };
+
+  it("hides the last parameter when the Auth key's name is a variable", () => {
+    const named = { auth: { type: "apikey", key: "{{name}}", value: "{{k}}", addTo: "query" } as const };
+    expect(maskSentUrl("https://example.test/a?x=1&api_key=abc#top", named, [])).toBe("https://example.test/a?x=1&api_key=••••••#top");
+  });
+
+  it("hides the Auth key by name, even when its value came from a variable", () => {
+    expect(maskSentUrl("https://u:p@example.test/a?api+key=abc&x=1", def, [])).toBe("https://••••••@example.test/a?api+key=••••••&x=1");
   });
 });

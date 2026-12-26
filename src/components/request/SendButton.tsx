@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { RunnerMark } from "../shell/RunnerMark";
 
 interface Props {
@@ -13,43 +13,31 @@ interface Props {
   onCancel: () => void;
 }
 
-/** How long the runner takes to dash off the end once the response is in. */
-const FINISH_MS = 260;
-
-/**
- * Send, which becomes Cancel while the request is in flight. It is one button throughout, so the label can crossfade:
- * the runner from the logo jogs along the bottom edge while it waits and dashes off the end when the response arrives.
- */
+/** One button keeps its size and focus as Send becomes Cancel. */
 export function SendButton({ sending, label, guarded = false, style, disabled = false, title, onSend, onCancel }: Props) {
-  const [finishing, setFinishing] = useState(false);
-  const was = useRef(sending);
-  // A layout effect, so the finish class lands in the same frame as the label returning to Send.
-  useLayoutEffect(() => {
-    const ended = was.current && !sending;
-    was.current = sending;
-    if (!ended) return;
-    setFinishing(true);
-    const t = window.setTimeout(() => setFinishing(false), FINISH_MS);
-    return () => window.clearTimeout(t);
-  }, [sending]);
-
   return (
     <button
-      className={`send ${sending ? "cancel running" : guarded ? "guarded" : ""} ${finishing ? "finish" : ""}`}
+      className={`send ${sending ? (guarded ? "cancel was-guarded" : "cancel") : guarded ? "guarded" : ""}`}
       style={sending ? undefined : style}
       onClick={sending ? onCancel : onSend}
       disabled={!sending && disabled}
       title={sending ? "Cancel the request" : title}
       aria-label={sending ? "Cancel" : label.replace("⚠ ", "")}
     >
-      <span className="send-label" aria-hidden>
-        <span className="send-a">{label}</span>
-        <span className="send-b">Cancel</span>
-      </span>
-      <span className="send-rail" aria-hidden />
-      <span className="send-track" aria-hidden>
-        <RunnerMark live={sending || finishing} />
-      </span>
+      {sending ? (
+        <>
+          <span className="send-face">
+            <RunnerMark live className="cancel-runner" />
+            <span>Cancel</span>
+          </span>
+          {/* Never seen: it holds the width the button had before the send. */}
+          <span className="send-size" aria-hidden>
+            {label}
+          </span>
+        </>
+      ) : (
+        <span>{label}</span>
+      )}
     </button>
   );
 }

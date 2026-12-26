@@ -281,10 +281,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
               <tbody>
                 {visible.map((e) => (
                   <tr key={e.index} className={`${selected === e.index ? "selected" : ""} ${e.failed ? "failed" : ""}`} onClick={() => setSelected(e.index)}>
-                    <td>
-                      {e.index + 1}
-                      {e.notes.length > 0 && <span className="note-dot" title={e.notes.join("\n")}> ●</span>}
-                    </td>
+                    <td>{e.index + 1}</td>
                     <td>
                       <span className={`status ${e.sent !== false && e.outcome.ok ? statusClass(e.outcome.response.status) : "bad"}`}>{statusLabel(e.outcome, e.sent)}</span>
                     </td>

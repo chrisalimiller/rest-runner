@@ -35,6 +35,34 @@ export function urlPathAndQuery(url: string): string {
   return rest.startsWith("/") ? rest : `/${rest}`;
 }
 
+/**
+ * Paths as a narrow list shows them, one to a line: a long start shared with another path is cut down,
+ * so rows that differ only near the end can be told apart. Different paths always get different labels.
+ */
+export function pathLabels(paths: string[]): string[] {
+  const distinct = [...new Set(paths)];
+  const labels = distinct.map((path) => {
+    if (path.length <= VISIBLE_URL_CHARS) return path;
+    const shared = distinct.reduce((longest, other) => (other.startsWith(path) ? longest : Math.max(longest, commonLength(path, other))), 0);
+    return shared > LONG_START ? shorten(path, path.slice(0, shared)) : path;
+  });
+  // Cutting each path for its nearest neighbour can leave two reading the same. Those are cut where the whole
+  // group starts to differ, or not at all. A label only ever grows, so this ends.
+  for (let changed = true; changed; ) {
+    changed = false;
+    const before = [...labels];
+    distinct.forEach((path, i) => {
+      const alike = distinct.filter((_, j) => before[j] === before[i]);
+      if (alike.length === 1) return;
+      const shared = alike.reduce((n, other) => Math.min(n, commonLength(path, other)), path.length);
+      const next = shorten(path, path.slice(0, shared));
+      labels[i] = next.length > before[i].length ? next : path;
+      changed ||= labels[i] !== before[i];
+    });
+  }
+  return paths.map((path) => labels[distinct.indexOf(path)]);
+}
+
 function commonLength(a: string, b: string): number {
   let i = 0;
   while (i < a.length && a[i] === b[i]) i++;

@@ -59,6 +59,9 @@ Quick open is also a command palette. Type `>` first (as in VS Code) to see only
 | `Mod + 1` / `2` / `3` / `4` | Switch to Requests, Testing, Flows or Tools, the four section tabs at the left of the status bar (works from inside text fields and editors too) |
 | `Mod + Enter` | Send the request (Requests mode; also works from inside the body and script editors) |
 | `Enter` in the URL box | Send the request |
+| `Up` / `Down` in Collections | Move to the previous or next visible row |
+| `Left` / `Right` in Collections | Collapse or expand a row, or move to its parent or first child |
+| `Shift + F10` in Collections | Open the focused row's actions |
 | `Mod + S` | Save the open request or example |
 | `F2` | Rename the open request |
 | `Mod + B` | Show or hide the collections sidebar (Requests) |

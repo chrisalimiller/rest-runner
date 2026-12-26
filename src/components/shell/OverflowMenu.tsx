@@ -33,6 +33,7 @@ interface Props {
 
 /** A ⋯ button that opens a menu. Closes with Escape or a click elsewhere; arrow keys, Home and End move between items. */
 export function OverflowMenu({ items, label = "More actions", disabled, ariaDisabled, trigger, triggerClass, triggerTitle }: Props) {
+  const hasIcons = items.some((item) => item.icon != null);
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -97,9 +98,7 @@ export function OverflowMenu({ items, label = "More actions", disabled, ariaDisa
                 item.onSelect();
               }}
             >
-              <span className="overflow-icon" aria-hidden>
-                {item.icon}
-              </span>
+              {hasIcons && <span className="overflow-icon" aria-hidden>{item.icon}</span>}
               {item.label}
               {item.hint && <kbd className="overflow-hint">{item.hint}</kbd>}
             </button>
