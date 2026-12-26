@@ -222,6 +222,8 @@ function Answer({ layout, use, mask, blocked }: Omit<Props, "answer"> & { layout
     const more = target.closest("[data-more]");
     if (more) {
       setOpened((now) => new Set(now).add(Number(more.getAttribute("data-more"))));
+      // The button goes away, and the focus with it.
+      e.currentTarget.focus({ preventScroll: true });
       return;
     }
     // Text was selected, so this was not a pick.
@@ -284,7 +286,14 @@ function Answer({ layout, use, mask, blocked }: Omit<Props, "answer"> & { layout
           {!line && <span className="muted">Click a value to use it, or Tab to the answer and press Enter.</span>}
         </p>
         {long && (
-          <button type="button" className="secondary" onClick={() => setOpened((now) => new Set(now).add(chosen))}>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setOpened((now) => new Set(now).add(chosen));
+              backToValue();
+            }}
+          >
             Show it all
           </button>
         )}
