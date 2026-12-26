@@ -221,6 +221,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
       setResults([]);
       setEnd(null);
       setSelected(null);
+      setSetupCollapsed(false);
     } catch (e) {
       if (!isLatest()) return;
       setFileError(`Could not read the file: ${e instanceof Error ? e.message : String(e)}`);
