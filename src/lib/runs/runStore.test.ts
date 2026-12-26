@@ -18,7 +18,7 @@ import { getLookup, saveLookup } from "../tools/lookupStore";
 import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import type { HistoryEntry, RequestDef } from "../types";
 import { flowRecord, itemKey, listing, OWN_STEP, suiteRecord, type KeyedItem, type RunCounts, type RunItems, type StoredRun } from "./record";
-import { appendPieces, clearRuns, closeRunsForTests, deleteRuns, listListings, listRunPage, onRunsRemoved, readRun, RunWriter, runUsage, scrubRuns, setPinned, trimRuns } from "./runStore";
+import { addRunColumn, appendPieces, clearRuns, closeRunsForTests, deleteRuns, listListings, listRunPage, onRunsRemoved, readRun, RunWriter, runUsage, scrubRuns, setPinned, trimRuns } from "./runStore";
 import { ALL_STORES, overLimits, PIECES, removable, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB } from "./trim";
 
 const DAY = 24 * 60 * 60_000;
@@ -483,6 +483,89 @@ describe("secrets", () => {
     expect(buildRerunInput(items)).toEqual({ rows: [], indices: [], refused: [{ index: 0, columns: ["access"] }] });
     // The report still shows that the column had a value.
     expect((await getRun("rows"))!.entries[0].vars).toEqual({ id: "1", access: SECRET_MASK });
+  });
+
+  describe("a column picked into a saved run", () => {
+    const typed = "typed-credential-1";
+    const def: RequestDef = { ...newRequest(), url: "https://api.test/{{id}}", auth: { type: "bearer", token: typed } };
+    const rule = (path: string, label = "Picked") => ({ id: `rule ${path}`, label, path });
+    /** A saved run whose answers hold what they are asked for, and its answers as they came. */
+    async function saved(answer: object, rows: Record<string, string>[] = [{ id: "1" }, { id: "2" }]) {
+      const run = await csvRun("r", def, rows, async (request) => ({ request, sentAt: ago(0), ok: true, response: response(JSON.stringify(answer)) }));
+      await saveRun(run);
+      return new Map(run.entries.map((e) => [e.index, e.outcome]));
+    }
+    const cells = async () => (await getRun("r"))!.entries.map((e) => e.captures);
+
+    it("is added to every row, and the rest of the run stays as it was", async () => {
+      await desktop();
+      setSecrets("env", { token: secret });
+      const outcomes = await saved({ city: "Leeds", name: "Ada" }, [{ id: "1", access: secret }, { id: "2", access: "open" }]);
+      await setPinned("r", true);
+      const before = (await readRun("r"))!;
+      await addRunColumn("r", rule("$.city"), outcomes);
+      await addRunColumn("r", rule("$.name", "Name"), outcomes);
+      await addRunColumn("r", rule("$.name", "Name"), outcomes);
+      const after = (await readRun("r"))!;
+      expect(await cells()).toEqual(Array(2).fill([{ status: "ok", value: "Leeds" }, { status: "ok", value: "Ada" }]));
+      expect((await getRun("r"))!.capture!.columns.map((c) => c.label)).toEqual(["Picked", "Name"]);
+      expect(after.items.map((i) => ({ ...i, captures: undefined }))).toEqual(before.items.map((i) => ({ ...i, captures: undefined })));
+      expect((after.items[0] as RunItems["csv"]).withheld).toEqual(["access"]);
+      const { bytes, headBytes, ...rest } = after.run;
+      expect(before.run).toMatchObject(rest);
+      const [, pieces] = JSON.parse(await allStored()) as [unknown, { seq: number; json: string }[]];
+      const size = (p: { json: string }) => new TextEncoder().encode(p.json).length;
+      expect([bytes, headBytes]).toEqual([pieces.reduce((n, p) => n + size(p), 0), size(pieces.find((p) => p.seq === 0)!)]);
+    });
+
+    it("does not bring back a run that is deleted between the read and the write", async () => {
+      const outcomes = await saved({ city: "Leeds" });
+      const db = await openRaw();
+      const store = Object.getPrototypeOf(db.transaction(RUNS).objectStore(RUNS)) as IDBObjectStore;
+      db.close();
+      for (const step of ["get", "put"] as const) {
+        await saveRun(await csvRun("r", def, [{ id: "1" }], async (request) => ({ request, sentAt: ago(0), ok: true, response: response("{}") })));
+        let deleted: Promise<void> | undefined;
+        const real = store[step];
+        const spy = vi.spyOn(store, step).mockImplementation(function (this: IDBObjectStore, ...args: unknown[]) {
+          const request = (real as (...a: unknown[]) => IDBRequest).apply(this, args);
+          if (this.name !== "meta" && !deleted) request.addEventListener("success", () => (deleted ??= deleteRuns(["r"])));
+          return request;
+        } as never);
+        await addRunColumn("r", rule("$.city"), outcomes);
+        spy.mockRestore();
+        expect(deleted, step).toBeDefined();
+        await deleted;
+        expect(await allStored(), step).toBe("[[],[],[]]");
+      }
+      await addRunColumn("r", rule("$.city"), outcomes);
+      expect(await allStored()).toBe("[[],[],[]]");
+    });
+
+    it("stores no secret that was removed since, and no credential that was typed into the request", async () => {
+      await desktop();
+      setSecrets("env", { token: secret });
+      const outcomes = await saved({ old: `Bearer ${secret}`, typed: `was ${typed}`, coded: btoa(typed) });
+      setSecrets("env", { token: "another-made-up-value" });
+      for (const path of ["$.old", "$.typed", "$.coded"]) await addRunColumn("r", rule(path, `${path} ${secret}`), outcomes);
+      expect((await cells())[1]!.map((c) => c.status === "ok" && c.value)).toEqual([`Bearer ${SECRET_MASK}`, `was ${SECRET_MASK}`, expect.stringContaining(SECRET_MASK)]);
+      const stored = await allStored();
+      expect(stored).not.toContain(secret);
+      // Only the request itself keeps it, as it was typed.
+      expect(stored.split(typed)).toHaveLength(2);
+    });
+
+    it("is masked later when the keychain had not answered", async () => {
+      const outcomes = await saved({ old: secret });
+      await desktop({ env: { token: secret } }, 50).then(async ({ ready }) => {
+        configureSecretStore({ timeoutMs: 5 });
+        await addRunColumn("r", rule("$.old"), outcomes);
+        await ready;
+        await vi.waitFor(() => expect(isHydrated()).toBe(true));
+      });
+      await scrubRuns();
+      expect(await allStored()).not.toContain(secret);
+    });
   });
 
   it("says when a secret was masked inside the saved definition", async () => {

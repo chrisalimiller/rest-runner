@@ -10,8 +10,9 @@ import { csvIdentity } from "../lib/csvIdentity";
 import { statusClass, formatDateTime } from "../lib/format";
 import { sendRequest } from "../lib/http";
 import { newId } from "../lib/ids";
-import { buildRun, entryNotes, statusLabel, withCaptureColumn, type RunEntry } from "../lib/run";
+import { buildRun, entryNotes, statusLabel, type RunEntry } from "../lib/run";
 import { getRun, listRuns, saveRun } from "../lib/runStore";
+import { addRunColumn } from "../lib/runs/runStore";
 import { urlLabel, urlValueColumns } from "../lib/runUrl";
 import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, selectionChangeNotice, type Marks } from "../lib/rowSelection";
 import { prepareRequest } from "../lib/request";
@@ -469,11 +470,8 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     if (!saved) return;
     savingRef.current = savingRef.current.then(async () => {
       try {
-        // The stored copy is already masked, and is gone when the person deleted it.
-        const stored = await getRun(saved.id);
-        if (!stored) return;
         // `results` can still miss the last rows, so the new cells are read from the run's own answers.
-        await saveRun(withCaptureColumn(stored, column, new Map(saved.results.map((r) => [r.index, r.outcome])), secrets));
+        await addRunColumn(saved.id, column, new Map(saved.results.map((r) => [r.index, r.outcome])));
       } catch (e) {
         setSaveError(`The column shows here but could not be added to the saved run: ${e instanceof Error ? e.message : String(e)}`);
       }

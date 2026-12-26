@@ -240,7 +240,7 @@ describe("withCaptureColumn", () => {
 
   it("keeps the earlier columns, masks secrets and adds a column only once", () => {
     const { run, responses } = made([rule]);
-    const out = withCaptureColumn(run, { id: "t", label: "Token", path: "$.token" }, responses, ["s3cret-value"]);
+    const out = withCaptureColumn(run, { id: "t", label: "Token", path: "$.token" }, responses, () => ["s3cret-value"]);
     expect(out.capture?.columns.map((c) => c.label)).toEqual(["Name", "Token"]);
     expect(out.entries[1].captures?.[0]).toEqual({ status: "ok", value: "Grace" });
     expect(out.entries[1].captures?.[1]).toMatchObject({ redacted: true });

@@ -1,23 +1,7 @@
 import { expect, test, type App } from "../check";
+import { csvRuns } from "../runs";
 
-interface Saved {
-  capture?: { columns: { label: string }[] };
-  entries: { index: number; captures?: { status: string; value?: unknown }[] }[];
-}
-/** The saved CSV runs, as they are stored. */
-const runs = (app: App) =>
-  app.page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((done) => {
-      const open = indexedDB.open("rest-runner");
-      open.onsuccess = () => done(open.result);
-    });
-    const all = await new Promise<unknown>((done) => {
-      const get = db.transaction("runs").objectStore("runs").getAll();
-      get.onsuccess = () => done(get.result);
-    });
-    db.close();
-    return all;
-  }) as Promise<Saved[]>;
+const runs = (app: App) => csvRuns(app.page);
 const columns = async (app: App) => (await runs(app)).map((r) => r.capture?.columns.map((c) => c.label) ?? []);
 
 async function start(app: App, count: number, concurrency = 5) {
@@ -47,7 +31,7 @@ test("a pick while rows still arrive is saved for every row", async ({ app, api 
   await expect(app.root.getByRole("button", { name: "Stop" })).toBeVisible();
   await finished(app);
   const [run] = await runs(app);
-  expect(run.entries.map((e) => e.captures?.[0].value)).toEqual(Array.from({ length: 12 }, (_, i) => `City ${i + 1}`));
+  expect(run.entries.map((e) => e.captures?.[0])).toEqual(Array.from({ length: 12 }, (_, i) => ({ status: "ok", value: `City ${i + 1}` })));
   expect(api.calls).toHaveLength(12);
 });
 
@@ -87,6 +71,40 @@ test("a pick does not bring a deleted run back", async ({ app, api }) => {
   await expect.poll(async () => (await runs(app)).length, { timeout: 20_000 }).toBe(0);
   await (await pickCity(app)).click();
   await expect(shown(app)).toHaveText(["City"]);
+  await app.page.waitForTimeout(500);
+  expect(await runs(app)).toEqual([]);
+});
+
+test("a run deleted between the read and the write of a pick stays deleted", async ({ app, api }) => {
+  for (const id of [1, 2]) api.on(`GET /local/people/${id}`, { json: person(id) });
+  await start(app, 2);
+  await finished(app);
+  const make = await pickCity(app);
+  // The pick's first read of the run starts the delete, on a connection of its own.
+  await app.page.evaluate(() => {
+    const w = window as unknown as { deleted: Promise<void> };
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key) {
+      const request = get.call(this, key);
+      if (this.name === "runs")
+        request.addEventListener("success", () => {
+          IDBObjectStore.prototype.get = get;
+          w.deleted = new Promise((done) => {
+            const open = indexedDB.open("rest-runner-runs");
+            open.onsuccess = () => {
+              const tx = open.result.transaction(["runs", "pieces", "listings"], "readwrite");
+              for (const store of tx.objectStoreNames) tx.objectStore(store).clear();
+              tx.oncomplete = () => (open.result.close(), done());
+            };
+          });
+        });
+      return request;
+    };
+  });
+  await make.click();
+  await expect(shown(app)).toHaveText(["City"]);
+  await app.page.waitForFunction(() => "deleted" in window);
+  await app.page.evaluate(() => (window as unknown as { deleted: Promise<void> }).deleted);
   await app.page.waitForTimeout(500);
   expect(await runs(app)).toEqual([]);
 });

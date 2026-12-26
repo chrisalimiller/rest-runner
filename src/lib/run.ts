@@ -135,7 +135,7 @@ export function runStats(run: Run): RunStats {
 }
 
 /** Use the original responses by row because saved bodies may be truncated. */
-export function withCaptureColumn(run: Run, rule: CaptureRule, responses: ReadonlyMap<number, SendOutcome>, secrets: readonly string[] = []): Run {
+export function withCaptureColumn(run: Run, rule: CaptureRule, responses: ReadonlyMap<number, SendOutcome>, secretsOf: (outcome: SendOutcome) => readonly string[] = () => []): Run {
   const before = run.capture?.columns ?? [];
   const [compiled] = compileCaptureRules([rule]);
   if (!compiled || before.length >= MAX_CAPTURE_RULES || before.some((c) => c.ruleId === rule.id)) return run;
@@ -144,7 +144,7 @@ export function withCaptureColumn(run: Run, rule: CaptureRule, responses: Readon
     capture: { columns: [...before, compiled.column] },
     entries: run.entries.map((entry) => {
       const outcome = responses.get(entry.index);
-      const cells = evaluateCaptures([compiled], outcome?.ok ? outcome.response : null, secrets);
+      const cells = evaluateCaptures([compiled], outcome?.ok ? outcome.response : null, outcome ? secretsOf(outcome) : []);
       return { ...entry, captures: [...alignCells(before, entry.captures), ...cells] };
     }),
   };

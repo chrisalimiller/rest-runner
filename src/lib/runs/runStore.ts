@@ -1,7 +1,10 @@
+import type { CaptureRule } from "../capture";
 import { done, openDatabase, result } from "../idb";
 import { knownSecrets, redactRunForStorage, rememberSecrets, sentCredentials, usableSecrets, withEncodedForms, withhold } from "../redactStorage";
+import { withCaptureColumn, type RunEntry } from "../run";
 import { beforeSecretsAreSaved, hydrationEpoch, isHydrated, keychainAnswered, secretChanges, subscribe } from "../secretStore";
 import { maskSecrets } from "../secrets";
+import type { SendOutcome } from "../types";
 import { runIdOf, summarize, type KeyedItem, type RunCounts, type RunHead, type RunItem, type RunItems, type RunKind, type RunState, type RunSummary, type StoredListing, type StoredPiece, type StoredRun } from "./record";
 import { ALL_STORES, BY_LIST, BY_MASK, BY_START, BY_STATE, deleteRunIn, LISTINGS, MASK_VERSION, META, overLimits, pause, pinned, PIECES, removable, removeCandidates, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB, upgradeRuns, type Candidate, type RunLimits } from "./trim";
 
@@ -93,9 +96,14 @@ function needlesFor(sent: Iterable<string> = [], keyNames: ReadonlySet<string> =
   return { keyNames, known, all: usableSecrets([...known, ...withEncodedForms([...sent])]) };
 }
 
-function maskItem(kind: RunKind, item: RunItem, needles: Needles): RunItem {
+/** What to mask in one item: the needles, and a credential that it alone sent. */
+function secretsIn(item: unknown, needles: Needles): readonly string[] {
   const own = sentCredentials(item, new Set(needles.keyNames)).filter((c) => !needles.all.includes(c));
-  const secrets = own.length ? usableSecrets([...needles.all, ...withEncodedForms(own)]) : needles.all;
+  return own.length ? usableSecrets([...needles.all, ...withEncodedForms(own)]) : needles.all;
+}
+
+function maskItem(kind: RunKind, item: RunItem, needles: Needles): RunItem {
+  const secrets = secretsIn(item, needles);
   if (kind === "csv") {
     const entry = item as RunItems["csv"];
     const { values, withheld } = withhold(entry.vars, secrets, entry.withheld);
@@ -171,9 +179,20 @@ interface Append {
 /** The credentials each running run has sent so far. */
 const sentBy = new Map<string, ReadonlySet<string>>();
 
+/** Does all of `work` in one transaction, or none of it. When the database refused a request, the transaction has the reason. */
+async function allOrNothing(tx: IDBTransaction, work: () => Promise<void>): Promise<void> {
+  const committed = done(tx);
+  const guarded = work().catch(async (e) => {
+    if (!tx.error) tx.abort();
+    await committed.catch(() => {});
+    throw tx.error ?? e;
+  });
+  await Promise.all([guarded, committed.catch(() => guarded.then(() => committed))]);
+}
+
 const isFull = (e: unknown) => e instanceof Error && e.name === "QuotaExceededError";
 
-/** The only writer of run data: everything a run stores is masked here. All of it is written, or nothing. */
+/** The only writer of new run data: everything a run stores is masked here. All of it is written, or nothing. */
 export async function appendPieces(append: Append): Promise<void> {
   const db = await openRuns();
   // Until the keychain has answered, nobody knows what to mask, so the data waits in memory.
@@ -204,8 +223,7 @@ export async function appendPieces(append: Append): Promise<void> {
 
   const write = async (remove: readonly Candidate[]) => {
     const tx = db.transaction([...ALL_STORES, META], "readwrite");
-    const committed = done(tx);
-    const put = async () => {
+    await allOrNothing(tx, async () => {
       putVersion(tx);
       const runs = tx.objectStore(RUNS);
       const stored = await result(runs.get(id) as IDBRequest<StoredRun | undefined>);
@@ -230,14 +248,7 @@ export async function appendPieces(append: Append): Promise<void> {
         keptFrom,
         ...(stored?.pinnedAt ? { pinnedAt: stored.pinnedAt } : running ? {} : { trimAt: keptFrom }),
       } satisfies StoredRun);
-    };
-    // Part of a run is never kept. When the database refused a request, the transaction has the reason.
-    const guarded = put().catch(async (e) => {
-      if (!tx.error) tx.abort();
-      await committed.catch(() => {});
-      throw tx.error ?? e;
     });
-    await Promise.all([guarded, committed.catch(() => guarded.then(() => committed))]);
   };
 
   try {
@@ -257,6 +268,52 @@ export async function appendPieces(append: Append): Promise<void> {
     sentBy.delete(id);
     void trimRuns().catch(() => {});
   }
+}
+
+/**
+ * Adds a column to a saved CSV run. It reads and writes in one transaction, so a run that was deleted stays deleted.
+ * `outcomes` are the run's answers as they came, by row: the saved ones may be cut. They show which credentials the run
+ * sent, and the new cells are masked with those and with every secret known in this session. The rest is stored as it was.
+ */
+export async function addRunColumn(id: string, rule: CaptureRule, outcomes: ReadonlyMap<number, SendOutcome>): Promise<void> {
+  const db = await openRuns();
+  await keychainAnswered();
+  const tx = db.transaction([RUNS, PIECES], "readwrite");
+  const runs = tx.objectStore(RUNS);
+  const pieces = tx.objectStore(PIECES);
+  const add = async () => {
+    const run = await result(runs.get(id) as IDBRequest<StoredRun | undefined>);
+    const first = await result(pieces.get([id, 0]) as IDBRequest<StoredPiece | undefined>);
+    const head = first && decode<RunHead>(first);
+    if (!run || !first || head?.kind !== "csv") return;
+    const maskedAt = isHydrated() ? maskVersion() : 0;
+    const keyNames = new Set<string>();
+    const typed = sentCredentials(head, keyNames);
+    const used = new Set([...typed, ...sentCredentials([...outcomes.values()], keyNames)]);
+    const needles = needlesFor(used.size <= MAX_SHARED_CREDENTIALS ? used : typed, keyNames);
+    const widen = (entries: RunEntry[]) => withCaptureColumn({ ...head.run, entries }, rule, outcomes, (outcome) => secretsIn(outcome, needles));
+    const { capture } = widen([]);
+    if (capture === head.run.capture) return;
+
+    // The rest of a piece keeps its older mask, so its version stays too.
+    const put = (piece: StoredPiece, value: unknown) => {
+      const json = encode(value);
+      pieces.put({ ...piece, json, maskedAt: Math.min(piece.maskedAt, maskedAt) } satisfies StoredPiece);
+      return json.byteLength;
+    };
+    const headBytes = put(first, { ...head, run: { ...head.run, capture: redactRunForStorage(capture, needles.all) } } satisfies RunHead);
+    let bytes = headBytes;
+    for (let seq = 1; seq < run.nextSeq; seq++) {
+      const piece = await result(pieces.get([id, seq]) as IDBRequest<StoredPiece>);
+      const items = decode<{ key: string; item: RunEntry }[]>(piece);
+      const { entries } = widen(items.map((i) => i.item));
+      bytes += put(piece, items.map(({ key }, i) => ({ key, item: entries[i] })));
+    }
+    runs.put({ ...run, bytes, headBytes, maskedAt: Math.min(run.maskedAt, maskedAt) } satisfies StoredRun);
+  };
+  await allOrNothing(tx, add).catch((e) => {
+    throw isFull(e) ? new Error(FULL) : e;
+  });
 }
 
 export class RunWriter {
