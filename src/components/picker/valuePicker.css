@@ -1,0 +1,106 @@
+.value-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 120px;
+}
+
+.vp-scroll {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--border-muted);
+  border-radius: var(--r-md);
+  background: var(--bg-inset);
+  padding: 0 10px;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  font-variant-ligatures: none;
+  /* LINE_HEIGHT in ValuePicker.tsx */
+  line-height: 20px;
+}
+
+.vp-chunk {
+  white-space: pre;
+  content-visibility: auto;
+}
+
+.vp-plain {
+  padding-block: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.vp-key {
+  color: var(--syn-property);
+}
+
+.vp-string {
+  color: var(--syn-string);
+}
+
+.vp-number,
+.vp-boolean {
+  color: var(--syn-number);
+}
+
+.vp-null {
+  color: var(--muted);
+}
+
+/* Rings and grounds only, so no text moves. */
+.value-picker [data-line]:is(.vp-string, .vp-number, .vp-boolean, .vp-null) {
+  border-radius: var(--r-xs);
+  cursor: pointer;
+}
+
+.value-picker [data-line]:is(.vp-string, .vp-number, .vp-boolean, .vp-null):hover {
+  background: var(--selection);
+}
+
+.value-picker [data-line].vp-chosen {
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+
+.value-picker [data-line]:is(.vp-string, .vp-number, .vp-boolean, .vp-null).vp-chosen {
+  background: var(--selection);
+}
+
+.vp-scroll:focus-visible .vp-active {
+  outline: 2px solid var(--accent-fg);
+  outline-offset: 1px;
+}
+
+.vp-scroll .vp-more {
+  display: inline;
+  height: auto;
+  min-height: 0;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--accent-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.vp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  min-height: calc(30px * var(--ui-scale));
+}
+
+.vp-bar .vp-said {
+  flex: 1 1 160px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.vp-why {
+  margin: 0;
+}
