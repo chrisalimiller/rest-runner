@@ -659,6 +659,10 @@ body.dragging-split {
   overflow: auto;
 }
 
+.switcher-popover .nav-row {
+  width: 100%;
+}
+
 .menu {
   z-index: 60;
 }
@@ -2171,7 +2175,7 @@ button.unfilled-dot:hover {
   grid-template-columns: var(--nav-w, 240px) minmax(0, 1fr) 280px;
 }
 
-.runbook.with-report {
+.runbook.no-last-run {
   grid-template-columns: var(--nav-w, 240px) minmax(0, 1fr);
 }
 
@@ -2296,6 +2300,12 @@ button.unfilled-dot:hover {
   font-size: var(--fs-xs);
 }
 
+.run-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
 /* Suite document */
 .suite-doc {
   min-width: 0;
@@ -2337,16 +2347,43 @@ button.unfilled-dot:hover {
   padding: 0 4px;
   margin-left: -5px;
   min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .suite-name:hover {
   border-color: var(--border);
 }
 
-.suite-title .suite-description {
+.suite-description-grow {
+  display: grid;
   margin: 2px 0 0 -5px;
-  padding: 0 4px;
+  max-height: 7.5em;
+  overflow: auto;
   font-size: var(--fs-sm);
+}
+
+.suite-description-grow::after,
+.suite-title .suite-description {
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: 0 4px;
+  border-width: 1px;
+  border-style: solid;
+  font: inherit;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.suite-description-grow::after {
+  content: attr(data-value) " ";
+  border-color: transparent;
+  visibility: hidden;
+}
+
+.suite-title .suite-description {
+  resize: none;
+  overflow: hidden;
 }
 
 .suite-head .send,
@@ -2468,7 +2505,7 @@ button.unfilled-dot:hover {
   text-overflow: ellipsis;
 }
 
-@container case (max-width: 560px) {
+@container case (max-width: 720px) {
   .assertion-table .last-result,
   .assertion-table th.col-result {
     display: none;
@@ -2576,6 +2613,7 @@ body.dragging-case {
   padding: 2px 4px;
   min-width: 140px;
   flex: 0 1 260px;
+  text-overflow: ellipsis;
 }
 
 .case-name-input:hover {
@@ -3110,7 +3148,7 @@ details.case-try .call-detail {
 
 @container testing (max-width: 800px) {
   .runbook,
-  .runbook.with-report {
+  .runbook.no-last-run {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
   }

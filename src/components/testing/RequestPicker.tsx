@@ -42,7 +42,7 @@ export function RequestPicker({ onPick, onClose }: Props) {
                   {r.isExample && <span className="muted">example: </span>}
                   {r.path[r.path.length - 1]}
                 </span>
-                <span className="muted small picker-url">{r.request.url}</span>
+                <span className="muted small picker-url" title={r.request.url}>{r.request.url}</span>
               </label>
             </li>
           ))}

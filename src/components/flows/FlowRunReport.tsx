@@ -86,7 +86,7 @@ function StepDetail({ step, onOpenChild }: { step: FlowStep; onOpenChild: () => 
       {child && !call && !notSent && (
         <div className="flow-report-child">
           <span>
-            <strong>{child.suiteName}</strong>: {child.passed} of {child.completed} case{child.completed === 1 ? "" : "s"} passed · {child.checksPassed} of{" "}
+            <strong>{child.suiteName}</strong>: {child.passed} of {child.completed} case run{child.completed === 1 ? "" : "s"} passed · {child.checksPassed} of{" "}
             {child.checksPassed + child.checksFailed} checks
           </span>
           <button className="secondary" onClick={onOpenChild}>
@@ -148,6 +148,8 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
 
   const steps = useMemo(() => (run ? orderedSteps(run) : []), [run]);
   const shown = onlyFailed ? steps.filter((s) => s.status === "failed") : steps;
+  // From all steps, so filtering does not move the columns.
+  const hasWhere = steps.some((s) => stepWhere(s) !== "");
 
   if (run === undefined) return <section className="explorer muted">Loading flow run…</section>;
   if (run === null)
@@ -280,25 +282,25 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
             </label>
           </div>
           <div className="results-scroll">
-            <table className="results flow-report-steps">
+            <table className={`results flow-report-steps ${hasWhere ? "" : "no-where"}`}>
               <thead>
                 <tr>
-                  <th>#</th>
-                  <th>Step</th>
-                  <th>Where</th>
-                  <th>Result</th>
-                  <th>Time</th>
+                  <th className="col-n">#</th>
+                  <th className="col-step">Step</th>
+                  {hasWhere && <th className="col-where">Where</th>}
+                  <th className="col-result">Result</th>
+                  <th className="col-time">Time</th>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((s) => (
                   <tr key={s.index} className={selected === s.index ? "selected" : ""} onClick={() => setSelected(s.index)}>
                     <td className="muted">{s.index + 1}</td>
-                    <td>
+                    <td className="col-step">
                       <span className={`flow-step-mark st-${s.status}`}>{MARK[s.status]}</span> {s.label}
                       <span className="muted small"> · {NODE_TYPE_LABELS[s.nodeType]}</span>
                     </td>
-                    <td className="muted small">{stepWhere(s)}</td>
+                    {hasWhere && <td className="muted small">{stepWhere(s)}</td>}
                     <td className={s.status === "failed" ? "status bad" : s.status === "passed" ? "status ok" : "muted"}>{stepResultLabel(s)}</td>
                     <td className="muted">{formatMs(s.durationMs)}</td>
                   </tr>

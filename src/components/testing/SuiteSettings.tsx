@@ -2,7 +2,7 @@ import { CsvPreview } from "../CsvPreview";
 import { useMemo, useRef, useState } from "react";
 import { checkCsvFile, parseCsv } from "../../lib/csv";
 import { requestPlaceholders } from "../../lib/request";
-import { clampRepeat, MAX_REPEAT, plannedCases, planEstimate, splitCases } from "../../lib/testing/plan";
+import { caseRunsLabel, clampRepeat, MAX_REPEAT, plannedCases, planEstimate, splitCases } from "../../lib/testing/plan";
 import { planIterations } from "../../lib/testing/runner";
 import type { RunMode, SuiteRunOptions, TestSuite } from "../../lib/testing/types";
 
@@ -167,7 +167,7 @@ export function SuiteSettings({ suite, onChange, envVarNames }: Props) {
       <p className="small summary-line">
         Next run: {split.each.length} case{split.each.length === 1 ? "" : "s"} × {iterations} iteration{iterations === 1 ? "" : "s"}
         {split.before.length + split.after.length > 0 ? ` + ${split.before.length + split.after.length} once` : ""} ={" "}
-        <b>{plannedCases(suite.cases, iterations)} requests</b>.
+        <b>{caseRunsLabel(plannedCases(suite.cases, iterations))}</b>.
       </p>
     </div>
   );

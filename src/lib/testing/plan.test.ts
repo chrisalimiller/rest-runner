@@ -4,13 +4,13 @@ import type { TestCase } from "./types";
 
 describe("planEstimate", () => {
   it("multiplies rows, cases and repeats", () => {
-    expect(planEstimate(12, 3, 1)).toEqual({ total: 36, text: "36 cases planned (12 rows × 3 cases × 1 repeat)" });
-    expect(planEstimate(2, 5, 3).text).toBe("30 cases planned (2 rows × 5 cases × 3 repeats)");
+    expect(planEstimate(12, 3, 1)).toEqual({ total: 36, text: "36 case runs planned (12 rows × 3 cases × 1 repeat)" });
+    expect(planEstimate(2, 5, 3).text).toBe("30 case runs planned (2 rows × 5 cases × 3 repeats)");
   });
 
   it("leaves out rows when there is no CSV", () => {
-    expect(planEstimate(null, 4, 2).text).toBe("8 cases planned (4 cases × 2 repeats)");
-    expect(planEstimate(0, 1, 1).text).toBe("1 case planned (1 case × 1 repeat)");
+    expect(planEstimate(null, 4, 2).text).toBe("8 case runs planned (4 cases × 2 repeats)");
+    expect(planEstimate(0, 1, 1).text).toBe("1 case run planned (1 case × 1 repeat)");
   });
 
   it("is zero when no case is on", () => {
@@ -26,8 +26,8 @@ describe("clampRepeat", () => {
 
 describe("setup and teardown in the plan", () => {
   it("counts setup and teardown once, not once per row or repeat", () => {
-    expect(planEstimate(4, 1, 1, 1).text).toBe("5 cases planned (1 setup + 4 rows × 1 case × 1 repeat)");
-    expect(planEstimate(2, 3, 2, 1, 1)).toEqual({ total: 14, text: "14 cases planned (1 setup + 1 teardown + 2 rows × 3 cases × 2 repeats)" });
+    expect(planEstimate(4, 1, 1, 1).text).toBe("5 case runs planned (1 setup + 4 rows × 1 case × 1 repeat)");
+    expect(planEstimate(2, 3, 2, 1, 1)).toEqual({ total: 14, text: "14 case runs planned (1 setup + 1 teardown + 2 rows × 3 cases × 2 repeats)" });
   });
 
   it("plannedCases and splitCases group by when a case runs and ignore disabled ones", () => {

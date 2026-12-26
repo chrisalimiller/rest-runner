@@ -1,11 +1,11 @@
 import { useRef } from "react";
 
-/** "Import" in a sidebar: a real button (reachable by keyboard) that opens the file picker of a hidden input. */
-export function ImportButton({ title, onImport }: { title: string; onImport: (file: File) => void }) {
+/** "Import": a real button (reachable by keyboard) that opens the file picker of a hidden input. Styled as a sidebar link unless told otherwise. */
+export function ImportButton({ title, onImport, className = "link-btn" }: { title: string; onImport: (file: File) => void; className?: string }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button type="button" className="link-btn" title={title} onClick={() => input.current?.click()}>
+      <button type="button" className={className} title={title} onClick={() => input.current?.click()}>
         Import
       </button>
       <input

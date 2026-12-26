@@ -243,7 +243,7 @@ describe("buildTestRun", () => {
       ["B", 0, 2],
     ]);
     expect(t.log.some((l) => l.message.startsWith('First failure: "B"'))).toBe(true);
-    expect(t.log[t.log.length - 1].message).toMatch(/4 of 4 cases ran, 2 passed, 2 failed/);
+    expect(t.log[t.log.length - 1].message).toMatch(/4 of 4 case runs done, 2 passed, 2 failed/);
   });
 });
 

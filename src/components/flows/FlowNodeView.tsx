@@ -71,7 +71,7 @@ export function StepNodeView({ data, selected }: NodeProps<StepRFNode>) {
         {node.type !== "start" && node.type !== "schedule" && <Handle type="target" position={Position.Left} id="in" className="flow-handle in" />}
         <div className="flow-node-compact-label" style={{ fontSize: Math.min(26, Math.round(13 / compactZoom)) }} title={label}>
           {status && <StatusMark status={status} />}
-          {label}
+          <span>{label}</span>
         </div>
         <div className="flow-node-outputs">
           {outputs.map((o) => (
