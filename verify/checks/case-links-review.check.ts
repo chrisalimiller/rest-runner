@@ -1,9 +1,11 @@
 // What linked test cases must not make worse: work that is here, edits that are taken back, Undo, a first start in full storage, secrets.
+import fs from "node:fs";
 import type { Collection } from "../../src/lib/collections";
+import type { Environment } from "../../src/lib/environments";
 import type { Flow } from "../../src/lib/flows/types";
 import type { SavedSuite, TestSuite } from "../../src/lib/testing/types";
 import type { RequestDef } from "../../src/lib/types";
-import { expect, request, saved, suite, test, testCase, type App } from "../check";
+import { environments, expect, request, saved, suite, test, testCase, type App } from "../check";
 
 /** Without an empty last row, as an import from Postman leaves it. */
 const list = request("list-people", "{{baseUrl}}/people", { name: "List people", headers: [{ id: "h1", key: "X-Team", value: "red", enabled: true }] });
@@ -150,3 +152,31 @@ for (const [first, second, third, fourth] of orders)
     await expect.poll(() => urls(app)).toHaveLength(2);
     expect(await links(app)).toEqual(before);
   });
+
+const OLD = "made-up-old-token-7f3a";
+test("a token that was replaced since stays out of a suites file", async ({ app, api }, info) => {
+  api.on("GET /local/people", { json: { token: OLD, people: [] } });
+  const withToken: Environment[] = environments.map((e) => ({ ...e, vars: [...e.vars, { id: `${e.id}-token`, key: "token", value: e.id === "local" ? OLD : "", enabled: true, secret: true }] }));
+  await app.open({ environments: withToken, collections: people(list), suites: [copies(list)], more: { expanded: ["people"] } });
+  await app.root.getByRole("treeitem", { name: /List people/ }).click();
+  await app.root.getByRole("button", { name: /^Send/ }).click();
+  await expect(app.root.getByText("200").first()).toBeVisible();
+  await app.root.getByRole("treeitem", { name: /List people/ }).hover();
+  await app.root.getByRole("button", { name: "Actions for List people" }).click();
+  await app.page.getByRole("menuitem", { name: "Add example" }).click();
+  await app.page.getByRole("button", { name: "Save example" }).click();
+  await expect.poll(async () => JSON.stringify(await app.stored("collections"))).toContain("••••••");
+  await app.page.getByRole("button", { name: "Edit environments" }).click();
+  const dialog = app.page.getByRole("dialog", { name: "Environments" });
+  await dialog.getByLabel("token value (secret)").click();
+  await dialog.getByLabel("token value (secret)").fill("made-up-new-token-91bc");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await app.section("Testing");
+  const download = app.page.waitForEvent("download");
+  await app.root.getByRole("button", { name: "Export", exact: true }).click();
+  const to = info.outputPath("suites.json");
+  await (await download).saveAs(to);
+  const text = fs.readFileSync(to, "utf8");
+  expect(text).toContain("Example 1");
+  expect(text).not.toContain(OLD);
+});
