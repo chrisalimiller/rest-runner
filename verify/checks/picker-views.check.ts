@@ -51,4 +51,22 @@ for (const theme of ["dark", "light"] as const) {
     await app.shot(`number-${theme}`);
     for (const [name, pair] of Object.entries(out)) for (const c of pair) expect.soft(c, name).toBeGreaterThanOrEqual(4.5);
   });
+  for (const [w, h] of [[900, 600], [1280, 820]]) {
+    for (const density of ["default", "larger"]) {
+      test(`long names and 20 columns, ${theme}, ${w}x${h}, ${density}`, async ({ app, api }) => {
+        for (const id of [1, 2]) api.on(`GET /local/people/${id}`, { json: body });
+        await open(app, theme, density, { width: w, height: h }, 20);
+        const box = app.root.getByRole("listbox", { name: "Answer" });
+        await box.focus();
+        for (let i = 0; i < 5; i++) await app.page.keyboard.press("ArrowDown");
+        await app.page.keyboard.press("Enter");
+        await app.page.waitForTimeout(100);
+        await expect(app.root.locator(".vp-said")).toContainText("There are 20 columns, which is the most.");
+        expect.soft((await box.boundingBox())!.height).toBeGreaterThan(40);
+        expect.soft(await app.page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+        await expect.soft(app.root.getByRole("option", { name: new RegExp(`^${longName}\\.`) })).toBeInViewport();
+        await app.shot(`long-${theme}-${w}-${density}`);
+      });
+    }
+  }
 }

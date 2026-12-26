@@ -41,6 +41,9 @@ function shown(line: Line, open: boolean, mask: Props["mask"]): { text: string; 
   return { text: text.slice(0, LONG), more: `… ${(text.length - LONG).toLocaleString("en-US")} more characters` };
 }
 
+/** The end of a long path. All of it would leave no room for the answer in a small window. */
+const pathEnd = (path: string) => (path.length > 120 ? `…${path.slice(-119)}` : path);
+
 /** Room in character cells. Wider scripts and emoji take up to two, and a chunk clips what it has no room for. */
 const cells = (text: string) => text.length + (text.match(/[\u1100-\uffff]/g)?.length ?? 0);
 
@@ -177,9 +180,12 @@ function Answer({ layout, use, mask, blocked }: Omit<Props, "answer"> & { layout
     if (own.left < box.left || own.right > box.right) el.scrollLeft += own.left - box.left - 24;
   });
 
-  // In a short window the bar can start out below the fold.
+  // In a short window the bar can start out below the fold, and a taller bar can cover the value.
   useLayoutEffect(() => {
-    if (chosen >= 0) reveal(bar.current!);
+    if (chosen < 0) return;
+    reveal(bar.current!);
+    const el = scroller.current!;
+    el.scrollTop = Math.max(el.scrollTop, (chosen + 2) * LINE_HEIGHT - el.clientHeight);
   }, [chosen]);
 
   const move = (to: number) => {
@@ -278,7 +284,7 @@ function Answer({ layout, use, mask, blocked }: Omit<Props, "answer"> & { layout
         <p className="vp-said small" role="status">
           {pick?.ok && !added && (
             <>
-              <code>{mask(pick.value.path.replace(/^\$\.?/, ""))}</code> <span className="muted">{no ? "" : `as ${pick.value.suggestedName}`}</span>
+              <code>{pathEnd(mask(pick.value.path.replace(/^\$\.?/, "")))}</code> <span className="muted">{no ? "" : `as ${pick.value.suggestedName}`}</span>
             </>
           )}
           {added && <span className="muted">{added}</span>}
