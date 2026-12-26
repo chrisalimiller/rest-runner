@@ -6,9 +6,10 @@ const OPTIONS: { id: DensityPref; label: string }[] = [
   { id: "compact", label: "Compact" },
   { id: "default", label: "Default" },
   { id: "comfortable", label: "Comfortable" },
+  { id: "larger", label: "Larger" },
 ];
 
-/** Display density: Compact, Default or Comfortable, as a radio group. Arrow keys move and choose, like Appearance. */
+/** Display density: Compact, Default, Comfortable or Larger, as a radio group. Arrow keys move and choose, like Appearance. */
 export function DensityControl() {
   const [pref, setPref] = useState<DensityPref>(getDensityPref);
   const groupRef = useRef<HTMLDivElement>(null);
