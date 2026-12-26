@@ -85,7 +85,7 @@ The **info button** in the top bar opens Settings, a dialog with a list on the l
 
 - **General:** **Appearance** (System, Light or Dark), **Display density** (Compact, Default, Comfortable or Larger: how large text and rows are; it applies to every section and dialog and is remembered. When the system asks for more contrast, the app also strengthens secondary text and outlines), **Confirm production requests** (asks before you send a request, run a batch, suite or test case, start a flow, or press an Action in Tools on an environment marked as production; scheduled runs never ask), **Rainbow brackets** (on by default; see [Rainbow brackets](requests.md#rainbow-brackets)), **Response size limit (bytes)** (see [Response size limits](requests.md#response-size-limits)), **Request time limit (seconds)** (5 minutes by default, or 0 to turn it off; see [Request time limit](requests.md#request-time-limit)) and a note on where secrets are stored.
 - **Keyboard shortcuts:** the list from [Quick open and keyboard shortcuts](shortcuts.md).
-- **About & updates:** the installed version and **Check for updates**.
+- **About & updates:** the installed version.
 
 ## Updating REST Runner
 

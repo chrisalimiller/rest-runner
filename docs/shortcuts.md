@@ -101,7 +101,7 @@ The menu bar lists the app's commands with their shortcuts. Each does what its k
 
 | Menu | Items |
 | --- | --- |
-| **REST Runner** | Settings… (`⌘ ,`), Check for Updates… |
+| **REST Runner** | Settings… (`⌘ ,`) |
 | **File** | New Tab, Reopen Closed Tab, Save, Close Tab |
 | **View** | Quick Open…, Collections Sidebar, Requests, Testing, Flows, Tools |
 | **Request** | Send |

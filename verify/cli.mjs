@@ -5,6 +5,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { ensureBuild } from "./lib/build.mjs";
 import { browserEndpoint, stopService, takeTurn } from "./lib/client.mjs";
+import { describeMeasure } from "./lib/measure.mjs";
 import { appKey, checkKey, git, latestResult, outdatedPackages, resolveTree, saveResult, snapshot, tempDir, treeKey } from "./lib/store.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -34,6 +35,7 @@ const ago = (iso) => {
   return minutes < 1 ? "just now" : minutes < 120 ? `${minutes} min ago` : `${Math.round(minutes / 60)} h ago`;
 };
 const pictures = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith(".png"));
+const measureLines = (tests) => (tests ?? []).flatMap((t) => t.measures ?? []).map((m) => `           ${describeMeasure(m)}`);
 
 /** Everything the results depend on, for the files as they are now. */
 function now() {
@@ -60,6 +62,7 @@ function status() {
     console.log(`${result.status.padEnd(8)} ${name}  ${ago(result.at)}, on ${result.branch} at ${result.commit}${result.uncommitted ? " with uncommitted changes" : ""}`);
     if (result.summary) console.log(`           ${result.summary}`);
     for (const t of result.tests ?? []) console.log(`           ${t.passed ? "✓" : "✗"} ${t.title}`);
+    for (const line of measureLines(result.tests)) console.log(line);
     console.log(`           ${result.dir}${pictures(result.dir).length ? ` (${pictures(result.dir).join(", ")})` : ""}`);
   }
 }
@@ -118,7 +121,10 @@ async function runBrowser(todo, state) {
     fs.mkdirSync(dir, { recursive: true });
     const mine = specs.filter((s) => path.basename(s.file) === `${name}.check.ts`).flatMap((s) => s.tests.filter((t) => t.projectName === label).map((t) => ({ title: s.title, test: t })));
     // "expected" alone is a pass: skipped and flaky are not, and neither is a file without tests.
-    const tests = mine.map(({ title, test }) => ({ title, passed: test.status === "expected" && test.expectedStatus === "passed" }));
+    const tests = mine.map(({ title, test }) => {
+      const measures = test.annotations.filter((a) => a.type === "measure").map((a) => JSON.parse(a.description));
+      return { title, passed: test.status === "expected" && test.expectedStatus === "passed", ...(measures.length && { measures }) };
+    });
     const errors = mine.flatMap(({ test }) => test.results.flatMap((r) => (r.errors ?? []).map((e) => e.message)));
     for (const [i, picture] of mine.flatMap(({ test }) => test.results.flatMap((r) => r.attachments ?? [])).filter((a) => a.path?.endsWith(".png")).entries())
       if (fs.existsSync(picture.path)) fs.copyFileSync(picture.path, path.join(dir, `failure-${i + 1}.png`));
@@ -184,6 +190,7 @@ async function verify() {
   for (const { name, label, reused, unsaved, dir, result } of finished) {
     const where = flags.base && !(name in COMMANDS) ? ` (${label})` : "";
     console.log(`${result.status.padEnd(7)} ${name}${where}  ${reused ? `reused, ran ${ago(result.at)} on ${result.branch}` : unsaved ? "not stored: files changed during the run" : "ran now"}`);
+    for (const line of measureLines(result.tests)) console.log(line);
     if (result.status !== "passed") console.log(`        see ${dir}`);
   }
   if (flags.out) {

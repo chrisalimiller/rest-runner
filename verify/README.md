@@ -59,6 +59,19 @@ test("shows a server error", async ({ app, api }) => {
 Prove a new check can fail: run it on a version without the change (`--base`), or break the app for a moment
 and restore it. Never commit the broken version.
 
+## Failing on a number
+
+Take `test` from `../measure` instead of `../check`. The test then runs alone: it takes every turn, so other checks,
+builds and repo commands of all worktrees wait for it. `measure(name, { reset, run, done, count, limits })` repeats a
+step 5 times after an uncounted first one. It reports the median time and spread, the 95th percentile frame, the longest
+task over 50 ms and the elements that match `count`, and fails on a number over its limit. `status` shows the numbers.
+See `checks/measure-tools.check.ts` and the comments in `measure.ts`.
+
+Frames are 16.7 ms apart at best in this browser. A time ends on a frame, so it moves in steps of one: compare medians,
+not single repetitions. Programs outside the service, such as an editor or a `vitest` started by hand, still disturb a
+measure and can double a time. Set a limit at about three times the usual number, and prove that it catches a slowdown.
+A step cannot load the page again, and a measured test cannot use `separate`.
+
 ## What it cannot prove
 
 The app runs in a browser here. The OS keychain, native windows and dialogs, client certificates and requests sent by
@@ -68,7 +81,7 @@ Rust need `node verify/cli.mjs rust` or the desktop app itself. Say so in your r
 
 `cli.mjs` makes keys from Git's content hashes (`lib/store.mjs`), builds what is missing (`lib/build.mjs`) and runs
 Playwright. `lib/service.mjs` is one process per computer. It owns the browser, serves the builds, and hands out turns:
-four checks at once, and one build, crash check or repo command at a time. It starts when needed and exits after five
+four checks at once, one build, crash check or repo command at a time, and a measured test alone. It starts when needed and exits after five
 idle minutes. A killed agent gives its turn back. When a worktree needs another
 version of the service, the running one finishes its runs and then makes way.
 
