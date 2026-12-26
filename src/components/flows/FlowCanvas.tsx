@@ -169,8 +169,10 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     });
   }, [flow, items, problems, runState]);
 
+  const focusedRef = useRef<string | null>(null);
   useEffect(() => {
     if (!focusNodeId) return;
+    focusedRef.current = focusNodeId;
     setRfNodes((list) => list.map((n) => ({ ...n, selected: n.id === focusNodeId })));
     const n = flowRef.current.nodes.find((x) => x.id === focusNodeId);
     if (!n) return;
@@ -456,10 +458,15 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             isValidConnection={isValidConnection}
-            onSelectionChange={({ nodes }) => onSelect(nodes.length === 1 ? nodes[0].id : null)}
+            onSelectionChange={({ nodes }) => {
+              const id = nodes.length === 1 ? nodes[0].id : null;
+              onSelect(id);
+              if (id && !readOnly && focusedRef.current !== id) reveal(id);
+              if (focusedRef.current && focusedRef.current !== id) focusedRef.current = null;
+            }}
             onNodeClick={(_e, n) => !readOnly && reveal(n.id)}
-            // Only a person's pan or zoom comes with an event.
-            onMoveStart={(event) => event && hold()}
+            // Only a person's pan or zoom comes with an event; onMove fires once the view actually changes.
+            onMove={(event) => event && hold()}
             deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
             nodesDraggable={!readOnly}
             nodesConnectable={!readOnly}

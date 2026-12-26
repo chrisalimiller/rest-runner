@@ -102,6 +102,21 @@ export function SuiteEditor(props: Props) {
     const g = splitCases(cases);
     return [g.before, g.each, g.after].find((list) => list.some((s) => s.testCase.id === id)) ?? [];
   };
+  const docRef = useRef<HTMLElement>(null);
+  const stepsScrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (docRef.current) docRef.current.scrollTop = 0;
+    if (stepsScrollRef.current) stepsScrollRef.current.scrollTop = 0;
+  }, [suite.id]);
+  const descRef = useRef<HTMLTextAreaElement>(null);
+  const descCaretRef = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const caret = descCaretRef.current;
+    descCaretRef.current = null;
+    if (caret !== null && descRef.current && document.activeElement === descRef.current) {
+      descRef.current.setSelectionRange(caret, caret);
+    }
+  }, [suite.description]);
   const stepsRef = useRef<HTMLDivElement>(null);
   // FLIP: rows' positions just before a reorder, played back from in the layout effect below.
   const rectsRef = useRef<Rects>(new Map());
@@ -260,7 +275,7 @@ export function SuiteEditor(props: Props) {
     .join(" · ");
 
   return (
-    <main className="suite-doc" aria-label="Suite">
+    <main className="suite-doc" ref={docRef} aria-label="Suite">
       <div className="suite-head">
         <div className="suite-title">
           <input className="suite-name" title={suite.name} value={suite.name} onChange={(e) => onChange({ ...suite, name: e.target.value })} aria-label="Suite name" />
@@ -284,10 +299,18 @@ export function SuiteEditor(props: Props) {
           {/* The hidden copy of the text gives the box its height, so a long description wraps. */}
           <div className="suite-description-grow" data-value={suite.description}>
             <textarea
+              ref={descRef}
               className="suite-description"
               rows={1}
               value={suite.description}
-              onChange={(e) => onChange({ ...suite, description: e.target.value.replace(/[\r\n]+/g, " ") })}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const next = raw.replace(/[\r\n]+/g, " ");
+                if (next !== raw && e.target.selectionStart !== null) {
+                  descCaretRef.current = raw.slice(0, e.target.selectionStart).replace(/[\r\n]+/g, " ").length;
+                }
+                onChange({ ...suite, description: next });
+              }}
               onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
               placeholder="Add a description"
               aria-label="Suite description"
@@ -330,7 +353,7 @@ export function SuiteEditor(props: Props) {
         )}
       </div>
 
-      <div className="suite-steps">
+      <div className="suite-steps" ref={stepsScrollRef}>
         <div className="suite-steps-inner" ref={stepsRef}>
           <div className="visually-hidden" aria-live="assertive" role="status">
             {announcement}

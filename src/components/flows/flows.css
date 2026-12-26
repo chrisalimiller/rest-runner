@@ -37,6 +37,12 @@
   max-width: 480px;
 }
 
+.flows-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .flow-head {
   display: flex;
   align-items: center;

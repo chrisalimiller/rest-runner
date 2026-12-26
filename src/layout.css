@@ -659,6 +659,10 @@ body.dragging-split {
   overflow: auto;
 }
 
+.switcher-popover .nav-row {
+  width: 100%;
+}
+
 .menu {
   z-index: 60;
 }
@@ -2318,6 +2322,7 @@ button.unfilled-dot:hover {
   padding: 0 4px;
   margin-left: -5px;
   min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .suite-name:hover {
@@ -2583,6 +2588,7 @@ body.dragging-case {
   padding: 2px 4px;
   min-width: 140px;
   flex: 0 1 260px;
+  text-overflow: ellipsis;
 }
 
 .case-name-input:hover {
