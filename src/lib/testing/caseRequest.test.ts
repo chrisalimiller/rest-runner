@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { requestNode, updateRequest, type Collection } from "../collections";
+import { newRequest } from "../defaults";
+import type { FlowNode } from "../flows/types";
+import { newFlow, newNode } from "../flows/flows";
+import { validateFlow } from "../flows/validate";
+import type { RequestDef } from "../types";
+import { applyOverrides, cleanCaseRequest, editCase, editSuite, linkRequest, migrateCase, REQUEST_MISSING, requestFinder, resolveCase, resolveSuite } from "./caseRequest";
+import { differingParts } from "./requestSame";
+import { runSuite } from "./runner";
+import { inlineScriptRunner } from "./scriptTestHelper";
+import { duplicateCase, newSuite, newTestCase } from "./suites";
+import type { RequestOverrides, SavedCase } from "./types";
+
+const req = (id: string, over: Partial<RequestDef> = {}): RequestDef => ({ ...newRequest(), id, name: id, method: "POST", url: `https://a.test/${id}`, bodyMode: "text", body: id, ...over });
+const cols = (...requests: RequestDef[]): Collection[] => [{ id: "c", name: "API", items: requests.map((r) => requestNode(r)) }];
+const linked = (requestId: string, overrides: RequestOverrides = {}, extra: Partial<SavedCase> = {}): SavedCase => {
+  const { request: _r, sourceRequestId: _s, ...rest } = newTestCase();
+  void _r;
+  void _s;
+  return { ...rest, id: "k", name: "K", assertions: [], request: { kind: "linked", requestId, overrides }, ...extra };
+};
+
+describe("a linked case", () => {
+  it("follows its saved request, and keeps the parts it changed", () => {
+    const c = linked("r", { url: "https://mine" });
+    const later = updateRequest(cols(req("r")), req("r", { url: "https://b.test", body: "v2" }));
+    const { request } = resolveCase(c, requestFinder(later));
+    expect([request.url, request.body]).toEqual(["https://mine", "v2"]);
+  });
+
+  it("does not take a body field from the saved request that its own body lacks, also after a restart", () => {
+    const source = req("r", { bodyMode: "graphql", body: "query { a }", graphqlVariables: '{"id":1}' });
+    const copy = { ...source, id: "k", graphqlVariables: undefined };
+    const stored = JSON.parse(JSON.stringify(linkRequest(copy, "r", requestFinder(cols(source)))));
+    expect(stored.kind).toBe("linked");
+    expect(differingParts(applyOverrides(source, stored.overrides, "k"), copy)).toEqual([]);
+  });
+
+  it("is refused as a whole when one part of it cannot be used", () => {
+    expect(cleanCaseRequest({ kind: "linked", requestId: "r", overrides: { url: "https://mine" } })).not.toBeNull();
+    expect(cleanCaseRequest({ kind: "linked", requestId: "r", overrides: { url: 5 } })).toBeNull();
+  });
+});
+
+describe("an edit of a case", () => {
+  const find = requestFinder(cols(req("r", { headers: [{ id: "h", key: "A", value: "1", enabled: true }] })));
+  const edit = (saved: SavedCase, change: Partial<RequestDef>) => {
+    const whole = resolveCase(saved, find);
+    return editCase(saved, { ...whole, request: { ...whole.request, ...change } }, find);
+  };
+
+  it("stores the edited part only, and follows the request again once the part is as saved", () => {
+    const changed = edit(linked("r"), { url: "https://mine" });
+    expect(changed.request).toEqual({ kind: "linked", requestId: "r", overrides: { url: "https://mine" } });
+    expect(edit(changed, { url: "https://a.test/r" }).request).toEqual({ kind: "linked", requestId: "r", overrides: {} });
+  });
+
+  it("leaves the parts alone that were not edited, also one that is now as saved", () => {
+    const saved = linked("r", { body: { bodyMode: "text", body: "r", formBody: newRequest().formBody } });
+    expect(edit(saved, { method: "PUT" }).request).toMatchObject({ overrides: { body: { body: "r" }, method: "PUT" } });
+  });
+
+  it("keeps the link object when only the name changes", () => {
+    const saved = linked("r");
+    const next = editCase(saved, { ...resolveCase(saved, find), name: "New name" }, find);
+    expect(next.name).toBe("New name");
+    expect(next.request).toBe(saved.request);
+  });
+
+  it("links a case that is new in the suite", () => {
+    const suite = { ...newSuite("S"), cases: [linked("r")] };
+    const whole = resolveSuite(suite, find);
+    const next = editSuite(suite, { ...whole, cases: [...whole.cases, newTestCase(req("r"))] }, find);
+    expect(next.cases.map((c) => c.request.kind)).toEqual(["linked", "linked"]);
+  });
+});
+
+describe("a case whose saved request is missing", () => {
+  const find = requestFinder(cols(req("wipe", { method: "DELETE" })));
+  const suite = { ...newSuite("S"), id: "s", cases: [linked("gone", {}, { id: "k1", name: "Pick the test tenant", runs: "before", retry: { times: 3, delayMs: 0 } }), linked("wipe", {}, { id: "k2" })] };
+
+  it("keeps its place, fails before sending and is not tried again", async () => {
+    const sent: string[] = [];
+    const failed: [string, string[]][] = [];
+    await runSuite(resolveSuite(suite, find), {
+      rows: null, envVars: {}, scripts: inlineScriptRunner, signal: new AbortController().signal,
+      send: async (request) => (sent.push(request.method), { ok: true, request, sentAt: "", response: { status: 200, statusText: "", headers: [], body: "", sizeBytes: 0, durationMs: 0 } }),
+      onResult: (r) => void (r.passed || failed.push([r.caseName, r.notes])),
+    });
+    expect(sent).toEqual([]);
+    expect(failed[0]).toEqual(["Pick the test tenant", [REQUEST_MISSING]]);
+    expect(failed.filter(([name]) => name === "Pick the test tenant")).toHaveLength(1);
+  });
+
+  it("is a problem of the flow that runs it", () => {
+    const flow = newFlow("F");
+    const node = { ...newNode("run-case"), suiteId: "s", caseId: "k1" } as FlowNode;
+    const problems = validateFlow({ ...flow, nodes: [...flow.nodes, node] }, [resolveSuite(suite, find)], find);
+    expect(problems.filter((p) => p.nodeId === node.id && p.level === "error")).toHaveLength(1);
+  });
+
+  it("stays linked through an edit of its name and in a copy, so it never sends an empty request", () => {
+    const whole = resolveCase(suite.cases[0], find);
+    expect(editCase(suite.cases[0], { ...whole, name: "New" }, find).request).toEqual(suite.cases[0].request);
+    expect(migrateCase(duplicateCase(whole), find).request).toEqual({ kind: "linked", requestId: "gone", overrides: {} });
+  });
+});
