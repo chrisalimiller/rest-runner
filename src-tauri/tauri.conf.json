@@ -47,6 +47,7 @@
     ],
     "createUpdaterArtifacts": true,
     "macOS": {
+      "minimumSystemVersion": "15.0",
       "signingIdentity": "-"
     }
   },

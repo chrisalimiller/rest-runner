@@ -60,7 +60,7 @@ A GraphQL body type with Query and Variables boxes, `{{placeholders}}` and CSV c
 
 ## Get it
 
-Download the installers from the [latest release](https://github.com/chrisalimiller/rest-runner/releases/latest): a `.dmg` for macOS (Apple Silicon and Intel) and a setup `.exe` or an `.msi` for Windows.
+Download the installers from the [latest release](https://github.com/chrisalimiller/rest-runner/releases/latest): a `.dmg` for macOS 15 or later (Apple Silicon and Intel) and a setup `.exe` or an `.msi` for Windows.
 
 Builds are not signed with a paid certificate yet:
 
