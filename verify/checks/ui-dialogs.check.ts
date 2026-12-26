@@ -93,6 +93,8 @@ for (const theme of ["dark", "light"] as const) {
     await dialog.getByRole("button", { name: "Review" }).click();
     await dialog.getByRole("button", { name: /^Import \d/ }).click();
     await expect(dialog.getByRole("heading", { name: "Import finished" })).toBeVisible();
+    // Done sits where the last click was: move off it, so it is not compared while hovered.
+    await app.page.mouse.move(0, 0);
     await settle(dialog);
     await app.shot(`U26-import-${theme}`);
     expect(await look(dialog.getByRole("button", { name: "Done", exact: true }))).toBe(await look(dialog.getByRole("button", { name: "Undo import" })));
@@ -118,6 +120,8 @@ test("R02-U27: delete has its own column and Undo puts the variable back", async
   const dialog = app.page.getByRole("dialog", { name: "Environments" });
   await settle(dialog);
   await app.shot("R02-U27");
+  const overflow = await dialog.locator(".dlg-scroll").first().evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
 
   const names = () => dialog.locator("[data-row-name]").evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
   const before = await names();
@@ -133,17 +137,21 @@ test("R02-U27: delete has its own column and Undo puts the variable back", async
   await app.page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(names).toEqual(before);
   await expect(value).toHaveValue("25");
+  await expect(app.page.locator(".toast")).toHaveCount(0);
 
   // A secret comes back with its value.
   await dialog.getByRole("button", { name: "Remove row 2" }).click();
   await expect.poll(names).not.toContain("apiKey");
   await app.page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(names).toEqual(before);
+  await dialog.getByRole("button", { name: "Show value of apiKey" }).click();
   await expect(dialog.getByLabel("apiKey value (secret)")).toHaveValue("demo-secret-value");
+  await expect(app.page.locator(".toast")).toHaveCount(0);
 
   // Undo still works after the dialog closed, and keeps what changed since.
   await dialog.getByRole("button", { name: "Remove row 3" }).click();
-  await dialog.getByRole("button", { name: "Done" }).click();
+  // The notice sits over Done, so close from the header.
+  await dialog.getByRole("button", { name: "Close" }).click();
   await app.page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(async () => (await app.stored<Environment[]>("environments"))[0].vars.map((v) => v.key)).toEqual(before);
 });

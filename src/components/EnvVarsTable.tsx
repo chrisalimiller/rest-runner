@@ -38,9 +38,7 @@ export function EnvVarsTable({ envId, rows, onChange, onRemove, duplicates, reve
             <th>Value</th>
             <th className="col-secret">Secret</th>
             <th className="col-show">Show</th>
-            <th className="col-remove">
-              <span className="sr-only">Delete</span>
-            </th>
+            <th className="col-remove" aria-label="Delete" />
           </tr>
         </thead>
         <tbody>
