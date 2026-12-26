@@ -21,7 +21,7 @@ describe("security of generated commands", () => {
     const method = "POST & echo INJECTED" as HttpMethod;
     for (const shell of ["bash", "cmd"] as const) expect(preparedToCurl({ method, url: "https://example.test", headers: [] }, shell).command).toBe("");
     const text = JSON.stringify({ app: "rest-runner", kind: "test-suites", suites: [{ id: "s", cases: [{ id: "c", request: { ...newRequest(), method } }] }] });
-    expect(() => importSuitesFile(text, [])).toThrow(/method/i);
+    expect(() => importSuitesFile(text, { suites: [], collections: [] })).toThrow(/method/i);
     const node = { kind: "request", id: "r", request: { ...newRequest(), method }, examples: [] };
     expect(() => importFlowsFile(JSON.stringify({ app: "rest-runner", kind: "flows", requests: [{ node }] }), { flows: [], suites: [], collections: [] })).toThrow(/method/i);
     expect(() => importWorkspace(JSON.stringify({ app: "rest-runner", collections: [{ id: "c", items: [node] }] }), { flows: [], suites: [], collections: [], environments: [], tools: [] })).toThrow(/method/i);

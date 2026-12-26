@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { importSuitesFile, toSuitesFile } from "./suiteFile";
-import { cleanSuites, newSuite, newTestCase } from "./suites";
+import { cleanSuites as clean, newSuite, newTestCase } from "./suites";
+
+const cleanSuites = (input: unknown) => clean(input, () => null);
 
 function rawSuite(caseExtra: Record<string, unknown> = {}) {
   const tc = newTestCase();
@@ -27,10 +29,10 @@ describe("cleanSuites with setup and retry", () => {
 
   it("survives the suite export file round trip", () => {
     const [s] = cleanSuites([rawSuite({ runs: "after", retry: { times: 1, delayMs: 10 } })]);
-    const text = toSuitesFile([s]);
+    const text = toSuitesFile([s], []);
     const parsed = JSON.parse(text);
     expect(parsed.suites[0].cases[0].runs).toBe("after");
-    const imported = importSuitesFile(text, []);
+    const imported = importSuitesFile(text, { suites: [], collections: [] });
     expect(imported.suites[0].cases[0].runs).toBe("after");
     expect(imported.suites[0].cases[0].retry).toEqual({ times: 1, delayMs: 10 });
   });

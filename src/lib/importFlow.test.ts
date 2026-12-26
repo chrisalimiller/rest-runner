@@ -10,12 +10,12 @@ import { sampleTool } from "./tools/sample";
 import { toToolsFile } from "./tools/toolsFile";
 import { newTool } from "./tools/tools";
 import type { Flow } from "./flows/types";
-import type { TestSuite } from "./testing/types";
+import type { SavedSuite } from "./testing/types";
 
 const empty: Workspace = { collections: [], environments: [], suites: [], flows: [], tools: [] };
 
 /** A REST Runner workspace file as text. */
-function wf(collections: Collection[] = [], environments: Environment[] = [], suites: TestSuite[] = [], flows: Flow[] = []): string {
+function wf(collections: Collection[] = [], environments: Environment[] = [], suites: SavedSuite[] = [], flows: Flow[] = []): string {
   return toWorkspaceFile(collections, environments, { suites, flows });
 }
 

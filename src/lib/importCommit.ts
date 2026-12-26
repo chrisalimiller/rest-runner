@@ -3,6 +3,7 @@ import { describeCertificateImport, importCertificates } from "./certificatesFil
 import { loadEnvironments, type Environment } from "./environments";
 import { canImport, computeImport, type ImportChoice, type ImportOutcome } from "./importFlow";
 import { libraryStore, maskAnswers, type LibraryState } from "./library/libraryStore";
+import { relinkSettled, settleLinks } from "./library/links";
 import { reinsert } from "./listUndo";
 import { requireStoredWrites } from "./pendingWrites";
 import { holdSecrets, readKeychain } from "./secretStore";
@@ -80,13 +81,21 @@ export async function commitImport(choices: readonly ImportChoice[]): Promise<Co
   // As they landed, so an item the import left alone is the same in both.
   const collectionsBefore = maskAnswers(before.collections);
   const sampleIds = outcome.samples.map((r) => r.id);
+  // Cases that only lost their request to the import are linked again, which keeps an edit made since. Their suites were not imported.
+  const lostRequest = new Set(outcome.settled.map((x) => x.suiteId));
+  const suitesBefore = before.suites.map((s) => (lostRequest.has(s.id) ? landed.suites.find((x) => x.id === s.id)! : s));
   const undo = () => {
-    const revert = (now: LibraryState): LibraryState => ({
-      collections: revertList(collectionsBefore, landed.collections, now.collections),
-      suites: revertList(before.suites, landed.suites, now.suites),
-      flows: revertList(before.flows, landed.flows, now.flows),
-      tools: revertList(before.tools, landed.tools, now.tools),
-    });
+    const revert = (now: LibraryState): LibraryState => {
+      const collections = revertList(collectionsBefore, landed.collections, now.collections);
+      const suites = relinkSettled(collections, revertList(suitesBefore, landed.suites, now.suites), outcome.settled);
+      return {
+        collections,
+        // A suite that goes back can link to a request that was deleted since.
+        suites: settleLinks(collectionsBefore, collections, suites).suites,
+        flows: revertList(before.flows, landed.flows, now.flows),
+        tools: revertList(before.tools, landed.tools, now.tools),
+      };
+    };
     const also = () => {
       if (!environments) return true;
       const now = loadEnvironments();

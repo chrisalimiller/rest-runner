@@ -1,6 +1,12 @@
-import { cloneWithNewIds, countRequests, type Collection, type FolderNode, type RequestNode, type TreeNode } from "./collections";
+import { countRequests, type Collection } from "./collections";
 import { defaultEnvColor, newEnvironment, type Environment } from "./environments";
-import { importWorkspace, type Workspace } from "./workspace";
+import { idsIn, landCarried, landNodes, linkImportedFlow, linkImportedSuite, linkImportedTool, mergeNodes, newFileIds, usesOf, type ExportedRequest, type FileIds } from "./library/importLinks";
+import { settleLinks, type Settled } from "./library/links";
+import { requestFinder, resolveCase } from "./testing/caseRequest";
+import { differingParts } from "./testing/requestSame";
+import type { ImportedSuite } from "./testing/suites";
+import type { SavedSuite } from "./testing/types";
+import { readRestRunnerFile, type Workspace } from "./workspace";
 import { arriveTool, lostLockNote } from "./tools/environment";
 import { newId } from "./ids";
 import {
@@ -21,7 +27,6 @@ import type { Flow } from "./flows/types";
 import { readToolsShare } from "./tools/toolsFile";
 import { isDefinedIn, needsOfTool, sampleLookup, type ToolNeed, type ToolSample } from "./tools/toolsShare";
 import type { LookupRecord, Tool } from "./tools/types";
-import type { TestSuite } from "./testing/types";
 
 /**
  * The unified Import dialog's logic: find what is in each file (`scanText`), work out what each choice
@@ -39,6 +44,8 @@ export interface ImportItem {
   key: string;
   kind: ImportKind;
   file: string;
+  /** Tells files of the same name apart. Missing means `file` does. */
+  fileKey?: string;
   /** "Postman collection", "Insomnia export" and so on. */
   format: string;
   origin: ImportOrigin;
@@ -50,9 +57,11 @@ export interface ImportItem {
   warnings: string[];
   collection?: Collection;
   environment?: Environment;
-  suite?: TestSuite;
+  suite?: ImportedSuite;
   flow?: Flow;
   tool?: Tool;
+  /** The saved requests that came along in the file of a suite, flow or tool. The import brings in those the item uses. */
+  requests?: ExportedRequest[];
   /** A tool from a tools file: the environment variables it needs, as its file says. */
   needs?: ToolNeed[];
   /** A tool from a tools file: the answers the exporter included, shown as its saved lookup. */
@@ -96,7 +105,7 @@ export function scanText(file: string, text: string, keyPrefix = file): ScannedF
     } catch {
       isJson = false;
     }
-    const base = (format: string, origin: ImportOrigin, defaultChecked: boolean, warnings: string[]) => ({ key: key(), file, format, origin, defaultChecked, warnings });
+    const base = (format: string, origin: ImportOrigin, defaultChecked: boolean, warnings: string[]) => ({ key: key(), file, fileKey: keyPrefix, format, origin, defaultChecked, warnings });
 
     if (!isJson) {
       if (looksLikeBrunoEnvironment(trimmed)) {
@@ -113,9 +122,9 @@ export function scanText(file: string, text: string, keyPrefix = file): ScannedF
 
     const obj = data as Record<string, unknown> | null;
     if (obj && typeof obj === "object" && obj.app === "rest-runner") {
-      const ws = importWorkspace(trimmed, { collections: [], environments: [], suites: [], flows: [], tools: [] }, { keepLocks: true });
+      const ws = readRestRunnerFile(trimmed);
       const items: ImportItem[] = [];
-      const b = () => base("REST Runner file", "file", true, []);
+      const b = () => ({ ...base("REST Runner file", "file", true, []), ...(ws.requests.length > 0 ? { requests: ws.requests } : {}) });
       for (const c of ws.collections) items.push(collectionItem(b(), c));
       for (const e of ws.environments) items.push(envItem(b(), e));
       for (const s of ws.suites) items.push({ ...b(), kind: "suite", name: s.name, detail: plural(s.cases.length, "test case"), suite: s });
@@ -205,8 +214,9 @@ export interface ToolSetup {
 
 export const NO_SETUP: ToolSetup = { target: { kind: "none" }, values: {} };
 
+/** An environment that a REST Runner file marks as production stays marked, unless the user says otherwise. */
 export function defaultChoice(item: ImportItem): ImportChoice {
-  return { item, checked: item.defaultChecked, name: item.name, isProduction: false, markSecrets: true, resolution: null, setup: NO_SETUP };
+  return { item, checked: item.defaultChecked, name: item.name, isProduction: item.environment?.isProduction === true, markSecrets: true, resolution: null, setup: NO_SETUP };
 }
 
 /** Prefill variable setup from the file's lock, or from the app selection. */
@@ -287,43 +297,8 @@ export interface ImportOutcome {
   counts: { added: number; merged: number; replaced: number };
   /** Sample answers of imported tools, as the saved lookups they become. */
   samples: LookupRecord[];
-}
-
-function collectionIds(c: Collection): string[] {
-  const out = [c.id];
-  const walk = (items: TreeNode[]) => {
-    for (const i of items) {
-      out.push(i.id);
-      if (i.kind === "folder") walk(i.items);
-      else for (const e of i.examples) out.push(e.id);
-    }
-  };
-  walk(c.items);
-  return out;
-}
-
-function mergeItems(existing: TreeNode[], incoming: TreeNode[]): TreeNode[] {
-  const out = [...existing];
-  for (const node of incoming) {
-    if (node.kind === "folder") {
-      const i = out.findIndex((x) => x.kind === "folder" && norm(x.name) === norm(node.name));
-      if (i >= 0) {
-        const folder = out[i] as FolderNode;
-        out[i] = { ...folder, items: mergeItems(folder.items, node.items) };
-      } else out.push(cloneWithNewIds(node));
-    } else {
-      const same = (x: TreeNode): x is RequestNode =>
-        x.kind === "request" && norm(x.request.name) === norm(node.request.name) && x.request.method === node.request.method && x.request.url === node.request.url;
-      const i = out.findIndex(same);
-      if (i >= 0) {
-        const old = out[i] as RequestNode;
-        const copy = cloneWithNewIds(node) as RequestNode;
-        // The request keeps its place and id, so tabs, flows and suites that point at it still work.
-        out[i] = { ...old, request: { ...copy.request, id: old.id }, examples: copy.examples };
-      } else out.push(cloneWithNewIds(node));
-    }
-  }
-  return out;
+  /** Cases that were here and lost their saved request to a replaced collection. Undo links them again. */
+  settled: Settled[];
 }
 
 function mergeEnvironment(existing: Environment, incoming: Environment): Environment {
@@ -353,6 +328,77 @@ function keepBlankSecrets(incoming: Environment, existing: Environment): Environ
   };
 }
 
+/** What one file put here: the ids its items got, and the items by the id they have here. */
+interface FileLanding {
+  file: string;
+  ids: FileIds;
+  requests: ExportedRequest[];
+  suites: Map<string, ImportedSuite>;
+  flows: Map<string, Flow>;
+  tools: Map<string, Tool>;
+}
+
+const landingUses = (f: FileLanding) => usesOf({ suites: [...f.suites.values()], flows: [...f.flows.values()], tools: [...f.tools.values()] });
+
+/**
+ * The last part of an import, when all collections are in place. It brings in the requests that came along, keeps the cases that were
+ * here able to send, and points what was imported at the requests it now has.
+ */
+function settleImport(current: Workspace, landed: Workspace, files: FileLanding[]): { workspace: Workspace; settled: Settled[]; lines: string[]; warnings: string[] } {
+  const lines: string[] = [];
+  const warnings: string[] = [];
+  let { collections } = landed;
+  for (const f of files) {
+    if (f.requests.length === 0) continue;
+    const others = files.filter((x) => x !== f).flatMap((x) => {
+      const { sent, linked } = landingUses(x);
+      return [...x.ids.requests.values(), ...[...sent, ...linked].map((id) => x.ids.requests.get(id) ?? id)];
+    });
+    const r = landCarried(collections, f.requests, landingUses(f), f.ids, new Set(others));
+    collections = r.collections;
+    if (r.added > 0) lines.push(`Added ${plural(r.added, "request")} that came with "${f.file}".`);
+    if (r.changed > 0) lines.push(`Updated ${plural(r.changed, "request")} that came with "${f.file}".`);
+  }
+
+  const { suites, settled } = settleLinks(current.collections, collections, landed.suites);
+  const before = requestFinder(current.collections);
+  const find = requestFinder(collections);
+  const following = suites.flatMap((s) => s.cases).filter((c) => {
+    if (c.request.kind !== "linked") return false;
+    const [was, is] = [resolveCase(c, before), resolveCase(c, find)];
+    return !was.blocked && !is.blocked && differingParts(was.request, is.request).length > 0;
+  }).length;
+  if (following > 0) lines.push(`${plural(following, "test case")} ${following === 1 ? "follows a request" : "follow requests"} that this import changed.`);
+  if (settled.length > 0) lines.push(`${plural(settled.length, "test case")} kept ${settled.length === 1 ? "its" : "their"} own copy of a request that this import removed.`);
+
+  const from = <K extends "suites" | "flows" | "tools">(list: K, id: string) => files.find((f) => f[list].has(id));
+  return {
+    workspace: {
+      ...landed,
+      collections,
+      suites: suites.map((s) => {
+        const f = from("suites", s.id);
+        if (!f) return s;
+        const suite = linkImportedSuite({ ...f.suites.get(s.id)!, id: s.id, name: s.name }, f.ids, find);
+        const lost = suite.cases.filter((c) => resolveCase(c, find).blocked).length;
+        if (lost > 0) warnings.push(`${plural(lost, "test case")} in "${s.name}" ${lost === 1 ? "uses a request that is" : "use requests that are"} not in the file.`);
+        return suite;
+      }),
+      flows: landed.flows.map((x) => {
+        const f = from("flows", x.id);
+        return f ? linkImportedFlow(x, f.ids) : x;
+      }),
+      tools: landed.tools.map((x) => {
+        const f = from("tools", x.id);
+        return f ? linkImportedTool(x, f.ids) : x;
+      }),
+    },
+    settled,
+    lines,
+    warnings,
+  };
+}
+
 /**
  * Works out the result of an import without touching anything: the checked choices are applied, in
  * order, to a copy of `current`. A clash is a checked item whose (renamed) name matches an existing
@@ -370,6 +416,15 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
   const imported: { id: string; choice: ImportChoice }[] = [];
   const counts = { added: 0, merged: 0, replaced: 0 };
   let unresolved = 0;
+  // Links are settled once everything has landed. Until then an imported suite holds its place without cases.
+  const files = new Map<string, FileLanding>();
+  const landingOf = (item: ImportItem): FileLanding => {
+    const key = item.fileKey ?? item.file;
+    if (!files.has(key)) files.set(key, { file: item.file, ids: newFileIds(), requests: [], suites: new Map(), flows: new Map(), tools: new Map() });
+    const landing = files.get(key)!;
+    if (item.requests) landing.requests = item.requests;
+    return landing;
+  };
   const warn = (w: string) => {
     if (!warnings.includes(w)) warnings.push(w);
   };
@@ -420,39 +475,44 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
         counts.added += 1;
         lines.push(`Added ${label}${prod ? " (production)" : ""}.`);
       }
+      if (prod && item.environment!.isProduction) lines.push(`"${finalName}" keeps its production mark from the file.`);
     } else if (item.kind === "collection") {
-      const col = { ...item.collection!, name: finalName };
+      const col = item.collection!;
+      const { ids } = landingOf(item);
+      const old = clashing as Collection | undefined;
+      const used = idsIn(mode === "replace" ? ws.collections.filter((c) => c !== old) : ws.collections);
       if (mode === "merge") {
-        const old = clashing as Collection;
-        ws = { ...ws, collections: ws.collections.map((c) => (c.id === old.id ? { ...c, items: mergeItems(c.items, col.items) } : c)) };
+        ws = { ...ws, collections: ws.collections.map((c) => (c === old ? { ...c, items: mergeNodes(c.items, col.items, used, ids) } : c)) };
         counts.merged += 1;
-        lines.push(`Merged requests into collection "${old.name}".`);
+        lines.push(`Merged requests into collection "${finalName}".`);
       } else if (mode === "replace") {
-        const old = clashing as Collection;
-        ws = { ...ws, collections: ws.collections.map((c) => (c.id === old.id ? { ...col, id: old.id, name: old.name } : c)) };
+        ws = { ...ws, collections: ws.collections.map((c) => (c === old ? { ...c, items: landNodes(col.items, used, ids) } : c)) };
         counts.replaced += 1;
         lines.push(`Replaced ${label}.`);
       } else {
-        const used = new Set(ws.collections.flatMap(collectionIds));
-        const clash = mode === "keep-both" || collectionIds(col).some((id) => used.has(id));
-        const next: Collection = clash ? { ...col, id: newId(), items: col.items.map(cloneWithNewIds) } : col;
+        const fresh = mode === "keep-both";
+        const next: Collection = { ...col, id: fresh || used.has(col.id) ? newId() : col.id, name: finalName, items: landNodes(col.items, used, ids, fresh) };
         ws = { ...ws, collections: [...ws.collections, next] };
         counts.added += 1;
         lines.push(`Added ${label} (${plural(countRequests(next.items), "request")}).`);
       }
     } else if (item.kind === "suite") {
-      const suite = { ...item.suite!, name: finalName };
+      const suite: SavedSuite = { ...item.suite!, name: finalName, cases: [] };
+      const landing = landingOf(item);
       if (mode === "replace") {
-        const old = clashing as TestSuite;
-        ws = { ...ws, suites: ws.suites.map((s) => (s.id === old.id ? { ...suite, id: old.id, name: old.name } : s)) };
+        suite.id = clashing!.id;
+        ws = { ...ws, suites: ws.suites.map((s) => (s.id === suite.id ? suite : s)) };
         counts.replaced += 1;
         lines.push(`Replaced ${label}.`);
       } else {
-        const idTaken = ws.suites.some((s) => s.id === suite.id);
-        ws = { ...ws, suites: [...ws.suites, { ...suite, id: mode === "keep-both" || idTaken ? newId() : suite.id }] };
+        if (mode === "keep-both" || ws.suites.some((s) => s.id === suite.id)) suite.id = newId();
+        ws = { ...ws, suites: [...ws.suites, suite] };
         counts.added += 1;
         lines.push(`Added ${label}.`);
       }
+      landing.ids.suites.set(item.suite!.id, suite.id);
+      for (const f of files.values()) f.suites.delete(suite.id);
+      landing.suites.set(suite.id, item.suite!);
     } else if (item.kind === "tool") {
       let tool = { ...item.tool!, name: finalName };
       if (mode === "replace") {
@@ -470,6 +530,8 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
         counts.added += 1;
         lines.push(`Added ${label}.`);
       }
+      for (const f of files.values()) f.tools.delete(tool.id);
+      landingOf(item).tools.set(tool.id, tool);
       if (item.sample && tool.settings.keepHistory) {
         samples.push(sampleLookup(item.sample, tool.id, tool.name));
         lines.push(`Kept the sample answers of "${tool.name}" as a saved lookup.`);
@@ -477,18 +539,24 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
     } else {
       const flow = { ...item.flow!, name: finalName };
       if (mode === "replace") {
-        const old = clashing as Flow;
-        ws = { ...ws, flows: ws.flows.map((f) => (f.id === old.id ? { ...flow, id: old.id, name: old.name } : f)) };
+        flow.id = clashing!.id;
+        ws = { ...ws, flows: ws.flows.map((f) => (f.id === flow.id ? flow : f)) };
         counts.replaced += 1;
         lines.push(`Replaced ${label}.`);
       } else {
-        const idTaken = ws.flows.some((f) => f.id === flow.id);
-        ws = { ...ws, flows: [...ws.flows, { ...flow, id: mode === "keep-both" || idTaken ? newId() : flow.id }] };
+        if (mode === "keep-both" || ws.flows.some((f) => f.id === flow.id)) flow.id = newId();
+        ws = { ...ws, flows: [...ws.flows, flow] };
         counts.added += 1;
         lines.push(`Added ${label}.`);
       }
+      for (const f of files.values()) f.flows.delete(flow.id);
+      landingOf(item).flows.set(flow.id, flow);
     }
   }
+  const linked = settleImport(current, ws, [...files.values()]);
+  ws = linked.workspace;
+  lines.push(...linked.lines);
+  linked.warnings.forEach(warn);
   const importedEnvironments = new Map<string, Environment>();
   for (const [source, id] of environmentIds) {
     const env = ws.environments.find((e) => e.id === id);
@@ -523,7 +591,7 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
       return chosen === null ? arriveTool(t, ws.environments, environmentIds) : { ...t, settings: { ...t.settings, environment: { kind: "locked", environmentId: chosen } } };
     }),
   };
-  return { workspace: ws, importedEnvironments, unlocked, clashes, unresolved, lines, warnings, counts, samples };
+  return { workspace: ws, importedEnvironments, unlocked, clashes, unresolved, lines, warnings, counts, samples, settled: linked.settled };
 }
 
 /** Sets the same resolution on every checked, clashing item that has none (the "apply to all clashes" shortcut). */

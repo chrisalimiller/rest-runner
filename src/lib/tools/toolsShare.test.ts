@@ -325,7 +325,7 @@ describe("importing with a setup", () => {
     const item = scanned.items.find((i) => i.kind === "tool")!;
     expect(item.needs?.map((n) => [n.name, n.secret])).toEqual([["baseUrl", false], ["apiToken", true]]);
     expect(item.sample?.results).toHaveLength(1);
-    expect(scanned.items.some((i) => i.kind === "collection")).toBe(true);
+    expect(scanned.items.some((i) => i.kind === "collection"), "its requests come with it").toBe(false);
   });
 
   it("says what the tool needs in one line", () => {

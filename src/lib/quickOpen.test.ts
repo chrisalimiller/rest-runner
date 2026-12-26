@@ -44,8 +44,7 @@ describe("collectionItems", () => {
 });
 
 describe("searchQuickOpen", () => {
-  const suite = { ...newSuite(), name: "Ticket lifecycle" };
-  suite.cases = [{ ...newTestCase(), name: "Create ticket case" }];
+  const suite = { ...newSuite(), name: "Ticket lifecycle", cases: [{ ...newTestCase(), name: "Create ticket case" }] };
   const items: QuickItem[] = [
     ...collectionItems(sampleCollections()),
     ...historyItems([

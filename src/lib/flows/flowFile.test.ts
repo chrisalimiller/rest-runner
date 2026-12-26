@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { newCollection, newFolder, requestNode, type Collection, type RequestNode } from "../collections";
 import { newRequest } from "../defaults";
 import { newSuite } from "../testing/suites";
-import { describeImport, importFlowsFile, itemsUsedBy, toFlowsFile } from "./flowFile";
+import { describeImport, importFlowsFile, toFlowsFile, type FlowsFile } from "./flowFile";
 import { newEdge, newFlow, newNode } from "./flows";
 import type { Flow, FlowNode } from "./types";
 
@@ -25,7 +25,7 @@ function setup() {
 describe("flows file", () => {
   it("carries only the suites and saved requests the flows run, with where each request sat", () => {
     const { suites, collections, flow } = setup();
-    const used = itemsUsedBy([flow], suites, collections);
+    const used = JSON.parse(toFlowsFile([flow], suites, collections)) as FlowsFile;
     expect(used.suites.map((s) => s.name)).toEqual(["Used suite"]);
     expect(used.requests).toHaveLength(1);
     expect(used.requests[0]).toMatchObject({ collectionName: "API", folderPath: ["Checks"] });
