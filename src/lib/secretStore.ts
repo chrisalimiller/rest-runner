@@ -438,9 +438,9 @@ export function deleteEnv(envId: string): void {
   notify();
 }
 
-/** Resolves when no read of the keychain is under way: it succeeded, failed, or was never started. */
+/** Resolves when a read of the keychain succeeded, failed or took too long (see initSecretStore), or was never started. */
 export async function keychainAnswered(): Promise<void> {
-  while (loadInFlight) await loadInFlight;
+  await initPromise;
 }
 
 /** Values that were changed or removed in this session. A run that goes on, or a saved one, may still show them. */

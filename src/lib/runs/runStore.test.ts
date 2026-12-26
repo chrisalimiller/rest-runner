@@ -9,7 +9,7 @@ import { buildRun, type Run } from "../run";
 import { captureRunEnvironment, captureRunValues } from "../runEnvironment";
 import { getRun, listRuns, saveRun } from "../runStore";
 import { SECRET_MASK } from "../secrets";
-import { createFakeBackend, initSecretStore, resetSecretStoreForTests, setBackend, setSecrets, whenFlushed } from "../secretStore";
+import { configureSecretStore, createFakeBackend, initSecretStore, isHydrated, resetSecretStoreForTests, setBackend, setSecrets, whenFlushed } from "../secretStore";
 import { newSuite } from "../testing/suites";
 import { buildTestRun, type TestRun } from "../testing/testRun";
 import { deleteTestRun, getTestRun, listTestRuns, saveTestRun } from "../testing/testRunStore";
@@ -334,6 +334,22 @@ describe("secrets", () => {
     resetSecretStoreForTests();
     setBackend(backend);
     await initSecretStore();
+    expect(await scrubRuns()).toBe(1);
+    expect(await allStored()).not.toContain(secret);
+  });
+
+  it("a keychain that does not answer holds no run back, and a late answer still masks it", async () => {
+    vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
+    const backend = createFakeBackend();
+    backend.data.set("env", JSON.stringify({ token: secret }));
+    let answer = () => {};
+    setBackend({ ...backend, available: () => new Promise<void>((resolve) => (answer = resolve)) });
+    configureSecretStore({ timeoutMs: 20 });
+    expect(await initSecretStore()).toBe("unavailable");
+    await saveTestRun(suiteRun("r", ago(0), [caseResult("c1", { notes: [secret] })]));
+    expect((await listRunPage())[0].maskedAt).toBe(0);
+    answer();
+    await vi.waitFor(() => expect(isHydrated()).toBe(true));
     expect(await scrubRuns()).toBe(1);
     expect(await allStored()).not.toContain(secret);
   });
