@@ -5,7 +5,7 @@ import { scheduleChip } from "../../lib/flows/scheduleChip";
 import { switcherId, switcherItems, switcherTarget } from "../../lib/flows/switcher";
 import { flowRunEnvironment, manualScheduleEntry, scheduleEnvironment, scheduleEnvironmentText } from "../../lib/flows/scheduleEnv";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { cleanCollections } from "../../lib/collections";
+import { loadCollections } from "../../lib/collections";
 import { ENV_COLOR_VARS, environmentVars, guardFor, guardStyle, loadEnvironments, type Environment } from "../../lib/environments";
 import { preventRepeatedButtonActivation, useProductionConfirm } from "../shell/ConfirmProductionDialog";
 import { requireStoredWrites, UNSAVED_ENVIRONMENTS } from "../../lib/pendingWrites";
@@ -17,12 +17,13 @@ import { flowPlaceholders } from "../../lib/usedVariables";
 import { FlowNotRunnableError, runFlow } from "../../lib/flows/engine";
 import { stepStatusCode } from "../../lib/flows/flowReport";
 import { activeEdgeIds } from "../../lib/flows/progress";
-import { describeImport, importFlowsFile, toFlowsFile } from "../../lib/flows/flowFile";
+import { describeImport, importFlowsFile, toFlowsFile, type FlowsImport } from "../../lib/flows/flowFile";
 import { testRunsFromFlowRun } from "../../lib/flows/shareRuns";
 import { saveTestRun } from "../../lib/testing/testRunStore";
 import { deleteFlowRun, getFlowRun, listFlowRuns, saveFlowRun } from "../../lib/flows/flowRunStore";
-import { loadFlows, newFlow, nodeLabel, saveFlows, shownSteps } from "../../lib/flows/flows";
-import { readFlowItems, type FlowItems } from "../../lib/flows/items";
+import { newFlow, nodeLabel, shownSteps } from "../../lib/flows/flows";
+import { readFlowItems } from "../../lib/flows/items";
+import { libraryStore, maskAnswers, updateList, useLibrary } from "../../lib/library/libraryStore";
 import { nextDueAfter } from "../../lib/flows/schedule";
 import { planScheduledRuns, type SchedulesState } from "../../lib/flows/scheduledRuns";
 import type { Flow, FlowNode, FlowRun, FlowRunSummary } from "../../lib/flows/types";
@@ -62,10 +63,11 @@ import { formatDateTime, formatTime, formatWeekday } from "../../lib/format";
 
 const OPEN_FLOW_KEY = "rest-runner.flow-open";
 const SCHEDULE_STATE_KEY = "rest-runner.flow-schedules";
-const SUITES_KEY = "rest-runner.test-suites";
-const COLLECTIONS_KEY = "rest-runner.collections";
 /** How often the scheduler looks for runs that came due. */
 const SCHEDULE_TICK_MS = 15_000;
+
+const setFlows = (change: (flows: Flow[]) => Flow[]) => updateList("flows", change);
+const findFlow = (id: string) => libraryStore.get().flows.find((f) => f.id === id);
 
 interface Props {
   /** True when Flows is on screen. */
@@ -117,11 +119,13 @@ function timeLabel(iso: string): string {
 export function FlowsApp({ active, shell, command }: Props) {
   const [navCollapsed, toggleNav, navAnimating] = useCollapsed("rest-runner.flows-nav-collapsed");
   const layoutRef = useRef<HTMLDivElement>(null);
-  const [flows, setFlows] = useState<Flow[]>(loadFlows);
+  const flows = useLibrary("flows");
   const [openFlowId, setOpenFlowId] = useState<string | null>(() => load<string | null>(OPEN_FLOW_KEY, null, isString));
   const { environments, readEnvironments, storeEnvironments, prepareRunEnvironments } = useEnvironments();
   const envId = useActiveEnvironmentId();
-  const [items, setItems] = useState<FlowItems>(readFlowItems);
+  const suites = useLibrary("suites", active);
+  const collections = useLibrary("collections", active);
+  const items = useMemo(() => readFlowItems({ suites, collections }), [suites, collections]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [deselectNonce, setDeselectNonce] = useState(0);
   const closeSettings = () => {
@@ -145,7 +149,7 @@ export function FlowsApp({ active, shell, command }: Props) {
   const confirmRun = useProductionConfirm(active);
 
   useEffect(() => {
-    if (!saveFlows(flows)) setNotice("Could not save flows: local storage is full.");
+    if (!libraryStore.store("flows")) setNotice("Could not save flows: local storage is full.");
   }, [flows]);
   useEffect(() => {
     save(OPEN_FLOW_KEY, openFlowId);
@@ -159,11 +163,9 @@ export function FlowsApp({ active, shell, command }: Props) {
     return () => clearTimeout(t);
   }, [notice]);
 
-  // Suites, requests and environments are edited in the other modes; pick up changes whenever Flows is shown.
+  // Environments are edited in the other modes; pick up changes whenever Flows is shown.
   useEffect(() => {
-    if (!active) return;
-    readEnvironments();
-    setItems(readFlowItems());
+    if (active) readEnvironments();
   }, [active]);
 
   const refreshRuns = useCallback(() => {
@@ -217,8 +219,9 @@ export function FlowsApp({ active, shell, command }: Props) {
   stacksRef.current = stacks;
   /** An edit made by the person: saved, and recorded so it can be undone. `group` merges a burst of typing into one step. */
   const updateFlow = useCallback((next: Flow, group?: string) => {
+    const before = findFlow(next.id) ?? next;
     setFlows((list) => list.map((f) => (f.id === next.id ? next : f)));
-    setStacks((all) => ({ ...all, [next.id]: pushUndo(all[next.id] ?? createUndoStack(flowsRef.current.find((f) => f.id === next.id) ?? next), next, { group }) }));
+    setStacks((all) => ({ ...all, [next.id]: pushUndo(all[next.id] ?? createUndoStack(before), next, { group }) }));
   }, []);
   const updateNode = (node: FlowNode) => flow && updateFlow({ ...flow, nodes: flow.nodes.map((n) => (n.id === node.id ? node : n)) }, `node:${node.id}`);
   const deleteNode = (id: string) => {
@@ -260,7 +263,6 @@ export function FlowsApp({ active, shell, command }: Props) {
   const run = async (f: Flow, runEnv: Environment | null, entryNodeId?: string, onlyRows?: { loopNodeId: string; rows: number[] }) => {
     if (aborts.current.has(f.id)) return;
     const fresh = readFlowItems();
-    setItems(fresh);
     const controller = new AbortController();
     aborts.current.set(f.id, controller);
     // The run panel takes the right-hand side; a step picked while it runs shows read-only settings.
@@ -349,9 +351,7 @@ export function FlowsApp({ active, shell, command }: Props) {
     });
   };
 
-  // The scheduler reads the latest values through refs, since it runs on a timer.
-  const flowsRef = useRef(flows);
-  flowsRef.current = flows;
+  // The scheduler runs on a timer, so it reads the latest values.
   const runButton = useRef<HTMLButtonElement>(null);
   const runRef = useRef(run);
   runRef.current = run;
@@ -363,7 +363,7 @@ export function FlowsApp({ active, shell, command }: Props) {
       const fresh = readFlowItems();
       setSchedules((prev) => {
         const { next, toRun } = planScheduledRuns(
-          flowsRef.current, prev, now, appStartedAt.current, new Set(aborts.current.keys()),
+          libraryStore.get().flows, prev, now, appStartedAt.current, new Set(aborts.current.keys()),
           fresh, loadEnvironments(), getActiveEnvironmentId(),
         );
         // Start runs after this update, outside the state updater.
@@ -419,7 +419,7 @@ export function FlowsApp({ active, shell, command }: Props) {
   const deleteFlow = (target: Flow) => {
     const taken = removeById(flows, target.id);
     if (!taken) return;
-    setFlows(taken.list);
+    setFlows((list) => list.filter((f) => f.id !== target.id));
     setOpenFlowId(null);
     toast.show({
       message: `Deleted the flow "${target.name || "(unnamed)"}"`,
@@ -438,7 +438,7 @@ export function FlowsApp({ active, shell, command }: Props) {
 
   /** Runs the flow again from Start with one Loop limited to the rows that failed. Uses the flow as it is now. */
   const rerunFailed = (flowId: string, loopNodeId: string, rows: number[]) => {
-    const f = flowsRef.current.find((x) => x.id === flowId);
+    const f = findFlow(flowId);
     if (!f) {
       setNotice("That flow was deleted, so it can't be run again.");
       return;
@@ -467,9 +467,11 @@ export function FlowsApp({ active, shell, command }: Props) {
 
   const exportFlows = async (list: Flow[]) => {
     try {
-      const collections = cleanCollections(load(COLLECTIONS_KEY, []));
+      const { suites } = libraryStore.get();
+      // As stored: an answer there is masked with the secrets known when it was saved, also one that was replaced since.
+      const collections = loadCollections();
       const fileName = list.length === 1 ? `${list[0].name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "flow"}.flow.json` : "rest-runner-flows.json";
-      const result = await saveTextFile(fileName, toFlowsFile(list, readFlowItems().suites, collections), "REST Runner flows", "json");
+      const result = await saveTextFile(fileName, toFlowsFile(list, suites, collections), "REST Runner flows", "json");
       if (result.saved) setNotice(result.path ? `Exported to ${result.path}` : "Export downloaded.");
     } catch (e) {
       setNotice(`Could not export: ${e instanceof Error ? e.message : String(e)}`);
@@ -480,20 +482,13 @@ export function FlowsApp({ active, shell, command }: Props) {
     try {
       const text = await file.text();
       requireStoredWrites();
-      const fresh = readFlowItems();
-      const result = importFlowsFile(text, { flows, suites: fresh.suites, collections: cleanCollections(load(COLLECTIONS_KEY, [])) });
-      setFlows(result.flows);
-      const wrote: ("suites" | "collections")[] = [];
-      if (result.counts.suites[0] + result.counts.suites[1] > 0) {
-        if (!save(SUITES_KEY, result.suites)) throw new Error("local storage is full");
-        wrote.push("suites");
-      }
-      if (result.counts.requests[0] + result.counts.requests[1] > 0) {
-        if (!save(COLLECTIONS_KEY, result.collections)) throw new Error("local storage is full");
-        wrote.push("collections");
-      }
-      if (wrote.length) shell.onDataChanged(wrote);
-      setItems(readFlowItems());
+      let result!: FlowsImport;
+      const { stored } = libraryStore.update((now) => {
+        result = importFlowsFile(text, now);
+        const [added, replaced] = result.counts.suites;
+        return { ...now, flows: result.flows, suites: added + replaced > 0 ? result.suites : now.suites, collections: maskAnswers(result.collections) };
+      }, { onlyIfStored: true });
+      if (!stored) throw new Error("local storage is full");
       setNotice(describeImport(file.name, result.counts));
     } catch (e) {
       setNotice(`Could not import ${file.name}: ${e instanceof Error ? e.message : String(e)}`);
@@ -519,20 +514,10 @@ export function FlowsApp({ active, shell, command }: Props) {
   useEffect(() => {
     if (!command || lastCommand.current === command.nonce) return;
     lastCommand.current = command.nonce;
-    if (command.type === "reload") {
-      setFlows(loadFlows());
-      readEnvironments();
-      setItems(readFlowItems());
-      return;
-    }
     if (command.type === "environments-changed") readEnvironments();
     if (command.type === "open-flow") {
-      // Testing may have just saved the flow: read storage first, then open it with the step selected.
-      const fresh = loadFlows();
-      setFlows(fresh);
       readEnvironments();
-      setItems(readFlowItems());
-      const target = fresh.find((f) => f.id === command.flowId);
+      const target = findFlow(command.flowId);
       if (!target) {
         setNotice("That flow no longer exists.");
         return;

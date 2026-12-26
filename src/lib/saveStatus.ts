@@ -28,13 +28,6 @@ export function saveFailureMessage(failures: SaveFailures): string | null {
   return `Could not save: ${names.join(", ")}.`;
 }
 
-export type SaveResult<T> = { saved: true; value: T } | { saved: false };
-
-/** For explicit saves: stores the candidate, and hands it back to apply only when storage took it. */
-export function commitSave<T>(candidate: T, save: (value: T) => boolean): SaveResult<T> {
-  return save(candidate) ? { saved: true, value: candidate } : { saved: false };
-}
-
 /** `gone`: the action no longer applies, because its target was deleted, replaced or saved since. */
 export type SaveAttempt = "saved" | "refused" | "gone";
 

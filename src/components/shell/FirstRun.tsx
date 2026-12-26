@@ -8,10 +8,11 @@ import "../revealsMotion.css";
 import { setActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { importWorkspace } from "../../lib/workspace";
 import { requireStoredWrites } from "../../lib/pendingWrites";
+import { readKeychain } from "../../lib/secretStore";
 import { markOnboarded, readWorkspace, writeWorkspace } from "../../lib/workspaceStore";
 
 interface Props {
-  /** Called after something was imported (so every mode reads storage again) or the screen was dismissed. */
+  /** Called after something was imported (so every mode reads environments again) or the screen was dismissed. */
   onDone: (changed: boolean) => void;
 }
 
@@ -26,8 +27,14 @@ export function FirstRun({ onDone }: Props) {
   useFocusTrap(card);
   useExitTransition(root);
 
-  const bringIn = (text: string, name: string, selectEnv?: string) => {
+  // Waiting for the keychain: a second click does nothing.
+  const busy = useRef(false);
+
+  const bringIn = async (text: string, name: string, selectEnv?: string) => {
+    if (busy.current) return;
+    busy.current = true;
     try {
+      await readKeychain();
       requireStoredWrites();
       const result = importWorkspace(text, readWorkspace());
       if (!writeWorkspace(result)) throw new Error("local storage is full");
@@ -36,6 +43,8 @@ export function FirstRun({ onDone }: Props) {
       onDone(true);
     } catch (e) {
       setError(`Could not import ${name}: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      busy.current = false;
     }
   };
 
@@ -49,7 +58,7 @@ export function FirstRun({ onDone }: Props) {
             <strong>Import a shared workspace</strong>
             <span>Pick a file a teammate exported: collections, environments, test suites and flows. Secret values are never in the file.</span>
           </button>
-          <button className="first-run-choice rr-stagger-item" style={delay(130)} onClick={() => bringIn(JSON.stringify(sample), "the sample workspace", sample.environments[0].id)}>
+          <button className="first-run-choice rr-stagger-item" style={delay(130)} onClick={() => void bringIn(JSON.stringify(sample), "the sample workspace", sample.environments[0].id)}>
             <strong>Open the sample workspace</strong>
             <span>A few requests, a test suite and a flow against a public echo API. Nothing to set up.</span>
           </button>
@@ -57,6 +66,7 @@ export function FirstRun({ onDone }: Props) {
             className="first-run-choice rr-stagger-item"
             style={delay(160)}
             onClick={() => {
+              if (busy.current) return;
               markOnboarded();
               onDone(false);
             }}
@@ -78,7 +88,7 @@ export function FirstRun({ onDone }: Props) {
           onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = "";
-            if (f) bringIn(await f.text(), f.name);
+            if (f) void bringIn(await f.text(), f.name);
           }}
         />
       </div>

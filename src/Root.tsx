@@ -34,7 +34,7 @@ import { StatusBar } from "./components/shell/StatusBar";
 import { useSidePanelEscape } from "./components/shell/sidePanelEscape";
 import { FirstRun } from "./components/shell/FirstRun";
 import { modeForShortcut } from "./lib/topBar";
-import { markSectionSeen, useSectionStatus } from "./lib/sectionStatus";
+import { markSectionSeen, useUnseenRun } from "./lib/sectionStatus";
 import { load, save } from "./lib/storage";
 import { getActiveEnvironmentId, setActiveEnvironmentId } from "./lib/activeEnvironment";
 import { isFirstRun, upgradeEnvironmentStorage } from "./lib/workspaceStore";
@@ -48,14 +48,10 @@ export type ShellCommand =
   /** The palette's "New tool" command. */
   | { type: "new-tool"; nonce: number }
   | { type: "tool-from-request"; nonce: number; requestId: string }
-  /** Another mode changed saved data this mode keeps in memory: read it again from storage. */
-  | { type: "reload"; nonce: number }
-  /** Requests stored environments it had been refused: read them again. */
   | { type: "environments-changed"; nonce: number }
   /** Another mode's Variables panel asked for the environment editor, which only Requests has. */
   | { type: "edit-environments"; nonce: number; varId?: string }
   | { type: "action"; nonce: number; action: RequestsAction }
-  /** Flows: read flows from storage, open one, and select a step (its settings open). */
   | { type: "open-flow"; nonce: number; flowId: string; nodeId?: string }
   /** Testing: open a suite, and one of its cases when `caseId` is given. */
   | { type: "open-suite"; nonce: number; suiteId: string; caseId?: string }
@@ -113,14 +109,11 @@ export default function Root() {
   }, [section]);
   // Opening Testing or Flows counts as looking at its latest run, so the status bar's failure badge goes away.
   const [panelSlot, setPanelSlot] = useState<HTMLElement | null>(null);
-  const status = useSectionStatus();
+  const unseen = useUnseenRun(section);
   useSidePanelEscape();
   useEffect(() => {
-    if (section === "testing" && status.testing.unseen)
-      markSectionSeen("testing");
-    if (section === "flows" && status.flows.unseen) markSectionSeen("flows");
-    if (section === "tools" && status.tools.unseen) markSectionSeen("tools");
-  }, [section, status.testing.unseen, status.flows.unseen, status.tools.unseen]);
+    if (unseen) markSectionSeen(section);
+  }, [section, unseen]);
 
   const quickOpenRef = useRef(false);
   quickOpenRef.current = quickOpen;
@@ -232,12 +225,7 @@ export default function Root() {
       const nonce = Date.now();
       if (what.includes("test-runs")) send("testing", { type: "runs-changed", nonce });
       if (what.includes("environments"))
-        for (const mode of ["testing", "flows", "tools"] as const) send(mode, { type: "environments-changed", nonce });
-      if (what.includes("collections"))
-        send("requests", { type: "reload", nonce });
-      if (what.includes("suites")) send("testing", { type: "reload", nonce });
-      if (what.includes("flows")) send("flows", { type: "reload", nonce });
-      if (what.includes("tools")) send("tools", { type: "reload", nonce });
+        for (const mode of ["requests", "testing", "flows", "tools"] as const) send(mode, { type: "environments-changed", nonce });
     },
   };
 
@@ -307,8 +295,7 @@ export default function Root() {
           <FirstRun
             onDone={(changed) => {
               setFirstRun(false);
-              if (changed)
-                shell.onDataChanged(["collections", "suites", "flows", "tools"]);
+              if (changed) shell.onDataChanged(["environments"]);
             }}
           />
         )}
@@ -320,7 +307,7 @@ export default function Root() {
         )}
         {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
         {updateOpen && <UpdateDialog onClose={closeUpdateDialog} />}
-        {importOpen && <ImportDialog onClose={closeImportDialog} onChanged={() => shell.onDataChanged(["collections", "suites", "flows", "tools"])} />}
+        {importOpen && <ImportDialog onClose={closeImportDialog} onChanged={() => shell.onDataChanged(["environments"])} />}
         {quickOpen && (
           <QuickOpen
             mode={section}
@@ -351,12 +338,11 @@ export interface ShellProps {
   /** Switches to Requests with this saved request open (Tools: "Open request"). */
   onOpenRequest: (id: string) => void;
   onMakeTool: (requestId: string) => void;
-  /** Switches to Flows, reads flows from storage, opens one and selects a step. */
   onOpenFlow: (flowId: string, nodeId?: string) => void;
   /** Switches to Testing and opens a suite, and one of its cases when given. */
   onOpenSuite: (suiteId: string, caseId?: string) => void;
   /** Switches to Flows and opens a saved flow run's report. */
   onOpenFlowRun: (runId: string) => void;
-  /** A mode wrote saved data that another mode holds in memory (Flows importing suites or requests). */
-  onDataChanged: (what: ("suites" | "collections" | "environments" | "flows" | "tools" | "test-runs")[]) => void;
+  /** Something was stored that other modes hold a copy of. Saved items are not among it: every mode reads them from the library store. */
+  onDataChanged: (what: ("environments" | "test-runs")[]) => void;
 }

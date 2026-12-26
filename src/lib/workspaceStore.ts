@@ -1,30 +1,51 @@
-import { cleanCollections } from "./collections";
-import { loadEnvironments, saveEnvironments } from "./environments";
-import { FLOWS_KEY, holdSchedulePin, loadFlows, pinFollowingSchedules, saveFlows } from "./flows/flows";
-import { isString, load, save } from "./storage";
-import { loadTools, saveTools } from "./tools/tools";
-import { cleanSuites } from "./testing/suites";
+import { ENVIRONMENTS_KEY, loadEnvironments, saveEnvironments, type Environment } from "./environments";
+import { FLOWS_KEY, holdSchedulePin, loadFlows, pinFollowingSchedules } from "./flows/flows";
+import { libraryStore, maskAnswers } from "./library/libraryStore";
+import { deleteEnv, getEnvSecrets, isHydrated, setSecrets } from "./secretStore";
+import { isString, load, putBackText, readText, save } from "./storage";
 import type { Workspace } from "./workspace";
 
-const COLLECTIONS_KEY = "rest-runner.collections";
-const SUITES_KEY = "rest-runner.test-suites";
 export const ONBOARDED_KEY = "rest-runner.onboarded";
 
-/** Everything the workspace file holds, as saved on this computer. */
 export function readWorkspace(): Workspace {
-  return {
-    collections: cleanCollections(load(COLLECTIONS_KEY, [])),
-    environments: loadEnvironments(),
-    suites: cleanSuites(load(SUITES_KEY, [])),
-    flows: loadFlows(),
-    tools: loadTools(),
-  };
+  return { ...libraryStore.get(), environments: loadEnvironments() };
 }
 
-/** Saves every part. Returns false when storage refused one of them. */
-export function writeWorkspace(ws: Workspace): boolean {
-  const results = [save(COLLECTIONS_KEY, ws.collections), saveEnvironments(ws.environments), save(SUITES_KEY, ws.suites), saveFlows(ws.flows), saveTools(ws.tools)];
-  return results.every(Boolean);
+/** Writes environments that differ from `now`. When storage refuses them, storage and keychain go back to what they held. */
+export function replaceEnvironments(next: Environment[], now: Environment[]): boolean {
+  if (JSON.stringify(next) === JSON.stringify(now)) return true;
+  const text = readText(ENVIRONMENTS_KEY);
+  // The keychain can hold secrets for an environment that is not in the list, for example one that comes back from an export.
+  const added = next.filter((e) => !now.some((x) => x.id === e.id)).map(({ id }) => ({ id, had: getEnvSecrets(id) }));
+  if (saveEnvironments(next)) return true;
+  // The keychain takes secrets even when local storage refuses the rest. While it is unread it was given none.
+  saveEnvironments(now);
+  putBackText(ENVIRONMENTS_KEY, text);
+  if (!isHydrated()) return false;
+  for (const { id, had } of added) {
+    deleteEnv(id);
+    if (Object.keys(had).length > 0) setSecrets(id, had);
+  }
+  return false;
+}
+
+/** While the keychain is unread, nobody knows which secrets it holds, so an import may not write or remove any. */
+function requireReadKeychain(now: Environment[], next: Environment[]): void {
+  if (isHydrated()) return;
+  const secrets = (envs: Environment[]) => new Map(envs.flatMap((e) => e.vars.filter((v) => v.secret).map((v) => [`${e.id}\0${v.id}`, v.value])));
+  const before = secrets(now);
+  const after = secrets(next);
+  const writes = [...after].some(([key, value]) => value !== "" && value !== before.get(key));
+  const removes = [...before].some(([key, value]) => !after.has(key) || (value !== "" && after.get(key) === ""));
+  if (writes || removes) throw new Error("this import changes secret values, and the system keychain could not be read. Unlock it or allow access to it, then import again");
+}
+
+/** Saves every part, or none when storage refuses one of them. Throws when it changes secrets and the keychain has not been read. */
+export function writeWorkspace({ environments, ...items }: Workspace): boolean {
+  const before = loadEnvironments();
+  const collections = maskAnswers(items.collections);
+  requireReadKeychain(before, environments);
+  return libraryStore.update((now) => ({ ...now, ...items, collections }), { also: () => replaceEnvironments(environments, before) }).stored;
 }
 
 /** True for a fresh install: nothing saved yet and the first-run screen has not been dealt with. */

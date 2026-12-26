@@ -73,14 +73,18 @@ export function resetSectionStatus(): void {
   set({ requests: EMPTY, testing: EMPTY, flows: EMPTY, tools: EMPTY, request: null });
 }
 
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+
 export function useSectionStatus(): SectionStatus {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => state,
-  );
+  return useSyncExternalStore(subscribe, () => state);
+}
+
+/** Whether a section's latest run is still unseen. Renders on that alone, not on every edit of the active request. */
+export function useUnseenRun(section: StatusSection): boolean {
+  return useSyncExternalStore(subscribe, () => state[section].unseen);
 }
 
 export type RailItem = "requests" | "testing" | "flows" | "tools" | "variables" | "certificates";

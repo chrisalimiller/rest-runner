@@ -33,7 +33,6 @@ import "./importDialog.css";
 
 interface Props {
   onClose: () => void;
-  /** Saved data changed (or an import was undone): other modes read storage again. */
   onChanged: () => void;
 }
 
@@ -60,8 +59,11 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 type Done = { kind: "done"; result: CommittedImport } | { kind: "undone" };
 type Stage = "add" | "review";
 
+/** An error can be below a long list. Outside the component, so it runs once for each error and not on every render. */
+const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
+
 /** The one Import dialog: drop files or paste text, review what was found, then import. Nothing is created unless checked. */
-export function ImportDialog({ onClose, onChanged }: Props) {
+export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
   const [scans, setScans] = useState<ScannedFile[]>([]);
   const [choices, setChoices] = useState<ImportChoice[]>([]);
   const [stage, setStage] = useState<Stage>("add");
@@ -75,6 +77,11 @@ export function ImportDialog({ onClose, onChanged }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
+  /** An import that is under way cannot be left or started again: it ends in its result, with Undo, or in an error. */
+  const importing = useRef(false);
+  const onClose = () => {
+    if (!importing.current) onDismiss();
+  };
   const counter = useRef(0);
   const input = useRef<HTMLInputElement>(null);
   // Review against what is saved now, read when the dialog opens. The import itself re-reads it.
@@ -118,6 +125,8 @@ export function ImportDialog({ onClose, onChanged }: Props) {
   };
 
   const doImport = async () => {
+    if (importing.current) return;
+    importing.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -127,6 +136,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
     } catch (e) {
       setError(`Could not import: ${e instanceof Error ? e.message : String(e)}. Nothing was changed.`);
     } finally {
+      importing.current = false;
       setBusy(false);
     }
   };
@@ -170,7 +180,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
   );
 
   const closeButton = (
-    <button className="icon-btn" onClick={onClose} aria-label="Close">
+    <button className="icon-btn" onClick={onClose} disabled={busy} aria-label="Close">
       <CloseIcon />
     </button>
   );
@@ -262,7 +272,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
           </>
         )}
         {error && (
-          <p className="import-error" role="alert">
+          <p className="import-error" role="alert" ref={bringIntoView}>
             {error}
           </p>
         )}
@@ -424,7 +434,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
           />
         )}
         {error && (
-          <p className="import-error" role="alert">
+          <p className="import-error" role="alert" ref={bringIntoView}>
             {error}
           </p>
         )}
@@ -459,7 +469,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
           </span>
         )}
         <span className="spacer" />
-        <button className="secondary" onClick={() => setStage("add")}>
+        <button className="secondary" onClick={() => setStage("add")} disabled={busy}>
           Back
         </button>
         <button

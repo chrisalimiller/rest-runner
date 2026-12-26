@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { setBusy } from "../../lib/busyWork";
-import { cleanCollections, COLLECTIONS_KEY } from "../../lib/collections";
+import { loadCollections } from "../../lib/collections";
 import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { guardFor, loadEnvironments } from "../../lib/environments";
 import { lostLockNote, environmentDeps, resolveToolEnvironment, type EnvironmentDeps } from "../../lib/tools/environment";
 import { requireStoredWrites, storePendingWrites, UNSAVED_FIRST } from "../../lib/pendingWrites";
 import { useEnvironments, type EnvironmentsChange } from "../useEnvironments";
 import type { RequestLookup } from "../../lib/flows/flows";
+import { libraryStore, maskAnswers, useLibrary, type LibraryState } from "../../lib/library/libraryStore";
 import { subscribeCertificates } from "../../lib/certificates";
 import { getRequestTimeoutSeconds, getResponseLimit, sendRequest } from "../../lib/http";
 import { saveTextFile } from "../../lib/saveFile";
@@ -16,7 +17,7 @@ import { omitIds, reinsert, removeById } from "../../lib/listUndo";
 import { isString, load, save } from "../../lib/storage";
 import { setLeaveGuard } from "../../lib/unsavedWork";
 import { useScriptRunner } from "../../lib/testing/useScriptRunner";
-import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
+import { listPickableRequests, requestLookup, type PickableRequest } from "../../lib/testing/requestSources";
 import { connectSuggestion, isDirty, saveBlockers, tidyTool, uniqueName } from "../../lib/tools/builder";
 import { CallShare } from "../../lib/tools/callShare";
 import { canRetryAlone, writeCallGuard, type CallSharing, type WriteGuard } from "../../lib/tools/engine";
@@ -31,8 +32,8 @@ import { answersElsewhere, RELEASE_HIDDEN_AFTER_MS, SessionRegistry, type Answer
 import type { Suggestion } from "../../lib/tools/suggest";
 import { snapshotFileName, toToolSnapshot } from "../../lib/tools/snapshot";
 import { inputProblems } from "../../lib/tools/inputs";
-import { loadTools, newTool, saveTools, validateTool } from "../../lib/tools/tools";
-import { describeToolsImport, importToolsFile, readToolsShare, toToolsFile } from "../../lib/tools/toolsFile";
+import { loadTools, newTool, validateTool } from "../../lib/tools/tools";
+import { describeToolsImport, importToolsFile, readToolsShare, toToolsFile, type ToolsImport } from "../../lib/tools/toolsFile";
 import { buildSamples, type ToolSample } from "../../lib/tools/toolsShare";
 import { openImportDialogWith } from "../../lib/importDialog";
 import type { LookupRecord, Tool, ToolEnvironment, ToolRefresh } from "../../lib/tools/types";
@@ -79,10 +80,7 @@ interface Props {
   command: ShellCommand | null;
 }
 
-function readRequests(): RequestLookup {
-  const byId = new Map(listPickableRequests().map((r) => [r.id, r.request]));
-  return (id) => byId.get(id) ?? null;
-}
+const savedTools = () => libraryStore.get().tools;
 
 /**
  * Tools mode: small lookup pages. Use mode (the default) runs a tool and shows its blocks; Build mode edits it.
@@ -94,14 +92,23 @@ export function ToolsApp({ active, shell, command }: Props) {
   const [navCollapsed, toggleNav, navAnimating] = useCollapsed("rest-runner.tools-nav-collapsed");
   const layoutRef = useRef<HTMLDivElement>(null);
   const nav = useNavWidth("rest-runner.tools-nav-width", layoutRef, 240);
-  const [tools, setTools] = useState<Tool[]>(loadTools);
+  const tools = useLibrary("tools");
+  /** The tools as this section last changed or showed them. A list that differs was changed elsewhere, by an import or its Undo. */
+  const knownTools = useRef(tools);
+  const updateLibrary = useCallback((change: (now: LibraryState) => LibraryState, options?: { onlyIfStored: boolean }): boolean => {
+    const { stored } = libraryStore.update(change, options);
+    knownTools.current = savedTools();
+    return stored;
+  }, []);
+  const setTools = useCallback((change: (tools: Tool[]) => Tool[]) => updateLibrary((now) => ({ ...now, tools: change(now.tools) })), [updateLibrary]);
   const [openToolId, setOpenToolId] = useState<string | null>(() => load<string | null>(OPEN_TOOL_KEY, null, isString));
   const [mode, setMode] = useState<ToolsMode>(() => (load<string>(MODE_KEY, "use") === "build" ? "build" : "use"));
   const sampleConfirm = useProductionConfirm(active && mode === "build");
   /** A block whose request is missing asked for Build with that block selected (see Choose another request). */
   const [buildSelect, setBuildSelect] = useState<string | null>(null);
   const { environments, readEnvironments, storeEnvironments } = useEnvironments();
-  const [findRequest, setFindRequest] = useState<RequestLookup>(readRequests);
+  const collections = useLibrary("collections", active);
+  const findRequest = useMemo(() => requestLookup(collections), [collections]);
   const [recents, setRecents] = useState<LookupRecord[]>([]);
   /** Lookup ids hidden by Clear history / Keep off whose Undo toast is still open. Reloads from the store skip them. */
   const pendingRemoval = useRef<Set<string>>(new Set());
@@ -140,10 +147,10 @@ export function ToolsApp({ active, shell, command }: Props) {
   /** Tools deleted while their Undo notice is still open: they are not in the list, but their readings stay until the notice is over. */
   const undoing = useRef(new Set<string>());
   /**
-   * The tools whose readings are kept: the ones in the list, the ones stored (another section may have written tools this list has not
-   * reloaded yet) and the ones whose delete can still be undone. Read when it is needed, so a tool added or put back since is in it.
+   * The tools whose readings are kept: the ones in the list, the ones stored (a delete that storage refused brings the tool back at the
+   * next start) and the ones whose delete can still be undone. Read when it is needed, so a tool added or put back since is in it.
    */
-  const liveToolIds = useCallback((): ReadonlySet<string> => new Set([...toolsRef.current.map((t) => t.id), ...loadTools().map((t) => t.id), ...undoing.current]), []);
+  const liveToolIds = useCallback((): ReadonlySet<string> => new Set([...savedTools().map((t) => t.id), ...loadTools().map((t) => t.id), ...undoing.current]), []);
   // Stores the readings of fields with Keep history after a lookup or refresh in Use mode (Build's sample runs store none).
   // The app has no system notifications, so an alert (a Critical or Warning colour rule that just started to match) is a toast.
   const recordMetrics = useMemo(() => metricsRecorder(metricsSink, (t, alerts, origin) => toast.show({ message: alertMessage(t.name, alerts, origin) }), notifyMetrics, liveToolIds), [toast, liveToolIds]);
@@ -151,7 +158,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   useEffect(() => void metricsSink.removeOrphans(liveToolIds()).catch(() => {}), [liveToolIds]);
 
   useEffect(() => {
-    if (!saveTools(tools)) setNotice("Could not save tools: local storage is full.");
+    if (!libraryStore.store("tools")) setNotice("Could not save tools: local storage is full.");
   }, [tools]);
   useEffect(() => {
     save(OPEN_TOOL_KEY, openToolId);
@@ -165,12 +172,18 @@ export function ToolsApp({ active, shell, command }: Props) {
     return () => clearTimeout(t);
   }, [notice]);
 
-  // Requests and environments are edited in the other sections; pick up changes whenever Tools is shown.
+  // Environments are edited in the other sections; pick up changes whenever Tools is shown.
   useEffect(() => {
-    if (!active) return;
-    readEnvironments();
-    setFindRequest(() => readRequests());
+    if (active) readEnvironments();
   }, [active]);
+  // Unsaved Build edits are kept only for tools that did not change elsewhere: they were made against the old one.
+  useEffect(() => {
+    const before = knownTools.current;
+    if (tools === before) return;
+    knownTools.current = tools;
+    const same = (id: string) => JSON.stringify(before.find((t) => t.id === id)) === JSON.stringify(tools.find((t) => t.id === id));
+    setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([id]) => same(id))));
+  }, [tools]);
 
   const tool = tools.find((t) => t.id === openToolId) ?? null;
   const session = registry.get(tool?.id ?? "");
@@ -257,17 +270,17 @@ export function ToolsApp({ active, shell, command }: Props) {
         });
       });
     },
-    [toast],
+    [toast, setTools],
   );
 
   const updateTool = useCallback(
     (next: Tool) => {
       // Turning "keep recent lookups" off removes what was kept, after an Undo toast.
-      const before = toolsRef.current.find((t) => t.id === next.id);
+      const before = savedTools().find((t) => t.id === next.id);
       if (before?.settings.keepHistory && !next.settings.keepHistory) removeLookupsWithUndo(next.id, true);
       setTools((list) => list.map((t) => (t.id === next.id ? next : t)));
     },
-    [removeLookupsWithUndo],
+    [removeLookupsWithUndo, setTools],
   );
 
   /** Changes the draft (Build mode edits). The saved tool stays as it is until Save. */
@@ -284,7 +297,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   /** Keeps the draft: prunes mappings no longer used, closes gaps between rows, and saves through updateTool. False when it cannot be saved. */
   const saveDraft = (): boolean => {
     if (!tool || !draft) return true;
-    const requests = readRequests();
+    const requests = requestLookup();
     if (saveBlockers(draft, requests).length > 0) return false;
     updateTool(tidyTool(draft, requests));
     dropDraft(tool.id);
@@ -309,8 +322,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   /** Look up, or Retry of the whole lookup (`fresh`: answers a call keeps are not reused). */
   const lookUp = useCallback(
     async (t: Tool, fresh = false) => {
-      const requests = readRequests();
-      setFindRequest(() => requests);
+      const requests = requestLookup();
       const env = sendingTo(t);
       if (!env) return;
       const s = registry.get(t.id);
@@ -332,16 +344,14 @@ export function ToolsApp({ active, shell, command }: Props) {
     const env = sendingTo(t);
     if (!env) return;
     sampleConfirm.startOrAsk(env.environment, "Run with sample", t.name, () => {
-      const requests = readRequests();
-      setFindRequest(() => requests);
-      void buildRegistry.get(t.id).lookup(t, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, save: async () => {} });
+      void buildRegistry.get(t.id).lookup(t, { ...env, findRequest: requestLookup(), send: sendRequest, scripts: scripts.run, save: async () => {} });
     });
   };
   /** Asks before an Action button sends: on a guarded environment, or when the block has confirm text. */
   const askToConfirm = useCallback((t: Tool, callId: string, env: EnvironmentDeps, guard: WriteGuard | null): Promise<boolean> => {
     const call = t.calls.find((c) => c.id === callId);
     const block = t.blocks.find((b) => b.type === "action" && b.callId === callId);
-    const line = requestLine(call ? readRequests()(call.requestId) : null);
+    const line = requestLine(call ? requestLookup()(call.requestId) : null);
     return new Promise<boolean>((resolve) =>
       setAsking({ toolId: t.id, environmentId: env.environmentId, environmentName: environmentLabel(env.environment), action: block?.title || call?.name || "Action", request: line ? `${line.method} ${line.path}` : "", guard, text: block?.text?.trim() || undefined, answer: resolve }),
     );
@@ -354,7 +364,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   /** An Action button: runs the write call with the answers on screen. Never part of Look up. */
   const runAction = useCallback(
     async (s: ToolSession, t: Tool, callId: string) => {
-      const requests = readRequests();
+      const requests = requestLookup();
       const env = sendingTo(t);
       if (!env) return;
       const block = t.blocks.find((b) => b.type === "action" && b.callId === callId);
@@ -372,7 +382,7 @@ export function ToolsApp({ active, shell, command }: Props) {
    * `shared`: Use mode, where the retry skips stored answers; Build's session never shares.
    */
   const retry = async (s: ToolSession, t: Tool, callId: string, whole: () => void, shared: boolean, ask?: (env: EnvironmentDeps, go: () => void) => void) => {
-    const requests = readRequests();
+    const requests = requestLookup();
     const env = sendingTo(t);
     if (!env) return;
     // Retry the whole lookup to avoid mixing environments on one page.
@@ -389,7 +399,7 @@ export function ToolsApp({ active, shell, command }: Props) {
     const env = sendingTo(t);
     if (!env) return;
     if (ask && answersElsewhere(s.getState(), { id: env.environmentId, name: env.environmentName }) !== null) return;
-    const sendOne = () => s.retryItem(t, callId, index, { ...env, findRequest: readRequests(), send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
+    const sendOne = () => s.retryItem(t, callId, index, { ...env, findRequest: requestLookup(), send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
     if (ask) {
       ask(env, () => void sendOne());
       return;
@@ -400,7 +410,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   const changeRow = async (s: ToolSession, t: Tool, callId: string, index: number | null, listId: string | undefined, shared: boolean) => {
     const env = sendingTo(t);
     if (!env) return;
-    const deps = { ...env, findRequest: readRequests(), send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, false) : undefined };
+    const deps = { ...env, findRequest: requestLookup(), send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, false) : undefined };
     if (listId !== undefined) await s.changeListPick(t, callId, listId, index, deps);
     else await s.changePick(t, callId, index, deps);
   };
@@ -413,7 +423,7 @@ export function ToolsApp({ active, shell, command }: Props) {
    */
   const refreshDeps = (t: Tool, fresh: boolean) => {
     const env = sendingTo(t);
-    return env && { ...env, findRequest: readRequests(), send: sendRequest, scripts: scripts.run, record: recordMetrics, share: shareFor(env, fresh) };
+    return env && { ...env, findRequest: requestLookup(), send: sendRequest, scripts: scripts.run, record: recordMetrics, share: shareFor(env, fresh) };
   };
   /** The refresh button of a block: that block's call and what reads from it, without blanking the page. */
   const refreshBlock = async (s: ToolSession, t: Tool, callId: string) => {
@@ -519,13 +529,11 @@ export function ToolsApp({ active, shell, command }: Props) {
 
   const makeFromRequest = (pick: PickableRequest, into?: Tool) => {
     const go = () => {
-      const requests = readRequests();
       const on = resolveToolEnvironment(into ?? newTool(), loadEnvironments(), getActiveEnvironmentId());
       let made = toolFromRequest(pick.request, on.usable ? on.environment : null, pick.id);
       if (into) made = fillBlankTool(into, made);
-      else made = { ...made, tool: { ...made.tool, name: uniqueName(made.tool.name, toolsRef.current.map((t) => t.name)) } };
+      else made = { ...made, tool: { ...made.tool, name: uniqueName(made.tool.name, savedTools().map((t) => t.name)) } };
       const draftTool = made.tool;
-      setFindRequest(() => requests);
       readEnvironments();
       if (!into) setTools((list) => [...list, { ...draftTool, inputs: [], calls: [], blocks: [] }]);
       setDrafts((d) => ({ ...d, [draftTool.id]: draftTool }));
@@ -545,7 +553,7 @@ export function ToolsApp({ active, shell, command }: Props) {
     registry.drop(target.id);
     buildRegistry.drop(target.id);
     dropDraft(target.id);
-    setTools(taken.list);
+    setTools((list) => list.filter((t) => t.id !== target.id));
     setOpenToolId(null);
     undoing.current.add(target.id);
     toast.show({
@@ -603,7 +611,7 @@ export function ToolsApp({ active, shell, command }: Props) {
         results: st.results,
         inputs,
         metricInputsByCall: Object.fromEntries(Object.entries(st.stamps).map(([id, stamp]) => [id, stamp.inputs])),
-        findRequest: readRequests(),
+        findRequest: requestLookup(),
         environmentName: st.answersFrom?.name,
         metricEnvironmentId: toolEnvironmentId,
         metricEnvironmentName: st.answersFrom && st.answersFrom.id !== toolEnvironmentId
@@ -633,7 +641,8 @@ export function ToolsApp({ active, shell, command }: Props) {
   /** Export writes the saved tools (unsaved Build edits are not in the file), with the saved requests they use. */
   const exportTools = async (list: Tool[], withSamples = false) => {
     try {
-      const collections = cleanCollections(load(COLLECTIONS_KEY, []));
+      // As stored: an answer there is masked with the secrets known when it was saved, also one that was replaced since.
+      const collections = loadCollections();
       const fileName = list.length === 1 ? `${list[0].name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "tool"}.tool.json` : "rest-runner-tools.json";
       let samples: ToolSample[] | undefined;
       let omitted = 0;
@@ -661,15 +670,15 @@ export function ToolsApp({ active, shell, command }: Props) {
         return;
       }
       requireStoredWrites();
-      const result = importToolsFile(text, { tools, collections: cleanCollections(load(COLLECTIONS_KEY, [])), environments: loadEnvironments() });
-      if (result.counts.requests[0] + result.counts.requests[1] > 0) {
-        if (!save(COLLECTIONS_KEY, result.collections)) throw new Error("local storage is full");
-        shell.onDataChanged(["collections"]);
-      }
-      setTools(result.tools);
+      const before = savedTools();
+      let result!: ToolsImport;
+      const importInto = (now: LibraryState): LibraryState => {
+        result = importToolsFile(text, { ...now, environments: loadEnvironments() });
+        return { ...now, tools: result.tools, collections: maskAnswers(result.collections) };
+      };
+      if (!updateLibrary(importInto, { onlyIfStored: true })) throw new Error("local storage is full");
       result.replacedIds.forEach((id) => dropDraft(id));
-      setFindRequest(() => readRequests());
-      const replacedNames = result.replacedIds.map((id) => tools.find((t) => t.id === id)?.name || "(unnamed)");
+      const replacedNames = result.replacedIds.map((id) => before.find((t) => t.id === id)?.name || "(unnamed)");
       // Stays on screen for a minute unless dismissed: it says what changed.
       toast.show({ message: [describeToolsImport(file.name, result.counts, replacedNames), ...result.unlocked.map(lostLockNote)].join(" "), ms: 60000 });
     } catch (e) {
@@ -691,14 +700,16 @@ export function ToolsApp({ active, shell, command }: Props) {
       setNotice(`Could not add the example: ${UNSAVED_FIRST}.`);
       return;
     }
-    const collections = cleanCollections(load(COLLECTIONS_KEY, []));
-    if (!collections.some((c) => c.name === SAMPLE_COLLECTION_NAME)) {
-      save(COLLECTIONS_KEY, [...collections, sampleCollection()]);
-      shell.onDataChanged(["collections"]);
-    }
-    setFindRequest(() => readRequests());
     const example = sampleTool();
-    setTools((list) => (list.some((t) => t.id === example.id) ? list : [...list, example]));
+    const withExample = (now: LibraryState): LibraryState => ({
+      ...now,
+      collections: now.collections.some((c) => c.name === SAMPLE_COLLECTION_NAME) ? now.collections : [...now.collections, sampleCollection()],
+      tools: now.tools.some((t) => t.id === example.id) ? now.tools : [...now.tools, example],
+    });
+    if (!updateLibrary(withExample, { onlyIfStored: true })) {
+      setNotice("Could not add the example: local storage is full.");
+      return;
+    }
     setOpenToolId(example.id);
     setMode("use");
   };
@@ -719,8 +730,6 @@ export function ToolsApp({ active, shell, command }: Props) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const toolsRef = useRef(tools);
-  toolsRef.current = tools;
   const createToolRef = useRef(createTool);
   createToolRef.current = createTool;
   const makeFromRequestRef = useRef(makeFromRequest);
@@ -743,20 +752,12 @@ export function ToolsApp({ active, shell, command }: Props) {
     }
     if (command.type === "open" && command.item.kind === "tool") {
       const id = command.item.id;
-      if (toolsRef.current.some((t) => t.id === id))
+      if (savedTools().some((t) => t.id === id))
         guardedRef.current(() => {
           setOpenToolId(id);
           setMode("use");
         });
       return;
-    }
-    if (command.type === "reload") {
-      const fresh = loadTools();
-      setTools(fresh);
-      // Another section wrote tools (an import). Unsaved Build edits are kept only for tools that did not change.
-      setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([id]) => JSON.stringify(toolsRef.current.find((t) => t.id === id)) === JSON.stringify(fresh.find((t) => t.id === id)))));
-      readEnvironments();
-      setFindRequest(() => readRequests());
     }
     if (command.type === "environments-changed") readEnvironments();
   }, [command]);
