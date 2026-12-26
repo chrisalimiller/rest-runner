@@ -924,6 +924,11 @@ table.results.flow-report-steps td {
   text-overflow: ellipsis;
 }
 
+/* A schedule's name ends in its time, so it wraps: AM or PM must not be cut off. */
+.flow-node.compact.type-schedule .flow-node-compact-label {
+  white-space: normal;
+}
+
 /* "+" on an output: add a step already wired */
 .flow-add {
   position: absolute;
@@ -1104,6 +1109,10 @@ table.results.flow-report-steps td {
 }
 
 /* The ellipsis goes on the text, not the flex container, so it shows when the chip shrinks. */
+.schedule-chip > svg {
+  flex: none;
+}
+
 .schedule-chip .schedule-text {
   min-width: 0;
   overflow: hidden;
