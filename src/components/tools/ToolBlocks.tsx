@@ -732,7 +732,7 @@ function RetryButton({ call, actions, disabled }: { call: ToolCall; actions: Boa
   return (
     <button
       type="button"
-      className="secondary"
+      className="secondary tool-retry"
       onClick={() => actions.onRetry(call.id)}
       disabled={disabled}
       title={alone ? "Sends this call again" : "Runs the whole lookup again, so anything that depends on this call is refreshed too"}

@@ -884,12 +884,21 @@
 }
 
 .tool-problem-actions .secondary {
-  min-height: calc(28px * var(--ui-scale));
-  height: auto;
+  height: calc(28px * var(--ui-scale));
   max-width: 100%;
-  white-space: normal;
-  padding: 2px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 12px;
   border: 1px solid var(--btn-border);
+}
+
+/* Unlike Open request, which is shortened, this label wraps: it has no tooltip that names it. */
+.tool-problem-actions .tool-retry {
+  height: auto;
+  min-height: calc(28px * var(--ui-scale));
+  padding-block: 2px;
+  white-space: normal;
 }
 
 .tool-block.state-http-error,
