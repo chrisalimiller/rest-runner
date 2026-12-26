@@ -322,10 +322,12 @@ body.dragging-split {
   padding-left: 20px;
 }
 
+/* "Beta" sits under the wordmark, so it adds no width and no control in the bar moves. */
 .brand-lockup {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto;
   align-items: center;
-  gap: 9px;
+  column-gap: 9px;
   flex: none;
   white-space: nowrap;
 }
@@ -335,12 +337,25 @@ body.dragging-split {
   flex: none;
 }
 
+.brand-lockup .brand-mark {
+  grid-row: span 2;
+}
+
 .brand-name {
   font: 600 var(--fs-md) var(--mono);
   color: var(--text);
 }
 
 .brand-hyphen {
+  color: var(--brand);
+}
+
+.brand-beta {
+  justify-self: start;
+  padding: 0 4px;
+  border: 1px solid var(--brand-strong);
+  border-radius: var(--r-pill);
+  font: 600 var(--fs-xs) / 1.2 var(--sans);
   color: var(--brand);
 }
 
@@ -539,9 +554,23 @@ body.dragging-split {
   display: none;
 }
 
-/* The brand keeps its mark and drops its wordmark. */
+/* The brand keeps its mark and drops its wordmark. "Beta" moves under the mark. */
 .topbar[data-fit-max] .brand-name {
   display: none;
+}
+
+.topbar[data-fit-max] .brand-lockup {
+  grid-template-columns: auto;
+  justify-items: center;
+}
+
+.topbar[data-fit-max] .brand-lockup .brand-mark {
+  grid-row: auto;
+}
+
+.topbar[data-fit-max] .brand-beta {
+  justify-self: center;
+  padding: 0 1px;
 }
 
 /* Request switcher */

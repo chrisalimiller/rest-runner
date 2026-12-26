@@ -1,9 +1,10 @@
 import { isTauri } from "./http";
-import { friendlyUpdateError, updatesAvailable, type UpdateInfo } from "./updates";
+import { friendlyUpdateError, type UpdateInfo } from "./updates";
 
 /** The only place that talks to the Tauri updater. Every call here starts from a click; nothing runs at startup. */
 
-export const canUpdate = (): boolean => updatesAvailable(isTauri(), import.meta.env.DEV);
+/** The beta never updates itself: the latest release is the normal app. The desktop side has no updater either. */
+export const canUpdate = (): boolean => false;
 
 export async function installedVersion(): Promise<string> {
   if (!isTauri()) return "";
