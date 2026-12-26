@@ -1,7 +1,7 @@
 // What linked test cases must not make worse: work that is here, edits that are taken back, Undo, a first start in full storage, secrets.
 import type { Collection } from "../../src/lib/collections";
 import type { Flow } from "../../src/lib/flows/types";
-import type { TestSuite } from "../../src/lib/testing/types";
+import type { SavedSuite, TestSuite } from "../../src/lib/testing/types";
 import type { RequestDef } from "../../src/lib/types";
 import { expect, request, saved, suite, test, testCase, type App } from "../check";
 
@@ -21,6 +21,7 @@ const flowOf = (requestId: string): Flow => ({
   edges: [{ id: "e1", source: "start", sourceHandle: "next", target: "step" }],
 });
 
+const links = async (app: App) => (await app.stored<SavedSuite[]>("test-suites")).flatMap((s) => s.cases.map((c) => c.request));
 const urls = async (app: App) => (await app.stored<Collection[]>("collections")).flatMap((c) => c.items.flatMap((i) => (i.kind === "request" ? [i.request.url] : [])));
 
 test("Keep both leaves a request alone that was edited here", async ({ app, api }) => {
@@ -49,4 +50,18 @@ test("Keep both leaves a request alone that was edited here", async ({ app, api 
     await expect.poll(() => api.calls.slice(from)).toEqual([call]);
     await expect(app.root.locator("button.send")).toBeEnabled();
   }
+});
+
+test("a header that is changed and changed back follows the saved request again", async ({ app }) => {
+  await app.open({ section: "testing", collections: people(list), suites: [copies(list)], more: { "test-open-suite": "smoke" } });
+  expect(await links(app)).toEqual([{ kind: "linked", requestId: "list-people", overrides: {} }]);
+  await app.root.getByRole("button", { name: "Edit request" }).click();
+  const dialog = app.page.getByRole("dialog", { name: /^Edit request/ });
+  await dialog.getByRole("tab", { name: /^Headers/ }).click();
+  const value = dialog.locator("[data-row-value=h1]");
+  await value.fill("blue");
+  await expect.poll(async () => JSON.stringify(await links(app))).toContain("blue");
+  await value.fill("red");
+  await expect.poll(async () => JSON.stringify(await links(app))).not.toContain("blue");
+  expect(await links(app)).toEqual([{ kind: "linked", requestId: "list-people", overrides: {} }]);
 });

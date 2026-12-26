@@ -56,6 +56,24 @@ describe("an edit of a case", () => {
     expect(edit(changed, { url: "https://a.test/r" }).request).toEqual({ kind: "linked", requestId: "r", overrides: {} });
   });
 
+  it("follows the request again after an edit that is taken back, also with the blank row or the empty field that the editor leaves", () => {
+    const row = { id: "h", key: "A", value: "1", enabled: true };
+    const blank = { id: "b", key: "", value: "", enabled: true };
+    const same = { kind: "linked", requestId: "r", overrides: {} };
+    expect(edit(edit(linked("r"), { headers: [{ ...row, value: "2" }, blank] }), { headers: [row, blank] }).request).toEqual(same);
+    expect(edit(edit(linked("r"), { graphqlVariables: "{}" }), { graphqlVariables: "" }).request).toEqual(same);
+    expect(edit(edit(linked("r"), { graphqlErrorsFail: false }), { graphqlErrorsFail: undefined }).request).toEqual(same);
+  });
+
+  it("can remove a blank row between others", () => {
+    const [a, b] = ["1", "2"].map((value) => ({ id: value, key: "A", value, enabled: true }));
+    const blank = { id: "b", key: "", value: "", enabled: true };
+    const headers = (c: SavedCase) => resolveCase(c, find).request.headers;
+    const saved = edit(linked("r"), { headers: [a, blank, b] });
+    expect(headers(saved)).toEqual([a, blank, b]);
+    expect(headers(edit(saved, { headers: [a, b] }))).toEqual([a, b]);
+  });
+
   it("leaves the parts alone that were not edited, also one that is now as saved", () => {
     const saved = linked("r", { body: { bodyMode: "text", body: "r", formBody: newRequest().formBody } });
     expect(edit(saved, { method: "PUT" }).request).toMatchObject({ overrides: { body: { body: "r" }, method: "PUT" } });

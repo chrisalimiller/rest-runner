@@ -100,7 +100,7 @@ export function editCase(saved: SavedCase, next: TestCase, find: FindRequest): S
   void _source;
   void _blocked;
   const was = saved.request;
-  const edited = differingParts(request, resolveCase(saved, find).request);
+  const edited = differingParts(request, resolveCase(saved, find).request, true);
   if (was.kind === "own") return { ...rest, request: { kind: "own", request } };
   if (edited.length === 0) return { ...rest, request: was };
   const source = find(was.requestId);
