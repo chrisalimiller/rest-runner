@@ -10,7 +10,7 @@ import { csvIdentity } from "../lib/csvIdentity";
 import { statusClass, formatDateTime } from "../lib/format";
 import { sendRequest } from "../lib/http";
 import { newId } from "../lib/ids";
-import { buildRun, entryNotes, statusLabel, withCaptureColumn, type Run, type RunEntry } from "../lib/run";
+import { buildRun, entryNotes, statusLabel, withCaptureColumn, type RunEntry } from "../lib/run";
 import { getRun, listRuns, saveRun } from "../lib/runStore";
 import { urlLabel, urlValueColumns } from "../lib/runUrl";
 import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, selectionChangeNotice, type Marks } from "../lib/rowSelection";
@@ -127,8 +127,10 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const abortRef = useRef<AbortController | null>(null);
   const bufferRef = useRef<BatchItemResult[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  /** The saved run with all its answers. Column updates queue behind the initial save. */
-  const savedRunRef = useRef<{ run: Run; results: BatchItemResult[] } | null>(null);
+  /** The saved run's id and all its answers. Column updates queue behind the initial save. */
+  const savedRunRef = useRef<{ id: string; results: BatchItemResult[] } | null>(null);
+  /** Secrets as they were for the run on screen. Its answers can still hold one that was changed or removed since. */
+  const runSecretsRef = useRef<string[]>([]);
   const savingRef = useRef<Promise<unknown>>(Promise.resolve());
   const resultsScrollRef = useRef<HTMLDivElement>(null);
   const newColumnRef = useRef(false);
@@ -296,6 +298,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     setShowExport(false);
     setSavedRunId(null);
     savedRunRef.current = null;
+    runSecretsRef.current = usableSecrets(storedSecrets());
     setSaveError(null);
     setRunError(null);
     const t0 = Date.now();
@@ -330,6 +333,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     abortRef.current = null;
     if (all.length === 0) return;
+    runSecretsRef.current = usableSecrets([...runSecretsRef.current, ...storedSecrets()]);
     try {
       const run = buildRun({
         id: newId(),
@@ -348,10 +352,10 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
         environmentName: runEnvironment.environmentName,
         rerunOf,
         captureRules: snapshotRef.current.rules,
-        captureSecrets: usableSecrets(storedSecrets()),
+        captureSecrets: runSecretsRef.current,
       });
       const saving = saveRun(run);
-      savedRunRef.current = { run, results: all };
+      savedRunRef.current = { id: run.id, results: all };
       savingRef.current = saving.catch(() => {});
       await saving;
       setSavedRunId(run.id);
@@ -403,7 +407,8 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const rerunReason = rerunDisabledReason(failed, running);
   const retryShown = rerunReason === null ? retry() : null;
 
-  const secrets = usableSecrets(storedSecrets());
+  /** For what is read out of the run on screen: the run's secrets and the current ones. */
+  const secrets = usableSecrets([...runSecretsRef.current, ...storedSecrets()]);
   const secretsKey = JSON.stringify(storedSecrets());
   // Keep the masker stable to avoid redrawing long answers.
   const maskAnswer = useMemo(() => currentMasker(), [secretsKey]);
@@ -446,10 +451,11 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     if (!saved) return;
     savingRef.current = savingRef.current.then(async () => {
       try {
-        // Gone when the person deleted it. `results` can still miss the last rows, so the run's own are read.
-        if (!(await getRun(saved.run.id))) return;
-        saved.run = withCaptureColumn(saved.run, rule, new Map(saved.results.map((r) => [r.index, r.outcome])), secrets);
-        await saveRun(saved.run);
+        // The stored copy is already masked, and is gone when the person deleted it.
+        const stored = await getRun(saved.id);
+        if (!stored) return;
+        // `results` can still miss the last rows, so the new cells are read from the run's own answers.
+        await saveRun(withCaptureColumn(stored, rule, new Map(saved.results.map((r) => [r.index, r.outcome])), secrets));
       } catch (e) {
         setSaveError(`The column shows here but could not be added to the saved run: ${e instanceof Error ? e.message : String(e)}`);
       }
