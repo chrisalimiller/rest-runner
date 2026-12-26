@@ -328,11 +328,11 @@ export function RunCompare({ run, onClose }: Props) {
                     <div className="compare-sides">
                       <div aria-label="Baseline run">
                         <h4>Baseline</h4>
-                        {change.base ? <CallDetail key={`b${change.index}`} entry={change.base} /> : <p className="muted small">This row was not sent in the baseline run.</p>}
+                        {change.base ? <CallDetail key={`b${change.index}`} entry={change.base} /> : <p className="muted small">No result was recorded for this row in the baseline run.</p>}
                       </div>
                       <div aria-label="This run">
                         <h4>This run</h4>
-                        {change.current ? <CallDetail key={`c${change.index}`} entry={change.current} /> : <p className="muted small">This row was not sent in this run.</p>}
+                        {change.current ? <CallDetail key={`c${change.index}`} entry={change.current} /> : <p className="muted small">No result was recorded for this row in this run.</p>}
                       </div>
                     </div>
                   </>
