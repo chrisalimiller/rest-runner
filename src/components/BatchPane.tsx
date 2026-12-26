@@ -10,7 +10,7 @@ import { csvIdentity } from "../lib/csvIdentity";
 import { statusClass, formatDateTime } from "../lib/format";
 import { sendRequest } from "../lib/http";
 import { newId } from "../lib/ids";
-import { buildRun, entryNotes, statusLabel, withCaptureColumn, type RunEntry } from "../lib/run";
+import { buildRun, entryNotes, statusLabel, withCaptureColumn, type Run, type RunEntry } from "../lib/run";
 import { getRun, listRuns, saveRun } from "../lib/runStore";
 import { urlLabel, urlValueColumns } from "../lib/runUrl";
 import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, selectionChangeNotice, type Marks } from "../lib/rowSelection";
@@ -127,8 +127,8 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const abortRef = useRef<AbortController | null>(null);
   const bufferRef = useRef<BatchItemResult[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  /** The run on screen once it is being saved, and the writes to it, one after another. */
-  const savedRunRef = useRef<string | null>(null);
+  /** The run on screen once it is being saved, with every answer it got, and the writes to it, one after another. */
+  const savedRunRef = useRef<{ run: Run; results: BatchItemResult[] } | null>(null);
   const savingRef = useRef<Promise<unknown>>(Promise.resolve());
   const resultsScrollRef = useRef<HTMLDivElement>(null);
   /** Set by a pick, so the new column is scrolled to once it is drawn. */
@@ -353,7 +353,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
         captureSecrets: usableSecrets(storedSecrets()),
       });
       const saving = saveRun(run);
-      savedRunRef.current = run.id;
+      savedRunRef.current = { run, results: all };
       savingRef.current = saving.catch(() => {});
       await saving;
       setSavedRunId(run.id);
@@ -443,13 +443,14 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     const snapshot = snapshotRef.current;
     if (!snapshot || results.length === 0) return;
     snapshotRef.current = { ...snapshot, rules: [...snapshot.rules, rule] };
-    const id = savedRunRef.current;
-    if (!id) return;
-    const responses = new Map(results.map((r) => [r.index, r.outcome]));
+    const saved = savedRunRef.current;
+    if (!saved) return;
     savingRef.current = savingRef.current.then(async () => {
       try {
-        const run = await getRun(id);
-        if (run) await saveRun(withCaptureColumn(run, rule, responses, secrets));
+        // Gone when the person deleted it. `results` can still miss the last rows, so the run's own are read.
+        if (!(await getRun(saved.run.id))) return;
+        saved.run = withCaptureColumn(saved.run, rule, new Map(saved.results.map((r) => [r.index, r.outcome])), secrets);
+        await saveRun(saved.run);
       } catch (e) {
         setSaveError(`The column shows here but could not be added to the saved run: ${e instanceof Error ? e.message : String(e)}`);
       }
