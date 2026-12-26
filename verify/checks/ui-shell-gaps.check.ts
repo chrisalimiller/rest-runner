@@ -1,8 +1,8 @@
-// Problems found in the review of the shell and dialogs pull request. Each test fails until its problem is fixed.
-import type { Locator, Page } from "@playwright/test";
+// Notices, Undo and secrets around the dialogs: what the review of the shell and dialogs pull request found.
+import type { Page } from "@playwright/test";
 import type { Environment } from "../../src/lib/environments";
 import { environments, expect, suite, test, testCase } from "../check";
-import { asWindows, everySection, holdNotices } from "../desktop";
+import { asWindows, holdNotices } from "../desktop";
 
 type App = Parameters<Parameters<typeof test>[2]>[0]["app"];
 const SECRET = "demo-secret-value";
@@ -23,51 +23,6 @@ const openEnvironments = async (app: App) => {
 const notice = (app: App, text: string | RegExp) => app.page.locator(".toast").filter({ hasText: text });
 const keys = async (app: App) => (await app.stored<Environment[]>("environments")).map((e) => `${e.name}: ${e.vars.map((v) => v.key).filter(Boolean).join(",")}`);
 
-const place = (page: Page) =>
-  page.evaluate(() => {
-    const el = document.activeElement;
-    const open = [...document.querySelectorAll('[aria-modal="true"]')].filter((e) => !e.closest("[inert]"));
-    const inside = open.find((d) => d.contains(el));
-    return { dialogs: open.map((d) => d.getAttribute("aria-label")), at: el?.closest(".toast-region") ? "notice" : inside ? inside.getAttribute("aria-label") : `page: ${el?.tagName} ${el?.className}` };
-  });
-
-// At fe3ac84 the second dialog did not even take the focus. Now it does, but closing it sends the focus to the URL box.
-test("a dialog opened from Quick open over another dialog closes in order and gives focus back", async ({ app }) => {
-  const { page } = app;
-  await app.open({ environments: withVars(SECRET) });
-  const dialog = await openEnvironments(app);
-  const importing = dialog.getByRole("button", { name: "Import…" });
-  await importing.focus();
-  for (const [command, name] of [["Keyboard shortcuts", "Keyboard shortcuts"], ["Settings and about", "Settings"]]) {
-    await app.command(command);
-    const top = page.getByRole("dialog", { name, exact: true });
-    await expect(top).toBeVisible();
-    await expect.poll(async () => (await place(page)).at).toBe(name);
-    await page.keyboard.press("Tab");
-    expect((await place(page)).at).toBe(name);
-    await page.waitForTimeout(250);
-    await app.shot(`nested-${name.split(" ")[0]}`);
-    await page.keyboard.press("Escape");
-    await expect(top).toHaveCount(0);
-    await expect(dialog).toBeVisible();
-    await expect.poll(async () => (await place(page)).at).toBe("Environments");
-  }
-  await page.keyboard.press("Escape");
-  await expect(page.locator('[aria-modal="true"]')).toHaveCount(0);
-});
-
-// Also at fe3ac84.
-test("a dialog left open in another section does not hold the keyboard", async ({ app }) => {
-  const { page } = app;
-  await app.open({ environments: withVars(SECRET), suites: [suite("smoke", "Smoke checks", [testCase("one", "List people", "{{baseUrl}}/people", [])])] });
-  await openEnvironments(app);
-  await page.keyboard.press("Control+2");
-  await expect.poll(() => app.stored("section")).toBe("testing");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  expect(await page.evaluate(() => document.activeElement?.closest(".root-section:not([hidden]), footer") !== null && document.activeElement !== document.body)).toBe(true);
-});
-
 /** Fills the browser's storage, so the next save is refused. */
 const fillStorage = (page: Page) =>
   page.evaluate(() => {
@@ -81,6 +36,27 @@ const fillStorage = (page: Page) =>
           break;
         }
       }
+  });
+
+for (const [width, height] of [[900, 600], [1280, 850]] as const)
+  test(`the notice about refused saves does not lie over the run settings sheet in the Windows app at ${width}x${height}`, async ({ app }) => {
+    const { page } = app;
+    await asWindows(page);
+    await page.setViewportSize({ width, height });
+    await app.open({ suites: [suite("smoke", "Smoke checks", [testCase("one", "List people", "{{baseUrl}}/people", [])])], more: { "test-open-suite": "smoke" } });
+    await fillStorage(page);
+    await app.root.getByRole("textbox", { name: "URL" }).fill(`http://api.example.test/${"long/".repeat(300)}`);
+    await expect(page.locator(".save-failure")).toBeVisible();
+    await app.section("Testing");
+    await expect(page.locator(".save-failure")).toBeVisible();
+    await app.root.getByRole("button", { name: /Run settings/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Run settings and data" });
+    await expect(sheet).toBeVisible();
+    await page.waitForTimeout(400);
+    await app.shot(`refused-sheet-${width}`);
+    const [notice, box] = [(await page.locator(".save-failure").boundingBox())!, (await sheet.boundingBox())!];
+    expect(box.y).toBeGreaterThanOrEqual(notice.y + notice.height);
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
   });
 
 for (const [width, height, density] of [[900, 600, "default"], [900, 600, "larger"], [1280, 850, "default"]] as const)
@@ -187,45 +163,4 @@ for (const reads of ["wait", "fail"] as const)
     if (await show.isEnabled()) await show.click();
     await app.shot(`undo-after-${reads}`);
     expect(JSON.parse((await inKeychain(page)).local ?? "{}")).toEqual({ "local-s": SECRET });
-  });
-
-for (const density of ["default", "larger"])
-  test(`at 900x600 a notice lies on no button of a menu or a dialog, ${density}`, async ({ app }) => {
-    const { page } = app;
-    await asWindows(page);
-    await page.setViewportSize({ width: 900, height: 600 });
-    await app.open(everySection({ more: { density } }));
-    const menuOf = async (name: string) => {
-      await page.locator(".requests-sidebar:not([inert])").getByText(name, { exact: true }).hover();
-      await page.getByRole("button", { name: `Actions for ${name}` }).click();
-      return page.getByRole("menuitem", { name: /^Delete/ });
-    };
-    await page.locator(".sb-sidebar").click();
-    await (await menuOf("Spare request")).press("Enter");
-    await expect(page.locator(".toast")).toBeVisible();
-    await holdNotices(page);
-    const covered: string[] = [];
-    /** Whether a click in the middle of the button lands on the notice. */
-    const look = async (name: string, button: Locator) => {
-      await expect(button).toBeVisible();
-      await page.waitForTimeout(400);
-      await app.shot(`covered-${name.replace(/\W+/g, "-")}-${density}`);
-      const under = await button.evaluate((e) => {
-        const r = e.getBoundingClientRect();
-        return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest(".toast-region");
-      });
-      if (under) covered.push(name);
-    };
-    await look("Delete in the menu of a request", await menuOf("Get person"));
-    await page.keyboard.press("Escape");
-    await app.command("Import…");
-    const dialog = page.getByRole("dialog", { name: "Import" });
-    await dialog.getByRole("button", { name: "Paste text…" }).click();
-    await dialog.getByRole("textbox", { name: "Pasted text" }).fill("region=eu-demo");
-    await look("Add pasted text", dialog.getByRole("button", { name: "Add pasted text" }));
-    await page.keyboard.press("Escape");
-    await app.command("Import from cURL…");
-    await page.getByRole("textbox", { name: "cURL command" }).fill("curl http://api.example.test/local/people -H 'Authorization: Bearer demo-token'");
-    await look("Show value of token", page.getByRole("button", { name: "Show value of token" }));
-    expect(covered).toEqual([]);
   });

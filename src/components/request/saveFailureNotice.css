@@ -33,3 +33,8 @@ body:has(.save-failure) .modal-backdrop {
 body:has(.save-failure) .modal-backdrop > .modal {
   max-height: 100%;
 }
+
+body:has(.save-failure) .sheet-backdrop > .sheet {
+  height: auto;
+  margin-top: calc(var(--topbar-h) + 64px);
+}
