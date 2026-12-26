@@ -23,8 +23,9 @@ beforeEach(() => {
   libraryStore.update(() => ({ collections: [], suites: [newSuite("Mine")], flows: [], tools: [] }));
 });
 
-const file = JSON.stringify({ app: "rest-runner", version: 4, collections: [{ id: "c", name: "From file", items: [] }], environments: [], suites: [{ ...newSuite("Theirs"), id: "theirs" }], flows: [] });
-const choices = () => scanText("workspace.json", file, "1").items.map(defaultChoice);
+const fileWith = (environments: object[]) => JSON.stringify({ app: "rest-runner", version: 4, collections: [{ id: "c", name: "From file", items: [] }], environments, suites: [{ ...newSuite("Theirs"), id: "theirs" }], flows: [] });
+const choices = (environments: object[] = []) => scanText("workspace.json", fileWith(environments), "1").items.map(defaultChoice);
+const withEnvironment = () => choices([{ id: "e", name: "Theirs", vars: [] }]);
 const suites = () => libraryStore.get().suites.map((s) => s.name);
 const storedSuites = () => (JSON.parse(data.get("rest-runner.test-suites")!) as { name: string }[]).map((s) => s.name);
 
@@ -52,7 +53,7 @@ describe("an import through the library store", () => {
     const before = libraryStore.get();
     const texts = JSON.stringify([...data].filter(([k]) => k !== "rest-runner.environments").sort());
     refused = [key];
-    await expect(commitImport(choices())).rejects.toThrow("local storage is full");
+    await expect(commitImport(withEnvironment())).rejects.toThrow("local storage is full");
     expect(libraryStore.get()).toEqual(before);
     expect(JSON.stringify([...data].filter(([k]) => k !== "rest-runner.environments").sort())).toBe(texts);
   });
@@ -62,7 +63,7 @@ describe("an import through the library store", () => {
     updateList("suites", (list) => list.map((s) => ({ ...s, description: "A long text" })));
     const before = libraryStore.get();
     refused = ["rest-runner.environments"];
-    const replace = choices().map((c) => (c.item.kind === "suite" ? { ...c, name: "Mine", resolution: "replace" as const } : c));
+    const replace = withEnvironment().map((c) => (c.item.kind === "suite" ? { ...c, name: "Mine", resolution: "replace" as const } : c));
     const text = data.get("rest-runner.test-suites");
     await expect(commitImport(replace)).rejects.toThrow("local storage is full");
     expect(libraryStore.get()).toEqual(before);
