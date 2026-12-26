@@ -4,6 +4,9 @@ mod secrets;
 #[cfg(test)]
 mod tls_tests;
 
+/// The one name the app's keychain items are stored under. The beta's own, so it cannot reach REST Runner's.
+const KEYCHAIN_SERVICE: &str = "rest-runner-beta";
+
 use std::sync::Arc;
 
 use tauri::Manager;
@@ -133,10 +136,6 @@ fn write_text_file(path: String, contents: String) -> Result<(), String> {
     std::fs::write(&path, contents).map_err(|e| format!("Could not save {path}: {e}"))
 }
 
-/// Id of the macOS "Check for Updates…" menu item.
-#[cfg(target_os = "macos")]
-const UPDATE_MENU_ID: &str = "check-for-updates";
-
 /// One app command in the macOS menu bar. `id` is the shortcut's id in src/lib/shortcuts.ts: picking the item sends
 /// it to the page, which does what the key does.
 #[cfg(any(target_os = "macos", test))]
@@ -209,7 +208,6 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri
             &PredefinedMenuItem::about(app, None, None)?,
             &PredefinedMenuItem::separator(app)?,
             &item(&SETTINGS)?,
-            &MenuItem::with_id(app, UPDATE_MENU_ID, "Check for Updates…", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::services(app, None)?,
             &PredefinedMenuItem::separator(app)?,
@@ -257,14 +255,10 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     let builder = builder.on_menu_event(|app, event| {
         use tauri::Emitter;
-        let _ = match event.id().as_ref() {
-            UPDATE_MENU_ID => app.emit("open-update-dialog", ()),
-            id => app.emit("menu-shortcut", id),
-        };
+        let _ = app.emit("menu-shortcut", event.id().as_ref());
     });
     builder
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             write_text_file,
@@ -323,7 +317,7 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running REST Runner");
+        .expect("error while running REST Runner Beta");
 }
 
 /// Colors the native Windows title bar like the app's top bar, in the window's resolved theme
@@ -403,5 +397,25 @@ mod menu_tests {
         assert_eq!(ids.len(), all().len());
         let cmd_w: Vec<_> = all().into_iter().filter(|c| c.accelerator == Some("CmdOrCtrl+W")).map(|c| c.id).collect();
         assert_eq!(cmd_w, ["close-tab"]);
+    }
+}
+
+/// The beta is installed beside REST Runner. None of these may become the normal app's again.
+#[cfg(test)]
+mod identity_tests {
+    #[test]
+    fn the_beta_shares_no_identity_keychain_or_updates_with_rest_runner() {
+        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_ne!(config["identifier"], "com.chrisalimiller.restrunner");
+        assert_ne!(config["productName"], "REST Runner");
+        assert_ne!(env!("CARGO_PKG_NAME"), "rest-runner", "the installer closes processes by binary name");
+        assert_ne!(super::KEYCHAIN_SERVICE, "rest-runner");
+        for source in [include_str!("secrets.rs"), include_str!("certs.rs")] {
+            assert!(!source.contains("\"rest-runner"), "a keychain service name outside KEYCHAIN_SERVICE");
+        }
+        assert!(config["plugins"]["updater"].is_null());
+        assert_eq!(config["bundle"]["createUpdaterArtifacts"], false);
+        assert!(!include_str!("../capabilities/default.json").contains("updater:"));
+        assert!(!include_str!("../Cargo.toml").contains("tauri-plugin-updater"));
     }
 }

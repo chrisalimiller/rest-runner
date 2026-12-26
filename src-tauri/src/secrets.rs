@@ -24,8 +24,6 @@
 
 use std::{fmt, sync::Arc, sync::Mutex};
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-const SERVICE: &str = "rest-runner";
 const INDEX_ACCOUNT: &str = "secrets:index";
 /// Max UTF-8 bytes per chunk. Windows Credential Manager limits a credential blob to 2560 bytes and the
 /// keyring crate stores the value as UTF-16 (2 bytes per unit). A UTF-8 byte never costs more than one UTF-16
@@ -60,7 +58,7 @@ pub struct KeyringBackend;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 impl KeyringBackend {
     fn entry(account: &str) -> Result<keyring::Entry, SecretError> {
-        keyring::Entry::new(SERVICE, account).map_err(|e| map_err("open the system keychain", e))
+        keyring::Entry::new(crate::KEYCHAIN_SERVICE, account).map_err(|e| map_err("open the system keychain", e))
     }
 }
 

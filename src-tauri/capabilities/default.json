@@ -19,8 +19,6 @@
     "core:window:allow-set-background-color",
     "dialog:allow-save",
     "dialog:allow-open",
-    "updater:allow-check",
-    "updater:allow-download-and-install",
     "process:allow-restart"
   ]
 }

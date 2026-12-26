@@ -2,12 +2,12 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// Settings follow the Tauri + Vite template.
+// Settings follow the Tauri + Vite template. The beta has its own port, so neither app's dev window loads the other's page.
 export default defineConfig({
   plugins: [react()],
   clearScreen: false,
   server: {
-    port: 1420,
+    port: 1430,
     strictPort: true,
     watch: { ignored: ["**/src-tauri/**"] },
   },

@@ -37,7 +37,7 @@ pub struct Keychain;
 
 impl Keychain {
     fn entry(id: &str) -> Result<keyring::Entry, String> {
-        keyring::Entry::new("rest-runner", &format!("cert:{id}"))
+        keyring::Entry::new(crate::KEYCHAIN_SERVICE, &format!("cert:{id}"))
             .map_err(|e| format!("Could not open the system keychain: {e}"))
     }
 }

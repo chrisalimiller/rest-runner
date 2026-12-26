@@ -31,7 +31,7 @@ npm run tauri build   # build an installer for the current OS
 Notes:
 
 - `npm run dev` and `npm run build` first run `scripts/ensure-deps.mjs`, which runs `npm install` if any package listed in `package.json` is missing from `node_modules`. If you pull changes that add packages, you do not need to remember to install them yourself.
-- `npm run dev` on its own starts the UI in a normal browser at `http://localhost:1420`. That is handy for layout work, but requests then go through the browser's `fetch`, so CORS rules apply and the native Save dialog is replaced by a normal file download. Use `npm run tauri dev` to get the real app.
+- `npm run dev` on its own starts the UI in a normal browser at `http://localhost:1430`. That is handy for layout work, but requests then go through the browser's `fetch`, so CORS rules apply and the native Save dialog is replaced by a normal file download. Use `npm run tauri dev` to get the real app.
 - The JetBrains Mono font is bundled in `src/assets/fonts`, so the app works offline.
 
 ## A tour of the window
@@ -88,6 +88,8 @@ The **info button** in the top bar opens Settings, a dialog with a list on the l
 - **About & updates:** the installed version and **Check for updates**.
 
 ## Updating REST Runner
+
+The beta does not update itself: install a newer beta build by hand. The rest of this section is about REST Runner.
 
 REST Runner never checks for updates by itself. To update an installed copy, click the **gear button** in the top bar or press `Mod + ,`, which opens Settings (or choose **REST Runner › Check for Updates…** on macOS, or **Settings and about…** in Quick open), go to **About & updates** and press **Check for updates**. If there is a newer release you see its notes; **Download and install** installs it and restarts the app. If a batch, test run or flow is running, it asks before stopping it. Your saved data stays.
 

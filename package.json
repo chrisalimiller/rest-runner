@@ -2,7 +2,7 @@
   "name": "rest-runner",
   "private": true,
   "license": "MIT",
-  "version": "0.3.10",
+  "version": "0.4.0-beta.1",
   "type": "module",
   "scripts": {
     "predev": "node scripts/ensure-deps.mjs",

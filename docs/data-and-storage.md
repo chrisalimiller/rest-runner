@@ -1,10 +1,12 @@
 # Where your data is stored
 
+**This is the beta.** REST Runner Beta is a separate app with its own identifier, data folder and keychain service, so it cannot read or change what REST Runner keeps. To bring your work over, use **Export workspace…** in REST Runner and **Import…** here. Past runs do not come along.
+
 Everything stays on your computer. REST Runner has no account, no server and no sync. The only network traffic is the requests you send.
 
 ## What is saved, and where
 
-The app is a desktop window around a web view, and it keeps its data in that web view's storage for the app (identifier `com.chrisalimiller.restrunner`).
+The app is a desktop window around a web view, and it keeps its data in that web view's storage for the app (identifier `com.chrisalimiller.restrunner.beta`).
 
 **Local storage** (small items):
 
@@ -60,7 +62,7 @@ Tool history readings from before this version count toward the environment the 
 
 ## Secret variables and the system keychain
 
-**What is in the keychain.** Values of environment variables marked secret (the lock button) are stored in the macOS Keychain or Windows Credential Manager, under the service name `rest-runner`. Each environment's secret values are saved as one JSON text, cut into chunks of at most 1200 bytes. The items are:
+**What is in the keychain.** Values of environment variables marked secret (the lock button) are stored in the macOS Keychain or Windows Credential Manager, under the service name `rest-runner-beta`. Each environment's secret values are saved as one JSON text, cut into chunks of at most 1200 bytes. The items are:
 
 - `secrets:env:<environment id>:<n>`, one per chunk;
 - `secrets:env:<environment id>`, a small header item holding the number of chunks;
@@ -124,10 +126,10 @@ From inside the app:
 
 Deleting any of these does not ask first. A toast at the bottom left offers **Undo** for 8 seconds. A saved run is only removed from storage when the toast goes away. In Flows, **Ctrl/Cmd + Z** also undoes edits to the canvas (see [Flows](flows.md#undo)).
 
-To wipe everything, quit the app and delete its web view data folder. These are the usual locations. If a folder is not there, search for `com.chrisalimiller.restrunner`.
+To wipe everything, quit the app and delete its web view data folder. These are the usual locations. If a folder is not there, search for `com.chrisalimiller.restrunner.beta`.
 
-- **macOS:** `~/Library/WebKit/com.chrisalimiller.restrunner` and `~/Library/Caches/com.chrisalimiller.restrunner`
-- **Windows:** `%LOCALAPPDATA%\com.chrisalimiller.restrunner`
+- **macOS:** `~/Library/WebKit/com.chrisalimiller.restrunner.beta` and `~/Library/Caches/com.chrisalimiller.restrunner.beta`
+- **Windows:** `%LOCALAPPDATA%\com.chrisalimiller.restrunner.beta`
 
 Export anything you want to keep first. Deleting the folder cannot be undone, and uninstalling the app may not remove it.
 
