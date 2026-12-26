@@ -34,7 +34,7 @@ import { StatusBar } from "./components/shell/StatusBar";
 import { useSidePanelEscape } from "./components/shell/sidePanelEscape";
 import { FirstRun } from "./components/shell/FirstRun";
 import { modeForShortcut } from "./lib/topBar";
-import { markSectionSeen, useSectionStatus } from "./lib/sectionStatus";
+import { markSectionSeen, useUnseenRun } from "./lib/sectionStatus";
 import { load, save } from "./lib/storage";
 import { getActiveEnvironmentId, setActiveEnvironmentId } from "./lib/activeEnvironment";
 import { isFirstRun, upgradeEnvironmentStorage } from "./lib/workspaceStore";
@@ -111,14 +111,11 @@ export default function Root() {
   }, [section]);
   // Opening Testing or Flows counts as looking at its latest run, so the status bar's failure badge goes away.
   const [panelSlot, setPanelSlot] = useState<HTMLElement | null>(null);
-  const status = useSectionStatus();
+  const unseen = useUnseenRun(section);
   useSidePanelEscape();
   useEffect(() => {
-    if (section === "testing" && status.testing.unseen)
-      markSectionSeen("testing");
-    if (section === "flows" && status.flows.unseen) markSectionSeen("flows");
-    if (section === "tools" && status.tools.unseen) markSectionSeen("tools");
-  }, [section, status.testing.unseen, status.flows.unseen, status.tools.unseen]);
+    if (unseen) markSectionSeen(section);
+  }, [section, unseen]);
 
   const quickOpenRef = useRef(false);
   quickOpenRef.current = quickOpen;
