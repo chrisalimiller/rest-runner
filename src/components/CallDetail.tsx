@@ -28,7 +28,7 @@ function HeaderTable({ headers }: { headers: [string, string][] }) {
 }
 
 /** Everything about one call in a saved run: notes, CSV values, the request, and the response. */
-export function CallDetail({ entry, answer }: { entry: RunEntry; /** Shows the response body in place of the usual view. */ answer?: (response: ResponseResult) => ReactNode }) {
+export function CallDetail({ entry, answer }: { entry: RunEntry; answer?: (response: ResponseResult) => ReactNode }) {
   const [tab, setTab] = useState<Tab>("overview");
   const o = entry.outcome;
   const mask = currentMasker();

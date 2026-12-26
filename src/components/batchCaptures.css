@@ -1,4 +1,3 @@
-/* Captured columns in the results of a run that is on screen. Two fit beside a 110px URL at 1280px; more scroll. */
 .batch table.results.captured {
   min-width: calc(292px + var(--captures) * 100px);
 }

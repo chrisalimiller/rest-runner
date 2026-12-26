@@ -7,21 +7,18 @@ interface Props {
   /** The whole answer, as it arrived. */
   answer: CaptureSource;
   use: PickUse;
-  /** Hides secrets in everything shown. */
   mask: (text: string) => string;
-  /** Why a path cannot be picked right now, such as being a column already, or null. */
+  /** Returns the reason a path is blocked, or null. */
   blocked?: (path: string) => string | null;
 }
 
-/** Fixed, so the place of a line is known without measuring. Also in valuePicker.css. */
+/** Pixels per line, matching valuePicker.css. */
 const LINE_HEIGHT = 20;
 const CHUNK = 100;
-/** A longer value is shown cut until it is opened. */
 const LONG = 500;
 
 const ACTIONS: Record<PickUse["use"], string> = { column: "Make a column", variable: "Keep as a variable", page: "Show on the page" };
 
-/** A variable name made from the last part of a label. */
 const variableName = (label: string) => label.split(",")[0].replace(/[^\p{L}\p{N}]+(\p{L}|\p{N})?/gu, (_, c: string | undefined) => (c ?? "").toUpperCase()).replace(/^./, (c) => c.toLowerCase());
 
 function give(use: PickUse, value: PickedValue): string {
@@ -34,7 +31,7 @@ function give(use: PickUse, value: PickedValue): string {
   return use.use === "column" ? `Added the column ${value.suggestedName}.` : `Added ${value.suggestedName} to the page.`;
 }
 
-/** A value or bracket as shown: masked first, so a cut never splits a secret. */
+/** Mask before truncating so partial secrets cannot appear. */
 function shown(line: Line, open: boolean, mask: Props["mask"]): { text: string; more: string } {
   const text = mask(line.val);
   if (open || text.length <= LONG) return { text, more: "" };
@@ -44,7 +41,7 @@ function shown(line: Line, open: boolean, mask: Props["mask"]): { text: string; 
 /** Room in character cells. Wider scripts and emoji take up to two, and a chunk clips what it has no room for. */
 const cells = (text: string) => text.length + (text.match(/[\u1100-\uffff]/g)?.length ?? 0);
 
-/** Scrolls the panes around an element until it shows. scrollIntoView would also move their clipped ancestors. */
+/** scrollIntoView would also move clipped ancestors. */
 function reveal(el: HTMLElement) {
   for (let pane = el.parentElement; pane; pane = pane.parentElement) {
     if (pane.scrollHeight <= pane.clientHeight || !/auto|scroll/.test(getComputedStyle(pane).overflowY)) continue;
@@ -56,14 +53,13 @@ function reveal(el: HTMLElement) {
 interface ChunkProps {
   lines: Line[];
   start: number;
-  /** Near the view: each value is its own element. Otherwise the same text in one piece, which is quick to build. */
+  /** Near the viewport, render individual values. Elsewhere, use one text node for speed. */
   rich: boolean;
   /** The line the arrow keys are on, the line picked, or -1 when they are not in this chunk. */
   active: number;
   chosen: number;
   opened: ReadonlySet<number>;
   mask: Props["mask"];
-  /** Starts the id of each value. */
   id: string;
 }
 
@@ -95,7 +91,7 @@ const Chunk = memo(function Chunk({ lines, start, rich, active, chosen, opened, 
           <span
             className={`vp-${line.kind}${at === chosen ? " vp-chosen" : ""}${at === active ? " vp-active" : ""}`}
             data-line={at}
-            // No tabindex: Chrome does not stretch a drag that starts on a focusable element. The whole answer takes the focus.
+            // Chrome cannot extend a selection drag started on a focusable element.
             {...(value ? { id: `${id}-${at}`, role: "option", "aria-selected": at === chosen, "aria-label": `${path ? mask(path.replace(/^\$\.?/, "")) || "value" : mask(name)}: ${v.text}${v.more}` } : {})}
           >
             {v.text}
@@ -136,7 +132,6 @@ function Answer({ layout, use, mask, blocked }: Omit<Props, "answer"> & { layout
   const scroller = useRef<HTMLDivElement>(null);
   const action = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLDivElement>(null);
-  /** Where focus goes after the next render. */
   const wanted = useRef<"value" | "action" | null>(null);
   const id = useId();
 
@@ -168,7 +163,7 @@ function Answer({ layout, use, mask, blocked }: Omit<Props, "answer"> & { layout
     el.focus({ preventScroll: true });
     const value = el.querySelector<HTMLElement>(`[data-line="${active}"]`);
     if (!value) return;
-    // Only the answer scrolls: scrollIntoView would also move the panes around it.
+    // scrollIntoView would also move the surrounding panes.
     const top = active * LINE_HEIGHT;
     if (top < el.scrollTop) el.scrollTop = top;
     else if (top + 2 * LINE_HEIGHT > el.scrollTop + el.clientHeight) el.scrollTop = top + 2 * LINE_HEIGHT - el.clientHeight;
@@ -224,7 +219,6 @@ function Answer({ layout, use, mask, blocked }: Omit<Props, "answer"> & { layout
       setOpened((now) => new Set(now).add(Number(more.getAttribute("data-more"))));
       return;
     }
-    // Text was selected, so this was not a pick.
     if (window.getSelection()?.isCollapsed === false) return;
     const hit = target.closest("[data-line]");
     if (hit) choose(Number(hit.getAttribute("data-line")));
@@ -308,10 +302,6 @@ function Answer({ layout, use, mask, blocked }: Omit<Props, "answer"> & { layout
 
 let layouts = 0;
 
-/**
- * A whole answer as formatted text, where any one value can be picked. Text can be selected across values and copied
- * as shown. It keeps no picks: `use.add` gets each one.
- */
 export function ValuePicker({ answer, ...rest }: Props) {
   const { body, bodyBase64, sizeBytes } = answer;
   const made = useMemo(() => ({ layout: layoutJson({ body, bodyBase64, sizeBytes }), id: ++layouts }), [body, bodyBase64, sizeBytes]);
@@ -321,7 +311,7 @@ export function ValuePicker({ answer, ...rest }: Props) {
       <p className="vp-why small muted">{made.layout.reason}</p>
       {body !== "" && (
         <pre className="vp-scroll vp-plain" tabIndex={0} aria-label="Answer">
-          {/* A drag that starts right on a focusable element does not stretch, so the text sits one level in. */}
+          {/* The inner span lets Chrome extend a selection drag. */}
           <span>{rest.mask(body)}</span>
         </pre>
       )}

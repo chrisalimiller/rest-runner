@@ -1,6 +1,4 @@
-// The text of a JSON answer, laid out line by line, and what can be picked on each line. No React.
-// The layout is made from the source text, not from the parsed value, so numbers, escapes and repeated
-// names are shown as the server sent them.
+// Lay out the source text to preserve numbers, escapes and repeated names.
 import { checkCapturePath, MAX_CAPTURE_PARSE_CHARS, type CaptureSource } from "../../lib/capture";
 import { childPath, keyIsPathSafe, labelForPath } from "../../lib/tools/builder";
 import { MAX_CAPTURE_LABEL } from "../../lib/capture";
@@ -9,20 +7,18 @@ import { parsePath, readSteps } from "../../lib/testing/jsonPath";
 export interface PickedValue {
   path: string;
   suggestedName: string;
-  /** Shown on screen only, never stored. Not masked: mask it before showing it. */
+  /** Raw sample. Mask before displaying. */
   sample: string | number | boolean | null;
 }
 
-/** What the picked value is for, and who stores it. */
 export type PickUse =
   | { use: "column"; add: (v: PickedValue) => void }
   | { use: "variable"; add: (v: PickedValue, name: string) => void }
   | { use: "page"; add: (v: PickedValue) => void };
 
-/** Deeper lines are not indented further, so a deeply nested answer does not grow with its square. */
+/** Cap indentation to avoid quadratic growth with nesting depth. */
 const MAX_INDENT = 40;
 
-/** A value and where it sits. */
 interface Node {
   parent: Node | null;
   key: string | number;
@@ -46,7 +42,7 @@ const TOKEN = /\s*(?:([{}[\],:])|("[^"\\]*(?:\\[\s\S][^"\\]*)*")|([^\s{}[\],:"]+
 
 export function layoutJson(answer: CaptureSource): Layout {
   const { body } = answer;
-  // The same conditions as evaluateCaptures, so nothing is offered that a column could not read.
+  // Match the input limits in evaluateCaptures.
   if (Math.max(body.length, answer.sizeBytes ?? 0) > MAX_CAPTURE_PARSE_CHARS) return { ok: false, reason: "This answer is too large to read values from." };
   if (answer.bodyBase64 !== undefined) return { ok: false, reason: "This answer is not text, so no value can be picked." };
   if (body.trim() === "") return { ok: false, reason: "This answer is empty." };
@@ -64,7 +60,6 @@ interface Frame {
   node: Node;
   list: boolean;
   count: number;
-  /** Names seen in this object, to find the ones written twice. */
   seen: Map<string, Node>;
 }
 
@@ -137,7 +132,6 @@ function chain(node: Node): Node[] {
   return out.reverse();
 }
 
-/** The path to a line's value, or null when a name on the way cannot be written as a path. */
 export function pathOf(line: Line): string | null {
   let path = "$";
   for (const n of chain(line.node)) {
@@ -150,22 +144,17 @@ export function pathOf(line: Line): string | null {
 /** Significant digits of a number as written, without sign, point, exponent or padding zeros. */
 const digits = (text: string) => text.replace(/[eE].*$/, "").replace(/[-.]/g, "").replace(/^0+|0+$/g, "");
 
-function ordinal(index: number): string {
-  return index === 0 ? "first item" : `item ${index + 1}`;
-}
-
-/** The last name in the path, and which item of each list on the way. */
 function nameFor(line: Line, path: string): string {
-  const items = chain(line.node).flatMap((n) => (typeof n.key === "number" ? [ordinal(n.key)] : []));
-  const named = chain(line.node).some((n) => typeof n.key === "string");
+  const nodes = chain(line.node);
+  const items = nodes.flatMap(({ key }) => (typeof key === "number" ? [key === 0 ? "first item" : `item ${key + 1}`] : []));
+  const named = nodes.some((n) => typeof n.key === "string");
   const base = named ? labelForPath(path) : "";
   const full = [base, ...items].filter(Boolean).join(", ");
   return (full.charAt(0).toUpperCase() + full.slice(1)).slice(0, MAX_CAPTURE_LABEL);
 }
 
-export type Pick = { ok: true; value: PickedValue } | { ok: false; reason: string };
+type Pick = { ok: true; value: PickedValue } | { ok: false; reason: string };
 
-/** What picking a line gives. A value is offered only when reading its path gives exactly that value back. */
 export function pickLine(layout: Extract<Layout, { ok: true }>, line: Line): Pick {
   const no = (reason: string): Pick => ({ ok: false, reason });
   if (!isValue(line)) return no(`This is ${line.val.startsWith("[") || line.val === "]" ? "a whole list" : "an object"}. Pick one value inside it.`);

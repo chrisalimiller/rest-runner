@@ -127,11 +127,10 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const abortRef = useRef<AbortController | null>(null);
   const bufferRef = useRef<BatchItemResult[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  /** The run on screen once it is being saved, and the writes to it, one after another. */
+  /** Queue column updates behind the initial run save. */
   const savedRunRef = useRef<string | null>(null);
   const savingRef = useRef<Promise<unknown>>(Promise.resolve());
   const resultsScrollRef = useRef<HTMLDivElement>(null);
-  /** Set by a pick, so the new column is scrolled to once it is drawn. */
   const newColumnRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const previewId = useId();
@@ -348,7 +347,6 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
         missingPlaceholders: runMissing,
         environmentName: runEnvironment.environmentName,
         rerunOf,
-        // With the columns picked while the rows were still being sent.
         captureRules: snapshotRef.current.rules,
         captureSecrets: usableSecrets(storedSecrets()),
       });
@@ -407,14 +405,13 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
 
   const secrets = usableSecrets(storedSecrets());
   const secretsKey = JSON.stringify(storedSecrets());
-  // The same masker until the secrets change, so a long answer is not drawn again on each render.
+  // Keep the masker stable to avoid redrawing long answers.
   const maskAnswer = useMemo(() => currentMasker(), [secretsKey]);
 
-  /** The capture columns as the results show them now. A rule still being typed is left out. */
+  /** Omit incomplete rules from the results. */
   const compiled = compileCaptureRules(captureRules.filter((r) => checkCaptureLabel(r.label) === null && checkCapturePath(r.path) === null));
   const columnLabels = displayLabels(compiled.map((c) => c.column));
   const cellsKey = JSON.stringify([compiled.map((c) => c.column.path), secrets]);
-  /** Each answer is read once for the same columns. */
   const cellsCache = useRef(new WeakMap<BatchItemResult, { key: string; cells: CaptureCell[] }>());
   const cellsOf = (r: BatchItemResult): CaptureCell[] => {
     const known = cellsCache.current.get(r);
@@ -435,7 +432,6 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     return captureRules.length >= MAX_CAPTURE_RULES ? `There are ${MAX_CAPTURE_RULES} columns, which is the most.` : null;
   };
 
-  /** A new column shows for the rows on screen at once, and joins the saved run of those rows. */
   const addColumn = (picked: PickedValue) => {
     const rule: CaptureRule = { ...newCaptureRule(), label: picked.suggestedName, path: picked.path };
     changeCaptures([...captureRules, rule]);

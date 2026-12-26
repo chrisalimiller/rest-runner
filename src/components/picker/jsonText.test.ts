@@ -9,7 +9,6 @@ const laid = (body: string) => {
 };
 const picks = (layout: Extract<Layout, { ok: true }>) => layout.lines.map((l) => pickLine(layout, l)).flatMap((p) => (p.ok ? [p.value] : []));
 const text = (layout: Extract<Layout, { ok: true }>) => layout.lines.map((l) => l.pre + l.val + l.post).join("\n");
-/** What a column reads by the path. */
 const read = (body: string, path: string) => evaluateCaptures(compileCaptureRules([{ id: "r", label: "x", path }]), { body })[0];
 
 describe("layoutJson", () => {

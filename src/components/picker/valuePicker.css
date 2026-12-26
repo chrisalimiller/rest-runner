@@ -50,7 +50,6 @@
   color: var(--muted);
 }
 
-/* Rings and grounds only, so no text moves. */
 .value-picker [data-line]:is(.vp-string, .vp-number, .vp-boolean, .vp-null) {
   border-radius: var(--r-xs);
   cursor: pointer;

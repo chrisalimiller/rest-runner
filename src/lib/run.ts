@@ -132,10 +132,7 @@ export function runStats(run: Run): RunStats {
   };
 }
 
-/**
- * A saved run with one more captured column, read from the answers as they arrived (`responses`, by row), which
- * may be longer than the saved copies. The same run when the column is already there, is unusable or does not fit.
- */
+/** Use the original responses by row because saved bodies may be truncated. */
 export function withCaptureColumn(run: Run, rule: CaptureRule, responses: ReadonlyMap<number, SendOutcome>, secrets: readonly string[] = []): Run {
   const before = run.capture?.columns ?? [];
   const [compiled] = compileCaptureRules([rule]);
