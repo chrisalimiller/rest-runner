@@ -86,7 +86,7 @@ import { deleteRun, listRuns } from "./lib/runStore";
 import { saveTextFile } from "./lib/saveFile";
 import { toWorkspaceFile } from "./lib/workspace";
 import { openImportDialog } from "./lib/importDialog";
-import { relinkSettled, settleLinks } from "./lib/library/links";
+import { settleLinks, undoSettled } from "./lib/library/links";
 import { libraryStore, updateList, useLibrary } from "./lib/library/libraryStore";
 import { deleteWarning, idsRemovedBy, toolsUsingRequests } from "./lib/tools/usage";
 import { Modal } from "./components/shell/Modal";
@@ -1260,7 +1260,7 @@ export default function App({ active = true, shell, command }: Props) {
     const undo = () => {
       libraryStore.update((now) => {
         const collections = taken.restore(now.collections);
-        return { ...now, collections, suites: relinkSettled(collections, now.suites, settled) };
+        return { ...now, collections, suites: undoSettled(collections, now.suites, settled) };
       });
       // Without room for both, the request comes back alone and the cases keep their copies.
       if (!locate(latestCollections(), a.id)) setCollections((c) => taken.restore(c));

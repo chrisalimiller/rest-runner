@@ -52,6 +52,18 @@ export function relinkSettled(collections: Collection[], suites: SavedSuite[], s
   });
 }
 
+/** Links that an Undo has not given back yet, because the suite or the request was still away. */
+const owed = new Map<string, Settled>();
+
+/** `relinkSettled` for the Undo of one delete. When a suite and its request were both deleted, the second Undo gives the link back, in any order. */
+export function undoSettled(collections: Collection[], suites: SavedSuite[], settled: readonly Settled[]): SavedSuite[] {
+  for (const x of settled) owed.set(`${x.suiteId}\n${x.caseId}`, x);
+  const next = relinkSettled(collections, suites, [...owed.values()]);
+  const find = requestFinder(collections);
+  for (const [key, x] of owed) if (find(x.link.requestId) && suites.some((s) => s.id === x.suiteId)) owed.delete(key);
+  return next;
+}
+
 /** Every library change goes through this, so none can take a request away from a case. */
 export function keepLinked<T extends { collections: Collection[]; suites: SavedSuite[] }>(now: T, next: T): T {
   const { suites } = settleLinks(now.collections, next.collections, next.suites);

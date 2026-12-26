@@ -32,6 +32,11 @@ async function deleteRequest(app: App, name: string) {
   await app.page.getByRole("button", { name: `Actions for ${name}` }).click();
   await app.page.getByRole("menuitem", { name: "Delete" }).click();
 }
+async function deleteSuite(app: App) {
+  await app.section("Testing");
+  await app.root.getByRole("button", { name: "Suite actions" }).click();
+  await app.page.getByRole("menuitem", { name: "Delete suite" }).click();
+}
 
 test("Keep both leaves a request alone that was edited here", async ({ app, api }) => {
   api.on("GET /local/people", { json: [] });
@@ -128,3 +133,20 @@ test("Undo of a delete gives a case back what it had, also a part that is now as
   await expect.poll(async () => (await links(app))[0].kind).toBe("linked");
   expect(await links(app)).toEqual(before);
 });
+
+const orders = [
+  ["suite", "request", "suite", "request"],
+  ["suite", "request", "request", "suite"],
+  ["request", "suite", "suite", "request"],
+  ["request", "suite", "request", "suite"],
+] as const;
+for (const [first, second, third, fourth] of orders)
+  test(`delete ${first}, then ${second}; Undo ${third}, then ${fourth}: the case follows its request again`, async ({ app }) => {
+    await app.open({ collections: people(list, add), suites: [copies(list)], more: { expanded: ["people"], "test-open-suite": "smoke" } });
+    const before = await links(app);
+    for (const what of [first, second]) await (what === "suite" ? deleteSuite(app) : deleteRequest(app, "List people"));
+    for (const what of [third, fourth]) await undo(app, what === "suite" ? "Deleted the suite" : "List people");
+    await expect.poll(async () => (await links(app)).length).toBe(1);
+    await expect.poll(() => urls(app)).toHaveLength(2);
+    expect(await links(app)).toEqual(before);
+  });

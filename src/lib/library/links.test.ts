@@ -8,8 +8,9 @@ import { cleanSuites, loadSuites, newSuite, newTestCase, OLD_SUITES_KEY, saveSui
 import type { SavedSuite, TestSuite } from "../testing/types";
 import type { RequestDef } from "../types";
 import { toWorkspaceFile } from "../workspace";
+import { reinsert, removeById } from "../listUndo";
 import { createLibraryStore, libraryStore, updateList } from "./libraryStore";
-import { relinkSettled, settleLinks } from "./links";
+import { relinkSettled, settleLinks, undoSettled } from "./links";
 
 const data = new Map<string, string>();
 let room = Infinity;
@@ -83,6 +84,38 @@ describe("Undo", () => {
     const { settled } = settleLinks(before, taken.collections, [held]);
     const now = settleLinks(before, taken.collections, [held]).suites;
     expect(relinkSettled(taken.restore(taken.collections), now, settled)).toEqual([held]);
+  });
+
+  const both = [["suite", "request"], ["request", "suite"]] as const;
+  it.each(both.flatMap((deletes) => both.map((undos) => [deletes, undos] as const)))("of a suite and its request, deleted %s, taken back %s, links the case again", (deletes, undos) => {
+    const store = createLibraryStore();
+    store.update(() => ({ collections: cols(req("a"), req("b")), suites: [suiteOf("s", req("a"))], flows: [], tools: [] }));
+    const before = store.get();
+    const undo = { suite: () => {}, request: () => {} };
+    for (const what of deletes) {
+      const { suites, collections } = store.get();
+      if (what === "suite") {
+        const taken = removeById(suites, "s")!;
+        store.update((now) => ({ ...now, suites: taken.list }));
+        undo.suite = () => void store.update((now) => {
+          const back = settleLinks(collections, now.collections, [taken.item]);
+          return { ...now, suites: undoSettled(now.collections, reinsert(now.suites, back.suites[0], taken.index), back.settled) };
+        });
+      } else {
+        const taken = removeWithRestore(collections, "a")!;
+        const { settled } = settleLinks(collections, taken.collections, suites);
+        store.update((now) => ({ ...now, collections: taken.collections }));
+        undo.request = () => void store.update((now) => {
+          const restored = taken.restore(now.collections);
+          return { ...now, collections: restored, suites: undoSettled(restored, now.suites, settled) };
+        });
+      }
+    }
+    for (const what of undos) undo[what]();
+    expect(store.get()).toEqual(before);
+    // A link that was given back once is not given back again.
+    store.update((now) => ({ ...now, suites: now.suites.map((s) => ({ ...s, cases: s.cases.map((c) => ({ ...c, request: { kind: "own", request: req("a") } })) })) }));
+    expect(kinds(undoSettled(store.get().collections, store.get().suites, []))).toEqual(["own"]);
   });
 });
 
