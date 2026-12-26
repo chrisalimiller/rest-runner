@@ -13,6 +13,7 @@ import { RevealButton } from "../shell/RevealButton";
 import { WithPlaceholders } from "./RequestEditor";
 import "./curlImport.css";
 import { CloseIcon } from "../shell/Icons";
+import { formatDate } from "../../lib/format";
 
 /** What the person chose in the dialog. App turns it into tabs and saved requests. */
 export interface CurlImportChoice {
@@ -53,10 +54,9 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-const MONTH_FORMAT = new Intl.DateTimeFormat(undefined, { month: "short" });
-/** `Pasted 29 Oct`, in the local date. */
+/** "Pasted" and today's date without the year. */
 export function defaultFolderName(now = new Date()): string {
-  return `Pasted ${now.getDate()} ${MONTH_FORMAT.format(now)}`;
+  return `Pasted ${formatDate(now, { year: false })}`;
 }
 
 function rowsText(rows: KeyValue[], sep: string, mask: (s: string) => string): string[] {

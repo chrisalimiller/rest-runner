@@ -57,6 +57,7 @@ import { useViewportWidth } from "../useViewportWidth";
 import { useFlowPanelWidth } from "./useFlowPanelWidth";
 import "./flows.css";
 import "../panelsSidebarMotion.css";
+import { formatDateTime, formatTime, formatWeekday } from "../../lib/format";
 
 const OPEN_FLOW_KEY = "rest-runner.flow-open";
 const SCHEDULE_STATE_KEY = "rest-runner.flow-schedules";
@@ -108,8 +109,7 @@ function timeLabel(iso: string): string {
   const d = new Date(iso);
   const today = new Date();
   const sameDay = d.toDateString() === today.toDateString();
-  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return sameDay ? time : `${d.toLocaleDateString([], { weekday: "short" })} ${time}`;
+  return sameDay ? formatTime(d) : `${formatWeekday(d)} ${formatTime(d)}`;
 }
 
 /** Flows mode: chain test cases, suites and saved requests on a canvas and run them as one. */
@@ -659,7 +659,7 @@ export function FlowsApp({ active, shell, command }: Props) {
                 {readOnly ? (
                   <div className="flow-viewing">
                     <span>
-                      Viewing the run of <strong>{viewed.flowName}</strong> from {new Date(viewed.startedAt).toLocaleString()}, as the flow was then.
+                      Viewing the run of <strong>{viewed.flowName}</strong> from {formatDateTime(viewed.startedAt)}, as the flow was then.
                     </span>
                     <button className="secondary" onClick={() => openRunReport(viewed.id)}>
                       Open report

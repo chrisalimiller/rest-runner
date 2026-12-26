@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { statusClass } from "../lib/format";
+import { statusClass, formatDateTime } from "../lib/format";
 import { currentMasker } from "../lib/secrets";
 import type { Run, RunEntry, RunSummary } from "../lib/run";
 import { getRun, listRuns } from "../lib/runStore";
@@ -27,7 +27,7 @@ interface Props {
 }
 
 function runLabel(r: RunSummary): string {
-  return `${new Date(r.startedAt).toLocaleString()} · ${r.csvName} · ${r.passed} passed, ${r.failed} failed`;
+  return `${formatDateTime(r.startedAt)} · ${r.csvName} · ${r.passed} passed, ${r.failed} failed`;
 }
 
 function statusCell(label: string, entry: RunEntry | null) {
@@ -164,7 +164,7 @@ export function RunCompare({ run, onClose }: Props) {
           </button>
           <h2>Compare runs</h2>
           <p className="muted small">
-            {run.requestName} · this run: {new Date(run.startedAt).toLocaleString()}
+            {run.requestName} · this run: {formatDateTime(run.startedAt)}
           </p>
         </div>
       </div>

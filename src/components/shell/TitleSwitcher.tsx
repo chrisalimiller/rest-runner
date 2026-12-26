@@ -10,6 +10,8 @@ export interface SwitcherItem {
   detail?: string;
   /** A status symbol shown before the detail. */
   mark?: string;
+  /** The full time behind a relative one in `detail`. */
+  title?: string;
 }
 
 interface Props {
@@ -107,7 +109,7 @@ export function TitleSwitcher({ noun, title, items, activeId, onOpen, onNew, onI
               >
                 <span className="nav-row-name">{it.name || "(unnamed)"}</span>
                 {it.detail && (
-                  <span className="nav-row-count">
+                  <span className="nav-row-count" title={it.title}>
                     {it.mark && <><Mark glyph={it.mark} size={10} /> </>}
                     {it.detail}
                   </span>

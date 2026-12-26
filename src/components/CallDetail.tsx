@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { currentMasker } from "../lib/secrets";
-import { formatBytes, statusClass } from "../lib/format";
+import { formatBytes, statusClass, formatDateTime } from "../lib/format";
 import { BodyView } from "./BodyView";
 import { GraphqlErrorStrip } from "./GraphqlErrorStrip";
 import { ScriptResults, ScriptsBadge, scriptsTabLabel } from "./ScriptResults";
@@ -87,7 +87,7 @@ export function CallDetail({ entry }: { entry: RunEntry }) {
             <HeaderTable headers={Object.entries(entry.vars).map(([k, v]) => [k, mask(String(v))])} />
             <h4>Timing</h4>
             <p className="small">
-              {entry.sent === false ? "Preparation failed" : "Sent"} {new Date(o.sentAt).toLocaleString()} · took {res ? res.durationMs : o.ok ? 0 : o.durationMs} ms
+              {entry.sent === false ? "Preparation failed" : "Sent"} {formatDateTime(o.sentAt, { seconds: true })} · took {res ? res.durationMs : o.ok ? 0 : o.durationMs} ms
             </p>
           </>
         )}

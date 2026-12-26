@@ -1,7 +1,7 @@
 import { currentMasker } from "../lib/secrets";
 import { useEffect, useRef, useState } from "react";
 import { formatMs, statusTone } from "../lib/earlierSends";
-import { prettyBody, splitBytes } from "../lib/format";
+import { prettyBody, splitBytes, formatTime } from "../lib/format";
 import { detectCopyLanguage } from "../lib/copyFormats";
 import { CANCELLED, isResponseLimitError, RESPONSE_LIMIT_HINT } from "../lib/http";
 import { BodyView } from "./BodyView";
@@ -44,9 +44,7 @@ type Tab = "body" | "headers" | "request" | "scripts";
 
 function timeOfDay(iso: string): string {
   if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return Number.isNaN(d.getTime()) ? "" : `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  return Number.isNaN(Date.parse(iso)) ? "" : formatTime(iso, { seconds: true });
 }
 
 /** The 60px band at the top of the response: one 40px field, built like the URL bar beside it. */

@@ -1,4 +1,5 @@
 import { whenLabel } from "../earlierSends";
+import { formatDateTime } from "../format";
 import type { Flow, FlowRunEnd, FlowRunSummary } from "./types";
 
 export const END_MARK: Record<FlowRunEnd, string> = { passed: "✓", "passed-handled": "✓", failed: "✕", cancelled: "■" };
@@ -13,7 +14,7 @@ export function switcherTarget(value: string): SwitcherTarget {
 }
 
 /** The top bar's list: every flow and, where there is no side list to hold them, the flow runs after them. */
-export function switcherItems(flows: Flow[], runs: FlowRunSummary[]): { id: string; name: string; detail: string; mark?: string }[] {
+export function switcherItems(flows: Flow[], runs: FlowRunSummary[]): { id: string; name: string; detail: string; mark?: string; title?: string }[] {
   return [
     ...flows.map((f) => ({
       id: switcherId({ kind: "flow", id: f.id }),
@@ -25,6 +26,7 @@ export function switcherItems(flows: Flow[], runs: FlowRunSummary[]): { id: stri
       name: `Run: ${r.flowName}`,
       mark: END_MARK[r.end],
       detail: whenLabel(r.startedAt),
+      title: formatDateTime(r.startedAt),
     })),
   ];
 }

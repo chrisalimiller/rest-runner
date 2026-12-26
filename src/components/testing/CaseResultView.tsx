@@ -1,6 +1,6 @@
 import { currentMasker } from "../../lib/secrets";
 import { useState } from "react";
-import { formatBytes, statusClass } from "../../lib/format";
+import { formatBytes, statusClass, formatDateTime } from "../../lib/format";
 import type { CaseResult, ScriptOutput } from "../../lib/testing/types";
 import { BodyView } from "../BodyView";
 import { Mark } from "../shell/Icons";
@@ -115,7 +115,7 @@ export function CaseResultView({ result, title, initialTab = "checks" }: { resul
             )}
             <h4>Timing</h4>
             <p className="small">
-              Started {new Date(result.startedAt).toLocaleString()} · case took {result.durationMs} ms including scripts
+              Started {formatDateTime(result.startedAt)} · case took {result.durationMs} ms including scripts
             </p>
           </>
         )}

@@ -11,6 +11,7 @@ import { FlowRowsView } from "./FlowRowsView";
 import type { Environment } from "../../lib/environments";
 import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
 import { Mark } from "../shell/Icons";
+import { formatDateTime } from "../../lib/format";
 
 /** The run in progress, or the finished run being shown, for the open flow. */
 export interface FlowRunView extends RunEnvironment {
@@ -141,7 +142,7 @@ export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFo
       {run && !run.error && (
         <section className="flow-run">
           <div className="flow-panel-head">
-            <span className="section-title">{run.running ? "Running" : `Last run · ${whenLabel(new Date(run.startedAt).toISOString())}`}</span>
+            <span className="section-title" title={formatDateTime(run.startedAt)}>{run.running ? "Running" : `Last run · ${whenLabel(new Date(run.startedAt).toISOString())}`}</span>
             <RunEnvironmentLabel run={run} current={currentEnvironment} />
             <span className="muted mono small">{elapsed((run.finishedAt ?? now) - run.startedAt)}</span>
           </div>

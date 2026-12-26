@@ -239,6 +239,10 @@ Cool grey ground, one blue, one green, and a status rainbow that always carries 
 
 **The Density Rule.** Settings > General > Display density (Compact, Default, Comfortable, Larger) sets `<html data-density>` (none for Default, applied by an inline script in `index.html` before first paint). `styles.css` turns it into two numbers: `--type-scale` multiplies every `--fs-*` token (Compact 0.96, Default 1, Comfortable 1.08, Larger 1.18, so the smallest text is 10.56px, 11px, 11.88px, 12.98px) and `--ui-scale` multiplies row and control heights and the matching widths of square icon buttons (Compact 0.9, Default 1, Comfortable 1.1, Larger 1.2). Write heights of roughly 18 to 60px as `calc(Npx * var(--ui-scale))`; at Default they are exactly Npx. Layout dimensions (columns, panes, dialog widths, 1px lines, radii) do not scale. The code editors use `--fs-sm` (12px at Default, which is what they always rendered; the Code line above describes the mono text elsewhere), and their line height is unitless so it follows the scale. The virtualised row picker keeps its fixed 30px rows (the row height is also a constant in `RowPicker.tsx`), so it does not scale.
 
+**The One Clock Rule.** Times and dates come from `formatTime`, `formatDate` and `formatDateTime` in `src/lib/format.ts`, so they follow the system locale (`09:30 PM` or `21:30`, `Dec 25, 2026`). A list about recency may show a relative age ("25s ago") with the full time as its title. Stored values, native time inputs and exports keep their own formats.
+
+**The Drawn Icon Rule.** An icon is drawn (`components/shell/Icons.tsx`), never a text symbol. Symbols inside a sentence, key hints and "×" meaning times are text.
+
 **The Data Is Mono Rule.** URLs, status codes, timings, variable names, counts on the status bar and code are mono. Names and prose are Red Hat.
 
 **The Tabular Numerals Rule.** Counts, tab badges, request summaries and tab groups use `font-feature-settings: "tnum" 1` so numbers do not jitter.

@@ -3,6 +3,7 @@ import { ImportButton } from "../shell/ImportButton";
 import { sourceLabel, type TestRunSummary } from "../../lib/testing/testRun";
 import type { TestSuite } from "../../lib/testing/types";
 import { CheckIcon, CollapseIcon, CrossIcon, ClockIcon, Marked } from "../shell/Icons";
+import { formatDateTime } from "../../lib/format";
 
 interface Props {
   /** The list is folded to a thin rail; the choice is remembered. */
@@ -111,10 +112,10 @@ ${s.description}` : s.name}
               key={r.id}
               className={`nav-row run-row ${activeRunId === r.id ? "active" : ""}`}
               onClick={() => onOpenRun(r.id)}
-              title={`${r.suiteName}\n${r.passed} passed, ${r.failed} failed${r.csvName ? `\n${r.csvName}` : ""}${r.source ? `\n${sourceLabel(r.source)}` : ""}`}
+              title={`${r.suiteName}\n${formatDateTime(r.startedAt)}\n${r.passed} passed, ${r.failed} failed${r.csvName ? `\n${r.csvName}` : ""}${r.source ? `\n${sourceLabel(r.source)}` : ""}`}
             >
               <span className="nav-row-name">{r.source && r.source.trigger !== "manual" && <><ClockIcon size={11} label="⏱" /> </>}{r.suiteName}</span>
-              <span className="muted">{whenLabel(r.startedAt)}</span>
+              <span className="muted" title={formatDateTime(r.startedAt)}>{whenLabel(r.startedAt)}</span>
               <span className="run-count mono tone-ok">
                 <CheckIcon size={11} />
                 {r.passed}

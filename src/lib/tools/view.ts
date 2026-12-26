@@ -1,7 +1,7 @@
 import { formatMs } from "../flows/flows";
 import { formatMs as formatElapsed } from "../earlierSends";
 import type { RequestLookup } from "../flows/flows";
-import { prettyBody } from "../format";
+import { prettyBody, formatDate, formatDateTime } from "../format";
 import { requestPlaceholders } from "../request";
 import { readPath } from "../testing/jsonPath";
 import type { RequestDef } from "../types";
@@ -91,7 +91,7 @@ export function formatFieldValue(value: unknown, format: FieldFormat, now: numbe
       const d = asDate(value);
       if (!d) return plain(value);
       const hasTime = typeof value === "number" || /[T ]\d{2}:\d{2}/.test(String(value));
-      return hasTime ? d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : d.toLocaleDateString(undefined, { dateStyle: "medium" });
+      return hasTime ? formatDateTime(d) : formatDate(d);
     }
     case "yes-no": {
       if (value === true || value === 1) return "Yes";

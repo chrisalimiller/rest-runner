@@ -11,12 +11,9 @@ import { ExitAside } from "./ExitAside";
 import "./certificates.css";
 import "./panelsSidebarMotion.css";
 import { CloseIcon } from "./shell/Icons";
+import { formatDate } from "../lib/format";
 
 const DAY_MS = 86_400_000;
-
-function formatDate(unixSeconds: number): string {
-  return new Date(unixSeconds * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-}
 
 /** The soonest expiry (Unix seconds) among an entry's client certificate and CA, or null. */
 function expiryOf(entry: CertificateEntry): number | null {
@@ -93,7 +90,7 @@ export function CertificatesPanel({ section }: Props) {
                   matched <code>{match.clientPattern}</code>
                 </div>
                 <div className="small">
-                  expires <code>{formatDate(match.client.client!.details.notAfter)}</code> <ExpiryPill notAfter={match.client.client!.details.notAfter} />
+                  expires <code>{formatDate(match.client.client!.details.notAfter * 1000)}</code> <ExpiryPill notAfter={match.client.client!.details.notAfter} />
                 </div>
               </div>
             ) : match.cas.length > 0 ? (

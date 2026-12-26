@@ -58,6 +58,7 @@ import { NumberTrend } from "./NumberTrend";
 import { useMetricSeries } from "./useMetricSeries";
 import { useResponseText } from "./useResponseText";
 import { visibleFieldIndexes } from "../../lib/tools/builder";
+import { formatDateTime } from "../../lib/format";
 
 /** The blocks of a tool's page in Use mode. Each fills in by itself when its call finishes. */
 
@@ -441,7 +442,7 @@ function ReusedLabel({ result }: { result: CallResult | undefined }) {
       </span>
     );
   }
-  return <Ago className="tool-block-status tone-faint" at={note.fetchedAt} prefix="Reused · fetched " title={`${title} Fetched ${new Date(note.fetchedAt).toLocaleString()}.`} />;
+  return <Ago className="tool-block-status tone-faint" at={note.fetchedAt} prefix="Reused · fetched " title={`${title} Fetched ${formatDateTime(note.fetchedAt)}.`} />;
 }
 
 /** Where the arrow keys, Home and End move in a list of `count` rows, or null when the key does nothing. */

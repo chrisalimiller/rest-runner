@@ -41,7 +41,7 @@ const tool: Tool = {
   settings: { environment: { kind: "follow" }, runOnOpen: false, keepHistory: true },
 };
 
-const scripted = saved(request("add-person", "{{baseUrl}}/people", { name: "Add person", method: "POST", bodyMode: "json", body: '{"name":"Ada"}', postScript: 'rr.test("is up", () => rr.expect(rr.response.code).to.equal(200));\nrr.test("is down", () => rr.expect(1).to.equal(2));' }));
+const scripted = saved(request("add-person", "{{baseUrl}}/people", { name: "Add person", method: "POST", bodyMode: "json", body: '{"name":"Ada"}', postScript: 'rr.test("is up", () => rr.expect(rr.response.status).toBe(200));\nrr.test("is down", () => rr.expect(1).toBe(2));' }));
 const collections = [{ id: "people", name: "People", items: [saved(request("get-person", "{{baseUrl}}/people/{{id}}", { name: "Get person" })), saved(request("list-people", "{{baseUrl}}/people", { name: "List people" })), scripted] }];
 
 const seed = (extra: Seed = {}): Seed => ({ collections, suites: [smoke], flows: [flow], tools: [tool], ...extra, more: { "flow-open": flow.id, "test-open-suite": smoke.id, "tool-open": tool.id, ...extra.more } });

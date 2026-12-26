@@ -15,6 +15,8 @@ import { CaseResultView } from "./CaseResultView";
 import { ResultRow, resultStatus } from "./ResultRow";
 import type { Environment } from "../../lib/environments";
 import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
+import { localizeTrigger } from "../../lib/flows/schedule";
+import { formatDateTime, formatTime } from "../../lib/format";
 
 interface Props {
   /** A saved test run to load. */
@@ -161,7 +163,7 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
           </button>
           <h2>{run.suiteName}</h2>
           <p className="muted small">
-            {new Date(run.startedAt).toLocaleString()} · {iterationsLabel(run)} iteration{run.iterations === 1 ? "" : "s"}
+            {formatDateTime(run.startedAt)} · {iterationsLabel(run)} iteration{run.iterations === 1 ? "" : "s"}
             {run.csvName ? ` from ${run.csvName}` : ""}
             {run.environmentName !== undefined && (
               <>
@@ -175,7 +177,7 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
           {run.source && (
             <p className="muted small">
               <Marked text={sourceLabel(run.source)} />
-              {run.source.triggerLabel ? ` · ${run.source.triggerLabel}` : ""}
+              {run.source.triggerLabel ? ` · ${localizeTrigger(run.source.triggerLabel)}` : ""}
               {onOpenFlowRun && (
                 <>
                   {" · "}
@@ -313,7 +315,7 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
         <ul className="run-log small">
           {run.log.map((l, i) => (
             <li key={i}>
-              <time>{new Date(l.at).toLocaleTimeString()}</time> {l.message}
+              <time>{formatTime(l.at, { seconds: true })}</time> {l.message}
             </li>
           ))}
         </ul>

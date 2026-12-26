@@ -7,7 +7,7 @@ import { currentMasker, storedSecrets } from "../lib/secrets";
 import { CaptureEditor, type CaptureSample } from "./CaptureEditor";
 import { checkCsvFile, parseCsv, type CsvData } from "../lib/csv";
 import { csvIdentity } from "../lib/csvIdentity";
-import { statusClass } from "../lib/format";
+import { statusClass, formatDateTime } from "../lib/format";
 import { sendRequest } from "../lib/http";
 import { newId } from "../lib/ids";
 import { buildRun, entryNotes, statusLabel, type RunEntry } from "../lib/run";
@@ -402,7 +402,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
       for (const hit of run.entries) {
         if (!hit.outcome.ok) continue;
         const s = parseSample(hit.outcome.response);
-        if (s.ok) return { ...s, from: `Row ${hit.index + 1} of the run saved ${new Date(run.startedAt).toLocaleString()}.` };
+        if (s.ok) return { ...s, from: `Row ${hit.index + 1} of the run saved ${formatDateTime(run.startedAt)}.` };
       }
     }
     return { ok: false, reason: "No usable JSON response for this request yet. Type the path, or run the batch once." };

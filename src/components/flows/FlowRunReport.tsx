@@ -15,6 +15,7 @@ import { loopSteps } from "../../lib/flows/rowsView";
 import { TestRunExplorer } from "../testing/TestRunExplorer";
 import type { Environment } from "../../lib/environments";
 import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
+import { formatDateTime, formatTime } from "../../lib/format";
 
 interface Props {
   currentEnvironment: Environment | undefined;
@@ -50,7 +51,7 @@ function StepDetail({ step, onOpenChild }: { step: FlowStep; onOpenChild: () => 
       <h3>{step.label}</h3>
       <p className="muted small">
         {NODE_TYPE_LABELS[step.nodeType]}
-        {stepWhere(step) ? ` · ${stepWhere(step)}` : ""} · started {new Date(step.startedAt).toLocaleTimeString()} · {formatDuration(step.durationMs)}
+        {stepWhere(step) ? ` · ${stepWhere(step)}` : ""} · started {formatTime(step.startedAt, { seconds: true })} · {formatDuration(step.durationMs)}
         {step.status === "failed" && step.nextNodeId === null && step.nodeType === "loop"
           ? " · stopped: a row failed"
           : step.output
@@ -190,7 +191,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
           </button>
           <h2>{run.flowName}</h2>
           <p className="muted small">
-            {new Date(run.startedAt).toLocaleString()} · {triggerText(run) ?? "Run button"} · <RunEnvironmentLabel run={run.environmentName === undefined ? { environmentName: "" } : run} current={currentEnvironment} />
+            {formatDateTime(run.startedAt)} · {triggerText(run) ?? "Run button"} · <RunEnvironmentLabel run={run.environmentName === undefined ? { environmentName: "" } : run} current={currentEnvironment} />
           </p>
         </div>
         <div className="explorer-actions">
@@ -250,7 +251,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
         <ul className="run-log small">
           {run.log.map((l, i) => (
             <li key={i}>
-              <time>{new Date(l.at).toLocaleTimeString()}</time> {l.message}
+              <time>{formatTime(l.at, { seconds: true })}</time> {l.message}
             </li>
           ))}
         </ul>

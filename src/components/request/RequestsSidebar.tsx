@@ -4,6 +4,7 @@ import type { HistoryEntry } from "../../lib/types";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
 import { SearchIcon } from "../shell/Icons";
 import { useEscape } from "../useEscape";
+import { formatDateTime } from "../../lib/format";
 
 export type SidebarTab = "collections" | "history";
 
@@ -82,7 +83,7 @@ export function RequestsSidebar(props: Props) {
                 <span className={`method m-${h.method.toLowerCase()}`}>{h.method}</span>
                 <span className="hist-name">{h.def?.name || mask(h.url)}</span>
                 <span className={`hist-status tone-${statusTone(h.status)}`}>{h.status ?? "ERR"}</span>
-                <span className="hist-when">{whenLabel(h.sentAt, now)}</span>
+                <span className="hist-when" title={formatDateTime(h.sentAt)}>{whenLabel(h.sentAt, now)}</span>
                 <span className="hist-path">{mask(sentPath(h.url))}</span>
               </button>
             ))}
