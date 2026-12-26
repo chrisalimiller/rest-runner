@@ -19,8 +19,12 @@ function variants(value: string): string[] {
  */
 export function maskSecrets(text: string, secrets: readonly string[]): string {
   if (!text || secrets.length === 0) return text;
-  const needles = [...new Set(secrets.flatMap(variants))];
-  if (needles.length === 0) return text;
+  return maskNeedles(text, needlesOf(secrets));
+}
+
+const needlesOf = (secrets: readonly string[]): string[] => [...new Set(secrets.flatMap(variants))];
+
+function maskNeedles(text: string, needles: readonly string[]): string {
   const ranges: [number, number][] = [];
   for (const needle of needles) {
     let from = 0;
@@ -70,8 +74,9 @@ export function storedSecrets(): string[] {
 
 /** A function that masks text with the secrets saved right now. */
 export function currentMasker(): (text: string) => string {
-  const secrets = storedSecrets();
-  return (text) => maskSecrets(text, secrets);
+  // Worked out once: a long answer is masked line by line.
+  const needles = needlesOf(storedSecrets());
+  return (text) => maskNeedles(text, needles);
 }
 
 /** Copy report data and redact user-controlled strings before any formatting or escaping. */
