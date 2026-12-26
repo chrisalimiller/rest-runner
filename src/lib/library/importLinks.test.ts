@@ -99,10 +99,10 @@ describe("a workspace file with linked cases", () => {
 describe("ids", () => {
   it("are kept apart for two files that use the same ones", async () => {
     const one = ws({ collections: [col("c", "API", [req("r1", { body: "from file 1" })])], flows: [flowOf("f1", "Flow 1", { requestId: "r1" })] });
-    const two = ws({ collections: [col("c", "API", [req("r1", { body: "from file 2" })])] });
+    const two = ws({ collections: [col("c", "API", [req("r1", { body: "from file 2" })])], flows: [flowOf("f2", "Flow 2", { requestId: "r1" })] });
     const { workspace } = computeImport(ws({}), [...read(one, "1"), ...read(two, "2", { collection: "keep-both" })]);
     expect(listRequests(workspace.collections).map((e) => e.request.body)).toEqual(["from file 1", "from file 2"]);
-    expect(await bodies(workspace, "flows")).toEqual(["from file 1"]);
+    expect(await bodies(workspace, "flows")).toEqual(["from file 1", "from file 2"]);
   });
 
   it("of suites are followed by the flows that run them", async () => {

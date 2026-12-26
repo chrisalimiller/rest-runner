@@ -98,10 +98,15 @@ const text = String.raw`{
 
 const file = JSON.parse(text) as Record<string, any[]>;
 
-/** What the beta must hold afterwards: the file, apart from the four changes listed here. */
+/** The first two cases hold copies of saved requests. The second was changed since it was copied. */
+const [, copied] = file.suites[0].cases;
+const links: Record<string, object> = { k1: { requestId: "r-add", overrides: {} }, k2: { requestId: "ex1", overrides: { params: copied.request.params } } };
+
+/** What the beta must hold afterwards: the file, apart from the changes listed here. */
 const expected = {
   collections: file.collections,
-  "test-suites": file.suites,
+  // A case follows the saved request it was copied from, and holds only the parts that differ.
+  "test-suites": file.suites.map((s) => ({ ...s, cases: s.cases.map(({ sourceRequestId: _source, ...c }: { sourceRequestId?: string; id: string; request: object }) => ({ ...c, request: links[c.id] ? { kind: "linked", ...links[c.id] } : { kind: "own", request: c.request } })) })),
   // Secret values go to the keychain.
   environments: file.environments.map((e) => ({ ...e, vars: e.vars.map((v: { secret?: boolean }) => (v.secret ? { ...v, value: "" } : v)) })),
   // Schedules arrive off.
@@ -127,9 +132,6 @@ test("a full 0.3.10 workspace arrives whole and survives a restart", async ({ ap
   const dialog = app.page.getByRole("dialog", { name: "Import" });
   await dialog.locator('input[type="file"]').setInputFiles({ name: "rest-runner-export.json", mimeType: "application/json", buffer: Buffer.from(text) });
   await dialog.getByRole("button", { name: "Review" }).click();
-  // The dialog starts with the production mark off, in 0.3.10 too.
-  await dialog.getByRole("button", { name: /^Prod/ }).click();
-  await dialog.getByRole("checkbox", { name: /^Production environment/ }).check();
   await dialog.getByRole("button", { name: "Import 9" }).click();
   await expect(dialog.getByRole("heading", { name: "Import finished" })).toBeVisible();
   await app.shot("imported");

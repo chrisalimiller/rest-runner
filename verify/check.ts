@@ -20,7 +20,7 @@ export interface Reply {
 }
 
 /** The API at http://api.example.test. Nothing leaves the computer. */
-class Api {
+export class Api {
   /** Every request the app sent, in order, such as "GET /local/people/1". */
   readonly calls: string[] = [];
   readonly bodies: (string | null)[] = [];
