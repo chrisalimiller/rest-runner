@@ -1,6 +1,6 @@
 [package]
-name = "rest-runner"
-version = "0.3.10"
+name = "rest-runner-beta"
+version = "0.4.0-beta.1"
 description = "Run batches of REST calls from a Postman-style editor and CSV files"
 license = "MIT"
 edition = "2021"
@@ -16,12 +16,11 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
-tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Same TLS stack as before (rustls, plus the OS trust store) so certificates behave alike on macOS and Windows.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "http2", "gzip", "brotli", "deflate"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "http2", "gzip", "brotli", "deflate", "system-proxy"] }
 hyper = "1"
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 # Client certificates (see src/certs.rs). Pure Rust, so macOS and Windows run the same code.
