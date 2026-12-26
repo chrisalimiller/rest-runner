@@ -339,6 +339,16 @@ describe("secrets", () => {
     expect(await allStored()).not.toContain(secret);
   });
 
+  it("masks a secret that lies across the 1 MB mark of a piece", async () => {
+    await desktop();
+    setSecrets("env", { token: secret });
+    const body = "x".repeat(1024 * 1024 - 10) + secret;
+    await saveTestRun(suiteRun("r", ago(0), [caseResult("c1", { notes: [body] }), caseResult("c2", { notes: [secret] })]));
+    const stored = await allStored();
+    expect(stored).not.toContain(secret.slice(0, 10));
+    expect((await getTestRun("r"))!.results.map((r) => r.caseId)).toEqual(["c1", "c2"]);
+  });
+
   it("the scrub finds every older piece, the head, the summary and the lists, and does each run once", async () => {
     await desktop();
     const run = { ...suiteRun("r", ago(0), [caseResult("c1", { passed: false, checks: [{ name: secret, passed: false, source: "assertion" }] })]), suiteName: secret, csvName: `${secret}.csv` };
