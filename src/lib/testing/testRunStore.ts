@@ -1,4 +1,4 @@
-import { listing, OWN_STEP, suiteRecord, type RunHead, type RunItems, type RunSummary, type StoredListing } from "../runs/record";
+import { cutRow, listing, OWN_STEP, suiteRecord, type RunHead, type RunItems, type RunSummary, type StoredListing } from "../runs/record";
 import { appendPieces, deleteListing, deleteRuns, listListings, readRun } from "../runs/runStore";
 import { flowSuiteRun, parseFlowSuiteRunId } from "../flows/shareRuns";
 import { getFlowRun } from "../flows/flowRunStore";
@@ -31,10 +31,11 @@ export async function deleteTestRun(id: string): Promise<void> {
   await (inFlow ? deleteListing(inFlow.flowRunId, inFlow.step) : deleteRuns([id]));
 }
 
-export function suiteListings(head: RunHead, _items: unknown, { counts, state }: RunSummary): StoredListing[] {
+export function suiteListings(head: RunHead, _items: unknown, summary: RunSummary): StoredListing[] {
   if (head.kind !== "suite") return [];
   const { suite: _s, columns: _c, log: _l, ...run } = head.run;
-  const row: TestRunSummary = state.at === "running" ? { ...run, passed: counts.passed, failed: counts.failed, completed: counts.passed + counts.failed, running: true } : run;
+  const { passed, failed } = summary.counts;
+  const row: TestRunSummary = { ...run, passed, failed, completed: passed + failed, ...cutRow(summary) };
   return [listing(run.id, OWN_STEP, "suite", run.suiteId, run.startedAt, row)];
 }
 

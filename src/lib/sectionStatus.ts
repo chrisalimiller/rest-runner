@@ -56,7 +56,7 @@ export function setSectionStatus(section: StatusSection, patch: Partial<SectionS
 }
 
 /** The section whose tab shows a run of this kind. */
-export const SECTION_OF: Record<RunKind, StatusSection> = { csv: "requests", suite: "testing" };
+export const SECTION_OF: Record<RunKind, StatusSection> = { csv: "requests", suite: "testing", flow: "flows" };
 
 // What runs is known in one place, the registry.
 watchRuns(() => {

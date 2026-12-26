@@ -1,12 +1,15 @@
-import { setBusy } from "../../lib/busyWork";
-import { setSectionStatus } from "../../lib/sectionStatus";
 import { FLOW_CANVAS_MIN, FLOW_PALETTE_WIDTH, FLOW_PANEL_MIN } from "../../lib/columnWidth";
+import { useSchedules } from "../../lib/flows/scheduler";
+import { flowJob } from "../../lib/runs/jobs/flow";
+import { onRunSaved, stop } from "../../lib/runs/registry";
+import { startRun } from "../../lib/runs/startRun";
+import { useRuns } from "../useRuns";
 import { scheduleChip } from "../../lib/flows/scheduleChip";
 import { switcherId, switcherItems, switcherTarget } from "../../lib/flows/switcher";
 import { flowRunEnvironment, manualScheduleEntry, scheduleEnvironment, scheduleEnvironmentText } from "../../lib/flows/scheduleEnv";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadCollections } from "../../lib/collections";
-import { ENV_COLOR_VARS, environmentVars, guardFor, guardStyle, loadEnvironments, type Environment } from "../../lib/environments";
+import { ENV_COLOR_VARS, environmentVars, guardFor, guardStyle } from "../../lib/environments";
 import { preventRepeatedButtonActivation, useProductionConfirm } from "../shell/ConfirmProductionDialog";
 import { requireStoredWrites, UNSAVED_ENVIRONMENTS } from "../../lib/pendingWrites";
 import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
@@ -14,27 +17,19 @@ import { useEnvironments } from "../useEnvironments";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
 import { flowPlaceholders } from "../../lib/usedVariables";
 
-import { FlowNotRunnableError, runFlow } from "../../lib/flows/engine";
 import { stepStatusCode } from "../../lib/flows/flowReport";
 import { activeEdgeIds } from "../../lib/flows/progress";
 import { describeImport, importFlowsFile, toFlowsFile, type FlowsImport } from "../../lib/flows/flowFile";
-import { testRunsFromFlowRun } from "../../lib/flows/shareRuns";
-import { saveTestRun } from "../../lib/testing/testRunStore";
-import { deleteFlowRun, getFlowRun, listFlowRuns, saveFlowRun } from "../../lib/flows/flowRunStore";
+import { deleteFlowRun, getFlowRun, listFlowRuns } from "../../lib/flows/flowRunStore";
 import { newFlow, nodeLabel, shownSteps } from "../../lib/flows/flows";
 import { readFlowItems } from "../../lib/flows/items";
 import { libraryStore, maskAnswers, updateList, useLibrary } from "../../lib/library/libraryStore";
 import { nextDueAfter } from "../../lib/flows/schedule";
-import { planScheduledRuns, type SchedulesState } from "../../lib/flows/scheduledRuns";
 import type { Flow, FlowNode, FlowRun, FlowRunSummary } from "../../lib/flows/types";
 import { hasErrors, validateFlow } from "../../lib/flows/validate";
-import { sendRequest } from "../../lib/http";
-import { usableSecrets } from "../../lib/redactStorage";
-import { storedSecrets } from "../../lib/secrets";
 import { newId } from "../../lib/ids";
 import { saveTextFile } from "../../lib/saveFile";
-import { isPlainObject, isString, load, save } from "../../lib/storage";
-import { useScriptRunner } from "../../lib/testing/useScriptRunner";
+import { isString, load, save } from "../../lib/storage";
 import type { CaseResult } from "../../lib/testing/types";
 import type { ShellCommand, ShellProps } from "../../Root";
 import { CopyIcon, TrashIcon, AlertIcon, ClockIcon, UndoIcon, RedoIcon, ExportIcon } from "../shell/Icons";
@@ -48,7 +43,6 @@ import { TitleSwitcher } from "../shell/TitleSwitcher";
 import { useCollapsed } from "../shell/useCollapsed";
 import { RunningLine } from "./RunningLine";
 import { FlowCanvas, type NodeRunState } from "./FlowCanvas";
-import { captureRunEnvironment } from "../../lib/runEnvironment";
 import { FlowRunPanel, type FlowRunView } from "./FlowRunPanel";
 import { FlowRunReport } from "./FlowRunReport";
 import { ImportButton } from "../shell/ImportButton";
@@ -62,9 +56,6 @@ import "../panelsSidebarMotion.css";
 import { formatDateTime, formatTime, formatWeekday } from "../../lib/format";
 
 const OPEN_FLOW_KEY = "rest-runner.flow-open";
-const SCHEDULE_STATE_KEY = "rest-runner.flow-schedules";
-/** How often the scheduler looks for runs that came due. */
-const SCHEDULE_TICK_MS = 15_000;
 
 const setFlows = (change: (flows: Flow[]) => Flow[]) => updateList("flows", change);
 const findFlow = (id: string) => libraryStore.get().flows.find((f) => f.id === id);
@@ -88,6 +79,7 @@ function viewOf(run: FlowRun): FlowRunView {
     finishedAt: Date.parse(run.finishedAt),
     end: run.end,
     endReason: run.endReason,
+    broken: run.broken,
     passedSteps: run.passedSteps,
     failedSteps: run.failedSteps,
     runId: run.id,
@@ -134,8 +126,7 @@ export function FlowsApp({ active, shell, command }: Props) {
   };
   const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
   const clearFocusNode = useCallback(() => setFocusNodeId(null), []);
-  /** Runs in progress (or just finished), per flow. Several flows can run at once. */
-  const [lives, setLives] = useState<Record<string, FlowRunView>>({});
+  const flowRuns = useRuns("flow");
   const [runs, setRuns] = useState<FlowRunSummary[]>([]);
   /** The saved run whose report is open full width. */
   const [reportId, setReportId] = useState<string | null>(null);
@@ -143,9 +134,7 @@ export function FlowsApp({ active, shell, command }: Props) {
   const [viewed, setViewed] = useState<FlowRun | null>(null);
   const [latest, setLatest] = useState<FlowRun | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [schedules, setSchedules] = useState<SchedulesState>(() => load(SCHEDULE_STATE_KEY, {}, isPlainObject));
-  const aborts = useRef(new Map<string, AbortController>());
-  const scripts = useScriptRunner();
+  const schedules = useSchedules();
   const confirmRun = useProductionConfirm(active);
 
   useEffect(() => {
@@ -154,9 +143,6 @@ export function FlowsApp({ active, shell, command }: Props) {
   useEffect(() => {
     save(OPEN_FLOW_KEY, openFlowId);
   }, [openFlowId]);
-  useEffect(() => {
-    save(SCHEDULE_STATE_KEY, schedules);
-  }, [schedules]);
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(null), 6000);
@@ -173,7 +159,10 @@ export function FlowsApp({ active, shell, command }: Props) {
       .then(setRuns)
       .catch(() => setRuns([]));
   }, []);
-  useEffect(refreshRuns, [refreshRuns]);
+  useEffect(() => {
+    refreshRuns();
+    return onRunSaved((kind) => kind === "flow" && refreshRuns());
+  }, [refreshRuns]);
   const toast = useToast();
   const runDelete = useDeferredDelete(deleteFlowRun, refreshRuns);
 
@@ -183,7 +172,8 @@ export function FlowsApp({ active, shell, command }: Props) {
   const problems = useMemo(() => (flow && !readOnly ? validateFlow(flow, items.suites, items.findRequest, { environmentIds: environments.map((e) => e.id) }) : []), [flow, items, readOnly, environments]);
   // A run deleted with Undo pending is already gone from the Last run panel.
   const latestRunId = flow && !readOnly ? (runs.find((r) => r.flowId === flow.id && !runDelete.hidden.has(r.id))?.id ?? null) : null;
-  const liveRun = flow ? (lives[flow.id] ?? null) : null;
+  const current = flowRuns.find((r) => r.view.flowId === flow?.id);
+  const liveRun = current?.view ?? null;
   const live = liveRun && !liveRun.running && liveRun.runId && runDelete.hidden.has(liveRun.runId) ? null : liveRun;
 
   useEffect(() => {
@@ -253,79 +243,7 @@ export function FlowsApp({ active, shell, command }: Props) {
     openFlow(f.id);
   };
 
-  const setLive = (flowId: string, fn: (l: FlowRunView) => FlowRunView) =>
-    setLives((all) => (all[flowId] ? { ...all, [flowId]: fn(all[flowId]) } : all));
-
-  /**
-   * Runs a flow from Start (or a Schedule step). Several flows can run at once, but one flow only once at a time.
-   * `runEnv` is resolved by the caller: switching the selection while the flow runs, or is being confirmed, does not move it.
-   */
-  const run = async (f: Flow, runEnv: Environment | null, entryNodeId?: string, onlyRows?: { loopNodeId: string; rows: number[] }) => {
-    if (aborts.current.has(f.id)) return;
-    const fresh = readFlowItems();
-    const controller = new AbortController();
-    aborts.current.set(f.id, controller);
-    // The run panel takes the right-hand side; a step picked while it runs shows read-only settings.
-    if (f.id === openFlowId) closeSettings();
-    const runEnvironment = captureRunEnvironment(runEnv);
-    setLives((all) => ({ ...all, [f.id]: { ...runEnvironment, flowId: f.id, running: true, steps: [], runningNodeIds: [], startedAt: Date.now() } }));
-    try {
-      const result = await runFlow(f, {
-        suites: fresh.suites,
-        findRequest: fresh.findRequest,
-        envVars: environmentVars(runEnv),
-        ...runEnvironment,
-        captureSecrets: usableSecrets(storedSecrets()),
-        send: sendRequest,
-        scripts: scripts.run,
-        signal: controller.signal,
-        entryNodeId,
-        onlyRows,
-        trigger: entryNodeId ?? "manual",
-        onStepStart: (nodeId) => setLive(f.id, (l) => ({ ...l, runningNodeIds: [...l.runningNodeIds, nodeId] })),
-        onStep: (step) =>
-          setLive(f.id, (l) => {
-            const i = l.runningNodeIds.indexOf(step.nodeId);
-            return { ...l, steps: [...l.steps, ...shownSteps([step], f.nodes)], runningNodeIds: i === -1 ? l.runningNodeIds : l.runningNodeIds.filter((_, j) => j !== i) };
-          }),
-      });
-      setSectionStatus("flows", { failed: result.end === "failed" ? Math.max(1, result.failedSteps) : 0, unseen: true });
-      setLive(f.id, (l) => ({
-        ...l,
-        running: false,
-        runningNodeIds: [],
-        finishedAt: Date.parse(result.finishedAt),
-        end: result.end,
-        endReason: result.endReason,
-        passedSteps: result.passedSteps,
-        failedSteps: result.failedSteps,
-      }));
-      try {
-        await saveFlowRun(result);
-        setLive(f.id, (l) => ({ ...l, runId: result.id }));
-        refreshRuns();
-        // A Run suite step's report is also a test run: copy it to Testing, tagged with this flow run.
-        const shared = testRunsFromFlowRun(result, newId);
-        if (shared.length) {
-          try {
-            for (const t of shared) await saveTestRun(t);
-            shell.onDataChanged(["test-runs"]);
-          } catch (e) {
-            setNotice(`The flow run was saved, but its suite reports could not be copied to Testing: ${e instanceof Error ? e.message : String(e)}`);
-          }
-        }
-      } catch (e) {
-        setLive(f.id, (l) => ({ ...l, saveError: e instanceof Error ? e.message : String(e) }));
-      }
-    } catch (e) {
-      const message = e instanceof FlowNotRunnableError ? `The flow can't start: ${e.message}` : `The flow stopped with an error: ${e instanceof Error ? e.message : String(e)}`;
-      setSectionStatus("flows", { failed: 1, unseen: true });
-      setLive(f.id, (l) => ({ ...l, running: false, runningNodeIds: [], error: message }));
-    } finally {
-      aborts.current.delete(f.id);
-    }
-  };
-
+  /** Several flows can run at once, but one flow only once at a time. Switching the environment while it runs, or is being confirmed, does not move it. */
   const runByHand = (f: Flow, what: string, entryNodeId?: string, onlyRows?: { loopNodeId: string; rows: number[] }, onStart?: () => void) => {
     const environments = prepareRunEnvironments();
     if (!environments) {
@@ -340,42 +258,18 @@ export function FlowsApp({ active, shell, command }: Props) {
       return;
     }
     const env = flowRunEnvironment(f, runEntry?.id, environments, appEnvironmentId);
-    confirmRun.startOrAsk(env, what, f.name, () => {
+    startRun(flowJob(f, env, { entryNodeId, onlyRows }), {
+      ask: confirmRun.askFor(env, what, f.name),
+      onStarted: () => {
+        // The run panel takes the right-hand side; a step picked while it runs shows read-only settings.
+        if (f.id === openFlowId) closeSettings();
+        onStart?.();
+      },
       // A schedule can start this flow while the question is open.
-      if (aborts.current.has(f.id)) {
-        setNotice("This flow is already running.");
-        return;
-      }
-      onStart?.();
-      void run(f, env, entryNodeId, onlyRows);
+      onBusy: () => setNotice("This flow is already running."),
     });
   };
-
-  // The scheduler runs on a timer, so it reads the latest values.
   const runButton = useRef<HTMLButtonElement>(null);
-  const runRef = useRef(run);
-  runRef.current = run;
-  const appStartedAt = useRef(new Date());
-
-  useEffect(() => {
-    const tick = () => {
-      const now = new Date();
-      const fresh = readFlowItems();
-      setSchedules((prev) => {
-        const { next, toRun } = planScheduledRuns(
-          libraryStore.get().flows, prev, now, appStartedAt.current, new Set(aborts.current.keys()),
-          fresh, loadEnvironments(), getActiveEnvironmentId(),
-        );
-        // Start runs after this update, outside the state updater.
-        if (toRun.length) setTimeout(() => toRun.forEach(({ flow, entryNodeId, env }) => void runRef.current(flow, env, entryNodeId)), 0);
-        const same = Object.keys(next).length === Object.keys(prev).length && Object.entries(next).every(([k, v]) => JSON.stringify(prev[k]) === JSON.stringify(v));
-        return same ? prev : next;
-      });
-    };
-    tick();
-    const t = setInterval(tick, SCHEDULE_TICK_MS);
-    return () => clearInterval(t);
-  }, []);
 
   const scheduleInfo = useMemo(() => {
     const out: Record<string, ScheduleInfo> = {};
@@ -540,13 +434,8 @@ export function FlowsApp({ active, shell, command }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command]);
 
-  const runningIds = Object.values(lives)
-    .filter((l) => l.running)
-    .map((l) => l.flowId);
+  const runningIds = flowRuns.filter((r) => r.running).map((r) => r.view.flowId);
   const flowRunning = !!flow && runningIds.includes(flow.id);
-  const anyFlowRunning = runningIds.length > 0;
-  useEffect(() => setBusy("flows", anyFlowRunning), [anyFlowRunning]);
-  useEffect(() => setSectionStatus("flows", { running: anyFlowRunning }), [anyFlowRunning]);
   const warningCount = problems.filter((p) => p.level === "warning").length;
   const chip = flow ? scheduleChip(flow, new Date(), environments, envId) : null;
   const selected = flow && selectedId ? (flow.nodes.find((n) => n.id === selectedId) ?? null) : null;
@@ -718,7 +607,7 @@ export function FlowsApp({ active, shell, command }: Props) {
                     {flowRunning && live && <RunningLine flow={flow} run={live} />}
                     {/* Run and Stop are one button element, so focus stays on it after a confirmation. */}
                     {flowRunning ? (
-                      <button ref={runButton} className="send cancel" onClick={() => aborts.current.get(flow.id)?.abort()}>
+                      <button ref={runButton} className="send cancel" onClick={() => current && stop(current.id)}>
                         Stop
                       </button>
                     ) : (

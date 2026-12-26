@@ -26,8 +26,8 @@ export function flowSuiteRun(run: FlowRunSummary, step: number, child: TestRun):
 /**
  * The suite reports of a finished flow run. Testing finds them in the saved flow run, so saving them again does nothing.
  * Run case and Run request steps are not shared. A step that tried more than once keeps only its last try, which is the
- * one `child` holds. `_makeId` is what FlowsApp still passes; it goes with that call.
+ * one `child` holds.
  */
-export function testRunsFromFlowRun(run: FlowRun, _makeId?: () => string): TestRun[] {
+export function testRunsFromFlowRun(run: FlowRun): TestRun[] {
   return run.stepList.flatMap((s) => (s.nodeType === "run-suite" && s.child ? [flowSuiteRun(run, s.index, s.child)] : []));
 }

@@ -1,6 +1,6 @@
 import type { BatchItemResult } from "../batch";
 import type { EnvColor } from "../environments";
-import type { FlowRun, FlowStep } from "../flows/types";
+import type { FlowPart, FlowRun, SavedStep } from "../flows/types";
 import type { Run, RunEntry } from "../run";
 import type { CaseResult } from "../testing/types";
 import type { TestRun } from "../testing/testRun";
@@ -75,7 +75,7 @@ export interface RunItems {
   send: never;
   csv: RunEntry;
   suite: CaseResult;
-  flow: FlowStep;
+  flow: FlowPart;
   lookup: CallResult;
 }
 export type RunItem = RunItems[RunKind];
@@ -84,6 +84,11 @@ export type RunItem = RunItems[RunKind];
 export interface KeyedItem {
   key: string;
   item: RunItem;
+}
+
+/** What a list row says of a run that is not over, or was cut off: the head knows only how the run began. */
+export function cutRow({ state }: RunSummary): RunCut & { finishedAt?: string } {
+  return state.at === "running" ? { running: true } : state.at === "broken" ? { broken: state.error, finishedAt: state.finishedAt } : {};
 }
 
 export const itemKey = {
@@ -148,9 +153,11 @@ function firstCause(kind: RunKind, items: readonly RunItem[]): string | undefine
       return result && caseCause(result);
     }
     case "flow": {
-      const step = (items as FlowStep[]).find((s) => s.status === "failed");
+      const step = (items as FlowPart[]).find((s): s is SavedStep => !("part" in s) && s.status === "failed");
       const result = step?.child?.results.find((r) => !r.passed);
-      return step && (result ? `${step.label}: ${caseCause(result)}` : `${step.label} failed${step.notes[0] ? `: ${step.notes[0]}` : ""}`);
+      // A suite step saved case by case has its first failure in its last note, after one about the tries.
+      const note = step?.child ? step.notes.at(-1) : step?.notes[0];
+      return step && (result ? `${step.label}: ${caseCause(result)}` : `${step.label} failed${note ? `: ${note}` : ""}`);
     }
     case "lookup":
       for (const call of items as CallResult[]) {

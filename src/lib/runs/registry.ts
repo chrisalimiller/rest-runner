@@ -1,6 +1,7 @@
 import { newId } from "../ids";
 import { createWorkerScriptRunner, type ScriptRunner } from "../testing/scriptRunner";
 import type { CsvView } from "./jobs/csv";
+import type { FlowView } from "./jobs/flow";
 import type { SuiteView } from "./jobs/suite";
 
 /**
@@ -12,6 +13,7 @@ import type { SuiteView } from "./jobs/suite";
 export interface RunViews {
   csv: CsvView;
   suite: SuiteView;
+  flow: FlowView;
 }
 
 export type RunKind = keyof RunViews;

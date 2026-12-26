@@ -1,6 +1,6 @@
 import { triggerText } from "../../lib/flows/scheduleChip";
 import { ImportButton } from "../shell/ImportButton";
-import { END_LABELS } from "../../lib/flows/flowReport";
+import { flowEndLabel } from "../../lib/flows/flowReport";
 import { whenLabel } from "../../lib/earlierSends";
 import { END_MARK } from "../../lib/flows/switcher";
 import type { Flow, FlowRunSummary } from "../../lib/flows/types";
@@ -94,7 +94,7 @@ export function FlowsSidebar({ collapsed, onToggleCollapsed, flows, activeFlowId
               <span className="nav-row-name">{r.flowName}</span>
               {triggerText(r) && <span className="run-trigger" title={triggerText(r)!}><ClockIcon size={11} label="⏱" /></span>}
               <span className="muted" title={formatDateTime(r.startedAt)}>{whenLabel(r.startedAt)}</span>
-              <span className={`mono ${r.end === "passed" ? "tone-ok" : r.end === "passed-handled" ? "tone-warn" : r.end === "failed" ? "tone-bad" : "muted"}`} title={END_LABELS[r.end]}><Mark glyph={END_MARK[r.end]} /></span>
+              <span className={`mono ${r.end === "passed" ? "tone-ok" : r.end === "passed-handled" ? "tone-warn" : r.end === "failed" ? "tone-bad" : "muted"}`} title={flowEndLabel(r)}><Mark glyph={END_MARK[r.end]} /></span>
               {r.failedSteps > 0 && <span className="mono tone-bad">{r.failedSteps}<CrossIcon size={9} label="✕" /></span>}
             </button>
           ))}

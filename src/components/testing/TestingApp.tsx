@@ -280,7 +280,6 @@ export function TestingApp({ active, shell, command }: Props) {
     if (!command || lastCommand.current === command.nonce) return;
     lastCommand.current = command.nonce;
     if (command.type === "open") openItem(command.item);
-    if (command.type === "runs-changed") refreshRuns();
     if (command.type === "environments-changed") readEnvironments();
     if (command.type === "open-suite") {
       const target = resolveOpenTarget(suites, command.suiteId, command.caseId);

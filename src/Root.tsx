@@ -33,6 +33,7 @@ import { SidePanelSlotContext } from "./components/shell/SidePanelSlot";
 import { StatusBar } from "./components/shell/StatusBar";
 import { useSidePanelEscape } from "./components/shell/sidePanelEscape";
 import { FirstRun } from "./components/shell/FirstRun";
+import { startScheduler } from "./lib/flows/scheduler";
 import { modeForShortcut } from "./lib/topBar";
 import { markSectionSeen, useUnseenRun } from "./lib/sectionStatus";
 import { load, save } from "./lib/storage";
@@ -54,9 +55,7 @@ export type ShellCommand =
   | { type: "action"; nonce: number; action: RequestsAction }
   | { type: "open-flow"; nonce: number; flowId: string; nodeId?: string }
   /** Testing: open a suite, and one of its cases when `caseId` is given. */
-  | { type: "open-suite"; nonce: number; suiteId: string; caseId?: string }
-  /** Testing: test runs were saved elsewhere (a flow's Run suite step), so read the list again. */
-  | { type: "runs-changed"; nonce: number };
+  | { type: "open-suite"; nonce: number; suiteId: string; caseId?: string };
 
 function modeFor(item: QuickItem): Mode {
   if (item.kind === "flow" || item.kind === "flow-run") return "flows";
@@ -107,6 +106,7 @@ export default function Root() {
   useEffect(() => {
     save(SECTION_KEY, section);
   }, [section]);
+  useEffect(startScheduler, []);
   // Opening Testing or Flows counts as looking at its latest run, so the status bar's failure badge goes away.
   const [panelSlot, setPanelSlot] = useState<HTMLElement | null>(null);
   const unseen = useUnseenRun(section);
@@ -223,7 +223,6 @@ export default function Root() {
     },
     onDataChanged: (what) => {
       const nonce = Date.now();
-      if (what.includes("test-runs")) send("testing", { type: "runs-changed", nonce });
       if (what.includes("environments"))
         for (const mode of ["requests", "testing", "flows", "tools"] as const) send(mode, { type: "environments-changed", nonce });
     },
@@ -344,5 +343,5 @@ export interface ShellProps {
   /** Switches to Flows and opens a saved flow run's report. */
   onOpenFlowRun: (runId: string) => void;
   /** Something was stored that other modes hold a copy of. Saved items are not among it: every mode reads them from the library store. */
-  onDataChanged: (what: ("environments" | "test-runs")[]) => void;
+  onDataChanged: (what: "environments"[]) => void;
 }

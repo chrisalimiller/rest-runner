@@ -200,7 +200,7 @@ export function flowRunItems(runs: FlowRunSummary[]): QuickItem[] {
     kind: "flow-run",
     id: r.id,
     title: r.flowName,
-    detail: `${FLOW_END[r.end]} · ${r.passedSteps} passed${r.failedSteps ? `, ${r.failedSteps} failed` : ""}${r.trigger !== "manual" ? " · scheduled" : ""}`,
+    detail: `${r.broken ? "the app closed" : FLOW_END[r.end]} · ${r.passedSteps} passed${r.failedSteps ? `, ${r.failedSteps} failed` : ""}${r.trigger !== "manual" ? " · scheduled" : ""}`,
     at: r.startedAt,
   }));
 }

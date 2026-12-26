@@ -370,7 +370,7 @@ export class RunWriter {
     this.waiting = [];
     this.bytes = 0;
     try {
-      await appendPieces({ ...this.options, head: this.head, items, state, ...(state?.at === "running" ? { counts: this.counts } : {}), ...(this.saved ? { continues: true } : {}) });
+      await appendPieces({ ...this.options, head: this.head, items, state, ...(state && state.at !== "ended" ? { counts: this.counts } : {}), ...(this.saved ? { continues: true } : {}) });
       this.saved = true;
     } catch (e) {
       this.waiting = [...items, ...this.waiting];

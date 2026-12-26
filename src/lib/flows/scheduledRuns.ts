@@ -46,3 +46,13 @@ export function planScheduledRuns(
   }
   return { next, toRun };
 }
+
+/**
+ * A due run that was not accepted: the flow was started a moment before, such as by its other Schedule step. It counts as
+ * skipped and not as run. `prev` and `next` are from before and after planScheduledRuns.
+ */
+export function refuseRun(prev: SchedulesState, next: SchedulesState, entryNodeId: string): SchedulesState {
+  const { ranDue: _notRun, ...now } = next[entryNodeId];
+  const before = prev[entryNodeId]?.key === now.key ? prev[entryNodeId].ranDue : undefined;
+  return { ...next, [entryNodeId]: { ...now, ...(before ? { ranDue: before } : {}), skipped: { due: now.handledDue, reason: "the flow was already running" } } };
+}
