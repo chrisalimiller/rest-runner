@@ -69,6 +69,8 @@ export interface CallSharing extends ShareScope {
 }
 
 export interface LookupContext extends ToolRunContext {
+  /** The id of the run. Left out: a new one. */
+  id?: string;
   /**
    * Asked when a pick-a-row call gets a list. Calls that need the row wait for the answer; the others carry on.
    * Resolve with the chosen index, or null for none (the calls that need it are skipped). Without this, the first row is used.
@@ -843,7 +845,7 @@ export async function runLookup(tool: Tool, rawInputs: Record<string, string>, c
         over = true;
         ctx.signal?.removeEventListener("abort", pump);
         resolveRun({
-          id: newId(),
+          id: ctx.id ?? newId(),
           toolId: tool.id,
           startedAt,
           inputs: effectiveInputs(tool, inputs, results),

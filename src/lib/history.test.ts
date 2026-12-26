@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newRequest } from "./defaults";
-import { cleanHistory, fitHistory, historyLabel, historyOutcome, historyPreview, MAX_HISTORY_BODY, responseNotKept } from "./history";
+import { cleanHistory, historyLabel, historyOutcome, historyPreview, MAX_HISTORY_BODY, responseNotKept } from "./history";
 import type { HistoryEntry } from "./types";
 
 const now = new Date("2026-10-22T14:00:00");
@@ -108,22 +108,6 @@ describe("historyPreview", () => {
     expect(out.response).not.toHaveProperty("bodyBase64");
     expect(out.response.body).toBe("PNG");
     expect(out.retention).toEqual({ bodyCut: false, binaryOmitted: true });
-  });
-});
-
-describe("fitHistory", () => {
-  const list = [entry({ id: "new", response }), entry({ id: "mid", response }), entry({ id: "old", response })];
-  it("keeps the list when it fits", () => {
-    expect(fitHistory(list, () => true)).toBe(list);
-  });
-  it("drops responses from the oldest entries first", () => {
-    const fits = (h: HistoryEntry[]) => h.filter((x) => x.response).length <= 1;
-    const out = fitHistory(list, fits)!;
-    expect(out.map((h) => !!h.response)).toEqual([true, false, false]);
-    expect(out.map((h) => h.id)).toEqual(["new", "mid", "old"]);
-  });
-  it("returns null when nothing fits", () => {
-    expect(fitHistory(list, () => false)).toBeNull();
   });
 });
 

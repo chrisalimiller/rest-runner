@@ -2,6 +2,8 @@ import { newId } from "../ids";
 import { createWorkerScriptRunner, type ScriptRunner } from "../testing/scriptRunner";
 import type { CsvView } from "./jobs/csv";
 import type { FlowView } from "./jobs/flow";
+import type { LookupView } from "./jobs/lookup";
+import type { SendView } from "./jobs/send";
 import type { SuiteView } from "./jobs/suite";
 
 /**
@@ -14,6 +16,8 @@ export interface RunViews {
   csv: CsvView;
   suite: SuiteView;
   flow: FlowView;
+  lookup: LookupView;
+  send: SendView;
 }
 
 export type RunKind = keyof RunViews;
@@ -48,6 +52,8 @@ export interface RunJob<K extends RunKind> {
   item: string;
   name: string;
   view: RunViews[K];
+  /** Its page keeps the result itself, so nothing stays here once it is over. */
+  brief?: true;
   /** Settles when the run is saved, or when that failed. */
   run(handle: RunHandle<K>): Promise<void>;
 }
@@ -121,10 +127,12 @@ export function start<K extends RunKind>(job: RunJob<K>): string | null {
     flush(entry);
     scripts.dispose();
     entry.settled = true;
+    if (job.brief && entries.get(job.item) === entry) entries.delete(job.item);
     // One that could not be saved exists only here.
     const ended = [...entries].filter(([, e]) => e.settled && !e.run.view.saveError);
     for (const [item] of ended.slice(0, Math.max(0, ended.length - KEEP_ENDED))) entries.delete(item);
-    update(entry, { running: false });
+    entry.run = { ...entry.run, running: false } as LiveRun;
+    changed();
   };
   // A job reports its own failures. One that throws all the same must not block its item for good.
   void job.run(handle).catch((e) => console.error("A run ended with an error", e)).finally(settle);

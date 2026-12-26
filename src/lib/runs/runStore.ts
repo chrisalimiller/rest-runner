@@ -4,7 +4,7 @@ import { knownSecrets, redactRunForStorage, rememberSecrets, sentCredentials, us
 import { withCaptureColumn, type RunEntry } from "../run";
 import { beforeSecretsAreSaved, hydrationEpoch, isHydrated, keychainAnswered, secretChanges, subscribe } from "../secretStore";
 import { maskSecrets } from "../secrets";
-import type { SendOutcome } from "../types";
+import type { HistoryEntry, SendOutcome } from "../types";
 import { OWN_STEP, runIdOf, summarize, type RunCut, type KeyedItem, type RunCounts, type RunHead, type RunItem, type RunItems, type RunKind, type RunState, type RunSummary, type StoredListing, type StoredPiece, type StoredRun } from "./record";
 import { ALL_STORES, BY_LIST, BY_MASK, BY_START, BY_STATE, deleteRunIn, LISTINGS, MASK_VERSION, META, overLimits, pause, pinned, PIECES, removable, removeCandidates, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB, upgradeRuns, type Candidate, type RunLimits } from "./trim";
 
@@ -359,6 +359,13 @@ export class RunWriter {
     await this.write(state);
   }
 
+  /** Drops what waits. Resolves when nothing more is being written, so that the whole run can take the place of its parts. */
+  async discard(): Promise<void> {
+    clearTimeout(this.timer);
+    this.waiting = [];
+    await this.last;
+  }
+
   private flush(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
@@ -614,7 +621,9 @@ async function maskRun(db: IDBDatabase, id: string, version: number, needles: Ne
     result(tx.objectStore(PIECES).index(BY_MASK).getAllKeys(piecesBefore(id, version), 1)),
   ]);
   if (run) {
-    for (const l of rows) tx.objectStore(LISTINGS).put({ ...l, row: redactRunForStorage(l.row, needles.all) });
+    // The row of a send holds the request as typed, which stays, as in its head.
+    const maskRow = (row: unknown) => (run.summary.subject.kind === "send" && row ? { ...redactRunForStorage({ ...row, def: null }, needles.all), def: (row as HistoryEntry).def } : redactRunForStorage(row, needles.all));
+    for (const l of rows) tx.objectStore(LISTINGS).put({ ...l, row: maskRow(l.row) });
     tx.objectStore(RUNS).put({ ...run, summary: maskSummary(run.summary, needles.all), ...(left.length ? {} : { maskedAt: version }) } satisfies StoredRun);
   }
   await committed;

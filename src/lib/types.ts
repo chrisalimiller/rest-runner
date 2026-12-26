@@ -142,4 +142,6 @@ export interface HistoryEntry extends RunEnvironment {
   /** What the request's scripts did on this send. */
   preScript?: ScriptOutput;
   postScript?: ScriptOutput;
+  /** From a list of the store: the response and script output are left out (see getSend). */
+  listed?: true;
 }

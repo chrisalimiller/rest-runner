@@ -51,11 +51,11 @@ import {
   type SampleResponse,
   type SentSample,
 } from "./lib/collections";
-import { setBusy } from "./lib/busyWork";
+import { useRuns } from "./components/useRuns";
 import { openSidePanel } from "./lib/sidePanels";
 import { newRequest } from "./lib/defaults";
 import { earlierSends, sentWhen } from "./lib/earlierSends";
-import { cleanHistory, fitHistory, historyLabel, historyOutcome, historyPreview, responseNotKept } from "./lib/history";
+import { cleanHistory, historyLabel, historyOutcome, responseNotKept } from "./lib/history";
 import { graphqlToJsonRequest } from "./lib/graphql";
 import { looksLikeCurl, parseCurl, type CurlCommand, type CurlNote } from "./lib/curlImport";
 import { matchVariables, type VarSwap } from "./lib/curlVariables";
@@ -69,16 +69,19 @@ import { setPendingWrites } from "./lib/pendingWrites";
 import { loadCertificates, matchCertificate } from "./lib/certificates";
 import { convertLiteralToVariable, isAuthSecretPath } from "./lib/literalToVariable";
 import { setRequestStatus } from "./lib/sectionStatus";
-import { onRunSaved } from "./lib/runs/registry";
+import { csvItem } from "./lib/runs/jobs/csv";
+import { sendItem, sendJob, type SendAnswer } from "./lib/runs/jobs/send";
+import { onRunSaved, runSaved, stop, watch } from "./lib/runs/registry";
+import { onRunsRemoved } from "./lib/runs/runStore";
+import { startRun } from "./lib/runs/startRun";
+import { clearSends, getSend, listSends, listSendsOf, MAX_HISTORY, moveHistory, saveSend } from "./lib/sendStore";
 import { csvPlaceholderMarkers } from "./lib/batchContext";
 import { maskSentUrl, requestTarget, resolvedUrl, type RequestTarget } from "./lib/requestSummary";
 import { certificatesForExport } from "./lib/certificatesFile";
-import { isTauri, sendRequest } from "./lib/http";
-import { newId } from "./lib/ids";
+import { isTauri } from "./lib/http";
 import { prepareRequest, requestPlaceholders, unresolvedPlaceholders } from "./lib/request";
-import { redactForStorage } from "./lib/redactStorage";
+import { HISTORY_KEY, redactForStorage } from "./lib/redactStorage";
 import { secretValues, storedSecrets } from "./lib/secrets";
-import { requestScriptRunner, sendWithScripts } from "./lib/requestScripts";
 import type { Vars } from "./lib/template";
 import type { ScriptOutput } from "./lib/testing/types";
 import type { RunSummary } from "./lib/run";
@@ -133,7 +136,7 @@ import { planExample, planInsert, planRemoveSample, planSave, planSetSample, rem
 import { applySendChanges, changeByHand, initScriptVars, startSend, undoByHand, type ManualChange, type ScriptVarsState } from "./lib/scriptVars";
 import { SaveFailureNotice } from "./components/request/SaveFailureNotice";
 import { isStringArray, isStringRecord, load, save } from "./lib/storage";
-import { loadConfirmProduction, productionToConfirm } from "./lib/productionGuard";
+import type { ProductionAsk } from "./lib/productionGuard";
 import { matchesShortcut } from "./lib/shortcuts";
 import { ExitDiv } from "./components/ExitDiv";
 import "./components/panelsSidebarMotion.css";
@@ -172,8 +175,6 @@ const TABS_KEY = "rest-runner.tabs";
 const SIDEBAR_OVERLAY_BELOW = 1100;
 /** Single working copy kept before tabs existed; read once to migrate into the first tab, never written. */
 const LEGACY_DRAFT_KEY = "rest-runner.draft";
-const HISTORY_KEY = "rest-runner.history";
-const MAX_HISTORY = 50;
 const EXPANDED_KEY = "rest-runner.expanded";
 const DETAILS_KEY = "rest-runner.request-details";
 const SPLIT_KEY = "rest-runner.split";
@@ -192,8 +193,8 @@ interface TabRuntime {
   /** The request as typed that got the live `outcome`, so an example can pair the two. */
   sentDef?: RequestDef;
   shownHistoryId: string | null;
-  sending: boolean;
-  sendingEnvironment?: RunEnvironment;
+  /** The earlier send on screen has only its status. */
+  responseNotKept?: boolean;
   runEnvironment?: RunEnvironment;
   pane: LowerPane;
   /** Which pane this tab shows where only one fits. */
@@ -202,7 +203,6 @@ interface TabRuntime {
   batchColumns?: readonly string[];
   /** A batch is running or its results are on screen: the request column folds into a summary bar. */
   batchWide: boolean;
-  batchRunning: boolean;
 }
 
 const INITIAL_RUNTIME: TabRuntime = {
@@ -211,12 +211,10 @@ const INITIAL_RUNTIME: TabRuntime = {
   outcomeIsSample: false,
   sampleLabel: undefined,
   shownHistoryId: null,
-  sending: false,
   pane: "response",
   compactPane: "request",
   batchVisited: false,
   batchWide: false,
-  batchRunning: false,
 };
 
 function readTabs(): TabsState {
@@ -228,6 +226,9 @@ function readTabs(): TabsState {
   }
   return loadTabs(raw, load<unknown>(LEGACY_DRAFT_KEY, null));
 }
+
+const isBatchRunning = (t: RequestTab) => !!watch(csvItem(t.def.id))?.running;
+const isBusy = (t: RequestTab) => !!watch(sendItem(t.id))?.running || isBatchRunning(t);
 
 /** Always the latest collections, for handlers that run after the render that made them. */
 const latestCollections = () => libraryStore.get().collections;
@@ -248,6 +249,7 @@ function shownSend(h: HistoryEntry): Partial<TabRuntime> {
     scriptVarsAfter: undefined,
     outcomeIsSample: true,
     sampleLabel: historyLabel(h),
+    responseNotKept: responseNotKept(h),
   };
 }
 
@@ -300,16 +302,16 @@ function TabBatch({
   onOpenRun: (id: string) => void;
 }) {
   const id = tab.id;
-  const onRunningChange = useCallback((batchRunning: boolean) => patchRuntime(id, { batchRunning }), [id, patchRuntime]);
   const onColumnsChange = useCallback((batchColumns: readonly string[]) => patchRuntime(id, { batchColumns }), [id, patchRuntime]);
   const onWideChange = useCallback((batchWide: boolean) => patchRuntime(id, { batchWide }), [id, patchRuntime]);
-  return <BatchPane onColumnsChange={onColumnsChange} def={tab.def} envVars={envVars} scriptVars={scriptVars} environment={environment} onRunningChange={onRunningChange} onWideChange={onWideChange} onOpenRun={onOpenRun} />;
+  return <BatchPane onColumnsChange={onColumnsChange} def={tab.def} envVars={envVars} scriptVars={scriptVars} environment={environment} onWideChange={onWideChange} onOpenRun={onOpenRun} />;
 }
 
 export default function App({ active = true, shell, command }: Props) {
   const [tabs, setTabs] = useState<TabsState>(readTabs);
   /** Always the latest tabs, so handlers can read the result of the change they just made. */
   const tabsRef = useRef(tabs);
+  /** The newest sends. Those of this session are whole, the others as the store lists them. */
   const [history, setHistory] = useState<HistoryEntry[]>(() => cleanHistory(load<unknown>(HISTORY_KEY, [])));
   // After a restart each open tab shows its last send again, from the history, instead of an empty response.
   const [runtime, setRuntime] = useState<Record<string, TabRuntime>>(() =>
@@ -320,7 +322,9 @@ export default function App({ active = true, shell, command }: Props) {
   /** Always the latest runtime, for toast actions that run long after the render that made them. */
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
-  const aborts = useRef(new Map<string, AbortController>());
+  /** Sends that are not in the store yet, by id, and whether saving one failed. */
+  const unsavedSends = useRef(new Map<string, { entry: HistoryEntry; failed?: true }>());
+  const [sendsOf, setSendsOf] = useState<{ requestId: string; list: HistoryEntry[] }>({ requestId: "", list: [] });
   const [scriptState, setScriptState] = useState(() => initScriptVars(load<Vars>(SCRIPT_VARS_KEY, {}, isStringRecord)));
   const scriptRef = useRef(scriptState);
   const scriptVars = scriptState.vars;
@@ -464,7 +468,11 @@ export default function App({ active = true, shell, command }: Props) {
   const activeId = activeTab.id;
   const def = activeTab.def;
   const rt = runtime[activeId] ?? INITIAL_RUNTIME;
-  const { outcome, scriptRun, scriptVarsAfter, outcomeIsSample, sampleLabel, shownHistoryId, sending, pane, compactPane, batchWide, batchRunning } = rt;
+  const { outcome, scriptRun, scriptVarsAfter, outcomeIsSample, sampleLabel, shownHistoryId, pane, compactPane, batchWide } = rt;
+  const liveSends = useRuns("send").filter((r) => r.running);
+  const liveBatches = useRuns("csv").filter((r) => r.running);
+  const sending = liveSends.find((r) => r.item === sendItem(activeId));
+  const batchRunning = liveBatches.some((r) => r.item === csvItem(def.id));
   const setPane = (p: LowerPane) => patchRuntime(activeId, { pane: p });
 
   const activeEnv = environments.find((e) => e.id === activeEnvId) ?? null;
@@ -473,6 +481,11 @@ export default function App({ active = true, shell, command }: Props) {
   const sendVars = useMemo(() => ({ ...envVars, ...scriptVars }), [envVars, scriptVars]);
   const located = useMemo(() => locate(collections, def.id), [collections, def.id]);
   const savedVersion = savedVersionOf(def, collections);
+  useEffect(() => {
+    let live = true;
+    listSendsOf(def.id).then((list) => live && setSendsOf({ requestId: def.id, list }), () => {});
+    return () => void (live = false);
+  }, [def.id, history]);
   const isDirty = !savedVersion || JSON.stringify(savedVersion) !== JSON.stringify(def);
   const crumbs =
     located?.kind === "request" || located?.kind === "example"
@@ -482,12 +495,29 @@ export default function App({ active = true, shell, command }: Props) {
   const recordStore = useCallback((store: SaveStore, ok: boolean) => {
     setSaveFailures((f) => recordSave(f, store, ok));
   }, []);
+  const sendSaved = (entry: HistoryEntry, ok: boolean) => {
+    // Cleared while it was being saved.
+    if (!unsavedSends.current.has(entry.id)) return;
+    if (ok) unsavedSends.current.delete(entry.id);
+    else unsavedSends.current.set(entry.id, { entry, failed: true });
+    recordStore("history", ![...unsavedSends.current.values()].some((w) => w.failed));
+  };
+  const keepSend = (entry: HistoryEntry) => {
+    unsavedSends.current.set(entry.id, { entry });
+    void saveSend(entry).then(() => true, () => false).then((ok) => {
+      sendSaved(entry, ok);
+      if (ok) runSaved("send");
+    });
+  };
   /** How each store is written from the current state; the effects below and Retry both use these. */
   const writers: Record<SaveStore, () => boolean> = {
     collections: () => libraryStore.store("collections"),
     tabs: () => fitTabs(tabsRef.current, (value) => save(TABS_KEY, value)),
-    // Responses make history larger; if storage is full, drop the oldest responses until it fits.
-    history: () => fitHistory(history, (h) => save(HISTORY_KEY, h)) !== null,
+    // Saving takes a moment. When it worked, the notice goes away then.
+    history: () => {
+      for (const { entry } of unsavedSends.current.values()) keepSend(entry);
+      return unsavedSends.current.size === 0;
+    },
     scriptVars: () => save(SCRIPT_VARS_KEY, scriptVars),
     environments: () => storeEnvironments(),
   };
@@ -517,10 +547,8 @@ export default function App({ active = true, shell, command }: Props) {
   }, [scriptVars]);
 
   const dirtyIds = useMemo(() => new Set(tabs.tabs.filter((t) => isTabDirty(t, collections)).map((t) => t.id)), [tabs.tabs, collections]);
-  const busyIds = useMemo(() => new Set(tabs.tabs.filter((t) => runtime[t.id]?.sending || runtime[t.id]?.batchRunning).map((t) => t.id)), [tabs.tabs, runtime]);
-  // The update dialog asks before restarting over a send. Batches it reads from the registry.
-  const anySending = Object.values(runtime).some((r) => r.sending);
-  useEffect(() => setBusy("requests", anySending), [anySending]);
+  const busyItems = [...liveSends, ...liveBatches].map((r) => r.item).join("\n");
+  const busyIds = useMemo(() => new Set(tabs.tabs.filter((t) => isBusy(t)).map((t) => t.id)), [tabs.tabs, busyItems]);
   const tabName = (t: RequestTab) => t.def.name || "Untitled request";
 
   const activateTab = (id: string) => {
@@ -535,8 +563,6 @@ export default function App({ active = true, shell, command }: Props) {
   };
   const hasWork = (t: RequestTab) => tabHasWork(t, latestCollections(), isBusy(t));
   const isUnsaved = (t: RequestTab) => isTabDirty(t, latestCollections());
-  const isBatchRunning = (t: RequestTab) => !!runtimeRef.current[t.id]?.batchRunning;
-  const isBusy = (t: RequestTab) => aborts.current.has(t.id) || !!runtimeRef.current[t.id]?.sending || isBatchRunning(t);
   /** Closes a tab. Unsaved changes are not asked about: the toast offers Undo instead. */
   const closeTabById = (id: string) => {
     const t = tabsRef.current.tabs.find((x) => x.id === id);
@@ -819,6 +845,28 @@ export default function App({ active = true, shell, command }: Props) {
     return true;
   };
 
+  /** Reads the list of sends again. One that is not in the store stays. */
+  const refreshSends = useCallback(async () => {
+    const stored = await listSends();
+    const have = new Set(stored.map((h) => h.id));
+    setHistory((h) => [...h.filter((e) => unsavedSends.current.has(e.id) && !have.has(e.id)), ...stored].sort((a, b) => b.sentAt.localeCompare(a.sentAt)).slice(0, MAX_HISTORY));
+    return stored;
+  }, []);
+  useEffect(() => {
+    void (async () => {
+      // Those of an earlier version are on screen already, and stay there if they can not be moved.
+      await moveHistory().catch(() => history.forEach((entry) => unsavedSends.current.set(entry.id, { entry })));
+      const stored = await refreshSends();
+      for (const [tabId, row] of Object.entries(restoredSends(tabsRef.current.tabs, stored))) {
+        const h = await getSend(row.id);
+        // A tab that shows or does something by now keeps that.
+        if (h && !runtimeRef.current[tabId]?.outcome && !watch(sendItem(tabId))) patchRuntime(tabId, { ...shownSend(h), sampleLabel: historyLabel(h).replace(/^Sent /, "Last sent ") });
+      }
+    })().catch(() => {});
+    const again = () => void refreshSends().catch(() => {});
+    const offs = [onRunSaved((kind) => kind === "send" && again()), onRunsRemoved(again)];
+    return () => offs.forEach((off) => off());
+  }, [refreshSends]);
   const refreshRuns = useCallback(() => {
     listRuns()
       .then(setRuns)
@@ -839,7 +887,6 @@ export default function App({ active = true, shell, command }: Props) {
     // A tab that is gone (closed, or a preview replaced) stops its send and drops its response. Closed tabs keep theirs for Undo.
     const current = tabsRef.current;
     const open = new Set(current.tabs.map((t) => t.id));
-    for (const [id, controller] of aborts.current) if (!open.has(id)) controller.abort();
     const keep = new Set([...open, ...current.closed.map((t) => t.id)]);
     setRuntime((r) => {
       const stale = Object.keys(r).filter((id) => !keep.has(id));
@@ -849,9 +896,6 @@ export default function App({ active = true, shell, command }: Props) {
       return next;
     });
   }, [tabIdsKey]);
-  useEffect(() => {
-    write("history");
-  }, [history]);
 
   const patch = (p: Partial<RequestDef>) => applyTabs((s) => updateActiveDef(s, p));
 
@@ -864,92 +908,46 @@ export default function App({ active = true, shell, command }: Props) {
     patch({ auth: result.auth });
   };
 
-  const send = useCallback(async () => {
-    // Everything below belongs to the tab the send started in, even if the user switches tabs meanwhile.
-    const tabId = activeId;
-    if (rt.sending || def.url.trim() === "") return;
-    const sentDef = def;
-    applyTabs((s) => promote(s, tabId));
-    const runEnvironment = captureRunEnvironment(activeEnv);
-    patchRuntime(tabId, { pane: "response", sending: true, sendingEnvironment: runEnvironment });
-    const controller = new AbortController();
-    aborts.current.set(tabId, controller);
-    try {
-      const start = startSend(scriptRef.current);
-      const scripted = await sendWithScripts({
-        def: sentDef,
-        env: envVars,
-        data: {},
-        vars: scriptRef.current.vars,
-        iteration: 0,
-        send: sendRequest,
-        scripts: requestScriptRunner(),
-        signal: controller.signal,
-      });
-      const result: SendOutcome = scripted?.outcome ?? {
-        ok: false,
-        request: prepareRequest(sentDef, sendVars),
-        error: "Request cancelled",
-        kind: "cancelled",
-        durationMs: 0,
-        sentAt: new Date().toISOString(),
-      };
-      const prepared = result.request;
-      const scripts = scripted && (scripted.preScript || scripted.postScript) ? { pre: scripted.preScript, post: scripted.postScript } : null;
-      if (scripted) commitScriptVars(applySendChanges(scriptRef.current, start, scripted.changes));
-      const entryId = newId();
-      const stillThere = tabsRef.current.tabs.some((t) => t.id === tabId) || tabsRef.current.closed.some((t) => t.id === tabId);
-      if (stillThere)
-        patchRuntime(tabId, { runEnvironment, scriptRun: scripts, scriptVarsAfter: scripts ? scripted?.vars : undefined, outcome: result, outcomeIsSample: false, sampleLabel: undefined, sentDef: structuredClone(sentDef), shownHistoryId: entryId });
-      setHistory((h) =>
-        [
-          {
-            id: entryId,
-            method: prepared.method,
-            url: prepared.url,
-            status: result.ok ? result.response.status : null,
-            sentAt: result.sentAt,
-            def: structuredClone(sentDef),
-            ...runEnvironment,
-            durationMs: result.ok ? result.response.durationMs : result.durationMs,
-            ...(result.ok
-              ? { ...historyPreview(result.response), ...(result.unfilledPlaceholders ? { unfilledPlaceholders: result.unfilledPlaceholders } : {}) }
-              : { error: result.error, ...(result.sent === false ? { notSent: true as const } : {}) }),
-            ...(scripts ? { preScript: scripts.pre, postScript: scripts.post } : {}),
-          },
-          ...h,
-        ].slice(0, MAX_HISTORY),
-      );
-    } finally {
-      if (aborts.current.get(tabId) === controller) {
-        aborts.current.delete(tabId);
-        setRuntime((r) => r[tabId] ? { ...r, [tabId]: { ...r[tabId], sending: false, sendingEnvironment: undefined } } : r);
-      }
-    }
-  }, [def, activeId, rt.sending, envVars, sendVars, activeEnv, applyTabs, patchRuntime, commitScriptVars]);
-
-  /** The environment name to confirm before sending, or null. Read at click time so the About setting applies at once. */
-  const productionName = useCallback(() => productionToConfirm(activeEnv, loadConfirmProduction()), [activeEnv]);
-  const [prodConfirm, setProdConfirm] = useState<{ envId: string | null; envName: string; target: RequestTarget; run: () => void } | null>(null);
+  const [prodConfirm, setProdConfirm] = useState<(ProductionAsk & { envId: string | null; target: RequestTarget }) | null>(null);
   const currentEnvId = activeEnv?.id ?? null;
   useEffect(() => {
     setProdConfirm((ask) => (ask && ask.envId !== currentEnvId ? null : ask));
   }, [currentEnvId]);
   /** Send, after asking first when the active environment is flagged production (and the setting is on). */
-  const requestSend = useCallback(async () => {
-    if (rt.sending || def.url.trim() === "") return;
-    const envName = productionName();
-    if (envName) setProdConfirm({
-      envId: currentEnvId,
-      envName,
-      target: requestTarget(def, sendVars, storedSecrets()),
-      run: () => void send(),
+  const requestSend = () => {
+    if (def.url.trim() === "") return;
+    // Everything below belongs to the tab the send started in, even if the user switches tabs meanwhile.
+    const tabId = activeId;
+    if (watch(sendItem(tabId))?.running) return;
+    const environment = captureRunEnvironment(activeEnv);
+    let start = startSend(scriptRef.current);
+    const job = sendJob(tabId, def, activeEnv, {
+      vars: () => {
+        start = startSend(scriptRef.current);
+        return scriptRef.current.vars;
+      },
+      onAnswer: ({ outcome, entry, vars, changes }: SendAnswer) => {
+        if (changes) commitScriptVars(applySendChanges(scriptRef.current, start, changes));
+        const scripts = entry.preScript || entry.postScript ? { pre: entry.preScript, post: entry.postScript } : null;
+        const { tabs, closed } = tabsRef.current;
+        if ([...tabs, ...closed].some((t) => t.id === tabId))
+          patchRuntime(tabId, { runEnvironment: environment, scriptRun: scripts, scriptVarsAfter: scripts ? vars : undefined, outcome, outcomeIsSample: false, sampleLabel: undefined, sentDef: entry.def, shownHistoryId: entry.id });
+        unsavedSends.current.set(entry.id, { entry });
+        setHistory((h) => [entry, ...h].slice(0, MAX_HISTORY));
+      },
+      onSaved: sendSaved,
     });
-    else await send();
-  }, [rt.sending, def, sendVars, productionName, currentEnvId, send]);
+    startRun(job, {
+      ask: { env: activeEnv, what: "Send", show: (question) => setProdConfirm(question && { ...question, envId: currentEnvId, target: requestTarget(def, sendVars, storedSecrets()) }) },
+      onStarted: () => {
+        applyTabs((s) => promote(s, tabId));
+        patchRuntime(tabId, { pane: "response" });
+      },
+    });
+  };
 
   /** Cancels the send in the tab on screen; other tabs keep going. */
-  const cancel = () => aborts.current.get(activeId)?.abort();
+  const cancel = () => sending && stop(sending.id);
 
   /** Takes back the sample response a save left behind, unless it has been replaced since. */
   const removeSample = (exampleId: string, sample: SampleResponse) => attemptSave(removeSampleKey(exampleId), (latest) => {
@@ -1071,23 +1069,39 @@ export default function App({ active = true, shell, command }: Props) {
     const before = tabsRef.current;
     const next = applyTabs((s) => openInTab(s, d, { preview: !o.permanent, load: o.load, hasWork, mayReplaceBlank: (t) => !savedVersionOf(t.def, collections) && !runtime[t.id]?.outcome }));
     const isNew = !before.tabs.some((t) => t.id === next.activeId);
-    if (isNew) setRuntime((r) => ({ ...r, [next.activeId]: INITIAL_RUNTIME }));
+    // The CSV run of a tab that was closed goes on, so its request opens on it.
+    if (isNew) setRuntime((r) => ({ ...r, [next.activeId]: watch(csvItem(d.id))?.running ? { ...INITIAL_RUNTIME, pane: "batch", batchVisited: true } : INITIAL_RUNTIME }));
     else if (o.load)
       patchRuntime(next.activeId, { outcome: null, scriptRun: null, scriptVarsAfter: undefined, outcomeIsSample: false, sampleLabel: undefined, shownHistoryId: null });
     // Clicking a request that is already open must not take away what its tab is showing, a running batch above all.
     const shown = runtimeRef.current[next.activeId];
-    const showsResults = !!shown && (shown.sending || !!shown.batchRunning || !!shown.outcome || shown.pane === "batch");
+    const nowOpen = next.tabs.find((t) => t.id === next.activeId);
+    const showsResults = !!shown && ((!!nowOpen && isBusy(nowOpen)) || !!shown.outcome || shown.pane === "batch");
     if (isNew || o.load || !showsResults) showRequest(next.activeId);
     setOpenRun(null);
     return { id: next.activeId, isNew };
   };
 
   /** Empties the history; the toast offers Undo, since there is no confirm step. */
-  const clearHistory = () => {
-    if (history.length === 0) return notify("History is already empty.");
-    const before = history;
+  const clearHistory = async () => {
+    const waiting = [...unsavedSends.current];
+    unsavedSends.current.clear();
     setHistory([]);
-    toast.show({ message: `Cleared ${before.length} ${before.length === 1 ? "send" : "sends"} from history`, onUndo: () => setHistory(before) });
+    try {
+      const { count, undo } = await clearSends();
+      const total = count + waiting.filter(([, w]) => w.failed).length;
+      if (total === 0) return notify("History is already empty.");
+      toast.show({
+        message: `Cleared ${total} ${total === 1 ? "send" : "sends"} from history`,
+        onUndo: () => {
+          for (const [, w] of waiting) if (w.failed) keepSend(w.entry);
+          void undo().then(() => runSaved("send"), () => notify("Could not bring back the history."));
+        },
+      });
+    } catch {
+      notify("Could not clear the history.");
+      void refreshSends().catch(() => {});
+    }
   };
 
   const openDef = (d: RequestDef, permanent = false) => openTab(d, { permanent });
@@ -1110,6 +1124,13 @@ export default function App({ active = true, shell, command }: Props) {
     showRequest(opened.tabId);
     setOpenRun(null);
     return opened;
+  };
+
+  /** Opens a send of a list, whose answer is still in the store. */
+  const openSend = async (row: HistoryEntry, permanent = false) => {
+    const h = row.listed ? await getSend(row.id).catch(() => undefined) : row;
+    if (h) openHistory(h, permanent);
+    else notify("That send is no longer saved.");
   };
 
   const openHistory = (h: HistoryEntry, permanent = false) => {
@@ -1301,8 +1322,7 @@ export default function App({ active = true, shell, command }: Props) {
         break;
       }
       case "history": {
-        const h = history.find((x) => x.id === item.id);
-        if (h) openHistory(h, permanent);
+        void openSend(history.find((x) => x.id === item.id) ?? ({ id: item.id, listed: true } as HistoryEntry), permanent);
         break;
       }
       case "batch-run":
@@ -1320,7 +1340,7 @@ export default function App({ active = true, shell, command }: Props) {
   useEffect(() => {
     if (!command || lastCommand.current === command.nonce) return;
     lastCommand.current = command.nonce;
-    if (command.type === "clear-history") clearHistory();
+    if (command.type === "clear-history") void clearHistory();
     else if (command.type === "edit-environments") {
       reloadEnvironments();
       setFocusVarId(command.varId);
@@ -1330,14 +1350,14 @@ export default function App({ active = true, shell, command }: Props) {
       const a = command.action;
       if (a.type === "send") {
         if (def.url.trim() === "") notify("Enter a URL to send.");
-        else void requestSend();
+        else requestSend();
       } else if (a.type === "open-batch") openBatch();
       else if (a.type === "new-request") openNewTab();
       else if (a.type === "new-collection") {
         openSidebar();
         addCollection();
       } else if (a.type === "export-workspace") startExport();
-      else if (a.type === "clear-history") clearHistory();
+      else if (a.type === "clear-history") void clearHistory();
       else if (a.type === "import-curl") openCurlDialog();
     } else if (command.type === "open") openItem(command.item, command.permanent);
   }, [command]);
@@ -1368,7 +1388,7 @@ export default function App({ active = true, shell, command }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [requestSend, send, saveCurrent, openRun, showEnvEditor, dialog, active]);
+  }, [requestSend, saveCurrent, openRun, showEnvEditor, dialog, active]);
 
   const startSplitDrag = (e: React.PointerEvent) => {
     const el = inspectorRef.current;
@@ -1473,8 +1493,10 @@ export default function App({ active = true, shell, command }: Props) {
         }}
       />
     ) : undefined;
-  const sends = earlierSends(history, runs.filter((r) => !runDelete.hidden.has(r.id)), def);
-  const shownEntry = outcomeIsSample && shownHistoryId ? history.find((h) => h.id === shownHistoryId) : undefined;
+  // The store's are complete for this request. One of this session may not be in it yet.
+  const olderSends = sendsOf.requestId === def.id ? sendsOf.list : [];
+  const requestSends = [...history.filter((h) => !olderSends.some((o) => o.id === h.id)), ...olderSends];
+  const sends = earlierSends(requestSends, runs.filter((r) => !runDelete.hidden.has(r.id)), def);
   const openBatch = () => {
     // A batch belongs to its tab, so the tab must not be replaced as a preview.
     applyTabs((s) => promote(s, activeId));
@@ -1551,7 +1573,7 @@ export default function App({ active = true, shell, command }: Props) {
       history={history}
       currentHistoryId={shownHistoryId}
       onOpenHistory={(h) => {
-        openHistory(h);
+        void openSend(h);
         closeOverlay();
       }}
       onNewRequest={() => {
@@ -1712,7 +1734,7 @@ export default function App({ active = true, shell, command }: Props) {
             banner={curlBannerView}
             sendSlot={
               <SendButton
-                sending={sending}
+                sending={!!sending}
                 label={guard ? guard.send : "Send"}
                 warn={unfilled.length > 0}
                 guarded={!!guard}
@@ -1783,16 +1805,16 @@ export default function App({ active = true, shell, command }: Props) {
             <ResponsePane
               key={activeId}
               outcome={outcome}
-              sending={sending}
+              sending={!!sending}
               onCancel={cancel}
-              runEnvironment={sending ? rt.sendingEnvironment : rt.runEnvironment}
+              runEnvironment={sending ? sending.view.environment : rt.runEnvironment}
               currentEnvironment={activeEnv}
               isSample={outcomeIsSample}
               sampleLabel={sampleLabel}
               scripts={scriptRun}
               scriptVars={scriptVarsAfter}
               bodyNote={
-                shownEntry && responseNotKept(shownEntry)
+                outcomeIsSample && rt.responseNotKept
                   ? "This send's response body and headers were not kept. Sends made before this version, or dropped when storage was full, keep only their status."
                   : undefined
               }
@@ -1807,15 +1829,15 @@ export default function App({ active = true, shell, command }: Props) {
                     items={sends}
                     currentId={shownHistoryId}
                     envName={activeEnv?.name}
-                    history={history}
-                    onOpen={(item) => (item.kind === "send" ? openHistory(item.entry) : setOpenRun(item.run.id))}
+                    history={requestSends}
+                    onOpen={(item) => (item.kind === "send" ? void openSend(item.entry) : setOpenRun(item.run.id))}
                   />
                 ) : undefined
               }
             />
           </div>
           {tabs.tabs
-            .filter((t) => runtime[t.id]?.batchVisited || runtime[t.id]?.batchRunning)
+            .filter((t) => runtime[t.id]?.batchVisited || isBatchRunning(t))
             .map((t) => (
               <div className="batch-main" key={t.id} hidden={t.id !== activeId || pane !== "batch"}>
                 <TabBatch
@@ -1998,13 +2020,8 @@ export default function App({ active = true, shell, command }: Props) {
           requestTarget={prodConfirm.target}
           onCancel={() => setProdConfirm(null)}
           onConfirm={() => {
-            if (prodConfirm.envId !== currentEnvId) {
-              setProdConfirm(null);
-              return;
-            }
-            const run = prodConfirm.run;
             setProdConfirm(null);
-            run();
+            if (prodConfirm.envId === currentEnvId) prodConfirm.confirm();
           }}
         />
       )}

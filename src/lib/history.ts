@@ -1,7 +1,9 @@
 import { completeRequest } from "./defaults";
 import { formatMs, whenLabel } from "./earlierSends";
 import { textOnly } from "./responseBody";
-import type { HistoryEntry, HistoryRetention, ResponseResult, SendOutcome } from "./types";
+import type { RunEnvironment } from "./runEnvironment";
+import type { ScriptOutput } from "./testing/types";
+import type { HistoryEntry, HistoryRetention, RequestDef, ResponseResult, SendOutcome } from "./types";
 
 /** Response bodies kept with each history entry, so an earlier send can be shown again. */
 export const MAX_HISTORY_BODY = 32 * 1024;
@@ -13,6 +15,24 @@ export function historyPreview(response: ResponseResult): { response: ResponseRe
   return {
     response: textOnly(response, read),
     retention: { bodyCut: read < response.body.length, binaryOmitted: response.bodyBase64 !== undefined },
+  };
+}
+
+/** A send as the history keeps it: the request as it was typed, and the answer cut to size. */
+export function historyEntry(id: string, def: RequestDef, outcome: SendOutcome, environment: RunEnvironment, scripts: { pre?: ScriptOutput; post?: ScriptOutput }): HistoryEntry {
+  return {
+    id,
+    method: outcome.request.method,
+    url: outcome.request.url,
+    status: outcome.ok ? outcome.response.status : null,
+    sentAt: outcome.sentAt,
+    def,
+    ...environment,
+    durationMs: outcome.ok ? outcome.response.durationMs : outcome.durationMs,
+    ...(outcome.ok
+      ? { ...historyPreview(outcome.response), ...(outcome.unfilledPlaceholders ? { unfilledPlaceholders: outcome.unfilledPlaceholders } : {}) }
+      : { error: outcome.error, ...(outcome.sent === false ? { notSent: true as const } : {}) }),
+    ...(scripts.pre || scripts.post ? { preScript: scripts.pre, postScript: scripts.post } : {}),
   };
 }
 
@@ -71,22 +91,6 @@ function isRetention(x: unknown): x is HistoryRetention {
   if (!x || typeof x !== "object") return false;
   const r = x as Record<string, unknown>;
   return typeof r.bodyCut === "boolean" && typeof r.binaryOmitted === "boolean";
-}
-
-/**
- * History that fits in storage: when `fits` refuses the full list, responses are dropped
- * from the oldest entries first, so the latest sends can still be shown after a restart.
- */
-export function fitHistory(history: HistoryEntry[], fits: (h: HistoryEntry[]) => boolean): HistoryEntry[] | null {
-  if (fits(history)) return history;
-  let list = history;
-  for (let i = history.length - 1; i >= 0; i--) {
-    if (!list[i].response) continue;
-    const { response: _r, ...rest } = list[i];
-    list = list.map((h, j) => (j === i ? rest : h));
-    if (fits(list)) return list;
-  }
-  return null;
 }
 
 /** Stored history with broken entries dropped, so one bad entry never blanks the app. */

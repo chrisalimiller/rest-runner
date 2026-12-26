@@ -32,7 +32,7 @@ function run(id: string, startedAt: string, p: Partial<RunSummary> = {}): RunSum
 }
 
 describe("earlierSends", () => {
-  it("keeps only sends and batch runs of this request, newest first, up to the limit", () => {
+  it("keeps only sends and batch runs of this request, newest first", () => {
     const history = [
       entry("h1", "r1", "2026-10-22T13:48:00Z", 201, 142),
       entry("h2", "other", "2026-10-22T13:45:00Z", 200),
@@ -41,7 +41,6 @@ describe("earlierSends", () => {
     const runs = [run("b1", "2026-10-22T13:44:00Z"), run("b2", "2026-10-22T13:00:00Z", { requestId: "zzz" })];
     const items = earlierSends(history, runs, def);
     expect(items.map((i) => (i.kind === "send" ? i.entry.id : i.run.id))).toEqual(["h1", "b1", "h3"]);
-    expect(earlierSends(history, runs, def, 2)).toHaveLength(2);
   });
 
   it("matches older runs with no request id by name, method and URL", () => {

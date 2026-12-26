@@ -55,12 +55,12 @@ export function setSectionStatus(section: StatusSection, patch: Partial<SectionS
   set({ ...state, [section]: next });
 }
 
-/** The section whose tab shows a run of this kind. */
-export const SECTION_OF: Record<RunKind, StatusSection> = { csv: "requests", suite: "testing", flow: "flows" };
+/** The section whose tab shows a run of this kind. A single send shows in its own tab only. */
+export const SECTION_OF: Record<Exclude<RunKind, "send">, StatusSection> = { csv: "requests", suite: "testing", flow: "flows", lookup: "tools" };
 
 // What runs is known in one place, the registry.
 watchRuns(() => {
-  const busy = new Set(running().map((r) => SECTION_OF[r.kind]));
+  const busy = new Set(running().flatMap((r) => (r.kind === "send" ? [] : SECTION_OF[r.kind])));
   for (const section of new Set(Object.values(SECTION_OF))) setSectionStatus(section, { running: busy.has(section) });
 });
 

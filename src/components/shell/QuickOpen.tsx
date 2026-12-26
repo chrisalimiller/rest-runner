@@ -17,9 +17,8 @@ import { commandItems, type Command, type CommandCtx } from "../../lib/commands"
 import { formatKeys, isMacPlatform } from "../../lib/shortcuts";
 import { looksLikeCurl } from "../../lib/curlImport";
 import { listRuns } from "../../lib/runStore";
-import { load } from "../../lib/storage";
+import { listSends } from "../../lib/sendStore";
 import { libraryStore } from "../../lib/library/libraryStore";
-import { cleanHistory } from "../../lib/history";
 import { listTestRuns } from "../../lib/testing/testRunStore";
 import { listFlowRuns } from "../../lib/flows/flowRunStore";
 import { useEscape } from "../useEscape";
@@ -43,7 +42,6 @@ function readStoredItems(): QuickItem[] {
   const { collections, suites, flows, tools } = libraryStore.get();
   return [
     ...collectionItems(collections),
-    ...historyItems(cleanHistory(load<unknown>("rest-runner.history", []))),
     ...suiteItems(suites),
     ...flowItems(flows),
     ...toolItems(tools),
@@ -61,13 +59,14 @@ export function QuickOpen({ mode, onClose, onPick, onClearHistory, commands, ctx
 
   useEffect(() => {
     let live = true;
-    Promise.all([listRuns().catch(() => []), listTestRuns().catch(() => []), listFlowRuns().catch(() => [])]).then(([runs, testRuns, flowRuns]) => {
+    Promise.all([listRuns().catch(() => []), listTestRuns().catch(() => []), listFlowRuns().catch(() => []), listSends().catch(() => [])]).then(([runs, testRuns, flowRuns, sends]) => {
       if (live)
         setItems((list) => [
-          ...list.filter((i) => i.kind !== "batch-run" && i.kind !== "test-run" && i.kind !== "flow-run"),
+          ...list.filter((i) => i.kind !== "batch-run" && i.kind !== "test-run" && i.kind !== "flow-run" && i.kind !== "history"),
           ...batchRunItems(runs),
           ...testRunItems(testRuns),
           ...flowRunItems(flowRuns),
+          ...historyItems(sends),
         ]);
     });
     return () => {

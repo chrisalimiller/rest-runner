@@ -7,24 +7,21 @@ import { formatDate, formatDateTime, formatTime } from "./format";
 /** One pill in the "Earlier sends of this request" strip. */
 export type EarlierSend = { kind: "send"; at: string; entry: HistoryEntry } | { kind: "batch"; at: string; run: RunSummary };
 
-export const MAX_EARLIER_SENDS = 6;
-
 /** True when a saved batch run was made from this request. Older runs have no request id, so they match on name, method and URL. */
 export function runIsForRequest(run: RunSummary, def: Pick<RequestDef, "id" | "name" | "method" | "url">): boolean {
   if (run.requestId) return run.requestId === def.id;
   return run.requestName === def.name && run.method === def.method && run.urlTemplate === def.url;
 }
 
-/** History entries and batch runs of the open request, newest first, at most `limit`. */
+/** History entries and batch runs of the open request, newest first. */
 export function earlierSends(
   history: HistoryEntry[],
   runs: RunSummary[],
   def: Pick<RequestDef, "id" | "name" | "method" | "url">,
-  limit = MAX_EARLIER_SENDS,
 ): EarlierSend[] {
   const sends: EarlierSend[] = history.filter((h) => h.def?.id === def.id).map((entry) => ({ kind: "send", at: entry.sentAt, entry }));
   const batches: EarlierSend[] = runs.filter((r) => runIsForRequest(r, def)).map((run) => ({ kind: "batch", at: run.startedAt, run }));
-  return [...sends, ...batches].sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
+  return [...sends, ...batches].sort((a, b) => b.at.localeCompare(a.at));
 }
 
 /** "142 ms" under a second, "2.0 s" under a minute, then "1 m 5 s". */

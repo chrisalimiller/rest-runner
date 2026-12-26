@@ -43,7 +43,6 @@ interface Props {
   /** Variables set by request scripts on earlier sends. Each row's scripts start with a copy. */
   scriptVars?: Vars;
   environment: Environment | null;
-  onRunningChange: (running: boolean) => void;
   onColumnsChange?: (columns: readonly string[]) => void;
   /** True while a run is going or its results are on screen: the request column gives way to them. */
   onWideChange?: (wide: boolean) => void;
@@ -71,7 +70,7 @@ function formatElapsed(ms: number): string {
 const NO_VARS: Vars = {};
 const NO_RESULTS: BatchItemResult[] = [];
 
-export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onRunningChange, onColumnsChange, onWideChange, onOpenRun }: Props) {
+export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onColumnsChange, onWideChange, onOpenRun }: Props) {
   const latest = useRun("csv", csvItem(def.id));
   /** The run on screen. Closing the tab only stops watching: the run goes on, and a tab opened again finds it by its request. */
   const [shownRunId, setShownRunId] = useState(latest?.id ?? null);
@@ -123,7 +122,6 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onR
     setCaptureRules(next);
     saveRequestCaptures(def.id, next);
   };
-  useEffect(() => onRunningChange(running), [running, onRunningChange]);
   const wide = running || results.length > 0;
   useEffect(() => onWideChange?.(wide), [wide, onWideChange]);
 
