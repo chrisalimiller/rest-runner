@@ -1,4 +1,4 @@
-// A Tools table of 10,000 rows, timed. The limits catch a big step backwards, not a few percent.
+// A Tools table of 10,000 rows, timed. The limits are about three times the usual numbers: 41 ms to look up, 29 ms to sort.
 import type { Tool } from "../../src/lib/tools/types";
 import { expect, test } from "../measure";
 
@@ -26,7 +26,7 @@ test("a table of 10,000 rows is drawn, sorted and scrolled fast enough", async (
     done: () => document.querySelector(".tool-table tbody td") !== null,
     count: ".tool-table tbody tr",
     // Only the first rows are in the page, however many there are.
-    limits: { ms: 1500, longTaskMs: 500, elements: 200 },
+    limits: { ms: 150, longTaskMs: 100, elements: 200 },
   });
   await measure("sort 10,000 rows", {
     reset: async () => {
@@ -36,7 +36,7 @@ test("a table of 10,000 rows is drawn, sorted and scrolled fast enough", async (
     },
     run: () => app.root.locator(".tool-th-sort").first().click(),
     done: () => document.querySelector(".tool-table tbody td")?.textContent === "Person 0000",
-    limits: { ms: 500, longTaskMs: 300 },
+    limits: { ms: 100, longTaskMs: 100 },
   });
   await measure("scroll the page over the table", {
     // The section scrolls, not the table.

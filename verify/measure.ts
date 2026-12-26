@@ -1,5 +1,5 @@
 // For checks that fail on a number. Import `test` from here instead of from "./check". See README.md.
-import type { Page } from "@playwright/test";
+import { errors, type Page } from "@playwright/test";
 import { expect, test as base } from "./check";
 import { overLimits, summarize, takeMeasureTurn, type Limits, type Numbers, type Run } from "./lib/measure.mjs";
 
@@ -48,19 +48,17 @@ function arm(page: Page, done: Step["done"]) {
       inputs.forEach((type) => removeEventListener(type, began, true));
     };
     inputs.forEach((type) => addEventListener(type, began, true));
+    // Called in a frame, which is painted before the timeout runs.
     const stop = () => {
       if (over) return;
       over = true;
-      // This frame is painted before the timeout runs.
-      requestAnimationFrame(() =>
-        setTimeout(() => {
-          const ms = performance.now() - start;
-          longTasks.push(...observer.takeRecords());
-          observer.disconnect();
-          inputs.forEach((type) => removeEventListener(type, began, true));
-          window.__rrMeasure!.result = { ms, frames, longTasks: longTasks.filter((t) => t.startTime + t.duration > start).map((t) => t.duration) };
-        }),
-      );
+      setTimeout(() => {
+        const ms = performance.now() - start;
+        longTasks.push(...observer.takeRecords());
+        observer.disconnect();
+        inputs.forEach((type) => removeEventListener(type, began, true));
+        window.__rrMeasure!.result = { ms, frames, longTasks: longTasks.filter((t) => t.startTime + t.duration > start).map((t) => t.duration) };
+      });
     };
     const frame = (now: number) => {
       // A frame can carry a time from before the input that started the clock.
@@ -75,17 +73,19 @@ function arm(page: Page, done: Step["done"]) {
       }
       requestAnimationFrame(frame);
     };
-    window.__rrMeasure = { finish: () => void (waiting || stop()) };
+    window.__rrMeasure = { finish: () => void (waiting || requestAnimationFrame(stop)) };
     requestAnimationFrame(frame);
   }).toString()})(${done ? `(${done.toString()})` : "null"})`);
 }
 
-async function once(page: Page, step: Step): Promise<Run> {
+async function once(page: Page, name: string, step: Step, wait: number): Promise<Run> {
   await step.reset?.();
   await arm(page, step.done);
   await step.run();
   await page.evaluate(() => window.__rrMeasure!.finish());
-  await page.waitForFunction(() => window.__rrMeasure!.result, undefined, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__rrMeasure!.result, undefined, { timeout: wait }).catch((error) => {
+    throw error instanceof errors.TimeoutError ? new Error(`${name}: \`done\` was not true within ${wait / 1000} s after the step.`) : error;
+  });
   const result = await page.evaluate(() => window.__rrMeasure!.result!);
   return { ...result, elements: step.count ? await page.locator(step.count).count() : null };
 }
@@ -100,11 +100,17 @@ export const test = base.extend<{ measure: (name: string, step: Step) => Promise
     },
     { scope: "test", timeout: 30 * 60_000 },
   ],
+  // It would wait for a turn that this test holds itself, and every other agent with it.
+  separate: async () => {
+    throw new Error("A measured test cannot use `separate`. Put it in a file of its own, with `test` from ../check.");
+  },
   /** Repeats a step and fails when a number is over its limit. The numbers are stored with the result. */
   measure: async ({ app }, use, info) => {
     await use(async (name, step) => {
       const runs: Run[] = [];
-      for (let i = 0; i <= (step.times ?? 5); i++) runs.push(await once(app.page, step));
+      // Shorter than the test's own time, which would end the test without naming the step.
+      const wait = Math.min(30_000, info.timeout / 2);
+      for (let i = 0; i <= (step.times ?? 5); i++) runs.push(await once(app.page, name, step, wait));
       runs.shift();
       const numbers = summarize(name, runs);
       info.annotations.push({ type: "measure", description: JSON.stringify(numbers) });
