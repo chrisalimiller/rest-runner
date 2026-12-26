@@ -5,7 +5,7 @@ import { canImport, computeImport, type ImportChoice, type ImportOutcome } from 
 import { libraryStore, maskAnswers, type LibraryState } from "./library/libraryStore";
 import { reinsert } from "./listUndo";
 import { requireStoredWrites } from "./pendingWrites";
-import { holdSecrets, initSecretStore } from "./secretStore";
+import { holdSecrets, readKeychain } from "./secretStore";
 import { deleteLookups, saveLookup } from "./tools/lookupStore";
 import { readWorkspace, replaceEnvironments, writeWorkspace } from "./workspaceStore";
 
@@ -68,7 +68,7 @@ function environmentsUndo(before: Environment[]): { revert(now: Environment[]): 
  */
 export async function commitImport(choices: readonly ImportChoice[]): Promise<CommittedImport> {
   // Until the keychain is read, secrets are blank here and could not be put back.
-  await initSecretStore();
+  await readKeychain();
   requireStoredWrites();
   const before = readWorkspace();
   const certificatesBefore = loadCertificates();
