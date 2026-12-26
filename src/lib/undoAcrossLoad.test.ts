@@ -96,6 +96,21 @@ for (const [what, del] of Object.entries(deletes)) {
       expect(shown(s)).toBe(SECRET);
     });
 
+    // Fails until the secret survives a keychain read between the delete and its Undo.
+    it("after the keychain was read in between keeps the secret", async () => {
+      keychain.failReads = true;
+      await initSecretStore();
+      const s = section();
+      const undo = del(s);
+      keychain.failReads = false;
+      await retry();
+      await whenFlushed();
+      undo();
+      await whenFlushed();
+      expect(shown(s)).toBe(SECRET);
+      expect(inKeychain()).toEqual({ tok: SECRET });
+    });
+
     it("while the keychain refuses writes keeps the secret, once it takes them again", async () => {
       await initSecretStore();
       const s = section();
