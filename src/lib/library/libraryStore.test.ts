@@ -32,7 +32,6 @@ const names = (list: readonly { name: string }[]) => list.map((x) => x.name);
 const addSuite = (name: string) => (now: LibraryState): LibraryState => ({ ...now, suites: [...now.suites, newSuite(name)] });
 const addCollection = (name: string) => (now: LibraryState): LibraryState => ({ ...now, collections: [...now.collections, newCollection(name)] });
 const removeSuite = (id: string) => (now: LibraryState): LibraryState => ({ ...now, suites: now.suites.filter((s) => s.id !== id) });
-/** The app started again on what is stored. */
 const reloaded = () => createLibraryStore().get();
 
 function start(): LibraryStore {

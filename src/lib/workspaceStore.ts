@@ -6,12 +6,10 @@ import type { Workspace } from "./workspace";
 
 export const ONBOARDED_KEY = "rest-runner.onboarded";
 
-/** Everything the workspace file holds, as it is on this computer. */
 export function readWorkspace(): Workspace {
   return { ...libraryStore.get(), environments: loadEnvironments() };
 }
 
-/** Saves every part, or none when storage refuses one of them. */
 export function writeWorkspace({ environments, ...items }: Workspace): boolean {
   const before = readWorkspace();
   if (!libraryStore.update((now) => ({ ...now, ...items }), { onlyIfStored: true }).stored) return false;

@@ -1,4 +1,3 @@
-// Saved items live in one store that every section reads.
 import type { Page } from "@playwright/test";
 import type { Flow } from "../../src/lib/flows/types";
 import type { TestSuite } from "../../src/lib/testing/types";

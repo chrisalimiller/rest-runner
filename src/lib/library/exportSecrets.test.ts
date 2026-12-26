@@ -18,7 +18,6 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) });
 });
 
-/** As it is in memory: a server echoed the secret into the answer that was kept with an example. */
 function collections(): Collection[] {
   const request = { ...newRequest(), id: "r", name: "Who am I", url: "https://api.example.test/me" };
   const response = { status: 200, statusText: "OK", headers: [["x-token", SECRET]] as [string, string][], body: `{"token":"${SECRET}"}`, truncated: false };

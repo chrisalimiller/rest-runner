@@ -31,7 +31,6 @@ export function listPickableRequests(collections: Collection[] = libraryStore.ge
   return out;
 }
 
-/** Finds a saved request or example by its id. */
 export function requestLookup(collections: Collection[] = libraryStore.get().collections): RequestLookup {
   const byId = new Map(listPickableRequests(collections).map((r) => [r.id, r.request]));
   return (id) => byId.get(id) ?? null;

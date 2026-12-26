@@ -76,7 +76,6 @@ describe("taking an import out of a list", () => {
     const landed = [a, newB, c];
     expect(revertList([a, b], landed, landed)).toEqual([a, b]);
     expect(revertList([a, b], landed, [item("a", 5), newB, c])).toEqual([item("a", 5), b]);
-    // A collection replaced by one with another id.
     expect(revertList([a, b], [a, c], [a, c, item("d")])).toEqual([a, b, item("d")]);
   });
 

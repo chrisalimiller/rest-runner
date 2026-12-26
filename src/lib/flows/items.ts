@@ -6,7 +6,6 @@ import { describeCondition } from "./conditions";
 import { formatMs, type RequestLookup } from "./flows";
 import type { FlowNode } from "./types";
 
-/** The saved items a flow can run. */
 export interface FlowItems {
   suites: TestSuite[];
   requests: PickableRequest[];

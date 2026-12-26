@@ -48,12 +48,10 @@ export type ShellCommand =
   /** The palette's "New tool" command. */
   | { type: "new-tool"; nonce: number }
   | { type: "tool-from-request"; nonce: number; requestId: string }
-  /** Environments were stored elsewhere (an import, or Requests after a refusal): read them again. */
   | { type: "environments-changed"; nonce: number }
   /** Another mode's Variables panel asked for the environment editor, which only Requests has. */
   | { type: "edit-environments"; nonce: number; varId?: string }
   | { type: "action"; nonce: number; action: RequestsAction }
-  /** Flows: open a flow, and select a step (its settings open). */
   | { type: "open-flow"; nonce: number; flowId: string; nodeId?: string }
   /** Testing: open a suite, and one of its cases when `caseId` is given. */
   | { type: "open-suite"; nonce: number; suiteId: string; caseId?: string }
@@ -341,7 +339,6 @@ export interface ShellProps {
   /** Switches to Requests with this saved request open (Tools: "Open request"). */
   onOpenRequest: (id: string) => void;
   onMakeTool: (requestId: string) => void;
-  /** Switches to Flows, opens a flow and selects a step. */
   onOpenFlow: (flowId: string, nodeId?: string) => void;
   /** Switches to Testing and opens a suite, and one of its cases when given. */
   onOpenSuite: (suiteId: string, caseId?: string) => void;

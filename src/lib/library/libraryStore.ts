@@ -10,26 +10,19 @@ import type { TestSuite } from "../testing/types";
 import { loadTools, saveTools } from "../tools/tools";
 import type { Tool } from "../tools/types";
 
-/** Everything the user has saved, apart from environments and certificates, which belong to the whole app. */
 export interface LibraryState {
   collections: Collection[];
   suites: TestSuite[];
   flows: Flow[];
   tools: Tool[];
 }
-export type LibraryList = keyof LibraryState;
+type LibraryList = keyof LibraryState;
 
 export interface LibraryStore {
   /** The items as they are now, with any change that storage refused. */
   get(): LibraryState;
   subscribe(listener: () => void): () => void;
-  /**
-   * The only way to change saved items. `change` gets the current items, never a copy from a render, and returns the lists it leaves
-   * alone as they are.
-   *
-   * When storage refuses a change of one list, the change stays in memory and is written with the next one. A change of several lists
-   * belongs together, so a refusal changes nothing, in memory or in storage. `onlyIfStored` asks the same for one list.
-   */
+  /** Keep untouched list references. Single-list changes survive storage refusal in memory unless `onlyIfStored` is set. */
   update(change: (now: LibraryState) => LibraryState, options?: { onlyIfStored?: boolean }): { stored: boolean };
   /** Writes a list again if storage does not have it as it is now. False when it is still refused. */
   store(list: LibraryList): boolean;
@@ -39,7 +32,7 @@ export interface LibraryStore {
 const saveCollections = (value: Collection[]) =>
   saveOverDrafts(() => save(COLLECTIONS_KEY, value), load<StoredTabs | null>(TABS_KEY, null), (tabs) => save(TABS_KEY, tabs));
 
-/** In the order they are written. Collections go last, so closed drafts are given up only once the rest has fitted. */
+/** Write collections last so a refusal elsewhere never evicts closed drafts. */
 const writers: { [K in LibraryList]: (list: LibraryState[K]) => boolean } = {
   suites: saveSuites,
   flows: saveFlows,
@@ -52,9 +45,9 @@ const write = <K extends LibraryList>(list: K, from: LibraryState): boolean => w
 
 export function createLibraryStore(): LibraryStore {
   let state: LibraryState | null = null;
-  /** What storage holds, to put back when only part of an all-or-nothing change fitted. */
+  /** Last saved values for rollback. */
   let stored: LibraryState;
-  /** Lists to write even if they do not change. At the start all of them: what was read may have been repaired or from an older version. */
+  /** Rewrite initial lists because loading can repair or migrate them. */
   const waiting = new Set<LibraryList>(LISTS);
   const listeners = new Set<() => void>();
 
@@ -100,15 +93,11 @@ export function createLibraryStore(): LibraryStore {
 
 export const libraryStore = createLibraryStore();
 
-/** Changes one list. See `LibraryStore.update`. */
 export function updateList<K extends LibraryList>(list: K, change: (now: LibraryState[K]) => LibraryState[K]): void {
   libraryStore.update((now) => ({ ...now, [list]: change(now[list]) }));
 }
 
-/**
- * One list, live. Only a change of that list renders the component again. With `live` false (a section that is not on screen) it keeps
- * showing what it had, so editing in one section does not render the others.
- */
+/** With `live` off, retain the snapshot to avoid rendering hidden sections. */
 export function useLibrary<K extends LibraryList>(list: K, live = true): LibraryState[K] {
   const shown = useRef(libraryStore.get()[list]);
   const read = () => (live ? libraryStore.get()[list] : shown.current);
