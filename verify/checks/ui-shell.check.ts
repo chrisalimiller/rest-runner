@@ -1,6 +1,8 @@
 // The app shell: title bar, top bar, status bar, toasts, shortcuts, contrast and density.
 import type { Page } from "@playwright/test";
-import { assertion, environments, expect, request, suite, test, testCase, API, type Seed } from "../check";
+import type { Flow } from "../../src/lib/flows/types";
+import type { Tool } from "../../src/lib/tools/types";
+import { assertion, environments, expect, suite, test, testCase, type Seed } from "../check";
 
 /**
  * Makes the page think it runs in the desktop app, so the custom title bar is drawn. Native calls are recorded
@@ -161,6 +163,7 @@ for (const density of ["default", "compact"]) {
     const { page } = app;
     await app.open({ more: { density } });
     await deleteRequest(page, "Add person");
+    await page.waitForTimeout(400); // the notice has finished moving in
     await app.shot(`R08-U33-${density}`);
     expect(await smallTargets(page)).toEqual([]);
   });
@@ -371,22 +374,41 @@ test("R34 nothing clips at 900x600 with the largest text", async ({ app }) => {
   const { page } = app;
   await asDesktop(page);
   await page.setViewportSize({ width: 900, height: 600 });
+  const flow: Flow = {
+    id: "nightly",
+    name: "Nightly checks",
+    description: "",
+    nodes: [
+      { id: "start", type: "start", position: { x: 80, y: 160 } },
+      { id: "list", type: "run-request", position: { x: 340, y: 160 }, requestId: "list-people", retry: { times: 0, delayMs: 0 }, httpErrorsFail: true },
+    ],
+    edges: [{ id: "e", source: "start", sourceHandle: "next", target: "list" }],
+  };
+  const tool: Tool = {
+    id: "person",
+    name: "Look up a person",
+    description: "",
+    inputs: [{ name: "id", label: "Person ID", kind: "text", default: "7" }],
+    calls: [{ id: "c1", name: "Person", requestId: "get-person", mappings: { id: { input: "id" } }, write: false }],
+    blocks: [{ id: "b1", type: "fields", title: "Person", fields: [{ path: "$.name", label: "Name", format: "text" }], row: 0, callId: "c1" }],
+    settings: { environment: { kind: "follow" }, runOnOpen: false, keepHistory: true },
+  };
   const seed: Seed = {
     environments: many,
     suites: [smoke],
-    flows: [{ id: "nightly", name: "Nightly checks", nodes: [], edges: [] } as never],
-    tools: [{ id: "lookup", name: "Look up a person", blocks: [], inputs: [], calls: [{ id: "c", name: "call", request: request("t", `${API}/local/people`) }] } as never],
-    more: { density: "larger" },
+    flows: [flow],
+    tools: [tool],
+    more: { density: "larger", "flow-open": "nightly", "tool-open": "person", "tools-mode": "use" },
   };
   await app.open(seed);
   await expect(page.locator("html")).toHaveAttribute("data-density", "larger");
   for (const section of ["Requests", "Testing", "Flows", "Tools"] as const) {
     await app.section(section);
-    // At this width the Requests sidebar is closed, so that section shows its blank request.
-    const item = { Requests: "", Testing: "Smoke checks", Flows: "Nightly checks", Tools: "Look up a person" }[section];
-    if (item) await app.root.getByText(item, { exact: true }).first().click();
+    if (section === "Testing") await app.root.getByRole("button", { name: /^Smoke checks/ }).first().click();
     await page.waitForTimeout(300);
     await app.shot(`R34-${section.toLowerCase()}-900`);
     expect(await clipped(page), section).toEqual([]);
+    // A short suite, flow or tool name in the top bar is shown whole: the search gives way first.
+    for (const title of await app.root.locator(".topbar-title").all()) expect(await title.evaluate((e) => e.scrollWidth - e.clientWidth), `${section} title`).toBeLessThanOrEqual(1);
   }
 });
