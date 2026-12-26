@@ -101,3 +101,36 @@ test("typing in the middle of a note stays in the middle", async ({ app }) => {
   await app.page.keyboard.type("abc", { delay: 150 });
   await expect(box).toHaveValue("Firstabc last", { timeout: 1000 });
 });
+
+test("tabbing to a step that is out of view still brings it in", async ({ app }) => {
+  await app.open(flow(long));
+  await app.page.waitForTimeout(450);
+  const last = app.root.locator('.react-flow__node[data-id="h"]');
+  const inView = () =>
+    last.evaluate((e) => {
+      const node = e.getBoundingClientRect();
+      const pane = e.closest(".flow-canvas")!.getBoundingClientRect();
+      return node.right > pane.left && node.left < pane.right;
+    });
+  expect(await inView(), "out of view at first").toBe(false);
+  await app.root.locator('.react-flow__node[data-id="start"]').focus();
+  for (let i = 0; i < 30 && !(await last.evaluate((e) => e === document.activeElement)); i++) await app.page.keyboard.press("Tab");
+  await app.page.waitForTimeout(450);
+  expect(await inView()).toBe(true);
+});
+
+test("coming back to a flow after picking a problem does not open the step again", async ({ app }) => {
+  const broken: Flow = { id: "one", name: "One", description: "", nodes: [start, { id: "call", type: "run-request", position: { x: 340, y: 160 }, requestId: "gone", retry: { times: 0, delayMs: 0 }, httpErrorsFail: true }], edges: [] };
+  const other: Flow = { id: "two", name: "Two", description: "", nodes: [start], edges: [] };
+  await app.open({ section: "flows", flows: [broken, other], more: { "flow-open": "one" } });
+  const settings = app.root.getByRole("complementary", { name: "Step settings" });
+  await app.root.locator(".flow-problem").first().click();
+  await expect(settings).toBeVisible();
+  const open = async (name: string) => {
+    await app.root.getByRole("navigation", { name: "Flows and flow runs" }).getByText(name, { exact: true }).first().click();
+    await app.page.waitForTimeout(450);
+  };
+  await open("Two");
+  await open("One");
+  await expect(settings).toBeHidden();
+});

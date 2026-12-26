@@ -1,5 +1,5 @@
 import { Handle, NodeResizer, Position, useStore, type Node, type NodeProps } from "@xyflow/react";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useState } from "react";
 import { NODE_TYPE_LABELS } from "../../lib/flows/flows";
 import { CANVAS_STATUS_LABELS, type CanvasStatus } from "../../lib/flows/nodeAccessibility";
 import { COMPACT_ZOOM } from "../../lib/flows/view";
@@ -159,6 +159,9 @@ export function StepNodeView({ data, selected }: NodeProps<StepRFNode>) {
 export function NoteNodeView({ data, selected }: NodeProps<NoteRFNode>) {
   const node = data.node as NoteNode;
   const actions = useContext(CanvasActions);
+  // React Flow hands the new text back a render late, which would send the caret to the end.
+  const [draft, setDraft] = useState({ from: node.text, text: node.text });
+  if (draft.from !== node.text) setDraft({ from: node.text, text: node.text });
   return (
     <div className={`flow-note ${selected ? "selected" : ""}`}>
       <NodeResizer
@@ -172,10 +175,13 @@ export function NoteNodeView({ data, selected }: NodeProps<NoteRFNode>) {
       <div className="flow-note-grip" title="Drag to move" />
       <textarea
         className="flow-note-text nodrag nowheel"
-        value={node.text}
+        value={draft.text}
         placeholder="Write a note…"
         readOnly={actions.readOnly}
-        onChange={(e) => actions.onNoteText(node.id, e.target.value)}
+        onChange={(e) => {
+          setDraft({ from: node.text, text: e.target.value });
+          actions.onNoteText(node.id, e.target.value);
+        }}
         aria-label="Sticky note"
         spellCheck
       />

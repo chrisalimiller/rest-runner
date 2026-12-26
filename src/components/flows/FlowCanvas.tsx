@@ -91,8 +91,8 @@ interface Props {
   onSelect: (nodeId: string | null) => void;
   /** Ask to select a node from outside (for example from the problems list). */
   focusNodeId: string | null;
-  /** Changes each time the same node is asked for again. */
-  focusNonce: number;
+  /** The request above is done, so it is not repeated when this flow is opened again. */
+  onFocused: () => void;
   /** Wires the live run just took into a step that is running now. */
   animatedEdges?: Set<string>;
   /** Showing a past run: nothing can be moved, wired or changed. */
@@ -143,7 +143,7 @@ const EDGE_CLASS: Record<FlowOutput, string> = {
   done: "e-next",
 };
 
-function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSelect, focusNodeId, focusNonce, readOnly, deselectNonce, environmentId }: Props) {
+function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSelect, focusNodeId, onFocused, readOnly, deselectNonce, environmentId }: Props) {
   const colorMode = useResolvedColorMode();
   const rf = useReactFlow();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -161,6 +161,13 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
   }, []);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [selectedEdges, setSelectedEdges] = useState<Set<string>>(new Set());
+  // Closing the settings gives focus back to the step, and React Flow would centre one that is out of view. Only Tab may do that.
+  const tabbing = useRef(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => (tabbing.current = e.key === "Tab");
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
 
   // Rebuild canvas nodes from the flow, keeping what React Flow measured and selected.
   useEffect(() => {
@@ -172,12 +179,13 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
 
   useEffect(() => {
     if (!focusNodeId) return;
+    onFocused();
     setRfNodes((list) => list.map((n) => ({ ...n, selected: n.id === focusNodeId })));
     const n = flowRef.current.nodes.find((x) => x.id === focusNodeId);
     if (!n) return;
     held.current = true;
     rf.setCenter(n.position.x + 100, n.position.y + 40, { duration: 250, zoom: rf.getZoom() });
-  }, [focusNodeId, focusNonce, rf]);
+  }, [focusNodeId, onFocused, rf]);
 
   // Closing the settings panel clears the selection too, so clicking the same step opens it again.
   useEffect(() => {
@@ -447,6 +455,7 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
         // The minimap moves the view without saying so, unlike a drag or wheel on the canvas.
         onPointerDownCapture={(e) => (e.target as Element).closest(".react-flow__minimap") && hold()}
         onWheelCapture={(e) => (e.target as Element).closest(".react-flow__minimap") && hold()}
+        onFocusCapture={(e) => !tabbing.current && e.target.classList.contains("react-flow__node") && e.stopPropagation()}
         // A mouse click reveals through onNodeClick; this is the same for a step opened with the keyboard.
         onKeyDown={(e) => {
           const step = e.target as HTMLElement;
@@ -465,6 +474,9 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
             // Fires on renders too, so it must not move the view.
             onSelectionChange={({ nodes }) => onSelect(nodes.length === 1 ? nodes[0].id : null)}
             onNodeClick={(_e, n) => !readOnly && reveal(n.id)}
+            // A click may slip a few pixels and still be a click.
+            nodeClickDistance={3}
+            nodeDragThreshold={3}
             // Only a person's pan or zoom comes with an event. A pointer that slips a pixel or two during a click is not a pan.
             onMoveStart={(_event, view) => (moveStart.current = view)}
             onMove={(event, view) => {

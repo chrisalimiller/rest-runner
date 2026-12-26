@@ -128,7 +128,8 @@ export function FlowsApp({ active, shell, command }: Props) {
     setSelectedId(null);
     setDeselectNonce((n) => n + 1);
   };
-  const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null);
+  const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
+  const clearFocusNode = useCallback(() => setFocusNodeId(null), []);
   /** Runs in progress (or just finished), per flow. Several flows can run at once. */
   const [lives, setLives] = useState<Record<string, FlowRunView>>({});
   const [runs, setRuns] = useState<FlowRunSummary[]>([]);
@@ -539,7 +540,7 @@ export function FlowsApp({ active, shell, command }: Props) {
       openFlow(target.id);
       if (command.nodeId && target.nodes.some((n) => n.id === command.nodeId)) {
         setSelectedId(command.nodeId);
-        focusNode(command.nodeId);
+        setFocusNodeId(command.nodeId);
       }
       return;
     }
@@ -575,7 +576,6 @@ export function FlowsApp({ active, shell, command }: Props) {
     const n = flow?.nodes.find((x) => x.id === id);
     return n ? nodeLabel(n, items.suites, items.findRequest) : "";
   };
-  const focusNode = (id: string) => setFocus({ id, nonce: Date.now() });
   const hasStart = !!flow?.nodes.some((n) => n.type === "start");
   const runEntry = flow ? manualScheduleEntry(flow) : undefined;
   const appEnv = environments.find((e) => e.id === envId);
@@ -760,8 +760,8 @@ export function FlowsApp({ active, shell, command }: Props) {
                 readOnly={readOnly}
                 onChange={updateFlow}
                 onSelect={setSelectedId}
-                focusNodeId={focus?.id ?? null}
-                focusNonce={focus?.nonce ?? 0}
+                focusNodeId={focusNodeId}
+                onFocused={clearFocusNode}
                 deselectNonce={deselectNonce}
                 environmentId={appEnv?.id ?? null}
               />
@@ -804,7 +804,7 @@ export function FlowsApp({ active, shell, command }: Props) {
               run={shownRun}
               currentEnvironment={appEnv}
               labelFor={labelFor}
-              onFocusNode={focusNode}
+              onFocusNode={setFocusNodeId}
               onOpenReport={shownRun?.runId ? () => openRunReport(shownRun.runId!) : undefined}
               onRerunFailed={flow && !readOnly ? (loopId, rows) => rerunFailed(flow.id, loopId, rows) : undefined}
               inert={Boolean(selected && !readOnly)}

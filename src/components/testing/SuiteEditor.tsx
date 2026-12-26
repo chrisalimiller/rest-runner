@@ -311,6 +311,16 @@ export function SuiteEditor(props: Props) {
                 e.preventDefault();
                 document.execCommand("insertText", false, text.replace(/[\r\n]+/g, " "));
               }}
+              // The same for a drop, at the point where it lands.
+              onDrop={(e) => {
+                const text = e.dataTransfer.getData("text/plain");
+                if (!/[\r\n]/.test(text)) return;
+                e.preventDefault();
+                const at = document.caretPositionFromPoint(e.clientX, e.clientY)?.offset ?? e.currentTarget.value.length;
+                e.currentTarget.focus();
+                e.currentTarget.setSelectionRange(at, at);
+                document.execCommand("insertText", false, text.replace(/[\r\n]+/g, " "));
+              }}
               onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
               placeholder="Add a description"
               aria-label="Suite description"
