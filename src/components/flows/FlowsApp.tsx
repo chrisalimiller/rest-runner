@@ -5,6 +5,7 @@ import { scheduleChip } from "../../lib/flows/scheduleChip";
 import { switcherId, switcherItems, switcherTarget } from "../../lib/flows/switcher";
 import { flowRunEnvironment, manualScheduleEntry, scheduleEnvironment, scheduleEnvironmentText } from "../../lib/flows/scheduleEnv";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { loadCollections } from "../../lib/collections";
 import { ENV_COLOR_VARS, environmentVars, guardFor, guardStyle, loadEnvironments, type Environment } from "../../lib/environments";
 import { preventRepeatedButtonActivation, useProductionConfirm } from "../shell/ConfirmProductionDialog";
 import { requireStoredWrites, UNSAVED_ENVIRONMENTS } from "../../lib/pendingWrites";
@@ -22,7 +23,7 @@ import { saveTestRun } from "../../lib/testing/testRunStore";
 import { deleteFlowRun, getFlowRun, listFlowRuns, saveFlowRun } from "../../lib/flows/flowRunStore";
 import { newFlow, nodeLabel, shownSteps } from "../../lib/flows/flows";
 import { readFlowItems } from "../../lib/flows/items";
-import { libraryStore, updateList, useLibrary } from "../../lib/library/libraryStore";
+import { libraryStore, maskAnswers, updateList, useLibrary } from "../../lib/library/libraryStore";
 import { nextDueAfter } from "../../lib/flows/schedule";
 import { planScheduledRuns, type SchedulesState } from "../../lib/flows/scheduledRuns";
 import type { Flow, FlowNode, FlowRun, FlowRunSummary } from "../../lib/flows/types";
@@ -466,7 +467,9 @@ export function FlowsApp({ active, shell, command }: Props) {
 
   const exportFlows = async (list: Flow[]) => {
     try {
-      const { suites, collections } = libraryStore.get();
+      const { suites } = libraryStore.get();
+      // As stored: an answer there is masked with the secrets known when it was saved, also one that was replaced since.
+      const collections = loadCollections();
       const fileName = list.length === 1 ? `${list[0].name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "flow"}.flow.json` : "rest-runner-flows.json";
       const result = await saveTextFile(fileName, toFlowsFile(list, suites, collections), "REST Runner flows", "json");
       if (result.saved) setNotice(result.path ? `Exported to ${result.path}` : "Export downloaded.");
@@ -483,7 +486,7 @@ export function FlowsApp({ active, shell, command }: Props) {
       const { stored } = libraryStore.update((now) => {
         result = importFlowsFile(text, now);
         const [added, replaced] = result.counts.suites;
-        return { ...now, flows: result.flows, suites: added + replaced > 0 ? result.suites : now.suites, collections: result.collections };
+        return { ...now, flows: result.flows, suites: added + replaced > 0 ? result.suites : now.suites, collections: maskAnswers(result.collections) };
       }, { onlyIfStored: true });
       if (!stored) throw new Error("local storage is full");
       setNotice(describeImport(file.name, result.counts));

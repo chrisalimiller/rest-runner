@@ -1,6 +1,6 @@
 import { loadEnvironments, saveEnvironments } from "./environments";
 import { FLOWS_KEY, holdSchedulePin, loadFlows, pinFollowingSchedules } from "./flows/flows";
-import { libraryStore } from "./library/libraryStore";
+import { libraryStore, maskAnswers } from "./library/libraryStore";
 import { isString, load, save } from "./storage";
 import type { Workspace } from "./workspace";
 
@@ -11,13 +11,15 @@ export function readWorkspace(): Workspace {
 }
 
 export function writeWorkspace({ environments, ...items }: Workspace): boolean {
-  const before = readWorkspace();
-  if (!libraryStore.update((now) => ({ ...now, ...items }), { onlyIfStored: true }).stored) return false;
-  if (saveEnvironments(environments)) return true;
-  // The keychain takes secrets even when local storage refuses the rest, so the old ones go back too.
-  saveEnvironments(before.environments);
-  libraryStore.update((now) => ({ ...now, collections: before.collections, suites: before.suites, flows: before.flows, tools: before.tools }));
-  return false;
+  const before = loadEnvironments();
+  const collections = maskAnswers(items.collections);
+  const also = () => {
+    if (saveEnvironments(environments)) return true;
+    // The keychain takes secrets even when local storage refuses the rest, so the old ones go back too.
+    saveEnvironments(before);
+    return false;
+  };
+  return libraryStore.update((now) => ({ ...now, ...items, collections }), { also }).stored;
 }
 
 /** True for a fresh install: nothing saved yet and the first-run screen has not been dealt with. */

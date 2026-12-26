@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { setBusy } from "../../lib/busyWork";
+import { loadCollections } from "../../lib/collections";
 import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { guardFor, loadEnvironments } from "../../lib/environments";
 import { lostLockNote, environmentDeps, resolveToolEnvironment, type EnvironmentDeps } from "../../lib/tools/environment";
 import { requireStoredWrites, storePendingWrites, UNSAVED_FIRST } from "../../lib/pendingWrites";
 import { useEnvironments, type EnvironmentsChange } from "../useEnvironments";
 import type { RequestLookup } from "../../lib/flows/flows";
-import { libraryStore, useLibrary, type LibraryState } from "../../lib/library/libraryStore";
+import { libraryStore, maskAnswers, useLibrary, type LibraryState } from "../../lib/library/libraryStore";
 import { subscribeCertificates } from "../../lib/certificates";
 import { getRequestTimeoutSeconds, getResponseLimit, sendRequest } from "../../lib/http";
 import { saveTextFile } from "../../lib/saveFile";
@@ -640,7 +641,8 @@ export function ToolsApp({ active, shell, command }: Props) {
   /** Export writes the saved tools (unsaved Build edits are not in the file), with the saved requests they use. */
   const exportTools = async (list: Tool[], withSamples = false) => {
     try {
-      const { collections } = libraryStore.get();
+      // As stored: an answer there is masked with the secrets known when it was saved, also one that was replaced since.
+      const collections = loadCollections();
       const fileName = list.length === 1 ? `${list[0].name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "tool"}.tool.json` : "rest-runner-tools.json";
       let samples: ToolSample[] | undefined;
       let omitted = 0;
@@ -672,7 +674,7 @@ export function ToolsApp({ active, shell, command }: Props) {
       let result!: ToolsImport;
       const importInto = (now: LibraryState): LibraryState => {
         result = importToolsFile(text, { ...now, environments: loadEnvironments() });
-        return { ...now, tools: result.tools, collections: result.collections };
+        return { ...now, tools: result.tools, collections: maskAnswers(result.collections) };
       };
       if (!updateLibrary(importInto, { onlyIfStored: true })) throw new Error("local storage is full");
       result.replacedIds.forEach((id) => dropDraft(id));
@@ -699,11 +701,15 @@ export function ToolsApp({ active, shell, command }: Props) {
       return;
     }
     const example = sampleTool();
-    updateLibrary((now) => ({
+    const withExample = (now: LibraryState): LibraryState => ({
       ...now,
       collections: now.collections.some((c) => c.name === SAMPLE_COLLECTION_NAME) ? now.collections : [...now.collections, sampleCollection()],
       tools: now.tools.some((t) => t.id === example.id) ? now.tools : [...now.tools, example],
-    }));
+    });
+    if (!updateLibrary(withExample, { onlyIfStored: true })) {
+      setNotice("Could not add the example: local storage is full.");
+      return;
+    }
     setOpenToolId(example.id);
     setMode("use");
   };
