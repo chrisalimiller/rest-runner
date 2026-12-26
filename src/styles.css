@@ -3016,17 +3016,6 @@ table.results.row-picker-table tr.rp-filters th {
   --type-scale: 1.18;
 }
 
-/* Icons sit on the text line like the symbols they stand for. */
-svg[data-icon] {
-  vertical-align: -0.125em;
-}
-
-/* Section titles. */
-h4 {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-
 .batch .results-list {
   container: batch-list / inline-size;
 }
@@ -3038,4 +3027,15 @@ h4 {
     white-space: normal;
     overflow-wrap: anywhere;
   }
+}
+
+/* Icons sit on the text line like the symbols they stand for. */
+svg[data-icon] {
+  vertical-align: -0.125em;
+}
+
+/* Section titles. */
+h4 {
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }
