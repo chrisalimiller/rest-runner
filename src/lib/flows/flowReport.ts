@@ -2,6 +2,7 @@ import { alignCells, captureCsvCells, captureCsvHeaders, cellDisplay, displayLab
 import { redactReport } from "../secrets";
 import { GRAPHQL_REPORT_CSS } from "../graphqlErrors";
 import { anyGraphql, callCellsFor, callColumnsFor, csvFile, emptyCallCells, type CsvOptions } from "../reportCsv";
+import { caseRunsLabel } from "../testing/plan";
 import { iterationText } from "../testing/caseStatus";
 import { caseBodyHtml, scriptLog, toTestHtmlReport } from "../testing/testReport";
 import type { Vars } from "../template";
@@ -248,7 +249,7 @@ ${
   call
     ? `<div class="call-inline"><h4>${esc(call.caseName)}</h4>${caseBodyHtml(call)}</div>`
     : child
-    ? `<h4>${esc(child.suiteName)}: ${child.passed} of ${child.completed} case${child.completed === 1 ? "" : "s"} passed</h4>
+    ? `<h4>${esc(child.suiteName)}: ${child.passed} of ${caseRunsLabel(child.completed)} passed</h4>
 <iframe class="child" loading="lazy" title="${esc(`Report for ${s.label}`)}" srcdoc="${esc(toTestHtmlReport(child, { secrets }))}"></iframe>`
     : ""
 }

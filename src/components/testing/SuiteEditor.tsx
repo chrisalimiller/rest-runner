@@ -102,6 +102,21 @@ export function SuiteEditor(props: Props) {
     const g = splitCases(cases);
     return [g.before, g.each, g.after].find((list) => list.some((s) => s.testCase.id === id)) ?? [];
   };
+  const docRef = useRef<HTMLElement>(null);
+  const stepsScrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (docRef.current) docRef.current.scrollTop = 0;
+    if (stepsScrollRef.current) stepsScrollRef.current.scrollTop = 0;
+  }, [suite.id]);
+  const descRef = useRef<HTMLTextAreaElement>(null);
+  const descCaretRef = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const caret = descCaretRef.current;
+    descCaretRef.current = null;
+    if (caret !== null && descRef.current && document.activeElement === descRef.current) {
+      descRef.current.setSelectionRange(caret, caret);
+    }
+  }, [suite.description]);
   const stepsRef = useRef<HTMLDivElement>(null);
   // FLIP: rows' positions just before a reorder, played back from in the layout effect below.
   const rectsRef = useRef<Rects>(new Map());
@@ -260,10 +275,10 @@ export function SuiteEditor(props: Props) {
     .join(" · ");
 
   return (
-    <main className="suite-doc" aria-label="Suite">
+    <main className="suite-doc" ref={docRef} aria-label="Suite">
       <div className="suite-head">
         <div className="suite-title">
-          <input className="suite-name" value={suite.name} onChange={(e) => onChange({ ...suite, name: e.target.value })} aria-label="Suite name" />
+          <input className="suite-name" title={suite.name} value={suite.name} onChange={(e) => onChange({ ...suite, name: e.target.value })} aria-label="Suite name" />
           {props.running && props.live ? (
             <span className="small running-line" role="status">
               {runningLabel(props.live.results, props.live.iterations, props.live.planned)}
@@ -281,13 +296,26 @@ export function SuiteEditor(props: Props) {
               items={suiteUses.map((u) => ({ label: u.flowName, icon: "→", onSelect: () => props.onOpenFlow(u.flowId, u.nodeId) }))}
             />
           )}
-          <input
-            className="suite-description"
-            value={suite.description}
-            onChange={(e) => onChange({ ...suite, description: e.target.value })}
-            placeholder="Add a description"
-            aria-label="Suite description"
-          />
+          {/* The hidden copy of the text gives the box its height, so a long description wraps. */}
+          <div className="suite-description-grow" data-value={suite.description}>
+            <textarea
+              ref={descRef}
+              className="suite-description"
+              rows={1}
+              value={suite.description}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const next = raw.replace(/[\r\n]+/g, " ");
+                if (next !== raw && e.target.selectionStart !== null) {
+                  descCaretRef.current = raw.slice(0, e.target.selectionStart).replace(/[\r\n]+/g, " ").length;
+                }
+                onChange({ ...suite, description: next });
+              }}
+              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+              placeholder="Add a description"
+              aria-label="Suite description"
+            />
+          </div>
         </div>
         <span className="flex-gap" />
         {props.notice && (
@@ -325,7 +353,7 @@ export function SuiteEditor(props: Props) {
         )}
       </div>
 
-      <div className="suite-steps">
+      <div className="suite-steps" ref={stepsScrollRef}>
         <div className="suite-steps-inner" ref={stepsRef}>
           <div className="visually-hidden" aria-live="assertive" role="status">
             {announcement}
@@ -503,7 +531,7 @@ function CaseSummary({ testCase: c, latest, tried, currentEnvironment, locked, o
     <div className={`case-card ${failed ? "failed" : ""} ${c.enabled ? "" : "skipped"}`}>
       <div className="case-card-head">
         <input type="checkbox" checked={c.enabled} disabled={locked} onChange={(e) => onToggle(e.target.checked)} aria-label={`Include ${c.name}`} title={locked ? "Edits apply to the next run" : "Include in runs"} />
-        <button className="case-open" onClick={onOpen} title={`Open ${c.name}`}>
+        <button className="case-open" onClick={onOpen} title={`Open ${c.name}\n${c.request.url}`}>
           <span className="case-name">{c.name}</span>
           <span className={`method m-${c.request.method.toLowerCase()}`}>{c.request.method}</span>
           <span className="case-path mono">

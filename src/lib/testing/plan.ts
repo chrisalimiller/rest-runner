@@ -8,6 +8,9 @@ export interface PlanEstimate {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+/** A count of cases times rows: each time a case runs is one case run. */
+export const caseRunsLabel = (n: number) => plural(n, "case run");
+
 /** The most times a suite can repeat (Run settings allow 1 to this). */
 export const MAX_REPEAT = 1000;
 
@@ -44,7 +47,7 @@ export function plannedCases(cases: TestCase[], iterations: number): number {
   return before.length + after.length + each.length * iterations;
 }
 
-/** "36 cases planned (12 rows × 3 cases × 1 repeat)". With no CSV the rows part is left out. Setup and teardown run once per run, not once per repeat. */
+/** "36 case runs planned (12 rows × 3 cases × 1 repeat)". With no CSV the rows part is left out. Setup and teardown run once per run, not once per repeat. */
 export function planEstimate(rows: number | null, enabledCases: number, repeat: number, setup = 0, teardown = 0): PlanEstimate {
   const times = clampRepeat(repeat);
   const data = rows !== null && rows > 0 ? rows : null;
@@ -55,5 +58,5 @@ export function planEstimate(rows: number | null, enabledCases: number, repeat: 
     teardown > 0 ? `${teardown} teardown` : null,
     [data !== null ? plural(data, "row") : null, plural(enabledCases, "case"), plural(times, "repeat")].filter(Boolean).join(" × "),
   ].filter(Boolean);
-  return { total, text: `${plural(total, "case")} planned (${parts.join(" + ")})` };
+  return { total, text: `${caseRunsLabel(total)} planned (${parts.join(" + ")})` };
 }

@@ -408,7 +408,7 @@ export function TestingApp({ active, shell, command }: Props) {
         onEnvChange={setActiveEnvironmentId}
         envTitle="The whole app uses this environment. Environments are edited in Requests mode."
       />
-      <div ref={layoutRef} data-sidebar-animate={navAnimating ? "true" : undefined} className={`runbook ${openRunId !== null ? "with-report" : ""} ${navCollapsed ? "nav-collapsed" : ""}`} style={{ "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}>
+      <div ref={layoutRef} data-sidebar-animate={navAnimating ? "true" : undefined} className={`runbook ${openRunId !== null || !suite ? "no-last-run" : ""} ${navCollapsed ? "nav-collapsed" : ""}`} style={{ "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}>
         {!navCollapsed && <div className="nav-resize" {...navHandleProps(nav)} />}
         <TestingSidebar
           collapsed={navCollapsed}
@@ -513,15 +513,14 @@ export function TestingApp({ active, shell, command }: Props) {
         ) : (
           <main className="suite-doc testing-empty">
             <div>
-              <h2>Testing</h2>
-              <p className="muted">Checks and data-driven suites live here. To run things in order, on a schedule or with branches, use Flows.</p>
-              <p className="muted">
-                Build suites of test cases from your saved requests, add assertions and scripts, and run them in order, in parallel, or once per CSV row.
-              </p>
-              {suites.length === 0 && <p className="muted">Create a suite, then add cases from saved requests.</p>}
+              {suites.length > 0 ? (
+                <h2>Select a suite</h2>
+              ) : (
+                <p className="muted">Build suites of test cases from your saved requests and check each response.</p>
+              )}
               {notice && <p className="small notice">{notice}</p>}
-              <button className="send" onClick={createSuite}>
-                Create a test suite
+              <button className="secondary" onClick={createSuite}>
+                {suites.length > 0 ? "New suite" : "Create a test suite"}
               </button>
             </div>
           </main>

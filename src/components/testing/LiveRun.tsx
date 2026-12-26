@@ -1,5 +1,6 @@
 import type { RunEnvironment } from "../../lib/runEnvironment";
 import { useEffect, useState } from "react";
+import { caseRunsLabel } from "../../lib/testing/plan";
 import { iterationText } from "../../lib/testing/caseStatus";
 import type { CaseResult, SuiteRunEnd } from "../../lib/testing/types";
 import { CaseResultView } from "./CaseResultView";
@@ -49,7 +50,7 @@ export function LiveRun({ live, onOpenReport, compact = false }: { live: LiveRun
         <div className="last-run-big">
           <span className={`mono big-num ${failed ? "tone-bad" : "tone-ok"}`}>{done - failed}</span>
           <span className="muted">
-            passed of {done} done · {live.planned} planned
+            passed of {caseRunsLabel(done)} done · {live.planned} planned
           </span>
         </div>
         <div className="progress-bar">
@@ -88,7 +89,7 @@ export function LiveRun({ live, onOpenReport, compact = false }: { live: LiveRun
       </div>
       <div className="progress-stats small">
         <span>
-          {done} / {live.planned} cases
+          {done} / {caseRunsLabel(live.planned)}
         </span>
         <span className="status ok">{done - failed} passed</span>
         <span className={failed ? "status bad" : "muted"}>{failed} failed</span>

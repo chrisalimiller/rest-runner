@@ -78,7 +78,7 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
           ))}
           {child && (
             <p className="muted">
-              {child.passed} of {child.completed} case{child.completed === 1 ? "" : "s"} passed · {child.checksPassed} of {child.checksPassed + child.checksFailed} checks
+              {child.passed} of {child.completed} case run{child.completed === 1 ? "" : "s"} passed · {child.checksPassed} of {child.checksPassed + child.checksFailed} checks
             </p>
           )}
           {step.attempts && step.attempts.length > 1 && (
