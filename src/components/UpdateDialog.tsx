@@ -8,6 +8,7 @@ import { isBusy } from "../lib/busyWork";
 import { canUpdate, checkForUpdate, installedVersion, type FoundUpdate } from "../lib/updater";
 import { downloadPercent, plainNotes, releaseDate, versionLabel, type UpdateInfo, type UpdateState } from "../lib/updates";
 import { ShortcutsList } from "./shell/ShortcutsList";
+import { APP_NAME } from "../lib/identity";
 import { loadConfirmProduction, saveConfirmProduction } from "../lib/productionGuard";
 import { setRainbowBrackets } from "../lib/rainbowBrackets";
 import { useRainbowBrackets } from "./useRainbowBrackets";
@@ -131,7 +132,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal label="Settings" onClose={close} className="update-modal">
       <div className="modal-head">
-        <h3>Settings</h3>
+        <h3>Settings <span className="brand-beta">Beta</span></h3>
         <button className="icon-btn" onClick={close} aria-label="Close" disabled={working}>
           <CloseIcon />
         </button>
@@ -190,7 +191,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
           </>}
           {page === "shortcuts" && <><h4>Keyboard shortcuts</h4><ShortcutsList /></>}
           {page === "about" && <>
-            <h4>About REST Runner</h4>
+            <h4>About {APP_NAME}</h4>
             <div className="settings-version"><p>Installed version <strong>{versionLabel(version) || "unknown"}</strong></p><UpdateStatus state={state} supported={supported} /></div>
           </>}
         </div>
@@ -203,7 +204,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
 }
 
 function UpdateStatus({ state, supported }: { state: UpdateState; supported: boolean }) {
-  if (!supported) return <p className="muted">Updates work in installed builds only.</p>;
+  if (!supported) return <p className="muted">Beta builds are installed by hand. This app never checks for updates, and keeps its own data and keychain entries, apart from REST Runner.</p>;
   switch (state.kind) {
     case "idle":
       return <p className="muted">REST Runner only looks for a new version when you click Check for updates.</p>;
@@ -288,9 +289,11 @@ function Actions({ state, supported, onClose, onCheck, onInstall, onConfirm, onB
       <button className="secondary" onClick={onClose}>
         Close
       </button>
-      <button className="primary" onClick={onCheck} disabled={!supported || state.kind === "checking"}>
-        {state.kind === "error" ? "Try again" : "Check for updates"}
-      </button>
+      {supported && (
+        <button className="primary" onClick={onCheck} disabled={state.kind === "checking"}>
+          {state.kind === "error" ? "Try again" : "Check for updates"}
+        </button>
+      )}
     </>
   );
 }

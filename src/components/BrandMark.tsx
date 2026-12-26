@@ -1,3 +1,5 @@
+import { APP_NAME } from "../lib/identity";
+
 /**
  * The REST Runner mark: a runner between JSON braces (4:3, viewBox 0 0 64 48).
  * Braces use --brand, the runner uses --text. Use it at least 20px tall; smaller, use the app icon.
@@ -31,13 +33,16 @@ export function BrandMark({ height = 22, title }: { height?: number; title?: str
   );
 }
 
-/** Mark plus the name "rest-runner" in monospace, with the hyphen in --brand. Used in the top bar. */
+/** Mark plus the name "rest-runner" in monospace, with the hyphen in --brand, and "Beta" under it. Used in the top bar. */
 export function BrandLockup() {
   return (
-    <div className="brand-lockup" role="img" aria-label="REST Runner">
+    <div className="brand-lockup" role="img" aria-label={APP_NAME}>
       <BrandMark height={22} />
       <span className="brand-name" aria-hidden>
         rest<span className="brand-hyphen">-</span>runner
+      </span>
+      <span className="brand-beta" aria-hidden>
+        Beta
       </span>
     </div>
   );

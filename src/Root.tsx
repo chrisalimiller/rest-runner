@@ -172,7 +172,6 @@ export default function Root() {
       if (init) (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true }));
     };
     void import("@tauri-apps/api/event").then(({ listen }) => {
-      void listen("open-update-dialog", () => openUpdateDialog()).then(keep);
       void listen<string>("menu-shortcut", (e) => run(e.payload)).then(keep);
     });
     return () => {

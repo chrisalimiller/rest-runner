@@ -1,5 +1,7 @@
 <p align="center"><img src="brand/app-icon.png" alt="" width="88"></p>
 <h1 align="center">REST Runner</h1>
+
+> **This branch is REST Runner Beta.** It installs beside REST Runner with its own data and keychain entries. It never checks for updates: beta builds are installed by hand (`npm run tauri build`).
 <p align="center">Send a request. Send it for every row of a CSV. Test it. Chain it.<br>A lightweight, local desktop app for macOS and Windows.</p>
 
 <p align="center">
@@ -68,6 +70,8 @@ Builds are not signed with a paid certificate yet:
 - **Windows:** on the SmartScreen prompt, click **More info**, then **Run anyway**.
 
 ### Updating REST Runner
+
+The beta does not update itself: install a newer beta build by hand. The rest of this section is about REST Runner.
 
 Updating is manual and never automatic. Click the info button in the top bar (Settings), open **About & updates** and press **Check for updates**; **Download and install** installs the newer release and restarts the app, and your saved data stays. Updates work in installed builds only, and versions before v0.3.0 need one manual install first. Details: [Updating](docs/getting-started.md#updating-rest-runner).
 
