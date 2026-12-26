@@ -1748,7 +1748,7 @@ export default function App({ active = true, shell, command }: Props) {
             }
             menuItems={[
               { label: "Save",
-                  mark: savedVersion && isDirty ? <DotIcon size={7} label="•" /> : undefined, hint: `${MOD_KEY} S`, onSelect: saveCurrent },
+                mark: savedVersion && isDirty ? <DotIcon size={7} label="•" /> : undefined, hint: `${MOD_KEY} S`, onSelect: saveCurrent },
               ...(located?.kind === "request" || located?.kind === "example"
                 ? [{ label: "Save as example", title: "Keep the current payload as a named example of this request", onSelect: () => startExample(located.node.id) }]
                 : []),
@@ -2029,9 +2029,10 @@ export default function App({ active = true, shell, command }: Props) {
         <EnvironmentEditor
           environments={environments}
           activeId={activeEnvId}
-          onChange={(envs) => {
-            setEnvironments(envs);
-            if (activeEnvId && !envs.some((e) => e.id === activeEnvId)) setActiveEnvironmentId(null);
+          onChange={(change) => {
+            setEnvironments(change);
+            // A function only ever puts something back.
+            if (typeof change !== "function" && activeEnvId && !change.some((e) => e.id === activeEnvId)) setActiveEnvironmentId(null);
           }}
           onClose={() => setShowEnvEditor(false)}
           focusVarId={focusVarId}

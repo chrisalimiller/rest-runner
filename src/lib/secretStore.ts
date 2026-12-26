@@ -25,6 +25,8 @@ const deleted = new Set<string>();
 /** Deletes and clears made before the first successful load: applied right after it (never written before). */
 const pendingDeletes = new Set<string>();
 const pendingClears = new Map<string, Set<string>>();
+/** Undos waiting for the values the first load is about to drop for them (see `holdSecrets`). */
+const holds = new Set<{ envId: string; varId?: string; values: Map<string, string> }>();
 /** What the keychain is known to hold (read at load, or written successfully): envId -> varId -> value. */
 const persisted = new Map<string, Map<string, string>>();
 /** Counts successful keychain loads; environments hydrated at an older epoch must not delete secrets. */
@@ -131,7 +133,8 @@ async function load(): Promise<void> {
       // failed load (never as an empty one: an empty load would let later writes replace stored secrets).
       if (known.length === 0) throw e;
     }
-    const ids = [...new Set([...indexed, ...known])];
+    // A deleted environment is no longer in local storage, so ask for it by name: its secrets must still leave.
+    const ids = [...new Set([...indexed, ...known, ...pendingDeletes, ...pendingClears.keys()])];
     const stored = new Map<string, Record<string, string>>();
     for (const id of ids) stored.set(id, parseEnv(await backend.readEnv(id)));
     // Hydrate: stored values fill in, values edited this session win.
@@ -143,6 +146,9 @@ async function load(): Promise<void> {
     }
     loaded = true;
     epoch++;
+    for (const hold of holds) {
+      for (const [k, v] of cache.get(hold.envId) ?? []) if (v && (hold.varId === undefined || hold.varId === k)) hold.values.set(k, v);
+    }
     // Edits made while the keychain was unread: apply them now that stored values are known.
     for (const id of pendingDeletes) {
       cache.delete(id);
@@ -353,6 +359,30 @@ export function keepSecrets(envId: string, varIds: readonly string[]): void {
   for (const k of varIds) pendingClears.get(envId)?.delete(k);
 }
 
+/** What a delete made before the keychain was read can give back to its Undo. */
+export interface HeldSecrets {
+  get(varId: string): string;
+  /** Call once the Undo is used or gone. */
+  release(): void;
+}
+
+/**
+ * For a delete that can be undone, of one variable or (without `varId`) a whole environment. A value not read yet
+ * is read and dropped by the first load, so it is copied here, in memory only, until `release`. After that load the
+ * deleted rows hold their own values and there is nothing to keep.
+ */
+export function holdSecrets(envId: string, varId?: string): HeldSecrets {
+  const hold = { envId, varId, values: new Map<string, string>() };
+  if (!loaded && !browser) holds.add(hold);
+  return {
+    get: (id) => hold.values.get(id) ?? "",
+    release: () => {
+      holds.delete(hold);
+      hold.values.clear();
+    },
+  };
+}
+
 export function deleteEnv(envId: string): void {
   cache.delete(envId);
   dirty.delete(envId);
@@ -441,6 +471,7 @@ export function resetSecretStoreForTests(): void {
   deleted.clear();
   pendingDeletes.clear();
   pendingClears.clear();
+  holds.clear();
   persisted.clear();
   epoch = 0;
   if (repumpTimer !== null) clearTimeout(repumpTimer);
