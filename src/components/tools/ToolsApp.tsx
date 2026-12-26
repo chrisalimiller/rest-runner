@@ -701,11 +701,15 @@ export function ToolsApp({ active, shell, command }: Props) {
       return;
     }
     const example = sampleTool();
-    updateLibrary((now) => ({
+    const withExample = (now: LibraryState): LibraryState => ({
       ...now,
       collections: now.collections.some((c) => c.name === SAMPLE_COLLECTION_NAME) ? now.collections : [...now.collections, sampleCollection()],
       tools: now.tools.some((t) => t.id === example.id) ? now.tools : [...now.tools, example],
-    }));
+    });
+    if (!updateLibrary(withExample, { onlyIfStored: true })) {
+      setNotice("Could not add the example: local storage is full.");
+      return;
+    }
     setOpenToolId(example.id);
     setMode("use");
   };
