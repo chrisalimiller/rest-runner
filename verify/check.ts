@@ -39,7 +39,7 @@ class Api {
 }
 
 /** The app in one browser session. */
-class App {
+export class App {
   constructor(
     readonly page: Page,
     private readonly shots: string,

@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { environments, expect, test } from "../check";
+import { environments, expect, test, type App } from "../check";
 import type { Environment } from "../../src/lib/environments";
 
 const TOKEN = "demo-token-1234567890";
@@ -150,8 +150,7 @@ test("R02-U27: delete has its own column and Undo puts the variable back", async
 
   // Undo still works after the dialog closed, and keeps what changed since.
   await dialog.getByRole("button", { name: "Remove row 3" }).click();
-  // The notice sits over Done, so close from the header.
-  await dialog.getByRole("button", { name: "Close" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
   await app.page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(async () => (await app.stored<Environment[]>("environments"))[0].vars.map((v) => v.key)).toEqual(before);
 });
@@ -174,3 +173,125 @@ test("R35: the preview masks a bearer token until asked", async ({ app }) => {
   await app.root.getByRole("tab", { name: /^Auth/ }).click();
   await expect(app.root.locator(`input[value="${TOKEN}"]`)).toHaveCount(1);
 });
+
+/** The one notice has settled and does not overlap the button. */
+async function expectClear(app: App, button: Locator) {
+  await expect
+    .poll(async () => {
+      const a = await app.page.locator(".toast").boundingBox();
+      const b = await button.boundingBox();
+      return !!a && !!b && (a.x >= b.x + b.width || a.x + a.width <= b.x || a.y >= b.y + b.height || a.y + a.height <= b.y);
+    })
+    .toBe(true);
+}
+
+/** Deletes a variable in Environments, so a notice is up over an open dialog. */
+async function deleteVariable(app: App) {
+  await app.open({ environments: withSecret });
+  await app.page.getByRole("button", { name: "Edit environments" }).click();
+  const dialog = app.page.getByRole("dialog", { name: "Environments" });
+  await settle(dialog);
+  await dialog.getByRole("button", { name: "Remove row 3" }).click();
+  await expect(app.page.locator(".toast")).toBeVisible();
+  return dialog;
+}
+
+/** What has focus: in the dialog, in the notices, or anywhere else (the page behind). */
+const focusPlace = (app: App) =>
+  app.page.evaluate(() => {
+    const el = document.activeElement;
+    return el?.closest(".toast-region") ? "notice" : el?.closest('[role="dialog"]') ? "dialog" : "outside";
+  });
+
+/** Presses `key` until `target` has focus, and fails if focus ever lands behind the dialog. */
+async function tabTo(app: App, key: "Tab" | "Shift+Tab", target: Locator) {
+  for (let i = 0; i < 60; i++) {
+    await app.page.keyboard.press(key);
+    expect(await focusPlace(app)).not.toBe("outside");
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+  }
+  throw new Error(`${key} never reached ${target}`);
+}
+
+test("a dialog's notice is reachable with Tab, and back", async ({ app }) => {
+  const dialog = await deleteVariable(app);
+  const undo = app.page.getByRole("button", { name: "Undo" });
+  // Another Dismiss sits behind the dialog, so take the notice's own.
+  const dismiss = app.page.locator(".toast").getByRole("button", { name: "Dismiss" });
+  const close = dialog.getByRole("button", { name: "Close" });
+  const done = dialog.getByRole("button", { name: "Done" });
+
+  await done.focus();
+  await tabTo(app, "Tab", undo);
+  await tabTo(app, "Tab", dismiss);
+  await app.page.keyboard.press("Tab");
+  expect(await focusPlace(app)).toBe("dialog");
+  await app.page.keyboard.press("Shift+Tab");
+  await expect(dismiss).toBeFocused();
+  await tabTo(app, "Shift+Tab", done);
+
+  // All the way round, never behind the dialog.
+  await close.focus();
+  for (let i = 0; i < 45; i++) {
+    await app.page.keyboard.press("Tab");
+    expect(await focusPlace(app)).not.toBe("outside");
+  }
+});
+
+test("Undo from the keyboard restores the variable and focus stays in the dialog", async ({ app }) => {
+  const dialog = await deleteVariable(app);
+  await tabTo(app, "Tab", app.page.getByRole("button", { name: "Undo" }));
+  await app.page.keyboard.press("Enter");
+  await expect(dialog.getByRole("textbox", { name: "pageSize value" })).toHaveValue("25");
+  await expect(app.page.locator(".toast")).toHaveCount(0);
+  expect(await focusPlace(app)).toBe("dialog");
+});
+
+test("Escape in a notice goes back to the dialog and leaves it open", async ({ app }) => {
+  const dialog = await deleteVariable(app);
+  await dialog.getByRole("button", { name: "Done" }).focus();
+  await tabTo(app, "Tab", app.page.getByRole("button", { name: "Undo" }));
+  await app.page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(app.page.locator(".toast")).toBeVisible();
+  expect(await focusPlace(app)).toBe("dialog");
+  await app.page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("a screen reader finds a dialog's notice inside the dialog", async ({ app }) => {
+  await deleteVariable(app);
+  const cdp = await app.page.context().newCDPSession(app.page);
+  const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+  const byId = new Map(nodes.map((n) => [n.nodeId, n]));
+  /** The dialog a button belongs to for a screen reader, which reads nothing outside an `aria-modal` one. */
+  const dialogsOf = (button: string) =>
+    nodes
+      .filter((n) => !n.ignored && n.role?.value === "button" && n.name?.value === button)
+      .map((n) => {
+        let node: typeof n | undefined = n;
+        while (node && node.role?.value !== "dialog") node = byId.get(node.parentId ?? "");
+        return node?.name?.value;
+      });
+  for (const button of ["Done", "Undo", "Dismiss"]) expect(dialogsOf(button), button).toContain("Environments");
+  expect(dialogsOf("Edit environments")).toEqual([undefined]);
+});
+
+for (const [width, height] of [
+  [1280, 850],
+  [900, 600],
+]) {
+  test(`a notice covers no footer button in Environments or Settings (${width}x${height})`, async ({ app }) => {
+    await app.page.setViewportSize({ width, height });
+    const dialog = await deleteVariable(app);
+    const done = dialog.getByRole("button", { name: "Done" });
+    await expectClear(app, done);
+    await app.shot(`notice-environments-${width}`);
+    await done.click();
+    await app.page.getByRole("button", { name: "Settings and about" }).click();
+    const settings = app.page.getByRole("dialog", { name: "Settings" });
+    await settle(settings);
+    await expectClear(app, settings.locator(".update-foot").getByRole("button", { name: "Close" }));
+    await app.shot(`notice-settings-${width}`);
+  });
+}
