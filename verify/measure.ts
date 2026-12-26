@@ -100,6 +100,10 @@ export const test = base.extend<{ measure: (name: string, step: Step) => Promise
     },
     { scope: "test", timeout: 30 * 60_000 },
   ],
+  // It would wait for a turn that this test holds itself, and every other agent with it.
+  separate: async () => {
+    throw new Error("A measured test cannot use `separate`. Put it in a file of its own, with `test` from ../check.");
+  },
   /** Repeats a step and fails when a number is over its limit. The numbers are stored with the result. */
   measure: async ({ app }, use, info) => {
     await use(async (name, step) => {

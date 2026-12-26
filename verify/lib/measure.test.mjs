@@ -110,3 +110,18 @@ it("a measure waits for each running check once, however many others are waiting
   expect(passed).toBeLessThanOrEqual(14);
   await until(idle);
 }, 30_000);
+
+it("a check that takes a page turn and then the separate one never blocks a measure", async () => {
+  const running = await takeTurn("page");
+  const measure = takeMeasureTurn().then((release) => release());
+  await until(async () => (await pools()).page.waiting > 0);
+  const check = (async () => {
+    const page = await takeTurn("page");
+    const separate = await takeTurn("separate");
+    separate();
+    page();
+  })();
+  running();
+  await Promise.all([measure, check]);
+  await until(idle);
+}, 10_000);

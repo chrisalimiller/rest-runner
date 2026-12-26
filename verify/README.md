@@ -66,8 +66,9 @@ task over 50 ms and the elements that match `count`, and fails on a number over 
 See `checks/measure-tools.check.ts` and the comments in `measure.ts`.
 
 Frames are 16.7 ms apart at best in this browser. A time ends on a frame, so it moves in steps of one: compare medians,
-not single repetitions. Programs outside the service,
-such as an editor or a `vitest` started by hand, still disturb a measure. Keep limits far above the usual number.
+not single repetitions. Programs outside the service, such as an editor or a `vitest` started by hand, still disturb a
+measure and can double a time. Set a limit at about three times the usual number, and prove that it catches a slowdown.
+A step cannot load the page again, and a measured test cannot use `separate`.
 
 ## What it cannot prove
 
