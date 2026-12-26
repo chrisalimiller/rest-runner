@@ -277,3 +277,67 @@ test("Retry on a failed Build card asks before sending to production", async ({ 
   await dialog.getByRole("button", { name: "Run with sample on Production" }).click();
   await expect.poll(() => api.calls).toEqual(["GET /production/people/7", "GET /production/people/7"]);
 });
+
+test("Retry on one failed item in a Build table cell asks before sending to production", async ({ app, api }) => {
+  const perItemTool: Tool = {
+    id: "people-roles",
+    name: "People roles",
+    description: "",
+    inputs: [],
+    calls: [
+      {
+        id: "list-call",
+        name: "List",
+        requestId: "list-people",
+        mappings: {},
+        write: false,
+        lists: [{ id: "people", name: "People", path: "$.people", labelPath: "$.name", choose: { kind: "none" } }],
+      },
+      {
+        id: "detail-call",
+        name: "Detail",
+        requestId: "get-person",
+        mappings: { id: { call: { callId: "list-call", path: "$.id", list: { listId: "people", item: { kind: "each" } } } } },
+        write: false,
+      },
+    ],
+    blocks: [
+      {
+        id: "people-table",
+        type: "table",
+        title: "People",
+        callId: "list-call",
+        listId: "people",
+        fields: [
+          { path: "$.name", label: "Name", format: "text" },
+          { path: "$.role", label: "Role", format: "text", callId: "detail-call" },
+        ],
+        row: 0,
+        span: 12,
+      },
+    ],
+    settings: { environment: { kind: "follow" }, runOnOpen: false, keepHistory: false },
+  };
+  api.on("GET /production/people", { json: { people: [{ id: "1", name: "Ada" }, { id: "2", name: "Grace" }] } });
+  api.on("GET /production/people/1", { json: { role: "Engineer" } });
+  api.on("GET /production/people/2", { status: 500, json: { error: "down" } });
+  await app.page.setViewportSize({ width: 1280, height: 850 });
+  await app.open({ section: "tools", environment: "production", theme: "light", tools: [perItemTool], more: { "tool-open": perItemTool.id, "tools-mode": "build", "confirm-production": true } });
+  await app.root.getByRole("button", { name: /^Run with sample/ }).click();
+  const dialog = app.page.getByRole("dialog", { name: /^Run with sample.*Production/ });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Run with sample on Production" }).click();
+  const retryBtn = app.root.locator(".tool-item-failed").getByRole("button", { name: "Retry", exact: true });
+  await expect(retryBtn).toBeVisible();
+  await expect.poll(() => api.calls.length).toBe(3);
+  const initialCalls = [...api.calls];
+  await retryBtn.click();
+  await expect.poll(async () => (await dialog.isVisible()) || api.calls.length > 3).toBe(true);
+  expect(api.calls).toEqual(initialCalls);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(api.calls).toEqual(initialCalls);
+  await retryBtn.click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Run with sample on Production" }).click();
+  await expect.poll(() => api.calls).toEqual([...initialCalls, "GET /production/people/2"]);
+});

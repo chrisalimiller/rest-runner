@@ -385,10 +385,16 @@ export function ToolsApp({ active, shell, command }: Props) {
     await sendOne();
   };
   /** Retry in a table cell: sends only that item of a call that runs once per item. */
-  const retryItem = async (s: ToolSession, t: Tool, callId: string, index: number, shared: boolean) => {
+  const retryItem = async (s: ToolSession, t: Tool, callId: string, index: number, shared: boolean, ask?: (env: EnvironmentDeps, go: () => void) => void) => {
     const env = sendingTo(t);
     if (!env) return;
-    await s.retryItem(t, callId, index, { ...env, findRequest: readRequests(), send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
+    if (ask && answersElsewhere(s.getState(), { id: env.environmentId, name: env.environmentName }) !== null) return;
+    const sendOne = () => s.retryItem(t, callId, index, { ...env, findRequest: readRequests(), send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
+    if (ask) {
+      ask(env, () => void sendOne());
+      return;
+    }
+    await sendOne();
   };
   /** A different row for a pick-a-row call, or a different item of one list: only the calls that read from it run again. */
   const changeRow = async (s: ToolSession, t: Tool, callId: string, index: number | null, listId: string | undefined, shared: boolean) => {
@@ -901,7 +907,10 @@ export function ToolsApp({ active, shell, command }: Props) {
                     const target = draft ?? tool;
                     void retry(buildSession, target, callId, () => void runSample(target), false, (env, go) => sampleConfirm.startOrAsk(env.environment, "Run with sample", target.name, go));
                   },
-                  onRetryItem: (callId, index) => void retryItem(buildSession, draft ?? tool, callId, index, false),
+                  onRetryItem: (callId, index) => {
+                    const target = draft ?? tool;
+                    void retryItem(buildSession, target, callId, index, false, (env, go) => sampleConfirm.startOrAsk(env.environment, "Run with sample", target.name, go));
+                  },
                   onRunAction: (callId) => void runAction(buildSession, draft ?? tool, callId),
                   guard,
                   environmentId: toolEnvironmentId,
