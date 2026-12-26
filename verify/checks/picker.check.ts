@@ -87,7 +87,8 @@ for (const theme of ["dark", "light"] as const) {
     await app.shot(`small-hover-${theme}`);
     await app.page.keyboard.press("ArrowDown");
     await app.shot(`small-focus-${theme}`);
-    await app.root.locator("th.capture-col").first().scrollIntoViewIfNeeded();
+    await app.root.locator(".batch-results .results-scroll").evaluate((el) => (el.scrollLeft = el.scrollWidth));
+    await expect(app.root.locator(".batch-results th.capture-col").last()).toBeInViewport({ ratio: 1 });
     await app.shot(`small-columns-${theme}`);
 
     // The columns are in the saved run and in the request's rules.
