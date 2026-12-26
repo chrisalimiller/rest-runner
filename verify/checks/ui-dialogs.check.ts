@@ -286,6 +286,7 @@ for (const [width, height] of [
     const dialog = await deleteVariable(app);
     const done = dialog.getByRole("button", { name: "Done" });
     await expectClear(app, done);
+    await expectClear(app, dialog.getByRole("button", { name: "+ New environment" }));
     await app.shot(`notice-environments-${width}`);
     await done.click();
     await app.page.getByRole("button", { name: "Settings and about" }).click();

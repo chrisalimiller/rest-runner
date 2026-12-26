@@ -36,7 +36,7 @@ export function useToast(): ToastApi {
 const EASE = [0.23, 1, 0.32, 1] as const;
 
 /** The docked rows of actions that can sit at the bottom left: sidebars, panels, the save bar and dialogs. */
-const FOOTERS = ".side-foot, .certs-panel-foot, .variables-panel-foot, .unsaved-bar, .flow-panel-foot, .modal-foot, .dlg-foot, .dialog-actions, .curl-foot, .update-foot, .production-confirm-actions";
+const FOOTERS = ".side-foot, .certs-panel-foot, .variables-panel-foot, .unsaved-bar, .flow-panel-foot, .modal-foot, .dlg-foot, .dlg-side-foot, .dialog-actions, .curl-foot, .update-foot, .production-confirm-actions";
 
 /** Keeps the notices off those footers while any notice is up, as dialogs and panels come and go. */
 function useClearOfFooters(region: React.RefObject<HTMLDivElement | null>, showing: boolean) {
