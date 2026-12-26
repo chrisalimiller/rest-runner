@@ -11,7 +11,11 @@ test("runs a suite and tells a passed case from a failed one", async ({ app, api
   api.on("GET /local/people/2", { json: { name: "Someone else" } });
   await app.open({ ...seed, suites: [smoke] });
   await app.root.getByRole("button", { name: "Run suite" }).click();
-  await expect(app.root.getByText("1 failed").first()).toBeVisible();
+  // The panel of the finished run. A hidden option in the run picker also says "1 failed".
+  const last = app.root.getByRole("complementary", { name: "Last run" });
+  await expect(last.getByText("of 2 case runs passed")).toBeVisible();
+  await expect(last.locator(".big-num")).toHaveText("1");
+  await expect(last.getByRole("button", { name: /Alan is found/ })).toBeVisible();
   await expect(app.root.getByRole("button", { name: /Open report/ }).first()).toBeVisible();
   expect(api.calls).toEqual(["GET /local/people/1", "GET /local/people/2"]);
   await app.shot("finished");
