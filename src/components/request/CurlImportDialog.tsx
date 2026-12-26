@@ -12,6 +12,7 @@ import { Modal } from "../shell/Modal";
 import { RevealButton } from "../shell/RevealButton";
 import { WithPlaceholders } from "./RequestEditor";
 import "./curlImport.css";
+import { CloseIcon } from "../shell/Icons";
 
 /** What the person chose in the dialog. App turns it into tabs and saved requests. */
 export interface CurlImportChoice {
@@ -293,7 +294,7 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
           </button>
         )}
         <button className="icon-btn" onClick={onClose} aria-label="Close">
-          ×
+          <CloseIcon />
         </button>
       </div>
 

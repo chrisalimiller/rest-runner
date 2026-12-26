@@ -73,17 +73,17 @@ function firstFailing(result: CaseResult): Check | undefined {
   return result.checks.find((c) => !c.passed);
 }
 
-/** "✕ Response time less than 300 — got 412 (row 17)": the first failing check, or why the case failed. */
+/** "Response time less than 300 — got 412 (row 17)": the first failing check, or why the case failed. */
 export function failureLine(result: CaseResult): string {
   const where = whereLabel(result);
   const suffix = where ? ` (${where})` : "";
   const check = firstFailing(result);
   if (check) {
     const msg = check.message ? ` — ${check.message.replace(/^Got /, "got ")}` : "";
-    return `✕ ${check.name}${msg}${suffix}`;
+    return `${check.name}${msg}${suffix}`;
   }
-  if (!result.outcome) return `✕ Not sent${result.notes[0] ? ` — ${result.notes[0]}` : ""}${suffix}`;
-  return `✕ Failed${suffix}`;
+  if (!result.outcome) return `Not sent${result.notes[0] ? ` — ${result.notes[0]}` : ""}${suffix}`;
+  return `Failed${suffix}`;
 }
 
 /** A short reason for the failures list: the status code, the value seen, or "no response". */

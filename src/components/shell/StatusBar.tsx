@@ -4,7 +4,7 @@ import { MODES, nextModeIndex } from "../../lib/topBar";
 import { CERT_WARNING_DAYS, railBadge, useSectionStatus, type RailBadge, type RailItem, type StatusSection } from "../../lib/sectionStatus";
 import { toggleSidePanel, useSidePanels } from "../../lib/sidePanels";
 import { useRequestsSidebar } from "../../lib/requestsSidebar";
-import { FlowsIcon, LockIcon, RequestsIcon, SidebarIcon, TestingIcon, ToolsIcon } from "./Icons";
+import { FlowsIcon, LockIcon, RequestsIcon, SidebarIcon, TestingIcon, ToolsIcon, CrossIcon, DotIcon } from "./Icons";
 import { RunnerMark } from "./RunnerMark";
 import { nameFromVisible } from "./accessibleName";
 import { MOD_KEY, MODE_LABELS, type Mode } from "./TopBar";
@@ -27,7 +27,9 @@ function Badge({ badge }: { badge: RailBadge | null }) {
     <span className={`sb-dot tone-${badge.tone}`} aria-hidden />
   ) : (
     <span className={`sb-badge tone-${badge.tone}`} aria-hidden>
-      {badge.text}
+      {badge.text.replace(/[✕●]$/, "")}
+      {badge.text.endsWith("✕") && <CrossIcon size={9} />}
+      {badge.text.endsWith("●") && <DotIcon size={8} />}
     </span>
   );
 }
@@ -155,7 +157,7 @@ export function StatusBar({ section, onMode }: Props) {
           </button>
         ) : failedSection ? (
           <button type="button" className="sb-act bad" onClick={() => onMode(failedSection)} title={`Go to ${MODE_LABELS[failedSection]}`}>
-            <span aria-hidden>✕</span>
+            <span aria-hidden><CrossIcon size={10} /></span>
             <span className="sb-long">{failedText(failedSection)}</span>
           </button>
         ) : (

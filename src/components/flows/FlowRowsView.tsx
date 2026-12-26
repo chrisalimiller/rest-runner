@@ -7,6 +7,7 @@ import { filterRows, loopForStep, loopSteps, rowTiles, stepsForRow, type RowFilt
 import type { FlowStep, RowOutcome } from "../../lib/flows/types";
 import { Collapse } from "../Collapse";
 import { CaseResultView } from "../testing/CaseResultView";
+import { Mark } from "../shell/Icons";
 
 interface Props {
   steps: FlowStep[];
@@ -35,7 +36,7 @@ function RowStep({ step, onOpenChild }: { step: FlowStep; onOpenChild?: (i: numb
   return (
     <li className={`rows-step st-${step.status}`}>
       <button className="rows-step-head" onClick={() => expandable && setOpen((o) => !o)} aria-expanded={expandable ? open : undefined} disabled={!expandable}>
-        <span className={`flow-step-mark st-${step.status}`}>{mark}</span>
+        <span className={`flow-step-mark st-${step.status}`}><Mark glyph={mark} /></span>
         <span className="flow-step-name">{step.label}</span>
         <span className="muted small">{stepResultLabel(step)}</span>
         <span className="muted mono small">{formatMs(step.durationMs)}</span>
@@ -179,7 +180,7 @@ export function FlowRowsView({ steps, selectedStep, onOpenChild, onRerunFailed, 
               <tr key={o.row} className={picked?.row === o.row ? "selected" : ""} onClick={() => setRow(o.row)}>
                 <td className="muted">{o.row + 1}</td>
                 <td className={`status ${TONE[o.result]}`}>
-                  {MARK[o.result]} {o.result}
+                  <Mark glyph={MARK[o.result]} /> {o.result}
                 </td>
                 <td className="muted">{formatMs(o.durationMs)}</td>
                 <td className="small">{o.reason ?? ""}</td>

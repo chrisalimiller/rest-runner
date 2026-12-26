@@ -1,6 +1,6 @@
 import { triggerText } from "../../lib/flows/scheduleChip";
 import { OverflowMenu } from "../shell/OverflowMenu";
-import { TrashIcon } from "../shell/Icons";
+import { TrashIcon, Mark, ArrowLeftIcon } from "../shell/Icons";
 import { currentMasker, storedSecrets } from "../../lib/secrets";
 import { useEffect, useMemo, useState } from "react";
 import { formatMs } from "../../lib/earlierSends";
@@ -156,7 +156,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
     return (
       <section className="explorer">
         <button className="link-btn" onClick={onBack}>
-          ← Back to flow
+          <ArrowLeftIcon label="←" /> Back to flow
         </button>
         <p className="muted">This flow run could not be found. It may have been removed.</p>
       </section>
@@ -164,7 +164,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
 
   const childStep = child !== null ? steps.find((s) => s.index === child) : undefined;
   if (childStep?.child) {
-    return <TestRunExplorer preloaded={childStep.child} currentEnvironment={currentEnvironment ?? null} backLabel={`← Back to the flow run`} onBack={() => setChild(null)} />;
+    return <TestRunExplorer preloaded={childStep.child} currentEnvironment={currentEnvironment ?? null} backLabel="Back to the flow run" onBack={() => setChild(null)} />;
   }
 
   const hasRows = loopSteps(steps).length > 0;
@@ -186,7 +186,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
       <div className="explorer-head">
         <div>
           <button className="link-btn" onClick={onBack}>
-            ← Back to flow
+            <ArrowLeftIcon label="←" /> Back to flow
           </button>
           <h2>{run.flowName}</h2>
           <p className="muted small">
@@ -297,7 +297,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
                   <tr key={s.index} className={selected === s.index ? "selected" : ""} onClick={() => setSelected(s.index)}>
                     <td className="muted">{s.index + 1}</td>
                     <td className="col-step">
-                      <span className={`flow-step-mark st-${s.status}`}>{MARK[s.status]}</span> {s.label}
+                      <span className={`flow-step-mark st-${s.status}`}><Mark glyph={MARK[s.status]} /></span> {s.label}
                       <span className="muted small"> · {NODE_TYPE_LABELS[s.nodeType]}</span>
                     </td>
                     {hasWhere && <td className="muted small">{stepWhere(s)}</td>}

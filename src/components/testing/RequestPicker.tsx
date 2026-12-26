@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
 import { Modal } from "../shell/Modal";
+import { CloseIcon } from "../shell/Icons";
 
 interface Props {
   onPick: (requests: PickableRequest[]) => void;
@@ -21,7 +22,7 @@ export function RequestPicker({ onPick, onClose }: Props) {
       <div className="modal-head">
         <h3>Add saved requests as test cases</h3>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
-          ×
+          <CloseIcon />
         </button>
       </div>
       <div className="picker-body">

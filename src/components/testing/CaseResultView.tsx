@@ -3,6 +3,7 @@ import { useState } from "react";
 import { formatBytes, statusClass } from "../../lib/format";
 import type { CaseResult, ScriptOutput } from "../../lib/testing/types";
 import { BodyView } from "../BodyView";
+import { Mark } from "../shell/Icons";
 
 export type Tab = "checks" | "request" | "response" | "headers" | "scripts" | "vars";
 
@@ -92,7 +93,7 @@ export function CaseResultView({ result, title, initialTab = "checks" }: { resul
               <ul className="checks">
                 {result.checks.map((c, i) => (
                   <li key={i} className={c.passed ? "ok" : "bad"}>
-                    <span className="check-mark">{c.passed ? "✓" : "✕"}</span>
+                    <span className="check-mark"><Mark glyph={c.passed ? "✓" : "✕"} /></span>
                     <span className="check-name">{c.name}</span>
                     <span className="check-source muted small">{c.source === "assertion" ? "assertion" : c.source === "status" ? "status" : c.source}</span>
                     {c.message && <span className="check-message small">{c.message}</span>}

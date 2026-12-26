@@ -36,7 +36,7 @@ import { isPlainObject, isString, load, save } from "../../lib/storage";
 import { useScriptRunner } from "../../lib/testing/useScriptRunner";
 import type { CaseResult } from "../../lib/testing/types";
 import type { ShellCommand, ShellProps } from "../../Root";
-import { CopyIcon, TrashIcon } from "../shell/Icons";
+import { CopyIcon, TrashIcon, AlertIcon, ClockIcon, UndoIcon, RedoIcon, ExportIcon } from "../shell/Icons";
 import { OverflowMenu } from "../shell/OverflowMenu";
 import { useToast } from "../shell/Toast";
 import { MOD_KEY, TopBar } from "../shell/TopBar";
@@ -695,12 +695,12 @@ export function FlowsApp({ active, shell, command }: Props) {
                     )}
                     {selected && warningCount > 0 && (
                       <button className="warning-chip" onClick={closeSettings} title="Show the list of warnings">
-                        ⚠ {warningCount} warning{warningCount === 1 ? "" : "s"}
+                        <AlertIcon size={12} label="⚠" /> {warningCount} warning{warningCount === 1 ? "" : "s"}
                       </button>
                     )}
                     {chip && (
                       <label className={`schedule-chip ${chip.enabled ? "on" : "off"}`} title={`${chip.label} · ${chip.environment}${chip.next ? ` · ${chip.next}` : ""}${chip.count > 1 ? ` (first of ${chip.count} schedules)` : ""}. Runs only while the app is open.`}>
-                        <span aria-hidden>⏱</span>
+                        <ClockIcon size={12} />
                         <span className="schedule-text">
                           {chip.label} ·{" "}
                           {chip.env && chip.env.color && chip.env.color !== "none" && <span className="env-dot" style={{ background: ENV_COLOR_VARS[chip.env.color] }} aria-hidden />}
@@ -717,15 +717,15 @@ export function FlowsApp({ active, shell, command }: Props) {
                       </label>
                     )}
                     <button className="icon-btn" onClick={() => stepHistory("undo")} disabled={!flowStack || !canUndo(flowStack)} aria-label="Undo" title={`Undo (${MOD_KEY}+Z)`}>
-                      ↶
+                      <UndoIcon />
                     </button>
                     <button className="icon-btn" onClick={() => stepHistory("redo")} disabled={!flowStack || !canRedo(flowStack)} aria-label="Redo" title={`Redo (${MOD_KEY}+Shift+Z)`}>
-                      ↷
+                      <RedoIcon />
                     </button>
                     <OverflowMenu
                       label="Flow actions"
                       items={[
-                        { label: "Export", icon: "⇪", onSelect: () => void exportFlows([flow]), title: "Save this flow, with the suites and saved requests it runs, to a file" },
+                        { label: "Export", icon: <ExportIcon />, onSelect: () => void exportFlows([flow]), title: "Save this flow, with the suites and saved requests it runs, to a file" },
                         { label: "Duplicate", icon: <CopyIcon />, onSelect: () => duplicateFlow(flow) },
                         { label: "Delete flow", icon: <TrashIcon />, onSelect: () => deleteFlow(flow), danger: true, separated: true, disabled: flowRunning, title: flowRunning ? "Stop the run first" : "Its saved runs are kept" },
                       ]}

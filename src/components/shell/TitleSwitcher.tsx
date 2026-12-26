@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { ExitDiv } from "../ExitDiv";
 import { useEscape } from "../useEscape";
-import { ChevronDownIcon } from "./Icons";
+import { ChevronDownIcon, Mark } from "./Icons";
 
 export interface SwitcherItem {
   id: string;
   name: string;
   /** A short extra on the right, like the number of cases or steps. */
   detail?: string;
+  /** A status symbol shown before the detail. */
+  mark?: string;
 }
 
 interface Props {
@@ -104,7 +106,12 @@ export function TitleSwitcher({ noun, title, items, activeId, onOpen, onNew, onI
                 }}
               >
                 <span className="nav-row-name">{it.name || "(unnamed)"}</span>
-                {it.detail && <span className="nav-row-count">{it.detail}</span>}
+                {it.detail && (
+                  <span className="nav-row-count">
+                    {it.mark && <><Mark glyph={it.mark} size={10} /> </>}
+                    {it.detail}
+                  </span>
+                )}
               </button>
             ))}
           </div>

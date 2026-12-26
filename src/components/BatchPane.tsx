@@ -33,6 +33,7 @@ import { ScriptExportPanel } from "./ScriptExportPanel";
 import type { Environment } from "../lib/environments";
 import { captureRunEnvironment, type RunEnvironment } from "../lib/runEnvironment";
 import { RunEnvironmentLabel } from "./RunEnvironmentLabel";
+import { ArrowRightIcon } from "./shell/Icons";
 
 interface Props {
   def: RequestDef;
@@ -634,7 +635,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
               </div>
               {savedRunId && !running && (
                 <button className="link-btn" onClick={() => onOpenRun(savedRunId)}>
-                  Open in run explorer and export reports →
+                  Open in run explorer and export reports <ArrowRightIcon size={12} label="→" />
                 </button>
               )}
             </div>

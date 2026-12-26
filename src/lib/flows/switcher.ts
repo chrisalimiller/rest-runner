@@ -13,7 +13,7 @@ export function switcherTarget(value: string): SwitcherTarget {
 }
 
 /** The top bar's list: every flow and, where there is no side list to hold them, the flow runs after them. */
-export function switcherItems(flows: Flow[], runs: FlowRunSummary[]): { id: string; name: string; detail: string }[] {
+export function switcherItems(flows: Flow[], runs: FlowRunSummary[]): { id: string; name: string; detail: string; mark?: string }[] {
   return [
     ...flows.map((f) => ({
       id: switcherId({ kind: "flow", id: f.id }),
@@ -23,7 +23,8 @@ export function switcherItems(flows: Flow[], runs: FlowRunSummary[]): { id: stri
     ...runs.map((r) => ({
       id: switcherId({ kind: "run", id: r.id }),
       name: `Run: ${r.flowName}`,
-      detail: `${END_MARK[r.end]} ${whenLabel(r.startedAt)}`,
+      mark: END_MARK[r.end],
+      detail: whenLabel(r.startedAt),
     })),
   ];
 }

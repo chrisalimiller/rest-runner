@@ -11,7 +11,7 @@ import { NO_RETRY, type CaseResult, type CaseRuns, type TestCase } from "../../l
 import type { RequestDef } from "../../lib/types";
 import type { FlowUse } from "../../lib/flows/usedBy";
 import { RequestEditor, WithPlaceholders } from "../request/RequestEditor";
-import { ArrowDownIcon, CopyIcon, PlayFilledIcon, TrashIcon } from "../shell/Icons";
+import { ArrowDownIcon, CopyIcon, PlayFilledIcon, TrashIcon, CloseIcon, ArrowUpIcon, RetryIcon, ArrowRightIcon, ChevronDownIcon, CrossIcon, DotIcon } from "../shell/Icons";
 import { Modal } from "../shell/Modal";
 import { OverflowMenu } from "../shell/OverflowMenu";
 import { AssertionEditor } from "./AssertionEditor";
@@ -104,14 +104,14 @@ export function CaseEditor(props: Props) {
           <OverflowMenu
             label="Case actions"
             items={[
-              { label: "Move up", icon: "↑", onSelect: () => props.onMove(-1), disabled: props.index === 0 },
-              { label: "Move down", icon: "↓", onSelect: () => props.onMove(1), disabled: props.index === props.count - 1 },
+              { label: "Move up", icon: <ArrowUpIcon />, onSelect: () => props.onMove(-1), disabled: props.index === 0 },
+              { label: "Move down", icon: <ArrowDownIcon />, onSelect: () => props.onMove(1), disabled: props.index === props.count - 1 },
               { label: "Duplicate", icon: <CopyIcon />, onSelect: props.onDuplicate },
               ...(props.onRefreshFromSource
                 ? [
                     {
                       label: "Update from saved request",
-                      icon: "↻",
+                      icon: <RetryIcon />,
                       title: `Replace this case's request with the current version of "${props.sourceName}". Scripts and assertions are kept.`,
                       onSelect: refreshFromSource,
                     },
@@ -119,7 +119,7 @@ export function CaseEditor(props: Props) {
                 : []),
               ...(props.usedBy ?? []).map((u, i) => ({
                 label: `Open flow “${u.flowName}”`,
-                icon: "→",
+                icon: <ArrowRightIcon />,
                 title: "This case is a Run case step in that flow",
                 separated: i === 0,
                 onSelect: () => props.onOpenFlow?.(u.flowId, u.nodeId),
@@ -136,7 +136,7 @@ export function CaseEditor(props: Props) {
               label="More ways to try"
               triggerTitle="More ways to try"
               triggerClass="secondary split-caret"
-              trigger={<span aria-hidden>▾</span>}
+              trigger={<ChevronDownIcon />}
               disabled={props.first}
               ariaDisabled={props.trying}
               items={[
@@ -160,7 +160,7 @@ export function CaseEditor(props: Props) {
         </div>
       </div>
 
-      {latest && !latest.passed && <div className="case-failure mono">{failureLine(latest)}</div>}
+      {latest && !latest.passed && <div className="case-failure mono"><CrossIcon size={10} label="✕" /> {failureLine(latest)}</div>}
 
       <div className="case-card-body">
         <div className="case-request">
@@ -198,10 +198,10 @@ export function CaseEditor(props: Props) {
             Assertions {activeAssertions || ""}
           </button>
           <button role="tab" aria-selected={tab === "pre"} className={tab === "pre" ? "active" : ""} onClick={() => setTab("pre")}>
-            Pre-request{tc.preScript.trim() ? " •" : ""}
+            Pre-request{tc.preScript.trim() && <> <DotIcon size={7} label="•" /></>}
           </button>
           <button role="tab" aria-selected={tab === "post"} className={tab === "post" ? "active" : ""} onClick={() => setTab("post")}>
-            Post-response{tc.postScript.trim() ? " •" : ""}
+            Post-response{tc.postScript.trim() && <> <DotIcon size={7} label="•" /></>}
           </button>
         </div>
 
@@ -266,7 +266,7 @@ export function CaseEditor(props: Props) {
           <div className="modal-head">
             <h3>Edit request · {tc.name}</h3>
             <button className="icon-btn" onClick={() => setEditing(false)} aria-label="Close">
-              ×
+              <CloseIcon />
             </button>
           </div>
           <div className="request-col in-modal">

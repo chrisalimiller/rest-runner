@@ -10,7 +10,7 @@ import { suggestionsForCall } from "../../lib/tools/suggest";
 import { inputRefs } from "../../lib/tools/inputs";
 import { defaultIsWrite } from "../../lib/tools/tools";
 import { Collapse } from "../Collapse";
-import { ChevronDownIcon, TrashIcon } from "../shell/Icons";
+import { ChevronDownIcon, TrashIcon, ArrowLeftIcon } from "../shell/Icons";
 import { AddRequestFlyout, REQUEST_DRAG_TYPE } from "./AddRequestFlyout";
 import { ListsSection } from "./ListsSection";
 
@@ -191,7 +191,7 @@ function CallCard({ stepOf, tool, call, findRequest, result, onChange, onFillIn,
               <span key={n.placeholder} className="call-chip" title={n.from.map((f) => f.text).join(", then ")}>
                 {n.placeholder}{" "}
                 <span className="muted">
-                  ←{" "}
+                  <ArrowLeftIcon size={11} label="←" />{" "}
                   {n.from.map((f, i) => (
                     <span key={i} className={f.text === "a removed call" || f.text.includes("a removed list") ? "call-chip-missing" : undefined}>
                       {i > 0 && " / "}

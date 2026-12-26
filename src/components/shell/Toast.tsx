@@ -4,6 +4,7 @@ import { createToastTimer, type ToastTimer } from "./toastTimer";
 import { toastBottom } from "../../lib/toastPlacement";
 import "./shell.css";
 import "./toastMotion.css";
+import { CloseIcon } from "./Icons";
 
 export const TOAST_MS = 8000;
 
@@ -158,7 +159,7 @@ function ToastView({
         </button>
       )}
       <button className="icon-btn toast-close" onClick={() => onDone(item.id, false)} aria-label="Dismiss" title="Dismiss">
-        ×
+        <CloseIcon />
       </button>
     </motion.div>
   );

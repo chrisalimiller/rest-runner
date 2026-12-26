@@ -2,7 +2,7 @@ import { whenLabel } from "../../lib/earlierSends";
 import { ImportButton } from "../shell/ImportButton";
 import { sourceLabel, type TestRunSummary } from "../../lib/testing/testRun";
 import type { TestSuite } from "../../lib/testing/types";
-import { CheckIcon, CollapseIcon, CrossIcon } from "../shell/Icons";
+import { CheckIcon, CollapseIcon, CrossIcon, ClockIcon, Marked } from "../shell/Icons";
 
 interface Props {
   /** The list is folded to a thin rail; the choice is remembered. */
@@ -48,7 +48,7 @@ export function TestingSidebar({ collapsed, onToggleCollapsed, suites, activeSui
             <optgroup label="Test runs">
               {runs.map((r) => (
                 <option key={r.id} value={`run:${r.id}`}>
-                  {r.source ? `${sourceLabel(r.source)} · ` : ""}{r.suiteName} · {whenLabel(r.startedAt)} · {r.passed} passed{r.failed ? `, ${r.failed} failed` : ""}
+                  {r.source && <><Marked text={sourceLabel(r.source)} /> · </>}{r.suiteName} · {whenLabel(r.startedAt)} · {r.passed} passed{r.failed ? `, ${r.failed} failed` : ""}
                 </option>
               ))}
             </optgroup>
@@ -113,7 +113,7 @@ ${s.description}` : s.name}
               onClick={() => onOpenRun(r.id)}
               title={`${r.suiteName}\n${r.passed} passed, ${r.failed} failed${r.csvName ? `\n${r.csvName}` : ""}${r.source ? `\n${sourceLabel(r.source)}` : ""}`}
             >
-              <span className="nav-row-name">{r.source && r.source.trigger !== "manual" ? "⏱ " : ""}{r.suiteName}</span>
+              <span className="nav-row-name">{r.source && r.source.trigger !== "manual" && <><ClockIcon size={11} label="⏱" /> </>}{r.suiteName}</span>
               <span className="muted">{whenLabel(r.startedAt)}</span>
               <span className="run-count mono tone-ok">
                 <CheckIcon size={11} />

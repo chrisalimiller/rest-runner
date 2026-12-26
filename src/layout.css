@@ -1265,7 +1265,7 @@ body.dragging-split {
   cursor: pointer;
 }
 .method-option.active { background: color-mix(in srgb, currentColor 16%, transparent); }
-.method-option[aria-selected="true"]::after { content: "\2713"; float: right; margin-left: 10px; }
+.method-option > svg { float: right; margin: 2px 0 0 10px; }
 
 .url-bar .url-input {
   flex: 1;

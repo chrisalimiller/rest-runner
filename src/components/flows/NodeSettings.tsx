@@ -28,6 +28,7 @@ import { useEscape } from "../useEscape";
 import { EnvPicker } from "../shell/EnvPicker";
 import type { Environment } from "../../lib/environments";
 import { scheduleEnvironment, scheduleEnvironmentText } from "../../lib/flows/scheduleEnv";
+import { CloseIcon } from "../shell/Icons";
 
 const NO_STATUSES: ReadonlyMap<number, RowStatus> = new Map();
 
@@ -467,7 +468,7 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
       <div className="flow-panel-head">
         <span className="section-title">{NODE_TYPE_LABELS[node.type]}</span>
         <button className="icon-btn" onClick={onClose} aria-label="Close settings" title="Close">
-          ×
+          <CloseIcon />
         </button>
       </div>
 

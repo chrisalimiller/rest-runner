@@ -16,6 +16,7 @@ import {
 } from "../lib/runCompare";
 import { CallDetail } from "./CallDetail";
 import "./runCompare.css";
+import { ArrowLeftIcon } from "./shell/Icons";
 
 const PAGE_SIZE = 500;
 
@@ -159,7 +160,7 @@ export function RunCompare({ run, onClose }: Props) {
       <div className="explorer-head">
         <div>
           <button className="link-btn" onClick={onClose}>
-            ← Back to run
+            <ArrowLeftIcon label="←" /> Back to run
           </button>
           <h2>Compare runs</h2>
           <p className="muted small">

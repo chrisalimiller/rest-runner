@@ -5,7 +5,7 @@ import { filterEnvs } from "../lib/envPicker";
 import { openImportDialog } from "../lib/importDialog";
 import { EnvCompare } from "./EnvCompare";
 import { EnvVarsTable } from "./EnvVarsTable";
-import { AlertIcon, SearchIcon } from "./shell/Icons";
+import { AlertIcon, SearchIcon, CloseIcon } from "./shell/Icons";
 import { Modal } from "./shell/Modal";
 import { Segmented } from "./shell/Segmented";
 import { useToast } from "./shell/Toast";
@@ -184,7 +184,7 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
             Import…
           </button>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
-            ×
+            <CloseIcon />
           </button>
         </div>
       </div>

@@ -9,6 +9,7 @@ import { iterationsLabel, sourceLabel, testRunTimes, type TestRun } from "../../
 import { LiveRun, type LiveRunState } from "./LiveRun";
 import type { Environment } from "../../lib/environments";
 import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
+import { Marked } from "../shell/Icons";
 
 interface Props {
   currentEnvironment: Environment | null;
@@ -84,7 +85,7 @@ export function LastRunPanel({ live, run, currentEnvironment, onOpenReport }: Pr
       </div>
       {(sourceLabel(run.source) || run.environmentName !== undefined) && (
         <p className="muted small last-run-source">
-          {sourceLabel(run.source)}{sourceLabel(run.source) && run.environmentName !== undefined && " · "}
+          <Marked text={sourceLabel(run.source)} />{sourceLabel(run.source) && run.environmentName !== undefined && " · "}
           <RunEnvironmentLabel run={run} current={currentEnvironment} />
         </p>
       )}

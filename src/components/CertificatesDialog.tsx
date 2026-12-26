@@ -20,6 +20,7 @@ import { newId } from "../lib/ids";
 import { Modal } from "./shell/Modal";
 import { useToast } from "./shell/Toast";
 import "./certificates.css";
+import { CloseIcon } from "./shell/Icons";
 
 interface Props {
   /** Open on this entry. */
@@ -62,7 +63,7 @@ export function CertificatesDialog({ entryId, onClose }: Props) {
       <div className="modal-head">
         <h3>Certificates</h3>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
-          ×
+          <CloseIcon />
         </button>
       </div>
       {!desktop && <p className="cert-note warn">Certificates only apply in the desktop app. Importing is turned off here.</p>}

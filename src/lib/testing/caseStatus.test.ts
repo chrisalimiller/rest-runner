@@ -79,7 +79,7 @@ describe("failure text", () => {
   });
 
   it("names the first failing check and the CSV row", () => {
-    expect(failureLine(failed)).toBe("✕ Response time less than 300 — got 412 (row 17)");
+    expect(failureLine(failed)).toBe("Response time less than 300 — got 412 (row 17)");
     expect(failureReason(failed)).toBe("412 ms");
   });
 

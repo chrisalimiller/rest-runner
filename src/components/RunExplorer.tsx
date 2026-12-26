@@ -11,6 +11,7 @@ import { keepSelected } from "../lib/selection";
 import { CallDetail } from "./CallDetail";
 import { RunCompare } from "./RunCompare";
 import "./runExplorer.css";
+import { ArrowLeftIcon } from "./shell/Icons";
 
 interface Props {
   runId: string;
@@ -121,7 +122,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
     return (
       <section className="explorer">
         <button className="link-btn" onClick={onBack}>
-          ← Back to request
+          <ArrowLeftIcon label="←" /> Back to request
         </button>
         <p className="muted">This run could not be found. It may have been removed.</p>
       </section>
@@ -159,7 +160,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
       <div className={`explorer-head ${run.urlTemplate.length > 80 ? "long-url" : ""}`}>
         <div>
           <button className="link-btn" onClick={onBack}>
-            ← Back to request
+            <ArrowLeftIcon label="←" /> Back to request
           </button>
           <h2>{run.requestName}</h2>
           <RunSummary run={run} mask={mask} onOpenRun={onOpenRun} />

@@ -4,7 +4,7 @@ import { END_LABELS } from "../../lib/flows/flowReport";
 import { whenLabel } from "../../lib/earlierSends";
 import { END_MARK } from "../../lib/flows/switcher";
 import type { Flow, FlowRunSummary } from "../../lib/flows/types";
-import { CollapseIcon } from "../shell/Icons";
+import { CollapseIcon, ClockIcon, Mark, CrossIcon } from "../shell/Icons";
 
 interface Props {
   /** The list is folded to a thin rail; the choice is remembered. */
@@ -77,7 +77,7 @@ export function FlowsSidebar({ collapsed, onToggleCollapsed, flows, activeFlowId
                   <span className="nav-row-name">{f.name || "(unnamed)"}</span>
                   <span className="nav-row-count">{f.nodes.filter((n) => n.type !== "note" && n.type !== "start" && n.type !== "schedule").length}</span>
                 </button>
-                {info?.next && <p className="flow-nav-note muted small">⏱ Next: {info.next}{info.environment ? ` · ${info.environment}` : ""}</p>}
+                {info?.next && <p className="flow-nav-note muted small"><ClockIcon size={11} label="⏱" /> Next: {info.next}{info.environment ? ` · ${info.environment}` : ""}</p>}
                 {info?.skipped && <p className="flow-nav-note tone-warn small">{info.skipped}</p>}
               </div>
             );
@@ -91,10 +91,10 @@ export function FlowsSidebar({ collapsed, onToggleCollapsed, flows, activeFlowId
           {runs.map((r) => (
             <button key={r.id} className={`nav-row run-row ${activeRunId === r.id ? "active" : ""}`} onClick={() => onOpenRun(r.id)} title={[triggerText(r), r.endReason].filter(Boolean).join(" · ") || r.flowName}>
               <span className="nav-row-name">{r.flowName}</span>
-              {triggerText(r) && <span className="run-trigger" title={triggerText(r)!}>⏱</span>}
+              {triggerText(r) && <span className="run-trigger" title={triggerText(r)!}><ClockIcon size={11} label="⏱" /></span>}
               <span className="muted">{whenLabel(r.startedAt)}</span>
-              <span className={`mono ${r.end === "passed" ? "tone-ok" : r.end === "passed-handled" ? "tone-warn" : r.end === "failed" ? "tone-bad" : "muted"}`} title={END_LABELS[r.end]}>{END_MARK[r.end]}</span>
-              {r.failedSteps > 0 && <span className="mono tone-bad">{r.failedSteps}✕</span>}
+              <span className={`mono ${r.end === "passed" ? "tone-ok" : r.end === "passed-handled" ? "tone-warn" : r.end === "failed" ? "tone-bad" : "muted"}`} title={END_LABELS[r.end]}><Mark glyph={END_MARK[r.end]} /></span>
+              {r.failedSteps > 0 && <span className="mono tone-bad">{r.failedSteps}<CrossIcon size={9} label="✕" /></span>}
             </button>
           ))}
         </div>

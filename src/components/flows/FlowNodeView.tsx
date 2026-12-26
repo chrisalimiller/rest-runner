@@ -4,6 +4,7 @@ import { NODE_TYPE_LABELS } from "../../lib/flows/flows";
 import { CANVAS_STATUS_LABELS, type CanvasStatus } from "../../lib/flows/nodeAccessibility";
 import { COMPACT_ZOOM } from "../../lib/flows/view";
 import { NODE_OUTPUTS, type FlowNode, type FlowOutput, type NoteNode } from "../../lib/flows/types";
+import { Mark, RetryIcon } from "../shell/Icons";
 
 export interface StepData extends Record<string, unknown> {
   node: FlowNode;
@@ -51,7 +52,7 @@ function StatusMark({ status }: { status: CanvasStatus }) {
   const mark = status === "passed" || status === "done" ? "✓" : status === "failed" ? "✕" : "■";
   return (
     <span className={`flow-node-status ${status}`} aria-label={CANVAS_STATUS_LABELS[status]} title={CANVAS_STATUS_LABELS[status]}>
-      {mark}
+      <Mark glyph={mark} size={10} />
     </span>
   );
 }
@@ -90,7 +91,7 @@ export function StepNodeView({ data, selected }: NodeProps<StepRFNode>) {
         <span className="flow-node-kind">{NODE_TYPE_LABELS[node.type]}</span>
         {retry > 0 && (
           <span className="flow-node-badge" title={`Retries up to ${retry} time${retry === 1 ? "" : "s"}`}>
-            ↻ {retry}
+            <RetryIcon size={10} label="↻" /> {retry}
           </span>
         )}
         {node.type === "schedule" && !node.enabled && (

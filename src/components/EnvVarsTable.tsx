@@ -1,7 +1,7 @@
 import { emptyRow } from "../lib/defaults";
 import { revealKey, type DuplicateReport } from "../lib/envVars";
 import type { KeyValue } from "../lib/types";
-import { LockIcon } from "./shell/Icons";
+import { LockIcon, CloseIcon } from "./shell/Icons";
 import { SecretValueInput } from "./SecretValueInput";
 import { RevealButton } from "./shell/RevealButton";
 import { useSecretInputsDisabled } from "./shell/SecretStatusBanner";
@@ -99,7 +99,7 @@ export function EnvVarsTable({ envId, rows, onChange, onRemove, duplicates, reve
                 <td className="col-remove">
                   {!isTrailing && (
                     <button className="icon-btn" onClick={() => onRemove(row.id)} title="Remove row" aria-label={`Remove row ${i + 1}`}>
-                      ×
+                      <CloseIcon />
                     </button>
                   )}
                 </td>

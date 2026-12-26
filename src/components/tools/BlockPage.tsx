@@ -31,7 +31,7 @@ import {
 } from "../../lib/tools/layout";
 import type { SessionState } from "../../lib/tools/session";
 import { BLOCK_SPANS, type BlockSpan, type BlockType, type Tool, type ToolBlock, type ToolSection } from "../../lib/tools/types";
-import { TrashIcon } from "../shell/Icons";
+import { TrashIcon, CopyIcon, GripIcon } from "../shell/Icons";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
 import type { PickableRequest } from "../../lib/testing/requestSources";
 import { StartFromRequest } from "./StartFromRequest";
@@ -482,7 +482,7 @@ function BuildBlock(p: BuildBlockProps) {
     { label: "Wider", hint: "Shift →", separated: true, disabled: !p.canResize.wider, onSelect: () => p.onResizeStep("wider") },
     { label: "Narrower", hint: "Shift ←", disabled: !p.canResize.narrower, onSelect: () => p.onResizeStep("narrower") },
     ...(p.block.span !== undefined ? [{ label: "Auto width", onSelect: () => p.onResizeSet(null) }] : []),
-    { label: "Duplicate", icon: <span aria-hidden="true">⧉</span>, separated: true, onSelect: p.onDuplicate },
+    { label: "Duplicate", icon: <CopyIcon />, separated: true, onSelect: p.onDuplicate },
     { label: "Delete", icon: <TrashIcon />, danger: true, onSelect: p.onDelete },
   ];
   return (
@@ -554,7 +554,7 @@ function BuildBlock(p: BuildBlockProps) {
             }
           }}
         >
-          <span aria-hidden="true">⠿</span>
+          <span aria-hidden="true"><GripIcon /></span>
         </span>
         <span className="build-kind">{blockLabel(p.block.type)}</span>
         {(p.block.span !== undefined || p.resizing) && (

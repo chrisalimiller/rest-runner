@@ -5,7 +5,7 @@ import { joinRange, splitRange } from "../../lib/tools/dates";
 import { setSectionsAsTabs } from "../../lib/tools/layout";
 import { refreshFromValue, refreshLabel, withRefresh } from "../../lib/tools/refresh";
 import { INPUT_KINDS, REFRESH_SECONDS, type Tool, type ToolInput } from "../../lib/tools/types";
-import { TrashIcon } from "../shell/Icons";
+import { TrashIcon, CloseIcon } from "../shell/Icons";
 import { Modal } from "../shell/Modal";
 
 interface Props {
@@ -25,7 +25,7 @@ export function ToolSettingsDialog({ tool, onChange, onClose, focus = "settings"
       <div className="modal-head">
         <h3>Tool settings</h3>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
-          ×
+          <CloseIcon />
         </button>
       </div>
       <div className="cd-body ts-body">

@@ -10,6 +10,7 @@ import { loopSteps } from "../../lib/flows/rowsView";
 import { FlowRowsView } from "./FlowRowsView";
 import type { Environment } from "../../lib/environments";
 import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
+import { Mark } from "../shell/Icons";
 
 /** The run in progress, or the finished run being shown, for the open flow. */
 export interface FlowRunView extends RunEnvironment {
@@ -59,7 +60,7 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
   return (
     <li className={`flow-step st-${step.status}`}>
       <button className="flow-step-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <span className={`flow-step-mark st-${step.status}`}>{mark}</span>
+        <span className={`flow-step-mark st-${step.status}`}><Mark glyph={mark} /></span>
         <span className="flow-step-name">{step.label}</span>
         {(step.branch || step.row !== undefined) && (
           <span className="flow-step-where" title={[step.branch && `Branch ${step.branch}`, step.row !== undefined && `CSV row ${step.row + 1}`].filter(Boolean).join(", ")}>

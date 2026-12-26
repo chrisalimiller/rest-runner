@@ -10,6 +10,7 @@ import { ADDING, useCertificates } from "./CertificatesDialog";
 import { ExitAside } from "./ExitAside";
 import "./certificates.css";
 import "./panelsSidebarMotion.css";
+import { CloseIcon } from "./shell/Icons";
 
 const DAY_MS = 86_400_000;
 
@@ -73,7 +74,7 @@ export function CertificatesPanel({ section }: Props) {
       <div className="certs-panel-head">
         <strong>Certificates</strong>
         <button className="icon-btn" onClick={close} aria-label="Close Certificates" title="Close (Esc)">
-          ✕
+          <CloseIcon />
         </button>
       </div>
 

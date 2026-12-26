@@ -2,6 +2,7 @@ import type { DestinationChoice } from "../lib/requestSaves";
 import { useState } from "react";
 import { destinations, type Collection, type Destination } from "../lib/collections";
 import { Modal } from "./shell/Modal";
+import { CloseIcon } from "./shell/Icons";
 
 export const NEW_COLLECTION = "__new__";
 
@@ -20,7 +21,7 @@ function SmallModal({ title, onClose, children }: { title: string; onClose: () =
       <div className="modal-head">
         <h3>{title}</h3>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
-          ×
+          <CloseIcon />
         </button>
       </div>
       {children}
@@ -70,7 +71,7 @@ export function DestinationPicker({
         <select value={value} onChange={(e) => onChange(e.target.value)} size={Math.min(10, Math.max(4, destinations(collections).length + 1))}>
           {destinations(collections).map((d) => (
             <option key={destKey(d.dest)} value={destKey(d.dest)} disabled={!allow(d.dest)}>
-              {d.depth === 0 ? `▸ ${d.label}` : d.label.replace(/ \/ /g, " › ")}
+              {d.depth === 0 ? d.label : d.label.replace(/ \/ /g, " › ")}
             </option>
           ))}
           <option value={NEW_COLLECTION}>+ New collection…</option>

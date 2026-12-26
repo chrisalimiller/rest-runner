@@ -116,10 +116,8 @@
   font-weight: 600;
 }
 
-.overflow-item.checked::after {
-  content: "✓";
+.overflow-item.checked > svg:last-of-type {
   margin-left: auto;
-  padding-left: 12px;
 }
 
 .overflow-item.danger {
