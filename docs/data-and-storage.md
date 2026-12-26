@@ -48,11 +48,16 @@ The app is a desktop window around a web view, and it keeps its data in that web
 
 | Database | Contents | Limit |
 | --- | --- | --- |
-| `rest-runner` | Saved batch runs | The last 30 runs; response bodies cut at 1 MB |
-| `rest-runner-tests` | Saved test runs, saved flow runs and saved tool lookups | The last 50 test runs and the last 50 flow runs; the last 20 lookups of each tool (none for a tool with Keep recent lookups off); response bodies cut at 1 MB |
+| `rest-runner-runs` | Every saved run: batch runs, test runs, flow runs and tool lookups (none for a tool with Keep recent lookups off) | 30 days, and about 1 GB in total; response bodies cut at 1 MB |
 | `rest-runner-tool-metrics` | The numbers a [tool](tools.md#trends-and-alerts) keeps for fields with **Keep history**: one small record per value per lookup or refresh (tool, which value, time, number). A value is named by its block, field, list item or table row, and the tool's input values (as a hash), so each subscriber looked up has its own. No response bodies | Per value at most 1,000 readings; per tool at most 100 values (twice what its latest run wrote, if more), the ones written longest ago going first; in the whole store nothing older than 90 days; a table column keeps its first 50 rows |
 
-The oldest runs are removed automatically past those limits; for tool numbers that happens each time new ones are written, in the same transaction as the write and across every tool, not only the one writing. This database is separate from the others, so adding it changed no other database's version. Its one object store (`points`, key `[toolId, metricKey, at]`) has an index on `at` for the 90-day clean-up; the database is still at version 1 because it has not been released, so a development profile that opened an earlier build of it needs the database deleted once. Tool numbers are not part of any export. Deleting a tool removes its numbers when the Undo toast goes away, and the numbers of a tool that no longer exists are removed when the app opens and after every write.
+**Saved runs.** A run is removed 30 days after it started. When all of them together take more than about 1 GB, the oldest go first. This happens at the start of the app and after each run, never while a run is going on. If the disk has no room for a new run, the oldest tenth of the saved runs is removed to make place, and only if the new run then fits. **Settings** > **General** > **Saved runs** shows how much they take and has **Clear saved runs**. A pinned run is kept until it is unpinned and does not count toward the 1 GB; the store can pin runs, but no page offers it yet.
+
+The database has three object stores: `runs` (one short summary per run), `pieces` (the run itself, as pieces of about 1 MB) and `listings` (what the lists show). The results of a suite that a flow ran are stored once, in the flow run. The old databases `rest-runner` and `rest-runner-tests` exist only if you ran an earlier development build under this app's identity. They are neither read, masked nor removed; delete them in the web view's developer tools, or with the web view data folder.
+
+Only one copy of the app runs at a time, so a run has one writer. Starting the app again brings the open window to the front.
+
+Tool numbers past their limits are removed too. That happens each time new ones are written, in the same transaction as the write and across every tool, not only the one writing. The database of the tool numbers is separate from the others, so adding it changed no other database's version. Its one object store (`points`, key `[toolId, metricKey, at]`) has an index on `at` for the 90-day clean-up; the database is still at version 1 because it has not been released, so a development profile that opened an earlier build of it needs the database deleted once. Tool numbers are not part of any export. Deleting a tool removes its numbers when the Undo toast goes away, and the numbers of a tool that no longer exists are removed when the app opens and after every write.
 
 Because environments, collections and suites can hold tokens and passwords you typed in, treat the app's data folder and any export file as sensitive. Tokens you type straight into a request (a header, or the Bearer, Basic or API key fields) are stored as plain text. Values of environment variables marked [secret](requests.md#secret-values) are the exception: they are kept in the system keychain, not in local storage. See the next section.
 
@@ -92,6 +97,10 @@ The banner appears only when some variable is marked secret, and can be dismisse
 
 - **History and saved runs** (batch, test and flow runs): every stored string, such as the resolved URL, response, errors and script output, has known secret values replaced with the mask. History keeps the request as you typed it (with its `{{placeholders}}`) unchanged. Open and closed tabs hold only requests as typed, so they pass through unchanged.
 - **Saved example responses** in collections (headers and body) are masked the same way when saved and in workspace exports (unless you include secrets); request definitions are never changed.
+- **Changed secrets.** A value that was a secret when a run started, or at any time since the app was opened, stays masked in that run. When a secret is added or changed, saved runs are masked again with the new list once the secrets have been left alone for 10 seconds, one piece at a time. If the app closes before that, the next start does it with the values it finds then.
+- **Credentials as they were sent.** A token, a password, a Basic header or an API key in the URL is masked in the results of the run that sent it, also when it was typed into the request. The request in the run is kept as typed.
+- **Values that are left out.** A CSV value or a tool input that holds a secret is not saved in a run; only its name is. So **Re-run** can never send the mask in its place.
+- Ids, times and fixed words such as `GET` are never masked, because the app finds things by them.
 - Secret values shorter than 4 characters are not masked, because they would hide ordinary text.
 - **Script variables** (`rest-runner.script-vars`): a variable is not saved at all if its name looks like a credential (it contains `token`, `secret`, `password`, `passwd`, `apikey`, `api-key`, `api_key`, `auth` (but not words like "author"), `bearer`, `cookie` or `session`, in any letter case), or if its value contains a known secret. It is set again the next time the script runs.
 - **Minimum length:** secret values shorter than 4 characters are not masked, because they would mangle ordinary text.
@@ -122,6 +131,7 @@ From inside the app:
 - **Suites:** **Delete suite** in the ⋯ menu of the suite header. Deleting a suite keeps its saved test runs.
 - **Test cases, flows and flow steps:** in the ⋯ menu of the case or flow (a step has **Delete step** in its settings).
 - **Tools:** **Delete tool** in the tool's ⋯ menu (its recent lookups and kept numbers go when the Undo toast goes away, unless a tool with that id is back by then). **Clear history** removes only the lookups. Untick **Keep history** on a field to stop storing it; what it stored goes once it is older than 90 days, at the next write of any tool.
+- **All saved runs and lookups:** **Settings** > **General** > **Clear saved runs**. Pinned runs stay.
 - **Batch runs, test runs and flow runs:** open one and use **Delete** (in the ⋯ menu for test and flow runs).
 
 Deleting any of these does not ask first. A toast at the bottom left offers **Undo** for 8 seconds. A saved run is only removed from storage when the toast goes away. In Flows, **Ctrl/Cmd + Z** also undoes edits to the canvas (see [Flows](flows.md#undo)).

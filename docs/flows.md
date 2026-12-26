@@ -38,7 +38,7 @@ Press **Run**. The right-hand panel switches to the live run even if a step was 
 
 If the flow has warnings, **Run** says so (**Run · 1 warning**). Steps with a warning have an amber outline and a tooltip with the text. When a step is selected, the warning list is hidden behind its settings, so an amber **⚠ 1 warning** chip next to the buttons brings the list back.
 
-Finished runs are saved (the last 50) and listed under **Flow runs**. Opening one shows its [report](#reports). **Open report** under the result in the right-hand panel does the same for the run you just watched.
+Finished runs are [saved for 30 days](data-and-storage.md#what-is-saved-and-where) and listed under **Flow runs** (the newest 500). Opening one shows its [report](#reports). **Open report** under the result in the right-hand panel does the same for the run you just watched.
 
 Different flows can run at the same time (for example, a scheduled flow while you run another one by hand). The same flow runs once at a time. You can keep editing while it runs; the run uses the flow as it was when it started.
 
