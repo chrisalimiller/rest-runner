@@ -10,7 +10,6 @@ interface Props {
   shortcut: string;
 }
 
-/** A docked footer for edits that can be saved or discarded. */
 export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
   const [lastKind, setLastKind] = useState(kind);
   const [settled, setSettled] = useState(kind !== null);
