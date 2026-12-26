@@ -148,7 +148,8 @@ function nameFor(line: Line, path: string): string {
   const nodes = chain(line.node);
   const items = nodes.flatMap(({ key }) => (typeof key === "number" ? [key === 0 ? "first item" : `item ${key + 1}`] : []));
   const named = nodes.some((n) => typeof n.key === "string");
-  const base = named ? labelForPath(path) : "";
+  // A blank name would give an untitled column, which never shows.
+  const base = named ? labelForPath(path).trim() || path.slice(1) : "";
   const full = [base, ...items].filter(Boolean).join(", ");
   return (full.charAt(0).toUpperCase() + full.slice(1)).slice(0, MAX_CAPTURE_LABEL);
 }

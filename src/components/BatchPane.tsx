@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { buildRerunInput, DEFAULT_BATCH_OPTIONS, batchProgress, rerunDisabledReason, rerunLabel, runBatch, type BatchEnd, type BatchItemResult, type BatchOptions } from "../lib/batch";
 import { RunnerMark } from "./shell/RunnerMark";
-import { cellDisplay, checkCaptureLabel, checkCapturePath, cleanCaptureRules, compileCaptureRules, displayLabels, evaluateCaptures, loadRequestCaptures, MAX_CAPTURE_RULES, newCaptureRule, parseSample, saveRequestCaptures, type CaptureCell, type CaptureRule } from "../lib/capture";
+import { cellDisplay, cleanCaptureRules, compileCaptureRules, displayLabels, evaluateCaptures, loadRequestCaptures, MAX_CAPTURE_RULES, newCaptureRule, parseSample, saveRequestCaptures, type CaptureCell, type CaptureRule } from "../lib/capture";
 import { usableSecrets } from "../lib/redactStorage";
-import { currentMasker, storedSecrets } from "../lib/secrets";
+import { currentMasker, maskSecrets, storedSecrets } from "../lib/secrets";
 import { CaptureEditor, type CaptureSample } from "./CaptureEditor";
 import { checkCsvFile, parseCsv, type CsvData } from "../lib/csv";
 import { csvIdentity } from "../lib/csvIdentity";
 import { statusClass, formatDateTime } from "../lib/format";
 import { sendRequest } from "../lib/http";
 import { newId } from "../lib/ids";
-import { buildRun, entryNotes, statusLabel, withCaptureColumn, type RunEntry } from "../lib/run";
+import { buildRun, entryNotes, statusLabel, withCaptureColumn, type Run, type RunEntry } from "../lib/run";
 import { getRun, listRuns, saveRun } from "../lib/runStore";
 import { urlLabel, urlValueColumns } from "../lib/runUrl";
 import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, selectionChangeNotice, type Marks } from "../lib/rowSelection";
@@ -127,8 +127,8 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const abortRef = useRef<AbortController | null>(null);
   const bufferRef = useRef<BatchItemResult[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  /** Queue column updates behind the initial run save. */
-  const savedRunRef = useRef<string | null>(null);
+  /** The saved run with all its answers. Column updates queue behind the initial save. */
+  const savedRunRef = useRef<{ run: Run; results: BatchItemResult[] } | null>(null);
   const savingRef = useRef<Promise<unknown>>(Promise.resolve());
   const resultsScrollRef = useRef<HTMLDivElement>(null);
   const newColumnRef = useRef(false);
@@ -351,7 +351,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
         captureSecrets: usableSecrets(storedSecrets()),
       });
       const saving = saveRun(run);
-      savedRunRef.current = run.id;
+      savedRunRef.current = { run, results: all };
       savingRef.current = saving.catch(() => {});
       await saving;
       setSavedRunId(run.id);
@@ -408,8 +408,8 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   // Keep the masker stable to avoid redrawing long answers.
   const maskAnswer = useMemo(() => currentMasker(), [secretsKey]);
 
-  /** Omit incomplete rules from the results. */
-  const compiled = compileCaptureRules(captureRules.filter((r) => checkCaptureLabel(r.label) === null && checkCapturePath(r.path) === null));
+  /** The saved run's columns. The editor's rules are for the next run. */
+  const compiled = compileCaptureRules(snapshotRef.current?.rules ?? []);
   const columnLabels = displayLabels(compiled.map((c) => c.column));
   const cellsKey = JSON.stringify([compiled.map((c) => c.column.path), secrets]);
   const cellsCache = useRef(new WeakMap<BatchItemResult, { key: string; cells: CaptureCell[] }>());
@@ -428,8 +428,9 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   }, [captureRules]);
 
   const columnBlocked = (path: string) => {
+    if (maskSecrets(path, secrets) !== path) return "A name on the way to this value is a secret, so it cannot be a column.";
     if (captureRules.some((r) => r.path.trim() === path)) return "This is already a column.";
-    return captureRules.length >= MAX_CAPTURE_RULES ? `There are ${MAX_CAPTURE_RULES} columns, which is the most.` : null;
+    return Math.max(captureRules.length, compiled.length) >= MAX_CAPTURE_RULES ? `There are ${MAX_CAPTURE_RULES} columns, which is the most.` : null;
   };
 
   const addColumn = (picked: PickedValue) => {
@@ -438,14 +439,17 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     newColumnRef.current = true;
     const snapshot = snapshotRef.current;
     if (!snapshot || results.length === 0) return;
+    // Removed from the editor and picked again: the run still has it.
+    if (compiled.some((c) => c.column.path === rule.path)) return;
     snapshotRef.current = { ...snapshot, rules: [...snapshot.rules, rule] };
-    const id = savedRunRef.current;
-    if (!id) return;
-    const responses = new Map(results.map((r) => [r.index, r.outcome]));
+    const saved = savedRunRef.current;
+    if (!saved) return;
     savingRef.current = savingRef.current.then(async () => {
       try {
-        const run = await getRun(id);
-        if (run) await saveRun(withCaptureColumn(run, rule, responses, secrets));
+        // Gone when the person deleted it. `results` can still miss the last rows, so the run's own are read.
+        if (!(await getRun(saved.run.id))) return;
+        saved.run = withCaptureColumn(saved.run, rule, new Map(saved.results.map((r) => [r.index, r.outcome])), secrets);
+        await saveRun(saved.run);
       } catch (e) {
         setSaveError(`The column shows here but could not be added to the saved run: ${e instanceof Error ? e.message : String(e)}`);
       }
