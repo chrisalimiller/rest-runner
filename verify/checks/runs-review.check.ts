@@ -65,7 +65,7 @@ test("deleting a flow run says that its suite results in Testing go too, with Un
   await expect(notice).toBeVisible();
   await expect(rows(app)).toHaveCount(0);
   await app.shot("flow-run-deleted");
-  await app.page.getByRole("button", { name: "Undo" }).click();
+  await app.page.locator(".toast-undo").click();
   await expect(rows(app)).toHaveCount(1);
   expect(await lists()).toBe(2);
 });
