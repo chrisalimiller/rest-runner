@@ -5,7 +5,7 @@ import { withCaptureColumn, type RunEntry } from "../run";
 import { beforeSecretsAreSaved, hydrationEpoch, isHydrated, keychainAnswered, secretChanges, subscribe } from "../secretStore";
 import { maskSecrets } from "../secrets";
 import type { SendOutcome } from "../types";
-import { runIdOf, summarize, type KeyedItem, type RunCounts, type RunHead, type RunItem, type RunItems, type RunKind, type RunState, type RunSummary, type StoredListing, type StoredPiece, type StoredRun } from "./record";
+import { OWN_STEP, runIdOf, summarize, type RunCut, type KeyedItem, type RunCounts, type RunHead, type RunItem, type RunItems, type RunKind, type RunState, type RunSummary, type StoredListing, type StoredPiece, type StoredRun } from "./record";
 import { ALL_STORES, BY_LIST, BY_MASK, BY_START, BY_STATE, deleteRunIn, LISTINGS, MASK_VERSION, META, overLimits, pause, pinned, PIECES, removable, removeCandidates, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB, upgradeRuns, type Candidate, type RunLimits } from "./trim";
 
 /**
@@ -66,11 +66,19 @@ function openRuns(): Promise<IDBDatabase> {
 
 /** Nothing can be running yet when the database opens for the first time, so a run that says so was cut off. */
 async function markBroken(db: IDBDatabase): Promise<void> {
-  const tx = db.transaction(RUNS, "readwrite");
+  const tx = db.transaction([RUNS, LISTINGS], "readwrite");
   const store = tx.objectStore(RUNS);
   const committed = done(tx);
   const cut = await result(store.index(BY_STATE).getAll("running") as IDBRequest<StoredRun[]>);
-  for (const run of cut) store.put({ ...run, summary: { ...run.summary, state: { at: "broken", finishedAt: run.savedAt, error: CLOSED } }, ...(run.pinnedAt ? {} : { trimAt: run.keptFrom }) } satisfies StoredRun);
+  for (const run of cut) {
+    store.put({ ...run, summary: { ...run.summary, state: { at: "broken", finishedAt: run.savedAt, error: CLOSED } }, ...(run.pinnedAt ? {} : { trimAt: run.keptFrom }) } satisfies StoredRun);
+    const own = tx.objectStore(LISTINGS).get([run.id, OWN_STEP]) as IDBRequest<StoredListing | undefined>;
+    own.onsuccess = () => {
+      if (!own.result?.row) return;
+      const { running: _over, ...row } = own.result.row as RunCut;
+      tx.objectStore(LISTINGS).put({ ...own.result, row: { ...row, finishedAt: run.savedAt, broken: CLOSED } } satisfies StoredListing);
+    };
+  }
   await committed;
 }
 
@@ -170,8 +178,8 @@ interface Append {
   whole?: true;
   /** The run was saved before. When it was deleted since, nothing is written, or it would come back without its first items. */
   continues?: true;
-  /** The rows for the lists of Requests, Testing and Flows, from the masked data. */
-  listings: (head: RunHead, items: RunItem[]) => StoredListing[];
+  /** The rows for the lists of Requests, Testing and Flows, from the masked data. A running run's row says so. */
+  listings: (head: RunHead, items: RunItem[], summary: RunSummary) => StoredListing[];
   /** When its 30 days begin, if not at its start. */
   keptFrom?: string;
 }
@@ -209,11 +217,11 @@ export async function appendPieces(append: Append): Promise<void> {
   const { head, definitionMasked } = maskHead(append.head, needles);
   const items = append.items.map(({ key, item }) => ({ key, item: maskItem(append.head.kind, item, needles) }));
   const plain = items.map((i) => i.item);
-  const listings = append.listings(head, plain);
   const summary = maskSummary(
     { ...summarize(head, plain), ...(append.state ? { state: append.state } : {}), ...(append.counts ? { counts: append.counts } : {}), ...(append.environment ? { environment: append.environment } : {}), ...(definitionMasked ? { definitionMasked } : {}) },
     needles.all,
   );
+  const listings = append.listings(head, plain, summary);
   const keptFrom = append.keptFrom ?? summary.startedAt;
   const headJson = encode(head);
   const packed = pack(items);

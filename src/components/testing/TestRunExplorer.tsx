@@ -8,7 +8,7 @@ import { iterationText } from "../../lib/testing/caseStatus";
 import { buildGrid } from "../../lib/testing/grid";
 import { clearReportCheck, matchesReportSelection, reportSelection, toggleReportCase, type ReportSelection } from "../../lib/testing/reportSelection";
 import { failureCheckLabel, testReportFileName, toTestCsvReport, toTestHtmlReport } from "../../lib/testing/testReport";
-import { caseStats, iterationsLabel, sourceLabel, testRunTimes, type TestRun } from "../../lib/testing/testRun";
+import { caseStats, endText, iterationsLabel, sourceLabel, testRunTimes, type TestRun } from "../../lib/testing/testRun";
 import { getTestRun } from "../../lib/testing/testRunStore";
 import { keepSelected } from "../../lib/selection";
 import { CaseResultView } from "./CaseResultView";
@@ -130,7 +130,7 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
 
   const visible = filtered.slice(0, limit);
   const picked = selected !== null ? run.results[selected] : null;
-  const endLabel = run.end === "cancelled" ? "Stopped by you" : run.end === "stopped-on-failure" ? "Stopped after a failure" : "Completed";
+  const endLabel = endText(run);
 
   const exportReport = async (kind: "html" | "csv") => {
     setMessage(null);
@@ -205,6 +205,7 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
         </div>
       </div>
       {message && <p className="small save-message">{message}</p>}
+      {run.broken && <p className="small warning" role="note">{run.broken}</p>}
 
       <div className="stat-cards">
         <div className="stat">

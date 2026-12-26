@@ -1,6 +1,8 @@
 import { UNSAVED_ENVIRONMENTS } from "../../lib/pendingWrites";
-import { setBusy } from "../../lib/busyWork";
-import { setSectionStatus } from "../../lib/sectionStatus";
+import { suiteJob } from "../../lib/runs/jobs/suite";
+import { onRunSaved, stop } from "../../lib/runs/registry";
+import { startRun } from "../../lib/runs/startRun";
+import { useRuns } from "../useRuns";
 import { reinsert, removeById } from "../../lib/listUndo";
 import { useToast } from "../shell/Toast";
 import { useDeferredDelete } from "../shell/useDeferredDelete";
@@ -18,17 +20,16 @@ import { newId } from "../../lib/ids";
 import { saveTextFile } from "../../lib/saveFile";
 import { isString, load, save } from "../../lib/storage";
 import { libraryStore, updateList, useLibrary } from "../../lib/library/libraryStore";
-import { plannedCases } from "../../lib/testing/plan";
-import { planIterations, runCase, runUpTo, runSuite } from "../../lib/testing/runner";
+import { planIterations, runCase, runUpTo } from "../../lib/testing/runner";
 import { useScriptRunner } from "../../lib/testing/useScriptRunner";
 import { newSuite } from "../../lib/testing/suites";
-import { buildTestRun, type TestRunSummary } from "../../lib/testing/testRun";
+import type { TestRunSummary } from "../../lib/testing/testRun";
 import { flowsUsingSuiteOrItsCases, usedByLabel } from "../../lib/flows/usedBy";
 import { resolveOpenTarget } from "../../lib/testing/openTarget";
 import { ensureScheduleFlow, scheduleEnvironmentId } from "../../lib/flows/suiteSchedule";
-import { deleteTestRun, listTestRuns, saveTestRun } from "../../lib/testing/testRunStore";
+import { deleteTestRun, listTestRuns } from "../../lib/testing/testRunStore";
 import { importSuitesFile, toSuitesFile } from "../../lib/testing/suiteFile";
-import type { CaseResult, TestCase, TestSuite } from "../../lib/testing/types";
+import type { TestCase, TestSuite } from "../../lib/testing/types";
 import type { QuickItem } from "../../lib/quickOpen";
 import { getTestRun } from "../../lib/testing/testRunStore";
 import type { TestRun } from "../../lib/testing/testRun";
@@ -37,7 +38,6 @@ import { TopBar } from "../shell/TopBar";
 import { captureRunEnvironment, type RunEnvironment } from "../../lib/runEnvironment";
 import type { TryResult } from "../../lib/testing/caseStatus";
 import { LastRunPanel } from "./LastRunPanel";
-import type { LiveRunState } from "./LiveRun";
 import { SuiteEditor } from "./SuiteEditor";
 import { SuiteSettings } from "./SuiteSettings";
 import { TestingSidebar } from "./TestingSidebar";
@@ -51,7 +51,6 @@ import "../panelsSidebarMotion.css";
 import { CloseIcon } from "../shell/Icons";
 
 const OPEN_SUITE_KEY = "rest-runner.test-open-suite";
-const FLUSH_MS = 150;
 
 const setSuites = (change: (suites: TestSuite[]) => TestSuite[]) => updateList("suites", change);
 
@@ -86,16 +85,13 @@ export function TestingApp({ active, shell, command }: Props) {
   const [report, setReport] = useState<OpenReport | null>(null);
   const openRunId = report?.id ?? null;
   const setOpenRunId = (id: string | null) => setReport(id ? { id } : null);
-  const [live, setLive] = useState<LiveRunState | null>(null);
+  const suiteRuns = useRuns("suite");
+  const going = suiteRuns.find((r) => r.running);
   const [tryingCaseId, setTryingCaseId] = useState<string | null>(null);
   const tryingCase = useRef(false);
   const [tryingEnvironment, setTryingEnvironment] = useState<RunEnvironment>();
   const [tryResults, setTryResults] = useState<Record<string, TryResult>>({});
   const [notice, setNotice] = useState<string | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const bufferRef = useRef<CaseResult[]>([]);
-  useEffect(() => setBusy("testing", !!live?.running), [live?.running]);
-  useEffect(() => setSectionStatus("testing", { running: !!live?.running }), [live?.running]);
   const scripts = useScriptRunner();
   const confirmRun = useProductionConfirm(active);
 
@@ -121,20 +117,23 @@ export function TestingApp({ active, shell, command }: Props) {
       .then(setRuns)
       .catch(() => setRuns([]));
   }, []);
-  useEffect(refreshRuns, [refreshRuns]);
+  useEffect(() => {
+    refreshRuns();
+    return onRunSaved(refreshRuns);
+  }, [refreshRuns]);
   const runDelete = useDeferredDelete(deleteTestRun, refreshRuns);
   const toast = useToast();
 
-  const runByHand = (what: string, targetName: string, start: (env: Environment | null) => void) => {
+  /** The environment to run on, or null when it could not be saved first. */
+  const runTarget = (): { env: Environment | null } | null => {
     const fresh = prepareRunEnvironments();
     if (!fresh) {
       setNotice(UNSAVED_ENVIRONMENTS);
-      return;
+      return null;
     }
     setNotice((n) => (n === UNSAVED_ENVIRONMENTS ? null : n));
     const envId = getActiveEnvironmentId();
-    const runEnv = fresh.find((e) => e.id === envId) ?? null;
-    confirmRun.startOrAsk(runEnv, what, targetName, () => start(runEnv));
+    return { env: fresh.find((e) => e.id === envId) ?? null };
   };
 
   const env = environments.find((e) => e.id === envId) ?? null;
@@ -163,78 +162,23 @@ export function TestingApp({ active, shell, command }: Props) {
 
   const updateSuite = (next: TestSuite) => setSuites((list) => list.map((s) => (s.id === next.id ? next : s)));
 
-  // While running, move buffered results into state a few times a second.
-  useEffect(() => {
-    if (!live?.running) return;
-    const t = setInterval(() => {
-      if (!bufferRef.current.length) return;
-      const batch = bufferRef.current;
-      bufferRef.current = [];
-      setLive((l) => (l ? { ...l, results: l.results.concat(batch) } : l));
-    }, FLUSH_MS);
-    return () => clearInterval(t);
-  }, [live?.running]);
-
   const rowsFor = (s: TestSuite) => {
     if (!s.data) return { rows: null, columns: [] as string[] };
     const csv = parseCsv(s.data.text);
     return { rows: csv.rows, columns: csv.headers };
   };
 
-  /** `env` is resolved by the caller, so it is the one the confirmation named. */
-  const run = async (s: TestSuite, env: Environment | null) => {
-    if (abortRef.current) return;
-    const snapshot = structuredClone(s);
-    const { rows, columns } = rowsFor(snapshot);
-    const iterations = planIterations(rows, snapshot.options.repeat).length;
-    const planned = plannedCases(snapshot.cases, iterations);
-    const controller = new AbortController();
-    abortRef.current = controller;
-    bufferRef.current = [];
-    const startedAt = new Date();
-    const all: CaseResult[] = [];
-    const runEnvironment = captureRunEnvironment(env);
-    setLive({ ...runEnvironment, suiteId: s.id, running: true, planned, iterations, results: [], startedAt: startedAt.getTime() });
-    // Fresh run results replace earlier Try case results for this suite's cases.
-    setTryResults((t) => Object.fromEntries(Object.entries(t).filter(([id]) => !s.cases.some((c) => c.id === id))));
-
-    const end = await runSuite(snapshot, {
-      rows,
-      envVars: environmentVars(env),
-      send: sendRequest,
-      scripts: scripts.run,
-      signal: controller.signal,
-      onResult: (r) => {
-        all.push(r);
-        bufferRef.current.push(r);
+  const run = (s: TestSuite) => {
+    const target = runTarget();
+    if (!target) return;
+    startRun(suiteJob(s, target.env), {
+      ask: confirmRun.askFor(target.env, "Run suite", s.name),
+      onStarted: () => {
+        // Fresh run results replace earlier Try case results for this suite's cases.
+        setTryResults((t) => Object.fromEntries(Object.entries(t).filter(([id]) => !s.cases.some((c) => c.id === id))));
       },
+      onBusy: () => setNotice("This suite is already running."),
     });
-    abortRef.current = null;
-    setSectionStatus("testing", { failed: all.filter((r) => !r.passed).length, unseen: true });
-    const finishedAt = new Date();
-    const buffered = bufferRef.current;
-    bufferRef.current = [];
-    setLive((l) => (l ? { ...l, running: false, end, finishedAt: finishedAt.getTime(), results: l.results.concat(buffered) } : l));
-
-    const testRun = buildTestRun({
-      id: newId(),
-      suite: snapshot,
-      csvName: snapshot.data?.name,
-      columns,
-      iterations,
-      ...runEnvironment,
-      startedAt: startedAt.toISOString(),
-      finishedAt: finishedAt.toISOString(),
-      end,
-      results: all,
-    });
-    try {
-      await saveTestRun(testRun);
-      setLive((l) => (l && l.suiteId === s.id ? { ...l, runId: testRun.id } : l));
-      refreshRuns();
-    } catch (e) {
-      setLive((l) => (l ? { ...l, saveError: e instanceof Error ? e.message : String(e) } : l));
-    }
   };
 
   const tryByHand = (what: string, tc: TestCase, start: (env: Environment | null) => Promise<void>) => {
@@ -244,7 +188,10 @@ export function TestingApp({ active, shell, command }: Props) {
       return true;
     };
     if (caseIsRunning()) return;
-    runByHand(what, tc.name, async (env) => {
+    const target = runTarget();
+    if (!target) return;
+    const { env } = target;
+    confirmRun.startOrAsk(env, what, tc.name, async () => {
       if (caseIsRunning()) return;
       tryingCase.current = true;
       setTryingCaseId(tc.id);
@@ -361,7 +308,7 @@ export function TestingApp({ active, shell, command }: Props) {
     shell.onOpenFlow(made.flow.id, made.scheduleNodeId);
   };
 
-  const suiteLive = live && suite && live.suiteId === suite.id ? live : null;
+  const suiteLive = suiteRuns.find((r) => r.view.suiteId === suite?.id)?.view ?? null;
 
   return (
     <div className="mode testing-mode" onKeyDownCapture={preventRepeatedButtonActivation}>
@@ -408,7 +355,7 @@ export function TestingApp({ active, shell, command }: Props) {
           runs={runs.filter((r) => !runDelete.hidden.has(r.id))}
           activeRunId={openRunId}
           onOpenRun={setOpenRunId}
-          runningSuiteId={live?.running ? live.suiteId : null}
+          runningSuiteId={going?.view.suiteId ?? null}
         />
         {report !== null ? (
           <main className="workspace full-view">
@@ -456,9 +403,9 @@ export function TestingApp({ active, shell, command }: Props) {
               onOpenSettings={() => setSettingsOpen(true)}
               running={!!suiteLive?.running}
               live={suiteLive?.running ? { results: suiteLive.results, iterations: suiteLive.iterations, planned: suiteLive.planned } : null}
-              anyRunning={!!live?.running}
-              onRun={() => runByHand("Run suite", suite.name, (env) => void run(suite, env))}
-              onStop={() => abortRef.current?.abort()}
+              anyRunning={!!going}
+              onRun={() => run(suite)}
+              onStop={() => going && stop(going.id)}
               onTryCase={(tc) => tryByHand("Try case", tc, (env) => tryCase(suite, tc, env))}
               onTryUpTo={(tc) => tryByHand("Try up to here", tc, (env) => tryUpTo(suite, tc, env))}
               tryingCaseId={tryingCaseId}

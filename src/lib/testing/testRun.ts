@@ -1,5 +1,6 @@
 import type { RunEnvironment } from "../runEnvironment";
 import { durationOf, MAX_SAVED_BODY, type RunLogLine } from "../run";
+import type { RunCut } from "../runs/record";
 import type { SendOutcome } from "../types";
 import { describeMode } from "./describe";
 import { caseRunsLabel, plannedCases, splitCases } from "./plan";
@@ -25,7 +26,7 @@ export function sourceLabel(source: TestRunSource | undefined): string | null {
   return `${source.trigger === "manual" ? "" : "⏱ "}via flow ${name}`;
 }
 
-export interface TestRunSummary extends RunEnvironment {
+export interface TestRunSummary extends RunEnvironment, RunCut {
   id: string;
   kind: "test";
   suiteId: string;
@@ -72,6 +73,9 @@ function trimOutcome(outcome: SendOutcome | undefined): SendOutcome | undefined 
   return response === outcome.response ? outcome : { ...outcome, response };
 }
 
+/** A result as it is saved: a very long answer is cut. */
+export const savedResult = (r: CaseResult): CaseResult => ({ ...r, outcome: trimOutcome(r.outcome) });
+
 /** "3", or "1 of 3" when the run stopped before every planned iteration had a result. */
 export function iterationsLabel(run: Pick<TestRun, "iterations" | "results">): string {
   const ran = new Set(run.results.filter((r) => !r.phase).map((r) => r.iteration)).size;
@@ -116,12 +120,14 @@ export interface TestRunInput extends RunEnvironment {
   startedAt: string;
   finishedAt: string;
   end: SuiteRunEnd;
+  /** Set when the app closed during the run. */
+  broken?: string;
   results: CaseResult[];
 }
 
 /** Turns raw case results into a saved test run with a summary and a run log. */
 export function buildTestRun(input: TestRunInput): TestRun {
-  const results = sortResults(input.results).map((r) => ({ ...r, outcome: trimOutcome(r.outcome) }));
+  const results = sortResults(input.results).map(savedResult);
   const { before, each, after } = splitCases(input.suite.cases, true);
   const enabled = each.length;
   const planned = plannedCases(input.suite.cases, input.iterations);
@@ -149,14 +155,14 @@ export function buildTestRun(input: TestRunInput): TestRun {
   }
   log.push({
     at: input.finishedAt,
-    message:
-      input.end === "cancelled"
+    message: input.broken ??
+      (input.end === "cancelled"
         ? "Stopped by you before every case ran."
         : input.end === "stopped-on-failure" && setupFailed
           ? "Setup failed, so the rows and teardown cases were not run."
           : input.end === "stopped-on-failure"
           ? 'Stopped after a failed case ("Stop on first failure" was on).'
-          : "Every case ran.",
+          : "Every case ran."),
   });
   log.push({
     at: input.finishedAt,
@@ -174,6 +180,7 @@ export function buildTestRun(input: TestRunInput): TestRun {
     startedAt: input.startedAt,
     finishedAt: input.finishedAt,
     end: input.end,
+    ...(input.broken ? { broken: input.broken } : {}),
     options: o,
     iterations: input.iterations,
     plannedCases: planned,
@@ -192,6 +199,12 @@ export function buildTestRun(input: TestRunInput): TestRun {
 export function testRunSummary(run: TestRun): TestRunSummary {
   const { suite: _s, columns: _c, log: _l, results: _r, ...summary } = run;
   return summary;
+}
+
+/** How a run ended, in a few words. */
+export function endText(run: { end: SuiteRunEnd } & RunCut): string {
+  if (run.broken) return "The app closed";
+  return run.end === "cancelled" ? "Stopped by you" : run.end === "stopped-on-failure" ? "Stopped after a failure" : "Completed";
 }
 
 export interface TestRunTimes {
