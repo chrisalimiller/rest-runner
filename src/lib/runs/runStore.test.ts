@@ -17,8 +17,8 @@ import type { CaseResult } from "../testing/types";
 import { getLookup, saveLookup } from "../tools/lookupStore";
 import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import type { HistoryEntry, RequestDef } from "../types";
-import { flowRecord, itemKey, suiteRecord, type KeyedItem, type RunCounts, type RunItems, type StoredRun } from "./record";
-import { appendPieces, clearRuns, closeRunsForTests, listListings, listRunPage, onRunsRemoved, readRun, RunWriter, runUsage, scrubRuns, setPinned, trimRuns } from "./runStore";
+import { flowRecord, itemKey, listing, OWN_STEP, suiteRecord, type KeyedItem, type RunCounts, type RunItems, type StoredRun } from "./record";
+import { appendPieces, clearRuns, closeRunsForTests, deleteRuns, listListings, listRunPage, onRunsRemoved, readRun, RunWriter, runUsage, scrubRuns, setPinned, trimRuns } from "./runStore";
 import { ALL_STORES, overLimits, PIECES, removable, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB } from "./trim";
 
 const DAY = 24 * 60 * 60_000;
@@ -187,6 +187,16 @@ describe("a run that is written while it goes on", () => {
     await trimRuns();
     expect(await readRun("cut")).toBeUndefined();
     clearTimeout((writer as unknown as { timer: ReturnType<typeof setTimeout> }).timer);
+  });
+
+  it("does not come back when it was deleted in the middle", async () => {
+    const { head } = suiteRecord(suiteRun("gone"));
+    const writer = new RunWriter(head, suiteCounts(0), { listings: () => [listing("gone", OWN_STEP, "suite", "s1", ago(0), {})] });
+    await vi.waitFor(async () => expect(await readRun("gone")).toBeDefined());
+    await deleteRuns(["gone"]);
+    writer.add(item("c2"), suiteCounts(2));
+    await writer.finish(head);
+    expect(await allStored()).toBe("[[],[],[]]");
   });
 
   it("writes at once when 1 MB waits, and the rest at the end", async () => {

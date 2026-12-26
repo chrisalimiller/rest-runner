@@ -160,6 +160,8 @@ interface Append {
   environment?: RunSummary["environment"];
   /** The whole run at once: takes the place of what is stored under its id. */
   whole?: true;
+  /** The run was saved before. When it was deleted since, nothing is written, or it would come back without its first items. */
+  continues?: true;
   /** The rows for the lists of Requests, Testing and Flows, from the masked data. */
   listings: (head: RunHead, items: RunItem[]) => StoredListing[];
   /** When its 30 days begin, if not at its start. */
@@ -205,9 +207,10 @@ export async function appendPieces(append: Append): Promise<void> {
     const committed = done(tx);
     const put = async () => {
       putVersion(tx);
-      await removeCandidates(tx, remove);
       const runs = tx.objectStore(RUNS);
       const stored = await result(runs.get(id) as IDBRequest<StoredRun | undefined>);
+      if (append.continues && !stored) return;
+      await removeCandidates(tx, remove);
       if (append.whole) deleteRunIn(tx, id);
       const before = append.whole ? undefined : stored;
       let seq = before?.nextSeq ?? 1;
@@ -261,6 +264,7 @@ export class RunWriter {
   private bytes = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private last: Promise<void>;
+  private saved = false;
 
   /** Saves the run as running at once. `head` is what is known at the start, its end as if it were stopped now. */
   constructor(
@@ -301,7 +305,8 @@ export class RunWriter {
     this.waiting = [];
     this.bytes = 0;
     try {
-      await appendPieces({ ...this.options, head: this.head, items, state, ...(state?.at === "running" ? { counts: this.counts } : {}) });
+      await appendPieces({ ...this.options, head: this.head, items, state, ...(state?.at === "running" ? { counts: this.counts } : {}), ...(this.saved ? { continues: true } : {}) });
+      this.saved = true;
     } catch (e) {
       this.waiting = [...items, ...this.waiting];
       throw e;
