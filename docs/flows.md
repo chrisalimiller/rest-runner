@@ -178,7 +178,7 @@ Open a run from **Flow runs** (or **Open report** after a run) to see:
 - **Export HTML report** saves one file you can open in any browser: the summary, the run log, every step, and each Run step's full test report inside it. It has a search box and a "failed only" filter, and needs no internet.
 - **Export captured values CSV** (shown only when a loop captured values) saves one line per row of each loop execution: `loop_run`, `loop_name`, `branch`, `outer_row`, `row`, `row_result`, `row_reason`, then `<name>` and `<name> status` for each column. JSON null is a blank value with status `null`. The step CSV below is unchanged. The HTML report's Rows tables and the Rows view carry the same columns.
 - **Export CSV report** saves one line per step, plus one line per case result inside each Run step (the step's columns repeat on those lines, so the file filters well in Excel).
-- **Delete run** (in the ⋯ menu) removes the saved run. It does not ask; an **Undo** toast appears for 8 seconds. Exported files are not affected. Reports always mask [secret values](requests.md#secret-values).
+- **Delete run** (in the ⋯ menu) removes the saved run, and with it the results in Testing of the suites it ran. It does not ask; an **Undo** toast appears for 8 seconds. Exported files are not affected. Reports always mask [secret values](requests.md#secret-values).
 
 ## Schedules
 

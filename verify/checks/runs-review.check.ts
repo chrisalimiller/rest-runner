@@ -40,6 +40,36 @@ test("a suite run outlives a restart when the keychain never answered", async ({
   await expect(rows(app)).toHaveCount(1);
 });
 
+test("deleting a flow run says that its suite results in Testing go too, with Undo", async ({ app, api }) => {
+  api.on("GET /local/people", { json: [] });
+  const flow = (id: string, name: string, steps: object[]) => ({ id, name, description: "", nodes: [{ id: "start", type: "start", position: { x: 0, y: 0 } }, ...steps], edges: steps.length ? [{ id: "e", source: "start", sourceHandle: "next", target: "s" }] : [] });
+  const flows = [flow("with", "With a suite", [{ id: "s", type: "run-suite", position: { x: 340, y: 160 }, suiteId: "smoke", retry: { times: 0, delayMs: 0 } }])];
+  await app.open({ ...seed, section: "flows", flows: flows as Seed["flows"], more: { ...seed.more, "flow-open": "with" } });
+  const lists = () => app.page.evaluate(() => new Promise<number>((done) => {
+    const open = indexedDB.open("rest-runner-runs");
+    open.onsuccess = () => {
+      const count = open.result.transaction("listings").objectStore("listings").count();
+      count.onsuccess = () => (open.result.close(), done(count.result));
+    };
+  }));
+  await app.root.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(rows(app)).toHaveCount(1);
+  expect(await lists()).toBe(2);
+  const remove = async () => {
+    await app.root.getByRole("button", { name: "Open report" }).first().click();
+    await app.root.getByRole("button", { name: "Run actions" }).click();
+    await app.page.getByRole("menuitem", { name: "Delete run" }).click();
+  };
+  await remove();
+  const notice = app.page.getByText("Deleted the flow run and its suite results in Testing");
+  await expect(notice).toBeVisible();
+  await expect(rows(app)).toHaveCount(0);
+  await app.shot("flow-run-deleted");
+  await app.page.getByRole("button", { name: "Undo" }).click();
+  await expect(rows(app)).toHaveCount(1);
+  expect(await lists()).toBe(2);
+});
+
 test("Undo of Clear brings every run back and keeps the one saved meanwhile", async ({ app, api }) => {
   api.on("GET /local/people", { json: [] });
   await app.open(seed);
