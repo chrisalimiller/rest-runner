@@ -134,9 +134,10 @@ async function load(): Promise<void> {
       if (known.length === 0) throw e;
     }
     // A deleted environment is no longer in local storage, so ask for it by name: its secrets must still leave.
-    const ids = [...new Set([...indexed, ...known, ...pendingDeletes, ...pendingClears.keys()])];
+    // Deletes and Undo go on while this reads, so look again each time for one that is still unread.
     const stored = new Map<string, Record<string, string>>();
-    for (const id of ids) stored.set(id, parseEnv(await backend.readEnv(id)));
+    const unread = () => [...indexed, ...known, ...knownEnvIds(), ...pendingDeletes, ...pendingClears.keys()].find((id) => !stored.has(id));
+    for (let id = unread(); id !== undefined; id = unread()) stored.set(id, parseEnv(await backend.readEnv(id)));
     // Hydrate: stored values fill in, values edited this session win.
     for (const [id, vars] of stored) {
       const m = envMap(id);

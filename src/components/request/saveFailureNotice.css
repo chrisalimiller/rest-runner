@@ -19,11 +19,11 @@
 
 /* Sections and side panels start below the notice, and so do dialogs and quick open. */
 body:has(.save-failure) .mode > .topbar {
-  margin-bottom: 64px;
+  margin-bottom: 70px;
 }
 
 body:has(.save-failure) .app-body > .side-panel-slot {
-  top: calc(var(--topbar-h) + 64px);
+  top: calc(var(--topbar-h) + 70px);
 }
 
 body:has(.save-failure) .modal-backdrop {
@@ -36,5 +36,5 @@ body:has(.save-failure) .modal-backdrop > .modal {
 
 body:has(.save-failure) .sheet-backdrop > .sheet {
   height: auto;
-  margin-top: calc(var(--topbar-h) + 64px);
+  margin-top: calc(var(--topbar-h) + 70px);
 }

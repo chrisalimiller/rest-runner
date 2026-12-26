@@ -157,7 +157,12 @@ export function loadEnvironments(): Environment[] {
   const raw = rawEnvironments();
   if (isBrowserFallback()) return raw;
   stateEpoch = hydrationEpoch();
-  return raw.map((env) => {
+  return withStoredSecrets(raw);
+}
+
+/** The same environments with each secret value the store holds. */
+export function withStoredSecrets(envs: readonly Environment[]): Environment[] {
+  return envs.map((env) => {
     const stored = getEnvSecrets(env.id);
     return { ...env, vars: env.vars.map((v) => (v.secret ? { ...v, value: Object.hasOwn(stored, v.id) ? stored[v.id] : v.value } : v)) };
   });

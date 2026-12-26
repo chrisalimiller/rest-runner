@@ -85,7 +85,7 @@ export function nextDueAfter(s: Schedule, t: Date): Date | null {
 
 /** A stored schedule label ("Daily at 21:30") as the interface shows it. */
 export function localizeTrigger(label: string): string {
-  return label.replace(/(?<= at )\d{2}:\d{2}$/, formatClock);
+  return label.replace(/ at (\d{2}:\d{2})$/, (_, time: string) => ` at ${formatClock(time)}`);
 }
 
 /** `clock` writes the time of day; a stored label keeps it as typed. */
