@@ -26,7 +26,7 @@ export function encodedForms(value: string): string[] {
   return [...new Set([...percent, ...lower, base64, base64.replaceAll("+", "-").replaceAll("/", "_")])].filter((f) => f !== value);
 }
 
-/** One list of secrets masks many texts, so what to look for is worked out once for each list. */
+/** One list of secrets masks many texts, such as a long answer line by line, so what to look for is worked out once for each list. */
 const needlesOf = new WeakMap<readonly string[], string[]>();
 
 const PLACEHOLDER = /\{\{[^{}]*\}\}/g;

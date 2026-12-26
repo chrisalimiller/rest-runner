@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { currentMasker } from "../lib/secrets";
 import { formatBytes, statusClass, formatDateTime } from "../lib/format";
 import { BodyView } from "./BodyView";
@@ -6,6 +6,7 @@ import { GraphqlErrorStrip } from "./GraphqlErrorStrip";
 import { ScriptResults, ScriptsBadge, scriptsTabLabel } from "./ScriptResults";
 import { certificateLabel } from "../lib/certificates";
 import type { RunEntry } from "../lib/run";
+import type { ResponseResult } from "../lib/types";
 import { LockIcon } from "./shell/Icons";
 
 type Tab = "overview" | "request" | "response" | "headers" | "scripts";
@@ -27,7 +28,7 @@ function HeaderTable({ headers }: { headers: [string, string][] }) {
 }
 
 /** Everything about one call in a saved run: notes, CSV values, the request, and the response. */
-export function CallDetail({ entry }: { entry: RunEntry }) {
+export function CallDetail({ entry, answer }: { entry: RunEntry; answer?: (response: ResponseResult) => ReactNode }) {
   const [tab, setTab] = useState<Tab>("overview");
   const o = entry.outcome;
   const mask = currentMasker();
@@ -106,7 +107,7 @@ export function CallDetail({ entry }: { entry: RunEntry }) {
           (res ? (
             <>
               <GraphqlErrorStrip request={o.request} body={res.body} />
-              <BodyView body={mask(res.body)} />
+              {answer ? answer(res) : <BodyView body={mask(res.body)} />}
             </>
           ) : (
             <div className="error-box">

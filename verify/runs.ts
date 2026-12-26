@@ -1,5 +1,6 @@
 // Many saved runs at once, for checks and measures. They are copies of one run the app saved itself, so their shape is the app's own.
 import type { Page } from "@playwright/test";
+import type { Run, RunEntry } from "../src/lib/run";
 import type { KeyedItem, StoredListing, StoredPiece, StoredRun } from "../src/lib/runs/record";
 
 interface Copies {
@@ -55,6 +56,25 @@ export function copyRun(page: Page, { count, bytes = 0, daysAgo = 0, prefix = "c
     },
     { count, bytes, daysAgo, prefix },
   );
+}
+
+/** The saved CSV runs as they are stored, the oldest first. */
+export function csvRuns(page: Page): Promise<Run[]> {
+  return page.evaluate(async () => {
+    const result = <T>(req: IDBRequest<T>) => new Promise<T>((resolve, reject) => ((req.onsuccess = () => resolve(req.result)), (req.onerror = () => reject(req.error))));
+    const db = await result(indexedDB.open("rest-runner-runs"));
+    const tx = db.transaction(["runs", "pieces"]);
+    const [runs, pieces] = (await Promise.all([result(tx.objectStore("runs").getAll()), result(tx.objectStore("pieces").getAll())])) as [StoredRun[], StoredPiece[]];
+    db.close();
+    const read = (piece: StoredPiece) => JSON.parse(new TextDecoder().decode(piece.json));
+    return runs
+      .filter((r) => r.summary.subject.kind === "csv")
+      .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+      .map((r) => {
+        const [head, ...rest] = pieces.filter((p) => p.runId === r.id).sort((a, b) => a.seq - b.seq);
+        return { ...read(head).run, entries: rest.flatMap((p) => (read(p) as KeyedItem[]).map((i) => i.item as RunEntry)) };
+      });
+  });
 }
 
 /**
