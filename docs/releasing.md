@@ -13,7 +13,7 @@ Pre-releases and drafts are never offered as updates (GitHub's "latest" skips th
 
 ## What gets offered
 
-- macOS: `REST-Runner.app.tar.gz`, for both Apple silicon and Intel.
+- macOS: `REST-Runner.app.tar.gz`, for both Apple silicon and Intel. It needs macOS 15 (`bundle.macOS.minimumSystemVersion` in `src-tauri/tauri.conf.json`). The updater does not check this, so older Macs are offered it too. Say so in the notes of the first release after v0.3.10.
 - Windows: the setup `.exe` only. The `.msi` is built for anyone who wants it but is not offered as an update.
 
 ## The signing key

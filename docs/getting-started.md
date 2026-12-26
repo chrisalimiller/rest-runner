@@ -4,7 +4,7 @@
 
 Download the installers from the repository's [latest release](https://github.com/chrisalimiller/rest-runner/releases/latest) (the Releases page on GitHub). They are:
 
-- a `.dmg` for macOS that runs on both Apple Silicon and Intel Macs.
+- a `.dmg` for macOS 15 (Sequoia) or later that runs on both Apple Silicon and Intel Macs.
 - an `.msi` and a setup `.exe` for Windows.
 
 The builds are not signed with a paid certificate, so the first launch needs one extra step:
@@ -91,7 +91,7 @@ The **info button** in the top bar opens Settings, a dialog with a list on the l
 
 REST Runner never checks for updates by itself. To update an installed copy, click the **gear button** in the top bar or press `Mod + ,`, which opens Settings (or choose **REST Runner › Check for Updates…** on macOS, or **Settings and about…** in Quick open), go to **About & updates** and press **Check for updates**. If there is a newer release you see its notes; **Download and install** installs it and restarts the app. If a batch, test run or flow is running, it asks before stopping it. Your saved data stays.
 
-Updates only work in installed builds, not in `npm run tauri dev`. Versions before v0.3.0 have no updater: install v0.3.0 by hand once. Maintainers: see [releasing.md](releasing.md).
+Updates only work in installed builds, not in `npm run tauri dev`. Versions before v0.3.0 have no updater: install v0.3.0 by hand once. On macOS 14 or older, stay on v0.3.10: the update check does not look at the macOS version, and later releases need macOS 15. Maintainers: see [releasing.md](releasing.md).
 
 ## Where to go next
 
