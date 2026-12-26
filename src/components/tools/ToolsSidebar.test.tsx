@@ -7,9 +7,9 @@ import { ToolsSidebar } from "./ToolsSidebar";
 const noop = () => {};
 const tool = sampleTool();
 
-function html(keepsHistory: boolean) {
+function html(keepsHistory: boolean, compact = false) {
   return renderToStaticMarkup(
-    <ToolsSidebar collapsed={false} onToggleCollapsed={noop} tools={[tool]} activeToolId={tool.id} environmentOf={(t) => resolveToolEnvironment(t, [], null)} onOpenTool={noop} onNewTool={noop} runningToolIds={[]} recents={[]} activeRecordId={null} onOpenRecord={noop} onClearHistory={noop} onExport={noop} onImport={noop} keepsHistory={keepsHistory} onKeepHistory={noop} />,
+    <ToolsSidebar compact={compact} collapsed={false} onToggleCollapsed={noop} tools={[tool]} activeToolId={tool.id} environmentOf={(t) => resolveToolEnvironment(t, [], null)} onOpenTool={noop} onNewTool={noop} runningToolIds={[]} recents={[]} activeRecordId={null} onOpenRecord={noop} onClearHistory={noop} onExport={noop} onImport={noop} keepsHistory={keepsHistory} onKeepHistory={noop} />,
   );
 }
 
@@ -25,7 +25,7 @@ describe("Tools sidebar", () => {
     expect(html(false)).toContain("Off: lookups aren&#x27;t kept.");
   });
 
-  it("offers Recent in the narrow row", () => {
-    expect(html(true)).toContain("tools-recent-menu");
+  it("offers Recent in the compact toolbar", () => {
+    expect(html(true, true)).toContain("tools-recent-menu");
   });
 });

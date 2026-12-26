@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { setBusy } from "../../lib/busyWork";
 import { cleanCollections, COLLECTIONS_KEY } from "../../lib/collections";
 import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
-import { loadEnvironments } from "../../lib/environments";
+import { guardFor, loadEnvironments } from "../../lib/environments";
 import { lostLockNote, environmentDeps, resolveToolEnvironment, type EnvironmentDeps } from "../../lib/tools/environment";
 import { requireStoredWrites, storePendingWrites, UNSAVED_FIRST } from "../../lib/pendingWrites";
 import { useEnvironments, type EnvironmentsChange } from "../useEnvironments";
@@ -44,8 +44,10 @@ import { OverflowMenu } from "../shell/OverflowMenu";
 import { useToast } from "../shell/Toast";
 import { TopBar } from "../shell/TopBar";
 import { TitleSwitcher } from "../shell/TitleSwitcher";
+import { preventRepeatedButtonActivation, useProductionConfirm } from "../shell/ConfirmProductionDialog";
 import { useCollapsed } from "../shell/useCollapsed";
 import { navHandleProps, useNavWidth } from "../useNavWidth";
+import { useViewportWidth } from "../useViewportWidth";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { EnvironmentBar, environmentLabel } from "./EnvironmentBar";
 import { StartFromRequest } from "./StartFromRequest";
@@ -88,12 +90,14 @@ function readRequests(): RequestLookup {
  * running while another tool or section is on screen.
  */
 export function ToolsApp({ active, shell, command }: Props) {
+  const compactTools = useViewportWidth() < 1100;
   const [navCollapsed, toggleNav, navAnimating] = useCollapsed("rest-runner.tools-nav-collapsed");
   const layoutRef = useRef<HTMLDivElement>(null);
   const nav = useNavWidth("rest-runner.tools-nav-width", layoutRef, 240);
   const [tools, setTools] = useState<Tool[]>(loadTools);
   const [openToolId, setOpenToolId] = useState<string | null>(() => load<string | null>(OPEN_TOOL_KEY, null, isString));
   const [mode, setMode] = useState<ToolsMode>(() => (load<string>(MODE_KEY, "use") === "build" ? "build" : "use"));
+  const sampleConfirm = useProductionConfirm(active);
   /** A block whose request is missing asked for Build with that block selected (see Choose another request). */
   const [buildSelect, setBuildSelect] = useState<string | null>(null);
   const { environments, readEnvironments, storeEnvironments } = useEnvironments();
@@ -324,16 +328,15 @@ export function ToolsApp({ active, shell, command }: Props) {
     [registry, scripts, refreshRecents, recordMetrics, shareFor],
   );
   /** Run with sample: the same lookup, on the draft, answering to Build mode's own session. Nothing is saved to history. */
-  const runSample = useCallback(
-    async (t: Tool) => {
+  const runSample = (t: Tool) => {
+    const env = sendingTo(t);
+    if (!env) return;
+    sampleConfirm.startOrAsk(env.environment, "Run with sample", t.name, () => {
       const requests = readRequests();
       setFindRequest(() => requests);
-      const env = sendingTo(t);
-      if (!env) return;
-      await buildRegistry.get(t.id).lookup(t, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, save: async () => {} });
-    },
-    [buildRegistry, scripts],
-  );
+      void buildRegistry.get(t.id).lookup(t, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, save: async () => {} });
+    });
+  };
   /** Asks before an Action button sends: on a guarded environment, or when the block has confirm text. */
   const askToConfirm = useCallback((t: Tool, callId: string, env: EnvironmentDeps, guard: WriteGuard | null): Promise<boolean> => {
     const call = t.calls.find((c) => c.id === callId);
@@ -368,19 +371,30 @@ export function ToolsApp({ active, shell, command }: Props) {
    * Retry on one call: only that call when nothing reads its answer, else the whole lookup so what depends on it is refreshed.
    * `shared`: Use mode, where the retry skips stored answers; Build's session never shares.
    */
-  const retry = async (s: ToolSession, t: Tool, callId: string, whole: () => void, shared: boolean) => {
+  const retry = async (s: ToolSession, t: Tool, callId: string, whole: () => void, shared: boolean, ask?: (env: EnvironmentDeps, go: () => void) => void) => {
     const requests = readRequests();
     const env = sendingTo(t);
     if (!env) return;
     // Retry the whole lookup to avoid mixing environments on one page.
     if (!retryAlone(t, s.getState(), callId, requests, env)) return whole();
-    await s.retryCall(t, callId, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
+    const sendOne = () => s.retryCall(t, callId, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
+    if (ask) {
+      ask(env, () => void sendOne());
+      return;
+    }
+    await sendOne();
   };
   /** Retry in a table cell: sends only that item of a call that runs once per item. */
-  const retryItem = async (s: ToolSession, t: Tool, callId: string, index: number, shared: boolean) => {
+  const retryItem = async (s: ToolSession, t: Tool, callId: string, index: number, shared: boolean, ask?: (env: EnvironmentDeps, go: () => void) => void) => {
     const env = sendingTo(t);
     if (!env) return;
-    await s.retryItem(t, callId, index, { ...env, findRequest: readRequests(), send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
+    if (ask && answersElsewhere(s.getState(), { id: env.environmentId, name: env.environmentName }) !== null) return;
+    const sendOne = () => s.retryItem(t, callId, index, { ...env, findRequest: readRequests(), send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
+    if (ask) {
+      ask(env, () => void sendOne());
+      return;
+    }
+    await sendOne();
   };
   /** A different row for a pick-a-row call, or a different item of one list: only the calls that read from it run again. */
   const changeRow = async (s: ToolSession, t: Tool, callId: string, index: number | null, listId: string | undefined, shared: boolean) => {
@@ -785,17 +799,63 @@ export function ToolsApp({ active, shell, command }: Props) {
     </div>
   ) : null;
 
+  const sidebar = (
+    <ToolsSidebar
+      compact={compactTools}
+      collapsed={navCollapsed}
+      onToggleCollapsed={() => toggleNav()}
+      tools={tools}
+      activeToolId={tool?.id ?? null}
+      environmentOf={environmentOf}
+      onOpenTool={openTool}
+      onNewTool={createTool}
+      runningToolIds={runningIds}
+      recents={recents}
+      activeRecordId={state.recordId}
+      onOpenRecord={(r) =>
+        guarded(() => {
+          setMode("use");
+          session.show(r, environments, on?.usable ? environment?.id ?? null : undefined);
+        })
+      }
+      onClearHistory={() => {
+        if (tool) removeLookupsWithUndo(tool.id, false);
+      }}
+      onExport={() => void exportTools(tools)}
+      onImport={(f) => void importTools(f)}
+      keepsHistory={tool?.settings.keepHistory ?? true}
+      onKeepHistory={(keep) => patchSettings({ keepHistory: keep })}
+    />
+  );
+
   return (
-    <div className="mode tools-mode-root">
+    <div className="mode tools-mode-root" onKeyDown={preventRepeatedButtonActivation}>
       <TopBar
         mode="tools"
         onQuickOpen={shell.onQuickOpen}
         searchPlaceholder="Jump to a request, example, run or history…"
         switcher={
-          tool ? (
+          tools.length > 0 || compactTools ? (
             <>
-              <TitleSwitcher noun="Tools" title={tool.name} items={tools.map((t) => ({ id: t.id, name: t.name }))} activeId={openToolId} onOpen={openTool} onNew={createTool} />
+              {tools.length > 0 && (
+                <TitleSwitcher
+                  noun="Tools"
+                  title={tool?.name ?? "Pick a tool"}
+                  items={tools.map((t) => {
+                    const env = environmentOf(t);
+                    return {
+                      id: t.id,
+                      name: t.name,
+                      detail: env.locked ? `locked: ${env.usable ? environmentLabel(env.environment) : "Deleted environment"}` : undefined,
+                    };
+                  })}
+                  activeId={tool?.id ?? null}
+                  onOpen={openTool}
+                  onNew={createTool}
+                />
+              )}
               {modeSwitch}
+              {compactTools && sidebar}
             </>
           ) : undefined
         }
@@ -807,31 +867,7 @@ export function ToolsApp({ active, shell, command }: Props) {
       />
       <div ref={layoutRef} data-sidebar-animate={navAnimating ? "true" : undefined} className={`tools-layout ${navCollapsed ? "nav-collapsed" : ""}`} style={{ "--nav-w": navCollapsed ? undefined : `${nav.width}px` } as React.CSSProperties}>
         {!navCollapsed && <div className="nav-resize" {...navHandleProps(nav)} />}
-        <ToolsSidebar
-          collapsed={navCollapsed}
-          onToggleCollapsed={() => toggleNav()}
-          tools={tools}
-          activeToolId={openToolId && tool ? openToolId : null}
-          environmentOf={environmentOf}
-          onOpenTool={openTool}
-          onNewTool={createTool}
-          runningToolIds={runningIds}
-          recents={recents}
-          activeRecordId={state.recordId}
-          onOpenRecord={(r) =>
-            guarded(() => {
-              setMode("use");
-              session.show(r, environments, on?.usable ? environment?.id ?? null : undefined);
-            })
-          }
-          onClearHistory={() => {
-            if (tool) removeLookupsWithUndo(tool.id, false);
-          }}
-          onExport={() => void exportTools(tools)}
-          onImport={(f) => void importTools(f)}
-          keepsHistory={tool?.settings.keepHistory ?? true}
-          onKeepHistory={(keep) => patchSettings({ keepHistory: keep })}
-        />
+        {!compactTools && sidebar}
         {tool ? (
           <div className="tool-pane">
             <div className="tool-tab-actions">
@@ -853,7 +889,9 @@ export function ToolsApp({ active, shell, command }: Props) {
                 onChange={editDraft}
                 onSave={() => void saveDraft()}
                 onDiscard={() => dropDraft(tool.id)}
-                onRunSample={(t) => void runSample(t)}
+                onRunSample={runSample}
+                sampleGuard={guardFor(environment)}
+                sampleConfirmOpen={!!sampleConfirm.dialog}
                 blocked={deleted}
                 onStop={() => buildSession.stop()}
                 starter={starterHints}
@@ -865,8 +903,14 @@ export function ToolsApp({ active, shell, command }: Props) {
                   onOpenRequest: (id) => guarded(() => shell.onOpenRequest(id)),
                   onCopy: copy,
                   onPick: (callId, index, listId) => buildSession.choosePick(callId, index, listId),
-                  onRetry: (callId) => void retry(buildSession, draft ?? tool, callId, () => void runSample(draft ?? tool), false),
-                  onRetryItem: (callId, index) => void retryItem(buildSession, draft ?? tool, callId, index, false),
+                  onRetry: (callId) => {
+                    const target = draft ?? tool;
+                    void retry(buildSession, target, callId, () => void runSample(target), false, (env, go) => sampleConfirm.startOrAsk(env.environment, "Run with sample", target.name, go));
+                  },
+                  onRetryItem: (callId, index) => {
+                    const target = draft ?? tool;
+                    void retryItem(buildSession, target, callId, index, false, (env, go) => sampleConfirm.startOrAsk(env.environment, "Run with sample", target.name, go));
+                  },
                   onRunAction: (callId) => void runAction(buildSession, draft ?? tool, callId),
                   guard,
                   environmentId: toolEnvironmentId,
@@ -961,6 +1005,7 @@ export function ToolsApp({ active, shell, command }: Props) {
         />
       )}
       {asking && questionCurrent && <ConfirmActionDialog action={asking.action} environmentName={asking.environmentName} request={asking.request} guard={asking.guard} text={asking.text} onConfirm={() => answerAsk(true)} onCancel={() => answerAsk(false)} />}
+      {active && sampleConfirm.dialog}
       {shell.section === "tools" && tool && (
         <SectionVariablesPanel
           environments={environments}

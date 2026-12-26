@@ -718,22 +718,26 @@ button.call-request:hover {
   opacity: 0.5;
 }
 
-/* The ⋯ menu shows on hover, keyboard focus inside the block, or selection. It stays in the tab order. */
-.build-more {
-  display: inline-flex;
+/* Keep block actions in the tab order while their chrome is quiet. */
+.build-more,
+.build-connect {
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-out);
 }
 
-.build-block:hover .build-more,
-.build-block:focus-within .build-more,
-.build-block.selected .build-more,
-.build-more:has([aria-expanded="true"]) {
+.build-more {
+  display: inline-flex;
+}
+
+.build-block:is(:hover, :focus-within, .selected) :is(.build-more, .build-connect),
+.build-more:has([aria-expanded="true"]),
+.build-connect.unconnected {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .build-more {
+  .build-more,
+  .build-connect {
     opacity: 1;
   }
 }
@@ -1516,7 +1520,8 @@ button.call-request:hover {
 @media (prefers-reduced-motion: reduce) {
   .build-gap::before,
   .call-options-chev,
-  .build-more {
+  .build-more,
+  .build-connect {
     transition: none;
   }
 }
