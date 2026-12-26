@@ -314,6 +314,15 @@ describe("30 days, 1 GB and pins", () => {
   });
 });
 
+it("a page goes past cleared runs to the older pinned one", async () => {
+  await saveTestRun(suiteRun("pinned", ago(5)));
+  await setPinned("pinned", true);
+  for (let i = 0; i < 4; i++) await saveTestRun(suiteRun(`new-${i}`, ago(1, i)));
+  await clearRuns();
+  expect((await listRunPage(undefined, 3)).map((r) => r.id)).toEqual(["pinned"]);
+  expect((await listListings("suite", 3)).map((l) => l.runId)).toEqual(["pinned"]);
+});
+
 describe("secrets", () => {
   const secret = "made-up-secret-value";
 

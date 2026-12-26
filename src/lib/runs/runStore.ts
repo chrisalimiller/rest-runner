@@ -334,7 +334,7 @@ export async function readRun(id: string): Promise<SavedRun | undefined> {
 }
 
 /** Up to `limit` records of an index, the last key first. */
-function newest<T>(source: IDBIndex, range: IDBKeyRange | null, limit: number): Promise<T[]> {
+function newest<T>(source: IDBIndex, range: IDBKeyRange | null, limit: number, runIdOf: (record: T) => string): Promise<T[]> {
   return new Promise((resolve, reject) => {
     const found: T[] = [];
     const req = source.openCursor(range, "prev");
@@ -342,7 +342,7 @@ function newest<T>(source: IDBIndex, range: IDBKeyRange | null, limit: number): 
     req.onsuccess = () => {
       const cursor = req.result;
       if (!cursor) return resolve(found);
-      found.push(cursor.value as T);
+      if (!clearing.has(runIdOf(cursor.value as T))) found.push(cursor.value as T);
       if (found.length < limit) cursor.continue();
       else resolve(found);
     };
@@ -353,7 +353,7 @@ function newest<T>(source: IDBIndex, range: IDBKeyRange | null, limit: number): 
 export async function listRunPage(after?: Pick<StoredRun, "startedAt" | "id">, limit = PAGE): Promise<StoredRun[]> {
   const db = await openRuns();
   const range = after ? IDBKeyRange.upperBound([after.startedAt, after.id], true) : null;
-  return (await newest<StoredRun>(db.transaction(RUNS).objectStore(RUNS).index(BY_START), range, limit)).filter((r) => !clearing.has(r.id));
+  return newest<StoredRun>(db.transaction(RUNS).objectStore(RUNS).index(BY_START), range, limit, (r) => r.id);
 }
 
 /** The newest listings of a list such as "suite" or "suite:<id>". The first is its last run. */
@@ -361,7 +361,7 @@ export async function listListings(list: string, limit = PAGE): Promise<StoredLi
   const db = await openRuns();
   // An array sorts after every text, so this is every key of the list.
   const range = IDBKeyRange.bound([list], [list, []]);
-  return (await newest<StoredListing>(db.transaction(LISTINGS).objectStore(LISTINGS).index(BY_LIST), range, limit)).filter((l) => !clearing.has(l.runId));
+  return newest<StoredListing>(db.transaction(LISTINGS).objectStore(LISTINGS).index(BY_LIST), range, limit, (l) => l.runId);
 }
 
 /** The runs of a list that started up to `upTo`. */
