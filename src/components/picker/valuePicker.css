@@ -68,6 +68,11 @@
   background: var(--selection);
 }
 
+/* Their own colours are too faint on that ground. */
+.value-picker :is(.vp-number, .vp-boolean, .vp-null):is(:hover, .vp-chosen) {
+  color: var(--text);
+}
+
 .vp-scroll:focus-visible .vp-active {
   outline: 2px solid var(--accent-fg);
   outline-offset: 1px;
