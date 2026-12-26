@@ -8,6 +8,7 @@ import {
   environmentNames,
   fieldRows,
   formatFieldValue,
+  headerStatus,
   inputsSummary,
   jsonText,
   lookupAsText,
@@ -27,6 +28,21 @@ import {
   tableView,
   visibleColumns,
 } from "./view";
+
+describe("headerStatus", () => {
+  it("keeps timing and page count for successful and failed responses", () => {
+    expect(headerStatus({ kind: "ok", status: 200, ms: 80, pages: 1 })).toEqual({ text: "1 page · 80 ms", tone: "faint", loud: false });
+    expect(headerStatus({ kind: "http-error", status: 500, ms: 80, pages: 2 })?.text).toBe("2 pages · 80 ms");
+    expect(headerStatus({ kind: "http-error", status: 200, graphqlErrors: ["Missing value"], ms: 80 })?.text).toBe("80 ms");
+    expect(headerStatus({ kind: "http-error", status: 404 })).toBeNull();
+  });
+
+  it("still names redirects and network failures", () => {
+    expect(headerStatus({ kind: "ok", status: 304, ms: 80 })?.text).toBe("304 · 80 ms");
+    expect(headerStatus({ kind: "network-error", message: "Connection refused" })).toMatchObject({ tone: "bad", loud: true });
+    expect(headerStatus({ kind: "idle" })).toBeNull();
+  });
+});
 
 function done(callId: string, body: unknown, status = 200, extra: Partial<CallResult> = {}): CallResult {
   const text = JSON.stringify(body);
