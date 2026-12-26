@@ -22,7 +22,7 @@ export interface LibraryStore {
   /** The items as they are now, with any change that storage refused. */
   get(): LibraryState;
   subscribe(listener: () => void): () => void;
-  /** Keep untouched list references. Single-list changes survive storage refusal in memory unless `onlyIfStored` is set. */
+  /** Keep untouched list references. A change of several lists is all or nothing. Single-list changes survive storage refusal in memory unless `onlyIfStored` is set. */
   update(change: (now: LibraryState) => LibraryState, options?: { onlyIfStored?: boolean }): { stored: boolean };
   /** Writes a list again if storage does not have it as it is now. False when it is still refused. */
   store(list: LibraryList): boolean;
