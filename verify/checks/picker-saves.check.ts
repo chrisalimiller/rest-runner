@@ -90,3 +90,34 @@ test("a pick does not bring a deleted run back", async ({ app, api }) => {
   await app.page.waitForTimeout(500);
   expect(await runs(app)).toEqual([]);
 });
+
+test("the results, the saved run and a re-run have the same columns", async ({ app, api }) => {
+  api.on("GET /local/people/1", { json: person(1) });
+  api.on("GET /local/people/2", { status: 500, json: person(2) });
+  const same = async (want: string[][]) => {
+    await expect(shown(app)).toHaveText(want[want.length - 1]);
+    await expect.poll(async () => (await columns(app)).sort((a, b) => a.length - b.length)).toEqual([...want].sort((a, b) => a.length - b.length));
+  };
+  await start(app, 2);
+  await finished(app);
+  await (await pickCity(app)).click();
+  await same([["City"]]);
+
+  // Taken out of the editor and picked again: once in the run, as before.
+  await app.root.getByRole("button", { name: "Edit setup" }).click();
+  await app.root.getByRole("button", { name: "Remove column City" }).click();
+  await (await pickCity(app)).click();
+  await expect(app.root.getByLabel("Column name")).toHaveValue("City");
+  await same([["City"]]);
+
+  // Typed after the run: for the next run, not for this one or its re-run.
+  await app.root.getByRole("button", { name: "Add column" }).click();
+  await app.root.getByLabel("Column name").last().fill("Typed");
+  await app.root.getByLabel("Response path").last().fill("$.name");
+  await same([["City"]]);
+  await app.root.getByRole("button", { name: /^Re-run 1 failed/ }).click();
+  await same([["City"], ["City"]]);
+  await app.root.getByRole("button", { name: "Run 2 requests" }).click();
+  await same([["City"], ["City"], ["City", "Typed"]]);
+  await app.shot("typed-next-run");
+});

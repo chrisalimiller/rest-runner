@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { buildRerunInput, DEFAULT_BATCH_OPTIONS, batchProgress, rerunDisabledReason, rerunLabel, runBatch, type BatchEnd, type BatchItemResult, type BatchOptions } from "../lib/batch";
 import { RunnerMark } from "./shell/RunnerMark";
-import { cellDisplay, checkCaptureLabel, checkCapturePath, cleanCaptureRules, compileCaptureRules, displayLabels, evaluateCaptures, loadRequestCaptures, MAX_CAPTURE_RULES, newCaptureRule, parseSample, saveRequestCaptures, type CaptureCell, type CaptureRule } from "../lib/capture";
+import { cellDisplay, cleanCaptureRules, compileCaptureRules, displayLabels, evaluateCaptures, loadRequestCaptures, MAX_CAPTURE_RULES, newCaptureRule, parseSample, saveRequestCaptures, type CaptureCell, type CaptureRule } from "../lib/capture";
 import { usableSecrets } from "../lib/redactStorage";
 import { currentMasker, maskSecrets, storedSecrets } from "../lib/secrets";
 import { CaptureEditor, type CaptureSample } from "./CaptureEditor";
@@ -410,8 +410,8 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   // The same masker until the secrets change, so a long answer is not drawn again on each render.
   const maskAnswer = useMemo(() => currentMasker(), [secretsKey]);
 
-  /** The capture columns as the results show them now. A rule still being typed is left out. */
-  const compiled = compileCaptureRules(captureRules.filter((r) => checkCaptureLabel(r.label) === null && checkCapturePath(r.path) === null));
+  /** The columns of the run on screen, as it is saved. What is in the editor now is for the next run. */
+  const compiled = compileCaptureRules(snapshotRef.current?.rules ?? []);
   const columnLabels = displayLabels(compiled.map((c) => c.column));
   const cellsKey = JSON.stringify([compiled.map((c) => c.column.path), secrets]);
   /** Each answer is read once for the same columns. */
@@ -433,7 +433,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const columnBlocked = (path: string) => {
     if (maskSecrets(path, secrets) !== path) return "A name on the way to this value is a secret, so it cannot be a column.";
     if (captureRules.some((r) => r.path.trim() === path)) return "This is already a column.";
-    return captureRules.length >= MAX_CAPTURE_RULES ? `There are ${MAX_CAPTURE_RULES} columns, which is the most.` : null;
+    return Math.max(captureRules.length, compiled.length) >= MAX_CAPTURE_RULES ? `There are ${MAX_CAPTURE_RULES} columns, which is the most.` : null;
   };
 
   /** A new column shows for the rows on screen at once, and joins the saved run of those rows. */
@@ -443,6 +443,8 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     newColumnRef.current = true;
     const snapshot = snapshotRef.current;
     if (!snapshot || results.length === 0) return;
+    // Removed from the editor and picked again: the run still has it.
+    if (compiled.some((c) => c.column.path === rule.path)) return;
     snapshotRef.current = { ...snapshot, rules: [...snapshot.rules, rule] };
     const saved = savedRunRef.current;
     if (!saved) return;
