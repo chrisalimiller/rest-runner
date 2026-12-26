@@ -48,19 +48,17 @@ function arm(page: Page, done: Step["done"]) {
       inputs.forEach((type) => removeEventListener(type, began, true));
     };
     inputs.forEach((type) => addEventListener(type, began, true));
+    // Called in a frame, which is painted before the timeout runs.
     const stop = () => {
       if (over) return;
       over = true;
-      // This frame is painted before the timeout runs.
-      requestAnimationFrame(() =>
-        setTimeout(() => {
-          const ms = performance.now() - start;
-          longTasks.push(...observer.takeRecords());
-          observer.disconnect();
-          inputs.forEach((type) => removeEventListener(type, began, true));
-          window.__rrMeasure!.result = { ms, frames, longTasks: longTasks.filter((t) => t.startTime + t.duration > start).map((t) => t.duration) };
-        }),
-      );
+      setTimeout(() => {
+        const ms = performance.now() - start;
+        longTasks.push(...observer.takeRecords());
+        observer.disconnect();
+        inputs.forEach((type) => removeEventListener(type, began, true));
+        window.__rrMeasure!.result = { ms, frames, longTasks: longTasks.filter((t) => t.startTime + t.duration > start).map((t) => t.duration) };
+      });
     };
     const frame = (now: number) => {
       // A frame can carry a time from before the input that started the clock.
@@ -75,7 +73,7 @@ function arm(page: Page, done: Step["done"]) {
       }
       requestAnimationFrame(frame);
     };
-    window.__rrMeasure = { finish: () => void (waiting || stop()) };
+    window.__rrMeasure = { finish: () => void (waiting || requestAnimationFrame(stop)) };
     requestAnimationFrame(frame);
   }).toString()})(${done ? `(${done.toString()})` : "null"})`);
 }
