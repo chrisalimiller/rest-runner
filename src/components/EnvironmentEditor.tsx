@@ -1,21 +1,24 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ENV_COLORS, ENV_COLOR_VARS, looksUnprotected, newEnvironment, renameEnvironment, type Environment, type EnvColor } from "../lib/environments";
+import { deleteEnvironment, deleteVariable, type UndoableDelete } from "../lib/envUndo";
 import { addMissingVar, buildMatrix, findDuplicateNames, joinRowNumbers, revealKey, setVarValue } from "../lib/envVars";
 import { filterEnvs } from "../lib/envPicker";
 import { openImportDialog } from "../lib/importDialog";
 import { EnvCompare } from "./EnvCompare";
 import { EnvVarsTable } from "./EnvVarsTable";
-import { AlertIcon, SearchIcon } from "./shell/Icons";
+import { AlertIcon, SearchIcon, CloseIcon } from "./shell/Icons";
 import { Modal } from "./shell/Modal";
 import { Segmented } from "./shell/Segmented";
 import { useToast } from "./shell/Toast";
+import type { EnvironmentsChange } from "./useEnvironments";
 import "./dlg.css";
 import "./environmentEditor.css";
 
 interface Props {
   environments: Environment[];
   activeId: string | null;
-  onChange: (environments: Environment[]) => void;
+  /** A function is applied at once, to the list the app holds then, even after this dialog has closed. */
+  onChange: (change: EnvironmentsChange) => void;
   onClose: () => void;
   /** Open on the environment holding this variable row and put the cursor in its value. */
   focusVarId?: string;
@@ -32,8 +35,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** A dialog for adding, renaming, editing and deleting environments, and comparing their variables. */
 export function EnvironmentEditor({ environments, activeId, onChange, onClose, focusVarId }: Props) {
   const toast = useToast();
-  const latest = useRef(environments);
-  latest.current = environments;
   const body = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(
     () => environments.find((e) => focusVarId && e.vars.some((v) => v.id === focusVarId))?.id ?? activeId ?? environments[0]?.id ?? null,
@@ -89,20 +90,37 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
     setSelectedId(copy.id);
   };
 
-  const remove = (env: Environment) => {
-    const index = environments.findIndex((e) => e.id === env.id);
-    const rest = environments.filter((e) => e.id !== env.id);
-    onChange(rest);
-    setSelectedId(rest[0]?.id ?? null);
+  const offerUndo = (message: string, deleted: UndoableDelete, restored?: () => void) =>
     toast.show({
-      message: `Deleted environment "${env.name || "(unnamed)"}"`,
+      message,
+      onExpire: deleted.expire,
       onUndo: () => {
-        const cur = latest.current;
-        if (cur.some((e) => e.id === env.id)) return;
-        onChange([...cur.slice(0, index), env, ...cur.slice(index)]);
-        setSelectedId(env.id);
+        let done = false;
+        onChange((current) => {
+          const next = deleted.undo(current);
+          done = next !== null;
+          return next ?? current;
+        });
+        if (done) restored?.();
+        return done;
       },
     });
+
+  const remove = (env: Environment) => {
+    const deleted = deleteEnvironment(environments, env.id);
+    if (!deleted) return;
+    onChange(deleted.environments);
+    setSelectedId(deleted.environments[0]?.id ?? null);
+    offerUndo(`Deleted environment "${env.name || "(unnamed)"}"`, deleted, () => setSelectedId(env.id));
+  };
+
+  const removeVariable = (envId: string, rowId: string) => {
+    const name = environments.find((e) => e.id === envId)?.vars.find((v) => v.id === rowId)?.key;
+    const deleted = deleteVariable(environments, envId, rowId);
+    if (!deleted) return;
+    onChange(deleted.environments);
+    setRevealed((r) => new Set([...r].filter((key) => key !== revealKey(envId, rowId))));
+    offerUndo(`Deleted variable "${name || "(unnamed)"}"`, deleted);
   };
 
   const swatches = useRef<HTMLDivElement>(null);
@@ -164,7 +182,7 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
             Import…
           </button>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
-            ×
+            <CloseIcon />
           </button>
         </div>
       </div>
@@ -270,7 +288,7 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
                         </button>
                       </div>
                     )}
-                    <EnvVarsTable envId={selected.id} rows={selected.vars} onChange={(vars) => update({ ...selected, vars })} duplicates={duplicates} revealed={revealed} onToggleReveal={toggleReveal} />
+                    <EnvVarsTable envId={selected.id} rows={selected.vars} onChange={(vars) => update({ ...selected, vars })} onRemove={(rowId) => removeVariable(selected.id, rowId)} duplicates={duplicates} revealed={revealed} onToggleReveal={toggleReveal} />
                     <p className="dlg-hint">
                       Use these anywhere in a request as {"{{name}}"}. In a batch run, a CSV column with the same name wins. Lock a value to mask it on screen and leave it out of exports. The eye shows one value in this environment until you close this dialog.
                     </p>
@@ -297,7 +315,7 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
         <span className="muted small">Changes save automatically</span>
         {pills}
         <span className="spacer" />
-        <button onClick={onClose}>Done</button>
+        <button className="secondary" onClick={onClose}>Done</button>
       </div>
     </Modal>
   );

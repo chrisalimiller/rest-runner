@@ -1,3 +1,4 @@
+import { formatDate, formatTime } from "../format";
 /** Axis ticks for charts: 1-2-5 steps for numbers, calendar steps for dates. Pure; no drawing. */
 
 export interface Tick {
@@ -40,9 +41,6 @@ export function stepDecimals(step: number): number {
 }
 
 // ---- time ----
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const pad = (n: number) => String(n).padStart(2, "0");
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -103,11 +101,13 @@ function timeLabel(ms: number, unit: "clock" | "day" | "month" | "year", step: n
   const midnight = d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0;
   switch (unit) {
     case "clock":
-      return midnight ? `${MONTHS[d.getMonth()]} ${d.getDate()}` : step < MINUTE ? `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}` : `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      return midnight ? formatDate(d, { year: false }) : formatTime(d, { seconds: step < MINUTE });
     case "day":
-      return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
-    case "month":
-      return d.getMonth() === 0 || step > 1 ? `${MONTHS[d.getMonth()]} ${d.getFullYear()}` : MONTHS[d.getMonth()];
+      return formatDate(d, { year: false });
+    case "month": {
+      const month = d.toLocaleDateString(undefined, { month: "short" });
+      return d.getMonth() === 0 || step > 1 ? `${month} ${d.getFullYear()}` : month;
+    }
     case "year":
       return String(d.getFullYear());
   }

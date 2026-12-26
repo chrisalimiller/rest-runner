@@ -183,7 +183,7 @@
   --danger-bg: #bf1f2a;
   --danger-fg: #a5202b;
   --danger-hover: #a5202b;
-  --ok: #176a30;
+  --ok: #135b29;
   --redirect: #0b5cc4;
   --bad: #a81b25;
   --warn: #6e4a00;
@@ -295,7 +295,7 @@
     --danger-bg: #bf1f2a;
     --danger-fg: #a5202b;
     --danger-hover: #a5202b;
-    --ok: #176a30;
+    --ok: #135b29;
     --redirect: #0b5cc4;
     --bad: #a81b25;
     --warn: #6e4a00;
@@ -373,6 +373,66 @@
     --chart-5: #b0286f;
     --chart-6: #8a6a00;
     color-scheme: light;
+  }
+}
+
+/* The system asks for more contrast (macOS Increase contrast; Windows contrast themes also set it): stronger
+   secondary text and outlines in both themes, and darker status and method colours in light. */
+@media (prefers-contrast: more) {
+  :root {
+    --muted: #c9d1d9;
+    --faint: #b1bac4;
+    --other: #b1bac4;
+    --text: #ffffff;
+    --text-soft: #e6edf3;
+    --border: #6e7681;
+    --border-muted: #545d68;
+    --border-strong: #8b949e;
+  }
+
+  :root[data-theme="light"] {
+    --muted: #2e3a47;
+    --faint: #38444f;
+    --other: #38444f;
+    --text: #0a1017;
+    --text-soft: #18212b;
+    --border: #5a6674;
+    --border-muted: #6b7786;
+    --border-strong: #38444f;
+    --accent-fg: #0f3d8c;
+    --ok: #0d4a20;
+    --warn: #4d3300;
+    --bad: #80121a;
+    --redirect: #064393;
+    --get: #0d4a20;
+    --post: #5c3c00;
+    --put: #064393;
+    --patch: #52259e;
+    --delete: #8c111a;
+  }
+}
+
+/* The same light values before the app has set data-theme. */
+@media (prefers-contrast: more) and (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --muted: #2e3a47;
+    --faint: #38444f;
+    --other: #38444f;
+    --text: #0a1017;
+    --text-soft: #18212b;
+    --border: #5a6674;
+    --border-muted: #6b7786;
+    --border-strong: #38444f;
+    --accent-fg: #0f3d8c;
+    --ok: #0d4a20;
+    --warn: #4d3300;
+    --bad: #80121a;
+    --redirect: #064393;
+    --get: #0d4a20;
+    --post: #5c3c00;
+    --put: #064393;
+    --patch: #52259e;
+    --delete: #8c111a;
   }
 }
 
@@ -503,8 +563,7 @@ button:disabled {
   justify-content: space-between;
   align-items: center;
   font-weight: 600;
-  text-transform: uppercase;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   color: var(--muted);
   margin-bottom: 6px;
 }
@@ -1447,8 +1506,7 @@ button.chip.active {
 
 .call-detail-body h4 {
   margin: 10px 0 4px;
-  font-size: var(--fs-xs);
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
@@ -1867,7 +1925,6 @@ select {
 
 .sidebar-title {
   color: var(--muted);
-  letter-spacing: 0.04em;
 }
 
 .history button {
@@ -2039,10 +2096,13 @@ textarea {
 }
 
 .json-status:not(:empty)::before {
-  content: "●";
-  font-size: var(--fs-xs);
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
   margin-right: 5px;
-  vertical-align: 1px;
 }
 
 .call-detail-body .code-view-frame,
@@ -2942,7 +3002,7 @@ table.results.row-picker-table tr.rp-filters th {
 }
 
 /* Display density. Set on <html> by src/lib/density.ts (and the early script in index.html).
-   Compact keeps the smallest text at 10.5px; Comfortable gives rows and text a little more room. */
+   Compact keeps the smallest text at 10.5px; Comfortable gives rows and text a little more room, Larger more again. */
 :root[data-density="compact"] {
   --ui-scale: 0.9;
   --type-scale: 0.96;
@@ -2950,6 +3010,10 @@ table.results.row-picker-table tr.rp-filters th {
 :root[data-density="comfortable"] {
   --ui-scale: 1.1;
   --type-scale: 1.08;
+}
+:root[data-density="larger"] {
+  --ui-scale: 1.2;
+  --type-scale: 1.18;
 }
 
 .batch .results-list {
@@ -2963,4 +3027,15 @@ table.results.row-picker-table tr.rp-filters th {
     white-space: normal;
     overflow-wrap: anywhere;
   }
+}
+
+/* Icons sit on the text line like the symbols they stand for. */
+svg[data-icon] {
+  vertical-align: -0.125em;
+}
+
+/* Section titles. */
+h4 {
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }

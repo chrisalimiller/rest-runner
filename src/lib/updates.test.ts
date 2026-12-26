@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatDate } from "./format";
 import { downloadPercent, friendlyUpdateError, plainNotes, releaseDate, updatesAvailable, versionLabel } from "./updates";
 import { isBusy, setBusy } from "./busyWork";
 
@@ -9,7 +10,7 @@ describe("updates wording", () => {
     expect(versionLabel("")).toBe("");
   });
   it("formats the release date and ignores bad ones", () => {
-    expect(releaseDate("2026-11-12T10:00:00Z")).toBe("12 Nov 2026");
+    expect(releaseDate("2026-11-12T10:00:00Z")).toBe(formatDate("2026-11-12T12:00:00Z", { timeZone: "UTC" }));
     expect(releaseDate("nonsense")).toBe("");
     expect(releaseDate(undefined)).toBe("");
   });

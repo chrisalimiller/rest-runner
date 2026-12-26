@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { customWindowControls } from "../../lib/windowChrome";
 
 const win = () => getCurrentWindow();
 
@@ -50,6 +51,19 @@ export function WindowControls() {
           <path d="M0.5 0.5l9 9M9.5 0.5l-9 9" />
         </svg>
       </button>
+    </div>
+  );
+}
+
+/**
+ * The title bar over a dialog. The dialog's backdrop covers the top bar, so it draws its own window buttons above
+ * itself; the rest of the strip still drags the window. Pressing here leaves focus inside the dialog.
+ */
+export function DialogTitleBar() {
+  if (!customWindowControls) return null;
+  return (
+    <div className="dialog-titlebar" data-tauri-drag-region="deep" onMouseDown={(e) => e.preventDefault()}>
+      <WindowControls />
     </div>
   );
 }

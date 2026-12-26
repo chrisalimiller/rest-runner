@@ -1,9 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { newEnvironment } from "./environments";
-import { hasSecretVars, keychainNote, migrationNotice, secretInputsDisabled, secretStatusMessage, shouldShowBanner, statusOffersRetry } from "./secretsUi";
+import { hasSecretVars, keychainNote, migrationNotice, secretInputsDisabled, secretStatusMessage, shouldShowBanner, statusOffersRetry, tokenPreview } from "./secretsUi";
 import type { StoreStatus } from "./secretStore";
 
 const none = new Set<StoreStatus>();
+
+describe("tokenPreview", () => {
+  it("masks a token until asked", () => {
+    expect(tokenPreview("demo-token", false)).toEqual({ text: "••••••", canReveal: true });
+    expect(tokenPreview("demo-token", true)).toEqual({ text: "demo-token", canReveal: true });
+  });
+  it("shows a lone placeholder or nothing, with nothing to reveal", () => {
+    expect(tokenPreview("{{token}}", false)).toEqual({ text: "{{token}}", canReveal: false });
+    expect(tokenPreview("", false)).toEqual({ text: "(empty)", canReveal: false });
+  });
+  it("masks a token that only contains a placeholder", () => {
+    expect(tokenPreview("abc-{{suffix}}", false).text).toBe("••••••");
+  });
+});
 
 describe("secretStatusMessage", () => {
   it("is silent when ready", () => expect(secretStatusMessage("ready")).toBeNull());

@@ -5,11 +5,15 @@ import { matchVariables, type VarSwap } from "../../lib/curlVariables";
 import { type Collection, type Destination } from "../../lib/collections";
 import type { Environment } from "../../lib/environments";
 import { currentMasker } from "../../lib/secrets";
+import { tokenPreview } from "../../lib/secretsUi";
 import type { KeyValue, RequestDef } from "../../lib/types";
 import { destKey, DestinationPicker, NEW_COLLECTION, parseKey, type DestinationChoice } from "../CollectionDialogs";
 import { Modal } from "../shell/Modal";
+import { RevealButton } from "../shell/RevealButton";
 import { WithPlaceholders } from "./RequestEditor";
 import "./curlImport.css";
+import { ArrowRightIcon, CloseIcon } from "../shell/Icons";
+import { formatDate } from "../../lib/format";
 
 /** What the person chose in the dialog. App turns it into tabs and saved requests. */
 export interface CurlImportChoice {
@@ -50,10 +54,8 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-const MONTH_FORMAT = new Intl.DateTimeFormat(undefined, { month: "short" });
-/** `Pasted 29 Oct`, in the local date. */
 export function defaultFolderName(now = new Date()): string {
-  return `Pasted ${now.getDate()} ${MONTH_FORMAT.format(now)}`;
+  return `Pasted ${formatDate(now, { year: false })}`;
 }
 
 function rowsText(rows: KeyValue[], sep: string, mask: (s: string) => string): string[] {
@@ -81,6 +83,10 @@ function Preview({ def, command, name, onName, mask }: { def: RequestDef; comman
   const params = rowsText(def.params, " = ", mask);
   const headers = rowsText(def.headers, ": ", mask);
   const auth = def.auth;
+  // Holds the token that was revealed, so editing the command hides the next one again.
+  const [revealedToken, setRevealedToken] = useState<string | null>(null);
+  const tokenShown = auth.type === "bearer" && auth.token === revealedToken;
+  const token = auth.type === "bearer" ? tokenPreview(auth.token, tokenShown) : null;
   return (
     <>
       <label className="curl-name">
@@ -98,7 +104,12 @@ function Preview({ def, command, name, onName, mask }: { def: RequestDef; comman
         <dd className="mono">{params.length ? params.map((p) => <div key={p}>{p}</div>) : <span className="muted">None</span>}</dd>
         <dt>Auth</dt>
         <dd>
-          {auth.type === "bearer" && <>Bearer · <span className="mono">{mask(auth.token) || "(empty)"}</span></>}
+          {token && (
+            <div className="curl-token">
+              Bearer · <span className="mono">{token.text}</span>
+              {token.canReveal && <RevealButton shown={tokenShown} onToggle={() => setRevealedToken(tokenShown || auth.type !== "bearer" ? null : auth.token)} subject="token" />}
+            </div>
+          )}
           {auth.type === "basic" && <>Basic · <span className="mono">{mask(auth.username)}</span> / ••••••</>}
           {auth.type === "none" && <span className="muted">None</span>}
           {auth.type === "apikey" && <>API key</>}
@@ -210,7 +221,7 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
           <ul className="curl-swaps mono">
             {[...new Map(okCommands.flatMap(({ e }) => swapsFor(e).swaps).map((s) => [s.name, s])).values()].map((s) => (
               <li key={s.name}>
-                <span className="muted curl-swap-from">{s.secret ? "••••••" : mask(s.value)}</span> <span className="muted">→</span> <span className="curl-var">{`{{${s.name}}}`}</span>
+                <span className="muted curl-swap-from">{s.secret ? "••••••" : mask(s.value)}</span> <span className="muted"><ArrowRightIcon size={12} label="→" /></span> <span className="curl-var">{`{{${s.name}}}`}</span>
               </li>
             ))}
           </ul>
@@ -263,7 +274,7 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
         <button className="secondary" onClick={onClose}>
           Cancel
         </button>
-        <button className="send" onClick={submit} disabled={!canCreate}>
+        <button className="secondary" onClick={submit} disabled={!canCreate}>
           {multi ? `Create ${chosen.length} request${chosen.length === 1 ? "" : "s"}` : "Create request"}
         </button>
       </span>
@@ -282,7 +293,7 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
           </button>
         )}
         <button className="icon-btn" onClick={onClose} aria-label="Close">
-          ×
+          <CloseIcon />
         </button>
       </div>
 
@@ -387,6 +398,7 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
               aria-label="cURL command"
               spellCheck={false}
               autoFocus
+              data-autofocus
               placeholder={"curl 'https://api.example.com/v1/items' \\\n  -H 'Accept: application/json'"}
             />
             <div className="muted small">Tip: in Chrome or Edge DevTools, right-click a request and choose Copy › Copy as cURL.</div>

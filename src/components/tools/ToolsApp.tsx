@@ -39,7 +39,7 @@ import type { LookupRecord, Tool, ToolEnvironment, ToolRefresh } from "../../lib
 import { callView, environmentNames, lookupAsText, requestLine } from "../../lib/tools/view";
 import type { ShellCommand, ShellProps } from "../../Root";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
-import { TrashIcon } from "../shell/Icons";
+import { TrashIcon, ExportIcon } from "../shell/Icons";
 import { OverflowMenu } from "../shell/OverflowMenu";
 import { useToast } from "../shell/Toast";
 import { TopBar } from "../shell/TopBar";
@@ -97,7 +97,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   const [tools, setTools] = useState<Tool[]>(loadTools);
   const [openToolId, setOpenToolId] = useState<string | null>(() => load<string | null>(OPEN_TOOL_KEY, null, isString));
   const [mode, setMode] = useState<ToolsMode>(() => (load<string>(MODE_KEY, "use") === "build" ? "build" : "use"));
-  const sampleConfirm = useProductionConfirm(active);
+  const sampleConfirm = useProductionConfirm(active && mode === "build");
   /** A block whose request is missing asked for Build with that block selected (see Choose another request). */
   const [buildSelect, setBuildSelect] = useState<string | null>(null);
   const { environments, readEnvironments, storeEnvironments } = useEnvironments();
@@ -876,7 +876,7 @@ export function ToolsApp({ active, shell, command }: Props) {
                   {notice}
                 </span>
               )}
-              <OverflowMenu label="Tool actions" items={[{ label: "Export tool", icon: "⇪", onSelect: () => void exportTools([tool]), title: "Save this tool, with the saved requests it uses and the names (never the values) of the environment variables it needs, to a file. Unsaved Build edits are not included." }, { label: "Export with sample answers", icon: "⇪", onSelect: () => void exportTools([tool], true), title: "Also include the last successful answer of each call, with secrets masked, so the blocks have something to show on import." }, { label: "Delete tool", icon: <TrashIcon />, onSelect: () => deleteTool(tool), danger: true, disabled: state.running || state.recording, title: state.running || state.recording ? "Stop the lookup first" : "Its recent lookups are removed too" }]} />
+              <OverflowMenu label="Tool actions" items={[{ label: "Export tool", icon: <ExportIcon />, onSelect: () => void exportTools([tool]), title: "Save this tool, with the saved requests it uses and the names (never the values) of the environment variables it needs, to a file. Unsaved Build edits are not included." }, { label: "Export with sample answers", icon: <ExportIcon />, onSelect: () => void exportTools([tool], true), title: "Also include the last successful answer of each call, with secrets masked, so the blocks have something to show on import." }, { label: "Delete tool", icon: <TrashIcon />, onSelect: () => deleteTool(tool), danger: true, disabled: state.running || state.recording, title: state.running || state.recording ? "Stop the lookup first" : "Its recent lookups are removed too" }]} />
             </div>
             {mode === "build" && environmentBar}
             {mode === "build" ? (

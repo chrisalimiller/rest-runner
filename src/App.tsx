@@ -144,6 +144,7 @@ import "./components/panelsSidebarMotion.css";
 import { ConfirmProductionDialog, preventRepeatedButtonActivation } from "./components/shell/ConfirmProductionDialog";
 import type { HistoryEntry, RequestDef, SendOutcome } from "./lib/types";
 import { nextResponseHidden, tabRowNeededWidth, unfoldedRequestWidth } from "./lib/responseFold";
+import { DotIcon } from "./components/shell/Icons";
 
 type LowerPane = "response" | "batch";
 type CompactPane = "request" | "response";
@@ -1735,7 +1736,8 @@ export default function App({ active = true, shell, command }: Props) {
             sendSlot={
               <SendButton
                 sending={sending}
-                label={`${unfilled.length > 0 ? "⚠ " : ""}${guard ? guard.send : "Send"}`}
+                label={guard ? guard.send : "Send"}
+                warn={unfilled.length > 0}
                 guarded={!!guard}
                 style={guardStyle(guard) as React.CSSProperties | undefined}
                 disabled={def.url.trim() === ""}
@@ -1745,7 +1747,8 @@ export default function App({ active = true, shell, command }: Props) {
               />
             }
             menuItems={[
-              { label: savedVersion && isDirty ? "Save •" : "Save", hint: `${MOD_KEY} S`, onSelect: saveCurrent },
+              { label: "Save",
+                mark: savedVersion && isDirty ? <DotIcon size={7} label="•" /> : undefined, hint: `${MOD_KEY} S`, onSelect: saveCurrent },
               ...(located?.kind === "request" || located?.kind === "example"
                 ? [{ label: "Save as example", title: "Keep the current payload as a named example of this request", onSelect: () => startExample(located.node.id) }]
                 : []),
@@ -1951,7 +1954,7 @@ export default function App({ active = true, shell, command }: Props) {
             </button>
             <span className="flex-gap" />
             <button
-              className="send"
+              className="secondary danger"
               onClick={() => {
                 const a = dialog.action;
                 setDialog(null);
@@ -2026,9 +2029,10 @@ export default function App({ active = true, shell, command }: Props) {
         <EnvironmentEditor
           environments={environments}
           activeId={activeEnvId}
-          onChange={(envs) => {
-            setEnvironments(envs);
-            if (activeEnvId && !envs.some((e) => e.id === activeEnvId)) setActiveEnvironmentId(null);
+          onChange={(change) => {
+            setEnvironments(change);
+            // A function only ever puts something back.
+            if (typeof change !== "function" && activeEnvId && !change.some((e) => e.id === activeEnvId)) setActiveEnvironmentId(null);
           }}
           onClose={() => setShowEnvEditor(false)}
           focusVarId={focusVarId}

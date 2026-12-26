@@ -1,11 +1,21 @@
-/** Small stroke icons used across the shell. All are decorative (aria-hidden). */
+/** Small stroke icons used across the shell. Decorative (aria-hidden) unless given a label. */
 
 interface IconProps {
   size?: number;
   className?: string;
+  /** Names an icon that carries meaning on its own, as the text symbol it replaced did. */
+  label?: string;
 }
 
-const base = (size: number) => ({ width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "aria-hidden": true as const });
+const base = (size: number, label?: string) => ({
+  width: size,
+  height: size,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  "data-icon": "",
+  ...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true as const }),
+});
 
 export function PlayIcon({ size = 18, className }: IconProps) {
   return (
@@ -77,25 +87,25 @@ export function CopyIcon({ size = 13 }: IconProps) {
   );
 }
 
-export function CheckIcon({ size = 14 }: IconProps) {
+export function CheckIcon({ size = 14, label }: IconProps) {
   return (
-    <svg {...base(size)} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+    <svg {...base(size, label)} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
       <path d="M5 12l5 5 9-10" />
     </svg>
   );
 }
 
-export function CrossIcon({ size = 12 }: IconProps) {
+export function CrossIcon({ size = 12, label }: IconProps) {
   return (
-    <svg {...base(size)} strokeWidth={3} strokeLinecap="round">
+    <svg {...base(size, label)} strokeWidth={3} strokeLinecap="round">
       <path d="M6 6l12 12M18 6L6 18" />
     </svg>
   );
 }
 
-export function AlertIcon({ size = 16 }: IconProps) {
+export function AlertIcon({ size = 16, label }: IconProps) {
   return (
-    <svg {...base(size)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <svg {...base(size, label)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <path d="M12 3l10 18H2z" />
       <path d="M12 10v5M12 18h0" />
     </svg>
@@ -111,12 +121,11 @@ export function ArrowDownIcon({ size = 14 }: IconProps) {
   );
 }
 
-export function InfoIcon({ size = 14 }: IconProps) {
+export function GearIcon({ size = 14 }: IconProps) {
   return (
-    <svg {...base(size)} strokeWidth={2} strokeLinecap="round">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v5" />
-      <path d="M12 8h.01" />
+    <svg {...base(size)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" data-icon="gear">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M10.3 3h3.4l.5 2.4 1.6.9 2.3-.8 1.7 3-1.8 1.6v1.8l1.8 1.6-1.7 3-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-3 1.8-1.6v-1.8L4.2 8.5l1.7-3 2.3.8 1.6-.9z" />
     </svg>
   );
 }
@@ -148,9 +157,9 @@ export function EyeOffIcon({ size = 14 }: IconProps) {
   );
 }
 
-export function ClockIcon({ size = 14 }: IconProps) {
+export function ClockIcon({ size = 14, label }: IconProps) {
   return (
-    <svg {...base(size)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <svg {...base(size, label)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="9" />
       <path d="M12 7v5l3 2" />
     </svg>
@@ -240,3 +249,132 @@ export function SidebarIcon({ size = 16 }: IconProps) {
   );
 }
 
+
+export function CloseIcon({ size = 14, label }: IconProps) {
+  return (
+    <svg {...base(size, label)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  );
+}
+
+export function ChevronUpIcon({ size = 12, label }: IconProps) {
+  return (
+    <svg {...base(size, label)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 15l6-6 6 6" />
+    </svg>
+  );
+}
+
+export function ChevronRightIcon({ size = 12, label }: IconProps) {
+  return (
+    <svg {...base(size, label)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+export function ArrowUpIcon({ size = 14, label }: IconProps) {
+  return (
+    <svg {...base(size, label)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </svg>
+  );
+}
+
+export function ArrowLeftIcon({ size = 14, label }: IconProps) {
+  return (
+    <svg {...base(size, label)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M19 12H5M11 6l-6 6 6 6" />
+    </svg>
+  );
+}
+
+export function ArrowRightIcon({ size = 14, label }: IconProps) {
+  return (
+    <svg {...base(size, label)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+export function UndoIcon({ size = 16, label }: IconProps) {
+  return (
+    <svg {...base(size, label)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" />
+    </svg>
+  );
+}
+
+export function RedoIcon({ size = 16, label }: IconProps) {
+  return (
+    <svg {...base(size, label)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3" />
+    </svg>
+  );
+}
+
+export function RetryIcon({ size = 14, label }: IconProps) {
+  return (
+    <svg {...base(size, label)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20 12a8 8 0 11-2.3-5.7M20 3v5h-5" />
+    </svg>
+  );
+}
+
+export function ExportIcon({ size = 14, label }: IconProps) {
+  return (
+    <svg {...base(size, label)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 15V3M8 7l4-4 4 4M5 12v8h14v-8" />
+    </svg>
+  );
+}
+
+export function StopIcon({ size = 12, label }: IconProps) {
+  return (
+    <svg {...base(size, label)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M7 7h10v10H7z" />
+    </svg>
+  );
+}
+
+export function DotIcon({ size = 8, label }: IconProps) {
+  return (
+    <svg {...base(size, label)} fill="currentColor">
+      <circle cx="12" cy="12" r="7" />
+    </svg>
+  );
+}
+
+export function GripIcon({ size = 14 }: IconProps) {
+  return (
+    <svg {...base(size)} fill="currentColor" stroke="none">
+      {[5, 12, 19].map((y) => (
+        <g key={y}>
+          <circle cx="8" cy={y} r="2" />
+          <circle cx="16" cy={y} r="2" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+const MARKS = { "✓": CheckIcon, "✕": CrossIcon, "■": StopIcon, "↷": RedoIcon, "⏱": ClockIcon, "⚠": AlertIcon, "•": DotIcon, "●": DotIcon } as const;
+
+/** A status symbol from plain text (the pure code and exports keep them), drawn as an icon that reads the same. */
+export function Mark({ glyph, size = 12 }: { glyph: string; size?: number }) {
+  const Icon = MARKS[glyph as keyof typeof MARKS];
+  return Icon ? <Icon size={size} label={glyph} /> : <>{glyph}</>;
+}
+
+/** Text that may start with a status symbol, such as "⏱ via flow Nightly". */
+export function Marked({ text }: { text: string | null }) {
+  const at = text?.indexOf(" ") ?? -1;
+  if (!text || at < 0 || !(text.slice(0, at) in MARKS)) return <>{text}</>;
+  return (
+    <>
+      <Mark glyph={text.slice(0, at)} />
+      {text.slice(at)}
+    </>
+  );
+}

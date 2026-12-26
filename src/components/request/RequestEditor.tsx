@@ -16,7 +16,7 @@ import { HTTP_METHODS, type BodyMode, type RequestDef } from "../../lib/types";
 import { AuthEditor } from "../AuthEditor";
 import { BodyEditor } from "../BodyEditor";
 import { CopyMenu } from "../CopyMenu";
-import { CheckIcon } from "../shell/Icons";
+import { CheckIcon, DotIcon } from "../shell/Icons";
 import { KeyValueEditor } from "../KeyValueEditor";
 import { ScriptEditor } from "../testing/ScriptEditor";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
@@ -69,10 +69,10 @@ function scriptMark(script: string | undefined) {
   if (!(script ?? "").trim()) return "";
   return usesPostman(script ?? "") ? (
     <span className="req-details-mark warn" title={POSTMAN_WARNING}>
-      •
+      <DotIcon size={7} label="•" />
     </span>
   ) : (
-    " •"
+    <> <DotIcon size={7} label="•" /></>
   );
 }
 
@@ -206,12 +206,13 @@ export function RequestEditor({ def, onChange, envVars, placeholderVars = envVar
   }, [def.headers, def.auth]);
 
   const problem = def.bodyMode === "json" ? findJsonProblem(def.body) : null;
-  const marks: Record<DetailsTab, string> = {
+  const set = <DotIcon size={7} label="•" />;
+  const marks: Record<DetailsTab, React.ReactNode> = {
     params: rowCounts(def.params).on ? String(rowCounts(def.params).on) : "",
-    auth: authConfigured(def.auth) ? "•" : "",
+    auth: authConfigured(def.auth) ? set : "",
     headers: rowCounts(def.headers).on ? String(rowCounts(def.headers).on) : "",
     body: def.bodyMode !== "none" ? BODY_LABELS[def.bodyMode] : "",
-    scripts: (def.preScript ?? "").trim() || (def.postScript ?? "").trim() ? "•" : "",
+    scripts: (def.preScript ?? "").trim() || (def.postScript ?? "").trim() ? set : "",
   };
   const postmanWarning = usesPostman(def.preScript ?? "") || usesPostman(def.postScript ?? "") ? POSTMAN_WARNING : undefined;
   const noUrl = def.url.trim() === "";

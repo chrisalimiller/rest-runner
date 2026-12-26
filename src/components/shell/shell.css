@@ -6,13 +6,13 @@
 
 .toast-region {
   position: fixed;
-  /* Bottom right, over the response pane: the sidebar's footer buttons and the unsaved-changes bar stay uncovered. */
-  right: 16px;
+  /* Bottom left. Toast.tsx lifts it above a footer it would cover (lib/toastPlacement.ts). */
+  left: 16px;
   bottom: calc(var(--statusbar-h) + 12px);
   z-index: 200;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 4px;
   max-width: min(420px, calc(100vw - 32px));
   pointer-events: none;
@@ -44,6 +44,12 @@
   font-weight: 600;
   cursor: pointer;
   padding: 2px 6px;
+}
+
+.toast-undo,
+.toast-close {
+  min-width: 24px;
+  min-height: 24px;
 }
 
 .toast-undo:hover {
@@ -110,10 +116,8 @@
   font-weight: 600;
 }
 
-.overflow-item.checked::after {
-  content: "✓";
+.overflow-item.checked > svg:last-of-type {
   margin-left: auto;
-  padding-left: 12px;
 }
 
 .overflow-item.danger {
@@ -309,8 +313,7 @@
 }
 
 /* The brand rule across the top of the open tab; motion.css grows it in. */
-.sb-tab::before,
-.sb-sidebar::before {
+.sb-tab::before {
   content: "";
   position: absolute;
   inset: 0 0 auto 0;
@@ -320,9 +323,21 @@
   transform-origin: left;
 }
 
-.sb-tab.on::before,
-.sb-sidebar.on::before {
+.sb-tab.on::before {
   transform: scaleX(1);
+}
+
+/* Contrast themes drop background colours, and with them the open section's rule and a pressed button's fill. */
+@media (forced-colors: active) {
+  .sb-tab.on::before {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .sb-item.on {
+    outline: 1px solid Highlight;
+    outline-offset: -3px;
+  }
 }
 
 .sb-tab.on svg {
@@ -334,14 +349,14 @@
   color: var(--text);
 }
 
-/* The Requests sidebar toggle opens the bar. It is lit like the active section tab: brand-colored icon on the open
-   surface, with the same top rule. */
+/* The Requests sidebar toggle opens the bar. It is a pressed button, not a section: a plain fill and none of the
+   tab's brand marks. */
 .sb-sidebar {
   padding: 0 16px;
 }
 
-.sb-sidebar.on svg {
-  color: var(--brand);
+.sb-sidebar.on {
+  background: var(--bg-hover);
 }
 
 .sb-tab:focus-visible,
@@ -499,10 +514,8 @@
 
 .shortcuts-group {
   margin: 14px 0 4px;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 500;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
   color: var(--muted);
 }
 

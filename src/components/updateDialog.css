@@ -11,15 +11,13 @@
   min-width: 0;
 }
 
-.settings-subtitle { margin: 4px 0 0; color: var(--muted); font-size: var(--fs-sm); }
 .settings-layout { display: flex; min-height: 0; flex: 1 1 360px; overflow: hidden; }
 .settings-nav { flex: 0 0 190px; padding: 16px 10px; background: var(--bg-inset); border-right: 1px solid var(--border); }
 .settings-nav button { display: block; width: 100%; padding: 9px 10px; text-align: left; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); }
 .settings-nav button:hover, .settings-nav button.selected { background: var(--bg); color: var(--text); }
 .settings-nav button.selected { color: var(--brand); }
 .update-body { flex: 1; }
-.update-body h4 { margin: 0 0 5px; font-size: var(--fs-lg); }
-.update-body .settings-intro { margin: 0 0 24px; color: var(--muted); }
+.update-body h4 { margin: 0 0 16px; font-size: var(--fs-lg); color: var(--text); }
 .settings-block { border-top: 1px solid var(--border); padding: 18px 0; }
 .settings-block .appearance-control,
 .settings-block .density-control { margin: 0; }

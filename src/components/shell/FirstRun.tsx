@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties } from "react";
 import sample from "../../assets/sample-workspace.json";
 import { useFocusTrap } from "../useFocusTrap";
+import { DialogTitleBar } from "./WindowControls";
 import { useExitTransition } from "../useExitTransition";
 import "../revealsMotion.css";
 import { setActiveEnvironmentId } from "../../lib/activeEnvironment";
@@ -80,6 +81,7 @@ export function FirstRun({ onDone }: Props) {
           }}
         />
       </div>
+      <DialogTitleBar />
     </div>
   );
 }

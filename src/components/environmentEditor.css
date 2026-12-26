@@ -99,10 +99,14 @@
   padding: 0;
 }
 
-.envdlg-reveal-gap {
-  display: inline-block;
-  width: 26px;
-  flex: none;
+.envdlg-vars .col-show {
+  width: 64px;
+  text-align: center;
+}
+
+.envdlg-vars .col-remove {
+  width: 44px;
+  text-align: center;
 }
 
 /* Compare matrix */
@@ -146,9 +150,7 @@
   font: inherit;
   font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0;
   text-align: left;
-  text-transform: none;
   cursor: pointer;
 }
 

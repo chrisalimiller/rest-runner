@@ -96,7 +96,7 @@ test("in a small window, runs of one flow can be told apart by their result and 
     await app.root.getByTitle("Switch flows").click();
     const list = app.root.getByRole("dialog", { name: "Flows" });
     const detail = list.getByRole("button", { name: /^Run: / }).first().locator(".nav-row-count");
-    await expect(detail).toHaveText(/✓ /);
+    await expect(detail.getByRole("img", { name: "✓" })).toBeVisible();
     await app.page.waitForTimeout(300);
     await app.shot(`switcher-run-${name.length}`);
     const [d, l] = [(await detail.boundingBox())!, (await list.boundingBox())!];

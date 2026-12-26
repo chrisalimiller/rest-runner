@@ -1,6 +1,14 @@
 import type { Environment } from "./environments";
 import type { MigrationResult } from "./secretsMigration";
 import type { StoreStatus } from "./secretStore";
+import { SECRET_MASK } from "./secrets";
+
+/** How a token reads in a preview. A lone `{{placeholder}}` names a variable, so it is not a secret to hide. */
+export function tokenPreview(token: string, shown: boolean): { text: string; canReveal: boolean } {
+  if (token === "") return { text: "(empty)", canReveal: false };
+  if (/^\{\{[^{}]*\}\}$/.test(token)) return { text: token, canReveal: false };
+  return { text: shown ? token : SECRET_MASK, canReveal: true };
+}
 
 /** What the user is told for each store status. `ready` has nothing to say. */
 export function secretStatusMessage(status: StoreStatus): string | null {

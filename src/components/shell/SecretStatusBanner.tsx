@@ -3,6 +3,7 @@ import { isHydrated, retry, status, subscribe, type StoreStatus } from "../../li
 import { secretInputsDisabled, secretStatusMessage, shouldShowBanner, statusOffersRetry } from "../../lib/secretsUi";
 import { useSidePanels } from "../../lib/sidePanels";
 import "./shell.css";
+import { CloseIcon } from "./Icons";
 
 export function useSecretStatus(): StoreStatus {
   return useSyncExternalStore(subscribe, status);
@@ -49,7 +50,7 @@ export function SecretStatusBanner({ variant, hasSecrets }: Props) {
           bump((n) => n + 1);
         }}
       >
-        ×
+        <CloseIcon />
       </button>
     </div>
   );

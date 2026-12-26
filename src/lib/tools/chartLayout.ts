@@ -2,6 +2,7 @@ import type { ChartData } from "./chartData";
 import { niceTicks, stepDecimals, timeTicks } from "./chartScale";
 import { formatFieldValue } from "./view";
 import type { FieldFormat } from "./types";
+import { formatTime } from "../format";
 
 /**
  * The geometry of a chart: scales, ticks and marks as plain numbers and path strings. A pure function of the data and a size,
@@ -238,7 +239,9 @@ export function chartLayout(data: ChartData, size: ChartSize, options: LayoutOpt
   const bandOf = (i: number) => (bands === n ? i : Math.min(bands - 1, Math.floor((i * bands) / n)));
   let xs: number[];
   let xTicks: LayoutTick[] = [];
-  const maxXTicks = Math.max(1, Math.floor(plotW / MIN_TICK_GAP));
+  // A 12-hour clock writes wider time labels than a 24-hour one.
+  const tickGap = data.xKind === "time" ? Math.max(MIN_TICK_GAP, (formatTime(0).length + 1) * CHAR_WIDTH) : MIN_TICK_GAP;
+  const maxXTicks = Math.max(1, Math.floor(plotW / tickGap));
   if (band) {
     xs = data.points.map((_, i) => bandCenter(plot.left, plotW, bands, bandOf(i)));
     if (!spark) {

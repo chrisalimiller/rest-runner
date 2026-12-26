@@ -30,6 +30,7 @@ Editing the request hides the banner. It is not kept when you quit the app.
 
 The dialog has the command on the left and a live preview of the request on the right (name, method and URL, params, auth, headers, body, notes).
 
+- A Bearer token shows as `••••••` in the preview; the eye beside it shows it. The request is created with the real value. A token that is only a `{{variable}}` is shown as it is.
 - **Read as** is **Auto** by default (a line ending in `\` or any single quote means Bash; a line ending in `^` or `^"` means Windows cmd). Pick **Bash** or **cmd** to override.
 - **Open in:** **New tab** or **This tab** (replace the open request, like the ⋯ menu item).
 - **Save to** also saves the request in a collection or folder (or a new collection). It is only available with **New tab**. Without it the request stays unsaved, like a new blank request.
@@ -40,7 +41,7 @@ The dialog has the command on the left and a live preview of the request on the 
 
 If the text holds more than one command, the dialog shows a list: one row per command with a checkbox, method, URL, an editable name and a note count. Commands start where a line begins with `curl`; lines between them (such as `export TOKEN=…` or `# comments`) are skipped and listed under the table.
 
-Choose **In N new tabs** or **In a collection**. A collection import goes into a folder named `Pasted <day> <month>` (change or clear the name), and the first request opens in a tab. A message offers **Undo**, which removes what was saved and closes the tabs it opened.
+Choose **In N new tabs** or **In a collection**. A collection import goes into a folder named `Pasted` and today's date without the year (change or clear the name), and the first request opens in a tab. A message offers **Undo**, which removes what was saved and closes the tabs it opened.
 
 ## What is read
 

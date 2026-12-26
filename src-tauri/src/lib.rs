@@ -137,22 +137,78 @@ fn write_text_file(path: String, contents: String) -> Result<(), String> {
 #[cfg(target_os = "macos")]
 const UPDATE_MENU_ID: &str = "check-for-updates";
 
+/// One app command in the macOS menu bar. `id` is the shortcut's id in src/lib/shortcuts.ts: picking the item sends
+/// it to the page, which does what the key does.
+#[cfg(any(target_os = "macos", test))]
+struct MenuCommand {
+    id: &'static str,
+    label: &'static str,
+    accelerator: Option<&'static str>,
+}
+
+#[cfg(any(target_os = "macos", test))]
+const fn command(id: &'static str, label: &'static str, accelerator: &'static str) -> MenuCommand {
+    MenuCommand { id, label, accelerator: Some(accelerator) }
+}
+
+#[cfg(any(target_os = "macos", test))]
+const SETTINGS: MenuCommand = command("settings", "Settings…", "CmdOrCtrl+Comma");
+#[cfg(any(target_os = "macos", test))]
+const FILE_TABS: [MenuCommand; 2] = [
+    command("new-request", "New Tab", "CmdOrCtrl+T"),
+    command("reopen-tab", "Reopen Closed Tab", "CmdOrCtrl+Shift+T"),
+];
+#[cfg(any(target_os = "macos", test))]
+const FILE_CURRENT: [MenuCommand; 2] = [command("save", "Save", "CmdOrCtrl+S"), command("close-tab", "Close Tab", "CmdOrCtrl+W")];
+#[cfg(any(target_os = "macos", test))]
+const VIEW_PANES: [MenuCommand; 2] = [
+    command("quick-open", "Quick Open…", "CmdOrCtrl+K"),
+    command("toggle-sidebar", "Collections Sidebar", "CmdOrCtrl+B"),
+];
+#[cfg(any(target_os = "macos", test))]
+const VIEW_SECTIONS: [MenuCommand; 4] = [
+    command("section-requests", "Requests", "CmdOrCtrl+1"),
+    command("section-testing", "Testing", "CmdOrCtrl+2"),
+    command("section-flows", "Flows", "CmdOrCtrl+3"),
+    command("section-tools", "Tools", "CmdOrCtrl+4"),
+];
+#[cfg(any(target_os = "macos", test))]
+const REQUEST: [MenuCommand; 1] = [command("send", "Send", "CmdOrCtrl+Enter")];
+/// No accelerator: its key is a bare "?".
+#[cfg(any(target_os = "macos", test))]
+const HELP: [MenuCommand; 1] = [MenuCommand { id: "keyboard-shortcuts", label: "Keyboard Shortcuts", accelerator: None }];
+
 /// The macOS menu bar without Close Window. Tauri's default menu binds Cmd+W to Close Window,
 /// which the system handles before the page sees the key, so the app could not use Cmd+W to
 /// close a request tab. The red window button and Cmd+Q still close the window and quit.
 /// Cmd+T is free in the default menu, so nothing else changes.
 #[cfg(target_os = "macos")]
 fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
-    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+    use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+
+    let item = |c: &MenuCommand| MenuItem::with_id(app, c.id, c.label, true, c.accelerator);
+    let submenu = |title: &str, groups: &[&[MenuCommand]]| -> tauri::Result<Submenu<R>> {
+        let menu = Submenu::new(app, title, true)?;
+        for (i, group) in groups.iter().enumerate() {
+            if i > 0 {
+                menu.append(&PredefinedMenuItem::separator(app)?)?;
+            }
+            for command in *group {
+                menu.append(&item(command)?)?;
+            }
+        }
+        Ok(menu)
+    };
 
     let name = app.package_info().name.clone();
     let app_menu = Submenu::with_items(
         app,
-        name,
+        &name,
         true,
         &[
             &PredefinedMenuItem::about(app, None, None)?,
-            // Opens the same About / Check for updates dialog as the top bar button. Nothing is checked until the dialog's button is clicked.
+            &PredefinedMenuItem::separator(app)?,
+            &item(&SETTINGS)?,
             &MenuItem::with_id(app, UPDATE_MENU_ID, "Check for Updates…", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::services(app, None)?,
@@ -164,7 +220,7 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri
             &PredefinedMenuItem::quit(app, None)?,
         ],
     )?;
-    // Copy, paste and the rest only work in the page through these items.
+    let file_menu = submenu("File", &[&FILE_TABS, &FILE_CURRENT])?;
     let edit_menu = Submenu::with_items(
         app,
         "Edit",
@@ -179,14 +235,18 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri
             &PredefinedMenuItem::select_all(app, None)?,
         ],
     )?;
-    let view_menu = Submenu::with_items(app, "View", true, &[&PredefinedMenuItem::fullscreen(app, None)?])?;
+    let view_menu = submenu("View", &[&VIEW_PANES, &VIEW_SECTIONS])?;
+    let tail: [&dyn IsMenuItem<R>; 2] = [&PredefinedMenuItem::separator(app)?, &PredefinedMenuItem::fullscreen(app, None)?];
+    view_menu.append_items(&tail)?;
+    let request_menu = submenu("Request", &[&REQUEST])?;
     let window_menu = Submenu::with_items(
         app,
         "Window",
         true,
         &[&PredefinedMenuItem::minimize(app, None)?, &PredefinedMenuItem::maximize(app, None)?],
     )?;
-    Menu::with_items(app, &[&app_menu, &edit_menu, &view_menu, &window_menu])
+    let help_menu = submenu("Help", &[&HELP])?;
+    Menu::with_items(app, &[&app_menu, &file_menu, &edit_menu, &view_menu, &request_menu, &window_menu, &help_menu])
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -196,10 +256,11 @@ pub fn run() {
     let builder = builder.menu(|app| app_menu(app));
     #[cfg(target_os = "macos")]
     let builder = builder.on_menu_event(|app, event| {
-        if event.id().as_ref() == UPDATE_MENU_ID {
-            use tauri::Emitter;
-            let _ = app.emit("open-update-dialog", ());
-        }
+        use tauri::Emitter;
+        let _ = match event.id().as_ref() {
+            UPDATE_MENU_ID => app.emit("open-update-dialog", ()),
+            id => app.emit("menu-shortcut", id),
+        };
     });
     builder
         .plugin(tauri_plugin_dialog::init())
@@ -300,5 +361,47 @@ mod title_bar {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod menu_tests {
+    use super::*;
+
+    fn all() -> Vec<&'static MenuCommand> {
+        std::iter::once(&SETTINGS)
+            .chain(&FILE_TABS)
+            .chain(&FILE_CURRENT)
+            .chain(&VIEW_PANES)
+            .chain(&VIEW_SECTIONS)
+            .chain(&REQUEST)
+            .chain(&HELP)
+            .collect()
+    }
+
+    /// The menu only forwards an id, so each one must be a shortcut the page knows, shown with that shortcut's keys.
+    #[test]
+    fn every_item_is_a_shortcut_of_the_page_with_the_same_keys() {
+        let registry = include_str!("../../src/lib/shortcuts.ts");
+        for command in all() {
+            let start = format!("{{ id: \"{}\", keys: \"", command.id);
+            let after = registry.split_once(&start).unwrap_or_else(|| panic!("{} is not in shortcuts.ts", command.id)).1;
+            let keys = after.split_once('"').expect("closing quote").0;
+            if let Some(accelerator) = command.accelerator {
+                assert_eq!(accelerator, keys.replace("Mod", "CmdOrCtrl").replace(',', "Comma"), "{}", command.id);
+            } else {
+                assert_eq!(keys, "?", "{} has a key the menu should show", command.id);
+            }
+        }
+    }
+
+    #[test]
+    fn ids_are_unique_and_none_closes_the_window() {
+        let mut ids: Vec<_> = all().iter().map(|c| c.id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), all().len());
+        let cmd_w: Vec<_> = all().into_iter().filter(|c| c.accelerator == Some("CmdOrCtrl+W")).map(|c| c.id).collect();
+        assert_eq!(cmd_w, ["close-tab"]);
     }
 }

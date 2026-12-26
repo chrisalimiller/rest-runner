@@ -2,7 +2,7 @@
  * Each section holds its own list of environments. A write never puts that whole list over storage: it applies
  * what changed in the section since it last read or stored them, by id, to what is stored now.
  */
-import { loadEnvironments, mergeHydrated, saveEnvironments, type Environment } from "./environments";
+import { loadEnvironments, mergeHydrated, saveEnvironments, withStoredSecrets, type Environment } from "./environments";
 
 const sortKeys = (_key: string, value: unknown) =>
   value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value;
@@ -59,7 +59,8 @@ export class EnvironmentCopy {
   hydrate(mine: Environment[]): Environment[] {
     const fresh = loadEnvironments();
     this.base = mergeHydrated(this.base, fresh);
-    return mergeHydrated(mine, fresh);
+    // A row storage refused is only in `mine`, so its secret comes straight from the store.
+    return mergeHydrated(mergeHydrated(mine, fresh), withStoredSecrets(mine));
   }
 
   hasEdits(mine: Environment[]): boolean {

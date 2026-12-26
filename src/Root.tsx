@@ -14,7 +14,7 @@ import { loadEnvironments } from "./lib/environments";
 import { getThemePref, setThemePref } from "./lib/theme";
 import { getDensityPref, setDensityPref } from "./lib/density";
 import { toggleSidePanel, openSidePanel } from "./lib/sidePanels";
-import { isEditableTarget, matchesShortcut } from "./lib/shortcuts";
+import { isEditableTarget, isMacPlatform, keyEventFor, matchesShortcut } from "./lib/shortcuts";
 import { CertificatesDialog } from "./components/CertificatesDialog";
 import { ImportDialog } from "./components/ImportDialog";
 import { closeImportDialog, openImportDialog, useImportDialog } from "./lib/importDialog";
@@ -138,6 +138,12 @@ export default function Root() {
         setShortcutsOpen(true);
         return;
       }
+      // Mod + , opens Settings, from anywhere but another dialog.
+      if (matchesShortcut("settings", e) && !document.querySelector('[aria-modal="true"]')) {
+        e.preventDefault();
+        openUpdateDialog();
+        return;
+      }
       // Mod + 1/2/3 switch sections, even from a text field (nothing types with Mod held). Not while Quick open is up.
       const next = quickOpenRef.current ? null : modeForShortcut(e);
       if (next) {
@@ -149,20 +155,29 @@ export default function Root() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // The macOS menu item "Check for Updates…" asks the page to open the same dialog.
+  // The macOS menu bar. An app command arrives as its shortcut's id and is replayed as that key press, so it does
+  // what the key does wherever the focus is, with the same guards.
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
-    let unlisten: (() => void) | undefined;
+    const unlisten: (() => void)[] = [];
     let gone = false;
-    void import("@tauri-apps/api/event").then(({ listen }) =>
-      listen("open-update-dialog", () => openUpdateDialog()).then((un) => {
-        if (gone) un();
-        else unlisten = un;
-      }),
-    );
+    const keep = (un: () => void) => {
+      if (gone) un();
+      else unlisten.push(un);
+    };
+    const run = (id: string) => {
+      // "?" is not replayed: typed in a field it is just a character.
+      if (id === "keyboard-shortcuts") return setShortcutsOpen(true);
+      const init = keyEventFor(id, isMacPlatform());
+      if (init) (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true }));
+    };
+    void import("@tauri-apps/api/event").then(({ listen }) => {
+      void listen("open-update-dialog", () => openUpdateDialog()).then(keep);
+      void listen<string>("menu-shortcut", (e) => run(e.payload)).then(keep);
+    });
     return () => {
       gone = true;
-      unlisten?.();
+      unlisten.forEach((un) => un());
     };
   }, []);
 

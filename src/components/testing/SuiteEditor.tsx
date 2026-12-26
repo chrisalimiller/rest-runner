@@ -12,7 +12,7 @@ import type { TestRun } from "../../lib/testing/testRun";
 import type { CaseResult, RunMode, TestCase, TestSuite } from "../../lib/testing/types";
 import { detectVarSets } from "../../lib/testing/varsDetect";
 import { WithPlaceholders } from "../request/RequestEditor";
-import { CheckIcon, CopyIcon, ClockIcon, CrossIcon, PlayFilledIcon, SlidersIcon, TrashIcon } from "../shell/Icons";
+import { CheckIcon, CopyIcon, ClockIcon, CrossIcon, PlayFilledIcon, SlidersIcon, TrashIcon, ChevronDownIcon, ArrowRightIcon, RetryIcon } from "../shell/Icons";
 import { OverflowMenu } from "../shell/OverflowMenu";
 import { useToast } from "../shell/Toast";
 import { reinsert, removeById } from "../../lib/listUndo";
@@ -283,8 +283,8 @@ export function SuiteEditor(props: Props) {
               label={`Flows that run this suite`}
               triggerClass="link-btn small used-by"
               triggerTitle="Flows with a Run suite step for this suite"
-              trigger={<>Used by {suiteUses.length} {suiteUses.length === 1 ? "flow" : "flows"} ▾</>}
-              items={suiteUses.map((u) => ({ label: u.flowName, icon: "→", onSelect: () => props.onOpenFlow(u.flowId, u.nodeId) }))}
+              trigger={<>Used by {suiteUses.length} {suiteUses.length === 1 ? "flow" : "flows"} <ChevronDownIcon /></>}
+              items={suiteUses.map((u) => ({ label: u.flowName, icon: <ArrowRightIcon />, onSelect: () => props.onOpenFlow(u.flowId, u.nodeId) }))}
             />
           )}
           {/* The hidden copy of the text gives the box its height, so a long description wraps. */}
@@ -309,6 +309,16 @@ export function SuiteEditor(props: Props) {
                 const text = e.clipboardData.getData("text/plain");
                 if (!/[\r\n]/.test(text)) return;
                 e.preventDefault();
+                document.execCommand("insertText", false, text.replace(/[\r\n]+/g, " "));
+              }}
+              // The same for a drop, at the point where it lands.
+              onDrop={(e) => {
+                const text = e.dataTransfer.getData("text/plain");
+                if (!/[\r\n]/.test(text)) return;
+                e.preventDefault();
+                const at = document.caretPositionFromPoint?.(e.clientX, e.clientY)?.offset ?? e.currentTarget.value.length;
+                e.currentTarget.focus();
+                e.currentTarget.setSelectionRange(at, at);
                 document.execCommand("insertText", false, text.replace(/[\r\n]+/g, " "));
               }}
               onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
@@ -508,8 +518,8 @@ function StatusDisc({ disc, n, tally, tried, currentEnvironment }: { disc: Disc;
         <span className="visually-hidden">Running</span>
         {counted && (
           <span className="disc-tally" aria-hidden>
-            <span className="tone-ok">✓{tally.passed}</span>
-            {tally.failed > 0 && <span className="tone-bad">✕{tally.failed}</span>}
+            <span className="tone-ok"><CheckIcon size={10} />{tally.passed}</span>
+            {tally.failed > 0 && <span className="tone-bad"><CrossIcon size={9} />{tally.failed}</span>}
           </span>
         )}
       </span>
@@ -539,7 +549,7 @@ function CaseSummary({ testCase: c, latest, tried, currentEnvironment, locked, o
           </span>
           <span className="flex-gap" />
           {c.runs === "before" || c.runs === "after" ? <span className="small muted">{c.runs === "before" ? "once before" : "once after"}</span> : null}
-          {(c.retry?.times ?? 0) > 0 && <span className="small muted" title={`Tries again up to ${c.retry?.times} time${c.retry?.times === 1 ? "" : "s"} when it fails`}>↻ {c.retry?.times}</span>}
+          {(c.retry?.times ?? 0) > 0 && <span className="small muted" title={`Tries again up to ${c.retry?.times} time${c.retry?.times === 1 ? "" : "s"} when it fails`}><RetryIcon size={11} label="↻" /> {c.retry?.times}</span>}
           {!c.enabled ? (
             <span className="small muted">Skipped</span>
           ) : (
@@ -566,7 +576,7 @@ function CaseSummary({ testCase: c, latest, tried, currentEnvironment, locked, o
           )}
         </button>
       </div>
-      {failed && latest && <div className="case-failure mono">{failureLine(latest)}</div>}
+      {failed && latest && <div className="case-failure mono"><CrossIcon size={10} label="✕" /> {failureLine(latest)}</div>}
     </div>
   );
 }

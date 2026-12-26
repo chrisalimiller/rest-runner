@@ -1,3 +1,4 @@
+import { formatClock } from "../format";
 /**
  * When Schedule steps come due. Times are the computer's local time. "Every N minutes"
  * counts from local midnight, so every 15 minutes means :00, :15, :30 and :45.
@@ -82,11 +83,17 @@ export function nextDueAfter(s: Schedule, t: Date): Date | null {
   return null;
 }
 
-export function describeSchedule(s: Schedule): string {
+/** A stored schedule label ("Daily at 21:30") as the interface shows it. */
+export function localizeTrigger(label: string): string {
+  return label.replace(/ at (\d{2}:\d{2})$/, (_, time: string) => ` at ${formatClock(time)}`);
+}
+
+/** `clock` writes the time of day; a stored label keeps it as typed. */
+export function describeSchedule(s: Schedule, clock: (time: string) => string = formatClock): string {
   if (s.kind === "interval") return s.minutes === 1 ? "Every minute" : `Every ${s.minutes} minutes`;
-  if (s.kind === "daily") return `Daily at ${s.time}`;
+  if (s.kind === "daily") return `Daily at ${clock(s.time)}`;
   const days = [...s.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
-  return `${days.map((d) => WEEKDAY_NAMES[d]).join(", ") || "No days"} at ${s.time}`;
+  return `${days.map((d) => WEEKDAY_NAMES[d]).join(", ") || "No days"} at ${clock(s.time)}`;
 }
 
 /** What the scheduler remembers about one Schedule step, saved between app sessions. */

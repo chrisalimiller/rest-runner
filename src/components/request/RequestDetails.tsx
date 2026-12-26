@@ -12,7 +12,7 @@ interface Props {
   /** The element the active tab controls (the panel under the strip). */
   panelId: string;
   /** Text after a tab name: a count, a body type, or a dot. Empty for nothing. */
-  marks: Record<DetailsTab, string>;
+  marks: Record<DetailsTab, React.ReactNode>;
   /** Tabs to flag in amber, with the reason shown as a tooltip. */
   warnings?: Partial<Record<DetailsTab, string>>;
   /** Right end of the strip (certificate chip, a note). */

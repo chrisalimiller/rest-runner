@@ -5,6 +5,7 @@ import { iterationText } from "../../lib/testing/caseStatus";
 import type { CaseResult, SuiteRunEnd } from "../../lib/testing/types";
 import { CaseResultView } from "./CaseResultView";
 import { ResultRow } from "./ResultRow";
+import { Mark, ArrowRightIcon } from "../shell/Icons";
 
 export interface LiveRunState extends RunEnvironment {
   suiteId: string;
@@ -65,7 +66,7 @@ export function LiveRun({ live, onOpenReport, compact = false }: { live: LiveRun
           <ul className="live-recent small">
             {latest.map((r, i) => (
               <li key={i} className={r.passed ? "ok" : "bad"}>
-                <span className="check-mark">{r.passed ? "✓" : "✕"}</span>
+                <span className="check-mark"><Mark glyph={r.passed ? "✓" : "✕"} /></span>
                 <span className="live-recent-name">{r.caseName}</span>
                 <span className="muted mono">{iterationText(r)}</span>
               </li>
@@ -74,7 +75,7 @@ export function LiveRun({ live, onOpenReport, compact = false }: { live: LiveRun
         )}
         {live.runId && (
           <button className="link-btn small" onClick={() => onOpenReport(live.runId!)}>
-            Open report →
+            Open report <ArrowRightIcon size={12} label="→" />
           </button>
         )}
         {live.saveError && <span className="warning small">Could not save the run: {live.saveError}</span>}
@@ -99,7 +100,7 @@ export function LiveRun({ live, onOpenReport, compact = false }: { live: LiveRun
         )}
         {live.runId && (
           <button className="link-btn" onClick={() => onOpenReport(live.runId!)}>
-            Open report →
+            Open report <ArrowRightIcon size={12} label="→" />
           </button>
         )}
         {live.saveError && <span className="warning">Could not save the run: {live.saveError}</span>}

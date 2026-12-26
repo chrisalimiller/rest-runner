@@ -1,7 +1,7 @@
 import { emptyRow } from "../lib/defaults";
 import { revealKey, type DuplicateReport } from "../lib/envVars";
 import type { KeyValue } from "../lib/types";
-import { LockIcon } from "./shell/Icons";
+import { LockIcon, CloseIcon } from "./shell/Icons";
 import { SecretValueInput } from "./SecretValueInput";
 import { RevealButton } from "./shell/RevealButton";
 import { useSecretInputsDisabled } from "./shell/SecretStatusBanner";
@@ -10,14 +10,14 @@ interface Props {
   envId: string;
   rows: KeyValue[];
   onChange: (rows: KeyValue[]) => void;
+  onRemove: (rowId: string) => void;
   duplicates: DuplicateReport;
   /** `envId:rowId` keys of secret values that are showing. Not saved. */
   revealed: ReadonlySet<string>;
   onToggleReveal: (envId: string, rowId: string) => void;
 }
 
-/** The variables of one environment: Variable, Value, Secret and Show columns under a sticky header. */
-export function EnvVarsTable({ envId, rows, onChange, duplicates, revealed, onToggleReveal }: Props) {
+export function EnvVarsTable({ envId, rows, onChange, onRemove, duplicates, revealed, onToggleReveal }: Props) {
   const waiting = useSecretInputsDisabled();
 
   const update = (id: string, patch: Partial<KeyValue>) => {
@@ -25,10 +25,6 @@ export function EnvVarsTable({ envId, rows, onChange, duplicates, revealed, onTo
     const last = next[next.length - 1];
     if (!last || last.key !== "" || last.value !== "") next.push(emptyRow());
     onChange(next);
-  };
-  const remove = (id: string) => {
-    const next = rows.filter((r) => r.id !== id);
-    onChange(next.length ? next : [emptyRow()]);
   };
   const focusName = (id: string) => document.querySelector<HTMLInputElement>(`[data-row-name="${id}"]`)?.focus();
 
@@ -41,6 +37,7 @@ export function EnvVarsTable({ envId, rows, onChange, duplicates, revealed, onTo
             <th>Value</th>
             <th className="col-secret">Secret</th>
             <th className="col-show">Show</th>
+            <th className="col-remove" aria-label="Delete" />
           </tr>
         </thead>
         <tbody>
@@ -96,25 +93,25 @@ export function EnvVarsTable({ envId, rows, onChange, duplicates, revealed, onTo
                   )}
                 </td>
                 <td className="col-show">
+                  {!isTrailing && row.secret && <RevealButton shown={shown} onToggle={() => onToggleReveal(envId, row.id)} subject={row.key || undefined} />}
+                </td>
+                <td className="col-remove">
                   {!isTrailing && (
-                    <div className="dlg-cell-actions">
-                      {row.secret ? <RevealButton shown={shown} onToggle={() => onToggleReveal(envId, row.id)} subject={row.key || undefined} /> : <span className="envdlg-reveal-gap" />}
-                      <button className="icon-btn" onClick={() => remove(row.id)} title="Remove row" aria-label={`Remove row ${i + 1}`}>
-                        ×
-                      </button>
-                    </div>
+                    <button className="icon-btn" onClick={() => onRemove(row.id)} title="Remove row" aria-label={`Remove row ${i + 1}`}>
+                      <CloseIcon />
+                    </button>
                   )}
                 </td>
               </tr>,
               firstRow ? (
                 <tr key={`${row.id}-dup`} className="envdlg-dup-row">
-                  <td colSpan={4} id={msgId} role="status">
+                  <td colSpan={5} id={msgId} role="status">
                     Same name as row {firstRow}.{" "}
                     <button type="button" className="link-btn" onClick={() => focusName(row.id)}>
                       Rename
                     </button>
                     {" · "}
-                    <button type="button" className="link-btn" onClick={() => remove(row.id)}>
+                    <button type="button" className="link-btn" onClick={() => onRemove(row.id)}>
                       Remove this row
                     </button>
                   </td>

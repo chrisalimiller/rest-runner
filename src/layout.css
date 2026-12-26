@@ -57,10 +57,8 @@
 }
 
 .section-title {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -228,6 +226,41 @@ body.dragging-split {
   padding-right: 0;
 }
 
+/* A dialog's backdrop covers the top bar, so it draws the window buttons again, above itself (DialogTitleBar). */
+.dialog-titlebar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: calc(var(--topbar-h) - 1px);
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  z-index: 1;
+}
+
+/* A solid ground, so the buttons stay readable over the scrim. */
+.dialog-titlebar .win-controls {
+  padding: 2px;
+  margin-right: 8px;
+  border-radius: var(--r-md);
+  background: var(--bg-inset);
+}
+
+/* Dialogs and sheets keep clear of the title bar, so none of their own controls sits under the window buttons.
+   While the notice about refused saves is up, its own rules place dialogs lower still. */
+.custom-titlebar body:not(:has(.save-failure)) .modal-backdrop:not(.quick-open-backdrop) {
+  padding-top: var(--topbar-h);
+}
+
+.custom-titlebar body:not(:has(.save-failure)) .modal-backdrop > .modal[role="dialog"] {
+  max-height: calc(100vh - var(--topbar-h) - 8px);
+}
+
+.custom-titlebar .sheet-backdrop > .sheet {
+  height: auto;
+  margin-top: var(--topbar-h);
+  border-top: 1px solid var(--border);
+}
+
 .win-controls {
   display: flex;
   align-items: center;
@@ -259,6 +292,17 @@ body.dragging-split {
 .win-controls button.close:hover {
   background: var(--bad-subtle);
   color: var(--danger);
+}
+
+/* Windows contrast themes replace the hover fills with the page's own colour, so hover takes the system highlight,
+   as the native caption buttons do. */
+@media (forced-colors: active) {
+  .win-controls button:hover,
+  .win-controls button.close:hover {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
 }
 
 .win-controls svg {
@@ -308,10 +352,16 @@ body.dragging-split {
   white-space: nowrap;
 }
 
+/* An icon alone is 26 by 19px; the desktop target is at least 24px each way (DESIGN.md). */
+.topbar-about {
+  min-width: max(28px, calc(28px * var(--ui-scale)));
+  height: max(24px, calc(28px * var(--ui-scale)));
+}
+
 .quick-open-field {
   flex: 1 1 260px;
   max-width: 460px;
-  min-width: 200px;
+  min-width: 240px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -400,7 +450,7 @@ body.dragging-split {
   top: 50%;
   transform: translate(-50%, -50%);
   flex: none;
-  width: clamp(200px, 38vw, 460px);
+  width: clamp(240px, 38vw, 460px);
 }
 
 .topbar.centered-search > .quick-open-field.compact {
@@ -429,7 +479,7 @@ body.dragging-split {
 }
 
 .topbar > .quick-open-field:not(.compact) {
-  min-width: 200px;
+  min-width: 240px;
 }
 
 .switcher-open:not(.title-switcher-btn) {
@@ -450,7 +500,7 @@ body.dragging-split {
 
 .env-edit-btn {
   width: 28px;
-  height: calc(26px * var(--ui-scale));
+  height: max(24px, calc(26px * var(--ui-scale)));
   border-radius: var(--r-sm);
   color: var(--muted);
   display: flex;
@@ -476,6 +526,17 @@ body.dragging-split {
 /* Tight bar (a side panel is open): the environment picker narrows too. */
 .topbar[data-fit-max] .env-picker-btn {
   width: 104px;
+}
+
+/* Desktop with a larger text step: the window buttons and a section's own links need the room. The search keeps only
+   its magnifier, and a tool's locked environment box stays dashed without the words beside it. */
+.topbar[data-fit-max] {
+  column-gap: 8px;
+}
+
+.topbar[data-fit-max] > .quick-open-field.compact kbd,
+.topbar[data-fit-max] .env-unused-note {
+  display: none;
 }
 
 /* The brand keeps its mark and drops its wordmark. */
@@ -722,10 +783,8 @@ body.dragging-split {
 
 .quick-open-group-head {
   padding: 6px 8px 4px;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 500;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -1244,7 +1303,7 @@ body.dragging-split {
   cursor: pointer;
 }
 .method-option.active { background: color-mix(in srgb, currentColor 16%, transparent); }
-.method-option[aria-selected="true"]::after { content: "\2713"; float: right; margin-left: 10px; }
+.method-option > svg { float: right; margin: 2px 0 0 10px; }
 
 .url-bar .url-input {
   flex: 1;
@@ -2162,7 +2221,7 @@ button.unfilled-dot:hover {
 
 .earlier-list-head {
   padding: 6px 8px 4px;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--muted);
 }
@@ -2885,7 +2944,7 @@ body.dragging-case {
     display: block;
     margin-bottom: 2px;
     color: var(--muted);
-    font-size: var(--fs-xs);
+    font-size: var(--fs-sm);
   }
 
   .assertions .assertion-table td.kv-check {
@@ -3551,7 +3610,7 @@ details.case-try .call-detail {
   display: block;
   color: var(--muted);
   font-family: var(--sans, inherit);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
 }
 
 .url-bar:hover:not(:focus-within):not(:has(.hover-var)) .url-summary {
@@ -3907,7 +3966,7 @@ select:focus-visible,
   align-items: center;
   gap: 6px;
   width: 168px;
-  height: calc(26px * var(--ui-scale));
+  height: max(24px, calc(26px * var(--ui-scale)));
   padding: 0 8px;
   border: 0;
   border-radius: var(--r-sm);
@@ -3969,10 +4028,8 @@ select:focus-visible,
 
 .env-picker-group {
   padding: 6px 8px 2px;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .env-picker-empty {

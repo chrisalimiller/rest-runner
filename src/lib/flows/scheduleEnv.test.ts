@@ -1,3 +1,4 @@
+import { formatClock } from "../format";
 import { describe, expect, it } from "vitest";
 import type { Environment } from "../environments";
 import { addStepAfter, cleanFlows, cleanImportedFlows, newFlow, newNode } from "./flows";
@@ -86,7 +87,7 @@ describe("chip text", () => {
   const now = new Date(2026, 9, 26, 8, 0);
   it("names the environment and carries its colour", () => {
     const chip = scheduleChip(flowWith(sched({ environmentId: "prod" })), now, envs, "local");
-    expect(chip).toMatchObject({ label: "Mon, Tue, Wed, Thu, Fri at 07:30", environment: "Production" });
+    expect(chip).toMatchObject({ label: `Mon, Tue, Wed, Thu, Fri at ${formatClock("07:30")}`, environment: "Production" });
     expect(chip?.env?.color).toBe("red");
   });
   it("says app environment for an old node and No environment for null", () => {

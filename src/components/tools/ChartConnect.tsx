@@ -4,6 +4,7 @@ import { blankChart, listSourceOf, pickChartPath, removeChartSeries, setChartKin
 import { CHART_KINDS, CHART_SLOTS, FIELD_FORMATS, type ChartAxis, type ChartKind, type FieldFormat, type ToolBlock } from "../../lib/tools/types";
 import { FORMAT_LABELS, formatFieldValue } from "../../lib/tools/view";
 import { JsonTree } from "./JsonTree";
+import { CloseIcon } from "../shell/Icons";
 
 /** The two Connect steps that are special to a Chart block: what to plot (click values in a sample item), and how each is named and formatted. */
 
@@ -57,7 +58,7 @@ export function StepChartFields({ block, setBlock, sample, lists, sampleHelp }: 
               <code className="mono">{x.path}</code>
               {sample !== undefined && <span className="muted small cd-picked-val">{formatFieldValue(sampleValue(sample, x.path), x.format)}</span>}
               <button type="button" className="icon-btn" aria-label={`Remove ${x.path} from the x axis`} onClick={() => setBlock(setChartX(block, { path: "", label: "", format: "text" }))}>
-                ×
+                <CloseIcon />
               </button>
             </li>
           </ul>
@@ -69,7 +70,7 @@ export function StepChartFields({ block, setBlock, sample, lists, sampleHelp }: 
               <code className="mono">{s.path}</code>
               {sample !== undefined && <span className="muted small cd-picked-val">{formatFieldValue(sampleValue(sample, s.path), s.format)}</span>}
               <button type="button" className="icon-btn" aria-label={`Remove ${s.path}`} onClick={() => setBlock(removeChartSeries(block, i))}>
-                ×
+                <CloseIcon />
               </button>
             </li>
           ))}

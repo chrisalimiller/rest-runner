@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ExitDiv } from "../ExitDiv";
 import { useEscape } from "../useEscape";
-import { MoreIcon } from "./Icons";
+import { CheckIcon, MoreIcon } from "./Icons";
 import "./shell.css";
 
 export interface MenuItem {
   label: string;
+  mark?: React.ReactNode;
   icon?: React.ReactNode;
   onSelect: () => void;
   danger?: boolean;
@@ -100,6 +101,8 @@ export function OverflowMenu({ items, label = "More actions", disabled, ariaDisa
             >
               {hasIcons && <span className="overflow-icon" aria-hidden>{item.icon}</span>}
               {item.label}
+              {item.mark && <> {item.mark}</>}
+              {item.checked && <CheckIcon size={12} />}
               {item.hint && <kbd className="overflow-hint">{item.hint}</kbd>}
             </button>
           ))}

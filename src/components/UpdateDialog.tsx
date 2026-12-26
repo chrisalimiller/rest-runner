@@ -18,6 +18,7 @@ import {
   getRequestTimeoutSeconds, getResponseLimit, isRequestTimeoutSeconds, setRequestTimeoutSeconds, setResponseLimit,
 } from "../lib/http";
 import "./updateDialog.css";
+import { CloseIcon } from "./shell/Icons";
 
 type SettingsPage = "general" | "shortcuts" | "about";
 
@@ -130,9 +131,9 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal label="Settings" onClose={close} className="update-modal">
       <div className="modal-head">
-        <div><h3>Settings</h3><p className="settings-subtitle">Manage your REST Runner preferences</p></div>
+        <h3>Settings</h3>
         <button className="icon-btn" onClick={close} aria-label="Close" disabled={working}>
-          ×
+          <CloseIcon />
         </button>
       </div>
       <div className="settings-layout">
@@ -143,7 +144,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
         </nav>
         <div className="update-body">
           {page === "general" && <>
-            <h4>General</h4><p className="settings-intro">Choose how the app looks and behaves.</p>
+            <h4>General</h4>
             <section className="settings-block"><AppearanceControl /></section>
             <section className="settings-block"><DensityControl /></section>
             <section className="settings-block">
@@ -187,9 +188,9 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
             </section>
             <section className="settings-block"><strong>Secret storage</strong><p className="muted small">{keychainNote(typeof navigator === "undefined" ? "" : navigator.platform, isBrowserFallback())}</p></section>
           </>}
-          {page === "shortcuts" && <><h4>Keyboard shortcuts</h4><p className="settings-intro">Quick access to common actions.</p><ShortcutsList /></>}
+          {page === "shortcuts" && <><h4>Keyboard shortcuts</h4><ShortcutsList /></>}
           {page === "about" && <>
-            <h4>About REST Runner</h4><p className="settings-intro">Version and update information.</p>
+            <h4>About REST Runner</h4>
             <div className="settings-version"><p>Installed version <strong>{versionLabel(version) || "unknown"}</strong></p><UpdateStatus state={state} supported={supported} /></div>
           </>}
         </div>

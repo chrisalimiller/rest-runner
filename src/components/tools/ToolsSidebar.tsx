@@ -7,6 +7,7 @@ import { CollapseIcon, LockIcon } from "../shell/Icons";
 import { environmentLabel, lockColor } from "./EnvironmentBar";
 import { ImportButton } from "../shell/ImportButton";
 import { useEscape } from "../useEscape";
+import { formatDateTime } from "../../lib/format";
 
 interface Props {
   compact?: boolean;
@@ -69,7 +70,7 @@ export function ToolsSidebar({ compact, collapsed, onToggleCollapsed, tools, act
           onOpenRecord(r);
           after?.();
         }}
-        title={`${new Date(r.startedAt).toLocaleString()}${r.environmentName ? ` · ${r.environmentName}` : ""}`}
+        title={`${formatDateTime(r.startedAt)}${r.environmentName ? ` · ${r.environmentName}` : ""}`}
       >
         <span className="nav-row-name">{r.sample ? "Sample from the file" : inputsSummary(r.inputs) || "(no inputs)"}</span>
         <span className="muted">{whenLabel(r.startedAt)}</span>

@@ -27,6 +27,7 @@ import { loadFlows } from "../../lib/flows/flows";
 import { loadTools } from "../../lib/tools/tools";
 import { useEscape } from "../useEscape";
 import { useFocusTrap } from "../useFocusTrap";
+import { DialogTitleBar } from "./WindowControls";
 import { SearchIcon } from "./Icons";
 import type { Mode } from "./TopBar";
 
@@ -203,6 +204,7 @@ export function QuickOpen({ mode, onClose, onPick, onClearHistory, commands, ctx
           )}
         </div>
       </div>
+      <DialogTitleBar />
     </div>
   );
 }

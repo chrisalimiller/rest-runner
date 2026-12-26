@@ -1,7 +1,8 @@
 import type { Environment } from "../environments";
-import { describeSchedule, nextDueAfter } from "./schedule";
+import { describeSchedule, localizeTrigger, nextDueAfter } from "./schedule";
 import { scheduleEnvironment, scheduleEnvironmentText } from "./scheduleEnv";
 import type { Flow, FlowRunSummary } from "./types";
+import { formatTime, formatWeekday } from "../format";
 
 export interface ScheduleChip {
   nodeId: string;
@@ -15,10 +16,6 @@ export interface ScheduleChip {
   env: Environment | null;
   /** How many Schedule steps the flow has (the chip shows the first). */
   count: number;
-}
-
-function clock(d: Date): string {
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 function sameDay(a: Date, b: Date): boolean {
@@ -35,7 +32,7 @@ export function scheduleChip(flow: Flow, now: Date, environments: Environment[] 
   if (!node.enabled) next = "off";
   else if (due) {
     const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    next = sameDay(due, now) ? `next ${clock(due)}` : sameDay(due, tomorrow) ? `next tomorrow ${clock(due)}` : `next ${due.toLocaleDateString(undefined, { weekday: "short" })} ${clock(due)}`;
+    next = sameDay(due, now) ? `next ${formatTime(due)}` : sameDay(due, tomorrow) ? `next tomorrow ${formatTime(due)}` : `next ${formatWeekday(due)} ${formatTime(due)}`;
   }
   const resolved = scheduleEnvironment(node, environments, appEnvironmentId);
   return { nodeId: node.id, enabled: node.enabled, label: describeSchedule(node.schedule), next, environment: scheduleEnvironmentText(resolved), env: resolved.env, count: nodes.length };
@@ -44,5 +41,5 @@ export function scheduleChip(flow: Flow, now: Date, environments: Environment[] 
 /** What starts a run, for lists: "Scheduled · Daily at 09:00", or null for the Run button. */
 export function triggerText(run: Pick<FlowRunSummary, "trigger" | "triggerLabel">): string | null {
   if (run.trigger === "manual") return null;
-  return run.triggerLabel ? `Scheduled · ${run.triggerLabel}` : "Scheduled";
+  return run.triggerLabel ? `Scheduled · ${localizeTrigger(run.triggerLabel)}` : "Scheduled";
 }

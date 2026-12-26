@@ -2,6 +2,7 @@ import { maskSentUrl } from "./requestSummary";
 import type { RunSummary } from "./run";
 import { storedSecrets } from "./secrets";
 import type { HistoryEntry, RequestDef } from "./types";
+import { formatDate, formatDateTime, formatTime } from "./format";
 
 /** One pill in the "Earlier sends of this request" strip. */
 export type EarlierSend = { kind: "send"; at: string; entry: HistoryEntry } | { kind: "batch"; at: string; run: RunSummary };
@@ -33,13 +34,9 @@ export function formatMs(ms: number): string {
   return s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} m ${Math.round(s % 60)} s`;
 }
 
-function pad(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
 /**
- * "now" under a second, "12s ago" / "4m ago" under an hour, "13:41" earlier today,
- * "Yesterday", then a short date ("Oct 20"). Sends a few minutes apart read differently.
+ * "now" under a second, "12s ago" / "4m ago" under an hour, the time earlier today,
+ * "Yesterday", then the date. Sends a few minutes apart read differently.
  */
 export function whenLabel(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
@@ -48,11 +45,11 @@ export function whenLabel(iso: string, now: Date = new Date()): string {
   if (age >= 0 && age < 1_000) return "now";
   if (age >= 0 && age < 60_000) return `${Math.floor(age / 1000)}s ago`;
   if (age >= 0 && age < 3_600_000) return `${Math.floor(age / 60_000)}m ago`;
-  if (d.toDateString() === now.toDateString()) return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (d.toDateString() === now.toDateString()) return formatTime(d);
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return formatDate(d);
 }
 
 export function sentWhen(iso: string, now?: Date): string {
@@ -61,7 +58,7 @@ export function sentWhen(iso: string, now?: Date): string {
   if (label === "now") return "just now";
   if (label === "Yesterday") return "yesterday";
   if (label.endsWith(" ago")) return label;
-  return /^\d{2}:\d{2}$/.test(label) ? `at ${label}` : `on ${label}`;
+  return label === formatTime(iso) ? `at ${label}` : `on ${label}`;
 }
 
 const sameRows = (a: RequestDef["params"], b: RequestDef["params"]) =>
@@ -88,7 +85,7 @@ export function previousSend(history: HistoryEntry[], entry: HistoryEntry): Hist
 /** Tooltip for a pill: the full time, the environment, and what changed since the previous send. */
 export function sendTooltip(entry: HistoryEntry, history: HistoryEntry[]): string {
   const prev = previousSend(history, entry);
-  const lines = [`${entry.method} ${maskSentUrl(entry.url, entry.def, storedSecrets())}`, new Date(entry.sentAt).toLocaleString()];
+  const lines = [`${entry.method} ${maskSentUrl(entry.url, entry.def, storedSecrets())}`, formatDateTime(entry.sentAt)];
   if (entry.environmentName !== undefined) lines.push(`Environment: ${entry.environmentName || "none"}`);
   if (prev && entry.def && prev.def) lines.push(`Since the previous send: ${diffSummary(prev.def, entry.def) ?? "nothing changed"}`);
   return lines.join("\n");

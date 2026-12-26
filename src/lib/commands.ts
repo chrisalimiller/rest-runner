@@ -1,5 +1,5 @@
 import type { Mode } from "../components/shell/TopBar";
-import type { DensityPref } from "./density";
+import { DENSITY_PREFS, type DensityPref } from "./density";
 import type { ThemePref } from "./theme";
 import { CURL_COMMAND_ID, IMPORT_COMMAND_ID, UPDATES_COMMAND_ID, type QuickItem } from "./quickOpen";
 import { shortcutKeys } from "./shortcuts";
@@ -77,7 +77,7 @@ const inRequests = (ctx: CommandCtx) => ctx.section === "requests";
 
 const THEME_LABELS: Record<ThemePref, string> = { system: "System", light: "Light", dark: "Dark" };
 
-const DENSITY_LABELS: Record<DensityPref, string> = { compact: "Compact", default: "Default", comfortable: "Comfortable" };
+const DENSITY_LABELS: Record<DensityPref, string> = { compact: "Compact", default: "Default", comfortable: "Comfortable", larger: "Larger" };
 
 export function buildCommands(ctx: Pick<CommandCtx, "environments" | "activeEnvId" | "theme" | "density">): Command[] {
   const section = (id: string, mode: Mode, title: string): Command => ({
@@ -136,7 +136,7 @@ export function buildCommands(ctx: Pick<CommandCtx, "environments" | "activeEnvI
         run: (c) => c.actions.setTheme(pref),
       }),
     ),
-    ...(["compact", "default", "comfortable"] as DensityPref[]).map(
+    ...DENSITY_PREFS.map(
       (pref): Command => ({
         id: `density:${pref}`,
         title: `Display density: ${DENSITY_LABELS[pref]}`,
@@ -148,7 +148,7 @@ export function buildCommands(ctx: Pick<CommandCtx, "environments" | "activeEnvI
       }),
     ),
     { id: SHORTCUTS_COMMAND_ID, title: "Keyboard shortcuts", keywords: "keys hotkeys help cheat sheet shortcuts", shortcut: shortcutKeys("keyboard-shortcuts"), group: "App", enabled: always, run: (c) => c.actions.openShortcuts() },
-    { id: UPDATES_COMMAND_ID, title: "Settings and about…", keywords: "settings preferences about update upgrade version release check for updates", group: "App", enabled: always, run: (c) => c.actions.openAbout() },
+    { id: UPDATES_COMMAND_ID, title: "Settings and about…", keywords: "settings preferences about update upgrade version release check for updates", shortcut: shortcutKeys("settings"), group: "App", enabled: always, run: (c) => c.actions.openAbout() },
   ];
 }
 

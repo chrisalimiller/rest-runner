@@ -1,12 +1,12 @@
 import { triggerText } from "../../lib/flows/scheduleChip";
 import { OverflowMenu } from "../shell/OverflowMenu";
-import { TrashIcon } from "../shell/Icons";
+import { TrashIcon, Mark, ArrowLeftIcon } from "../shell/Icons";
 import { currentMasker, storedSecrets } from "../../lib/secrets";
 import { useEffect, useMemo, useState } from "react";
 import { formatMs } from "../../lib/earlierSends";
 import { getFlowRun } from "../../lib/flows/flowRunStore";
 import { captureLoops, END_LABELS, flowReportFileName, flowRunWallMs, orderedSteps, singleCall, stepResultLabel, stepWhere, toFlowCaptureCsv, toFlowCsvReport, toFlowHtmlReport, variableRows } from "../../lib/flows/flowReport";
-import { NODE_TYPE_LABELS } from "../../lib/flows/flows";
+import { NODE_TYPE_LABELS, shownSteps } from "../../lib/flows/flows";
 import type { FlowRun, FlowStep } from "../../lib/flows/types";
 import { saveTextFile } from "../../lib/saveFile";
 import { CaseResultView } from "../testing/CaseResultView";
@@ -15,6 +15,7 @@ import { loopSteps } from "../../lib/flows/rowsView";
 import { TestRunExplorer } from "../testing/TestRunExplorer";
 import type { Environment } from "../../lib/environments";
 import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
+import { formatDateTime, formatTime } from "../../lib/format";
 
 interface Props {
   currentEnvironment: Environment | undefined;
@@ -50,7 +51,7 @@ function StepDetail({ step, onOpenChild }: { step: FlowStep; onOpenChild: () => 
       <h3>{step.label}</h3>
       <p className="muted small">
         {NODE_TYPE_LABELS[step.nodeType]}
-        {stepWhere(step) ? ` · ${stepWhere(step)}` : ""} · started {new Date(step.startedAt).toLocaleTimeString()} · {formatDuration(step.durationMs)}
+        {stepWhere(step) ? ` · ${stepWhere(step)}` : ""} · started {formatTime(step.startedAt, { seconds: true })} · {formatDuration(step.durationMs)}
         {step.status === "failed" && step.nextNodeId === null && step.nodeType === "loop"
           ? " · stopped: a row failed"
           : step.output
@@ -146,7 +147,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
     };
   }, [runId]);
 
-  const steps = useMemo(() => (run ? orderedSteps(run) : []), [run]);
+  const steps = useMemo(() => (run ? shownSteps(orderedSteps(run), run.flow.nodes) : []), [run]);
   const shown = onlyFailed ? steps.filter((s) => s.status === "failed") : steps;
   // From all steps, so filtering does not move the columns.
   const hasWhere = steps.some((s) => stepWhere(s) !== "");
@@ -156,7 +157,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
     return (
       <section className="explorer">
         <button className="link-btn" onClick={onBack}>
-          ← Back to flow
+          <ArrowLeftIcon label="←" /> Back to flow
         </button>
         <p className="muted">This flow run could not be found. It may have been removed.</p>
       </section>
@@ -164,7 +165,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
 
   const childStep = child !== null ? steps.find((s) => s.index === child) : undefined;
   if (childStep?.child) {
-    return <TestRunExplorer preloaded={childStep.child} currentEnvironment={currentEnvironment ?? null} backLabel={`← Back to the flow run`} onBack={() => setChild(null)} />;
+    return <TestRunExplorer preloaded={childStep.child} currentEnvironment={currentEnvironment ?? null} backLabel="Back to the flow run" onBack={() => setChild(null)} />;
   }
 
   const hasRows = loopSteps(steps).length > 0;
@@ -186,11 +187,11 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
       <div className="explorer-head">
         <div>
           <button className="link-btn" onClick={onBack}>
-            ← Back to flow
+            <ArrowLeftIcon label="←" /> Back to flow
           </button>
           <h2>{run.flowName}</h2>
           <p className="muted small">
-            {new Date(run.startedAt).toLocaleString()} · {triggerText(run) ?? "Run button"} · <RunEnvironmentLabel run={run.environmentName === undefined ? { environmentName: "" } : run} current={currentEnvironment} />
+            {formatDateTime(run.startedAt)} · {triggerText(run) ?? "Run button"} · <RunEnvironmentLabel run={run.environmentName === undefined ? { environmentName: "" } : run} current={currentEnvironment} />
           </p>
         </div>
         <div className="explorer-actions">
@@ -250,7 +251,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
         <ul className="run-log small">
           {run.log.map((l, i) => (
             <li key={i}>
-              <time>{new Date(l.at).toLocaleTimeString()}</time> {l.message}
+              <time>{formatTime(l.at, { seconds: true })}</time> {l.message}
             </li>
           ))}
         </ul>
@@ -297,7 +298,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
                   <tr key={s.index} className={selected === s.index ? "selected" : ""} onClick={() => setSelected(s.index)}>
                     <td className="muted">{s.index + 1}</td>
                     <td className="col-step">
-                      <span className={`flow-step-mark st-${s.status}`}>{MARK[s.status]}</span> {s.label}
+                      <span className={`flow-step-mark st-${s.status}`}><Mark glyph={MARK[s.status]} /></span> {s.label}
                       <span className="muted small"> · {NODE_TYPE_LABELS[s.nodeType]}</span>
                     </td>
                     {hasWhere && <td className="muted small">{stepWhere(s)}</td>}

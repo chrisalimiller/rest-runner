@@ -4,6 +4,7 @@ import { NODE_TYPE_LABELS } from "../../lib/flows/flows";
 import { CANVAS_STATUS_LABELS, type CanvasStatus } from "../../lib/flows/nodeAccessibility";
 import { COMPACT_ZOOM } from "../../lib/flows/view";
 import { NODE_OUTPUTS, type FlowNode, type FlowOutput, type NoteNode } from "../../lib/flows/types";
+import { Mark, RetryIcon } from "../shell/Icons";
 
 export interface StepData extends Record<string, unknown> {
   node: FlowNode;
@@ -35,6 +36,12 @@ export const CanvasActions = createContext<{
   onAdd: (nodeId: string, output: FlowOutput, anchor: { x: number; y: number }) => void;
 }>({ onNoteText: () => {}, onNoteResize: () => {}, readOnly: false, onAdd: () => {} });
 
+/**
+ * Each sticky note's text, straight from the flow. React Flow hands node data over a render late, which would send
+ * the caret to the end of a note being typed in.
+ */
+export const NoteTexts = createContext<ReadonlyMap<string, string>>(new Map());
+
 const OUTPUT_LABELS: Record<FlowOutput, string> = {
   next: "",
   passed: "passed",
@@ -51,7 +58,7 @@ function StatusMark({ status }: { status: CanvasStatus }) {
   const mark = status === "passed" || status === "done" ? "✓" : status === "failed" ? "✕" : "■";
   return (
     <span className={`flow-node-status ${status}`} aria-label={CANVAS_STATUS_LABELS[status]} title={CANVAS_STATUS_LABELS[status]}>
-      {mark}
+      <Mark glyph={mark} size={10} />
     </span>
   );
 }
@@ -90,7 +97,7 @@ export function StepNodeView({ data, selected }: NodeProps<StepRFNode>) {
         <span className="flow-node-kind">{NODE_TYPE_LABELS[node.type]}</span>
         {retry > 0 && (
           <span className="flow-node-badge" title={`Retries up to ${retry} time${retry === 1 ? "" : "s"}`}>
-            ↻ {retry}
+            <RetryIcon size={10} label="↻" /> {retry}
           </span>
         )}
         {node.type === "schedule" && !node.enabled && (
@@ -158,6 +165,7 @@ export function StepNodeView({ data, selected }: NodeProps<StepRFNode>) {
 export function NoteNodeView({ data, selected }: NodeProps<NoteRFNode>) {
   const node = data.node as NoteNode;
   const actions = useContext(CanvasActions);
+  const text = useContext(NoteTexts).get(node.id) ?? node.text;
   return (
     <div className={`flow-note ${selected ? "selected" : ""}`}>
       <NodeResizer
@@ -171,7 +179,7 @@ export function NoteNodeView({ data, selected }: NodeProps<NoteRFNode>) {
       <div className="flow-note-grip" title="Drag to move" />
       <textarea
         className="flow-note-text nodrag nowheel"
-        value={node.text}
+        value={text}
         placeholder="Write a note…"
         readOnly={actions.readOnly}
         onChange={(e) => actions.onNoteText(node.id, e.target.value)}

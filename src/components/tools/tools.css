@@ -84,9 +84,8 @@
 }
 
 .tool-input-label {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.4px;
   color: var(--muted);
 }
 
@@ -891,6 +890,14 @@
   white-space: nowrap;
   padding: 0 12px;
   border: 1px solid var(--btn-border);
+}
+
+/* Unlike Open request, which is shortened, this label wraps: it has no tooltip that names it. */
+.tool-problem-actions .tool-retry {
+  height: auto;
+  min-height: calc(28px * var(--ui-scale));
+  padding-block: 2px;
+  white-space: normal;
 }
 
 .tool-block.state-http-error,

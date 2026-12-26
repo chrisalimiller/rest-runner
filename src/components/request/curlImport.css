@@ -93,9 +93,7 @@
 }
 .curl-label {
   color: var(--muted);
-  font-size: var(--fs-xs);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
 }
 .curl-text {
   flex: 1;
@@ -146,6 +144,12 @@
 .curl-facts dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+.curl-token {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 .curl-ok {
   color: var(--ok);

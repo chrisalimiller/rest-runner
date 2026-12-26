@@ -237,7 +237,7 @@ async function runSimpleNode(e: Engine, lane: Lane, node: FlowNode): Promise<Ste
     case "start":
       return { status: "done", output: "next", notes: [] };
     case "schedule":
-      return { status: "done", output: "next", notes: [e.ctx.trigger === node.id ? `Started by its schedule: ${describeSchedule(node.schedule)}.` : "Started from here."] };
+      return { status: "done", output: "next", notes: [e.ctx.trigger === node.id ? `Started by its schedule: ${describeSchedule(node.schedule, (time) => time)}.` : "Started from here."] };
     case "note":
     case "parallel":
     case "join":
@@ -297,7 +297,7 @@ function beginStep(e: Engine, lane: Lane, node: FlowNode): FlowStep {
     ...(lane.row !== undefined ? { row: lane.row } : {}),
     nodeId: node.id,
     nodeType: node.type,
-    label: nodeLabel(node, e.suites, e.ctx.findRequest),
+    label: nodeLabel(node, e.suites, e.ctx.findRequest, (time) => time),
     status: "done",
     startedAt: new Date().toISOString(),
     durationMs: 0,
@@ -621,7 +621,7 @@ export async function runFlow(flow: Flow, ctx: FlowRunContext): Promise<FlowRun>
     environmentDetails: ctx.environmentDetails,
     trigger: ctx.trigger ?? "manual",
     ...(ctx.trigger && ctx.trigger !== "manual" && e.byId.get(ctx.trigger)?.type === "schedule"
-      ? { triggerLabel: describeSchedule((e.byId.get(ctx.trigger) as Extract<FlowNode, { type: "schedule" }>).schedule) }
+      ? { triggerLabel: describeSchedule((e.byId.get(ctx.trigger) as Extract<FlowNode, { type: "schedule" }>).schedule, (time) => time) }
       : {}),
     startedAt,
     finishedAt,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Modal } from "./shell/Modal";
-import { AlertIcon, CheckIcon } from "./shell/Icons";
+import { AlertIcon, CheckIcon, CloseIcon } from "./shell/Icons";
 import { RevealButton } from "./shell/RevealButton";
 import { Segmented } from "./shell/Segmented";
 import { getActiveEnvironmentId } from "../lib/activeEnvironment";
@@ -171,7 +171,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
 
   const closeButton = (
     <button className="icon-btn" onClick={onClose} aria-label="Close">
-      ×
+      <CloseIcon />
     </button>
   );
 
@@ -276,7 +276,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
           </button>
         )}
         <span className="spacer" />
-        <button onClick={onClose}>Done</button>
+        <button className="secondary" onClick={onClose}>Done</button>
       </div>
     );
   } else if (stage === "add") {
@@ -303,7 +303,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
               <p className="import-drop-title">Drop files here</p>
               <p className="dlg-hint">Postman collections, environments and globals; Insomnia (v4 JSON) and Bruno exports; .env files; REST Runner files. The format is detected for you.</p>
               <div className="import-drop-actions">
-                <button className="secondary" onClick={() => input.current?.click()}>
+                <button className="secondary" data-autofocus onClick={() => input.current?.click()}>
                   Choose files…
                 </button>
                 <button className="secondary" onClick={() => setPaste((p) => !p)} aria-expanded={paste}>

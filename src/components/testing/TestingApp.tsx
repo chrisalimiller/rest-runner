@@ -49,6 +49,7 @@ import { navHandleProps, useNavWidth } from "../useNavWidth";
 import { lastRunColumnWidth } from "../../lib/columnWidth";
 import { TestRunExplorer } from "./TestRunExplorer";
 import "../panelsSidebarMotion.css";
+import { CloseIcon } from "../shell/Icons";
 
 const SUITES_KEY = "rest-runner.test-suites";
 const OPEN_SUITE_KEY = "rest-runner.test-open-suite";
@@ -501,7 +502,7 @@ export function TestingApp({ active, shell, command }: Props) {
                 <div className="modal-head">
                   <h3>Run settings &amp; data</h3>
                   <button className="icon-btn" onClick={() => setSettingsOpen(false)} aria-label="Close">
-                    ×
+                    <CloseIcon />
                   </button>
                 </div>
                 <div className="sheet-body">

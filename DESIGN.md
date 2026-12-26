@@ -47,7 +47,7 @@ colors:
   accent-fg-light: "#1a53b8"
   send-green-light: "#1a7f37"
   danger-light: "#bf1f2a"
-  ok-light: "#176a30"
+  ok-light: "#135b29"
   warn-light: "#6e4a00"
   redirect-light: "#0b5cc4"
   brand-light: "#6f3fc9"
@@ -77,9 +77,8 @@ typography:
     lineHeight: 1.5
   label:
     fontFamily: "Red Hat Text Variable, Red Hat Text, -apple-system, Segoe UI, sans-serif"
-    fontSize: "11px"
+    fontSize: "12px"
     fontWeight: 600
-    letterSpacing: "0.04em"
   code:
     fontFamily: "JetBrains Mono Variable, JetBrains Mono, ui-monospace, Menlo, Consolas, monospace"
     fontSize: "13px"
@@ -199,13 +198,16 @@ Cool grey ground, one blue, one green, and a status rainbow that always carries 
 - **Faint** (dark `#7d8590` 5.1:1; light `#5a6674` 4.98:1 on canvas, 4.53:1 on inset): separators, line numbers, folder icons.
 
 ### Status and method
-- **OK** (`#3fb950` / `#176a30`), **Redirect** (`#58a6ff` / `#0b5cc4`), **Warn** (`#d29922` / `#6e4a00`), **Bad/Danger** (`#f85149` / `#a81b25` text, `#bf1f2a` danger; solid fill `#da3633` / `#bf1f2a`): status text, response tile tint, pass/fail, unsaved dot (warn), error boxes. Tints are `color-mix(... 10-15%, transparent)`, never separate swatches.
+- **OK** (`#3fb950` / `#135b29`; the light value is 4.5:1 or better on its own tint, up to the 20% status bar badge on inset), **Redirect** (`#58a6ff` / `#0b5cc4`), **Warn** (`#d29922` / `#6e4a00`), **Bad/Danger** (`#f85149` / `#a81b25` text, `#bf1f2a` danger; solid fill `#da3633` / `#bf1f2a`): status text, response tile tint, pass/fail, unsaved dot (warn), error boxes. Tints are `color-mix(... 10-15%, transparent)`, never separate swatches.
 - **Methods**: GET `#3fb950` / `#135b29`; POST `#d29922` / `#8a5a00`; PUT `#58a6ff` / `#0b5cc4`; PATCH `#a371f7` / `#7240d0`; DELETE `#f85149` / `#bf1f2a`; HEAD, OPTIONS use Other (`#7d8590` / `#586575` (hard-coded, not tied to `--muted`)). All pass 4.5:1 on canvas, surface and inset in both themes (lowest: dark Other 4.64:1 on surface; light POST 4.59:1 on inset). Method text is 11px bold uppercase, with a 14% tinted pill in the URL bar.
 - **Tab underline** (dark `#f78166`, light `#c4451c`): the one warm accent. It underlines the active tab in `.tabs` and the case tabs (2px, weight 600). It is not the focus colour.
 - **Rainbow brackets** (`--rb-0` to `--rb-3`, then back to the first; `--rb-err` for a bracket with no partner): dark gold `#e3b341`, pink `#f778ba`, cyan `#56d4dd`, periwinkle `#a5a5ff`, error `#ff7b72` (8.1:1 or better on inset); light `#7d5000`, `#a62c74`, `#0a6c7a`, `#5340c8`, error `#bf1f2a` (4.7:1 or better on inset). They avoid the green, light blue and purple of the syntax tokens. Applied by `.rb-*` classes (`src/styles.css`) to brackets in the CodeMirror editors and in read-only `<pre>` views; the setting is **Rainbow brackets** in Settings.
 - **Placeholder** (`#ffa657` on 12% tint / `#8f4500` on 8% tint): `{{variable}}` marks in URLs and bodies; 9.8:1 dark, 5.3:1 light.
 - **Node colours** (flows): Loop `#db61a2` / `#b0286f`; Note `#e3b341` / `#9a6700` with `--node-note-fg`; the rest reuse method and status tokens.
 - **Request-tab group tones**: purple, blue, green, amber, pink and a neutral, each as a 12% background and a matching foreground. Red is left out on purpose because it means errors and Prod.
+
+### Increased contrast
+`prefers-contrast: more` swaps in a second token set in both themes (`src/styles.css`, after the Mist blocks): muted and faint text rise to 7:1 or better on canvas, surface and inset, outlines get stronger, and in light the status and method colours darken. A new token that carries secondary text or an outline needs a value there too.
 
 ### Named Rules
 **The Two Purples Rule.** Brand purple (`--brand` `#bc8cff`) and PATCH (`--patch` `#a371f7`) must stay visibly different and never swap roles. Brand marks identity and navigation; PATCH only labels the HTTP method and the If-branch in flows. (BRAND.md states the same rule.)
@@ -228,13 +230,17 @@ Cool grey ground, one blue, one green, and a status rainbow that always carries 
 - **Title** (600, 15px `--fs-lg`): request name, modal headings (`h3`), quick-open input, status text (Red Hat Display).
 - **Body** (400, 13px `--fs-md`, line-height 1.5): default text, menus, toasts.
 - **Small** (12px `--fs-sm`): summaries, hints, secondary lines, segmented buttons.
-- **Label** (600, 11px `--fs-xs`): section titles are uppercase with 0.04em to 0.6px tracking in muted; method labels are bold, uppercase, 0.04em; chips, counts, kbd and badges use 11px.
+- **Label** (600, 12px `--fs-sm`): section titles, field labels, table heads and panel titles are sentence case and muted, with no letter spacing. Only HTTP method labels (bold uppercase, 0.04em) and the production warnings (the PROD badge and the label on the question before a production run) are in capitals. Dialog and Settings page headings keep the Title style. Chips, counts, kbd and badges use 11px.
 - **Code** (mono, 13px): URL field, key/value inputs, editors, status code, the status bar glyphs, the wordmark (600, 13px).
 
 ### Named Rules
 **The Scale-Only Rule.** Font sizes come from `--fs-xs/sm/md/lg/xl/display` (11/12/13/15/18/22 at Default), or are derived from one with `calc()` (the Production badge is `calc(var(--fs-xs) * 10 / 11)`). No bare pixel font size appears in the app stylesheets or the CodeMirror theme; this is what lets Display density reach everything. The standalone export HTML (report, snapshot, test and flow reports) is exempt.
 
-**The Density Rule.** Settings > General > Display density (Compact, Default, Comfortable) sets `<html data-density>` (none for Default, applied by an inline script in `index.html` before first paint). `styles.css` turns it into two numbers: `--type-scale` multiplies every `--fs-*` token (Compact 0.96, Default 1, Comfortable 1.08, so the smallest text is 10.56px, 11px, 11.88px) and `--ui-scale` multiplies row and control heights and the matching widths of square icon buttons (Compact 0.9, Default 1, Comfortable 1.1). Write heights of roughly 18 to 60px as `calc(Npx * var(--ui-scale))`; at Default they are exactly Npx. Layout dimensions (columns, panes, dialog widths, 1px lines, radii) do not scale. The code editors use `--fs-sm` (12px at Default, which is what they always rendered; the Code line above describes the mono text elsewhere), and their line height is unitless so it follows the scale. The virtualised row picker keeps its fixed 30px rows (the row height is also a constant in `RowPicker.tsx`), so it does not scale.
+**The Density Rule.** Settings > General > Display density (Compact, Default, Comfortable, Larger) sets `<html data-density>` (none for Default, applied by an inline script in `index.html` before first paint). `styles.css` turns it into two numbers: `--type-scale` multiplies every `--fs-*` token (Compact 0.96, Default 1, Comfortable 1.08, Larger 1.18, so the smallest text is 10.56px, 11px, 11.88px, 12.98px) and `--ui-scale` multiplies row and control heights and the matching widths of square icon buttons (Compact 0.9, Default 1, Comfortable 1.1, Larger 1.2). Write heights of roughly 18 to 60px as `calc(Npx * var(--ui-scale))`; at Default they are exactly Npx. Layout dimensions (columns, panes, dialog widths, 1px lines, radii) do not scale. The code editors use `--fs-sm` (12px at Default, which is what they always rendered; the Code line above describes the mono text elsewhere), and their line height is unitless so it follows the scale. The virtualised row picker keeps its fixed 30px rows (the row height is also a constant in `RowPicker.tsx`), so it does not scale.
+
+**The One Clock Rule.** Times and dates come from `formatTime`, `formatDate` and `formatDateTime` in `src/lib/format.ts`, so they follow the system locale (`09:30 PM` or `21:30`, `Dec 25, 2026`). A list about recency may show a relative age ("25s ago") with the full time as its title. Stored values, native time inputs and exports keep their own formats: CSV, suite, batch and flow reports are not changed by the system clock. A tool saved as HTML is the exception, because it copies the page, times included.
+
+**The Drawn Icon Rule.** An icon is drawn (`components/shell/Icons.tsx`), never a text symbol. Symbols inside a sentence, key hints and "×" meaning times are text.
 
 **The Data Is Mono Rule.** URLs, status codes, timings, variable names, counts on the status bar and code are mono. Names and prose are Red Hat.
 
@@ -248,7 +254,7 @@ Spacing is a 4px-based rhythm with common steps of 4, 6, 8, 10, 12, 16, 22 and 2
 
 Density: controls are 40px (Send, URL bar), 36px (action footer), 32px (top-bar fields, quick-open rows), 28px (tabs, tree rows, summary pills), 26px (segmented buttons, small pills), 22px (small segmented). Small controls get their hit area enlarged with `::after` pseudo-elements to at least 24 by 24 px (WCAG 2.5.8) without changing their visible size (tree toggle and menu, switcher pencil, small segmented, swatches, sidebar icon buttons).
 
-The top bar degrades by priority, not by squeezing: first the request breadcrumb hides, then the wordmark, then the search shrinks to a magnifier and the request name ellipsizes (`useTopBarFit`). On macOS the top bar reserves 90px on the left for the traffic lights (20px in full screen).
+The top bar degrades by priority, not by squeezing: first the request breadcrumb hides, then the wordmark, then the search, which keeps at least 240px until then, shrinks to a magnifier, and only then is the request, suite, flow or tool name ellipsized (`useTopBarFit`). No window width shrinks the search by itself. On macOS the top bar reserves 90px on the left for the traffic lights (20px in full screen).
 
 ## Elevation & Depth
 
@@ -283,11 +289,11 @@ Segmented controls are 8px-radius with 6px buttons in the global style, and beco
 Quiet and compact. Every interactive element has a hover, a keyboard focus ring and a disabled state (50% opacity, `cursor: default`).
 
 ### Top bar
-- **Style:** 52px, inset background, 1px muted bottom border. Left to right: brand lockup (mark at least 20px tall, `rest-runner` in 13px mono with a purple hyphen), quick-open field (32px, canvas background, shortcut `kbd`; centered in the bar where there is no switcher), environment switch, overflow menu. On Windows the top bar is the window's title bar: the native one is turned off and minimize, maximize and close sit at its right edge (30px rounded buttons; close tints red on hover). The open request's path and name sit in a 36px strip above the URL bar.
+- **Style:** 52px, inset background, 1px muted bottom border. Left to right: brand lockup (mark at least 20px tall, `rest-runner` in 13px mono with a purple hyphen), quick-open field (32px, at least 240px wide while there is room, canvas background, shortcut `kbd`; centered in the bar where there is no switcher), environment switch, Settings (gear). Shell buttons are at least 24 by 24px at every density. On Windows the top bar is the window's title bar: the native one is turned off and minimize, maximize and close sit at its right edge (30px rounded buttons; close tints red on hover; in Windows contrast themes hover takes the system highlight). Dialogs, sheets, Quick open and first run start below the title bar and draw the same buttons above their scrim, so the window can always be minimized, maximized, closed or dragged. The open request's path and name sit in a 36px strip above the URL bar.
 - **Behavior:** fit levels collapse parts in a fixed order (see Layout).
 
 ### Status bar
-- **Style:** 40px high, inset background, 1px top border. The section tabs (icon 17px, label 13px) are muted until hovered (soft) or open (canvas ground, 600 ink, brand icon, a 3px brand line on the top edge). Between the tabs and the right-hand tools sit a 1px separator and the activity slot (accent text with a pulsing dot while work runs elsewhere, red after a failed run, faint "Nothing running" otherwise). Badges are 16px pills (mono 11px bold, 20% tint of the tone); dots are 7px. Below 1000px only the open tab keeps its label.
+- **Style:** 40px high, inset background, 1px top border. The section tabs (icon 17px, label 13px) are muted until hovered (soft) or open (canvas ground, 600 ink, brand icon, a 3px brand line on the top edge). The Requests sidebar toggle at the left is a pressed button, not a section: a hover-ground fill, with no brand line or brand icon. Between the tabs and the right-hand tools sit a 1px separator and the activity slot (accent text with a pulsing dot while work runs elsewhere, red after a failed run, faint "Nothing running" otherwise). Badges are 16px pills (mono 11px bold, 20% tint of the tone); dots are 7px. Below 1000px only the open tab keeps its label.
 
 ### Requests sidebar
 - **Style:** 260px on the inset ground with a 1px right border. A 44px header (Collections / History small segmented control, ⋯ menu), a 30px filter field (canvas ground, 1px ring, accent ring on focus), the tree or history list, and a footer with + New request and From cURL…. Below a 1100px window it floats over the panes (shadow, 45% scrim).
@@ -324,11 +330,11 @@ Quiet and compact. Every interactive element has a hover, a keyboard focus ring 
 - **Mode switch (Tools):** the Use / Build segmented control in the top bar (`.tools-mode`, a `radiogroup`). Pill shape, inset ground, 26px segments; the selected segment takes the surface ground and `--text`, the other is muted. Leaving Build with unsaved edits asks first.
 - **Side sheet:** up to 420px, right-aligned, left border and a leftward shadow, over `--scrim-soft`.
 - **Popovers and menus:** surface, 8px radius (6px for `.menu`), 4px padding, items 6px radius.
-- **Toasts:** bottom-left, 16px from the edges, 8px radius, undo link in blue.
+- **Toasts:** bottom-left, 16px from the left, above the status bar, 8px radius, undo link in blue. A docked footer (sidebar, panel, save bar, dialog) under that spot lifts them above it (`lib/toastPlacement.ts`).
 - **Sidebar overlay and earlier-sends list:** the sidebar slides over the panes below a 1100px window; the earlier-sends list opens like the method list (no animation).
 
 ### Flow nodes
-- **Style:** 220px wide, surface background, 1px border, 8px radius, 12px text. A kind row shows an 8px dot and an 11px uppercase label in the node colour. Passed and failed nodes get a 15% ok or bad wash; running nodes pulse a blue ring. Edges are muted by default, green when passed, red when failed, purple when the If is true, dashed grey when false, blue for parallel branches. The canvas uses React Flow with its colour variables mapped to app tokens, on dot-grid `--canvas-dot`.
+- **Style:** 220px wide, surface background, 1px border, 8px radius, 12px text. A kind row shows an 8px dot and a 12px sentence-case label in the node colour. Passed and failed nodes get a 15% ok or bad wash; running nodes pulse a blue ring. Edges are muted by default, green when passed, red when failed, purple when the If is true, dashed grey when false, blue for parallel branches. The canvas uses React Flow with its colour variables mapped to app tokens, on dot-grid `--canvas-dot`.
 
 ## Do's and Don'ts
 

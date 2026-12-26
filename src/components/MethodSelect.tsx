@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type HTMLAttributes, type KeyboardE
 import { useExitTransition } from "./useExitTransition";
 import "./popoversMotion.css";
 import { moveIndex, typeAheadIndex } from "../lib/listbox";
+import { CheckIcon } from "./shell/Icons";
 
 type Props<T extends string> = {
   value: T;
@@ -117,6 +118,7 @@ export function MethodSelect<T extends string>({ value, options, onChange, class
               onClick={() => choose(i)}
             >
               {m}
+              {m === value && <CheckIcon size={12} />}
             </li>
           ))}
         </MethodList>

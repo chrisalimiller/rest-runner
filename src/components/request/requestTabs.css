@@ -320,7 +320,7 @@
 
 .rtab-all-head {
   padding: 6px 8px 2px;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--muted);
 }

@@ -1,10 +1,13 @@
 import type { CSSProperties } from "react";
 import { RunnerMark } from "../shell/RunnerMark";
+import { AlertIcon } from "../shell/Icons";
 
 interface Props {
   sending: boolean;
-  /** What the button says when idle: "Send", "Send to Prod", "⚠ Send". */
+  /** What the button says when idle: "Send", "Send to Prod". */
   label: string;
+  /** Draws a warning sign before the label: some values are not filled in. */
+  warn?: boolean;
   guarded?: boolean;
   style?: CSSProperties;
   disabled?: boolean;
@@ -14,7 +17,8 @@ interface Props {
 }
 
 /** One button keeps its size and focus as Send becomes Cancel. */
-export function SendButton({ sending, label, guarded = false, style, disabled = false, title, onSend, onCancel }: Props) {
+export function SendButton({ sending, label, warn = false, guarded = false, style, disabled = false, title, onSend, onCancel }: Props) {
+  const face = <>{warn && <><AlertIcon size={13} /> </>}{label}</>;
   return (
     <button
       className={`send ${sending ? (guarded ? "cancel was-guarded" : "cancel") : guarded ? "guarded" : ""}`}
@@ -22,7 +26,7 @@ export function SendButton({ sending, label, guarded = false, style, disabled = 
       onClick={sending ? onCancel : onSend}
       disabled={!sending && disabled}
       title={sending ? "Cancel the request" : title}
-      aria-label={sending ? "Cancel" : label.replace("⚠ ", "")}
+      aria-label={sending ? "Cancel" : label}
     >
       {sending ? (
         <>
@@ -32,11 +36,11 @@ export function SendButton({ sending, label, guarded = false, style, disabled = 
           </span>
           {/* Never seen: it holds the width the button had before the send. */}
           <span className="send-size" aria-hidden>
-            {label}
+            {face}
           </span>
         </>
       ) : (
-        <span>{label}</span>
+        <span>{face}</span>
       )}
     </button>
   );

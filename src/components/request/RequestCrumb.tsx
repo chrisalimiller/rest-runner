@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { PencilIcon } from "../shell/Icons";
+import { PencilIcon, ChevronRightIcon } from "../shell/Icons";
 
 interface Props {
   /** Collection, then folders, then (for an example) the request it belongs to. Empty when the request is not saved. */
@@ -33,7 +33,7 @@ export function RequestCrumb({ crumbs, name, status, onReveal, renaming, onRenam
                 {c}
               </button>
               <span className="crumb-sep" aria-hidden>
-                ›
+                <ChevronRightIcon size={11} />
               </span>
             </li>
           ))

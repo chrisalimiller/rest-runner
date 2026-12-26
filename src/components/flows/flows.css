@@ -184,10 +184,8 @@
 
 .palette-group-title {
   padding: 0 4px;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -351,10 +349,8 @@
 
 .flow-node-kind {
   flex: 1;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--node-color, var(--muted));
 }
 
@@ -928,6 +924,11 @@ table.results.flow-report-steps td {
   text-overflow: ellipsis;
 }
 
+/* A schedule's name ends in its time, so it wraps: AM or PM must not be cut off. */
+.flow-node.compact.type-schedule .flow-node-compact-label {
+  white-space: normal;
+}
+
 /* "+" on an output: add a step already wired */
 .flow-add {
   position: absolute;
@@ -1014,10 +1015,8 @@ table.results.flow-report-steps td {
 
 .step-picker-group {
   padding: 6px 8px 2px;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -1110,6 +1109,10 @@ table.results.flow-report-steps td {
 }
 
 /* The ellipsis goes on the text, not the flex container, so it shows when the chip shrinks. */
+.schedule-chip > svg {
+  flex: none;
+}
+
 .schedule-chip .schedule-text {
   min-width: 0;
   overflow: hidden;

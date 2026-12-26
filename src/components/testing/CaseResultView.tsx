@@ -1,8 +1,9 @@
 import { currentMasker } from "../../lib/secrets";
 import { useState } from "react";
-import { formatBytes, statusClass } from "../../lib/format";
+import { formatBytes, statusClass, formatDateTime } from "../../lib/format";
 import type { CaseResult, ScriptOutput } from "../../lib/testing/types";
 import { BodyView } from "../BodyView";
+import { Mark } from "../shell/Icons";
 
 export type Tab = "checks" | "request" | "response" | "headers" | "scripts" | "vars";
 
@@ -63,7 +64,7 @@ export function CaseResultView({ result, title, initialTab = "checks" }: { resul
         )}
         {o && <span className="muted">{o.ok ? o.response.durationMs : o.durationMs} ms</span>}
         {res && <span className="muted">{formatBytes(res.sizeBytes)}</span>}
-        <span className={`pill ${result.passed ? "ok" : "bad"}`}>{result.passed ? "PASS" : "FAIL"}</span>
+        <span className={`pill ${result.passed ? "ok" : "bad"}`}>{result.passed ? "Pass" : "Fail"}</span>
       </div>
       <div className="tabs">
         <button className={tab === "checks" ? "active" : ""} onClick={() => setTab("checks")}>
@@ -92,7 +93,7 @@ export function CaseResultView({ result, title, initialTab = "checks" }: { resul
               <ul className="checks">
                 {result.checks.map((c, i) => (
                   <li key={i} className={c.passed ? "ok" : "bad"}>
-                    <span className="check-mark">{c.passed ? "✓" : "✕"}</span>
+                    <span className="check-mark"><Mark glyph={c.passed ? "✓" : "✕"} /></span>
                     <span className="check-name">{c.name}</span>
                     <span className="check-source muted small">{c.source === "assertion" ? "assertion" : c.source === "status" ? "status" : c.source}</span>
                     {c.message && <span className="check-message small">{c.message}</span>}
@@ -114,7 +115,7 @@ export function CaseResultView({ result, title, initialTab = "checks" }: { resul
             )}
             <h4>Timing</h4>
             <p className="small">
-              Started {new Date(result.startedAt).toLocaleString()} · case took {result.durationMs} ms including scripts
+              Started {formatDateTime(result.startedAt)} · case took {result.durationMs} ms including scripts
             </p>
           </>
         )}

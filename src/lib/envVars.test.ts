@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMissingVar, buildMatrix, findDuplicateNames, joinRowNumbers, revealKey, setVarValue } from "./envVars";
+import { addMissingVar, buildMatrix, findDuplicateNames, joinRowNumbers, removeVar, restoreVar, revealKey, setVarValue } from "./envVars";
 import type { Environment } from "./environments";
 import type { KeyValue } from "./types";
 
@@ -23,6 +23,32 @@ describe("findDuplicateNames", () => {
   });
   it("ignores blank names and disabled rows", () => {
     expect(findDuplicateNames([kv("a", ""), kv("b", ""), kv("c", "x"), kv("d", "x", "", { enabled: false })]).groups).toEqual([]);
+  });
+});
+
+describe("removeVar and restoreVar", () => {
+  const list = [env("dev", [kv("a", "host", "h"), kv("b", "size", "25"), kv("z", "")])];
+  const ids = (envs: Environment[]) => envs[0].vars.map((v) => v.id);
+
+  it("takes a row out and puts it back where it was, with its value", () => {
+    const out = removeVar(list, "dev", "a")!;
+    expect(ids(out.environments)).toEqual(["b", "z"]);
+    expect(restoreVar(out.environments, out.removed)).toEqual(list);
+  });
+  it("keeps what changed since, and stays above the empty row", () => {
+    const out = removeVar(list, "dev", "b")!;
+    const later = [env("dev", [kv("z", "")])];
+    expect(ids(restoreVar(later, out.removed))).toEqual(["b", "z"]);
+  });
+  it("leaves one empty row when the last row goes", () => {
+    const out = removeVar([env("dev", [kv("a", "host")])], "dev", "a")!;
+    expect(out.environments[0].vars.map((v) => v.key)).toEqual([""]);
+  });
+  it("does nothing when the row is already there or the environment is gone", () => {
+    const out = removeVar(list, "dev", "a")!;
+    expect(restoreVar(list, out.removed)).toEqual(list);
+    expect(restoreVar([], out.removed)).toEqual([]);
+    expect(removeVar(list, "dev", "nope")).toBeNull();
   });
 });
 

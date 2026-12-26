@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { useEscape } from "../useEscape";
 import { useExitTransition } from "../useExitTransition";
 import { useFocusTrap } from "../useFocusTrap";
+import { DialogTitleBar } from "./WindowControls";
 
 interface Props {
   label: string;
@@ -26,6 +27,7 @@ export function Modal({ label, onClose, onChange, children, className = "", shee
       <div ref={box} className={`${sheet ? "sheet" : "modal"} ${className}`.trim()} role="dialog" aria-modal="true" aria-label={label} onChange={onChange}>
         {children}
       </div>
+      <DialogTitleBar />
     </div>
   );
 }

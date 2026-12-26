@@ -21,7 +21,7 @@ import { describeImport, importFlowsFile, toFlowsFile } from "../../lib/flows/fl
 import { testRunsFromFlowRun } from "../../lib/flows/shareRuns";
 import { saveTestRun } from "../../lib/testing/testRunStore";
 import { deleteFlowRun, getFlowRun, listFlowRuns, saveFlowRun } from "../../lib/flows/flowRunStore";
-import { loadFlows, newFlow, nodeLabel, saveFlows } from "../../lib/flows/flows";
+import { loadFlows, newFlow, nodeLabel, saveFlows, shownSteps } from "../../lib/flows/flows";
 import { readFlowItems, type FlowItems } from "../../lib/flows/items";
 import { nextDueAfter } from "../../lib/flows/schedule";
 import { planScheduledRuns, type SchedulesState } from "../../lib/flows/scheduledRuns";
@@ -36,7 +36,7 @@ import { isPlainObject, isString, load, save } from "../../lib/storage";
 import { useScriptRunner } from "../../lib/testing/useScriptRunner";
 import type { CaseResult } from "../../lib/testing/types";
 import type { ShellCommand, ShellProps } from "../../Root";
-import { CopyIcon, TrashIcon } from "../shell/Icons";
+import { CopyIcon, TrashIcon, AlertIcon, ClockIcon, UndoIcon, RedoIcon, ExportIcon } from "../shell/Icons";
 import { OverflowMenu } from "../shell/OverflowMenu";
 import { useToast } from "../shell/Toast";
 import { MOD_KEY, TopBar } from "../shell/TopBar";
@@ -58,6 +58,7 @@ import { useViewportWidth } from "../useViewportWidth";
 import { useFlowPanelWidth } from "./useFlowPanelWidth";
 import "./flows.css";
 import "../panelsSidebarMotion.css";
+import { formatDateTime, formatTime, formatWeekday } from "../../lib/format";
 
 const OPEN_FLOW_KEY = "rest-runner.flow-open";
 const SCHEDULE_STATE_KEY = "rest-runner.flow-schedules";
@@ -79,7 +80,7 @@ function viewOf(run: FlowRun): FlowRunView {
     environmentName: run.environmentName,
     environmentDetails: run.environmentDetails,
     running: false,
-    steps: run.stepList,
+    steps: shownSteps(run.stepList, run.flow.nodes),
     runningNodeIds: [],
     startedAt: Date.parse(run.startedAt),
     finishedAt: Date.parse(run.finishedAt),
@@ -109,8 +110,7 @@ function timeLabel(iso: string): string {
   const d = new Date(iso);
   const today = new Date();
   const sameDay = d.toDateString() === today.toDateString();
-  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return sameDay ? time : `${d.toLocaleDateString([], { weekday: "short" })} ${time}`;
+  return sameDay ? formatTime(d) : `${formatWeekday(d)} ${formatTime(d)}`;
 }
 
 /** Flows mode: chain test cases, suites and saved requests on a canvas and run them as one. */
@@ -128,7 +128,8 @@ export function FlowsApp({ active, shell, command }: Props) {
     setSelectedId(null);
     setDeselectNonce((n) => n + 1);
   };
-  const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null);
+  const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
+  const clearFocusNode = useCallback(() => setFocusNodeId(null), []);
   /** Runs in progress (or just finished), per flow. Several flows can run at once. */
   const [lives, setLives] = useState<Record<string, FlowRunView>>({});
   const [runs, setRuns] = useState<FlowRunSummary[]>([]);
@@ -283,7 +284,7 @@ export function FlowsApp({ active, shell, command }: Props) {
         onStep: (step) =>
           setLive(f.id, (l) => {
             const i = l.runningNodeIds.indexOf(step.nodeId);
-            return { ...l, steps: [...l.steps, { ...step }], runningNodeIds: i === -1 ? l.runningNodeIds : l.runningNodeIds.filter((_, j) => j !== i) };
+            return { ...l, steps: [...l.steps, ...shownSteps([step], f.nodes)], runningNodeIds: i === -1 ? l.runningNodeIds : l.runningNodeIds.filter((_, j) => j !== i) };
           }),
       });
       setSectionStatus("flows", { failed: result.end === "failed" ? Math.max(1, result.failedSteps) : 0, unseen: true });
@@ -539,7 +540,7 @@ export function FlowsApp({ active, shell, command }: Props) {
       openFlow(target.id);
       if (command.nodeId && target.nodes.some((n) => n.id === command.nodeId)) {
         setSelectedId(command.nodeId);
-        focusNode(command.nodeId);
+        setFocusNodeId(command.nodeId);
       }
       return;
     }
@@ -575,7 +576,6 @@ export function FlowsApp({ active, shell, command }: Props) {
     const n = flow?.nodes.find((x) => x.id === id);
     return n ? nodeLabel(n, items.suites, items.findRequest) : "";
   };
-  const focusNode = (id: string) => setFocus({ id, nonce: Date.now() });
   const hasStart = !!flow?.nodes.some((n) => n.type === "start");
   const runEntry = flow ? manualScheduleEntry(flow) : undefined;
   const appEnv = environments.find((e) => e.id === envId);
@@ -659,7 +659,7 @@ export function FlowsApp({ active, shell, command }: Props) {
                 {readOnly ? (
                   <div className="flow-viewing">
                     <span>
-                      Viewing the run of <strong>{viewed.flowName}</strong> from {new Date(viewed.startedAt).toLocaleString()}, as the flow was then.
+                      Viewing the run of <strong>{viewed.flowName}</strong> from {formatDateTime(viewed.startedAt)}, as the flow was then.
                     </span>
                     <button className="secondary" onClick={() => openRunReport(viewed.id)}>
                       Open report
@@ -695,12 +695,12 @@ export function FlowsApp({ active, shell, command }: Props) {
                     )}
                     {selected && warningCount > 0 && (
                       <button className="warning-chip" onClick={closeSettings} title="Show the list of warnings">
-                        ⚠ {warningCount} warning{warningCount === 1 ? "" : "s"}
+                        <AlertIcon size={12} label="⚠" /> {warningCount} warning{warningCount === 1 ? "" : "s"}
                       </button>
                     )}
                     {chip && (
                       <label className={`schedule-chip ${chip.enabled ? "on" : "off"}`} title={`${chip.label} · ${chip.environment}${chip.next ? ` · ${chip.next}` : ""}${chip.count > 1 ? ` (first of ${chip.count} schedules)` : ""}. Runs only while the app is open.`}>
-                        <span aria-hidden>⏱</span>
+                        <ClockIcon size={12} />
                         <span className="schedule-text">
                           {chip.label} ·{" "}
                           {chip.env && chip.env.color && chip.env.color !== "none" && <span className="env-dot" style={{ background: ENV_COLOR_VARS[chip.env.color] }} aria-hidden />}
@@ -717,15 +717,15 @@ export function FlowsApp({ active, shell, command }: Props) {
                       </label>
                     )}
                     <button className="icon-btn" onClick={() => stepHistory("undo")} disabled={!flowStack || !canUndo(flowStack)} aria-label="Undo" title={`Undo (${MOD_KEY}+Z)`}>
-                      ↶
+                      <UndoIcon />
                     </button>
                     <button className="icon-btn" onClick={() => stepHistory("redo")} disabled={!flowStack || !canRedo(flowStack)} aria-label="Redo" title={`Redo (${MOD_KEY}+Shift+Z)`}>
-                      ↷
+                      <RedoIcon />
                     </button>
                     <OverflowMenu
                       label="Flow actions"
                       items={[
-                        { label: "Export", icon: "⇪", onSelect: () => void exportFlows([flow]), title: "Save this flow, with the suites and saved requests it runs, to a file" },
+                        { label: "Export", icon: <ExportIcon />, onSelect: () => void exportFlows([flow]), title: "Save this flow, with the suites and saved requests it runs, to a file" },
                         { label: "Duplicate", icon: <CopyIcon />, onSelect: () => duplicateFlow(flow) },
                         { label: "Delete flow", icon: <TrashIcon />, onSelect: () => deleteFlow(flow), danger: true, separated: true, disabled: flowRunning, title: flowRunning ? "Stop the run first" : "Its saved runs are kept" },
                       ]}
@@ -760,8 +760,8 @@ export function FlowsApp({ active, shell, command }: Props) {
                 readOnly={readOnly}
                 onChange={updateFlow}
                 onSelect={setSelectedId}
-                focusNodeId={focus?.id ?? null}
-                focusNonce={focus?.nonce ?? 0}
+                focusNodeId={focusNodeId}
+                onFocused={clearFocusNode}
                 deselectNonce={deselectNonce}
                 environmentId={appEnv?.id ?? null}
               />
@@ -804,7 +804,7 @@ export function FlowsApp({ active, shell, command }: Props) {
               run={shownRun}
               currentEnvironment={appEnv}
               labelFor={labelFor}
-              onFocusNode={focusNode}
+              onFocusNode={setFocusNodeId}
               onOpenReport={shownRun?.runId ? () => openRunReport(shownRun.runId!) : undefined}
               onRerunFailed={flow && !readOnly ? (loopId, rows) => rerunFailed(flow.id, loopId, rows) : undefined}
               inert={Boolean(selected && !readOnly)}
