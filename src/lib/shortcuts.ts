@@ -28,6 +28,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "section-flows", keys: "Mod+3", label: "Switch to Flows", group: "General" },
   { id: "section-tools", keys: "Mod+4", label: "Switch to Tools", group: "General" },
   { id: "keyboard-shortcuts", keys: "?", label: "Show keyboard shortcuts (when no field is focused)", group: "General" },
+  { id: "settings", keys: "Mod+,", label: "Open Settings", group: "General" },
   { id: "close", keys: "Esc", label: "Close the palette, menus and dialogs", group: "General" },
   { id: "send", keys: "Mod+Enter", label: "Send the request", group: "Requests" },
   { id: "save", keys: "Mod+S", label: "Save the open request or example", group: "Requests" },
@@ -89,4 +90,25 @@ export function matchesShortcut(id: string, e: KeyEventLike): boolean {
   if (want.mod ? !(e.metaKey || e.ctrlKey) : want.ctrl ? !e.ctrlKey || e.metaKey : e.metaKey || e.ctrlKey) return false;
   if (e.altKey !== want.alt) return false;
   return name === "?" || e.shiftKey === want.shift;
+}
+
+/** The physical key each key name sits on, for handlers that read `code` (sections, tabs) so any layout works. */
+const keyCode = (key: string): string => (/^[A-Z]$/.test(key) ? `Key${key}` : /^[0-9]$/.test(key) ? `Digit${key}` : key === "," ? "Comma" : key);
+
+/**
+ * The key event that pressing this shortcut gives, so a menu item can do exactly what the key does, with the same
+ * guards. Undefined for an id that is not in the registry.
+ */
+export function keyEventFor(id: string, mac: boolean): (KeyEventLike & { code: string }) | undefined {
+  const keys = shortcutKeys(id);
+  if (!keys) return undefined;
+  const want = parseKeys(keys);
+  return {
+    key: /^[A-Z]$/.test(want.key) && !want.shift ? want.key.toLowerCase() : want.key,
+    code: keyCode(want.key),
+    ctrlKey: want.ctrl || (want.mod && !mac),
+    metaKey: want.mod && mac,
+    altKey: want.alt,
+    shiftKey: want.shift,
+  };
 }

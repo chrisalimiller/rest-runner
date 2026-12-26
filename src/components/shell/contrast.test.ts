@@ -63,6 +63,24 @@ describe("text contrast is at least 4.5:1", () => {
     for (const theme of [dark, light, systemLight]) expect(ratio(hex(theme[fg]), hex(theme[bg]))).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("an OK status on its own tint, on the darkest grounds it sits on, light", () => {
+    // 20% is the strongest tint the app puts under --ok (the status bar badge); 14% is --ok-subtle.
+    for (const theme of [light, systemLight])
+      for (const [alpha, under] of [[0.2, "bg-inset"], [0.14, "bg-inset"], [0.14, "btn-hover"], [0.12, "bg-inset"]] as const)
+        expect(ratio(hex(theme.ok), mix(theme.ok, alpha, theme[under])), `${alpha} on ${under}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("more contrast: secondary text reaches 7:1 in both themes, and both light blocks agree", () => {
+    const from = styles.indexOf("@media (prefers-contrast: more) {");
+    const block = (selector: string, start: number) => vars(styles.slice(styles.indexOf(`${selector} {`, start), styles.indexOf("\n  }", styles.indexOf(`${selector} {`, start))));
+    const moreDark = { ...dark, ...block(":root", from) };
+    const lightValues = block(':root[data-theme="light"]', from);
+    expect(block(':root:not([data-theme="dark"])', from)).toEqual(lightValues);
+    for (const theme of [moreDark, { ...light, ...lightValues }])
+      for (const fg of ["muted", "faint", "other"])
+        for (const bg of ["bg", "bg-soft", "bg-inset"]) expect(ratio(hex(theme[fg]), hex(theme[bg])), `${fg} on ${bg}`).toBeGreaterThanOrEqual(7);
+  });
+
   it("shortcut hint on Save is not faded", () => {
     const rule = /\.unsaved-bar \.kbd-hint \{([^}]*)\}/.exec(layout)![1];
     expect(rule).not.toContain("opacity");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatKeys, matchesShortcut, SHORTCUT_GROUPS, SHORTCUTS } from "./shortcuts";
+import { formatKeys, keyEventFor, matchesShortcut, SHORTCUT_GROUPS, SHORTCUTS } from "./shortcuts";
 
 const ev = (o: Partial<KeyboardEvent>) => ({ key: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...o });
 
@@ -29,6 +29,14 @@ describe("shortcut registry", () => {
     expect(matchesShortcut("keyboard-shortcuts", ev({ key: "?", shiftKey: true }))).toBe(true);
     expect(matchesShortcut("keyboard-shortcuts", ev({ key: "?", ctrlKey: true }))).toBe(false);
     expect(matchesShortcut("nope", ev({ key: "k", ctrlKey: true }))).toBe(false);
+  });
+
+  it("makes the key event a menu item stands in for", () => {
+    expect(keyEventFor("settings", true)).toEqual({ key: ",", code: "Comma", ctrlKey: false, metaKey: true, altKey: false, shiftKey: false });
+    expect(keyEventFor("reopen-tab", true)).toMatchObject({ key: "T", code: "KeyT", metaKey: true, shiftKey: true });
+    expect(keyEventFor("section-testing", false)).toMatchObject({ code: "Digit2", ctrlKey: true, metaKey: false });
+    expect(keyEventFor("nope", true)).toBeUndefined();
+    for (const id of ["quick-open", "send", "save", "settings"]) expect(matchesShortcut(id, keyEventFor(id, true)!), id).toBe(true);
   });
 
   it("matches every simple registry entry by its own keys", () => {

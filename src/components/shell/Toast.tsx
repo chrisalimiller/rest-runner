@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { createToastTimer, type ToastTimer } from "./toastTimer";
+import { toastBottom } from "../../lib/toastPlacement";
 import "./shell.css";
 import "./toastMotion.css";
 
@@ -32,6 +33,56 @@ export function useToast(): ToastApi {
 }
 
 const EASE = [0.23, 1, 0.32, 1] as const;
+
+/** The docked rows of actions that can sit at the bottom left: sidebars, panels, the save bar and dialogs. */
+const FOOTERS = ".side-foot, .certs-panel-foot, .variables-panel-foot, .unsaved-bar, .flow-panel-foot, .modal-foot, .dlg-foot, .dialog-actions, .curl-foot, .update-foot, .production-confirm-actions";
+
+/** Keeps the notices off those footers while any notice is up, as dialogs and panels come and go. */
+function useClearOfFooters(region: React.RefObject<HTMLDivElement | null>, showing: boolean) {
+  useEffect(() => {
+    const el = region.current;
+    if (!el || !showing) return;
+    let frame = 0;
+    const place = () => {
+      frame = 0;
+      el.style.bottom = "";
+      const style = getComputedStyle(el);
+      const bottom = toastBottom(
+        {
+          viewportHeight: window.innerHeight,
+          left: el.offsetLeft,
+          right: el.offsetLeft + el.offsetWidth,
+          height: el.offsetHeight,
+          resting: parseFloat(style.bottom) || 0,
+          ceiling: document.querySelector(".root-section:not([hidden]) .topbar")?.getBoundingClientRect().bottom ?? 0,
+        },
+        Array.from(document.querySelectorAll(FOOTERS), (f) => f.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0),
+      );
+      el.style.bottom = `${bottom}px`;
+    };
+    const later = () => {
+      frame ||= requestAnimationFrame(place);
+    };
+    later();
+    // Not attributes: placing writes a style, which would call this again for ever.
+    const changes = new MutationObserver(later);
+    changes.observe(document.body, { childList: true, subtree: true });
+    const sizes = new ResizeObserver(later);
+    sizes.observe(el);
+    sizes.observe(document.body);
+    // A dialog or panel is still moving in when it first appears.
+    const settled = ["animationend", "transitionend"] as const;
+    for (const type of settled) document.addEventListener(type, later);
+    window.addEventListener("resize", later);
+    return () => {
+      cancelAnimationFrame(frame);
+      changes.disconnect();
+      sizes.disconnect();
+      for (const type of settled) document.removeEventListener(type, later);
+      window.removeEventListener("resize", later);
+    };
+  }, [region, showing]);
+}
 
 function ToastView({
   item,
@@ -83,10 +134,10 @@ function ToastView({
       }}
       drag={reduce ? false : "x"}
       dragConstraints={{ left: 0, right: 0 }}
-      dragElastic={{ left: 0.08, right: 0.6 }}
+      dragElastic={{ left: 0.6, right: 0.08 }}
       dragSnapToOrigin
       onDragEnd={(_, info) => {
-        if (info.offset.x > 80 || info.velocity.x > 110) onDone(item.id, false);
+        if (info.offset.x < -80 || info.velocity.x < -110) onDone(item.id, false);
       }}
     >
       <span className="toast-text">{item.message}</span>
@@ -116,7 +167,7 @@ function ToastView({
 /** How many notices show at once. A new one past this pushes the oldest out. */
 const MAX_SHOWN = 4;
 
-/** Messages with an optional Undo, shown bottom right for eight seconds. */
+/** Messages with an optional Undo, shown bottom left for eight seconds. */
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<Item[]>([]);
   /** What `items` holds, readable between renders, so a new notice can tell which one it pushes out. */
@@ -131,6 +182,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(() => typeof document !== "undefined" && document.visibilityState === "hidden");
   const paused = hovered || focused || hidden;
+  const region = useRef<HTMLDivElement>(null);
+  useClearOfFooters(region, items.length > 0);
 
   useEffect(() => {
     const onVis = () => setHidden(document.visibilityState === "hidden");
@@ -179,6 +232,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       <div
+        ref={region}
         className="toast-region"
         aria-live="polite"
         onPointerEnter={() => setHovered(true)}

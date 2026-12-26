@@ -1,5 +1,11 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { MAX_FIT_LEVEL, nextFitLevel } from "../../lib/topBar";
+import { MAX_FIT_LEVEL, nextFitLevel, titleShortfall } from "../../lib/topBar";
+
+/** What the suite, flow or tool name in the bar is missing because the bar is squeezing it. */
+function missingFromTitle(box: HTMLElement): number {
+  const title = box.querySelector<HTMLElement>(".topbar-title");
+  return title ? titleShortfall(title.scrollWidth, title.clientWidth, parseFloat(getComputedStyle(title).maxWidth) || Infinity) : 0;
+}
 
 /** Width the header's content needs, ignoring the stretchy spacer: children, the gaps between them, and padding. */
 function neededWidth(header: HTMLElement): number {
@@ -10,7 +16,7 @@ function neededWidth(header: HTMLElement): number {
   // The request switcher keeps its folder path and method at full size and clips them when it shrinks, so ask its box what it holds.
   const width = (k: HTMLElement) => {
     const btn = k.querySelector<HTMLElement>(".switcher-btn");
-    return btn ? Math.max(k.offsetWidth, btn.scrollWidth + 2) : k.offsetWidth;
+    return btn ? Math.max(k.offsetWidth + missingFromTitle(btn), btn.scrollWidth + 2) : k.offsetWidth;
   };
   return kids.reduce((sum, k) => sum + width(k), 0) + gap * Math.max(0, kids.length) + pad;
 }
@@ -50,7 +56,7 @@ export function useTopBarFit(ref: RefObject<HTMLElement | null>, resetKey: strin
     const need = neededWidth(header);
     needs.current[cur] = need;
     const btn = header.querySelector<HTMLElement>(".switcher-btn");
-    const overflow = Math.max(header.scrollWidth - header.clientWidth, btn ? btn.scrollWidth - btn.clientWidth : 0);
+    const overflow = Math.max(header.scrollWidth - header.clientWidth, btn ? btn.scrollWidth - btn.clientWidth : 0, missingFromTitle(header));
     const spare = header.clientWidth - need;
     const below = needs.current[cur - 1];
     // Unknown until measured; a level never visited cannot be known to fit, so it is not tried.
