@@ -183,7 +183,8 @@ export const test = base.extend<Fixtures & { build: string; out: string }>({
     expect(problems).toEqual([]);
   },
   separate: [
-    async ({ build, api, shots, out }, use) => {
+    // The page turn first, always. The other way round, a check and a measure can wait for each other.
+    async ({ turn: _turn, build, api, shots, out }, use) => {
       const release = await takeTurn("separate");
       const dir = fs.mkdtempSync(path.join(out, "profile-"));
       const problems: string[][] = [];
