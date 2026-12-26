@@ -53,6 +53,9 @@ test("Cancel on the sending screen of a small window cancels the send", async ({
   await app.page.locator(".sb-sidebar").click();
   await app.root.locator(".tree-main").filter({ hasText: "List people" }).click();
   await app.root.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(app.root.getByText("Sending request…")).toBeVisible();
+  await app.page.waitForTimeout(600);
+  await app.shot("cancel-900");
   await app.root.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(app.root.getByText("You cancelled this request.")).toBeVisible();
 });
