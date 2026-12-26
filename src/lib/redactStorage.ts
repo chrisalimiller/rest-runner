@@ -354,6 +354,11 @@ export function findLiteralSecrets(request: RequestLike): LiteralSecretFinding[]
 
 // ---- Credentials as they are sent ----
 
+/** A shorter one, such as the password "admin" or the session "2024", is also an everyday word or number, and masking it would damage the answers. */
+const MIN_SENT_LENGTH = 8;
+/** An Idempotency-Key is an id of the row, often an order number, and opens nothing. */
+const carriesCredential = (name: string) => isCredentialHeader(name) && !/idempotency/i.test(name);
+
 /** The secret part of a header value: without its scheme, and the password inside a Basic one. */
 function headerCredentials(value: string): string[] {
   const token = value.replace(SCHEME, "").trim();
@@ -391,19 +396,19 @@ export function sentCredentials(data: unknown, keyNames = new Set<string>()): st
         const { key, value: text } = (h ?? {}) as Record<string, unknown>;
         return typeof key === "string" && typeof text === "string";
       });
-      const typed = [a.token, a.password, a.type === "apikey" ? a.value : undefined, ...headers.filter((h) => h.enabled !== false && looksLikeLiteralSecret(h.key, h.value)).flatMap((h) => headerCredentials(h.value))];
+      const typed = [a.token, a.password, a.type === "apikey" ? a.value : undefined, ...headers.filter((h) => h.enabled !== false && carriesCredential(h.key) && looksLikeLiteralSecret(h.key, h.value)).flatMap((h) => headerCredentials(h.value))];
       for (const t of typed) if (typeof t === "string" && t && !isPlaceholderOnly(t)) found.add(t);
       if (a.type === "apikey" && typeof a.key === "string" && a.key) keyNames.add(a.key);
     } else if (typeof v.url === "string" && typeof v.method === "string") {
       urls.push(v.url);
       const own = new Set((Array.isArray(v.credentialHeaders) ? v.credentialHeaders : []).map((n) => String(n).toLowerCase()));
       const headers = (Array.isArray(v.headers) ? v.headers : []).filter((h): h is [string, string] => Array.isArray(h) && typeof h[0] === "string" && typeof h[1] === "string");
-      for (const [name, text] of headers) if (isCredentialHeader(name) || own.has(name.toLowerCase())) headerCredentials(text).forEach((c) => found.add(c));
+      for (const [name, text] of headers) if (carriesCredential(name) || own.has(name.toLowerCase())) headerCredentials(text).forEach((c) => found.add(c));
     }
     if (typeof v.finalUrl === "string") urls.push(v.finalUrl);
     for (const [k, child] of Object.entries(v)) visit(child, k);
   };
   visit(data);
   for (const url of urls) urlCredentials(url, keyNames).forEach((c) => found.add(c));
-  return usableSecrets([...found].filter((c) => !c.includes(SECRET_MASK) && !isPlaceholderOnly(c)));
+  return usableSecrets([...found].filter((c) => c.length >= MIN_SENT_LENGTH && !c.includes(SECRET_MASK) && !isPlaceholderOnly(c)));
 }

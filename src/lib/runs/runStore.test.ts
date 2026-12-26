@@ -432,6 +432,24 @@ describe("secrets", () => {
     expect(entry.outcome.ok && entry.outcome.response.body).toBe(`you are ${SECRET_MASK}`);
   });
 
+  it("leaves answers and row values alone that only look like a short password, a session or an idempotency key", async () => {
+    const body = JSON.stringify({ role: "admin", year: 2024, active: true, order: "order-2024-0001" });
+    const answer: SendFn = async (request) => ({ request, sentAt: ago(0), ok: true, response: response(body) });
+    const def: RequestDef = {
+      ...newRequest(),
+      url: "https://api.test/orders/{{order}}?session={{term}}&authenticated=true",
+      auth: { type: "basic", username: "admin", password: "admin" },
+      headers: [{ id: "h", key: "Idempotency-Key", value: "{{order}}", enabled: true }],
+    };
+    const row = { order: "order-2024-0001", term: "2024", login: "admin" };
+    await saveRun(await csvRun("plain", def, [row], answer));
+    const [entry] = (await getRun("plain"))!.entries;
+    expect(entry.outcome.ok && entry.outcome.response.body).toBe(body);
+    expect(entry.outcome.request.url).toBe("https://api.test/orders/order-2024-0001?session=2024&authenticated=true");
+    expect(entry.vars).toEqual(row);
+    expect(JSON.stringify(entry.outcome.request.headers)).not.toContain(btoa("admin:admin"));
+  });
+
   it("a row value with a secret is left out and named, so that no re-run can send the mask", async () => {
     await desktop();
     setSecrets("env", { token: secret });
