@@ -1,0 +1,313 @@
+{
+  "suites": {
+    "Smoke": [
+      {
+        "method": "POST",
+        "url": "http://api.example.test/shop/session",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"user\":\"demo\"}"
+      },
+      {
+        "method": "GET",
+        "url": "http://api.example.test/shop/orders?limit=5",
+        "headers": [
+          [
+            "X-Trace",
+            "saved"
+          ],
+          [
+            "Authorization",
+            "Bearer t-1"
+          ]
+        ]
+      },
+      {
+        "method": "GET",
+        "url": "http://api.example.test/shop/orders/open?limit=5",
+        "headers": [
+          [
+            "Authorization",
+            "Bearer t-1"
+          ]
+        ]
+      },
+      {
+        "method": "GET",
+        "url": "http://api.example.test/shop/orders?limit=5&page=2",
+        "headers": [
+          [
+            "X-Trace",
+            "saved"
+          ],
+          [
+            "Authorization",
+            "Bearer t-1"
+          ]
+        ]
+      },
+      {
+        "method": "GET",
+        "url": "http://api.example.test/shop/orders?limit=5",
+        "headers": [
+          [
+            "X-Trace",
+            "case"
+          ]
+        ]
+      },
+      {
+        "method": "POST",
+        "url": "http://api.example.test/shop/orders",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"item\":\"book\",\"count\":2}"
+      },
+      {
+        "method": "PATCH",
+        "url": "http://api.example.test/shop/orders?dry=1",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"item\":\"lamp\"}",
+        "noCertificate": true
+      },
+      {
+        "method": "POST",
+        "url": "http://api.example.test/shop/graphql",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\"}",
+        "graphql": {
+          "errorsFail": false
+        }
+      },
+      {
+        "method": "PUT",
+        "url": "http://api.example.test/shop/own?key=demo",
+        "headers": [
+          [
+            "Content-Type",
+            "application/x-www-form-urlencoded"
+          ]
+        ],
+        "body": "a=1"
+      },
+      {
+        "method": "PUT",
+        "url": "http://api.example.test/shop/gone?key=demo",
+        "headers": [
+          [
+            "Content-Type",
+            "application/x-www-form-urlencoded"
+          ]
+        ],
+        "body": "a=1"
+      }
+    ],
+    "Rows": [
+      {
+        "method": "POST",
+        "url": "http://api.example.test/shop/orders",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"item\":\"pen\"}",
+        "noCertificate": true
+      },
+      {
+        "method": "POST",
+        "url": "http://api.example.test/shop/graphql",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\",\"variables\":{\"id\":\"1\"}}",
+        "graphql": {
+          "errorsFail": false
+        }
+      },
+      {
+        "method": "POST",
+        "url": "http://api.example.test/shop/orders",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"item\":\"cup\"}",
+        "noCertificate": true
+      },
+      {
+        "method": "POST",
+        "url": "http://api.example.test/shop/graphql",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\",\"variables\":{\"id\":\"2\"}}",
+        "graphql": {
+          "errorsFail": false
+        }
+      }
+    ]
+  },
+  "flows": {
+    "Order flow": [
+      {
+        "method": "POST",
+        "url": "http://api.example.test/shop/session",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"user\":\"demo\"}"
+      },
+      {
+        "method": "GET",
+        "url": "http://api.example.test/shop/orders?limit=5&page=2",
+        "headers": [
+          [
+            "X-Trace",
+            "saved"
+          ],
+          [
+            "Authorization",
+            "Bearer t-1"
+          ]
+        ]
+      },
+      {
+        "method": "GET",
+        "url": "http://api.example.test/shop/orders/open?limit=5",
+        "headers": [
+          [
+            "Authorization",
+            "Bearer t-1"
+          ]
+        ]
+      },
+      {
+        "method": "POST",
+        "url": "http://api.example.test/shop/orders",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"item\":\"pen\"}",
+        "noCertificate": true
+      },
+      {
+        "method": "POST",
+        "url": "http://api.example.test/shop/graphql",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\",\"variables\":{\"id\":\"1\"}}",
+        "graphql": {
+          "errorsFail": false
+        }
+      },
+      {
+        "method": "POST",
+        "url": "http://api.example.test/shop/orders",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"item\":\"cup\"}",
+        "noCertificate": true
+      },
+      {
+        "method": "POST",
+        "url": "http://api.example.test/shop/graphql",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\",\"variables\":{\"id\":\"2\"}}",
+        "graphql": {
+          "errorsFail": false
+        }
+      }
+    ]
+  },
+  "tools": {
+    "Order lookup": [
+      {
+        "method": "POST",
+        "url": "http://api.example.test/shop/graphql",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\",\"variables\":{\"id\":\"7\"}}",
+        "graphql": {
+          "errorsFail": false
+        }
+      },
+      {
+        "method": "GET",
+        "url": "http://api.example.test/shop/orders?limit=5&page=2",
+        "headers": [
+          [
+            "X-Trace",
+            "saved"
+          ],
+          [
+            "Authorization",
+            "Bearer typed"
+          ]
+        ]
+      },
+      {
+        "method": "POST",
+        "url": "http://api.example.test/shop/orders",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"item\":\"7\"}",
+        "noCertificate": true
+      }
+    ]
+  }
+}
