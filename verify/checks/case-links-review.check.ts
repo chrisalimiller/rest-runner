@@ -24,6 +24,14 @@ const flowOf = (requestId: string): Flow => ({
 
 const links = async (app: App) => (await app.stored<SavedSuite[]>("test-suites")).flatMap((s) => s.cases.map((c) => c.request));
 const urls = async (app: App) => (await app.stored<Collection[]>("collections")).flatMap((c) => c.items.flatMap((i) => (i.kind === "request" ? [i.request.url] : [])));
+const undo = (app: App, text: string) => app.page.locator(".toast").filter({ hasText: text }).getByRole("button", { name: "Undo" }).click();
+
+async function deleteRequest(app: App, name: string) {
+  await app.section("Requests");
+  await app.root.getByRole("treeitem", { name: new RegExp(name) }).hover();
+  await app.page.getByRole("button", { name: `Actions for ${name}` }).click();
+  await app.page.getByRole("menuitem", { name: "Delete" }).click();
+}
 
 test("Keep both leaves a request alone that was edited here", async ({ app, api }) => {
   api.on("GET /local/people", { json: [] });
@@ -103,4 +111,20 @@ test("a first start without room for two texts: an edited request reaches its ca
   expect(await run()).toEqual(["GET /local/new"]);
   await app.start();
   expect(await run(), "after a restart").toEqual(["GET /local/new"]);
+});
+
+test("Undo of a delete gives a case back what it had, also a part that is now as saved", async ({ app }) => {
+  await app.open({ collections: people(list, add), suites: [copies({ ...list, url: "{{baseUrl}}/mine" })], more: { expanded: ["people"] } });
+  const before = await links(app);
+  expect(before).toEqual([{ kind: "linked", requestId: "list-people", overrides: { url: "{{baseUrl}}/mine" } }]);
+  await app.root.getByRole("treeitem", { name: /List people/ }).click();
+  await app.root.getByRole("textbox", { name: "URL" }).fill("{{baseUrl}}/mine");
+  await app.page.keyboard.press("Control+s");
+  await expect.poll(() => urls(app)).toContain("{{baseUrl}}/mine");
+  expect(await links(app)).toEqual(before);
+  await deleteRequest(app, "List people");
+  await expect.poll(async () => (await links(app))[0].kind).toBe("own");
+  await undo(app, "List people");
+  await expect.poll(async () => (await links(app))[0].kind).toBe("linked");
+  expect(await links(app)).toEqual(before);
 });

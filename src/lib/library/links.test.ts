@@ -73,6 +73,19 @@ describe("a delete of a request", () => {
   });
 });
 
+describe("Undo", () => {
+  it("gives a case back a part that it holds and that is now as saved", () => {
+    const before = cols(req("a"));
+    const suite = suiteOf("s", req("a"));
+    const held: SavedSuite = { ...suite, cases: suite.cases.map((c) => ({ ...c, request: { kind: "linked", requestId: "a", overrides: { url: "https://a.test/a" } } })) };
+    const taken = removeWithRestore(before, "a")!;
+    // The store takes the link away in its own change.
+    const { settled } = settleLinks(before, taken.collections, [held]);
+    const now = settleLinks(before, taken.collections, [held]).suites;
+    expect(relinkSettled(taken.restore(taken.collections), now, settled)).toEqual([held]);
+  });
+});
+
 describe("the first start with suites from 0.3", () => {
   const find = requestFinder(cols(req("a")));
   const old = () => JSON.stringify([oldSuite("s", req("a"))]);
