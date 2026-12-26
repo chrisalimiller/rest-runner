@@ -52,25 +52,11 @@ for (const [w, h, part] of [[900, 600, "main.suite-doc"], [1280, 850, ".suite-st
 
 const description = (root: Locator) => root.getByRole("textbox", { name: "Suite description" });
 const state = (field: Locator) => field.evaluate((el) => ({ value: (el as HTMLTextAreaElement).value, caret: (el as HTMLTextAreaElement).selectionStart }));
-/** Copies text from a plain text box and pastes it over [from, to], as a person does. */
-async function paste(field: Locator, text: string, from: number, to = from) {
-  const keyboard = field.page().keyboard;
-  await field.page().evaluate((t) => {
-    const box = document.body.appendChild(Object.assign(document.createElement("textarea"), { id: "copy-from", value: t }));
-    box.focus();
-    box.select();
-  }, text);
-  await keyboard.press("Control+c");
-  await field.page().evaluate(() => document.getElementById("copy-from")!.remove());
-  await field.focus();
-  await field.evaluate((el, [a, b]) => (el as HTMLTextAreaElement).setSelectionRange(a, b), [from, to]);
-  await keyboard.press("Control+v");
-}
 
 test("typing goes on after a paste of several lines", async ({ app }) => {
   await app.open(seed);
   const field = description(app.root);
-  await paste(field, "one\ntwo\n\nthree ", 5);
+  await app.paste(field, "one\ntwo\n\nthree ", 5);
   await expect(field).toHaveValue("Runs one two three once for each row of the CSV.");
   expect.soft((await state(field)).caret, "the caret is after the paste").toBe(19);
   await app.page.keyboard.type("XY");
@@ -80,7 +66,7 @@ test("typing goes on after a paste of several lines", async ({ app }) => {
 test("Undo takes back a paste of one line and typing, with the caret where it was", async ({ app }) => {
   await app.open(seed);
   const field = description(app.root);
-  await paste(field, "one two ", 5);
+  await app.paste(field, "one two ", 5);
   await expect(field).toHaveValue("Runs one two once for each row of the CSV.");
   await app.page.keyboard.press("Control+z");
   await expect(field).toHaveValue(TEXT);
