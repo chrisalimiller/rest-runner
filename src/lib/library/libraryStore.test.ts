@@ -1,0 +1,216 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { COLLECTIONS_KEY, insertAt, newCollection, requestNode, rename } from "../collections";
+import { newRequest } from "../defaults";
+import { FLOWS_KEY, newFlow } from "../flows/flows";
+import { reinsert, removeById } from "../listUndo";
+import { newSuite } from "../testing/suites";
+import { newTool, TOOLS_KEY } from "../tools/tools";
+import { createLibraryStore, type LibraryState, type LibraryStore } from "./libraryStore";
+
+const SUITES_KEY = "rest-runner.test-suites";
+const data = new Map<string, string>();
+/** Characters storage takes in all, and keys it refuses. */
+let room = Infinity;
+let refused: string[] = [];
+
+beforeEach(() => {
+  data.clear();
+  room = Infinity;
+  refused = [];
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => data.get(k) ?? null,
+    removeItem: (k: string) => void data.delete(k),
+    setItem: (k: string, v: string) => {
+      const others = [...data].reduce((n, [key, value]) => (key === k ? n : n + value.length), 0);
+      if (refused.includes(k) || others + v.length > room) throw new Error("full");
+      data.set(k, v);
+    },
+  });
+});
+
+const names = (list: readonly { name: string }[]) => list.map((x) => x.name);
+const addSuite = (name: string) => (now: LibraryState): LibraryState => ({ ...now, suites: [...now.suites, newSuite(name)] });
+const addCollection = (name: string) => (now: LibraryState): LibraryState => ({ ...now, collections: [...now.collections, newCollection(name)] });
+const removeSuite = (id: string) => (now: LibraryState): LibraryState => ({ ...now, suites: now.suites.filter((s) => s.id !== id) });
+/** The app started again on what is stored. */
+const reloaded = () => createLibraryStore().get();
+
+function start(): LibraryStore {
+  const store = createLibraryStore();
+  store.update((now) => ({ collections: [...now.collections, newCollection("API")], suites: [newSuite("One"), newSuite("Two")], flows: [newFlow("Nightly")], tools: [newTool("Lookup")] }));
+  return store;
+}
+
+describe("changing saved items", () => {
+  it("keeps two changes that start from the same state", () => {
+    const store = start();
+    const seen = store.get();
+    const rows = seen.suites[0];
+    store.update((now) => ({ ...now, suites: now.suites.map((s) => (s.id === rows.id ? { ...s, name: "Renamed" } : s)) }));
+    store.update(addSuite("Three"));
+    expect(names(store.get().suites)).toEqual(["Renamed", "Two", "Three"]);
+    expect(names(reloaded().suites)).toEqual(["Renamed", "Two", "Three"]);
+    expect(names(seen.suites)).toEqual(["One", "Two"]);
+  });
+
+  it("leaves the other lists as they are, so what shows them does not change", () => {
+    const store = start();
+    const before = store.get();
+    const heard = vi.fn();
+    const stop = store.subscribe(heard);
+    store.update(addSuite("Three"));
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(store.get().collections).toBe(before.collections);
+    expect(store.get().flows).toBe(before.flows);
+    expect(store.get().tools).toBe(before.tools);
+    store.update((now) => ({ ...now }));
+    expect(heard).toHaveBeenCalledTimes(1);
+    stop();
+    store.update(addSuite("Four"));
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes only the lists that changed, under the keys of today", () => {
+    const store = start();
+    expect([...data.keys()].sort()).toEqual([COLLECTIONS_KEY, FLOWS_KEY, SUITES_KEY, TOOLS_KEY].sort());
+    data.delete(FLOWS_KEY);
+    store.update(addSuite("Three"));
+    expect(data.has(FLOWS_KEY)).toBe(false);
+  });
+
+  it("writes what it read at the start, which may have been repaired", () => {
+    data.set(SUITES_KEY, JSON.stringify([{ id: "s", cases: [] }]));
+    const store = createLibraryStore();
+    expect(store.store("suites")).toBe(true);
+    expect(JSON.parse(data.get(SUITES_KEY)!)[0]).toMatchObject({ id: "s", name: "Test suite", options: { repeat: 1 } });
+  });
+
+  it("keeps a CSV that is too large to save while the app is open", () => {
+    const store = start();
+    const big = { ...newSuite("Big"), data: { name: "big.csv", text: "x".repeat(2 * 1024 * 1024 + 1) } };
+    store.update((now) => ({ ...now, suites: [big] }));
+    expect(store.get().suites[0].data?.name).toBe("big.csv");
+    expect(reloaded().suites[0].data).toBeUndefined();
+  });
+});
+
+describe("when storage refuses", () => {
+  it("keeps a change of one list in memory, says so, and stores it with the next one that fits", () => {
+    const store = start();
+    refused = [SUITES_KEY];
+    expect(store.update(addSuite("Three"))).toEqual({ stored: false });
+    expect(names(store.get().suites)).toEqual(["One", "Two", "Three"]);
+    expect(names(reloaded().suites)).toEqual(["One", "Two"]);
+    expect(store.store("suites")).toBe(false);
+    refused = [];
+    expect(store.update(addSuite("Four"))).toEqual({ stored: true });
+    expect(names(reloaded().suites)).toEqual(["One", "Two", "Three", "Four"]);
+  });
+
+  it("stores it on Retry, and other lists are saved meanwhile", () => {
+    const store = start();
+    refused = [COLLECTIONS_KEY];
+    store.update(addCollection("New"));
+    expect(store.update(addSuite("Three"))).toEqual({ stored: true });
+    refused = [];
+    expect(store.store("collections")).toBe(true);
+    expect(names(reloaded().collections)).toEqual(["API", "New"]);
+  });
+
+  it("changes nothing when an explicit save is refused", () => {
+    const store = start();
+    const before = store.get();
+    const heard = vi.fn();
+    store.subscribe(heard);
+    refused = [COLLECTIONS_KEY];
+    expect(store.update(addCollection("New"), { onlyIfStored: true })).toEqual({ stored: false });
+    expect(store.get()).toBe(before);
+    expect(heard).not.toHaveBeenCalled();
+    refused = [];
+    expect(store.store("collections")).toBe(true);
+    expect(names(reloaded().collections)).toEqual(["API"]);
+  });
+
+  // A delete that turns links into copies needs room for the suites, while the collections get smaller.
+  it.each([
+    ["suites", SUITES_KEY],
+    ["collections", COLLECTIONS_KEY],
+    ["tools", TOOLS_KEY],
+  ])("changes several lists together or not at all when the %s do not fit", (_list, key) => {
+    const store = start();
+    const before = store.get();
+    const texts = new Map(data);
+    refused = [key];
+    const change = (now: LibraryState): LibraryState => ({ ...addSuite("Three")(addCollection("New")(now)), flows: [], tools: [] });
+    expect(store.update(change)).toEqual({ stored: false });
+    expect(store.get()).toBe(before);
+    expect(new Map(data)).toEqual(texts);
+    expect(reloaded()).toEqual(before);
+    refused = [];
+    expect(store.update(change)).toEqual({ stored: true });
+    expect(names(reloaded().suites)).toEqual(["One", "Two", "Three"]);
+  });
+
+  it("loses nothing after a reload when the collections fit and the suites are too large", () => {
+    const store = start();
+    const request = requestNode({ ...newRequest(), id: "r", body: "x".repeat(4000) });
+    store.update((now) => ({ ...now, collections: insertAt(now.collections, { collectionId: now.collections[0].id, folderId: null }, [request]) }));
+    room = [...data.values()].reduce((n, v) => n + v.length, 0) + 1000;
+    const before = store.get();
+    const copies = (now: LibraryState): LibraryState => ({
+      ...now,
+      collections: now.collections.map((c) => ({ ...c, items: [] })),
+      suites: now.suites.map((s) => ({ ...s, description: "x".repeat(4000) })),
+    });
+    expect(store.update(copies)).toEqual({ stored: false });
+    expect(reloaded()).toEqual(before);
+    expect(store.get()).toBe(before);
+  });
+
+  it("still has an earlier refused change waiting after a change of several lists was refused", () => {
+    const store = start();
+    refused = [SUITES_KEY];
+    store.update(addSuite("Three"));
+    refused = [COLLECTIONS_KEY];
+    expect(store.update((now) => addSuite("Four")(addCollection("New")(now)))).toEqual({ stored: false });
+    expect(names(store.get().suites)).toEqual(["One", "Two", "Three"]);
+    expect(names(reloaded().suites)).toEqual(["One", "Two"]);
+    refused = [];
+    expect(store.store("suites")).toBe(true);
+    expect(names(reloaded().suites)).toEqual(["One", "Two", "Three"]);
+  });
+
+  it("gives up closed drafts for collections, as before", () => {
+    const store = start();
+    const draft = (id: string) => ({ id, def: { ...newRequest(), body: "x".repeat(2000) }, pinned: false, preview: false });
+    data.set("rest-runner.tabs", JSON.stringify({ v: 1, activeId: "open", tabs: [draft("open")], closed: [draft("newer"), draft("older")] }));
+    room = [...data.values()].reduce((n, v) => n + v.length, 0) + 100;
+    expect(store.update(addCollection("A long name ".repeat(50)), { onlyIfStored: true })).toEqual({ stored: true });
+    expect(JSON.parse(data.get("rest-runner.tabs")!).closed.map((t: { id: string }) => t.id)).toEqual(["newer"]);
+  });
+});
+
+describe("Undo of a delete", () => {
+  it("keeps a change made after the delete", () => {
+    const store = start();
+    const taken = removeById(store.get().suites, store.get().suites[0].id)!;
+    store.update(removeSuite(taken.item.id));
+    store.update((now) => ({ ...now, suites: [...now.suites.map((s) => ({ ...s, name: "Two, edited" })), newSuite("Three")] }));
+    store.update((now) => ({ ...now, collections: rename(now.collections, now.collections[0].id, "Renamed") }));
+    store.update((now) => ({ ...now, suites: reinsert(now.suites, taken.item, taken.index) }));
+    expect(names(reloaded().suites)).toEqual(["One", "Two, edited", "Three"]);
+    expect(names(reloaded().collections)).toEqual(["Renamed"]);
+  });
+
+  it("brings the item back on screen when storage has become full", () => {
+    const store = start();
+    const taken = removeById(store.get().suites, store.get().suites[0].id)!;
+    store.update(removeSuite(taken.item.id));
+    refused = [SUITES_KEY];
+    expect(store.update((now) => ({ ...now, suites: reinsert(now.suites, taken.item, taken.index) }))).toEqual({ stored: false });
+    expect(names(store.get().suites)).toEqual(["One", "Two"]);
+    refused = [];
+    store.store("suites");
+    expect(names(reloaded().suites)).toEqual(["One", "Two"]);
+  });
+});
