@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import { createPortal } from "react-dom";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { isBlockDeleteKey } from "../../lib/tools/blockUndo";
+import { blockNeedsConnection } from "../../lib/tools/blockConnection";
 import { blockLabel, filterBlockTypes } from "../../lib/tools/builder";
 import {
   addSection,
@@ -473,6 +474,7 @@ function BuildBlock(p: BuildBlockProps) {
   onBlock.current = p.onBlock;
   const edit = useMemo(() => ({ onBlock: (next: ToolBlock) => onBlock.current(next) }), []);
   const name = blockName(p.block);
+  const needsConnection = blockNeedsConnection(p.block, p.tool, p.findRequest);
   const ref = useRef<HTMLDivElement>(null);
   const nearestSpan = nearestBlockSpan(p.span);
   const items: MenuItem[] = [
@@ -561,7 +563,7 @@ function BuildBlock(p: BuildBlockProps) {
           </span>
         )}
         <span className="flex-gap" />
-        <button type="button" className="secondary build-connect" onClick={() => (p.onSelect(), p.onConnect())} aria-label={`Connect ${name}`}>
+        <button type="button" className={`secondary build-connect${needsConnection ? " unconnected" : ""}`} onClick={() => (p.onSelect(), p.onConnect())} aria-label={`Connect ${name}`}>
           Connect…
         </button>
         <span className="build-more">

@@ -4,7 +4,7 @@ import { sampleFindRequest, sampleTool } from "../../lib/tools/sample";
 import type { SessionState } from "../../lib/tools/session";
 import type { CallResult, Tool, ToolList } from "../../lib/tools/types";
 import { tableRows, tableView } from "../../lib/tools/view";
-import { BlockCard, ToolBoard, blockRows, headerStatus, nextRowIndex, pickBlocking, pickWaitingFor, type BoardActions } from "./ToolBlocks";
+import { BlockCard, ToolBoard, blockRows, nextRowIndex, pickBlocking, pickWaitingFor, type BoardActions } from "./ToolBlocks";
 import { InputControl } from "./InputControl";
 
 const tool = sampleTool();
@@ -206,7 +206,8 @@ describe("block states", () => {
     expect(html).toContain(">Retry<");
     expect(html).toContain(">Open request<");
     expect(html).not.toContain("Ada");
-    expect(html).toContain("404 · 80 ms");
+    expect(html).toContain(">80 ms</span>");
+    expect(html).not.toContain("404 · 80 ms");
   });
 
   it("Retry says what it reruns: Retry for one call, Run lookup again when dependants need the whole lookup", () => {
@@ -217,17 +218,7 @@ describe("block states", () => {
     expect(whole).not.toContain(">Retry<");
   });
 
-  it("header status: 2xx shows only the time, everything else says its status", () => {
-    expect(headerStatus({ kind: "ok", status: 200, ms: 80 })).toMatchObject({ text: "80 ms", tone: "faint", loud: false });
-    expect(headerStatus({ kind: "http-error", status: 500, ms: 80 })).toMatchObject({ text: "500 · 80 ms", tone: "bad", loud: true });
-    expect(headerStatus({ kind: "ok", status: 304, ms: 80 })?.text).toBe("304 · 80 ms");
-    expect(headerStatus({ kind: "idle" })).toBeNull();
-  });
-
   it("a paginated call shows its page count next to the time", () => {
-    expect(headerStatus({ kind: "ok", status: 200, ms: 80, pages: 4 })).toMatchObject({ text: "4 pages · 80 ms", tone: "faint" });
-    expect(headerStatus({ kind: "ok", status: 200, ms: 80, pages: 1 })?.text).toBe("1 page · 80 ms");
-    expect(headerStatus({ kind: "http-error", status: 500, ms: 80, pages: 2 })?.text).toBe("500 · 2 pages · 80 ms");
     const paged = { ...subscriber, pageRun: { pages: 4 } };
     const html = card("b-subscriber", stateOf([paged]));
     expect(html).toContain(">4 pages · 80 ms<");

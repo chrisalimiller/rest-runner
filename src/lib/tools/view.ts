@@ -1,4 +1,5 @@
 import { formatMs } from "../flows/flows";
+import { formatMs as formatElapsed } from "../earlierSends";
 import type { RequestLookup } from "../flows/flows";
 import { prettyBody } from "../format";
 import { requestPlaceholders } from "../request";
@@ -185,6 +186,19 @@ export function callView({ result, sending, lookingUp }: CallViewInput): CallVie
 
 export function pagesLabel(pages: number): string {
   return `${pages} ${pages === 1 ? "page" : "pages"}`;
+}
+
+/** For result cards, the error body already names HTTP and GraphQL failures. */
+export function headerStatus(view: CallView): { text: string; tone: StatusTone | "faint"; loud: boolean } | null {
+  if (view.kind === "http-error" || (view.kind === "ok" && view.status >= 200 && view.status < 300)) {
+    const text = [
+      ...(view.pages !== undefined ? [pagesLabel(view.pages)] : []),
+      ...(view.ms !== undefined ? [formatElapsed(view.ms)] : []),
+    ].join(" · ");
+    return text ? { text, tone: "faint", loud: false } : null;
+  }
+  const text = statusLabel(view);
+  return text ? { text, tone: statusTone(view), loud: view.kind === "network-error" } : null;
 }
 
 export function statusLabel(v: CallView): string {

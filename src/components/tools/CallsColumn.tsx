@@ -195,7 +195,8 @@ function CallCard({ stepOf, tool, call, findRequest, result, onChange, onFillIn,
                   {n.from.map((f, i) => (
                     <span key={i} className={f.text === "a removed call" || f.text.includes("a removed list") ? "call-chip-missing" : undefined}>
                       {i > 0 && " / "}
-                      <span className="call-chip-kind">{kindPrefix(f.kind, call.mappings[n.placeholder]?.call?.callId, stepOf)}</span> {f.text}
+                      {f.kind !== "environment" && <><span className="call-chip-kind">{kindPrefix(f.kind, call.mappings[n.placeholder]?.call?.callId, stepOf)}</span>{" "}</>}
+                      {f.text}
                     </span>
                   ))}
                 </span>
@@ -277,11 +278,9 @@ function CallCard({ stepOf, tool, call, findRequest, result, onChange, onFillIn,
   );
 }
 
-/** The short mono tag before a value's source: input, step 1, env or fixed. */
-function kindPrefix(kind: string, sourceCallId: string | undefined, stepOf: Map<string, number>): string {
+function kindPrefix(kind: "input" | "fixed" | "call", sourceCallId: string | undefined, stepOf: Map<string, number>): string {
   if (kind === "input") return "input";
   if (kind === "fixed") return "fixed";
-  if (kind === "environment") return "env";
   const n = sourceCallId ? stepOf.get(sourceCallId) : undefined;
   return n ? `step ${n}` : "call";
 }

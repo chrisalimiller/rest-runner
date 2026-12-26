@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo, useState, type ComponentProps } from "react";
+import { RunSampleButton as GuardedSampleButton, type SampleGuard } from "./RunSampleButton";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { requestPlaceholders } from "../../lib/request";
 import { callBody } from "../../lib/tools/engine";
@@ -103,19 +104,21 @@ interface Props {
   state: SessionState;
   onRunSample: (tool: Tool) => void;
   blocked?: string;
+  sampleGuard?: SampleGuard | null;
   onStop: () => void;
   onCancel: () => void;
   onDone: (tool: Tool) => void;
 }
 
-const SampleBlocked = createContext<string | undefined>(undefined);
+const SampleControls = createContext<{ blocked?: string; guard?: SampleGuard | null }>({});
 
 function RunSampleButton({ disabled, ...props }: ComponentProps<"button">) {
-  const blocked = useContext(SampleBlocked);
-  return <button {...props} disabled={disabled || !!blocked} title={blocked} />;
+  const { blocked, guard } = useContext(SampleControls);
+  const className = guard && props.className?.includes("link-btn") ? "secondary small" : props.className;
+  return <GuardedSampleButton {...props} className={className} guard={guard} disabled={disabled || !!blocked} title={blocked} />;
 }
 
-export function ConnectDialog({ tool, target, findRequest, state, blocked, onRunSample, onStop, onCancel, onDone }: Props) {
+export function ConnectDialog({ tool, target, findRequest, state, blocked, sampleGuard, onRunSample, onStop, onCancel, onDone }: Props) {
   const [work, setWork] = useState<Tool>(tool);
   const blockId = "blockId" in target ? target.blockId : undefined;
   const block = blockId ? work.blocks.find((b) => b.id === blockId) : undefined;
@@ -174,7 +177,7 @@ export function ConnectDialog({ tool, target, findRequest, state, blocked, onRun
         </div>
       )}
       <div className="cd-body">
-        <SampleBlocked.Provider value={blocked}>
+        <SampleControls.Provider value={{ blocked, guard: sampleGuard }}>
           {blocked && <p className="cd-sample-help small muted" role="status">{blocked}</p>}
           {suggestions.length > 0 && (step === "fill" || step === "fields") && <SuggestionCards suggestions={suggestions} onChoose={useSuggestion} onByHand={() => setByHand(true)} />}
           {step === "request" && block && <StepRequest work={work} setWork={setWork} block={block} setBlock={setBlock} findRequest={findRequest} />}
@@ -185,7 +188,7 @@ export function ConnectDialog({ tool, target, findRequest, state, blocked, onRun
           {step === "input" && block && <StepInput work={work} setWork={setWork} block={block} setBlock={setBlock} />}
           {step === "note" && block && <StepNote block={block} setBlock={setBlock} />}
           {(step === "fill" || step === "fields") && !call && <p className="muted">Choose a request first.</p>}
-        </SampleBlocked.Provider>
+        </SampleControls.Provider>
       </div>
       <div className="modal-foot cd-foot">
         {blockers.length > 0 ? (
