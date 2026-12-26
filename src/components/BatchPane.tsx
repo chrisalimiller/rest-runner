@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { buildRerunInput, DEFAULT_BATCH_OPTIONS, batchProgress, rerunDisabledReason, rerunLabel, runBatch, type BatchEnd, type BatchItemResult, type BatchOptions } from "../lib/batch";
 import { RunnerMark } from "./shell/RunnerMark";
-import { cellDisplay, cleanCaptureRules, compileCaptureRules, displayLabels, evaluateCaptures, loadRequestCaptures, MAX_CAPTURE_RULES, newCaptureRule, parseSample, saveRequestCaptures, type CaptureCell, type CaptureRule } from "../lib/capture";
+import { cellDisplay, checkCaptureLabel, cleanCaptureRules, compileCaptureRules, displayLabels, evaluateCaptures, loadRequestCaptures, MAX_CAPTURE_RULES, newCaptureRule, parseSample, saveRequestCaptures, type CaptureCell, type CaptureRule } from "../lib/capture";
 import { usableSecrets } from "../lib/redactStorage";
 import { currentMasker, maskSecrets, storedSecrets } from "../lib/secrets";
 import { CaptureEditor, type CaptureSample } from "./CaptureEditor";
@@ -432,21 +432,39 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     el.scrollLeft = el.scrollWidth;
   }, [captureRules]);
 
+  /** The editor's rule for a path, one with a usable name first. */
+  const editorRule = (path: string) => {
+    const same = captureRules.filter((r) => r.path.trim() === path);
+    return same.find((r) => checkCaptureLabel(r.label) === null) ?? same[0];
+  };
+  /** The name typed in the editor, which a pick keeps. */
+  const typedName = (path: string) => {
+    const label = editorRule(path)?.label;
+    return label !== undefined && checkCaptureLabel(label) === null ? label.trim() : undefined;
+  };
+
   const columnBlocked = (path: string) => {
     if (maskSecrets(path, secrets) !== path) return "A name on the way to this value is a secret, so it cannot be a column.";
-    if (captureRules.some((r) => r.path.trim() === path)) return "This is already a column.";
-    return Math.max(captureRules.length, compiled.length) >= MAX_CAPTURE_RULES ? `There are ${MAX_CAPTURE_RULES} columns, which is the most.` : null;
+    const inRun = compiled.some((c) => c.column.path === path);
+    const inEditor = editorRule(path) !== undefined;
+    if (inRun && inEditor) return "This is already a column.";
+    const full = (!inRun && compiled.length >= MAX_CAPTURE_RULES) || (!inEditor && captureRules.length >= MAX_CAPTURE_RULES);
+    return full ? `There are ${MAX_CAPTURE_RULES} columns, which is the most.` : null;
   };
 
   const addColumn = (picked: PickedValue) => {
-    const rule: CaptureRule = { ...newCaptureRule(), label: picked.suggestedName, path: picked.path };
-    changeCaptures([...captureRules, rule]);
+    const own = editorRule(picked.path);
+    // `suggestedName` is the typed name when the editor's rule has one.
+    const rule: CaptureRule = { ...(own ?? { ...newCaptureRule(), path: picked.path }), label: picked.suggestedName };
+    changeCaptures(own ? captureRules.map((r) => (r.id === own.id ? rule : r)) : [...captureRules, rule]);
     newColumnRef.current = true;
     const snapshot = snapshotRef.current;
     if (!snapshot || results.length === 0) return;
     // Removed from the editor and picked again: the run still has it.
-    if (compiled.some((c) => c.column.path === rule.path)) return;
-    snapshotRef.current = { ...snapshot, rules: [...snapshot.rules, rule] };
+    if (compiled.some((c) => c.column.path === picked.path)) return;
+    // The editor's rule may have had another path when the run took it, so it needs an id of its own.
+    const column = snapshot.rules.some((r) => r.id === rule.id) ? { ...rule, id: newCaptureRule().id } : rule;
+    snapshotRef.current = { ...snapshot, rules: [...snapshot.rules, column] };
     const saved = savedRunRef.current;
     if (!saved) return;
     savingRef.current = savingRef.current.then(async () => {
@@ -455,7 +473,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
         const stored = await getRun(saved.id);
         if (!stored) return;
         // `results` can still miss the last rows, so the new cells are read from the run's own answers.
-        await saveRun(withCaptureColumn(stored, rule, new Map(saved.results.map((r) => [r.index, r.outcome])), secrets));
+        await saveRun(withCaptureColumn(stored, column, new Map(saved.results.map((r) => [r.index, r.outcome])), secrets));
       } catch (e) {
         setSaveError(`The column shows here but could not be added to the saved run: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -800,7 +818,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
               {selectedEntry ? (
                 <CallDetail
                   entry={selectedEntry}
-                  answer={(response) => <ValuePicker key={selectedEntry.index} answer={response} use={{ use: "column", add: addColumn }} mask={maskAnswer} blocked={columnBlocked} />}
+                  answer={(response) => <ValuePicker key={selectedEntry.index} answer={response} use={{ use: "column", add: addColumn }} mask={maskAnswer} blocked={columnBlocked} named={typedName} />}
                 />
               ) : (
                 <p className="muted small">Click a row to see its request and response.</p>

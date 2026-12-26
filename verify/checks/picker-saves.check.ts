@@ -121,3 +121,65 @@ test("the results, the saved run and a re-run have the same columns", async ({ a
   await same([["City"], ["City"], ["City", "Typed"]]);
   await app.shot("typed-next-run");
 });
+
+test("a column typed after the run is added to it by picking its value, once", async ({ app, api }) => {
+  for (const id of [1, 2]) api.on(`GET /local/people/${id}`, { json: person(id) });
+  await start(app, 2);
+  await finished(app);
+  await (await pickCity(app)).click();
+  await app.root.getByRole("button", { name: "Edit setup" }).click();
+  await app.root.getByRole("button", { name: "Add column" }).click();
+  await app.root.getByLabel("Column name").last().fill("Typed");
+  await app.root.getByLabel("Response path").last().fill("$.name");
+
+  const box = app.root.getByRole("listbox", { name: "Answer" });
+  await box.getByRole("option", { name: "name" }).click();
+  await app.root.getByRole("button", { name: "Make a column" }).click();
+  await expect(shown(app)).toHaveText(["City", "Typed"]);
+  await expect(app.root.getByLabel("Column name")).toHaveCount(2);
+  await box.getByRole("option", { name: "name" }).click();
+  await expect(app.root.locator(".vp-said")).toContainText("This is already a column.");
+
+  // The editor's rule now reads something else than the column the run made from it.
+  await app.root.getByLabel("Response path").first().fill("$.other");
+  await app.root.getByLabel("Response path").last().fill("$.city");
+  await app.root.getByLabel("Response path").first().fill("$.id");
+  await app.root.getByLabel("Column name").first().fill("Number");
+  await box.getByRole("option", { name: "city" }).click();
+  await expect(app.root.locator(".vp-said")).toContainText("This is already a column.");
+  await expect.poll(() => columns(app)).toEqual([["City", "Typed"]]);
+});
+
+test("a rule the run already has under another path can be picked into it", async ({ app, api }) => {
+  for (const id of [1, 2]) api.on(`GET /local/people/${id}`, { json: person(id) });
+  await start(app, 2);
+  await finished(app);
+  await (await pickCity(app)).click();
+  await app.root.getByRole("button", { name: "Edit setup" }).click();
+  await app.root.getByLabel("Response path").fill("$.name");
+  await app.root.getByRole("listbox", { name: "Answer" }).getByRole("option", { name: "name" }).click();
+  await app.root.getByRole("button", { name: "Make a column" }).click();
+  await expect(shown(app)).toHaveText(["City", "City (2)"]);
+  await expect(app.root.getByLabel("Column name")).toHaveCount(1);
+  await expect.poll(() => columns(app)).toEqual([["City", "City"]]);
+});
+
+test("the limit of columns holds for a typed path that the run does not have", async ({ app, api }) => {
+  const many = Object.fromEntries(Array.from({ length: 22 }, (_, i) => [`f${i}`, i]));
+  for (const id of [1, 2]) api.on(`GET /local/people/${id}`, { json: { ...many, city: "Leeds" } });
+  await start(app, 2);
+  await finished(app);
+  await (await pickCity(app)).click();
+  const box = app.root.getByRole("listbox", { name: "Answer" });
+  for (let i = 0; i < 19; i++) {
+    await box.getByRole("option", { name: new RegExp(`^f${i}:`) }).click();
+    await app.root.getByRole("button", { name: "Make a column" }).click();
+  }
+  await expect(shown(app)).toHaveCount(20);
+  // One rule makes way in the editor for a path the full run does not have.
+  await app.root.getByRole("button", { name: "Edit setup" }).click();
+  await app.root.getByLabel("Response path").last().fill("$.f20");
+  await box.getByRole("option", { name: /^f20:/ }).click();
+  await expect(app.root.locator(".vp-said")).toContainText("There are 20 columns, which is the most.");
+  await expect(app.root.getByRole("button", { name: "Make a column" })).toHaveCount(0);
+});

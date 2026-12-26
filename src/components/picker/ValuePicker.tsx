@@ -10,6 +10,8 @@ interface Props {
   mask: (text: string) => string;
   /** Returns the reason a path is blocked, or null. */
   blocked?: (path: string) => string | null;
+  /** Returns the name already given to a path, used instead of the suggested one. */
+  named?: (path: string) => string | undefined;
 }
 
 /** Pixels per line, matching valuePicker.css. */
@@ -116,7 +118,7 @@ const Chunk = memo(function Chunk({ lines, start, rich, active, chosen, opened, 
   );
 });
 
-function Answer({ layout, use, mask, blocked }: Omit<Props, "answer"> & { layout: Extract<Layout, { ok: true }> }) {
+function Answer({ layout, use, mask, blocked, named }: Omit<Props, "answer"> & { layout: Extract<Layout, { ok: true }> }) {
   const { lines } = layout;
   const values = useMemo(() => lines.flatMap((line, i) => (isValue(line) ? [i] : [])), [lines]);
   const [near, setNear] = useState<ReadonlySet<number>>(() => new Set([0, 1]));
@@ -233,7 +235,8 @@ function Answer({ layout, use, mask, blocked }: Omit<Props, "answer"> & { layout
   };
 
   const line = chosen < 0 ? null : lines[chosen];
-  const pick = line && pickLine(layout, line);
+  const found = line && pickLine(layout, line);
+  const pick = found?.ok ? { ...found, value: { ...found.value, suggestedName: named?.(found.value.path) ?? found.value.suggestedName } } : found;
   const no = pick?.ok ? (blocked?.(pick.value.path) ?? null) : (pick?.reason ?? null);
   const long = line && !opened.has(chosen) && mask(line.val).length > LONG;
 
