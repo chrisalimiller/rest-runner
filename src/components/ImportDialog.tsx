@@ -60,7 +60,7 @@ type Done = { kind: "done"; result: CommittedImport } | { kind: "undone" };
 type Stage = "add" | "review";
 
 /** The one Import dialog: drop files or paste text, review what was found, then import. Nothing is created unless checked. */
-export function ImportDialog({ onClose, onChanged }: Props) {
+export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
   const [scans, setScans] = useState<ScannedFile[]>([]);
   const [choices, setChoices] = useState<ImportChoice[]>([]);
   const [stage, setStage] = useState<Stage>("add");
@@ -74,6 +74,11 @@ export function ImportDialog({ onClose, onChanged }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
+  /** An import that is under way cannot be left or started again: it ends in its result, with Undo, or in an error. */
+  const importing = useRef(false);
+  const onClose = () => {
+    if (!importing.current) onDismiss();
+  };
   const counter = useRef(0);
   const input = useRef<HTMLInputElement>(null);
   // Review against what is saved now, read when the dialog opens. The import itself re-reads it.
@@ -117,6 +122,8 @@ export function ImportDialog({ onClose, onChanged }: Props) {
   };
 
   const doImport = async () => {
+    if (importing.current) return;
+    importing.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -126,6 +133,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
     } catch (e) {
       setError(`Could not import: ${e instanceof Error ? e.message : String(e)}. Nothing was changed.`);
     } finally {
+      importing.current = false;
       setBusy(false);
     }
   };
@@ -169,7 +177,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
   );
 
   const closeButton = (
-    <button className="icon-btn" onClick={onClose} aria-label="Close">
+    <button className="icon-btn" onClick={onClose} disabled={busy} aria-label="Close">
       <CloseIcon />
     </button>
   );
@@ -458,7 +466,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
           </span>
         )}
         <span className="spacer" />
-        <button className="secondary" onClick={() => setStage("add")}>
+        <button className="secondary" onClick={() => setStage("add")} disabled={busy}>
           Back
         </button>
         <button
