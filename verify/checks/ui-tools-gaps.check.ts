@@ -1,4 +1,4 @@
-// Both fail at 035493a: review findings on the Tools UI pull request. Move them into ui-tools.check.ts with the fixes.
+// The first two fail at 035493a: review findings on the Tools UI pull request.
 import type { BlockSpan, Tool, ToolBlock } from "../../src/lib/tools/types";
 import { expect, test } from "../check";
 import type { Seed } from "../data";
@@ -43,4 +43,24 @@ test("every row and button in the Recent panel is at least 24 pixels tall", asyn
   }));
   expect(heights).toHaveLength(21);
   expect(Math.min(...heights)).toBeGreaterThanOrEqual(24);
+});
+
+test("the whole Recent panel can be reached at 900 by 600", async ({ app }) => {
+  await app.page.setViewportSize({ width: 900, height: 600 });
+  await app.open(seed);
+  for (let i = 1; i <= 20; i++) {
+    await app.root.getByLabel("Person ID", { exact: true }).fill(`person-${i}`);
+    await app.page.keyboard.press("Enter");
+    await expect(app.root.getByRole("button", { name: `Recent (${i})` })).toBeVisible();
+  }
+  await app.root.getByRole("button", { name: "Recent (20)" }).click();
+  const panel = app.root.getByRole("group", { name: "Recent lookups" });
+  const box = (await panel.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(600);
+  const oldest = panel.getByRole("button").nth(19);
+  await expect(oldest).toContainText("person-1");
+  await oldest.scrollIntoViewIfNeeded();
+  await expect(oldest).toBeInViewport({ ratio: 1 });
+  await panel.getByRole("button", { name: "Clear history" }).click();
+  await expect(app.root.getByRole("button", { name: "Recent", exact: true })).toBeVisible();
 });
