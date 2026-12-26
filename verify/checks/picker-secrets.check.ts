@@ -35,3 +35,68 @@ test("a 1 MB answer opens fast with 20 secrets saved", async ({ app, api }) => {
   expect(text).toContain('"token": "••••••"');
   expect(text).not.toContain("made-up-secret-value-7");
 });
+
+const SECRET = "tokmadeup9911zz";
+const PIN = "99118822";
+const answer = { echo: `Bearer ${SECRET}`, [SECRET]: "under a secret name", pin: Number(PIN) };
+
+/** Where a secret stands in the batch pane, attributes and other letter cases included. */
+const onScreen = (app: App) =>
+  app.page.evaluate((known) => {
+    const hits: string[] = [];
+    for (const el of document.querySelectorAll(".batch *")) {
+      const own = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent);
+      const parts = [own.join(""), ...[...el.attributes].map((a) => `${a.name}=${a.value}`), el instanceof HTMLInputElement ? el.value : ""];
+      hits.push(...parts.filter((text) => known.some((s) => text.toLowerCase().includes(s))));
+    }
+    return hits;
+  }, [SECRET, PIN]);
+/** Where a secret is stored, other than with its own environment. */
+const stored = (app: App) =>
+  app.page.evaluate(async (known) => {
+    const db = await new Promise<IDBDatabase>((done) => {
+      const open = indexedDB.open("rest-runner");
+      open.onsuccess = () => done(open.result);
+    });
+    const runs = await new Promise<unknown[]>((done) => {
+      const get = db.transaction("runs").objectStore("runs").getAll();
+      get.onsuccess = () => done(get.result);
+    });
+    db.close();
+    const texts = Object.entries(localStorage).filter(([key]) => !key.endsWith(".environments")).map(([key, value]) => `${key} ${value}`);
+    return [...texts, JSON.stringify(runs)].filter((text) => known.some((s) => text.toLowerCase().includes(s))).map((text) => text.slice(0, 300));
+  }, [SECRET, PIN]);
+
+test("a secret in an answer is masked on screen, in names for a screen reader, when copied and when saved", async ({ app, api }) => {
+  for (const id of [1, 2]) api.on(`GET /local/people/${id}`, { json: answer });
+  await runTwo(app, [SECRET, PIN]);
+  const box = app.root.getByRole("listbox", { name: "Answer" });
+  expect(await onScreen(app)).toEqual([]);
+  for (const name of ["echo", "pin"]) {
+    await box.getByRole("option", { name: new RegExp(`^${name}:`) }).click();
+    await app.root.getByRole("button", { name: "Make a column" }).click();
+  }
+  await expect(app.root.locator(".batch-results tbody tr").first().locator("td.capture-cell")).toHaveText(["Bearer ••••••", "••••••"]);
+  const copied = await box.evaluate((el) => {
+    getSelection()!.selectAllChildren(el);
+    return getSelection()!.toString();
+  });
+  expect(copied).toContain('"echo": "Bearer ••••••"');
+  expect(copied).not.toMatch(new RegExp(`${SECRET}|${PIN}`));
+  await app.page.waitForTimeout(300);
+  expect(await onScreen(app)).toEqual([]);
+  expect(await stored(app)).toEqual([]);
+});
+
+test("a value under a name that is a secret cannot become a column", async ({ app, api }) => {
+  for (const id of [1, 2]) api.on(`GET /local/people/${id}`, { json: answer });
+  await runTwo(app, [SECRET, PIN]);
+  await app.root.locator(".vp-string", { hasText: "under a secret name" }).click();
+  await expect.soft(app.root.locator(".vp-said")).toContainText("is a secret, so it cannot be a column");
+  await app.shot("secret-name");
+  const make = app.root.getByRole("button", { name: "Make a column" });
+  if (await make.count()) await make.click();
+  await app.page.waitForTimeout(300);
+  expect.soft(await onScreen(app)).toEqual([]);
+  expect.soft(await stored(app)).toEqual([]);
+});

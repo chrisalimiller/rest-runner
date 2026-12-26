@@ -3,7 +3,7 @@ import { buildRerunInput, DEFAULT_BATCH_OPTIONS, batchProgress, rerunDisabledRea
 import { RunnerMark } from "./shell/RunnerMark";
 import { cellDisplay, checkCaptureLabel, checkCapturePath, cleanCaptureRules, compileCaptureRules, displayLabels, evaluateCaptures, loadRequestCaptures, MAX_CAPTURE_RULES, newCaptureRule, parseSample, saveRequestCaptures, type CaptureCell, type CaptureRule } from "../lib/capture";
 import { usableSecrets } from "../lib/redactStorage";
-import { currentMasker, storedSecrets } from "../lib/secrets";
+import { currentMasker, maskSecrets, storedSecrets } from "../lib/secrets";
 import { CaptureEditor, type CaptureSample } from "./CaptureEditor";
 import { checkCsvFile, parseCsv, type CsvData } from "../lib/csv";
 import { csvIdentity } from "../lib/csvIdentity";
@@ -431,6 +431,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   }, [captureRules]);
 
   const columnBlocked = (path: string) => {
+    if (maskSecrets(path, secrets) !== path) return "A name on the way to this value is a secret, so it cannot be a column.";
     if (captureRules.some((r) => r.path.trim() === path)) return "This is already a column.";
     return captureRules.length >= MAX_CAPTURE_RULES ? `There are ${MAX_CAPTURE_RULES} columns, which is the most.` : null;
   };
