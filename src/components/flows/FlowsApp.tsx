@@ -21,7 +21,7 @@ import { describeImport, importFlowsFile, toFlowsFile } from "../../lib/flows/fl
 import { testRunsFromFlowRun } from "../../lib/flows/shareRuns";
 import { saveTestRun } from "../../lib/testing/testRunStore";
 import { deleteFlowRun, getFlowRun, listFlowRuns, saveFlowRun } from "../../lib/flows/flowRunStore";
-import { loadFlows, newFlow, nodeLabel, saveFlows } from "../../lib/flows/flows";
+import { loadFlows, newFlow, nodeLabel, saveFlows, shownSteps } from "../../lib/flows/flows";
 import { readFlowItems, type FlowItems } from "../../lib/flows/items";
 import { nextDueAfter } from "../../lib/flows/schedule";
 import { planScheduledRuns, type SchedulesState } from "../../lib/flows/scheduledRuns";
@@ -80,7 +80,7 @@ function viewOf(run: FlowRun): FlowRunView {
     environmentName: run.environmentName,
     environmentDetails: run.environmentDetails,
     running: false,
-    steps: run.stepList,
+    steps: shownSteps(run.stepList, run.flow.nodes),
     runningNodeIds: [],
     startedAt: Date.parse(run.startedAt),
     finishedAt: Date.parse(run.finishedAt),
@@ -284,7 +284,7 @@ export function FlowsApp({ active, shell, command }: Props) {
         onStep: (step) =>
           setLive(f.id, (l) => {
             const i = l.runningNodeIds.indexOf(step.nodeId);
-            return { ...l, steps: [...l.steps, { ...step }], runningNodeIds: i === -1 ? l.runningNodeIds : l.runningNodeIds.filter((_, j) => j !== i) };
+            return { ...l, steps: [...l.steps, ...shownSteps([step], f.nodes)], runningNodeIds: i === -1 ? l.runningNodeIds : l.runningNodeIds.filter((_, j) => j !== i) };
           }),
       });
       setSectionStatus("flows", { failed: result.end === "failed" ? Math.max(1, result.failedSteps) : 0, unseen: true });

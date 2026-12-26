@@ -16,6 +16,7 @@ import {
   type FlowNode,
   type FlowNodeType,
   type FlowPosition,
+  type FlowStep,
   type LoopData,
   MULTI_WIRE_OUTPUTS,
   type FlowOutput,
@@ -91,7 +92,7 @@ export const NODE_TYPE_LABELS: Record<FlowNodeType, string> = {
 };
 
 /** The name shown for a node: its own label, or one made from what it runs. */
-export function nodeLabel(node: FlowNode, suites: TestSuite[], findRequest: RequestLookup): string {
+export function nodeLabel(node: FlowNode, suites: TestSuite[], findRequest: RequestLookup, clock?: (time: string) => string): string {
   if (node.label && node.label.trim() !== "") return node.label.trim();
   switch (node.type) {
     case "run-case": {
@@ -106,7 +107,7 @@ export function nodeLabel(node: FlowNode, suites: TestSuite[], findRequest: Requ
     case "loop":
       return node.data ? `Loop over ${node.data.name}` : "Loop over CSV";
     case "schedule":
-      return describeSchedule(node.schedule);
+      return describeSchedule(node.schedule, clock);
     case "wait":
       return `Wait ${formatMs(node.ms)}`;
     case "set-var":
@@ -118,6 +119,24 @@ export function nodeLabel(node: FlowNode, suites: TestSuite[], findRequest: Requ
     default:
       return NODE_TYPE_LABELS[node.type];
   }
+}
+
+/**
+ * Steps as the screen shows them: what the app wrote about a Schedule step reads in the system clock. A name the user
+ * typed is left alone, and the run itself, which the exports read, keeps the saved time.
+ */
+export function shownSteps(steps: FlowStep[], nodes: FlowNode[]): FlowStep[] {
+  return steps.map((step) => {
+    const node = step.nodeType === "schedule" ? nodes.find((n) => n.id === step.nodeId) : undefined;
+    if (node?.type !== "schedule") return step;
+    const saved = describeSchedule(node.schedule, (time) => time);
+    const shown = describeSchedule(node.schedule);
+    return {
+      ...step,
+      label: node.label?.trim() ? step.label : shown,
+      notes: step.notes.map((note) => (note === `Started by its schedule: ${saved}.` ? `Started by its schedule: ${shown}.` : note)),
+    };
+  });
 }
 
 export const END_ROW_LABELS: Record<"passed" | "failed" | "skipped", string> = { passed: "Passed", failed: "Failed", skipped: "Skipped" };

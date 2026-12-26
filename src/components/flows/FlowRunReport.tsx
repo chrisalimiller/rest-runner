@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { formatMs } from "../../lib/earlierSends";
 import { getFlowRun } from "../../lib/flows/flowRunStore";
 import { captureLoops, END_LABELS, flowReportFileName, flowRunWallMs, orderedSteps, singleCall, stepResultLabel, stepWhere, toFlowCaptureCsv, toFlowCsvReport, toFlowHtmlReport, variableRows } from "../../lib/flows/flowReport";
-import { NODE_TYPE_LABELS } from "../../lib/flows/flows";
+import { NODE_TYPE_LABELS, shownSteps } from "../../lib/flows/flows";
 import type { FlowRun, FlowStep } from "../../lib/flows/types";
 import { saveTextFile } from "../../lib/saveFile";
 import { CaseResultView } from "../testing/CaseResultView";
@@ -147,7 +147,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
     };
   }, [runId]);
 
-  const steps = useMemo(() => (run ? orderedSteps(run) : []), [run]);
+  const steps = useMemo(() => (run ? shownSteps(orderedSteps(run), run.flow.nodes) : []), [run]);
   const shown = onlyFailed ? steps.filter((s) => s.status === "failed") : steps;
   // From all steps, so filtering does not move the columns.
   const hasWhere = steps.some((s) => stepWhere(s) !== "");
