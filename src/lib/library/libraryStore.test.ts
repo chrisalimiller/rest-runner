@@ -95,6 +95,36 @@ describe("changing saved items", () => {
 });
 
 describe("when storage refuses", () => {
+  it("restores the exact suite text even when the repaired suite fits", () => {
+    const original = '[ { "id": "s", "name": "Mine", "cases": [] } ]';
+    data.set(SUITES_KEY, original);
+    const store = createLibraryStore();
+    expect(store.update(addSuite("Imported"), { also: () => false })).toEqual({ stored: false });
+    expect(data.get(SUITES_KEY)).toBe(original);
+  });
+
+  it("restores an absent suites key when another write is refused", () => {
+    const store = createLibraryStore();
+    expect(store.update(addSuite("Imported"), { also: () => false })).toEqual({ stored: false });
+    expect(data.has(SUITES_KEY)).toBe(false);
+  });
+
+  it("has room to restore closed drafts after a refused change with a legacy suite", () => {
+    const store = start();
+    const suiteText = JSON.stringify([{ id: "s", name: "Mine", cases: [] }]);
+    data.set(SUITES_KEY, suiteText);
+    const closed = { id: "closed", def: { ...newRequest(), body: "x".repeat(2000) }, pinned: false, preview: false };
+    const tabs = JSON.stringify({ v: 1, activeId: null, tabs: [], closed: [closed] });
+    data.set("rest-runner.tabs", tabs);
+    room = [...data.values()].reduce((size, value) => size + value.length, 0);
+    const fresh = createLibraryStore();
+    expect(fresh.get().collections).toEqual(store.get().collections);
+    expect(fresh.update((now) => ({ ...addCollection("A long name ".repeat(50))(now), suites: [] }), { also: () => false })).toEqual({ stored: false });
+    expect(JSON.parse(data.get("rest-runner.tabs")!).closed.map((tab: { id: string }) => tab.id)).toEqual(["closed"]);
+    expect(data.get("rest-runner.tabs")).toBe(tabs);
+    expect(data.get(SUITES_KEY)).toBe(suiteText);
+  });
+
   it("keeps a change of one list in memory, says so, and stores it with the next one that fits", () => {
     const store = start();
     refused = [SUITES_KEY];
