@@ -64,7 +64,7 @@ export function CaseResultView({ result, title, initialTab = "checks" }: { resul
         )}
         {o && <span className="muted">{o.ok ? o.response.durationMs : o.durationMs} ms</span>}
         {res && <span className="muted">{formatBytes(res.sizeBytes)}</span>}
-        <span className={`pill ${result.passed ? "ok" : "bad"}`}>{result.passed ? "PASS" : "FAIL"}</span>
+        <span className={`pill ${result.passed ? "ok" : "bad"}`}>{result.passed ? "Pass" : "Fail"}</span>
       </div>
       <div className="tabs">
         <button className={tab === "checks" ? "active" : ""} onClick={() => setTab("checks")}>

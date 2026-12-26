@@ -563,8 +563,7 @@ button:disabled {
   justify-content: space-between;
   align-items: center;
   font-weight: 600;
-  text-transform: uppercase;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   color: var(--muted);
   margin-bottom: 6px;
 }
@@ -1494,8 +1493,7 @@ button.chip.active {
 
 .call-detail-body h4 {
   margin: 10px 0 4px;
-  font-size: var(--fs-xs);
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
@@ -1914,7 +1912,6 @@ select {
 
 .sidebar-title {
   color: var(--muted);
-  letter-spacing: 0.04em;
 }
 
 .history button {
@@ -3009,4 +3006,10 @@ table.results.row-picker-table tr.rp-filters th {
 /* Icons sit on the text line like the symbols they stand for. */
 svg[data-icon] {
   vertical-align: -0.125em;
+}
+
+/* Section titles. */
+h4 {
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }

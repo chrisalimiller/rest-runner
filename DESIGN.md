@@ -77,9 +77,8 @@ typography:
     lineHeight: 1.5
   label:
     fontFamily: "Red Hat Text Variable, Red Hat Text, -apple-system, Segoe UI, sans-serif"
-    fontSize: "11px"
+    fontSize: "12px"
     fontWeight: 600
-    letterSpacing: "0.04em"
   code:
     fontFamily: "JetBrains Mono Variable, JetBrains Mono, ui-monospace, Menlo, Consolas, monospace"
     fontSize: "13px"
@@ -231,7 +230,7 @@ Cool grey ground, one blue, one green, and a status rainbow that always carries 
 - **Title** (600, 15px `--fs-lg`): request name, modal headings (`h3`), quick-open input, status text (Red Hat Display).
 - **Body** (400, 13px `--fs-md`, line-height 1.5): default text, menus, toasts.
 - **Small** (12px `--fs-sm`): summaries, hints, secondary lines, segmented buttons.
-- **Label** (600, 11px `--fs-xs`): section titles are uppercase with 0.04em to 0.6px tracking in muted; method labels are bold, uppercase, 0.04em; chips, counts, kbd and badges use 11px.
+- **Label** (600, 12px `--fs-sm`): section titles, field labels, table heads and panel titles are sentence case and muted, with no letter spacing. Only HTTP method labels (bold uppercase, 0.04em) and the production warnings (the PROD badge and the label on the question before a production run) are in capitals. Dialog and Settings page headings keep the Title style. Chips, counts, kbd and badges use 11px.
 - **Code** (mono, 13px): URL field, key/value inputs, editors, status code, the status bar glyphs, the wordmark (600, 13px).
 
 ### Named Rules
@@ -335,7 +334,7 @@ Quiet and compact. Every interactive element has a hover, a keyboard focus ring 
 - **Sidebar overlay and earlier-sends list:** the sidebar slides over the panes below a 1100px window; the earlier-sends list opens like the method list (no animation).
 
 ### Flow nodes
-- **Style:** 220px wide, surface background, 1px border, 8px radius, 12px text. A kind row shows an 8px dot and an 11px uppercase label in the node colour. Passed and failed nodes get a 15% ok or bad wash; running nodes pulse a blue ring. Edges are muted by default, green when passed, red when failed, purple when the If is true, dashed grey when false, blue for parallel branches. The canvas uses React Flow with its colour variables mapped to app tokens, on dot-grid `--canvas-dot`.
+- **Style:** 220px wide, surface background, 1px border, 8px radius, 12px text. A kind row shows an 8px dot and a 12px sentence-case label in the node colour. Passed and failed nodes get a 15% ok or bad wash; running nodes pulse a blue ring. Edges are muted by default, green when passed, red when failed, purple when the If is true, dashed grey when false, blue for parallel branches. The canvas uses React Flow with its colour variables mapped to app tokens, on dot-grid `--canvas-dot`.
 
 ## Do's and Don'ts
 

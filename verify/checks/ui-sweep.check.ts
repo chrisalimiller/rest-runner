@@ -1,5 +1,5 @@
 // The app-wide findings of the 0.3.10 UI review: icons (U25), times and dates (U28), green buttons and small
-// windows (R01, R25, R32). The scans visit every section and main dialog, so they also catch new ones.
+// windows (R01, R25, R32), and labels (U24). The scans visit every section and main dialog, so they also catch new ones.
 import type { Flow, FlowNode } from "../../src/lib/flows/types";
 import type { Tool } from "../../src/lib/tools/types";
 import { assertion, expect, request, saved, suite, test, testCase, type Seed } from "../check";
@@ -115,6 +115,10 @@ async function everyView(app: App, visit: (name: string) => Promise<void>) {
   await visit("testing-case");
   await root.getByRole("button", { name: "Open report" }).first().click();
   await visit("testing-report");
+  // One case's own result, with its badge and checks.
+  await root.locator("table.test-results tbody tr").first().click();
+  await expect(root.locator(".pill").filter({ hasText: /^(pass|fail)$/i }).first()).toBeVisible();
+  await visit("testing-result");
   await root.getByRole("button", { name: /Back to/ }).click();
   await dialog("run-settings", () => root.getByRole("button", { name: /Run settings/ }).click());
 
@@ -360,4 +364,56 @@ test("R01 the working area keeps most of a 900x600 window", async ({ app, api })
   await app.root.getByRole("tab", { name: /Scripts/ }).first().click();
   await app.shot("R01-requests-900");
   expect((await app.root.locator(".request-col .cm-editor").first().boundingBox())!.height).toBeGreaterThan(100);
+});
+
+// ---- U24: labels ----
+
+/** Labels in capitals or with letter spacing (HTTP methods and the PROD warning stay), and section titles and table heads that are not 12px muted. */
+const shouting = (app: App) =>
+  app.page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.cssText = "color: var(--muted); font-size: var(--fs-sm)";
+    const muted = getComputedStyle(probe).color;
+    const small = getComputedStyle(probe).fontSize;
+    probe.remove();
+    const found: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>("body *")) {
+      if (!el.checkVisibility({ visibilityProperty: true }) || el.closest("svg, .cm-editor, pre")) continue;
+      const text = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("").trim();
+      if (!text) continue;
+      const style = getComputedStyle(el);
+      const what = `${text.slice(0, 40)} <${el.tagName.toLowerCase()} class="${el.className}">`;
+      // A method (GET, DELETE) and the PROD badge are meant to stand out.
+      if (el.closest(".method, .method-select, .method-option, .env-prod-badge, .production-confirm-label")) continue;
+      if (style.textTransform !== "none") found.push(`transformed: ${what}`);
+      if (style.letterSpacing !== "normal" && style.letterSpacing !== "0px" && parseFloat(style.letterSpacing) > 0) found.push(`spaced: ${what}`);
+      if (/\b(PASS|FAIL|PASSED|FAILED)\b/.test(text)) found.push(`capitals: ${what}`);
+      // The h4 that heads a Settings page is that page's title, like a dialog heading.
+      if (el.matches("thead th, h4") && !el.matches(".update-body h4") && (style.fontSize !== small || style.color !== muted)) found.push(`title or table head ${style.fontSize} ${style.color}: ${what}`);
+    }
+    return [...new Set(found)];
+  });
+
+test("U24 labels are sentence case, 12px, muted and unspaced", async ({ app, api }) => {
+  test.setTimeout(120_000);
+  answers(api);
+  await app.page.setViewportSize({ width: 1280, height: 850 });
+  await app.open(seed());
+  const found: string[] = [];
+  await everyView(app, async (view) => {
+    found.push(...(await shouting(app)).map((t) => `${view}: ${t}`));
+  });
+  expect(found).toEqual([]);
+});
+
+test("U24 pictures", async ({ app, api }) => {
+  answers(api);
+  await app.page.setViewportSize({ width: 1280, height: 850 });
+  await app.open(seed());
+  await app.root.getByText("Add person", { exact: true }).first().click();
+  await app.root.getByRole("button", { name: /^Send/ }).click();
+  await app.root.getByRole("tab", { name: /Scripts/ }).last().click();
+  await expect(app.root.getByText("is down")).toBeVisible();
+  await app.command("Toggle Variables panel");
+  await app.shot("U24");
 });

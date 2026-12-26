@@ -514,10 +514,8 @@
 
 .shortcuts-group {
   margin: 14px 0 4px;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 500;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
   color: var(--muted);
 }
 

@@ -48,7 +48,7 @@ export function CallDetail({ entry }: { entry: RunEntry }) {
         <span className="muted">{res ? res.durationMs : o.ok ? 0 : o.durationMs} ms</span>
         {res && <span className="muted">{formatBytes(res.sizeBytes)}</span>}
         {o.certificate && <span className="muted" title={`Sent with the certificate "${o.certificate.name}"`}><LockIcon size={11} /> {certificateLabel(o.certificate)}</span>}
-        <span className={`pill ${entry.failed ? "bad" : "ok"}`}>{entry.failed ? "FAIL" : "PASS"}</span>
+        <span className={`pill ${entry.failed ? "bad" : "ok"}`}>{entry.failed ? "Fail" : "Pass"}</span>
       </div>
       <div className="tabs">
         <button className={tab === "overview" ? "active" : ""} onClick={() => setTab("overview")}>
