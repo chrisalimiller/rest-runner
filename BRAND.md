@@ -26,6 +26,10 @@ The mark is a runner between JSON braces. Beside it, the name is set in monospac
 - Don't color the runner purple.
 - In the UI, use the mark at least 20px tall. For anything smaller, use the app icon.
 
+## Beta
+
+REST Runner Beta says so in the top bar (a "Beta" chip under the wordmark) and on its icon. The icons come from `brand/app-icon-beta.svg` and `brand/app-icon-beta-macos.svg`. `node scripts/beta-icons.mjs` rebuilds both from the normal tiles, and `src-tauri/icons` from them. Do not run the commands below on this branch: they put the normal icon back.
+
 ## App icons
 
 After changing `brand/app-icon.png`, regenerate the desktop icons and commit the output:

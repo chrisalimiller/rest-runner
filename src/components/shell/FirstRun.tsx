@@ -1,5 +1,6 @@
 import { useRef, useState, type CSSProperties } from "react";
 import sample from "../../assets/sample-workspace.json";
+import { APP_NAME } from "../../lib/identity";
 import { useFocusTrap } from "../useFocusTrap";
 import { DialogTitleBar } from "./WindowControls";
 import { useExitTransition } from "../useExitTransition";
@@ -41,7 +42,7 @@ export function FirstRun({ onDone }: Props) {
   return (
     <div className="first-run rr-first-run" data-state="open" ref={root} role="dialog" aria-modal="true" aria-labelledby="first-run-title">
       <div className="first-run-card" ref={card}>
-        <h1 id="first-run-title" className="rr-stagger-item rr-lead" style={delay(0)}>Welcome to REST Runner</h1>
+        <h1 id="first-run-title" className="rr-stagger-item rr-lead" style={delay(0)}>Welcome to {APP_NAME}</h1>
         <p className="muted rr-stagger-item rr-support" style={delay(50)}>Send requests, run them against a CSV, check the responses, and chain it all into flows. How do you want to start?</p>
         <div className="first-run-choices">
           <button className="first-run-choice rr-stagger-item" style={delay(90)} onClick={() => fileInput.current?.click()}>
