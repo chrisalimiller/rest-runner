@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ENV_COLORS, ENV_COLOR_VARS, loadEnvironments, looksUnprotected, newEnvironment, renameEnvironment, type Environment, type EnvColor } from "../lib/environments";
-import { addMissingVar, buildMatrix, findDuplicateNames, joinRowNumbers, removeVar, restoreVar, revealKey, setVarValue } from "../lib/envVars";
+import { ENV_COLORS, ENV_COLOR_VARS, looksUnprotected, newEnvironment, renameEnvironment, type Environment, type EnvColor } from "../lib/environments";
+import { deleteEnvironment, deleteVariable, type UndoableDelete } from "../lib/envUndo";
+import { addMissingVar, buildMatrix, findDuplicateNames, joinRowNumbers, revealKey, setVarValue } from "../lib/envVars";
 import { filterEnvs } from "../lib/envPicker";
 import { openImportDialog } from "../lib/importDialog";
 import { EnvCompare } from "./EnvCompare";
@@ -9,13 +10,15 @@ import { AlertIcon, SearchIcon, CloseIcon } from "./shell/Icons";
 import { Modal } from "./shell/Modal";
 import { Segmented } from "./shell/Segmented";
 import { useToast } from "./shell/Toast";
+import type { EnvironmentsChange } from "./useEnvironments";
 import "./dlg.css";
 import "./environmentEditor.css";
 
 interface Props {
   environments: Environment[];
   activeId: string | null;
-  onChange: (environments: Environment[]) => void;
+  /** A function is applied at once, to the list the app holds then, even after this dialog has closed. */
+  onChange: (change: EnvironmentsChange) => void;
   onClose: () => void;
   /** Open on the environment holding this variable row and put the cursor in its value. */
   focusVarId?: string;
@@ -32,17 +35,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** A dialog for adding, renaming, editing and deleting environments, and comparing their variables. */
 export function EnvironmentEditor({ environments, activeId, onChange, onClose, focusVarId }: Props) {
   const toast = useToast();
-  const latest = useRef(environments);
-  latest.current = environments;
-  const open = useRef(true);
-  useEffect(() => {
-    open.current = true;
-    return () => {
-      open.current = false;
-    };
-  }, []);
-  /** The list as it is now, for an Undo clicked later. Once the dialog has closed, storage has the newest one. */
-  const current = () => (open.current ? latest.current : loadEnvironments());
   const body = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(
     () => environments.find((e) => focusVarId && e.vars.some((v) => v.id === focusVarId))?.id ?? activeId ?? environments[0]?.id ?? null,
@@ -98,31 +90,37 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
     setSelectedId(copy.id);
   };
 
-  const remove = (env: Environment) => {
-    const index = environments.findIndex((e) => e.id === env.id);
-    const rest = environments.filter((e) => e.id !== env.id);
-    onChange(rest);
-    setSelectedId(rest[0]?.id ?? null);
+  const offerUndo = (message: string, deleted: UndoableDelete, restored?: () => void) =>
     toast.show({
-      message: `Deleted environment "${env.name || "(unnamed)"}"`,
+      message,
+      onExpire: deleted.expire,
       onUndo: () => {
-        const cur = current();
-        if (cur.some((e) => e.id === env.id)) return;
-        onChange([...cur.slice(0, index), env, ...cur.slice(index)]);
-        setSelectedId(env.id);
+        let done = false;
+        onChange((current) => {
+          const next = deleted.undo(current);
+          done = next !== null;
+          return next ?? current;
+        });
+        if (done) restored?.();
+        return done;
       },
     });
+
+  const remove = (env: Environment) => {
+    const deleted = deleteEnvironment(environments, env.id);
+    if (!deleted) return;
+    onChange(deleted.environments);
+    setSelectedId(deleted.environments[0]?.id ?? null);
+    offerUndo(`Deleted environment "${env.name || "(unnamed)"}"`, deleted, () => setSelectedId(env.id));
   };
 
   const removeVariable = (envId: string, rowId: string) => {
-    const out = removeVar(environments, envId, rowId);
-    if (!out) return;
-    onChange(out.environments);
+    const name = environments.find((e) => e.id === envId)?.vars.find((v) => v.id === rowId)?.key;
+    const deleted = deleteVariable(environments, envId, rowId);
+    if (!deleted) return;
+    onChange(deleted.environments);
     setRevealed((r) => new Set([...r].filter((key) => key !== revealKey(envId, rowId))));
-    toast.show({
-      message: `Deleted variable "${out.removed.row.key || "(unnamed)"}"`,
-      onUndo: () => onChange(restoreVar(current(), out.removed)),
-    });
+    offerUndo(`Deleted variable "${name || "(unnamed)"}"`, deleted);
   };
 
   const swatches = useRef<HTMLDivElement>(null);

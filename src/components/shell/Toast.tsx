@@ -11,8 +11,8 @@ export const TOAST_MS = 8000;
 
 export interface ToastOptions {
   message: string;
-  /** Shows an Undo button; clicking it runs this and dismisses the toast. */
-  onUndo?: () => void;
+  /** Shows an Undo button; clicking it runs this and dismisses the toast, unless it answers false: nothing was restored. */
+  onUndo?: () => unknown;
   /** A second button beside Undo; clicking it runs this and dismisses the toast. */
   action?: { label: string; onAction: () => void };
   /** Runs when the toast goes away without Undo (use it for deletes that must wait, such as saved runs). */
@@ -201,11 +201,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     const item = live.current.get(id);
     if (!item) return;
     live.current.delete(id);
+    if (undone && item.onUndo?.() === false) {
+      live.current.set(id, item);
+      return;
+    }
     // The button that had focus is about to go.
     if (region.current?.contains(document.activeElement)) leaveNotices(cameFrom.current);
     setShown(shown.current.filter((i) => i.id !== id));
-    if (undone) item.onUndo?.();
-    else item.onExpire?.();
+    if (!undone) item.onExpire?.();
   }, [setShown]);
 
   // Anything still waiting when the app closes counts as expired.

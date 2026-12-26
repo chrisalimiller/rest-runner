@@ -245,12 +245,13 @@ body.dragging-split {
   background: var(--bg-inset);
 }
 
-/* Dialogs and sheets keep clear of the title bar, so none of their own controls sits under the window buttons. */
-.custom-titlebar .modal-backdrop:not(.quick-open-backdrop) {
+/* Dialogs and sheets keep clear of the title bar, so none of their own controls sits under the window buttons.
+   While the notice about refused saves is up, its own rules place dialogs lower still. */
+.custom-titlebar body:not(:has(.save-failure)) .modal-backdrop:not(.quick-open-backdrop) {
   padding-top: var(--topbar-h);
 }
 
-.custom-titlebar .modal-backdrop > .modal[role="dialog"] {
+.custom-titlebar body:not(:has(.save-failure)) .modal-backdrop > .modal[role="dialog"] {
   max-height: calc(100vh - var(--topbar-h) - 8px);
 }
 

@@ -17,7 +17,6 @@ interface Props {
   onToggleReveal: (envId: string, rowId: string) => void;
 }
 
-/** The variables of one environment: Variable, Value, Secret, Show and delete columns under a sticky header. */
 export function EnvVarsTable({ envId, rows, onChange, onRemove, duplicates, revealed, onToggleReveal }: Props) {
   const waiting = useSecretInputsDisabled();
 
