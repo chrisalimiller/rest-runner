@@ -61,6 +61,10 @@ describe("pickLine", () => {
     expect(picks(laid("[5,[6]]")).map((p) => p.suggestedName)).toEqual(["First item", "Item 2, first item"]);
   });
 
+  it("names a value whose own name is blank by its path", () => {
+    expect(picks(laid('{"":1," ":2,"a":{"":3}}')).map((p) => p.suggestedName)).toEqual(['[""]', '[" "]', '.a[""]']);
+  });
+
   it("refuses what a path cannot read back", () => {
     const body = '{"big":9007199254740993,"long":0.12345678901234567890,"ok":9007199254740991,"a]b":1,"o":{"x":1},"l":[],"o":{"y":2},"e":1e400}';
     expect(picks(laid(body)).map((p) => p.path)).toEqual(["$.ok", "$.o.y"]);

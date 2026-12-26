@@ -158,7 +158,8 @@ function ordinal(index: number): string {
 function nameFor(line: Line, path: string): string {
   const items = chain(line.node).flatMap((n) => (typeof n.key === "number" ? [ordinal(n.key)] : []));
   const named = chain(line.node).some((n) => typeof n.key === "string");
-  const base = named ? labelForPath(path) : "";
+  // A blank name would give a column without a title, which is left out everywhere.
+  const base = named ? labelForPath(path).trim() || path.slice(1) : "";
   const full = [base, ...items].filter(Boolean).join(", ");
   return (full.charAt(0).toUpperCase() + full.slice(1)).slice(0, MAX_CAPTURE_LABEL);
 }
