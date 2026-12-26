@@ -102,10 +102,8 @@ const file = JSON.parse(text) as Record<string, any[]>;
 const [, copied] = file.suites[0].cases;
 const links: Record<string, object> = { k1: { requestId: "r-add", overrides: {} }, k2: { requestId: "ex1", overrides: { params: copied.request.params } } };
 
-/** What the beta must hold afterwards: the file, apart from the changes listed here. */
 const expected = {
   collections: file.collections,
-  // A case follows the saved request it was copied from, and holds only the parts that differ.
   "test-suites": file.suites.map((s) => ({ ...s, cases: s.cases.map(({ sourceRequestId: _source, ...c }: { sourceRequestId?: string; id: string; request: object }) => ({ ...c, request: links[c.id] ? { kind: "linked", ...links[c.id] } : { kind: "own", request: c.request } })) })),
   // Secret values go to the keychain.
   environments: file.environments.map((e) => ({ ...e, vars: e.vars.map((v: { secret?: boolean }) => (v.secret ? { ...v, value: "" } : v)) })),

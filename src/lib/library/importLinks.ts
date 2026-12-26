@@ -7,12 +7,7 @@ import { isWholeCase, type ImportedSuite } from "../testing/suites";
 import type { SavedSuite } from "../testing/types";
 import type { Tool } from "../tools/types";
 
-/**
- * What an import does to ids and links. Collections and requests land first and note the id each request and example got.
- * Then the suites, flows and tools of the same file are pointed at those ids.
- */
-
-/** From the ids in one file to the ids here. Two exports of one workspace use the same ids for different versions, so each file has its own. */
+// Each file needs its own map because exports can reuse ids.
 export interface FileIds {
   requests: Map<string, string>;
   suites: Map<string, string>;
@@ -112,7 +107,6 @@ export interface ExportedRequest {
   node: RequestNode;
 }
 
-/** The requests with these ids, or that hold an example with one, for a file. */
 export function requestsForFile(ids: Iterable<string>, collections: Collection[]): ExportedRequest[] {
   const out = new Map<string, ExportedRequest>();
   for (const id of ids) {
@@ -125,7 +119,6 @@ export function requestsForFile(ids: Iterable<string>, collections: Collection[]
 
 export const linkedRequestIds = (suites: readonly SavedSuite[]): string[] => suites.flatMap((s) => s.cases.flatMap((c) => (c.request.kind === "linked" ? [c.request.requestId] : [])));
 
-/** The requests in a file, checked and with what is missing filled in. */
 export function cleanCarried(input: unknown): ExportedRequest[] {
   return (Array.isArray(input) ? (input as Partial<ExportedRequest>[]) : []).flatMap((r) => {
     if (!r || typeof r !== "object") return [];
@@ -190,8 +183,7 @@ export function landCarried(collections: Collection[], requests: readonly Export
   return { collections: next, added, updated, changed };
 }
 
-/** Adds a node under a collection and folder path found (or made) by name. */
-export function addByPath(collections: Collection[], collectionName: string, folderPath: string[], node: RequestNode): Collection[] {
+function addByPath(collections: Collection[], collectionName: string, folderPath: string[], node: RequestNode): Collection[] {
   const list = [...collections];
   let ci = list.findIndex((c) => c.name === collectionName);
   if (ci === -1) {
@@ -240,7 +232,6 @@ export function linkImportedFlow(flow: Flow, ids: FileIds): Flow {
 
 export const linkImportedTool = (tool: Tool, ids: FileIds): Tool => ({ ...tool, calls: tool.calls.map((c) => ({ ...c, requestId: ids.requests.get(c.requestId) ?? c.requestId })) });
 
-/** Puts items in a list. One with the same id is replaced, the others are added. */
 export function mergeById<T extends { id: string }>(current: T[], incoming: T[]): { list: T[]; added: number; replaced: number } {
   const list = [...current];
   let added = 0;

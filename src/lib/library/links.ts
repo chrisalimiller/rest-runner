@@ -3,7 +3,6 @@ import { applyOverrides, linkRequest, requestFinder } from "../testing/caseReque
 import type { CaseRequest, SavedSuite } from "../testing/types";
 import type { RequestDef } from "../types";
 
-/** A case that lost its saved request and keeps it as its own, with the link it had. */
 export interface Settled {
   suiteId: string;
   caseId: string;
@@ -32,7 +31,7 @@ export function settleLinks(before: Collection[], after: Collection[], suites: S
   return { suites: settled.length > 0 ? next : suites, settled };
 }
 
-/** For Undo, once the requests are back: links the settled cases again. An edit made since then stays, as an override. */
+// Undo keeps edits made since unlinking as overrides.
 export function relinkSettled(collections: Collection[], suites: SavedSuite[], settled: readonly Settled[]): SavedSuite[] {
   if (settled.length === 0) return suites;
   const find = requestFinder(collections);
@@ -50,7 +49,6 @@ export function relinkSettled(collections: Collection[], suites: SavedSuite[], s
   });
 }
 
-/** Every library change goes through this, so none can take a request away from a case. */
 export function keepLinked<T extends { collections: Collection[]; suites: SavedSuite[] }>(now: T, next: T): T {
   const { suites } = settleLinks(now.collections, next.collections, next.suites);
   return suites === next.suites ? next : { ...next, suites };

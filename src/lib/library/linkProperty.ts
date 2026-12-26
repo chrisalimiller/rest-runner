@@ -7,7 +7,7 @@ import { requestFinder, resolveSuites } from "../testing/caseRequest";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
 import { toSuitesFile } from "../testing/suiteFile";
 import { cleanSuites } from "../testing/suites";
-import type { SavedSuite, TestSuite } from "../testing/types";
+import type { TestSuite } from "../testing/types";
 import { cleanTools } from "../tools/tools";
 import { toToolsFile } from "../tools/toolsFile";
 import { toWorkspaceFile, type Workspace } from "../workspace";
@@ -30,14 +30,13 @@ export async function eachSeed(check: (seed: number) => Promise<void>): Promise<
 
 const reload = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
-/** What the first start of the new version makes of it. */
 export function migrated(w: OldWorkspace): Workspace {
   const collections = cleanCollections(reload(w.collections));
   return { collections, environments: [], suites: cleanSuites(reload(w.suites), requestFinder(collections)), flows: cleanFlows(reload(w.flows)), tools: cleanTools(reload(w.tools)) };
 }
 
 /** Written to storage and read back before it runs, as the app does it. */
-export function newSide(w: Workspace): Runnable {
+function newSide(w: Workspace): Runnable {
   const collections = cleanCollections(reload(w.collections));
   const suites = resolveSuites(cleanSuites(reload(w.suites), requestFinder(collections)), collections);
   return { suites, flows: cleanFlows(reload(w.flows)), tools: cleanTools(reload(w.tools)), find: lookup(collections) };
@@ -47,9 +46,7 @@ type Vars = Record<string, string>;
 function same(seed: number, was: unknown, is: unknown): void {
   if (JSON.stringify(was) !== JSON.stringify(is)) expect(is, `seed ${seed}`).toEqual(was);
 }
-const cases = (suites: SavedSuite[]) => suites.flatMap((s) => s.cases);
 
-/** True when the workspace sends the same before and after the migration. */
 export async function migrationHolds(seed: number): Promise<boolean> {
   const g = new Gen(rng(seed));
   const w = g.workspace();
@@ -63,7 +60,7 @@ export async function checkMigration(seed: number, kinds: Record<string, number>
   const w = g.workspace();
   const vars = g.vars();
   const next = migrated(w);
-  for (const c of cases(next.suites)) {
+  for (const c of next.suites.flatMap((s) => s.cases)) {
     const kind = c.request.kind === "own" ? "own" : Object.keys(c.request.overrides).length > 0 ? "overrides" : "linked";
     kinds[kind] = (kinds[kind] ?? 0) + 1;
   }
@@ -101,7 +98,6 @@ export async function checkDelete(seed: number): Promise<number> {
   return s.settled.length;
 }
 
-/** The workspace some time later: requests edited and removed. */
 function edited(g: Gen, w: OldWorkspace): OldWorkspace {
   const copy = structuredClone(w);
   const walk = (items: Collection["items"]): Collection["items"] =>
@@ -117,7 +113,6 @@ const oldFile = (w: OldWorkspace) => JSON.stringify({ app: "rest-runner", kind: 
 
 type Named = { id: string; name: string };
 
-/** Runs what an import landed under the file's names, and compares it with what the same items sent where they came from. */
 async function checkLanded(seed: number, origin: OldWorkspace, vars: Vars, here: Workspace, now: Workspace, choices: ImportChoice[], parts: { suites: boolean; flows: boolean; tools: boolean }): Promise<void> {
   const side = newSide(now);
   const take = <T extends Named>(list: T[], mine: Named[], file: Named[]): T[] =>
@@ -179,7 +174,6 @@ export async function checkImport(seed: number): Promise<void> {
   }
 }
 
-/** The same for a suites, flows and tools file, which bring only the requests they use. */
 export async function checkOwnFiles(seed: number): Promise<void> {
   const g = new Gen(rng(seed), "f");
   const origin = g.workspace();

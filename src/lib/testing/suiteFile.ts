@@ -17,7 +17,6 @@ export interface SuitesFile {
   version: 1 | 2 | 3;
   exportedAt: string;
   suites: (SavedSuite | TestSuite)[];
-  /** The saved requests the cases link to. */
   requests?: ExportedRequest[];
 }
 
@@ -35,7 +34,6 @@ export function toSuitesFile(suites: SavedSuite[], collections: Collection[]): s
   return JSON.stringify(file, null, 2);
 }
 
-/** What a suites file holds, checked. Its cases have the requests they sent where the file was written. */
 export function readSuitesFile(data: Record<string, unknown>): { suites: ImportedSuite[]; requests: ExportedRequest[] } {
   assertFileVersionReadable(data.version, SUITES_FILE_VERSION);
   validateImportedMethods([data.suites, data.requests]);
@@ -43,7 +41,6 @@ export function readSuitesFile(data: Record<string, unknown>): { suites: Importe
   return { suites: cleanImportedSuites(data.suites, carriedFinder(requests)), requests };
 }
 
-/** Merges suites from an exported file. A suite with the same id is replaced; others are added. So are the requests they link to, if they are not here. */
 export function importSuitesFile(text: string, current: { suites: SavedSuite[]; collections: Collection[] }): { suites: SavedSuite[]; collections: Collection[]; added: number; replaced: number; requests: [added: number, updated: number] } {
   let data: Partial<SuitesFile>;
   try {

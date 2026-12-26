@@ -64,7 +64,6 @@ async function sentBy(run: (send: (r: PreparedRequest) => Promise<SendOutcome>) 
   return JSON.parse(JSON.stringify(sent));
 }
 
-/** What the items that the import brought send now, by the name they have in the file. */
 async function sendsOf(before: Workspace, now: Workspace, kinds: ("suites" | "flows" | "tools")[]) {
   const suites = resolveSuites(now.suites, now.collections);
   const findRequest = (id: string) => {

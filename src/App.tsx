@@ -1247,7 +1247,6 @@ export default function App({ active = true, shell, command }: Props) {
     if (!taken) return;
     const { settled } = settleLinks(before.collections, taken.collections, before.suites);
     setCollections((c) => remove(c, a.id));
-    // The cases that link to it need room for their own copy.
     if (locate(latestCollections(), a.id)) {
       notify(`Could not delete ${a.label}: local storage is full.`);
       return;

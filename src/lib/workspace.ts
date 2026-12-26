@@ -31,7 +31,7 @@ import { flowUsesCaptures, flowUsesLoopFeatures } from "./flows/loopRows";
 import { assertFileVersionReadable, containsGraphql } from "./graphql";
 
 /** Versions 5, 6, 7 and 8 add GraphQL, CSV Loop settings, response capture, and cases that link to a saved request. */
-export const WORKSPACE_FILE_VERSION = 8;
+const WORKSPACE_FILE_VERSION = 8;
 
 /**
  * File format for exporting and importing a whole workspace: collections,
@@ -254,8 +254,7 @@ export function importWorkspace(text: string, current: Workspace): WorkspaceImpo
   };
 }
 
-/** What a REST Runner file of any kind and version holds, checked, before anything lands here. */
-export interface FileContents {
+interface FileContents {
   collections: Collection[];
   environments: Environment[];
   suites: ImportedSuite[];

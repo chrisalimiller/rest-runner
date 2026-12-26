@@ -33,7 +33,6 @@ export interface OldWorkspace {
   tools: Tool[];
 }
 
-export const NAMES = ["host", "id", "token", "seen", "nope"];
 
 export class Gen {
   private n = 0;
@@ -58,7 +57,6 @@ export class Gen {
       () => ({ type: "apikey", key: this.pick(["", "X-Key", "k"]), value: this.text(), addTo: this.pick(["header", "query"] as const) }),
     ])();
 
-  // Scripts read the request and turn what they saw into a variable that later sends use.
   script = () => this.pick([undefined, "", "", "set seen=body", "set token=url", "set id=headers", "fail", "log method"]);
 
   bodyFields = (): Partial<RequestDef> => ({
@@ -238,14 +236,13 @@ export class Gen {
   workspace = (): OldWorkspace => {
     const collections = Array.from({ length: 1 + this.int(2) }, (_, i): Collection => ({ id: this.id(), name: `Col${i}`, items: this.tree(2) }));
     const sources = collections.flatMap((c) => this.requestsIn(c.items));
-    // A removed source, and once in a while an id that is a collection and not a request.
     const gone = this.request();
     const forCases = [...sources, ...(this.chance(0.3) ? [gone] : []), ...(this.chance(0.05) ? [{ ...gone, id: collections[0].id }] : [])];
     const suites = Array.from({ length: 1 + this.int(2) }, (_, i) => this.suite(forCases, i));
     return { collections, suites, flows: Array.from({ length: this.int(3) }, (_, i) => this.flow(sources, suites, i)), tools: Array.from({ length: this.int(2) }, (_, i) => this.tool(sources, i)) };
   };
 
-  vars = (): Vars => Object.fromEntries(NAMES.slice(0, 4).filter(() => this.chance(0.7)).map((n) => [n, this.pick(["v1", "v2", "a b", "http://h", '"q"'])]));
+  vars = (): Vars => Object.fromEntries(["host", "id", "token", "seen"].filter(() => this.chance(0.7)).map((n) => [n, this.pick(["v1", "v2", "a b", "http://h", '"q"'])]));
 }
 
 function hash(text: string): number {
@@ -254,7 +251,6 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
-/** What to run: today's shapes, with whole requests in the cases. */
 export interface Runnable {
   suites: TestSuite[];
   flows: Flow[];
@@ -262,7 +258,6 @@ export interface Runnable {
   find: (id: string) => RequestDef | null;
 }
 
-/** How flows and tools find their request, on both sides: links are only for cases. */
 export function lookup(collections: Collection[]): (id: string) => RequestDef | null {
   return (id) => {
     const at = locate(collections, id);
@@ -276,7 +271,6 @@ export function oldSide(w: OldWorkspace): Runnable {
   return { suites, flows, tools, find: lookup(cleanCollections(rest.collections)) };
 }
 
-/** Stands in for the sandbox: reads the request, sets variables, can fail. Notes the code and all it was given. */
 function fakeScripts(log: unknown[]): ScriptRunner {
   return async (code, ctx) => {
     log.push(["script", code, structuredClone(ctx)]);

@@ -5,11 +5,6 @@ import { isHttpMethod, type RequestDef } from "../types";
 import { BODY_FIELDS, differingParts, partsOf } from "./requestSame";
 import type { CaseRequest, RequestOverrides, SavedCase, SavedSuite, TestCase, TestSuite } from "./types";
 
-/**
- * A stored case links to its saved request and holds only the parts it changes, or it holds a request of its own.
- * Everything that sends, shows or reports a case works with the whole request, from `resolveCase`.
- */
-
 export type FindRequest = (id: string) => RequestDef | null;
 
 /** Saved requests and examples by id. An example is named after its request too, as in the pickers. */
@@ -39,7 +34,7 @@ export function applyOverrides(source: RequestDef, o: RequestOverrides, id: stri
   if (headers) out.headers = headers;
   if (auth) out.auth = auth;
   if (body) {
-    // Cleared first: a field that is missing from the override must not come from the saved request.
+    // Omitted fields in a body override must stay omitted.
     for (const k of BODY_FIELDS) delete (out as Partial<RequestDef>)[k];
     Object.assign(out, body);
   }
@@ -51,21 +46,20 @@ export function applyOverrides(source: RequestDef, o: RequestOverrides, id: stri
   return out;
 }
 
-/** The link that sends exactly `request`, or `request` itself when no link does. Checked in the form that is read back from storage. */
 function linkOrOwn(request: RequestDef, requestId: string, source: RequestDef, overrides: RequestOverrides): CaseRequest {
+  // Check overrides after a JSON round trip, as they will be read from storage.
   const stored = JSON.parse(JSON.stringify(overrides)) as RequestOverrides;
   return differingParts(applyOverrides(source, stored, request.id), request).length === 0 ? { kind: "linked", requestId, overrides: stored } : { kind: "own", request };
 }
 
-/** Links a whole request to the saved one it came from. What differs is kept as overrides. */
 export function linkRequest(request: RequestDef, sourceId: string | undefined, find: FindRequest): CaseRequest {
-  const source = typeof sourceId === "string" ? find(sourceId) : null;
+  if (typeof sourceId !== "string") return { kind: "own", request };
+  const source = find(sourceId);
   if (!source) return { kind: "own", request };
   const parts = partsOf(request);
-  return linkOrOwn(request, sourceId!, source, Object.fromEntries(differingParts(request, source).map((p) => [p, parts[p]])));
+  return linkOrOwn(request, sourceId, source, Object.fromEntries(differingParts(request, source).map((p) => [p, parts[p]])));
 }
 
-/** A case with its whole request, as stored before 0.4 or new in the editor, in the form that is stored now. It sends the same. */
 export function migrateCase(old: TestCase, find: FindRequest): SavedCase {
   const { request, sourceRequestId, blocked, ...rest } = old;
   // A copy of a case that cannot be sent must not start to send an empty request.
@@ -91,14 +85,9 @@ export function resolveSuites(suites: SavedSuite[], collections: readonly Collec
   return suites.map((s) => resolveSuite(s, find));
 }
 
-/**
- * What to store after an edit of a case that was shown whole. Only the parts that were edited change: one that is now as in the
- * saved request follows it again.
- */
+// Editing a part back to the saved value clears its override.
 export function editCase(saved: SavedCase, next: TestCase, find: FindRequest): SavedCase {
   const { request, sourceRequestId: _source, blocked: _blocked, ...rest } = next;
-  void _source;
-  void _blocked;
   const was = saved.request;
   const edited = differingParts(request, resolveCase(saved, find).request);
   if (was.kind === "own") return { ...rest, request: { kind: "own", request } };
@@ -115,13 +104,12 @@ export function editCase(saved: SavedCase, next: TestCase, find: FindRequest): S
   return { ...rest, request: linkOrOwn(request, was.requestId, source, overrides) };
 }
 
-/** `editCase` for every case of a suite. Cases that are new in `next` are linked to the request they were made from. */
 export function editSuite(saved: SavedSuite, next: TestSuite, find: FindRequest): SavedSuite {
   const by = new Map(saved.cases.map((c) => [c.id, c]));
   return { ...next, cases: next.cases.map((c) => (by.has(c.id) ? editCase(by.get(c.id)!, c, find) : migrateCase(c, find))) };
 }
 
-/** A stored or imported `CaseRequest`, or null when it cannot be used. One broken part is not dropped alone: the case would then send another request. */
+// Dropping one invalid override could make the case send a different request.
 export function cleanCaseRequest(x: unknown): CaseRequest | null {
   if (!isPlainObject(x)) return null;
   if (x.kind === "own") {
