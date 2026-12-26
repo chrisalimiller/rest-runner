@@ -1,5 +1,5 @@
 import { Handle, NodeResizer, Position, useStore, type Node, type NodeProps } from "@xyflow/react";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext } from "react";
 import { NODE_TYPE_LABELS } from "../../lib/flows/flows";
 import { CANVAS_STATUS_LABELS, type CanvasStatus } from "../../lib/flows/nodeAccessibility";
 import { COMPACT_ZOOM } from "../../lib/flows/view";
@@ -35,6 +35,12 @@ export const CanvasActions = createContext<{
   /** Open the step picker for an output; `anchor` is where the "+" is on screen. */
   onAdd: (nodeId: string, output: FlowOutput, anchor: { x: number; y: number }) => void;
 }>({ onNoteText: () => {}, onNoteResize: () => {}, readOnly: false, onAdd: () => {} });
+
+/**
+ * Each sticky note's text, straight from the flow. React Flow hands node data over a render late, which would send
+ * the caret to the end of a note being typed in.
+ */
+export const NoteTexts = createContext<ReadonlyMap<string, string>>(new Map());
 
 const OUTPUT_LABELS: Record<FlowOutput, string> = {
   next: "",
@@ -159,9 +165,7 @@ export function StepNodeView({ data, selected }: NodeProps<StepRFNode>) {
 export function NoteNodeView({ data, selected }: NodeProps<NoteRFNode>) {
   const node = data.node as NoteNode;
   const actions = useContext(CanvasActions);
-  // React Flow hands the new text back a render late, which would send the caret to the end.
-  const [draft, setDraft] = useState({ from: node.text, text: node.text });
-  if (draft.from !== node.text) setDraft({ from: node.text, text: node.text });
+  const text = useContext(NoteTexts).get(node.id) ?? node.text;
   return (
     <div className={`flow-note ${selected ? "selected" : ""}`}>
       <NodeResizer
@@ -175,13 +179,10 @@ export function NoteNodeView({ data, selected }: NodeProps<NoteRFNode>) {
       <div className="flow-note-grip" title="Drag to move" />
       <textarea
         className="flow-note-text nodrag nowheel"
-        value={draft.text}
+        value={text}
         placeholder="Write a note…"
         readOnly={actions.readOnly}
-        onChange={(e) => {
-          setDraft({ from: node.text, text: e.target.value });
-          actions.onNoteText(node.id, e.target.value);
-        }}
+        onChange={(e) => actions.onNoteText(node.id, e.target.value)}
         aria-label="Sticky note"
         spellCheck
       />

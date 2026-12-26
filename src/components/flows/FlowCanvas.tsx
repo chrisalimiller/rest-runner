@@ -29,7 +29,7 @@ import { nodeDetail, type FlowItems } from "../../lib/flows/items";
 import { MULTI_WIRE_OUTPUTS, NODE_OUTPUTS, type Flow, type FlowNode, type FlowNodeType, type FlowOutput } from "../../lib/flows/types";
 import type { FlowProblem } from "../../lib/flows/validate";
 import { StepPicker } from "./StepPicker";
-import { CanvasActions, NoteNodeView, StepNodeView, type StepData } from "./FlowNodeView";
+import { CanvasActions, NoteNodeView, NoteTexts, StepNodeView, type StepData } from "./FlowNodeView";
 
 /** The resolved theme, following data-theme on <html> (falls back to the system setting before it is set). */
 function useResolvedColorMode(): "dark" | "light" {
@@ -418,6 +418,7 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     }),
     [update, readOnly],
   );
+  const noteTexts = useMemo(() => new Map(flow.nodes.flatMap((n) => (n.type === "note" ? [[n.id, n.text] as const] : []))), [flow.nodes]);
 
   return (
     <div className="flow-canvas-wrap">
@@ -463,52 +464,54 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
         }}
       >
         <CanvasActions.Provider value={actions}>
-          <ReactFlow
-            nodes={rfNodes}
-            edges={edges}
-            nodeTypes={NODE_TYPES}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
-            isValidConnection={isValidConnection}
-            // Fires on renders too, so it must not move the view.
-            onSelectionChange={({ nodes }) => onSelect(nodes.length === 1 ? nodes[0].id : null)}
-            onNodeClick={(_e, n) => !readOnly && reveal(n.id)}
-            // A click may slip a few pixels and still be a click.
-            nodeClickDistance={3}
-            nodeDragThreshold={3}
-            // Only a person's pan or zoom comes with an event. A pointer that slips a pixel or two during a click is not a pan.
-            onMoveStart={(_event, view) => (moveStart.current = view)}
-            onMove={(event, view) => {
-              const from = moveStart.current;
-              if (event && (view.zoom !== from.zoom || Math.hypot(view.x - from.x, view.y - from.y) > 3)) hold();
-            }}
-            deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
-            nodesDraggable={!readOnly}
-            nodesConnectable={!readOnly}
-            colorMode={colorMode}
-            minZoom={MIN_ZOOM}
-            maxZoom={2}
-          >
-            <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
-            <Controls
-              showInteractive={false}
-              onZoomIn={hold}
-              onZoomOut={hold}
-              onFitView={() => {
-                held.current = false;
-                showDefaultView(true);
+          <NoteTexts.Provider value={noteTexts}>
+            <ReactFlow
+              nodes={rfNodes}
+              edges={edges}
+              nodeTypes={NODE_TYPES}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onConnect={onConnect}
+              isValidConnection={isValidConnection}
+              // Fires on renders too, so it must not move the view.
+              onSelectionChange={({ nodes }) => onSelect(nodes.length === 1 ? nodes[0].id : null)}
+              onNodeClick={(_e, n) => !readOnly && reveal(n.id)}
+              // A click may slip a few pixels and still be a click.
+              nodeClickDistance={3}
+              nodeDragThreshold={3}
+              // Only a person's pan or zoom comes with an event. A pointer that slips a pixel or two during a click is not a pan.
+              onMoveStart={(_event, view) => (moveStart.current = view)}
+              onMove={(event, view) => {
+                const from = moveStart.current;
+                if (event && (view.zoom !== from.zoom || Math.hypot(view.x - from.x, view.y - from.y) > 3)) hold();
               }}
-            />
-            {!readOnly && flow.nodes.length > 1 && (
-              <Panel position="top-right">
-                <button className="secondary tidy-btn" onClick={tidy} title="Arrange the steps left to right. You can undo it.">
-                  Tidy layout
-                </button>
-              </Panel>
-            )}
-            {size.width >= MINIMAP_MIN_WIDTH && <MiniMap pannable zoomable className="flow-minimap" style={{ width: 150, height: 96 }} nodeBorderRadius={4} />}
-          </ReactFlow>
+              deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
+              nodesDraggable={!readOnly}
+              nodesConnectable={!readOnly}
+              colorMode={colorMode}
+              minZoom={MIN_ZOOM}
+              maxZoom={2}
+            >
+              <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
+              <Controls
+                showInteractive={false}
+                onZoomIn={hold}
+                onZoomOut={hold}
+                onFitView={() => {
+                  held.current = false;
+                  showDefaultView(true);
+                }}
+              />
+              {!readOnly && flow.nodes.length > 1 && (
+                <Panel position="top-right">
+                  <button className="secondary tidy-btn" onClick={tidy} title="Arrange the steps left to right. You can undo it.">
+                    Tidy layout
+                  </button>
+                </Panel>
+              )}
+              {size.width >= MINIMAP_MIN_WIDTH && <MiniMap pannable zoomable className="flow-minimap" style={{ width: 150, height: 96 }} nodeBorderRadius={4} />}
+            </ReactFlow>
+          </NoteTexts.Provider>
         </CanvasActions.Provider>
         {!readOnly && flow.nodes.length === 1 && flow.nodes[0].type === "start" && flow.edges.length === 0 && (
           <p className="flow-canvas-hint muted">Add a Run step after Start: click the + next to it.</p>
