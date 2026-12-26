@@ -1,7 +1,8 @@
 // The app-wide polish of the 0.3.10 UI review in places the other checks do not reach: other clocks, midnight,
 // the flow canvas from the keyboard, a sticky note's Undo, and a drop in the middle of a suite description.
+import fs from "node:fs";
 import type { Flow, FlowNode } from "../../src/lib/flows/types";
-import { expect, request, suite, test, type App, type Seed } from "../check";
+import { assertion, expect, request, suite, test, testCase, type App, type Seed } from "../check";
 
 const start: FlowNode = { id: "start", type: "start", position: { x: 80, y: 160 } };
 const openFlow = (nodes: FlowNode[], edges: Flow["edges"] = []): Seed => ({ section: "flows", flows: [{ id: "one", name: "One", description: "", nodes, edges } satisfies Flow], more: { "flow-open": "one" } });
@@ -128,4 +129,71 @@ test("lines dropped in the middle of a suite description go in there, and Undo t
   await expect(field).toHaveValue(/^Runs.*X Y.*row\.$/);
   await app.page.keyboard.press("Control+z");
   await expect(field).toHaveValue("Runs once for each row.");
+});
+
+// ---- found in the review of the shell and dialogs pull request: these fail at 6194909 ----
+
+test("dropping lines into a suite description works where document.caretPositionFromPoint is missing", async ({ app }) => {
+  // Safari, and so the macOS app's web view, has it only from 26.2.
+  await app.page.addInitScript(() => {
+    delete (Document.prototype as { caretPositionFromPoint?: unknown }).caretPositionFromPoint;
+  });
+  await app.open({ section: "testing", suites: [{ ...suite("first", "First suite", []), description: "Runs once for each row." }], more: { "test-open-suite": "first" } });
+  const field = await dropText(app, " Twice\nor more.", 0.98);
+  await app.shot("drop-older-webkit");
+  await expect(field).toHaveValue("Runs once for each row. Twice or more.");
+});
+
+const nightly: Flow = {
+  id: "nightly",
+  name: "Nightly",
+  description: "",
+  nodes: [
+    { id: "daily", type: "schedule", position: { x: 80, y: 160 }, schedule: { kind: "daily", time: "21:30" }, enabled: true, environmentId: "local" },
+    { id: "suite", type: "run-suite", position: { x: 340, y: 160 }, suiteId: "smoke", retry: { times: 0, delayMs: 0 } },
+  ],
+  edges: [{ id: "e", source: "daily", sourceHandle: "next", target: "suite" }],
+};
+
+test("the reports of a scheduled flow keep the schedule's time as it was saved", async ({ app, api }, info) => {
+  api.on("GET /local/people", { json: [{ name: "Ada" }] });
+  await app.page.clock.install({ time: new Date("2026-12-25T21:29:50Z") });
+  await app.open({ section: "flows", flows: [nightly], suites: [suite("smoke", "Smoke checks", [testCase("one", "List people", "{{baseUrl}}/people", [assertion("a", "status", "", "eq", "200")])])], more: { "flow-open": "nightly" } });
+  await expect(app.root.locator(".schedule-chip")).toContainText("Daily at");
+  const report = app.root.getByRole("button", { name: /Open report/ }).first();
+  await expect(async () => {
+    await app.page.clock.runFor(5_000);
+    await expect(report).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await report.click();
+  await app.shot("scheduled-report");
+  for (const kind of ["CSV", "HTML"]) {
+    const download = app.page.waitForEvent("download");
+    await app.root.getByRole("button", { name: `Export ${kind} report` }).click();
+    const file = info.outputPath(`report.${kind.toLowerCase()}`);
+    await (await download).saveAs(file);
+    const text = fs.readFileSync(file, "utf8");
+    expect.soft(new Set(text.match(/Daily at \d\d:\d\d(?: [AP]M)?/g)), kind).toEqual(new Set(["Daily at 21:30"]));
+  }
+});
+
+test("the clock on a flow's schedule chip is as wide as it is high", async ({ app }) => {
+  await app.page.setViewportSize({ width: 900, height: 600 });
+  await app.open({ section: "flows", flows: [nightly], more: { "flow-open": "nightly" } });
+  const icon = app.root.locator(".schedule-chip svg").first();
+  await expect(icon).toBeVisible();
+  await app.shot("schedule-chip-900");
+  const { width, height } = (await icon.boundingBox())!;
+  expect(width).toBeCloseTo(height, 0);
+});
+
+test("typing in the middle of a sticky note stays there however fast the keys come", async ({ app }) => {
+  // Two keys within about 12 ms are enough, or 60 ms apart in a flow of 80 steps on a slow computer.
+  const note: Flow["nodes"][number] = { id: "note", type: "note", position: { x: 340, y: 160 }, text: "First last", width: 200, height: 120 };
+  await app.open({ section: "flows", flows: [{ ...nightly, nodes: [note], edges: [] }], more: { "flow-open": "nightly" } });
+  const box = app.root.getByRole("textbox", { name: "Sticky note" });
+  await box.click();
+  await box.evaluate((e) => (e as HTMLTextAreaElement).setSelectionRange(5, 5));
+  await app.page.keyboard.type(" the quick brown fox");
+  await expect(box).toHaveValue("First the quick brown fox last");
 });
