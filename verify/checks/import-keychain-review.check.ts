@@ -53,6 +53,7 @@ test("an import with a secret is refused while the keychain is locked, and works
   await dialog.getByRole("button", { name: "Review", exact: true }).click();
   await dialog.getByRole("button", { name: "Import 1" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Unlock it or allow access to it, then import again. Nothing was changed.");
+  await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 1 });
   await app.shot("locked");
   expect(JSON.stringify(await app.stored("environments"))).not.toContain("With a secret");
   await app.page.evaluate(() => (window as unknown as { __finishReads(): void }).__finishReads());

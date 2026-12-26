@@ -59,6 +59,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 type Done = { kind: "done"; result: CommittedImport } | { kind: "undone" };
 type Stage = "add" | "review";
 
+/** An error can be below a long list. Outside the component, so it runs once for each error and not on every render. */
+const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
+
 /** The one Import dialog: drop files or paste text, review what was found, then import. Nothing is created unless checked. */
 export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
   const [scans, setScans] = useState<ScannedFile[]>([]);
@@ -269,7 +272,7 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
           </>
         )}
         {error && (
-          <p className="import-error" role="alert">
+          <p className="import-error" role="alert" ref={bringIntoView}>
             {error}
           </p>
         )}
@@ -431,7 +434,7 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
           />
         )}
         {error && (
-          <p className="import-error" role="alert">
+          <p className="import-error" role="alert" ref={bringIntoView}>
             {error}
           </p>
         )}
