@@ -127,8 +127,10 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const scrollRef = useRef<HTMLDivElement>(null);
   const previewId = useId();
   const revealPreview = useCallback((preview: HTMLDivElement | null) => {
-    if (!preview) return;
-    preview.scrollIntoView({ block: "start" });
+    const scroll = scrollRef.current;
+    if (!preview || !scroll) return;
+    // Only the pane scrolls: scrollIntoView would also move its clipped ancestors, and the pane switch with them.
+    scroll.scrollTop += preview.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
     preview.focus({ preventScroll: true });
   }, []);
   const retryNoteId = useId();

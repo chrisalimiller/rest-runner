@@ -1183,11 +1183,29 @@ body.dragging-split {
 }
 
 .url-row .send.cancel {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+  display: inline-grid;
+  place-items: center;
   overflow: hidden;
+}
+
+/* The guarded button has a border, so its Cancel keeps one too, or it would be 2px narrower. */
+.url-row .send.cancel.was-guarded {
+  border: 1px solid transparent;
+}
+
+.send.cancel .send-face,
+.send.cancel .send-size {
+  grid-area: 1 / 1;
+}
+
+.send.cancel .send-face {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.send.cancel .send-size {
+  visibility: hidden;
 }
 
 .send.cancel .cancel-runner {

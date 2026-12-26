@@ -48,8 +48,19 @@ test("R01-U03 leaves the script editor usable at minimum window size", async ({ 
   await app.open();
   await app.root.getByRole("tab", { name: "Scripts", exact: true }).click();
   await app.shot("R01-U03");
-  const editor = await app.root.locator("#request-panel .code-editor-frame").boundingBox();
-  expect(editor?.height ?? 0).toBeGreaterThan(140);
+  // Only what can be seen counts: a tall editor behind a clipping pane is no use.
+  const visible = await app.root.locator("#request-panel .code-editor-frame").evaluate((frame) => {
+    let { top, bottom } = frame.getBoundingClientRect();
+    bottom = Math.min(bottom, window.innerHeight);
+    for (let el = frame.parentElement; el; el = el.parentElement) {
+      if (getComputedStyle(el).overflowY === "visible") continue;
+      const box = el.getBoundingClientRect();
+      top = Math.max(top, box.top);
+      bottom = Math.min(bottom, box.bottom);
+    }
+    return bottom - top;
+  });
+  expect(visible).toBeGreaterThan(140);
   await app.root.getByRole("tab", { name: "Response", exact: true }).click();
   await expect(app.root.locator(".response-body.state")).toBeVisible();
   await expect(app.root.getByRole("tab", { name: "Batch run", exact: true })).toBeVisible();

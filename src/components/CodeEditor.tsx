@@ -6,7 +6,7 @@ import { python } from "@codemirror/lang-python";
 import { bracketMatching, HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
 import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { linter, lintGutter, type Diagnostic } from "@codemirror/lint";
-import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
+import { Annotation, Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -429,6 +429,9 @@ function variableHoverExtension(hover: () => VariableHover | undefined): Extensi
   ];
 }
 
+/** Marks text the app puts into the editor, which must not be reported back as the user's edit. */
+const fromApp = Annotation.define<boolean>();
+
 // Mod-Enter is left to the app (Send), so the editor does not also insert a line.
 const editorKeys = defaultKeymap.filter((k) => k.key !== "Mod-Enter");
 
@@ -540,7 +543,7 @@ export function CodeEditor({
           },
         }),
         EditorView.updateListener.of((u) => {
-          if (!u.docChanged) return;
+          if (!u.docChanged || u.transactions.every((tr) => !tr.docChanged || tr.annotation(fromApp))) return;
           unsent.current = u.state.doc.toString();
           if (!frame.current) frame.current = requestAnimationFrame(() => flushRef.current());
         }),
@@ -573,7 +576,7 @@ export function CodeEditor({
     }
     sent.current = [];
     if (v && v.state.doc.toString() !== value) {
-      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } });
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value }, annotations: fromApp.of(true) });
     }
   }, [value]);
 

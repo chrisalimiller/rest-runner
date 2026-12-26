@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newRequest } from "./defaults";
 import { prepareRequest } from "./request";
-import { authConfigured, authSummary, bodyModePatch, bodySummary, countsLabel, loadEditorTab, methodPatch, paramsText, requestSummaryLine, requestTarget, resolvedUrl, placeholderAt, rowCounts, splitPlaceholders } from "./requestSummary";
+import { authConfigured, authSummary, bodyModePatch, bodySummary, countsLabel, loadEditorTab, methodPatch, paramsText, requestSummaryLine, requestTarget, resolvedUrl, placeholderAt, rowCounts, splitPlaceholders, maskSentUrl } from "./requestSummary";
 import type { KeyValue, RequestDef } from "./types";
 
 const row = (key: string, value: string, enabled = true): KeyValue => ({ id: key + value, key, value, enabled });
@@ -160,5 +160,13 @@ describe("bodyModePatch", () => {
     expect(bodyModePatch(req({ method: "GET" }), "graphql")).toEqual({ bodyMode: "graphql", method: "POST" });
     expect(bodyModePatch(req({ method: "PUT" }), "graphql")).toEqual({ bodyMode: "graphql" });
     expect(bodyModePatch(req({ method: "GET" }), "json")).toEqual({ bodyMode: "json" });
+  });
+});
+
+describe("maskSentUrl", () => {
+  const def = { auth: { type: "apikey", key: "api key", value: "{{k}}", addTo: "query" } as const };
+
+  it("hides the Auth key by name, even when its value came from a variable", () => {
+    expect(maskSentUrl("https://u:p@example.test/a?api+key=abc&x=1", def, [])).toBe("https://••••••@example.test/a?api+key=••••••&x=1");
   });
 });
