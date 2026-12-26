@@ -86,3 +86,27 @@ it("a killed measure gives the turns back", async () => {
   (await other)();
   await until(idle);
 }, 30_000);
+
+it("a measure waits for each running check once, however many others are waiting", async () => {
+  // Eight checks at work or waiting. After each one, its worker asks for the next, as a run of many checks does.
+  let stop = false;
+  let finished = 0;
+  const workers = Array.from({ length: 8 }, async () => {
+    while (!stop) {
+      const release = await takeTurn("page");
+      await new Promise((r) => setTimeout(r, 40));
+      release();
+      finished++;
+    }
+  });
+  await until(() => finished >= 8);
+  const before = finished;
+  const release = await takeMeasureTurn();
+  const passed = finished - before;
+  release();
+  stop = true;
+  await Promise.all(workers);
+  // The eight ahead of it, and those that still got in while it asked. Asking for one page after another let 20 or more by.
+  expect(passed).toBeLessThanOrEqual(14);
+  await until(idle);
+}, 30_000);
