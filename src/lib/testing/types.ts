@@ -137,8 +137,10 @@ export interface ScriptOutput {
   vars: Vars;
   /** Set only when the context asked for it. Never saved: sendWithScripts removes it. */
   changes?: VarChange[];
-  /** Set when the script threw or timed out. */
+  /** Set when the script threw, timed out or was stopped. */
   error?: string;
+  /** The user pressed Stop before the script finished, so `error` is not the script's fault. */
+  stopped?: true;
   durationMs: number;
 }
 

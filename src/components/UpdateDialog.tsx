@@ -13,7 +13,10 @@ import { setRainbowBrackets } from "../lib/rainbowBrackets";
 import { useRainbowBrackets } from "./useRainbowBrackets";
 import { setIndentRainbow } from "../lib/indentRainbow";
 import { useIndentRainbow } from "./useIndentRainbow";
-import { DEFAULT_RESPONSE_LIMIT, MAX_RESPONSE_LIMIT, getResponseLimit, setResponseLimit } from "../lib/http";
+import {
+  DEFAULT_REQUEST_TIMEOUT_SECONDS, DEFAULT_RESPONSE_LIMIT, MAX_REQUEST_TIMEOUT_SECONDS, MAX_RESPONSE_LIMIT,
+  getRequestTimeoutSeconds, getResponseLimit, isRequestTimeoutSeconds, setRequestTimeoutSeconds, setResponseLimit,
+} from "../lib/http";
 import "./updateDialog.css";
 
 type SettingsPage = "general" | "shortcuts" | "about";
@@ -28,9 +31,24 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   const indentRainbow = useIndentRainbow();
   const [limit, setLimit] = useState(() => String(getResponseLimit()));
   const [limitError, setLimitError] = useState("");
+  const [timeout, setTimeoutText] = useState(() => String(getRequestTimeoutSeconds()));
+  const [timeoutError, setTimeoutError] = useState("");
+  const [focusField, setFocusField] = useState<"limit" | "timeout" | null>(null);
+  const limitInput = useRef<HTMLInputElement>(null);
+  const timeoutInput = useRef<HTMLInputElement>(null);
   const found = useRef<FoundUpdate | null>(null);
   const supported = canUpdate();
   const working = state.kind === "checking" || state.kind === "downloading" || state.kind === "installing";
+
+  useEffect(() => {
+    if (!focusField) return;
+    const target = focusField === "limit" ? limitInput : timeoutInput;
+    const focus = () => target.current?.focus({ preventScroll: true });
+    focus();
+    target.current?.scrollIntoView({ block: "center" });
+    requestAnimationFrame(focus);
+    setFocusField(null);
+  }, [focusField]);
 
   useEffect(() => {
     let live = true;
@@ -71,10 +89,37 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
 
   const saveLimit = () => {
     const value = Number(limit);
+    if (value === getResponseLimit()) return true;
     if (!Number.isSafeInteger(value) || value < 1 || value > MAX_RESPONSE_LIMIT) {
-      return setLimitError(`Enter a whole number from 1 to ${MAX_RESPONSE_LIMIT.toLocaleString("en-US")}.`);
+      setLimitError(`Enter a whole number from 1 to ${MAX_RESPONSE_LIMIT.toLocaleString("en-US")}.`);
+      return false;
     }
-    setLimitError(setResponseLimit(value) ? "" : "Could not save the limit.");
+    const saved = setResponseLimit(value);
+    setLimitError(saved ? "" : "Could not save the limit.");
+    return saved;
+  };
+
+  const saveTimeout = () => {
+    const seconds = timeout.trim() === "" ? NaN : Number(timeout);
+    if (seconds === getRequestTimeoutSeconds()) return true;
+    if (!isRequestTimeoutSeconds(seconds)) {
+      setTimeoutError("Enter a whole number from 0 to " + MAX_REQUEST_TIMEOUT_SECONDS.toLocaleString("en-US") + ".");
+      return false;
+    }
+    const saved = setRequestTimeoutSeconds(seconds);
+    setTimeoutError(saved ? "" : "Could not save the time limit.");
+    return saved;
+  };
+
+  const close = () => {
+    if (working) return;
+    const limitSaved = saveLimit();
+    const timeoutSaved = saveTimeout();
+    if (limitSaved && timeoutSaved) onClose();
+    else {
+      setPage("general");
+      setFocusField(!limitSaved ? "limit" : "timeout");
+    }
   };
 
   const onInstallClick = (info: UpdateInfo) => {
@@ -83,10 +128,10 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal label="Settings" onClose={() => !working && onClose()} className="update-modal">
+    <Modal label="Settings" onClose={close} className="update-modal">
       <div className="modal-head">
         <div><h3>Settings</h3><p className="settings-subtitle">Manage your REST Runner preferences</p></div>
-        <button className="icon-btn" onClick={onClose} aria-label="Close" disabled={working}>
+        <button className="icon-btn" onClick={close} aria-label="Close" disabled={working}>
           ×
         </button>
       </div>
@@ -125,11 +170,20 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
             <section className="settings-block">
               <label className="update-setting">
                 <span>Response size limit (bytes)</span>
-                <input type="number" min={1} max={MAX_RESPONSE_LIMIT} step={1} value={limit} aria-invalid={limitError ? true : undefined} aria-describedby="response-limit-help"
+                <input ref={limitInput} type="number" min={1} max={MAX_RESPONSE_LIMIT} step={1} value={limit} aria-invalid={limitError ? true : undefined} aria-describedby={limitError ? "response-limit-help response-limit-error" : "response-limit-help"}
                   onChange={(e) => { setLimit(e.target.value); setLimitError(""); }} onBlur={saveLimit} />
               </label>
               <p id="response-limit-help" className="muted small">Largest decoded response body a request may return, up to {MAX_RESPONSE_LIMIT.toLocaleString("en-US")}. Larger responses fail instead of being shown. Default: {DEFAULT_RESPONSE_LIMIT.toLocaleString("en-US")}.</p>
-              {limitError && <p role="alert" className="update-error">{limitError}</p>}
+              {limitError && <p id="response-limit-error" role="alert" className="update-error">{limitError}</p>}
+            </section>
+            <section className="settings-block">
+              <label className="update-setting">
+                <span>Request time limit (seconds)</span>
+                <input ref={timeoutInput} type="number" min={0} max={MAX_REQUEST_TIMEOUT_SECONDS} step={1} value={timeout} aria-invalid={timeoutError ? true : undefined} aria-describedby={timeoutError ? "request-timeout-help request-timeout-error" : "request-timeout-help"}
+                  onChange={(e) => { setTimeoutText(e.target.value); setTimeoutError(""); }} onBlur={saveTimeout} />
+              </label>
+              <p id="request-timeout-help" className="muted small">Time allowed after a request leaves the queue. Default {DEFAULT_REQUEST_TIMEOUT_SECONDS} (5 minutes). Enter 0 to turn off the limit.</p>
+              {timeoutError && <p id="request-timeout-error" role="alert" className="update-error">{timeoutError}</p>}
             </section>
             <section className="settings-block"><strong>Secret storage</strong><p className="muted small">{keychainNote(typeof navigator === "undefined" ? "" : navigator.platform, isBrowserFallback())}</p></section>
           </>}
@@ -141,7 +195,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       <div className="update-foot">
-        {page === "about" ? <Actions state={state} supported={supported} onClose={onClose} onCheck={() => void check()} onInstall={onInstallClick} onConfirm={(info) => void install(info)} onBack={(info) => setState({ kind: "available", info })} /> : <button className="secondary" onClick={onClose}>Close</button>}
+        {page === "about" ? <Actions state={state} supported={supported} onClose={close} onCheck={() => void check()} onInstall={onInstallClick} onConfirm={(info) => void install(info)} onBack={(info) => setState({ kind: "available", info })} /> : <button className="secondary" onClick={close}>Close</button>}
       </div>
     </Modal>
   );

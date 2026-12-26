@@ -25,7 +25,7 @@ it("terminates an active worker on cancellation", async () => {
     const controller = new AbortController();
     const result = runner.run("while(true){}", ctx, 1000, controller.signal);
     controller.abort();
-    expect((await result).error).toMatch(/cancelled/);
+    expect(await result).toMatchObject({ stopped: true, error: "Stopped before it finished" });
     expect(terminated).toBe(true);
   } finally { globalThis.Worker = original; }
 });

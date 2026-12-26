@@ -173,6 +173,7 @@ Where the output shows: the **Scripts** tab (single send), the call detail (batc
   | Requests mode (single send and CSV batch) | 5000 ms, fixed |
   | A test case | The suite's **Script time limit (ms)** under **Run settings & data** (default 5000, minimum 100). Applies to each script run, and **Try case** uses it too. |
 
+- **Stop.** In Requests mode, pressing Stop while the post-response script is running keeps the response that already arrived. The script's checks and variables are missing, and a note says it did not finish. It does not count as a script failure.
 - **Fresh each time.** Each run of a script starts with a new scope. Do not rely on globals surviving from one run to the next. Use variables.
 - **Isolation.** Each invocation runs in a fresh QuickJS WebAssembly runtime in a background worker. Network, browser storage, native app APIs, workers and module loading are unavailable. Standard JavaScript built-ins (`JSON`, `Math`, `Date`, `RegExp`, `Array`, `String`, `Number`, …) are available, but browser-specific globals are not. If the runtime cannot start, the script fails without running.
 - **Resource limits.** Each invocation has a 16 MiB JavaScript heap and a 1 MiB serialized output limit. Exceeding a limit fails the script and discards its changes. The time limit includes worker and runtime startup.

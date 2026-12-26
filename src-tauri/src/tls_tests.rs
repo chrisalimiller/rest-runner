@@ -11,7 +11,7 @@ use tokio_rustls::TlsAcceptor;
 
 use crate::{
     certs::{CertStore, ImportRequest, PassphraseStore},
-    http::{HttpRequest, HttpState, TlsSpec},
+    http::{HttpError, HttpErrorKind, HttpRequest, HttpState, TlsSpec},
 };
 
 #[derive(Default)]
@@ -163,7 +163,7 @@ impl Fixture {
         })
     }
 
-    async fn get(&self, cert: Option<&str>, trust_ca: bool) -> Result<String, String> {
+    async fn get(&self, cert: Option<&str>, trust_ca: bool) -> Result<String, HttpError> {
         let req = HttpRequest {
             id: "r".into(),
             method: "GET".into(),
@@ -178,7 +178,7 @@ impl Fixture {
                 ca_only: false,
             },
         };
-        self.http.send(req).await.map(|r| r.body)
+        self.http.send(req, || {}).await.map(|r| r.body)
     }
 }
 
@@ -259,7 +259,8 @@ async fn an_unknown_server_ca_is_not_trusted_unless_imported() {
     let key = f.write("client.key", f.pki.client_key_pem.as_bytes());
     f.import("c1", &cert, Some(&key), None).unwrap();
     let err = f.get(Some("c1"), false).await.unwrap_err();
-    assert!(err.to_lowercase().contains("unknownissuer") || err.to_lowercase().contains("certificate"), "{err}");
+    assert_eq!(err.kind, HttpErrorKind::Tls, "{err:?}");
+    assert!(err.message.to_lowercase().contains("certificate"), "{err:?}");
     assert_eq!(f.get(Some("c1"), true).await.unwrap(), "secure");
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePanelFade } from "../useTabMotion";
 import { findLiteralSecrets } from "../../lib/redactStorage";
-import { requestToCurl } from "../../lib/curl";
+import { requestToCurl, type CurlShell } from "../../lib/curl";
 import { applyGraphqlTemplate, buildGraphqlBody, graphqlWithoutComments } from "../../lib/graphql";
 import { formatGraphql, findGraphqlProblem } from "../../lib/graphqlFormat";
 import { findJsonProblem, formatJson, stripJsonComments } from "../../lib/jsonFormat";
@@ -212,8 +212,14 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
   };
   const postmanWarning = usesPostman(def.preScript ?? "") || usesPostman(def.postScript ?? "") ? POSTMAN_WARNING : undefined;
   const noUrl = def.url.trim() === "";
-  const bashCurl = requestToCurl(urlInputs.def, urlInputs.envVars, "bash", certificates).command;
-  const cmdCurl = requestToCurl(urlInputs.def, urlInputs.envVars, "cmd", certificates).command;
+  const bashCurl = requestToCurl(urlInputs.def, urlInputs.envVars, "bash", certificates);
+  const cmdCurl = requestToCurl(urlInputs.def, urlInputs.envVars, "cmd", certificates);
+  // The menu shows the settled request, which can be 150 ms behind typing; copying uses the one in the editor now.
+  const copyCurl = (shell: CurlShell, message: string) => {
+    const { command, notes } = requestToCurl(def, envVars, shell, certificates);
+    if (command) copyToClipboard(command, message);
+    else toast.show({ message: notes[0] });
+  };
   const fullMenu: MenuItem[] | undefined = menuItems && [
     ...menuItems,
     { label: "Copy final URL", onSelect: () => copyToClipboard(finalUrl, "Copied the URL"), disabled: !finalUrl, separated: true },
@@ -221,13 +227,15 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
     { label: curlOpen ? "Hide cURL" : "Show cURL", onSelect: () => setCurlOpen((o) => !o) },
     {
       label: "Copy as cURL (Bash)",
-      onSelect: () => copyToClipboard(bashCurl, "Copied the cURL command (Bash)"),
-      disabled: noUrl || !bashCurl,
+      onSelect: () => copyCurl("bash", "Copied the cURL command (Bash)"),
+      disabled: noUrl || !bashCurl.command,
+      title: !bashCurl.command ? bashCurl.notes[0] : undefined,
     },
     {
       label: "Copy as cURL (Windows cmd)",
-      onSelect: () => copyToClipboard(cmdCurl, "Copied the cURL command (Windows cmd)"),
-      disabled: noUrl || !cmdCurl,
+      onSelect: () => copyCurl("cmd", "Copied the cURL command (Windows cmd)"),
+      disabled: noUrl || !cmdCurl.command,
+      title: !cmdCurl.command ? cmdCurl.notes[0] : undefined,
     },
   ];
 

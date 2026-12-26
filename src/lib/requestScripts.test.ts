@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { runBatch, type BatchItemResult, type SendFn } from "./batch";
 import { newRequest } from "./defaults";
+import { requestToCurl } from "./curl";
 import { toCsvReport, toHtmlReport } from "./report";
-import { combineScripts, hasScripts, sendWithScripts } from "./requestScripts";
+import { combineScripts, hasScripts, scriptNotes, sendWithScripts } from "./requestScripts";
 import { buildRun } from "./run";
+import type { ScriptContext } from "./testing/sandbox";
 import { inlineScriptRunner } from "./testing/scriptTestHelper";
 import type { PreparedRequest, RequestDef, SendOutcome } from "./types";
 
@@ -28,6 +30,122 @@ function req(extra: Partial<RequestDef>): RequestDef {
 const base = { env: { host: "api.test" }, data: {}, vars: {}, iteration: 0, scripts: inlineScriptRunner };
 
 describe("sendWithScripts", () => {
+  it.each([
+    ["URL", { url: "https://api.test/{{bad}}" }],
+    ["header", { headers: [{ id: "h", key: "{{bad}}", value: "plain", enabled: true }] }],
+    ["header", { headers: [{ id: "h", key: "X-Name", value: "{{bad}}", enabled: true }] }],
+    ["text body", { method: "POST", bodyMode: "text", body: "{{bad}}" }],
+    ["JSON body", { method: "POST", bodyMode: "json", body: '{"name":"{{bad}}"}' }],
+    ["GraphQL body", { method: "POST", bodyMode: "graphql", body: '{ person(name: "{{bad}}") { id } }' }],
+    ["GraphQL variables", { method: "POST", bodyMode: "graphql", body: "{ person { id } }", graphqlVariables: '{"name":"{{bad}}"}' }],
+    ["auth", { auth: { type: "bearer", token: "{{bad}}" } }],
+    ["auth", { auth: { type: "basic", username: "user", password: "{{bad}}" } }],
+    ["auth", { auth: { type: "apikey", key: "{{bad}}", value: "key", addTo: "header" } }],
+  ] satisfies [string, Partial<RequestDef>][])("rejects invalid Unicode in %s before Send or cURL", async (part, fields) => {
+    const server = fakeServer();
+    const env = { ...base.env, bad: "synthetic-sensitive-value\ud800" };
+    const def = req(fields);
+    const result = await sendWithScripts({ ...base, env, def, send: server.send });
+    expect(result).toMatchObject({ sent: false, outcome: { ok: false, kind: "invalid" } });
+    expect(server.sent).toEqual([]);
+    const outcome = result!.outcome;
+    if (outcome.ok) throw new Error("Expected a preparation failure");
+    expect(outcome.error).toContain(part);
+    expect(outcome.error).not.toContain("synthetic-sensitive-value");
+    for (const shell of ["bash", "cmd"] as const) {
+      expect(requestToCurl(def, env, shell)).toMatchObject({ command: "", notes: [outcome.error] });
+    }
+  });
+
+  it("records names inserted by a variable, even when the second name also has a value", async () => {
+    const def = req({
+      method: "POST", url: "{{base}}/people", bodyMode: "graphql",
+      body: '# {{ignored}}\n{ person(name: "{{name}}") { id } }',
+    });
+    const env = { base: "https://api.test/{{tenant}}", tenant: "present", name: "{{person}}" };
+    const result = await sendWithScripts({ ...base, env, def, send: fakeServer().send });
+    expect(result?.outcome).toMatchObject({
+      ok: true, request: { url: "https://api.test/{{tenant}}/people" }, unfilledPlaceholders: ["tenant", "person"],
+    });
+  });
+
+  it("returns an invalid outcome before calling the sender when preparation fails", async () => {
+    const server = fakeServer();
+    const def = req({ method: "POST", bodyMode: "graphql", graphqlVariables: "[]" });
+    const result = await sendWithScripts({ ...base, def, send: server.send });
+    expect(result).toMatchObject({ sent: false, outcome: { ok: false, kind: "invalid", error: "GraphQL variables must be a JSON object." } });
+    expect(server.sent).toEqual([]);
+  });
+
+  it("fails the send with a readable reason when the pre-request script or the sender rejects", async () => {
+    const server = fakeServer();
+    const rejected = async () => { throw new Error("synthetic-sensitive-value"); };
+    const pre = await sendWithScripts({ ...base, def: req({ preScript: "pre" }), send: server.send, scripts: rejected });
+    expect(pre).toMatchObject({ sent: false, scriptFailed: true, preScript: { error: "The script could not run." }, outcome: { ok: false } });
+    expect(JSON.stringify(pre)).not.toContain("synthetic-sensitive-value");
+    expect(server.sent).toEqual([]);
+    const send = await sendWithScripts({ ...base, def: req({}), send: rejected });
+    expect(send).toMatchObject({ sent: true, outcome: { ok: false, kind: "connection", error: "synthetic-sensitive-value" } });
+  });
+
+  it("keeps the response when the post-response script crashes", async () => {
+    const result = await sendWithScripts({ ...base, def: req({ postScript: "post" }), send: fakeServer().send, scripts: async () => { throw new Error("x"); } });
+    expect(result).toMatchObject({ sent: true, scriptFailed: true, outcome: { ok: true }, postScript: { error: "The script could not run." } });
+  });
+
+  it("keeps a response that arrived before Stop, and does not call the unfinished script a failure", async () => {
+    const controller = new AbortController();
+    const stopped = async (_code: string, ctx: ScriptContext) => {
+      controller.abort();
+      return { tests: [], logs: [], vars: ctx.vars, error: "Stopped before it finished", stopped: true as const, durationMs: 1 };
+    };
+    const result = await sendWithScripts({ ...base, def: req({ postScript: "post" }), send: fakeServer().send, scripts: stopped, signal: controller.signal });
+    expect(result).toMatchObject({ sent: true, scriptFailed: false, outcome: { ok: true }, postScript: { stopped: true } });
+    expect(scriptNotes(result!, true, true)).toEqual(["Stopped before the post-response script finished, so its checks and variables are missing. Not counted as a failure."]);
+  });
+
+  it("keeps a response when Stop is pressed as it arrives", async () => {
+    const controller = new AbortController();
+    const server = fakeServer();
+    const send: typeof server.send = async (r, signal) => { const o = await server.send(r, signal); controller.abort(); return o; };
+    expect(await sendWithScripts({ ...base, def: req({}), send, signal: controller.signal })).toMatchObject({ sent: true, outcome: { ok: true } });
+  });
+
+  it("keeps a time limit that ran out before Stop, but not a send that Stop cut off", async () => {
+    for (const [kind, kept] of [["timeout", true], ["cancelled", false]] as const) {
+      const controller = new AbortController();
+      const send = async (request: PreparedRequest) => {
+        controller.abort();
+        return { ok: false as const, request, sentAt: "2026-01-01T00:00:00.000Z", kind, error: kind, durationMs: 1 };
+      };
+      const result = await sendWithScripts({ ...base, def: req({}), send, signal: controller.signal });
+      expect(result?.outcome).toEqual(kept ? expect.objectContaining({ kind }) : undefined);
+    }
+  });
+
+  it("returns null when Stop interrupts a script runner", async () => {
+    const server = fakeServer();
+    const controller = new AbortController();
+    const scripts = async () => {
+      controller.abort();
+      throw new Error("stopped");
+    };
+    expect(await sendWithScripts({ ...base, def: req({ preScript: "pre" }), send: server.send, scripts, signal: controller.signal })).toBeNull();
+    expect(server.sent).toEqual([]);
+  });
+
+  it("records the missing names at dispatch, including encoded fields and excluding ignored auth", async () => {
+    const server = fakeServer();
+    const def = req({
+      params: [{ id: "q", key: "q", value: "{{filled}} {{missing}} {{missing}}", enabled: true }],
+      headers: [{ id: "auth", key: "Authorization", value: "Custom", enabled: true }],
+      auth: { type: "bearer", token: "{{ignored}}" },
+      preScript: 'rr.vars.set("filled", "")',
+      postScript: 'rr.vars.set("missing", "now available")',
+    });
+    const result = await sendWithScripts({ ...base, def, send: server.send });
+    expect(result?.outcome).toMatchObject({ ok: true, unfilledPlaceholders: ["missing"] });
+  });
   it("fills placeholders from variables the pre-request script sets", async () => {
     const server = fakeServer();
     const def = req({ url: "https://{{host}}/items/{{id}}", preScript: `rr.vars.set("id", "42"); console.log("pre ran")` });
