@@ -33,8 +33,9 @@ function itemProblems(node: FlowNode, suites: TestSuite[], findRequest: RequestL
       if (!node.suiteId || !node.caseId) return ["Pick a test case to run."];
       const suite = suites.find((s) => s.id === node.suiteId);
       if (!suite) return ["The suite this step runs was deleted. Pick another case."];
-      if (!suite.cases.some((c) => c.id === node.caseId)) return [`The case this step runs was deleted from "${suite.name}". Pick another case.`];
-      return [];
+      const tc = suite.cases.find((c) => c.id === node.caseId);
+      if (!tc) return [`The case this step runs was deleted from "${suite.name}". Pick another case.`];
+      return tc.blocked ? [`The request of the case "${tc.name}" is missing. Pick another case.`] : [];
     }
     case "run-suite": {
       if (!node.suiteId) return ["Pick a suite to run."];
