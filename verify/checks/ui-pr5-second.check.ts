@@ -235,17 +235,23 @@ function savedRun(schedule: Schedule, wrote: string, label?: string): FlowRun {
     vars: {}, log: [],
   } as unknown as FlowRun;
 }
+/** Pinned, so that it stays however old it is. */
 const storeRun = (page: Page, run: FlowRun) =>
   page.evaluate(async (run) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const open = indexedDB.open("rest-runner-tests");
+      const open = indexedDB.open("rest-runner-runs");
       open.onsuccess = () => resolve(open.result);
       open.onerror = () => reject(open.error);
     });
-    const tx = db.transaction(["flow-summaries", "flow-runs"], "readwrite");
-    const { flow: _f, stepList: _s, vars: _v, log: _l, ...summary } = run;
-    tx.objectStore("flow-summaries").put(summary);
-    tx.objectStore("flow-runs").put(run);
+    const { id, startedAt: at } = run;
+    const { stepList, ...head } = run;
+    const { flow: _f, vars: _v, log: _l, ...row } = head;
+    const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+    const tx = db.transaction(["runs", "pieces", "listings"], "readwrite");
+    tx.objectStore("pieces").put({ runId: id, seq: 0, json: json({ kind: "flow", run: head }), maskedAt: 1 });
+    tx.objectStore("pieces").put({ runId: id, seq: 1, json: json(stepList.map((item) => ({ key: `step:${item.index}`, item }))), maskedAt: 1 });
+    tx.objectStore("listings").put({ runId: id, step: -1, lists: [["flow", at, id, -1], [`flow:${run.flowId}`, at, id, -1]], row });
+    tx.objectStore("runs").put({ id, startedAt: at, savedAt: at, pinnedAt: at, bytes: 1, headBytes: 1, nextSeq: 2, maskedAt: 1, summary: { id, startedAt: at, subject: { kind: "flow" }, state: { at: "ended", finishedAt: at, how: "completed" }, counts: {}, environment: {} } });
     await new Promise((resolve) => (tx.oncomplete = resolve));
     db.close();
   }, run);
@@ -263,7 +269,7 @@ for (const { name, schedule, wrote, label, shown, says } of [
     const seed: Seed = { section: "flows", flows: [{ ...run.flow, nodes: [now, run.flow.nodes[1]] }], more: { "flow-open": "one" } };
     await app.open(seed);
     await expect(app.root.locator(".flow-canvas")).toBeVisible();
-    await expect.poll(() => app.page.evaluate(async () => (await indexedDB.databases()).some((d) => d.name === "rest-runner-tests" && d.version === 4))).toBe(true);
+    await expect.poll(() => app.page.evaluate(async () => (await indexedDB.databases()).some((d) => d.name === "rest-runner-runs"))).toBe(true);
     await storeRun(app.page, run);
     await app.start();
     // The run panel, drawn over the changed flow.

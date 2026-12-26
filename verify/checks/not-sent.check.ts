@@ -54,7 +54,8 @@ test("a stopped run with a row that could not be prepared counts only that row a
 test("a run saved before rows recorded whether they were sent claims nothing about them", async ({ app }) => {
   await app.open({ collections: [{ id: "c", name: "Orders", items: [saved(request("o", "{{baseUrl}}/orders/{{id}}", { name: "Create order", method: "POST" }))] }] });
   await app.root.getByText("Create order", { exact: true }).first().click();
-  // The shape 0.3.10 saved: no csvId, and `sent` only on rows of a request with scripts.
+  await expect.poll(() => app.page.evaluate(async () => (await indexedDB.databases()).some((d) => d.name === "rest-runner-runs"))).toBe(true);
+  // The shape 0.3.10 saved: no csvId, and `sent` only on rows of a request with scripts. Pinned, so that it stays however old it is.
   await app.page.evaluate(async (api) => {
     const at = "2026-12-01T10:00:00.000Z";
     const sent = (n: number) => ({ method: "POST", url: `${api}/local/orders/${n}`, headers: [], body: "{}" });
@@ -65,21 +66,23 @@ test("a run saved before rows recorded whether they were sent claims nothing abo
       request: { id: "o", name: "Create order", method: "POST", url: "{{baseUrl}}/orders/{{id}}", params: [], headers: [], bodyMode: "none", body: "", formBody: [], auth: { type: "none" } },
       columns: ["id"],
       log: [{ at, message: "Finished: 3 of 6 sent, 1 passed, 2 failed." }],
-      entries: [
-        entry(0, { ok: true, response: { status: 200, statusText: "OK", headers: [], body: "{}", sizeBytes: 2, durationMs: 5 } }, { failed: false }),
-        entry(1, { ok: false, error: "error sending request for url", durationMs: 5 }),
-        entry(2, { ok: false, error: "Not sent: the pre-request script failed (boom)", durationMs: 0 }, { sent: false, preScript: { tests: [], logs: [], vars: {}, error: "boom", durationMs: 1 } }),
-      ],
     };
+    const entries = [
+      entry(0, { ok: true, response: { status: 200, statusText: "OK", headers: [], body: "{}", sizeBytes: 2, durationMs: 5 } }, { failed: false }),
+      entry(1, { ok: false, error: "error sending request for url", durationMs: 5 }),
+      entry(2, { ok: false, error: "Not sent: the pre-request script failed (boom)", durationMs: 0 }, { sent: false, preScript: { tests: [], logs: [], vars: {}, error: "boom", durationMs: 1 } }),
+    ];
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const open = indexedDB.open("rest-runner", 1);
-      open.onupgradeneeded = () => ["runSummaries", "runs"].forEach((s) => open.result.objectStoreNames.contains(s) || open.result.createObjectStore(s, { keyPath: "id" }));
+      const open = indexedDB.open("rest-runner-runs");
       open.onsuccess = () => resolve(open.result);
       open.onerror = () => reject(open.error);
     });
-    const tx = db.transaction(["runSummaries", "runs"], "readwrite");
-    tx.objectStore("runSummaries").put(summary);
-    tx.objectStore("runs").put(run);
+    const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+    const tx = db.transaction(["runs", "pieces", "listings"], "readwrite");
+    tx.objectStore("pieces").put({ runId: "old", seq: 0, json: json({ kind: "csv", run }), maskedAt: 1 });
+    tx.objectStore("pieces").put({ runId: "old", seq: 1, json: json(entries.map((item) => ({ key: `row:${item.index}`, item }))), maskedAt: 1 });
+    tx.objectStore("listings").put({ runId: "old", step: -1, lists: [["csv", at, "old", -1], ["request:o", at, "old", -1]], row: summary });
+    tx.objectStore("runs").put({ id: "old", startedAt: at, savedAt: at, pinnedAt: at, bytes: 1, headBytes: 1, nextSeq: 2, maskedAt: 1, summary: { id: "old", startedAt: at, subject: { kind: "csv" }, state: { at: "ended", finishedAt: at, how: "stopped" }, counts: {}, environment: {} } });
     await new Promise((resolve) => (tx.oncomplete = resolve));
     db.close();
   }, API);
