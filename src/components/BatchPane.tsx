@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { buildRerunInput, DEFAULT_BATCH_OPTIONS, batchProgress, rerunDisabledReason, rerunLabel, runBatch, type BatchEnd, type BatchItemResult, type BatchOptions } from "../lib/batch";
 import { RunnerMark } from "./shell/RunnerMark";
-import { cleanCaptureRules, loadRequestCaptures, parseSample, saveRequestCaptures, type CaptureRule } from "../lib/capture";
+import { cellDisplay, checkCaptureLabel, checkCapturePath, cleanCaptureRules, compileCaptureRules, displayLabels, evaluateCaptures, loadRequestCaptures, MAX_CAPTURE_RULES, newCaptureRule, parseSample, saveRequestCaptures, type CaptureCell, type CaptureRule } from "../lib/capture";
 import { usableSecrets } from "../lib/redactStorage";
 import { currentMasker, storedSecrets } from "../lib/secrets";
 import { CaptureEditor, type CaptureSample } from "./CaptureEditor";
@@ -10,7 +10,7 @@ import { csvIdentity } from "../lib/csvIdentity";
 import { statusClass, formatDateTime } from "../lib/format";
 import { sendRequest } from "../lib/http";
 import { newId } from "../lib/ids";
-import { buildRun, entryNotes, statusLabel, type RunEntry } from "../lib/run";
+import { buildRun, entryNotes, statusLabel, withCaptureColumn, type RunEntry } from "../lib/run";
 import { getRun, listRuns, saveRun } from "../lib/runStore";
 import { urlLabel, urlValueColumns } from "../lib/runUrl";
 import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, selectionChangeNotice, type Marks } from "../lib/rowSelection";
@@ -24,6 +24,8 @@ import type { Vars } from "../lib/template";
 import type { RequestDef } from "../lib/types";
 import { useCertificates } from "./CertificatesDialog";
 import { CallDetail } from "./CallDetail";
+import { ValuePicker } from "./picker/ValuePicker";
+import type { PickedValue } from "./picker/jsonText";
 import { PresetField } from "./PresetField";
 import { ConfirmProductionDialog } from "./shell/ConfirmProductionDialog";
 import { RainbowText } from "./RainbowText";
@@ -34,6 +36,7 @@ import type { Environment } from "../lib/environments";
 import { captureRunEnvironment, type RunEnvironment } from "../lib/runEnvironment";
 import { RunEnvironmentLabel } from "./RunEnvironmentLabel";
 import { ArrowRightIcon } from "./shell/Icons";
+import "./batchCaptures.css";
 
 interface Props {
   def: RequestDef;
@@ -124,6 +127,12 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const abortRef = useRef<AbortController | null>(null);
   const bufferRef = useRef<BatchItemResult[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  /** The run on screen once it is being saved, and the writes to it, one after another. */
+  const savedRunRef = useRef<string | null>(null);
+  const savingRef = useRef<Promise<unknown>>(Promise.resolve());
+  const resultsScrollRef = useRef<HTMLDivElement>(null);
+  /** Set by a pick, so the new column is scrolled to once it is drawn. */
+  const newColumnRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const previewId = useId();
   const revealPreview = useCallback((preview: HTMLDivElement | null) => {
@@ -287,6 +296,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     setShowPreview(false);
     setShowExport(false);
     setSavedRunId(null);
+    savedRunRef.current = null;
     setSaveError(null);
     setRunError(null);
     const t0 = Date.now();
@@ -338,10 +348,14 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
         missingPlaceholders: runMissing,
         environmentName: runEnvironment.environmentName,
         rerunOf,
-        captureRules: runRules,
+        // With the columns picked while the rows were still being sent.
+        captureRules: snapshotRef.current.rules,
         captureSecrets: usableSecrets(storedSecrets()),
       });
-      await saveRun(run);
+      const saving = saveRun(run);
+      savedRunRef.current = run.id;
+      savingRef.current = saving.catch(() => {});
+      await saving;
       setSavedRunId(run.id);
       onRunSaved(run.id);
     } catch (e) {
@@ -390,6 +404,57 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
 
   const rerunReason = rerunDisabledReason(failed, running);
   const retryShown = rerunReason === null ? retry() : null;
+
+  const secrets = usableSecrets(storedSecrets());
+  const secretsKey = JSON.stringify(storedSecrets());
+  // The same masker until the secrets change, so a long answer is not drawn again on each render.
+  const maskAnswer = useMemo(() => currentMasker(), [secretsKey]);
+
+  /** The capture columns as the results show them now. A rule still being typed is left out. */
+  const compiled = compileCaptureRules(captureRules.filter((r) => checkCaptureLabel(r.label) === null && checkCapturePath(r.path) === null));
+  const columnLabels = displayLabels(compiled.map((c) => c.column));
+  const cellsKey = JSON.stringify([compiled.map((c) => c.column.path), secrets]);
+  /** Each answer is read once for the same columns. */
+  const cellsCache = useRef(new WeakMap<BatchItemResult, { key: string; cells: CaptureCell[] }>());
+  const cellsOf = (r: BatchItemResult): CaptureCell[] => {
+    const known = cellsCache.current.get(r);
+    if (known?.key === cellsKey) return known.cells;
+    const cells = evaluateCaptures(compiled, r.outcome.ok ? r.outcome.response : null, secrets);
+    cellsCache.current.set(r, { key: cellsKey, cells });
+    return cells;
+  };
+  useEffect(() => {
+    const el = resultsScrollRef.current;
+    if (!newColumnRef.current || !el) return;
+    newColumnRef.current = false;
+    el.scrollLeft = el.scrollWidth;
+  }, [captureRules]);
+
+  const columnBlocked = (path: string) => {
+    if (captureRules.some((r) => r.path.trim() === path)) return "This is already a column.";
+    return captureRules.length >= MAX_CAPTURE_RULES ? `There are ${MAX_CAPTURE_RULES} columns, which is the most.` : null;
+  };
+
+  /** A new column shows for the rows on screen at once, and joins the saved run of those rows. */
+  const addColumn = (picked: PickedValue) => {
+    const rule: CaptureRule = { ...newCaptureRule(), label: picked.suggestedName, path: picked.path };
+    changeCaptures([...captureRules, rule]);
+    newColumnRef.current = true;
+    const snapshot = snapshotRef.current;
+    if (!snapshot || results.length === 0) return;
+    snapshotRef.current = { ...snapshot, rules: [...snapshot.rules, rule] };
+    const id = savedRunRef.current;
+    if (!id) return;
+    const responses = new Map(results.map((r) => [r.index, r.outcome]));
+    savingRef.current = savingRef.current.then(async () => {
+      try {
+        const run = await getRun(id);
+        if (run) await saveRun(withCaptureColumn(run, rule, responses, secrets));
+      } catch (e) {
+        setSaveError(`The column shows here but could not be added to the saved run: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    });
+  };
 
   const loadSample = async (): Promise<CaptureSample> => {
     for (const live of sorted) {
@@ -672,14 +737,19 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
                   {retryShown.note}
                 </p>
               )}
-              <div className="results-scroll">
-                <table className="results">
+              <div className="results-scroll" ref={resultsScrollRef}>
+                <table className={`results${compiled.length ? " captured" : ""}`} style={{ "--captures": compiled.length } as React.CSSProperties}>
                   <thead>
                     <tr>
                       <th>Row</th>
                       <th>Status</th>
                       <th>Time</th>
                       <th>URL</th>
+                      {compiled.map((c, i) => (
+                        <th key={c.column.ruleId} className="capture-col" title={c.column.path}>
+                          {columnLabels[i]}
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
@@ -701,6 +771,14 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
                         </td>
                         <td>{r.outcome.ok ? r.outcome.response.durationMs : r.outcome.durationMs} ms</td>
                         <UrlCell label={urlLabel(r, valueColumns, mask)} />
+                        {cellsOf(r).map((cell, i) => {
+                          const d = cellDisplay(cell);
+                          return (
+                            <td key={compiled[i].column.ruleId} className={`capture-cell cap-${d.tone}`} title={mask(d.text)}>
+                              {mask(d.text)}
+                            </td>
+                          );
+                        })}
                       </tr>
                     ))}
                   </tbody>
@@ -714,7 +792,10 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
             </div>
             <div className="result-detail">
               {selectedEntry ? (
-                <CallDetail entry={selectedEntry} />
+                <CallDetail
+                  entry={selectedEntry}
+                  answer={(response) => <ValuePicker key={selectedEntry.index} answer={response} use={{ use: "column", add: addColumn }} mask={maskAnswer} blocked={columnBlocked} />}
+                />
               ) : (
                 <p className="muted small">Click a row to see its request and response.</p>
               )}
