@@ -316,7 +316,7 @@ export function SuiteEditor(props: Props) {
                 const text = e.dataTransfer.getData("text/plain");
                 if (!/[\r\n]/.test(text)) return;
                 e.preventDefault();
-                const at = document.caretPositionFromPoint(e.clientX, e.clientY)?.offset ?? e.currentTarget.value.length;
+                const at = document.caretPositionFromPoint?.(e.clientX, e.clientY)?.offset ?? e.currentTarget.value.length;
                 e.currentTarget.focus();
                 e.currentTarget.setSelectionRange(at, at);
                 document.execCommand("insertText", false, text.replace(/[\r\n]+/g, " "));
