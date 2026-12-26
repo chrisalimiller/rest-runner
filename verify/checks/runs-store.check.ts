@@ -72,7 +72,7 @@ test("a secret is in no stored byte, also after it was changed", async ({ app, a
   expect(after).toContain("next");
 });
 
-test("runs past 30 days and past 1 GB go at the start, and Settings shows and clears the rest", async ({ app, api }) => {
+test("runs past 30 days go at the start, and Settings shows and clears the rest", async ({ app, api }) => {
   api.on("GET /local/people", { json: [] });
   await app.page.setViewportSize({ width: 900, height: 600 });
   await app.open(seed);

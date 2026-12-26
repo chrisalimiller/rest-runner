@@ -183,7 +183,7 @@ The **HTML report** is a self-contained file with the same content, filters (All
 
 Response bodies over 1 MB are cut to 1 MB in saved runs.
 
-A run that a flow started (a **Run suite** step) is listed here too. The Test runs list and the **Last run** panel mark it "via flow Nightly regression", with a clock (⏱) when a schedule started it, and show the environment it used. The report header shows the same, with an **Open flow run** link. Its results are part of the flow run: deleting the flow run removes it here too, while deleting it here only takes it off this list. Scheduled runs share the same 50-run limit as the runs you start here.
+A run that a flow started (a **Run suite** step) is listed here too. The Test runs list and the **Last run** panel mark it "via flow Nightly regression", with a clock (⏱) when a schedule started it, and show the environment it used. The report header shows the same, with an **Open flow run** link. Its results are part of the flow run: deleting the flow run removes it here too, while deleting it here only takes it off this list. Scheduled runs are kept as long as the runs you start here. The newest 500 of both are listed.
 
 ## Scheduling a suite
 
