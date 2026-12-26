@@ -119,6 +119,12 @@ describe("pathLabels", () => {
     expect(pathLabels(["/local/customers/orders/1001", "/local/customers/orders/1002", "/short"])).toEqual(["…/1001", "…/1002", "/short"]);
   });
 
+  it("gives different paths different labels", () => {
+    const paths = [41, 57].flatMap((customer) => [1, 2].map((order) => `/api/customers/${customer}/orders/${order}`));
+    expect(pathLabels(paths)).toEqual(["…ers/41/orders/1", "…ers/41/orders/2", "…ers/57/orders/1", "…ers/57/orders/2"]);
+    expect(pathLabels([paths[0], paths[0]])).toEqual([paths[0], paths[0]].map(() => paths[0]));
+  });
+
   it("leaves a path alone when the only similar one extends it", () => {
     expect(pathLabels(["/local/customers/orders", "/local/customers/orders/1001"])[0]).toBe("/local/customers/orders");
   });

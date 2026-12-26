@@ -1,6 +1,6 @@
-import { sentPath, statusTone, whenLabel } from "../../lib/earlierSends";
+import { statusTone, whenLabel } from "../../lib/earlierSends";
 import { maskSentUrl } from "../../lib/requestSummary";
-import { pathLabels } from "../../lib/runUrl";
+import { pathLabels, urlPathAndQuery } from "../../lib/runUrl";
 import { storedSecrets } from "../../lib/secrets";
 import type { HistoryEntry } from "../../lib/types";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
@@ -43,7 +43,7 @@ export function RequestsSidebar(props: Props) {
   const now = new Date();
   const secrets = props.tab === "history" ? storedSecrets() : [];
   const urls = props.tab === "history" ? rows.map((h) => maskSentUrl(h.url, h.def, secrets)) : [];
-  const paths = pathLabels(urls.map(sentPath));
+  const paths = pathLabels(urls.map(urlPathAndQuery));
 
   return (
     <aside className={`requests-sidebar ${props.overlay ? "overlay" : ""}`} aria-label="Collections and history">
