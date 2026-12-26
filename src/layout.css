@@ -1830,6 +1830,17 @@ button.unfilled-dot:hover {
   background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
 
+.unfilled-tag {
+  display: block;
+  line-height: calc(22px * var(--ui-scale));
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Request and response panels: segmented switches are pills. */
 .response-col .segmented,
 .request-col .segmented {
@@ -1911,6 +1922,20 @@ button.unfilled-dot:hover {
   margin: 8px 0;
   color: var(--danger-fg);
   font-size: var(--fs-sm);
+}
+
+.response-error-details {
+  margin-top: 8px;
+}
+
+.response-error-details summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.response-error-details pre {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
 }
 
 .error-box p {

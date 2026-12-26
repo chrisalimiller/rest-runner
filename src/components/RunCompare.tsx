@@ -6,6 +6,7 @@ import { getRun, listRuns } from "../lib/runStore";
 import {
   compareChoices,
   compareRuns,
+  defaultBaseline,
   diffJson,
   filterChanges,
   isTruncated,
@@ -30,7 +31,7 @@ function runLabel(r: RunSummary): string {
 
 function statusCell(label: string, entry: RunEntry | null) {
   if (!entry) return <span className="muted">none</span>;
-  const cls = label === "Error" ? "bad" : statusClass(Number(label));
+  const cls = label === "Error" || label === "Not sent" ? "bad" : statusClass(Number(label));
   return <span className={`status ${cls}`}>{label}</span>;
 }
 
@@ -109,11 +110,8 @@ export function RunCompare({ run, onClose }: Props) {
 
   const choices = useMemo(() => (summaries ? compareChoices(run, summaries) : []), [summaries, run]);
 
-  // Default to the newest run of the same request that started before this one, else the newest candidate.
   useEffect(() => {
-    if (baseId || choices.length === 0) return;
-    const prior = choices.find((c) => c.sameRequest && c.run.startedAt < run.startedAt) ?? choices[0];
-    setBaseId(prior.run.id);
+    if (!baseId) setBaseId(defaultBaseline(choices, run.startedAt) ?? "");
   }, [choices, baseId, run.startedAt]);
 
   useEffect(() => {
@@ -330,11 +328,11 @@ export function RunCompare({ run, onClose }: Props) {
                     <div className="compare-sides">
                       <div aria-label="Baseline run">
                         <h4>Baseline</h4>
-                        {change.base ? <CallDetail key={`b${change.index}`} entry={change.base} /> : <p className="muted small">This row was not sent in the baseline run.</p>}
+                        {change.base ? <CallDetail key={`b${change.index}`} entry={change.base} /> : <p className="muted small">No result was recorded for this row in the baseline run.</p>}
                       </div>
                       <div aria-label="This run">
                         <h4>This run</h4>
-                        {change.current ? <CallDetail key={`c${change.index}`} entry={change.current} /> : <p className="muted small">This row was not sent in this run.</p>}
+                        {change.current ? <CallDetail key={`c${change.index}`} entry={change.current} /> : <p className="muted small">No result was recorded for this row in this run.</p>}
                       </div>
                     </div>
                   </>

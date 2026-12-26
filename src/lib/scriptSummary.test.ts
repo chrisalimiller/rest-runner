@@ -22,6 +22,12 @@ describe("summarizeScripts", () => {
     expect(s.errors).toEqual([{ phase: "Post-response", error: "boom" }]);
   });
 
+  it("does not treat a stopped script as failed", () => {
+    const s = summarizeScripts({ post: out({ error: "Stopped before it finished", stopped: true }) });
+    expect(s.failed).toBe(false);
+    expect(s.errors).toEqual([{ phase: "Post-response", error: "Stopped before it finished", stopped: true }]);
+  });
+
   it("gives a badge only when there are tests", () => {
     expect(testsBadge(null)).toBeNull();
     expect(testsBadge({ post: out({ tests: [{ name: "a", passed: true }] }) })).toBe("Tests 1/1");

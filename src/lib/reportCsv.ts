@@ -1,6 +1,6 @@
 import { certificateLabel } from "./certificates";
 import { describeGraphqlError, findGraphqlErrors } from "./graphqlErrors";
-import { durationOf } from "./run";
+import { durationOf, statusLabel } from "./run";
 import { maskSecrets } from "./secrets";
 import type { SendOutcome } from "./types";
 
@@ -87,16 +87,16 @@ function safeCell(s: string, secrets: readonly string[]): string {
 }
 
 /** The call's cells, matching CALL_COLUMNS. With no outcome the case never ran, so the status says so and the rest is empty. */
-export function callCells(o: SendOutcome | null | undefined, options: CsvOptions = {}): (string | number)[] {
+export function callCells(o: SendOutcome | null | undefined, options: CsvOptions = {}, sent = true): (string | number)[] {
   if (!o) return ["Not sent", ...CALL_COLUMNS.slice(1).map(() => "")];
   const secrets = options.secrets ?? [];
   const res = o.ok ? o.response : null;
   const reqBody = o.request.body ?? "";
   return [
-    res ? String(res.status) : "Error",
+    statusLabel(o, sent),
     res?.statusText ?? "",
     durationOf(o),
-    o.sentAt,
+    sent ? o.sentAt : "",
     o.request.method,
     safeCell(o.request.url, secrets),
     safeCell(headerLines(o.request.headers), secrets),
@@ -125,8 +125,8 @@ export function callColumnsFor(withGraphql: boolean): string[] {
 }
 
 /** callCells, plus the graphql_errors cell (one error per line) when the report has that column. */
-export function callCellsFor(o: SendOutcome | null | undefined, options: CsvOptions, withGraphql: boolean): (string | number)[] {
-  const cells = callCells(o, options);
+export function callCellsFor(o: SendOutcome | null | undefined, options: CsvOptions, withGraphql: boolean, sent = true): (string | number)[] {
+  const cells = callCells(o, options, sent);
   if (!withGraphql) return cells;
   const found = o?.ok && o.request.graphql ? findGraphqlErrors(o.response.body) : null;
   return [...cells, found ? safeCell(found.errors.map(describeGraphqlError).join("\n"), options.secrets ?? []) : ""];

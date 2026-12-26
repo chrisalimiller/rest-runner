@@ -8,7 +8,7 @@ export interface ScriptRunLike {
 export type ScriptPhase = "Pre-request" | "Post-response";
 
 export interface ScriptSummary {
-  errors: { phase: ScriptPhase; error: string }[];
+  errors: { phase: ScriptPhase; error: string; stopped?: true }[];
   /** Every rr.test result, pre-request script first. */
   tests: { phase: ScriptPhase; name: string; passed: boolean; error?: string }[];
   /** Console output per script that wrote any. */
@@ -26,7 +26,7 @@ export function summarizeScripts(run: ScriptRunLike | null | undefined): ScriptS
     ["Pre-request", run?.pre],
     ["Post-response", run?.post],
   ];
-  const errors = phases.flatMap(([phase, o]) => (o?.error ? [{ phase, error: o.error }] : []));
+  const errors = phases.flatMap(([phase, o]) => (o?.error ? [{ phase, error: o.error, ...(o.stopped ? { stopped: o.stopped } : {}) }] : []));
   const tests = phases.flatMap(([phase, o]) => (o?.tests ?? []).map((t) => ({ phase, ...t })));
   const logs = phases.flatMap(([phase, o]) => (o && o.logs.length ? [{ phase, lines: o.logs }] : []));
   const passed = tests.filter((t) => t.passed).length;
@@ -37,7 +37,7 @@ export function summarizeScripts(run: ScriptRunLike | null | undefined): ScriptS
     vars: run?.post?.vars ?? run?.pre?.vars ?? {},
     passed,
     total: tests.length,
-    failed: passed < tests.length || errors.length > 0,
+    failed: passed < tests.length || errors.some((e) => !e.stopped),
   };
 }
 

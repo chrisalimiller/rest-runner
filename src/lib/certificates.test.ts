@@ -164,9 +164,9 @@ describe("helpers", () => {
   it("explainTlsError adds a hint only when a certificate is the likely cause", () => {
     const ctx = { host: "api.acme.com" };
     expect(explainTlsError("received fatal alert: CertificateRequired", ctx)).toMatch(/none matched api\.acme\.com/);
-    expect(explainTlsError("x", { ...ctx, usedCertificate: "Acme" })).toBe("x");
+    expect(explainTlsError("x", { ...ctx, usedCertificate: "Acme" })).toContain("TLS or certificate problem");
     expect(explainTlsError("peer sent no certificates", { ...ctx, usedCertificate: "Acme" })).toMatch(/did not accept the certificate "Acme"/);
     expect(explainTlsError("invalid peer certificate: UnknownIssuer", ctx)).toMatch(/add the CA file/);
-    expect(explainTlsError("connection refused", ctx)).toBe("connection refused");
+    expect(explainTlsError("certificate expired", ctx)).toContain("has expired");
   });
 });

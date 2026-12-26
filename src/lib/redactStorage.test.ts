@@ -193,6 +193,19 @@ describe("persistence boundaries", () => {
     expect(JSON.parse(localStorage.getItem(SCRIPT_VARS_KEY)!)).toEqual({ keep: "me" });
   });
 
+  it("omits raw transport detail from a saved run even without known secrets", () => {
+    const outcome = {
+      ok: false,
+      kind: "connection",
+      error: "Could not connect to example.test:443.",
+      detail: "transport failed for https://example.test/?access_token=literal-fixture",
+    };
+    const live = { entries: [{ outcome }] };
+    const saved = redactRunForStorage(live, []);
+    expect(saved.entries[0].outcome).toEqual({ ok: false, kind: outcome.kind, error: outcome.error });
+    expect(live.entries[0].outcome.detail).toContain("literal-fixture");
+  });
+
   it("saved runs use report redaction on the stored copy only", () => {
     const run = { id: "r1", status: "done", entries: [{ url: `u?${S}`, response: { body: S } }], vars: { [S]: S } };
     const out = redactRunForStorage(run, [S]);

@@ -18,7 +18,7 @@ export interface RunEntry {
   failed: boolean;
   /** Plain-language notes about this call, for the explorer and reports. */
   notes: string[];
-  /** False when the pre-request script failed and nothing was sent. Missing means sent. */
+  /** False on preparation failure. Older entries omit this and count as sent. */
   sent?: boolean;
   /** What the request's scripts did for this row. Runs saved before scripts existed don't have these. */
   preScript?: ScriptOutput;
@@ -43,12 +43,16 @@ export interface RunSummary {
   method: string;
   urlTemplate: string;
   csvName: string;
+  /** Whole-CSV identity, including for partial reruns. Legacy runs omit it. */
+  csvId?: string;
   /** Name of the environment used, if any. */
   environmentName?: string;
   totalRows: number;
   startedAt: string;
   finishedAt: string;
   end: BatchEnd;
+  /** Set when something unexpected ended the run early; `end` is then "cancelled". */
+  error?: string;
   options: BatchOptions;
   completed: number;
   passed: number;
@@ -66,6 +70,8 @@ export interface Run extends RunSummary {
 
 export interface RunStats {
   completed: number;
+  sent: number;
+  notSent: number;
   passed: number;
   failed: number;
   connectionErrors: number;
@@ -83,7 +89,8 @@ export function durationOf(outcome: SendOutcome): number {
   return outcome.ok ? outcome.response.durationMs : outcome.durationMs;
 }
 
-export function statusLabel(outcome: SendOutcome): string {
+export function statusLabel(outcome: SendOutcome, sent?: boolean): string {
+  if (sent === false) return "Not sent";
   return outcome.ok ? String(outcome.response.status) : "Error";
 }
 
@@ -93,17 +100,27 @@ function percentile(sorted: number[], p: number): number {
   return sorted[i];
 }
 
+function countSent(entries: RunEntry[]): number {
+  return entries.filter((e) => e.sent !== false).length;
+}
+
 export function runStats(run: Run): RunStats {
   const durations = run.entries.map((e) => durationOf(e.outcome)).sort((a, b) => a - b);
   const counts = new Map<string, number>();
-  for (const e of run.entries) counts.set(statusLabel(e.outcome), (counts.get(statusLabel(e.outcome)) ?? 0) + 1);
+  for (const e of run.entries) {
+    const label = statusLabel(e.outcome, e.sent);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
   const passed = run.entries.filter((e) => !e.failed).length;
+  const sent = countSent(run.entries);
   const total = durations.reduce((s, d) => s + d, 0);
   return {
     completed: run.entries.length,
+    sent,
+    notSent: run.entries.length - sent,
     passed,
     failed: run.entries.length - passed,
-    connectionErrors: run.entries.filter((e) => !e.outcome.ok).length,
+    connectionErrors: run.entries.filter((e) => e.sent !== false && !e.outcome.ok).length,
     notRun: run.totalRows - run.entries.length,
     statusCounts: [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0])),
     minMs: durations[0] ?? 0,
@@ -124,10 +141,14 @@ export function entryNotes(result: BatchItemResult, options: BatchOptions, def?:
   const notes: string[] = [];
   const { outcome } = result;
   const fromScripts = scriptNotes(result, (def?.postScript ?? "").trim() !== "", outcome.ok);
-  if (result.sent === false) return fromScripts;
+  if (result.sent === false) {
+    if (!outcome.ok && !result.preScript?.error) return [`Not sent: ${outcome.error}`, ...fromScripts];
+    return fromScripts;
+  }
   const req = outcome.request;
 
   const unfilled = new Set([
+    ...(outcome.ok ? outcome.unfilledPlaceholders ?? [] : []),
     ...findPlaceholders(req.url),
     ...req.headers.flatMap(([k, v]) => [...findPlaceholders(k), ...findPlaceholders(v)]),
     ...findPlaceholders(req.body ?? ""),
@@ -137,7 +158,7 @@ export function entryNotes(result: BatchItemResult, options: BatchOptions, def?:
   }
 
   if (!outcome.ok) {
-    notes.push(`No response: ${outcome.error}. Counted as a failure.`);
+    notes.push(`No response: ${/[.!?]$/.test(outcome.error) ? outcome.error : `${outcome.error}.`} Counted as a failure.`);
     return [...notes, ...fromScripts];
   }
 
@@ -186,12 +207,14 @@ export interface RunInput {
   id: string;
   request: RequestDef;
   csvName: string;
+  csvId?: string;
   columns: string[];
   totalRows: number;
   options: BatchOptions;
   startedAt: string;
   finishedAt: string;
   end: BatchEnd;
+  error?: string;
   results: BatchItemResult[];
   /** Placeholders the request uses that neither the CSV nor the environment fills. */
   missingPlaceholders: string[];
@@ -227,6 +250,8 @@ export function buildRun(input: RunInput): Run {
     }));
   const passed = entries.filter((e) => !e.failed).length;
   const failed = entries.length - passed;
+  const sent = countSent(entries);
+  const allSent = sent === input.totalRows;
 
   const log: RunLogLine[] = [
     {
@@ -250,25 +275,26 @@ export function buildRun(input: RunInput): Run {
   if (input.missingPlaceholders.length) {
     log.push({
       at: input.startedAt,
-      message: `No CSV column or environment variable for ${input.missingPlaceholders.map((p) => `{{${p}}}`).join(", ")}; these were sent as written.`,
+      message: `No CSV column or environment variable for ${input.missingPlaceholders.map((p) => `{{${p}}}`).join(", ")}.`,
     });
   }
   const firstFailure = entries.filter((e) => e.failed).sort((a, b) => a.outcome.sentAt.localeCompare(b.outcome.sentAt))[0];
   if (firstFailure) {
-    log.push({ at: firstFailure.outcome.sentAt, message: `First failure on row ${firstFailure.index + 1} (${statusLabel(firstFailure.outcome)}).` });
+    log.push({ at: firstFailure.outcome.sentAt, message: `First failure on row ${firstFailure.index + 1} (${statusLabel(firstFailure.outcome, firstFailure.sent)}).` });
   }
-  const scriptFailures = entries.filter((e) => e.preScript?.error || e.postScript?.error || [...(e.preScript?.tests ?? []), ...(e.postScript?.tests ?? [])].some((t) => !t.passed)).length;
+  const scriptFailures = entries.filter((e) => [e.preScript, e.postScript].some((s) => s?.error && !s.stopped) || [...(e.preScript?.tests ?? []), ...(e.postScript?.tests ?? [])].some((t) => !t.passed)).length;
   if (scriptFailures) log.push({ at: input.finishedAt, message: `Scripts failed or had failing tests on ${scriptFailures} ${scriptFailures === 1 ? "row" : "rows"}.` });
-  const endMessage =
-    input.end === "cancelled"
-      ? "Stopped by you before all rows were sent."
+  const endMessage = input.error
+    ? `The run ended early because of an unexpected error: ${input.error}. Results up to then were kept.`
+    : input.end === "cancelled"
+      ? (allSent ? "Stopped by you after all rows were sent." : "Stopped by you.")
       : input.end === "stopped-on-failure"
         ? "Stopped after a failure (\"Stop on first failure\" was on)."
-        : "All rows were sent.";
+        : allSent ? "All rows were sent." : "Some rows could not be sent.";
   log.push({ at: input.finishedAt, message: endMessage });
   log.push({
     at: input.finishedAt,
-    message: `Finished: ${entries.length} of ${input.totalRows} sent, ${passed} passed, ${failed} failed.`,
+    message: `Finished: ${sent} of ${input.totalRows} sent, ${passed} passed, ${failed} failed.`,
   });
 
   return {
@@ -279,11 +305,13 @@ export function buildRun(input: RunInput): Run {
     method: input.request.method,
     urlTemplate: input.request.url,
     csvName: input.csvName,
+    csvId: input.csvId,
     environmentName: input.environmentName,
     totalRows: input.totalRows,
     startedAt: input.startedAt,
     finishedAt: input.finishedAt,
     end: input.end,
+    ...(input.error ? { error: input.error } : {}),
     options: input.options,
     completed: entries.length,
     passed,

@@ -342,8 +342,9 @@ async function sendOnce(call: ToolCall, def: RequestDef, data: Vars, ctx: ToolRu
     let reused: ShareReuse | undefined;
     const send = callSend(call, ctx, (how) => (reused = how));
     const sent = await sendWithScripts({ def, env: ctx.envVars, data, vars: {}, iteration: 0, send, scripts: ctx.scripts, signal: ctx.signal });
-    if (sent === null || (ctx.signal?.aborted && !sent.outcome.ok)) return stopped(call);
+    if (sent === null) return stopped(call);
     const { outcome } = sent;
+    if (ctx.signal?.aborted && !outcome.ok && outcome.kind !== "timeout") return stopped(call);
     const request = { method: outcome.request.method, url: outcome.request.url };
     const shared = reused ? { reused } : {};
     if (outcome.ok) {

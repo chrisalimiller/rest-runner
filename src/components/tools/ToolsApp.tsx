@@ -8,7 +8,7 @@ import { requireStoredWrites, storePendingWrites, UNSAVED_FIRST } from "../../li
 import { useEnvironments, type EnvironmentsChange } from "../useEnvironments";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { subscribeCertificates } from "../../lib/certificates";
-import { getResponseLimit, sendRequest } from "../../lib/http";
+import { getRequestTimeoutSeconds, getResponseLimit, sendRequest } from "../../lib/http";
 import { saveTextFile } from "../../lib/saveFile";
 import { storedSecrets } from "../../lib/secrets";
 import { setSectionStatus } from "../../lib/sectionStatus";
@@ -133,7 +133,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   const sendingTo = (t: Tool) => environmentDeps(resolveToolEnvironment(t, loadEnvironments(), getActiveEnvironmentId()));
   /** What Use mode's calls share under: the tool's environment, certificates and response size limit. `fresh` (Refresh, Retry) skips stored answers. */
   const shareFor = useCallback(
-    (on: EnvironmentDeps, fresh: boolean): CallSharing => ({ cache: callShare, environmentId: on.environmentId, transportRevision: `${certificateRevision.current}:${getResponseLimit()}`, fresh }),
+    (on: EnvironmentDeps, fresh: boolean): CallSharing => ({ cache: callShare, environmentId: on.environmentId, transportRevision: `${certificateRevision.current}:${getResponseLimit()}:${getRequestTimeoutSeconds()}`, fresh }),
     [callShare],
   );
   const toast = useToast();

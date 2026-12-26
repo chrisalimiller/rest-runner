@@ -35,8 +35,8 @@ export function ScriptResults({ run, vars }: { run: ScriptRun; vars?: Vars }) {
   return (
     <div className="script-results">
       {s.errors.map((e) => (
-        <div key={e.phase} className="error-box">
-          <strong>{e.phase} script error.</strong>
+        <div key={e.phase} className={e.stopped ? "notice" : "error-box"}>
+          <strong>{e.phase} script {e.stopped ? "stopped." : "error."}</strong>
           <pre>{e.error}</pre>
         </div>
       ))}

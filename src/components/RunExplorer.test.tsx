@@ -1,13 +1,23 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { newRequest } from "../lib/defaults";
-import type { Run } from "../lib/run";
+import type { Run, RunEntry } from "../lib/run";
 import { urlLabel, urlValueColumns, VISIBLE_URL_CHARS } from "../lib/runUrl";
 import { maskSecrets } from "../lib/secrets";
 import { applyTemplate } from "../lib/template";
 import { RunSummary, UrlCell } from "./RunExplorer";
+import { CallDetail } from "./CallDetail";
 
 const url = "http://127.0.0.1:4599/row?name=Ada";
+
+it("shows a preparation time for an unsent row and a send time for a legacy row", () => {
+  const entry: RunEntry = {
+    index: 0, vars: {}, failed: true, notes: [],
+    outcome: { ok: false, request: { method: "POST", url, headers: [], body: "" }, error: "Invalid variables", sentAt: "2026-10-22T10:00:00.000Z", durationMs: 0 },
+  };
+  expect.soft(renderToStaticMarkup(<CallDetail entry={{ ...entry, sent: false }} />)).toContain("<h4>Timing</h4><p class=\"small\">Preparation failed ");
+  expect.soft(renderToStaticMarkup(<CallDetail entry={entry} />)).toContain("<h4>Timing</h4><p class=\"small\">Sent ");
+});
 
 describe("run explorer URL cell", () => {
   it("shows the path and query, with the full URL on hover and for screen readers", () => {
