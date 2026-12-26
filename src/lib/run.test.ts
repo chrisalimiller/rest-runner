@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_BATCH_OPTIONS, runBatch, type BatchItemResult } from "./batch";
 import { newRequest } from "./defaults";
-import { buildRun, entryNotes, MAX_SAVED_BODY, runStats, statusLabel } from "./run";
+import { buildRun, entryNotes, MAX_SAVED_BODY, runStats, statusLabel, withCaptureColumn } from "./run";
 import type { PreparedRequest, SendOutcome } from "./types";
 
 const req = { method: "POST" as const, url: "https://a.test/u/1", headers: [] as [string, string][], body: '{"a":1}' };
@@ -219,5 +219,31 @@ describe("buildRun and runStats", () => {
       ["Not sent", 1],
     ]);
     expect.soft(mixed.log.map((l) => l.message).join("\n")).toMatch(/First failure on row 2 \(Not sent\)/);
+  });
+});
+
+describe("withCaptureColumn", () => {
+  const made = (rules: { id: string; label: string; path: string }[]) => {
+    const long = JSON.stringify({ pad: "x".repeat(MAX_SAVED_BODY), name: "Ada" });
+    const results = [item(0, ok(200, 1, long), false), item(1, ok(200, 1, '{"name":"Grace","token":"s3cret-value"}'), false), item(2, err(1), true)];
+    const run = buildRun({ id: "r", request: newRequest(), csvName: "a.csv", columns: ["id"], totalRows: 3, options: DEFAULT_BATCH_OPTIONS, startedAt: "", finishedAt: "", end: "completed", results, captureRules: rules, missingPlaceholders: [] });
+    return { run, responses: new Map(results.map((r) => [r.index, r.outcome])) };
+  };
+  const rule = { id: "n", label: "Name", path: "$.name" };
+
+  it("reads the column from the whole answers, not the cut saved ones", () => {
+    const { run, responses } = made([]);
+    const out = withCaptureColumn(run, rule, responses);
+    expect(out.capture?.columns.map((c) => c.label)).toEqual(["Name"]);
+    expect(out.entries.map((e) => e.captures)).toEqual([[{ status: "ok", value: "Ada" }], [{ status: "ok", value: "Grace" }], [{ status: "no-response" }]]);
+  });
+
+  it("keeps the earlier columns, masks secrets and adds a column only once", () => {
+    const { run, responses } = made([rule]);
+    const out = withCaptureColumn(run, { id: "t", label: "Token", path: "$.token" }, responses, ["s3cret-value"]);
+    expect(out.capture?.columns.map((c) => c.label)).toEqual(["Name", "Token"]);
+    expect(out.entries[1].captures?.[0]).toEqual({ status: "ok", value: "Grace" });
+    expect(out.entries[1].captures?.[1]).toMatchObject({ redacted: true });
+    expect(withCaptureColumn(out, rule, responses)).toBe(out);
   });
 });
