@@ -1,24 +1,22 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { buildRerunInput, DEFAULT_BATCH_OPTIONS, batchProgress, rerunDisabledReason, rerunLabel, runBatch, type BatchEnd, type BatchItemResult, type BatchOptions } from "../lib/batch";
+import { buildRerunInput, DEFAULT_BATCH_OPTIONS, batchProgress, rerunDisabledReason, rerunLabel, type BatchEnd, type BatchItemResult, type BatchOptions } from "../lib/batch";
 import { RunnerMark } from "./shell/RunnerMark";
 import { cellDisplay, checkCaptureLabel, cleanCaptureRules, compileCaptureRules, displayLabels, evaluateCaptures, loadRequestCaptures, MAX_CAPTURE_RULES, newCaptureRule, parseSample, saveRequestCaptures, type CaptureCell, type CaptureRule } from "../lib/capture";
 import { usableSecrets } from "../lib/redactStorage";
 import { currentMasker, maskSecrets, storedSecrets } from "../lib/secrets";
 import { CaptureEditor, type CaptureSample } from "./CaptureEditor";
-import { checkCsvFile, parseCsv, type CsvData } from "../lib/csv";
+import { checkCsvFile, parseCsv } from "../lib/csv";
 import { csvIdentity } from "../lib/csvIdentity";
 import { statusClass, formatDateTime } from "../lib/format";
-import { sendRequest } from "../lib/http";
-import { newId } from "../lib/ids";
-import { buildRun, entryNotes, statusLabel, type RunEntry } from "../lib/run";
-import { getRun, listRuns, saveRun } from "../lib/runStore";
-import { addRunColumn } from "../lib/runs/runStore";
+import { entryNotes, statusLabel, type RunEntry } from "../lib/run";
+import { getRun, listRuns } from "../lib/runStore";
+import { csvItem, csvJob, type CsvFile, type CsvPlan, type CsvView } from "../lib/runs/jobs/csv";
+import { stop as stopRun } from "../lib/runs/registry";
+import { startRun } from "../lib/runs/startRun";
 import { urlLabel, urlValueColumns } from "../lib/runUrl";
 import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, selectionChangeNotice, type Marks } from "../lib/rowSelection";
 import { prepareRequest } from "../lib/request";
 import { classifyPlaceholders, retryContext } from "../lib/batchContext";
-import { settleBatch } from "../lib/batchRun";
-import { requestScriptRunner } from "../lib/requestScripts";
 import type { ScriptExportInput } from "../lib/scriptExport";
 import { isPlainObject, load, save } from "../lib/storage";
 import type { Vars } from "../lib/template";
@@ -34,7 +32,7 @@ import { RowPicker } from "./RowPicker";
 import { UrlCell } from "./RunExplorer";
 import { ScriptExportPanel } from "./ScriptExportPanel";
 import type { Environment } from "../lib/environments";
-import { captureRunEnvironment, type RunEnvironment } from "../lib/runEnvironment";
+import { useRun, useRuns } from "./useRuns";
 import { RunEnvironmentLabel } from "./RunEnvironmentLabel";
 import { ArrowRightIcon } from "./shell/Icons";
 import "./batchCaptures.css";
@@ -45,41 +43,17 @@ interface Props {
   /** Variables set by request scripts on earlier sends. Each row's scripts start with a copy. */
   scriptVars?: Vars;
   environment: Environment | null;
-  /** Called when a run is about to start: the name of a production environment to confirm, or null to go ahead. */
-  confirmProduction?: () => string | null;
   onRunningChange: (running: boolean) => void;
   onColumnsChange?: (columns: readonly string[]) => void;
   /** True while a run is going or its results are on screen: the request column gives way to them. */
   onWideChange?: (wide: boolean) => void;
-  onRunSaved: (id: string) => void;
   onOpenRun: (id: string) => void;
-}
-
-interface LoadedFile {
-  name: string;
-  data: CsvData;
-  id: string;
 }
 
 type Filter = "all" | "failed";
 
-interface RunSnapshot {
-  def: RequestDef;
-  options: BatchOptions;
-  rules: CaptureRule[];
-  file: { name: string; id: string; columns: string[] };
-  environment: RunEnvironment;
-}
-
-interface RunPlan extends Omit<RunSnapshot, "environment"> {
-  rows: Vars[];
-  indices?: number[];
-  rerunOf?: string;
-  missing: string[];
-}
-
 const OPTIONS_KEY = "rest-runner.batch-options";
-const FLUSH_MS = 150;
+const TICK_MS = 150;
 const PAGE_SIZE = 500;
 const RUNS_FOR_STATUS = 5;
 
@@ -95,44 +69,39 @@ function formatElapsed(ms: number): string {
 }
 
 const NO_VARS: Vars = {};
+const NO_RESULTS: BatchItemResult[] = [];
 
-export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, confirmProduction, onRunningChange, onColumnsChange, onWideChange, onRunSaved, onOpenRun }: Props) {
-  const [file, setFile] = useState<LoadedFile | null>(null);
-  const [selected, setSelectedRows] = useState<Set<number>>(new Set());
+export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onRunningChange, onColumnsChange, onWideChange, onOpenRun }: Props) {
+  const latest = useRun("csv", csvItem(def.id));
+  /** The run on screen. Closing the tab only stops watching: the run goes on, and a tab opened again finds it by its request. */
+  const [shownRunId, setShownRunId] = useState(latest?.id ?? null);
+  const kept = useRef<CsvView | null>(null);
+  const watched = useRuns("csv").find((r) => r.id === shownRunId);
+  if (watched) kept.current = watched.view;
+  const run = shownRunId ? kept.current : null;
+  const results = run?.results ?? NO_RESULTS;
+  const running = run?.running ?? false;
+  const { end = null, total = 0, startedAt = 0, runError = null, saveError = null, environment: runEnvironment } = run ?? {};
+  const savedRunId = run?.savedRunId ?? null;
+  const [file, setFile] = useState<CsvFile | null>(run?.file ?? null);
+  const [selected, setSelectedRows] = useState<Set<number>>(() => (run ? loadSelection(run.file.id, run.file.name, run.file.data.rows.length).selected : new Set()));
   const [fileChanged, setFileChanged] = useState(false);
   const [marks, setMarks] = useState<Marks | null>(null);
   const [takePick] = useState(latestOnly);
   const [fileError, setFileError] = useState<string | null>(null);
   const [options, setOptions] = useState<BatchOptions>(() => ({ ...DEFAULT_BATCH_OPTIONS, ...load(OPTIONS_KEY, {}, isPlainObject) }));
-  const [results, setResults] = useState<BatchItemResult[]>([]);
-  const [running, setRunning] = useState(false);
-  const [runEnvironment, setRunEnvironment] = useState<RunEnvironment>();
   const envName = environment?.name;
-  const [end, setEnd] = useState<BatchEnd | null>(null);
-  const [startedAt, setStartedAt] = useState(0);
-  const [elapsed, setElapsed] = useState(0);
-  const [setupCollapsed, setSetupCollapsed] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  const elapsed = Math.max(0, (run?.finishedAt ?? now) - startedAt);
+  const [setupCollapsed, setSetupCollapsed] = useState(!!end);
   const [showPreview, setShowPreview] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedCall, setSelected] = useState<number | null>(null);
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const [savedRunId, setSavedRunId] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [runError, setRunError] = useState<string | null>(null);
-  /** Rows sent by the current run: all CSV rows, or just the failed ones in a re-run. */
-  const [total, setTotal] = useState(0);
-  const snapshotRef = useRef<RunSnapshot | null>(null);
   /** Values to read from each response of the next run. Remembered per request. */
   const [captureRules, setCaptureRules] = useState<CaptureRule[]>(() => loadRequestCaptures(def.id));
-  const abortRef = useRef<AbortController | null>(null);
-  const bufferRef = useRef<BatchItemResult[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  /** The saved run's id and all its answers. Column updates queue behind the initial save. */
-  const savedRunRef = useRef<{ id: string; results: BatchItemResult[] } | null>(null);
-  /** Secrets as they were for the run on screen. Its answers can still hold one that was changed or removed since. */
-  const runSecretsRef = useRef<string[]>([]);
-  const savingRef = useRef<Promise<unknown>>(Promise.resolve());
   const resultsScrollRef = useRef<HTMLDivElement>(null);
   const newColumnRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -188,19 +157,17 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     };
   }, [file, def.id, marksWanted, savedRunId]);
 
-  // While running, move buffered results into state a few times a second instead of on every response.
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => {
-      setElapsed(Date.now() - startedAt);
-      if (bufferRef.current.length) {
-        const batch = bufferRef.current;
-        bufferRef.current = [];
-        setResults((r) => r.concat(batch));
-      }
-    }, FLUSH_MS);
-    return () => clearInterval(timer);
-  }, [running, startedAt]);
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), TICK_MS);
+    return () => {
+      clearInterval(timer);
+      // The run ended, or the pane is closing: its results take over from the setup.
+      setSetupCollapsed(true);
+      if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    };
+  }, [running, shownRunId]);
 
   const csvHeaders = file?.data.headers;
   useEffect(() => onColumnsChange?.(csvHeaders ?? []), [csvHeaders, onColumnsChange]);
@@ -232,8 +199,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
       setSelectedRows(remembered.selected);
       setFileChanged(remembered.changed);
       setFileError(data.rows.length === 0 ? "No data rows found. The first line must be the column names." : null);
-      setResults([]);
-      setEnd(null);
+      setShownRunId(null);
       setSelected(null);
       setSetupCollapsed(false);
     } catch (e) {
@@ -244,36 +210,45 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     }
   };
 
+  const [busyNotice, setBusyNotice] = useState(false);
   const [prodAsk, setProdAsk] = useState<{ envId: string | null; envName: string; what: string; note?: string; run: () => void } | null>(null);
   const currentEnvId = environment?.id ?? null;
   useEffect(() => {
     setProdAsk((ask) => (ask && ask.envId !== currentEnvId ? null : ask));
   }, [currentEnvId]);
   /** Runs now, or after the production confirmation when the active environment is flagged. */
-  const guarded = (what: string, run: () => void, note?: string) => {
-    const envName = confirmProduction?.() ?? null;
-    if (envName) setProdAsk({ envId: currentEnvId, envName, what, note, run });
-    else run();
+  const startCsv = (plan: CsvPlan, what: string, note?: string) => {
+    setBusyNotice(false);
+    startRun(csvJob(plan, environment, scriptVars), {
+      ask: { env: environment, what, show: (q) => setProdAsk(q && { envId: currentEnvId, envName: q.envName, what, note, run: q.confirm }) },
+      onStarted: (id) => {
+        setShownRunId(id);
+        setSelected(null);
+        setLimit(PAGE_SIZE);
+        setShowPreview(false);
+        setShowExport(false);
+      },
+      onBusy: () => setBusyNotice(true),
+    });
   };
 
   const start = () => {
     if (!file || chosen.length === 0 || running) return;
-    const plan: RunPlan = {
+    const plan: CsvPlan = {
       def,
       options,
       rules: cleanCaptureRules(captureRules),
-      file: { name: file.name, id: file.id, columns },
+      file,
       rows: chosen.map((i) => rows[i]),
       indices: chosen,
       missing,
     };
-    guarded(`Run ${chosen.length} ${chosen.length === 1 ? "request" : "requests"}`, () => void execute(plan));
+    startCsv(plan, `Run ${chosen.length} ${chosen.length === 1 ? "request" : "requests"}`);
   };
 
   const retry = () => {
-    const snap = snapshotRef.current;
-    if (!snap) return null;
-    return { snap, ...retryContext({ def: snap.def, columns: snap.file.columns, envVars, scriptVars, environment, runEnvironment: snap.environment }) };
+    if (!run) return null;
+    return { snap: run, ...retryContext({ def: run.def, columns: run.file.data.headers, envVars, scriptVars, environment, runEnvironment: run.environment }) };
   };
 
   /** Sends only the failed rows again with the request and options of the run on screen. */
@@ -283,90 +258,11 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     const input = buildRerunInput(results);
     if (input.rows.length === 0) return;
     const { def: runDef, options: runOptions, rules, file: runFile } = again.snap;
-    const plan: RunPlan = { def: runDef, options: runOptions, rules, file: runFile, ...input, rerunOf: savedRunId ?? undefined, missing: again.missing };
-    guarded(`Run ${input.rows.length} failed ${input.rows.length === 1 ? "request" : "requests"} again`, () => void execute(plan), again.note);
+    const plan: CsvPlan = { def: runDef, options: runOptions, rules, file: runFile, ...input, rerunOf: savedRunId ?? undefined, missing: again.missing };
+    startCsv(plan, `Run ${input.rows.length} failed ${input.rows.length === 1 ? "request" : "requests"} again`, again.note);
   };
 
-  const execute = async ({ def: runDef, options: runOpts, rules: runRules, file: runFile, rows: runRows, indices, rerunOf, missing: runMissing }: RunPlan) => {
-    const controller = new AbortController();
-    abortRef.current = controller;
-    bufferRef.current = [];
-    setResults([]);
-    setEnd(null);
-    setSelected(null);
-    setLimit(PAGE_SIZE);
-    setShowPreview(false);
-    setShowExport(false);
-    setSavedRunId(null);
-    savedRunRef.current = null;
-    runSecretsRef.current = usableSecrets(storedSecrets());
-    setSaveError(null);
-    setRunError(null);
-    const t0 = Date.now();
-    setStartedAt(t0);
-    setElapsed(0);
-    const runEnvironment = captureRunEnvironment(environment);
-    setRunEnvironment(runEnvironment);
-    setRunning(true);
-    setTotal(runRows.length);
-    const snapshot = structuredClone(runDef);
-    const runOptions = { ...runOpts };
-    snapshotRef.current = { def: snapshot, options: runOptions, rules: runRules, file: runFile, environment: runEnvironment };
-    const startVars = { ...scriptVars };
-    const all: BatchItemResult[] = [];
-    const { end: result, error } = await settleBatch(
-      (signal, onResult) => runBatch(snapshot, runRows, runOptions, sendRequest, onResult, signal, envVars, { runner: requestScriptRunner(), vars: startVars }, indices),
-      controller,
-      (r) => {
-        all.push(r);
-        bufferRef.current.push(r);
-      },
-    );
-    const rest = bufferRef.current;
-    bufferRef.current = [];
-    setResults((r) => r.concat(rest));
-    // The run is over whether or not saving it works, so leave "Running" before saving.
-    setElapsed(Date.now() - t0);
-    setEnd(result);
-    setRunError(error ?? null);
-    setRunning(false);
-    setSetupCollapsed(true);
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    abortRef.current = null;
-    if (all.length === 0) return;
-    runSecretsRef.current = usableSecrets([...runSecretsRef.current, ...storedSecrets()]);
-    try {
-      const run = buildRun({
-        id: newId(),
-        request: snapshot,
-        csvName: runFile.name,
-        csvId: runFile.id,
-        columns: runFile.columns,
-        totalRows: runRows.length,
-        options: runOptions,
-        startedAt: new Date(t0).toISOString(),
-        finishedAt: new Date().toISOString(),
-        end: result,
-        error,
-        results: all,
-        missingPlaceholders: runMissing,
-        environmentName: runEnvironment.environmentName,
-        rerunOf,
-        captureRules: snapshotRef.current.rules,
-        captureSecrets: runSecretsRef.current,
-      });
-      const saving = saveRun(run);
-      savedRunRef.current = { id: run.id, results: all };
-      savingRef.current = saving.catch(() => {});
-      await saving;
-      setSavedRunId(run.id);
-      onRunSaved(run.id);
-    } catch (e) {
-      setSaveError(`The run finished but could not be saved: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  };
-
-  const stop = () => abortRef.current?.abort();
+  const stop = () => shownRunId && stopRun(shownRunId);
 
   const certificates = useCertificates();
   const exportInput = useMemo<ScriptExportInput>(
@@ -392,9 +288,8 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
 
   const sorted = useMemo(() => [...results].sort((a, b) => a.index - b.index), [results]);
   const valueColumns = useMemo(() => {
-    const snapshot = snapshotRef.current;
-    return snapshot && results.length
-      ? urlValueColumns({ request: snapshot.def, columns: snapshot.file.columns, entries: results })
+    return run && results.length
+      ? urlValueColumns({ request: run.def, columns: run.file.data.headers, entries: results })
       : null;
   }, [results]);
   const mask = currentMasker();
@@ -402,20 +297,20 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const visible = filtered.slice(0, limit);
   const selectedResult = selectedCall === null ? null : results.find((r) => r.index === selectedCall) ?? null;
   const selectedEntry: RunEntry | null = selectedResult
-    ? { ...selectedResult, notes: entryNotes(selectedResult, snapshotRef.current?.options ?? options, snapshotRef.current?.def ?? def) }
+    ? { ...selectedResult, notes: entryNotes(selectedResult, run?.options ?? options, run?.def ?? def) }
     : null;
 
   const rerunReason = rerunDisabledReason(failed, running);
   const retryShown = rerunReason === null ? retry() : null;
 
   /** For what is read out of the run on screen: the run's secrets and the current ones. */
-  const secrets = usableSecrets([...runSecretsRef.current, ...storedSecrets()]);
+  const secrets = usableSecrets([...(run?.secrets ?? []), ...storedSecrets()]);
   const secretsKey = JSON.stringify(storedSecrets());
   // Keep the masker stable to avoid redrawing long answers.
   const maskAnswer = useMemo(() => currentMasker(), [secretsKey]);
 
   /** The saved run's columns. The editor's rules are for the next run. */
-  const compiled = compileCaptureRules(snapshotRef.current?.rules ?? []);
+  const compiled = compileCaptureRules(run?.rules ?? []);
   const columnLabels = displayLabels(compiled.map((c) => c.column));
   const cellsKey = JSON.stringify([compiled.map((c) => c.column.path), secrets]);
   const cellsCache = useRef(new WeakMap<BatchItemResult, { key: string; cells: CaptureCell[] }>());
@@ -431,7 +326,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     if (!newColumnRef.current || !el) return;
     newColumnRef.current = false;
     el.scrollLeft = el.scrollWidth;
-  }, [captureRules]);
+  }, [run?.rules]);
 
   /** The editor's rule for a path, one with a usable name first. */
   const editorRule = (path: string) => {
@@ -458,24 +353,12 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     // `suggestedName` is the typed name when the editor's rule has one.
     const rule: CaptureRule = { ...(own ?? { ...newCaptureRule(), path: picked.path }), label: picked.suggestedName };
     changeCaptures(own ? captureRules.map((r) => (r.id === own.id ? rule : r)) : [...captureRules, rule]);
-    newColumnRef.current = true;
-    const snapshot = snapshotRef.current;
-    if (!snapshot || results.length === 0) return;
+    if (!run || results.length === 0) return;
     // Removed from the editor and picked again: the run still has it.
     if (compiled.some((c) => c.column.path === picked.path)) return;
+    newColumnRef.current = true;
     // The editor's rule may have had another path when the run took it, so it needs an id of its own.
-    const column = snapshot.rules.some((r) => r.id === rule.id) ? { ...rule, id: newCaptureRule().id } : rule;
-    snapshotRef.current = { ...snapshot, rules: [...snapshot.rules, column] };
-    const saved = savedRunRef.current;
-    if (!saved) return;
-    savingRef.current = savingRef.current.then(async () => {
-      try {
-        // `results` can still miss the last rows, so the new cells are read from the run's own answers.
-        await addRunColumn(saved.id, column, new Map(saved.results.map((r) => [r.index, r.outcome])));
-      } catch (e) {
-        setSaveError(`The column shows here but could not be added to the saved run: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    });
+    run.addColumn(run.rules.some((r) => r.id === rule.id) ? { ...rule, id: newCaptureRule().id } : rule);
   };
 
   const loadSample = async (): Promise<CaptureSample> => {
@@ -690,6 +573,8 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
           </div>
         )}
 
+        {busyNotice && <p className="warning small" role="status">This request is already running with a CSV.</p>}
+
         {(running || end || results.length > 0) && (
           <div className="batch-progress">
             <div className="batch-track" style={{ "--p": progress.completed / 100 } as React.CSSProperties}>
@@ -746,7 +631,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
                 <button
                   className="link-btn"
                   onClick={() => void rerunFailed()}
-                  disabled={rerunReason !== null || !snapshotRef.current}
+                  disabled={rerunReason !== null || !run}
                   title={rerunReason ?? "Send only the failed rows again. Saved as a new run; row numbers stay the same."}
                   aria-describedby={retryShown ? retryNoteId : undefined}
                   aria-label={rerunReason ? `${rerunLabel(failed)} (unavailable: ${rerunReason})` : `${rerunLabel(failed)} rows again as a new run`}

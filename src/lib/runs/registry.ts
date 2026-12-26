@@ -1,5 +1,6 @@
 import { newId } from "../ids";
 import { createWorkerScriptRunner, type ScriptRunner } from "../testing/scriptRunner";
+import type { CsvView } from "./jobs/csv";
 import type { SuiteView } from "./jobs/suite";
 
 /**
@@ -9,6 +10,7 @@ import type { SuiteView } from "./jobs/suite";
 
 /** What a page shows of a run of each kind, while it runs and after. */
 export interface RunViews {
+  csv: CsvView;
   suite: SuiteView;
 }
 
@@ -29,10 +31,12 @@ export interface RunHandle<K extends RunKind> {
   id: string;
   startedAt: Date;
   signal: AbortSignal;
+  /** Stops the run, as Stop does. */
+  abort: () => void;
   /** This run's own script runner. It is closed when the run ends. */
   scripts: ScriptRunner;
-  /** Something changed: `view` is asked for what to show now, at most every VIEW_MS. */
-  show(view: () => RunViews[K]): void;
+  /** Something changed: `view` is asked for what to show now, at most every VIEW_MS, or `atOnce` for an answer to a click. */
+  show(view: () => RunViews[K], atOnce?: true): void;
   /** The work is done and the item is free again. Saving may go on; `show` still works. */
   end(view: RunViews[K]): void;
 }
@@ -95,10 +99,12 @@ export function start<K extends RunKind>(job: RunJob<K>): string | null {
     id,
     startedAt: new Date(),
     signal: controller.signal,
+    abort: () => controller.abort(),
     scripts: scripts.run,
-    show: (view) => {
+    show: (view, atOnce) => {
       entry.pending = view;
-      entry.timer ??= setTimeout(() => flush(entry), VIEW_MS);
+      if (atOnce) flush(entry);
+      else entry.timer ??= setTimeout(() => flush(entry), VIEW_MS);
     },
     end: (view) => {
       entry.pending = null;
@@ -113,7 +119,8 @@ export function start<K extends RunKind>(job: RunJob<K>): string | null {
     flush(entry);
     scripts.dispose();
     entry.settled = true;
-    const ended = [...entries].filter(([, e]) => e.settled);
+    // One that could not be saved exists only here.
+    const ended = [...entries].filter(([, e]) => e.settled && !e.run.view.saveError);
     for (const [item] of ended.slice(0, Math.max(0, ended.length - KEEP_ENDED))) entries.delete(item);
     update(entry, { running: false });
   };

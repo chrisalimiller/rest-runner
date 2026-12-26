@@ -68,7 +68,8 @@ import { useEnvironments } from "./components/useEnvironments";
 import { setPendingWrites } from "./lib/pendingWrites";
 import { loadCertificates, matchCertificate } from "./lib/certificates";
 import { convertLiteralToVariable, isAuthSecretPath } from "./lib/literalToVariable";
-import { setRequestStatus, setSectionStatus } from "./lib/sectionStatus";
+import { setRequestStatus } from "./lib/sectionStatus";
+import { onRunSaved } from "./lib/runs/registry";
 import { csvPlaceholderMarkers } from "./lib/batchContext";
 import { maskSentUrl, requestTarget, resolvedUrl, type RequestTarget } from "./lib/requestSummary";
 import { certificatesForExport } from "./lib/certificatesFile";
@@ -288,25 +289,21 @@ function TabBatch({
   envVars,
   scriptVars,
   environment,
-  confirmProduction,
   patchRuntime,
-  onRunSaved,
   onOpenRun,
 }: {
   tab: RequestTab;
   envVars: Vars;
   scriptVars: Vars;
   environment: Environment | null;
-  confirmProduction: () => string | null;
   patchRuntime: (id: string, p: Partial<TabRuntime>) => void;
-  onRunSaved: () => void;
   onOpenRun: (id: string) => void;
 }) {
   const id = tab.id;
   const onRunningChange = useCallback((batchRunning: boolean) => patchRuntime(id, { batchRunning }), [id, patchRuntime]);
   const onColumnsChange = useCallback((batchColumns: readonly string[]) => patchRuntime(id, { batchColumns }), [id, patchRuntime]);
   const onWideChange = useCallback((batchWide: boolean) => patchRuntime(id, { batchWide }), [id, patchRuntime]);
-  return <BatchPane onColumnsChange={onColumnsChange} def={tab.def} envVars={envVars} scriptVars={scriptVars} environment={environment} confirmProduction={confirmProduction} onRunningChange={onRunningChange} onWideChange={onWideChange} onRunSaved={onRunSaved} onOpenRun={onOpenRun} />;
+  return <BatchPane onColumnsChange={onColumnsChange} def={tab.def} envVars={envVars} scriptVars={scriptVars} environment={environment} onRunningChange={onRunningChange} onWideChange={onWideChange} onOpenRun={onOpenRun} />;
 }
 
 export default function App({ active = true, shell, command }: Props) {
@@ -521,11 +518,9 @@ export default function App({ active = true, shell, command }: Props) {
 
   const dirtyIds = useMemo(() => new Set(tabs.tabs.filter((t) => isTabDirty(t, collections)).map((t) => t.id)), [tabs.tabs, collections]);
   const busyIds = useMemo(() => new Set(tabs.tabs.filter((t) => runtime[t.id]?.sending || runtime[t.id]?.batchRunning).map((t) => t.id)), [tabs.tabs, runtime]);
-  // The update dialog asks before restarting over a running batch.
-  useEffect(() => setBusy("requests", busyIds.size > 0), [busyIds]);
-  // The status bar shows a running batch from any section.
-  const anyBatchRunning = tabs.tabs.some((t) => runtime[t.id]?.batchRunning);
-  useEffect(() => setSectionStatus("requests", { running: anyBatchRunning }), [anyBatchRunning]);
+  // The update dialog asks before restarting over a send. Batches it reads from the registry.
+  const anySending = Object.values(runtime).some((r) => r.sending);
+  useEffect(() => setBusy("requests", anySending), [anySending]);
   const tabName = (t: RequestTab) => t.def.name || "Untitled request";
 
   const activateTab = (id: string) => {
@@ -550,13 +545,11 @@ export default function App({ active = true, shell, command }: Props) {
       notify(`Unpin ${tabName(t)} to close it.`);
       return;
     }
-    if (isBatchRunning(t)) {
-      notify(`Stop the batch in ${tabName(t)} before closing it.`);
-      return;
-    }
+    const goesOn = isBatchRunning(t);
     const dirty = isUnsaved(t);
     applyTabs((s) => closeTab(s, id, displayOrder(s.tabs, collections), isUnsaved));
     if (dirty) toast.show({ message: `Closed ${tabName(t)} with unsaved changes`, onUndo: () => applyTabs((s) => reopenClosed(s, id, t.def)) });
+    else if (goesOn) toast.show({ message: `The CSV run of ${tabName(t)} goes on`, action: { label: "Show", onAction: () => applyTabs((s) => reopenClosed(s, id)) } });
   };
   /** Applies a bulk close and returns the ids it removed with the way to put them back. */
   const bulkClose = (change: (s: TabsState) => TabsState) => {
@@ -831,7 +824,10 @@ export default function App({ active = true, shell, command }: Props) {
       .then(setRuns)
       .catch(() => setRuns([]));
   }, []);
-  useEffect(refreshRuns, [refreshRuns]);
+  useEffect(() => {
+    refreshRuns();
+    return onRunSaved((kind) => kind === "csv" && refreshRuns());
+  }, [refreshRuns]);
   const runDelete = useDeferredDelete(deleteRun, refreshRuns);
 
   useEffect(() => {
@@ -1827,9 +1823,7 @@ export default function App({ active = true, shell, command }: Props) {
                   envVars={envVars}
                   scriptVars={scriptVars}
                   environment={activeEnv}
-                  confirmProduction={productionName}
                   patchRuntime={patchRuntime}
-                  onRunSaved={refreshRuns}
                   onOpenRun={setOpenRun}
                 />
               </div>

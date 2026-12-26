@@ -56,12 +56,12 @@ export function setSectionStatus(section: StatusSection, patch: Partial<SectionS
 }
 
 /** The section whose tab shows a run of this kind. */
-export const SECTION_OF: Record<RunKind, StatusSection> = { suite: "testing" };
+export const SECTION_OF: Record<RunKind, StatusSection> = { csv: "requests", suite: "testing" };
 
 // What runs is known in one place, the registry.
 watchRuns(() => {
   const busy = new Set(running().map((r) => SECTION_OF[r.kind]));
-  setSectionStatus("testing", { running: busy.has("testing") });
+  for (const section of new Set(Object.values(SECTION_OF))) setSectionStatus(section, { running: busy.has(section) });
 });
 
 /** The user opened a section: its "latest run failed" badge goes away. */

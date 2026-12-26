@@ -6,7 +6,7 @@ import type { BatchEnd, BatchItemResult } from "./batch";
  */
 export async function settleBatch(
   run: (signal: AbortSignal, onResult: (result: BatchItemResult) => void) => Promise<BatchEnd>,
-  controller: AbortController,
+  controller: Pick<AbortController, "signal" | "abort">,
   onResult: (result: BatchItemResult) => void,
 ): Promise<{ end: BatchEnd; error?: string }> {
   let over = false;
