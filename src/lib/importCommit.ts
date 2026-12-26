@@ -2,7 +2,7 @@ import { loadCertificates, saveCertificates } from "./certificates";
 import { describeCertificateImport, importCertificates } from "./certificatesFile";
 import { saveEnvironments } from "./environments";
 import { canImport, computeImport, type ImportChoice, type ImportOutcome } from "./importFlow";
-import { libraryStore, type LibraryState } from "./library/libraryStore";
+import { libraryStore, maskAnswers, type LibraryState } from "./library/libraryStore";
 import { reinsert } from "./listUndo";
 import { requireStoredWrites } from "./pendingWrites";
 import { deleteLookups, saveLookup } from "./tools/lookupStore";
@@ -16,16 +16,23 @@ export interface CommittedImport {
   undo: () => boolean;
 }
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 /**
- * Takes an import out of a list again. An item changed or added after the import stays as it is now, and one deleted after it stays
- * deleted. Items nobody touched are the same objects as in `landed`.
+ * Takes an import out of a list again. An item the import replaced or merged into always goes back to what it was. Any other item that
+ * was changed or added after the import stays as it is now, and one deleted after it stays deleted. Items nobody touched are the same
+ * objects as in `landed`.
  */
 export function revertList<T extends { id: string }>(before: T[], landed: T[], now: T[]): T[] {
   if (now === landed) return before;
   const old = new Map(before.map((x) => [x.id, x]));
   const came = new Map(landed.map((x) => [x.id, x]));
-  const kept = now.flatMap((x) => (came.get(x.id) !== x ? [x] : (old.get(x.id) ?? [])));
-  return before.reduce((list, x, i) => (came.has(x.id) ? list : reinsert(list, x, i)), kept);
+  const kept = now.flatMap((x) => {
+    const was = old.get(x.id);
+    if (came.get(x.id) === x) return was ?? [];
+    return was && !same(was, came.get(x.id)) ? was : x;
+  });
+  return before.reduce((list, x, i) => (same(x, came.get(x.id)) ? list : reinsert(list, x, i)), kept);
 }
 
 /**
@@ -41,10 +48,12 @@ export async function commitImport(choices: readonly ImportChoice[]): Promise<Co
   if (!canImport(choices, outcome)) throw new Error("Resolve every name clash and check something to import.");
   if (!writeWorkspace(outcome.workspace)) throw new Error("local storage is full");
   const landed = libraryStore.get();
+  // As they landed, so an item the import left alone is the same in both.
+  const collectionsBefore = maskAnswers(before.collections);
   const sampleIds = outcome.samples.map((r) => r.id);
   const undo = () => {
     const revert = (now: LibraryState): LibraryState => ({
-      collections: revertList(before.collections, landed.collections, now.collections),
+      collections: revertList(collectionsBefore, landed.collections, now.collections),
       suites: revertList(before.suites, landed.suites, now.suites),
       flows: revertList(before.flows, landed.flows, now.flows),
       tools: revertList(before.tools, landed.tools, now.tools),

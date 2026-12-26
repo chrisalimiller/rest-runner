@@ -5,7 +5,7 @@ import type { Collection } from "../../src/lib/collections";
 import type { Environment } from "../../src/lib/environments";
 import type { Flow } from "../../src/lib/flows/types";
 import type { Tool } from "../../src/lib/tools/types";
-import { environments, expect, request, saved, test, type App } from "../check";
+import { API, environments, expect, request, saved, test, type App } from "../check";
 
 const OLD = "made-up-old-token-7f3a";
 const NEW = "made-up-new-token-91bc";
@@ -33,6 +33,8 @@ const lookup: Tool = {
 
 const file = (content: object) => ({ name: "import.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ app: "rest-runner", version: 1, exportedAt: "", ...content })) });
 const workspace = (content: object) => file({ kind: "workspace", version: 4, collections: [], environments: [], suites: [], flows: [], tools: [], ...content });
+
+const names = (list: Collection[]) => list.map((c) => [c.name, ...c.items.map((i) => (i.kind === "request" ? i.request.name : i.name))]);
 
 async function bringIn(app: App, content: object, answer?: string) {
   await app.command("Import…");
@@ -122,3 +124,19 @@ for (const [way, bring] of Object.entries(imports))
     await expect.poll(async () => (await app.stored<Collection[]>("collections")).length).toBe(3);
     expect(JSON.stringify(await app.stored("collections"))).not.toContain(OLD);
   });
+
+test("Undo of an import brings back a collection it replaced, also when that was changed since", async ({ app }) => {
+  await app.open({ more: { expanded: ["people"] } });
+  await app.root.getByRole("treeitem", { name: /Get person/ }).hover();
+  await app.root.getByRole("button", { name: "Actions for Get person" }).click();
+  await app.page.getByRole("menuitem", { name: "Delete" }).click();
+  const dialog = await bringIn(app, { collections: [{ id: "theirs", name: "People", items: [saved(request("other", `${API}/other`, { name: "Something else" }))] }] }, "Replace");
+  // The notice of the delete is still there, above the dialog.
+  await app.page.locator(".toast").filter({ hasText: "Get person" }).getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => names(await app.stored("collections"))).toEqual([["People", "Get person", "Something else"]]);
+  await dialog.getByRole("button", { name: /^Undo/ }).click();
+  await expect(dialog.getByRole("heading", { name: "Import undone" })).toBeVisible();
+  const [people] = names(await app.stored("collections"));
+  expect(people).toEqual(expect.arrayContaining(["List people", "Add person"]));
+  expect(people).not.toContain("Something else");
+});

@@ -80,6 +80,12 @@ describe("taking an import out of a list", () => {
     expect(revertList([a, b], [a, c], [a, c, item("d")])).toEqual([a, b, item("d")]);
   });
 
+  it("brings back what the import replaced, also when that was edited or deleted since", () => {
+    const landed = [a, item("b", 2), c];
+    expect(revertList([a, b], landed, [a, item("b", 3), c])).toEqual([a, b]);
+    expect(revertList([a, b], landed, [item("a", 5), c])).toEqual([item("a", 5), b]);
+  });
+
   it("keeps an imported item that was edited, and leaves a deleted one deleted", () => {
     const landed = [a, b, c];
     expect(revertList([a, b], landed, [b, item("c", 9)])).toEqual([b, item("c", 9)]);
