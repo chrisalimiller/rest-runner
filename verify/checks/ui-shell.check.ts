@@ -1,5 +1,5 @@
 // The app shell: title bar, top bar, status bar, toasts, shortcuts, contrast and density.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { Flow } from "../../src/lib/flows/types";
 import type { Tool } from "../../src/lib/tools/types";
 import { assertion, environments, expect, suite, test, testCase, type Seed } from "../check";
@@ -69,33 +69,62 @@ async function windowButtonsReachable(page: Page) {
   expect(under, "dialog controls under the window buttons").toBe(0);
 }
 
+/** What opening a dialog needs of the app. */
+interface App {
+  page: Page;
+  root: Locator;
+  command(name: string): Promise<void>;
+  section(name: "Testing"): Promise<void>;
+}
+
+/** Every kind of dialog the check opens, each from wherever the one before left the app. */
+function everyDialog(app: App): [string, () => Promise<unknown>][] {
+  const { page } = app;
+  return [
+    ["quick-open", () => page.keyboard.press("Control+k")],
+    ["shortcuts", () => app.command("Keyboard shortcuts")],
+    ["settings", () => app.root.getByRole("button", { name: "Settings and about" }).click()],
+    ["environments", () => app.root.getByRole("button", { name: "Edit environments" }).click()],
+    ["curl", () => app.command("Import from cURL…")],
+    [
+      "run-settings",
+      async () => {
+        await app.section("Testing");
+        await app.root.getByText("Smoke checks", { exact: true }).click();
+        await app.root.getByRole("button", { name: /Run settings/ }).click();
+      },
+    ],
+  ];
+}
+
+for (const size of SIZES) {
+  test(`U10 pictures at ${size.width}x${size.height}`, async ({ app }) => {
+    const { page } = app;
+    await asDesktop(page);
+    await page.setViewportSize(size);
+    await app.open({ suites: [smoke] });
+    for (const [name, open] of everyDialog(app)) {
+      await open();
+      await expect(page.locator('[aria-modal="true"]').last()).toBeVisible();
+      await page.waitForTimeout(250);
+      await app.shot(`U10-${name}-${size.width}`);
+      await page.keyboard.press("Escape");
+      await expect(page.locator('[aria-modal="true"]')).toHaveCount(0);
+    }
+  });
+}
+
 for (const size of SIZES) {
   test(`U10 window buttons stay usable over dialogs at ${size.width}x${size.height}`, async ({ app }) => {
     const { page } = app;
     await asDesktop(page);
     await page.setViewportSize(size);
     await app.open({ suites: [smoke] });
-    const dialogs: [string, () => Promise<unknown>][] = [
-      ["quick-open", () => page.keyboard.press("Control+k")],
-      ["shortcuts", () => app.command("Keyboard shortcuts")],
-      ["settings", () => app.root.getByRole("button", { name: "Settings and about" }).click()],
-      ["environments", () => app.root.getByRole("button", { name: "Edit environments" }).click()],
-      ["curl", () => app.command("Import from cURL…")],
-      [
-        "run-settings",
-        async () => {
-          await app.section("Testing");
-          await app.root.getByText("Smoke checks", { exact: true }).click();
-          await app.root.getByRole("button", { name: /Run settings/ }).click();
-        },
-      ],
-    ];
-    for (const [name, open] of dialogs) {
+    for (const [, open] of everyDialog(app)) {
       await open();
       const dialog = page.locator('[aria-modal="true"]').last();
       await expect(dialog).toBeVisible();
       await page.waitForTimeout(250);
-      await app.shot(`U10-${name}-${size.width}`);
       await windowButtonsReachable(page);
       const close = page.getByRole("button", { name: "Close", exact: true }).and(page.locator(".win-controls button")).last();
       await close.click();
@@ -193,17 +222,20 @@ for (const size of SIZES) {
     await showSidebar();
     await deleteRequest(page, "Add person");
     const toast = page.locator(".toast").first();
-    await expect.poll(async () => Math.round((await toast.boundingBox())!.x)).toBe(16);
-    await expect.poll(() => coveredByToast(page)).toEqual([]);
+    await page.waitForTimeout(400);
     await app.shot(`R10-sidebar-${size.width}`);
+    await expect.soft.poll(async () => Math.round((await toast.boundingBox())!.x)).toBe(16);
+    await expect.soft.poll(() => coveredByToast(page)).toEqual([]);
     await page.getByRole("button", { name: "From cURL…" }).click();
     await expect(page.locator(".curl-modal")).toBeVisible();
-    await expect.poll(() => coveredByToast(page)).toEqual([]);
+    await page.waitForTimeout(400);
     await app.shot(`R10-dialog-${size.width}`);
+    await expect.soft.poll(() => coveredByToast(page)).toEqual([]);
     await page.keyboard.press("Escape");
     await page.locator("footer").getByRole("button", { name: /^Certificates/ }).click();
-    await expect.poll(() => coveredByToast(page)).toEqual([]);
+    await page.waitForTimeout(400);
     await app.shot(`R10-panel-${size.width}`);
+    await expect.poll(() => coveredByToast(page)).toEqual([]);
   });
 }
 
@@ -213,10 +245,12 @@ test("R15 Ctrl+, opens Settings, and the shortcut list says so", async ({ app })
   await app.root.getByRole("textbox", { name: /URL/ }).first().click();
   await page.keyboard.press("Control+Comma");
   const settings = page.getByRole("dialog", { name: "Settings" });
+  await page.waitForTimeout(400);
+  await app.shot("R15");
   await expect(settings).toBeVisible();
   await settings.getByRole("button", { name: "Keyboard shortcuts" }).click();
   await expect(settings.getByText("Open Settings")).toBeVisible();
-  await app.shot("R15");
+  await app.shot("R15-list");
 });
 
 test("R16 the Settings button shows a gear", async ({ app }) => {
@@ -248,6 +282,8 @@ test("R17 the macOS menu commands do what the keys do", async ({ app }) => {
 });
 
 test("R20 the sidebar toggle does not look like a second open section", async ({ app }) => {
+  await app.open({ theme: "light" });
+  await app.shot("R20-light");
   await app.open();
   const footer = app.page.locator("footer");
   const toggle = footer.getByRole("button", { name: "Collections sidebar" });
@@ -284,6 +320,16 @@ const contrast = (e: Element) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
+test("R31 pictures in dark", async ({ app, api }) => {
+  api.on("GET /local/people", { json: [] });
+  await app.open();
+  await app.page.getByText("List people", { exact: true }).click();
+  await app.root.getByRole("button", { name: /^Send/ }).click();
+  await expect(app.root.locator(".status-tile .hero-code")).toHaveText("200");
+  await app.page.waitForTimeout(400);
+  await app.shot("R31-U34-dark");
+});
+
 test("R31 a 200 status is readable on its tint in light", async ({ app, api }) => {
   api.on("GET /local/people", { json: [] });
   await app.open({ theme: "light" });
@@ -304,6 +350,9 @@ test("R33 forced colours keep the window buttons visible, with hover and focus",
   const buttons = app.root.locator(".win-controls button");
   // What is painted, not the declared colour: forced colours turn an opaque hover fill into the page's own.
   const fill = async (i: number) => (await buttons.nth(i).screenshot({ animations: "disabled" })).toString("base64");
+  await buttons.nth(1).hover();
+  await page.waitForTimeout(200);
+  await app.shot("R33-hover");
   for (let i = 0; i < 3; i++) {
     expect(await buttons.nth(i).locator("svg").evaluate(contrast)).toBeGreaterThanOrEqual(4.5);
     await page.mouse.move(0, 300);
@@ -311,7 +360,6 @@ test("R33 forced colours keep the window buttons visible, with hover and focus",
     await buttons.nth(i).hover();
     await expect.poll(() => fill(i), { message: "no hover state" }).not.toBe(rest);
     expect(await buttons.nth(i).evaluate(contrast)).toBeGreaterThanOrEqual(4.5);
-    if (i === 1) await app.shot("R33-hover");
   }
   await buttons.nth(0).focus();
   await page.keyboard.press("Tab");
@@ -323,9 +371,10 @@ test("R34 there is a text step above Comfortable", async ({ app }) => {
   await app.open({ more: { density: "comfortable" } });
   const comfortable = await size();
   await app.root.getByRole("button", { name: "Settings and about" }).click();
+  await app.shot("R34-setting");
   const larger = app.page.getByRole("radio", { name: "Larger" });
   await larger.click();
-  await app.shot("R34-setting");
+  await app.shot("R34-chosen");
   await app.page.keyboard.press("Escape");
   expect(await size()).toBeGreaterThan(comfortable);
   await app.start();
@@ -401,7 +450,6 @@ test("R34 nothing clips at 900x600 with the largest text", async ({ app }) => {
     more: { density: "larger", "flow-open": "nightly", "tool-open": "person", "tools-mode": "use" },
   };
   await app.open(seed);
-  await expect(page.locator("html")).toHaveAttribute("data-density", "larger");
   for (const section of ["Requests", "Testing", "Flows", "Tools"] as const) {
     await app.section(section);
     if (section === "Testing") await app.root.getByRole("button", { name: /^Smoke checks/ }).first().click();
@@ -410,5 +458,7 @@ test("R34 nothing clips at 900x600 with the largest text", async ({ app }) => {
     expect(await clipped(page), section).toEqual([]);
     // A short suite, flow or tool name in the top bar is shown whole: the search gives way first.
     for (const title of await app.root.locator(".topbar-title").all()) expect(await title.evaluate((e) => e.scrollWidth - e.clientWidth), `${section} title`).toBeLessThanOrEqual(1);
+    // Without this the whole loop would also pass at the Default size.
+    await expect(page.locator("html")).toHaveAttribute("data-density", "larger");
   }
 });
