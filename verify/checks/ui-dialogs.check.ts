@@ -287,12 +287,15 @@ for (const [width, height] of [
     const done = dialog.getByRole("button", { name: "Done" });
     await expectClear(app, done);
     await expectClear(app, dialog.getByRole("button", { name: "+ New environment" }));
+    // The whole footer too: left where they rest, the notices miss these buttons but still lie along the footer.
+    await expectClear(app, dialog.locator(".dlg-foot"));
     await app.shot(`notice-environments-${width}`);
     await done.click();
     await app.page.getByRole("button", { name: "Settings and about" }).click();
     const settings = app.page.getByRole("dialog", { name: "Settings" });
     await settle(settings);
     await expectClear(app, settings.locator(".update-foot").getByRole("button", { name: "Close" }));
+    await expectClear(app, settings.locator(".update-foot"));
     await app.shot(`notice-settings-${width}`);
   });
 }
