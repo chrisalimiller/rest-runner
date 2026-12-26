@@ -155,6 +155,7 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
   const rfNodesRef = useRef(rfNodes);
   rfNodesRef.current = rfNodes;
   const held = useRef(false);
+  const moveStart = useRef({ x: 0, y: 0, zoom: 1 });
   const hold = useCallback(() => {
     held.current = true;
   }, []);
@@ -169,10 +170,8 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     });
   }, [flow, items, problems, runState]);
 
-  const focusedRef = useRef<string | null>(null);
   useEffect(() => {
     if (!focusNodeId) return;
-    focusedRef.current = focusNodeId;
     setRfNodes((list) => list.map((n) => ({ ...n, selected: n.id === focusNodeId })));
     const n = flowRef.current.nodes.find((x) => x.id === focusNodeId);
     if (!n) return;
@@ -448,6 +447,11 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
         // The minimap moves the view without saying so, unlike a drag or wheel on the canvas.
         onPointerDownCapture={(e) => (e.target as Element).closest(".react-flow__minimap") && hold()}
         onWheelCapture={(e) => (e.target as Element).closest(".react-flow__minimap") && hold()}
+        // A mouse click reveals through onNodeClick; this is the same for a step opened with the keyboard.
+        onKeyDown={(e) => {
+          const step = e.target as HTMLElement;
+          if ((e.key === "Enter" || e.key === " ") && !readOnly && step.classList.contains("react-flow__node")) reveal(step.dataset.id!);
+        }}
       >
         <CanvasActions.Provider value={actions}>
           <ReactFlow
@@ -458,15 +462,15 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             isValidConnection={isValidConnection}
-            onSelectionChange={({ nodes }) => {
-              const id = nodes.length === 1 ? nodes[0].id : null;
-              onSelect(id);
-              if (id && !readOnly && focusedRef.current !== id) reveal(id);
-              if (focusedRef.current && focusedRef.current !== id) focusedRef.current = null;
-            }}
+            // Fires on renders too, so it must not move the view.
+            onSelectionChange={({ nodes }) => onSelect(nodes.length === 1 ? nodes[0].id : null)}
             onNodeClick={(_e, n) => !readOnly && reveal(n.id)}
-            // Only a person's pan or zoom comes with an event; onMove fires once the view actually changes.
-            onMove={(event) => event && hold()}
+            // Only a person's pan or zoom comes with an event. A pointer that slips a pixel or two during a click is not a pan.
+            onMoveStart={(_event, view) => (moveStart.current = view)}
+            onMove={(event, view) => {
+              const from = moveStart.current;
+              if (event && (view.zoom !== from.zoom || Math.hypot(view.x - from.x, view.y - from.y) > 3)) hold();
+            }}
             deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
             nodesDraggable={!readOnly}
             nodesConnectable={!readOnly}

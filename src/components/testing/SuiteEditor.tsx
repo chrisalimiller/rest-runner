@@ -108,15 +108,6 @@ export function SuiteEditor(props: Props) {
     if (docRef.current) docRef.current.scrollTop = 0;
     if (stepsScrollRef.current) stepsScrollRef.current.scrollTop = 0;
   }, [suite.id]);
-  const descRef = useRef<HTMLTextAreaElement>(null);
-  const descCaretRef = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    const caret = descCaretRef.current;
-    descCaretRef.current = null;
-    if (caret !== null && descRef.current && document.activeElement === descRef.current) {
-      descRef.current.setSelectionRange(caret, caret);
-    }
-  }, [suite.description]);
   const stepsRef = useRef<HTMLDivElement>(null);
   // FLIP: rows' positions just before a reorder, played back from in the layout effect below.
   const rectsRef = useRef<Rects>(new Map());
@@ -299,17 +290,26 @@ export function SuiteEditor(props: Props) {
           {/* The hidden copy of the text gives the box its height, so a long description wraps. */}
           <div className="suite-description-grow" data-value={suite.description}>
             <textarea
-              ref={descRef}
               className="suite-description"
               rows={1}
               value={suite.description}
+              // For text with line breaks that did not come through onPaste, such as a drop: the caret stays after it.
               onChange={(e) => {
-                const raw = e.target.value;
-                const next = raw.replace(/[\r\n]+/g, " ");
-                if (next !== raw && e.target.selectionStart !== null) {
-                  descCaretRef.current = raw.slice(0, e.target.selectionStart).replace(/[\r\n]+/g, " ").length;
+                const box = e.target;
+                const next = box.value.replace(/[\r\n]+/g, " ");
+                if (next !== box.value) {
+                  const caret = box.value.slice(0, box.selectionStart).replace(/[\r\n]+/g, " ").length;
+                  box.value = next;
+                  box.setSelectionRange(caret, caret);
                 }
                 onChange({ ...suite, description: next });
+              }}
+              // A paste is cleaned before the text goes in, so the box also keeps its own Undo.
+              onPaste={(e) => {
+                const text = e.clipboardData.getData("text/plain");
+                if (!/[\r\n]/.test(text)) return;
+                e.preventDefault();
+                document.execCommand("insertText", false, text.replace(/[\r\n]+/g, " "));
               }}
               onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
               placeholder="Add a description"
