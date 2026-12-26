@@ -314,6 +314,9 @@ Quiet and compact. Every interactive element has a hover, a keyboard focus ring 
 ### Response tile and body
 - **Style:** the status code (22px mono 600) and reason (15px Display 600) sit in an inline 12px-radius tile tinted 10% by status (ok, warn, bad, redirect); timing and size are `hero-meta` pills. The body is a soft code block (12px radius, inset background, 1px muted ring, 38px header strip). Empty and sending states sit in the same block; sending shows a 180 by 3px indeterminate bar.
 
+### Answer picker
+- **Style:** the Response tab of a batch row shows the whole answer as formatted, unwrapped mono text (`--fs-sm`, 20px lines) on the inset ground with a 1px muted border and 8px radius. Keys and values use the syntax colours and null is muted; rainbow brackets and indent colours are not applied. A value takes the selection ground under the pointer (numbers, booleans and null then use `--text`), a 1.5px accent ring when picked and a 2px `--accent-fg` outline under the keyboard. A line below names the pick, with a secondary **Make a column** button.
+
 ### Chips and badges
 - **Style:** pill, 11px, 1px border, 10% neutral fill. Variants: ok (green tint), bad (red tint), env (blue tint), source chips (script: brand; env: blue; unset: red). Earlier sends are listed in a dropdown, with a status-coloured dot for each.
 
