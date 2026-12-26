@@ -1,4 +1,4 @@
-// Problems found in the third review of the Testing and Flows fixes for the 0.3.10 UI review. Each test fails until its problem is fixed.
+// Problems found in the third review of the Testing and Flows fixes for the 0.3.10 UI review.
 import type { Flow, FlowNode } from "../../src/lib/flows/types";
 import { expect, suite, test, type Seed } from "../check";
 
@@ -39,7 +39,7 @@ const start: FlowNode = { id: "start", type: "start", position: { x: 80, y: 160 
 
 const long: FlowNode[] = [start, ...["a", "b", "c", "d", "e", "f", "g", "h"].map((id, i): FlowNode => ({ id, type: "wait", position: { x: 340 + i * 260, y: 160 }, ms: 1 }))];
 
-// Also at da99151: React Flow takes a click that slips for a drag, and one of a single pixel for nothing at all.
+// React Flow takes a click that slips for a drag, and one of a single pixel for nothing at all.
 for (const slip of [1, 2]) {
   test(`a click on a cut-off step that slips by ${slip} px still opens it and brings it in`, async ({ app }) => {
     await app.page.setViewportSize({ width: 900, height: 600 });
@@ -61,7 +61,7 @@ for (const slip of [1, 2]) {
   });
 }
 
-// Also at da99151, before these fixes: closing gives the step its focus back, and React Flow centres a step focused out of view.
+// Closing gives the step its focus back, and React Flow centres a step focused out of view.
 for (const how of ["Escape", "selecting a wire by keyboard"]) {
   test(`closing a step's settings by ${how} after panning away leaves the view`, async ({ app }) => {
     await app.open(flow(long));
@@ -93,7 +93,7 @@ for (const how of ["Escape", "selecting a wire by keyboard"]) {
   });
 }
 
-// Also at da99151: the note shows the old text for a moment after each key, which sends the caret to the end.
+// A note that shows the old text for a moment after a key sends the caret to the end.
 test("typing in the middle of a note stays in the middle", async ({ app }) => {
   await app.open(flow([start, { id: "note", type: "note", position: { x: 340, y: 160 }, text: "First last", width: 200, height: 120 }]));
   const box = app.root.locator(".flow-note-text");

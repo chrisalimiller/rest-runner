@@ -8,7 +8,6 @@ export interface SwitcherItem {
   name: string;
   /** A short extra on the right, like the number of cases or steps. */
   detail?: string;
-  /** A status symbol shown before the detail. */
   mark?: string;
   /** The full time behind a relative one in `detail`. */
   title?: string;

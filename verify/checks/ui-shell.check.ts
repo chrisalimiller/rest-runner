@@ -169,7 +169,6 @@ test("U36 the environment picker opens on the current environment", async ({ app
   expect(await app.stored("active-environment")).toBe("sample");
 });
 
-/** Visible shell buttons with a side under 24px. */
 const smallTargets = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>(".topbar button, .status-bar button, .toast button, .env-picker-popover button, .win-controls button")]

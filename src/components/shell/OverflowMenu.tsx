@@ -6,7 +6,6 @@ import "./shell.css";
 
 export interface MenuItem {
   label: string;
-  /** Drawn after the label. */
   mark?: React.ReactNode;
   icon?: React.ReactNode;
   onSelect: () => void;

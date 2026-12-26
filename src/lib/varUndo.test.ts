@@ -38,7 +38,6 @@ beforeEach(() => {
   });
 });
 
-/** Deletes the secret variable, saves, undoes, saves. */
 function deleteAndUndo() {
   const list = loadEnvironments();
   const out = removeVar(list, "dev", "tok")!;

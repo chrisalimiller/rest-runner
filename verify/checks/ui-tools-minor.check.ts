@@ -1,4 +1,4 @@
-// All three fail at 9ef71f7: small problems from the second review of the Tools UI pull request. Merge this file with their fixes.
+// Small problems from the second review of the Tools UI pull request.
 import type { Tool, ToolBlock } from "../../src/lib/tools/types";
 import { expect, test } from "../check";
 
