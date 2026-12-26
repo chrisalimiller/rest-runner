@@ -17,7 +17,6 @@ import { sendRequest } from "../../lib/http";
 import { newId } from "../../lib/ids";
 import { saveTextFile } from "../../lib/saveFile";
 import { isString, load, save } from "../../lib/storage";
-import { loadCollections } from "../../lib/collections";
 import { libraryStore, maskAnswers, updateList, useLibrary } from "../../lib/library/libraryStore";
 import { settleLinks } from "../../lib/library/links";
 import { editSuite, requestFinder, resolveSuite } from "../../lib/testing/caseRequest";
@@ -295,7 +294,7 @@ export function TestingApp({ active, shell, command }: Props) {
 
   const exportSuites = async () => {
     try {
-      const result = await saveTextFile("rest-runner-test-suites.json", toSuitesFile(suites, loadCollections()), "REST Runner test suites", "json");
+      const result = await saveTextFile("rest-runner-test-suites.json", toSuitesFile(suites, collections), "REST Runner test suites", "json");
       if (result.saved) setNotice(result.path ? `Exported to ${result.path}` : "Export downloaded.");
     } catch (e) {
       setNotice(`Could not export: ${e instanceof Error ? e.message : String(e)}`);
