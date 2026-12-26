@@ -100,7 +100,7 @@ test("narrow result cards wrap without clipping titles or buttons", async ({ app
   await expect(card.getByRole("button", { name: "Run lookup again" })).toBeVisible();
   await app.shot("U01");
   const widths = await narrow.evaluateAll((cells) => cells.map((el) => el.getBoundingClientRect().width));
-  expect(Math.min(...widths)).toBeGreaterThanOrEqual(260);
+  expect(Math.min(...widths)).toBeGreaterThanOrEqual(220);
   const fits = await card.evaluate((el) => {
     const title = el.querySelector(".tool-block-title");
     const heading = el.querySelector(".tool-block-head");

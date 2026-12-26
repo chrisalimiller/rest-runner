@@ -269,7 +269,7 @@
 
 .tool-cell {
   flex: 0 0 calc((100% + var(--tool-row-gap)) * var(--span, 12) / 12 - var(--tool-row-gap));
-  min-width: min(260px, 100%);
+  min-width: min(220px, 100%);
 }
 
 .tool-board[data-stacked="true"] .tool-cell {
@@ -885,6 +885,9 @@
 
 .tool-problem-actions .secondary {
   height: calc(28px * var(--ui-scale));
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   padding: 0 12px;
   border: 1px solid var(--btn-border);
@@ -990,8 +993,13 @@
   box-shadow: 0 8px 24px var(--shadow-md);
 }
 
+.tools-recent-panel > * {
+  flex-shrink: 0;
+}
+
 .tools-recent-clear {
   align-self: flex-start;
+  min-height: 24px;
   margin-top: 6px;
 }
 

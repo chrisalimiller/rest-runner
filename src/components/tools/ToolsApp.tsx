@@ -371,13 +371,18 @@ export function ToolsApp({ active, shell, command }: Props) {
    * Retry on one call: only that call when nothing reads its answer, else the whole lookup so what depends on it is refreshed.
    * `shared`: Use mode, where the retry skips stored answers; Build's session never shares.
    */
-  const retry = async (s: ToolSession, t: Tool, callId: string, whole: () => void, shared: boolean) => {
+  const retry = async (s: ToolSession, t: Tool, callId: string, whole: () => void, shared: boolean, ask?: (env: EnvironmentDeps, go: () => void) => void) => {
     const requests = readRequests();
     const env = sendingTo(t);
     if (!env) return;
     // Retry the whole lookup to avoid mixing environments on one page.
     if (!retryAlone(t, s.getState(), callId, requests, env)) return whole();
-    await s.retryCall(t, callId, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
+    const sendOne = () => s.retryCall(t, callId, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
+    if (ask) {
+      ask(env, () => void sendOne());
+      return;
+    }
+    await sendOne();
   };
   /** Retry in a table cell: sends only that item of a call that runs once per item. */
   const retryItem = async (s: ToolSession, t: Tool, callId: string, index: number, shared: boolean) => {
@@ -826,7 +831,23 @@ export function ToolsApp({ active, shell, command }: Props) {
         switcher={
           tools.length > 0 || compactTools ? (
             <>
-              {tools.length > 0 && <TitleSwitcher noun="Tools" title={tool?.name ?? "Pick a tool"} items={tools.map((t) => ({ id: t.id, name: t.name }))} activeId={tool?.id ?? null} onOpen={openTool} onNew={createTool} />}
+              {tools.length > 0 && (
+                <TitleSwitcher
+                  noun="Tools"
+                  title={tool?.name ?? "Pick a tool"}
+                  items={tools.map((t) => {
+                    const env = environmentOf(t);
+                    return {
+                      id: t.id,
+                      name: t.name,
+                      detail: env.locked ? `locked: ${env.usable ? environmentLabel(env.environment) : "Deleted environment"}` : undefined,
+                    };
+                  })}
+                  activeId={tool?.id ?? null}
+                  onOpen={openTool}
+                  onNew={createTool}
+                />
+              )}
               {modeSwitch}
               {compactTools && sidebar}
             </>
@@ -876,7 +897,10 @@ export function ToolsApp({ active, shell, command }: Props) {
                   onOpenRequest: (id) => guarded(() => shell.onOpenRequest(id)),
                   onCopy: copy,
                   onPick: (callId, index, listId) => buildSession.choosePick(callId, index, listId),
-                  onRetry: (callId) => void retry(buildSession, draft ?? tool, callId, () => void runSample(draft ?? tool), false),
+                  onRetry: (callId) => {
+                    const target = draft ?? tool;
+                    void retry(buildSession, target, callId, () => void runSample(target), false, (env, go) => sampleConfirm.startOrAsk(env.environment, "Run with sample", target.name, go));
+                  },
                   onRetryItem: (callId, index) => void retryItem(buildSession, draft ?? tool, callId, index, false),
                   onRunAction: (callId) => void runAction(buildSession, draft ?? tool, callId),
                   guard,

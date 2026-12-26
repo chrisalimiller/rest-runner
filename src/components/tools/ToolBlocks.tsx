@@ -712,7 +712,7 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
           <div className="tool-problem-actions">
             <RetryButton call={call} actions={actions} disabled={state.running} />
             {hasRequest && (
-              <button type="button" className="secondary" onClick={() => actions.onOpenRequest(call.requestId)}>
+              <button type="button" className="secondary" title="Open request" onClick={() => actions.onOpenRequest(call.requestId)}>
                 Open request
               </button>
             )}
