@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { leaveNotices, NOTICES_ID } from "../useFocusTrap";
 import { createToastTimer, type ToastTimer } from "./toastTimer";
 import { toastBottom } from "../../lib/toastPlacement";
 import "./shell.css";
@@ -94,6 +95,7 @@ function ToastView({
   onDone: (id: number, undone: boolean) => void;
 }) {
   const reduce = useReducedMotion();
+  const present = useIsPresent();
   const timer = useRef<ToastTimer | null>(null);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
@@ -118,6 +120,8 @@ function ToastView({
       layout="position"
       className="toast"
       role="status"
+      // Its buttons are done with while it animates away.
+      inert={!present}
       initial={{ opacity: 0, y: reduce ? 0 : 12, scale: reduce ? 1 : 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{
@@ -184,6 +188,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const paused = hovered || focused || hidden;
   const region = useRef<HTMLDivElement>(null);
   useClearOfFooters(region, items.length > 0);
+  const cameFrom = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const onVis = () => setHidden(document.visibilityState === "hidden");
@@ -195,6 +200,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     const item = live.current.get(id);
     if (!item) return;
     live.current.delete(id);
+    // The button that had focus is about to go.
+    if (region.current?.contains(document.activeElement)) leaveNotices(cameFrom.current);
     setShown(shown.current.filter((i) => i.id !== id));
     if (undone) item.onUndo?.();
     else item.onExpire?.();
@@ -233,11 +240,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         ref={region}
+        id={NOTICES_ID}
         className="toast-region"
         aria-live="polite"
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
-        onFocus={() => setFocused(true)}
+        onFocus={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) cameFrom.current = e.relatedTarget as HTMLElement | null;
+          setFocused(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          // Taken here, or it would close the dialog underneath and lose what is in it.
+          e.preventDefault();
+          leaveNotices(cameFrom.current);
+        }}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
         }}
