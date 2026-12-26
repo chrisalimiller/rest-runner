@@ -33,7 +33,6 @@ const names = (list: readonly { name: string }[]) => list.map((x) => x.name);
 const addSuite = (name: string) => (now: LibraryState): LibraryState => ({ ...now, suites: [...now.suites, newSuite(name)] });
 const addCollection = (name: string) => (now: LibraryState): LibraryState => ({ ...now, collections: [...now.collections, newCollection(name)] });
 const removeSuite = (id: string) => (now: LibraryState): LibraryState => ({ ...now, suites: now.suites.filter((s) => s.id !== id) });
-/** The app started again on what is stored. */
 const reloaded = () => createLibraryStore().get();
 
 function start(): LibraryStore {
@@ -209,6 +208,31 @@ describe("when storage refuses", () => {
     const texts = new Map(data);
     const swap = (now: LibraryState): LibraryState => ({ ...now, suites: [], flows: now.flows.map((f) => ({ ...f, description: long + long })) });
     expect(store.update(swap, { also: () => false })).toEqual({ stored: false });
+    expect(new Map(data)).toEqual(texts);
+  });
+
+  it("puts back items from an older version, which take more room once repaired", () => {
+    const old = JSON.stringify([{ id: "s", name: "Mine", cases: [] }]);
+    data.set(SUITES_KEY, old);
+    room = old.length + 5;
+    const store = createLibraryStore();
+    expect(store.store("suites")).toBe(false);
+    const before = store.get();
+    expect(store.update((now) => ({ ...now, suites: [] }), { also: () => false })).toEqual({ stored: false });
+    expect(data.get(SUITES_KEY)).toBe(old);
+    expect(store.get()).toBe(before);
+    room = Infinity;
+    expect(store.store("suites")).toBe(true);
+    expect(names(reloaded().suites)).toEqual(["Mine"]);
+  });
+
+  it("puts back closed drafts it gave up for a change that is refused after all", () => {
+    const store = start();
+    const draft = (id: string) => ({ id, def: { ...newRequest(), body: "x".repeat(2000) }, pinned: false, preview: false });
+    data.set("rest-runner.tabs", JSON.stringify({ v: 1, activeId: "open", tabs: [draft("open")], closed: [draft("newer"), draft("older")] }));
+    room = [...data.values()].reduce((n, v) => n + v.length, 0) + 100;
+    const texts = new Map(data);
+    expect(store.update(addCollection("A long name ".repeat(50)), { also: () => false })).toEqual({ stored: false });
     expect(new Map(data)).toEqual(texts);
   });
 

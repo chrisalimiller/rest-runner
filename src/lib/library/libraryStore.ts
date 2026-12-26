@@ -1,13 +1,13 @@
 import { useRef, useSyncExternalStore } from "react";
 import { COLLECTIONS_KEY, loadCollections, type Collection } from "../collections";
-import { loadFlows, saveFlows } from "../flows/flows";
+import { FLOWS_KEY, loadFlows, saveFlows } from "../flows/flows";
 import type { Flow } from "../flows/types";
 import { redactCollectionsForStorage, TABS_KEY } from "../redactStorage";
 import { saveOverDrafts, type StoredTabs } from "../requestTabs";
 import { load, save } from "../storage";
-import { loadSuites, saveSuites } from "../testing/suites";
+import { loadSuites, saveSuites, SUITES_KEY } from "../testing/suites";
 import type { TestSuite } from "../testing/types";
-import { loadTools, saveTools } from "../tools/tools";
+import { loadTools, saveTools, TOOLS_KEY } from "../tools/tools";
 import type { Tool } from "../tools/types";
 
 export interface LibraryState {
@@ -47,6 +47,24 @@ const writers: { [K in LibraryList]: (list: LibraryState[K]) => boolean } = {
   collections: saveCollections,
 };
 const LISTS = Object.keys(writers) as LibraryList[];
+const KEYS: Record<LibraryList, string> = { suites: SUITES_KEY, flows: FLOWS_KEY, tools: TOOLS_KEY, collections: COLLECTIONS_KEY };
+
+const readText = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+/** Puts back exactly what was there, which fits where a repaired form may not. */
+const putBackText = (key: string, text: string | null) => {
+  if (text === null || readText(key) === text) return;
+  try {
+    localStorage.setItem(key, text);
+  } catch {
+    // Storage is fuller than before: the list stays waiting.
+  }
+};
 
 const write = <K extends LibraryList>(list: K, from: LibraryState): boolean => writers[list](from[list]);
 
@@ -82,13 +100,20 @@ export function createLibraryStore(): LibraryStore {
       const changed = LISTS.filter((list) => next[list] !== now[list]);
       if (changed.length === 0) return { stored: also?.() ?? true };
       const before = stored;
+      const texts = new Map([...changed.map((list) => KEYS[list]), TABS_KEY].map((key) => [key, readText(key)]));
       const wasWaiting = [...waiting];
       const refused = changed.findIndex((list) => !keep(list, next));
       const complete = refused === -1 && (also?.() ?? true);
       if (!complete && (onlyIfStored || also || changed.length > 1)) {
         const written = refused === -1 ? changed : changed.slice(0, refused);
         // Last one first: storage goes back through sizes that fitted on the way.
-        const notPutBack = written.reverse().filter((list) => !keep(list, before));
+        const notPutBack = written.reverse().filter((list) => {
+          if (keep(list, before)) return false;
+          putBackText(KEYS[list], texts.get(KEYS[list]) ?? null);
+          return true;
+        });
+        // Closed drafts given up to make room for the collections.
+        putBackText(TABS_KEY, texts.get(TABS_KEY) ?? null);
         waiting.clear();
         for (const list of [...wasWaiting, ...notPutBack]) waiting.add(list);
         return { stored: false };

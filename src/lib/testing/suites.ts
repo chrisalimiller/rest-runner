@@ -6,7 +6,7 @@ import { load, save } from "../storage";
 import { isHttpMethod, type RequestDef } from "../types";
 import { ASSERTION_OPS, DEFAULT_SUITE_OPTIONS, type Assertion, type TestCase, type TestSuite } from "./types";
 
-const SUITES_KEY = "rest-runner.test-suites";
+export const SUITES_KEY = "rest-runner.test-suites";
 /** CSV text longer than this is kept while the app is open, but not saved with its suite. */
 export const MAX_SAVED_CSV = 2 * 1024 * 1024;
 
