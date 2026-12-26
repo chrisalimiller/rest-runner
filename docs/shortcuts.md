@@ -56,6 +56,7 @@ Quick open is also a command palette. Type `>` first (as in VS Code) to see only
 | --- | --- |
 | `Mod + K` | Open or close Quick open and the command palette |
 | `?` | Show the keyboard shortcuts (when no text field or editor has focus and no dialog is open) |
+| `Mod + ,` | Open Settings (when no dialog is open) |
 | `Mod + 1` / `2` / `3` / `4` | Switch to Requests, Testing, Flows or Tools, the four section tabs at the left of the status bar (works from inside text fields and editors too) |
 | `Mod + Enter` | Send the request (Requests mode; also works from inside the body and script editors) |
 | `Enter` in the URL box | Send the request |
@@ -90,5 +91,17 @@ These work in Requests mode only, also from inside text fields and editors. They
 | `Mod + Enter` in Quick open | Open the request in a tab of its own instead of the preview tab |
 
 On a Mac the app's menu bar has no Close Window item, so `⌘ W` closes a tab. The red window button and `⌘ Q` still close the window and quit.
+
+### Mac menu bar
+
+The menu bar lists the app's commands with their shortcuts. Each does what its key does.
+
+| Menu | Items |
+| --- | --- |
+| **REST Runner** | Settings… (`⌘ ,`), Check for Updates… |
+| **File** | New Tab, Reopen Closed Tab, Save, Close Tab |
+| **View** | Quick Open…, Collections Sidebar, Requests, Testing, Flows, Tools |
+| **Request** | Send |
+| **Help** | Keyboard Shortcuts |
 
 The Requests shortcuts (`Mod + Enter`, `Mod + S`, `F2`) are switched off while Testing is on screen, while Quick open, the environment editor or a dialog is open, and while a run is open in the run explorer.

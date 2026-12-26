@@ -112,7 +112,7 @@ export function TopBar(props: Props) {
           title={props.envTitle}
         />
       </div>
-      <button className="icon-btn topbar-about" onClick={openUpdateDialog} aria-label="Settings and about" title="Settings and about">
+      <button className="icon-btn topbar-about" onClick={openUpdateDialog} aria-label="Settings and about" title={`Settings and about (${MOD_KEY} ,)`} aria-keyshortcuts="Control+, Meta+,">
         <GearIcon />
       </button>
       {customWindowControls && <WindowControls />}
