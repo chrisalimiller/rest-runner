@@ -135,6 +135,30 @@ describe("requests that come along with a suite or a flow", () => {
     expect(await bodies({ ...mine, suites, collections })).toEqual(["edited here", "r1"]);
   });
 
+  const edited = ws({ ...here, collections: [col("c", "API", [req("r1", { body: "edited here" })])] });
+  const flows = scanText("f.json", toFlowsFile(here.flows, [], here.collections)).items.map(defaultChoice);
+  it.each<[string, Workspace, ImportChoice[]]>([
+    ["is kept beside the one here", edited, answer(flows, { flow: "keep-both" })],
+    ["is new here", ws({ ...edited, flows: [flowOf("mine", "Mine", { requestId: "r1" })] }), flows],
+  ])("do not change a request here for a flow that %s", async (_, mine, choices) => {
+    const { workspace, lines } = computeImport(mine, choices);
+    expect(await bodies(workspace, "flows")).toEqual(["edited here", "r1"]);
+    expect(await bodies(workspace)).toEqual(["edited here"]);
+    expect(lines).toContain('Added 1 request that came with "f.json".');
+  });
+
+  it("are not added again for a flow that is kept beside the one here when they send the same", async () => {
+    const { workspace } = computeImport(here, answer(flows, { flow: "keep-both" }));
+    expect(workspace.collections).toEqual(here.collections);
+    expect(await bodies(workspace, "flows")).toEqual(["r1", "r1"]);
+  });
+
+  it("change the one here for a flow that is replaced, and the summary says so", async () => {
+    const { workspace, lines } = computeImport(edited, answer(flows, { flow: "replace" }));
+    expect(await bodies(workspace, "flows")).toEqual(["r1"]);
+    expect(lines).toEqual(expect.arrayContaining(['Updated 1 request that came with "f.json".', "1 test case follows a request that this import changed."]));
+  });
+
   it("stay out when the item they came with is left out", () => {
     const choices = scanText("f.json", toFlowsFile(here.flows, [], here.collections)).items.map((i) => ({ ...defaultChoice(i), checked: false }));
     expect(computeImport(ws({}), choices).workspace.collections).toEqual([]);

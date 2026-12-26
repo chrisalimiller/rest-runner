@@ -3,6 +3,7 @@ import { completeRequest } from "../defaults";
 import type { Flow } from "../flows/types";
 import { newId } from "../ids";
 import { migrateCase, requestFinder, type FindRequest } from "../testing/caseRequest";
+import { sameRequest } from "../testing/requestSame";
 import { isWholeCase, type ImportedSuite } from "../testing/suites";
 import type { SavedSuite } from "../testing/types";
 import type { Tool } from "../tools/types";
@@ -158,9 +159,10 @@ export function usesOf(items: { suites?: readonly ImportedSuite[]; flows?: reado
  * Brings in the requests that came along with a file's suites, flows and tools. They are not a collection: each is matched by id.
  * One that is here is updated when a step or call sends it, and keeps the examples the file does not have. When only cases link to it,
  * it stays as it is, and the cases keep the difference. `others` holds the ids that other files of the same import use.
+ * `beside` holds those that items use which land beside what is here: one that would send something else lands beside the one here too.
  * `updated` also counts the requests that were the same.
  */
-export function landCarried(collections: Collection[], requests: readonly ExportedRequest[], uses: Uses, ids: FileIds, others: ReadonlySet<string> = new Set()): { collections: Collection[]; added: number; updated: number; changed: number } {
+export function landCarried(collections: Collection[], requests: readonly ExportedRequest[], uses: Uses, ids: FileIds, others: ReadonlySet<string> = new Set(), beside: ReadonlySet<string> = new Set()): { collections: Collection[]; added: number; updated: number; changed: number } {
   const used = idsIn(collections);
   let next = collections;
   let added = 0;
@@ -172,11 +174,16 @@ export function landCarried(collections: Collection[], requests: readonly Export
     if (!sent && !all.some((id) => uses.linked.has(id))) continue;
     const at = locate(next, r.node.id);
     const here = at?.kind === "request" ? at.node : null;
-    if (here && !sent) {
+    const apart = all.some((id) => beside.has(id));
+    const same = (id: string) => {
+      const [a, b] = [here, r.node].map((n) => (n?.id === id ? n.request : n?.examples.find((e) => e.id === id)?.request));
+      return !!a && !!b && sameRequest(a, b);
+    };
+    if (here && (!sent || (apart && all.every((id) => !uses.sent.has(id) || same(id))))) {
       for (const id of all) note(ids, id, id);
       continue;
     }
-    if (here && (!others.has(here.id) || JSON.stringify(here) === JSON.stringify(r.node))) {
+    if (here && !apart && (!others.has(here.id) || JSON.stringify(here) === JSON.stringify(r.node))) {
       const file = updateNode(here, r.node, used, ids);
       const node = { ...file, examples: [...file.examples, ...here.examples.filter((e) => !file.examples.some((x) => x.id === e.id))] };
       if (JSON.stringify(node) !== JSON.stringify(here)) changed += 1;

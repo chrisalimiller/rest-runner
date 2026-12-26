@@ -336,9 +336,12 @@ interface FileLanding {
   suites: Map<string, ImportedSuite>;
   flows: Map<string, Flow>;
   tools: Map<string, Tool>;
+  /** The ids of the flows and tools here that were replaced. The others landed beside what is here. */
+  replaced: Set<string>;
 }
 
 const landingUses = (f: FileLanding) => usesOf({ suites: [...f.suites.values()], flows: [...f.flows.values()], tools: [...f.tools.values()] });
+const besideUses = (f: FileLanding) => usesOf({ flows: [...f.flows.values()].filter((x) => !f.replaced.has(x.id)), tools: [...f.tools.values()].filter((x) => !f.replaced.has(x.id)) }).sent;
 
 /**
  * The last part of an import, when all collections are in place. It brings in the requests that came along, keeps the cases that were
@@ -354,7 +357,7 @@ function settleImport(current: Workspace, landed: Workspace, files: FileLanding[
       const { sent, linked } = landingUses(x);
       return [...x.ids.requests.values(), ...[...sent, ...linked].map((id) => x.ids.requests.get(id) ?? id)];
     });
-    const r = landCarried(collections, f.requests, landingUses(f), f.ids, new Set(others));
+    const r = landCarried(collections, f.requests, landingUses(f), f.ids, new Set(others), besideUses(f));
     collections = r.collections;
     if (r.added > 0) lines.push(`Added ${plural(r.added, "request")} that came with "${f.file}".`);
     if (r.changed > 0) lines.push(`Updated ${plural(r.changed, "request")} that came with "${f.file}".`);
@@ -420,7 +423,7 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
   const files = new Map<string, FileLanding>();
   const landingOf = (item: ImportItem): FileLanding => {
     const key = item.fileKey ?? item.file;
-    if (!files.has(key)) files.set(key, { file: item.file, ids: newFileIds(), requests: [], suites: new Map(), flows: new Map(), tools: new Map() });
+    if (!files.has(key)) files.set(key, { file: item.file, ids: newFileIds(), requests: [], suites: new Map(), flows: new Map(), tools: new Map(), replaced: new Set() });
     const landing = files.get(key)!;
     if (item.requests) landing.requests = item.requests;
     return landing;
@@ -531,7 +534,9 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
         lines.push(`Added ${label}.`);
       }
       for (const f of files.values()) f.tools.delete(tool.id);
-      landingOf(item).tools.set(tool.id, tool);
+      const landing = landingOf(item);
+      landing.tools.set(tool.id, tool);
+      if (mode === "replace") landing.replaced.add(tool.id);
       if (item.sample && tool.settings.keepHistory) {
         samples.push(sampleLookup(item.sample, tool.id, tool.name));
         lines.push(`Kept the sample answers of "${tool.name}" as a saved lookup.`);
@@ -550,7 +555,9 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
         lines.push(`Added ${label}.`);
       }
       for (const f of files.values()) f.flows.delete(flow.id);
-      landingOf(item).flows.set(flow.id, flow);
+      const landing = landingOf(item);
+      landing.flows.set(flow.id, flow);
+      if (mode === "replace") landing.replaced.add(flow.id);
     }
   }
   const linked = settleImport(current, ws, [...files.values()]);

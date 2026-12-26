@@ -1,0 +1,52 @@
+// What linked test cases must not make worse: work that is here, edits that are taken back, Undo, a first start in full storage, secrets.
+import type { Collection } from "../../src/lib/collections";
+import type { Flow } from "../../src/lib/flows/types";
+import type { TestSuite } from "../../src/lib/testing/types";
+import type { RequestDef } from "../../src/lib/types";
+import { expect, request, saved, suite, test, testCase, type App } from "../check";
+
+/** Without an empty last row, as an import from Postman leaves it. */
+const list = request("list-people", "{{baseUrl}}/people", { name: "List people", headers: [{ id: "h1", key: "X-Team", value: "red", enabled: true }] });
+const people = (...requests: RequestDef[]): Collection[] => [{ id: "people", name: "People", items: requests.map(saved) }];
+/** A suite as 0.3 stored it: each case holds a copy and the id of its request. */
+const copies = (...from: RequestDef[]): TestSuite => suite("smoke", "Smoke", from.map((r) => ({ ...testCase(`k-${r.id}`, r.name, "", []), request: { ...structuredClone(r), id: `copy-${r.id}` }, sourceRequestId: r.id })));
+const flowOf = (requestId: string): Flow => ({
+  id: "nightly",
+  name: "Nightly",
+  description: "",
+  nodes: [
+    { id: "start", type: "start", position: { x: 80, y: 160 } },
+    { id: "step", type: "run-request", requestId, position: { x: 340, y: 160 }, httpErrorsFail: true, retry: { times: 0, delayMs: 0 } } as Flow["nodes"][number],
+  ],
+  edges: [{ id: "e1", source: "start", sourceHandle: "next", target: "step" }],
+});
+
+const urls = async (app: App) => (await app.stored<Collection[]>("collections")).flatMap((c) => c.items.flatMap((i) => (i.kind === "request" ? [i.request.url] : [])));
+
+test("Keep both leaves a request alone that was edited here", async ({ app, api }) => {
+  api.on("GET /local/people", { json: [] });
+  api.on("GET /local/people/v2", { json: [] });
+  await app.open({ collections: people({ ...list, url: "{{baseUrl}}/people/v2" }), flows: [flowOf("list-people")], suites: [copies({ ...list, url: "{{baseUrl}}/people/v2" })] });
+  await app.command("Import…");
+  const dialog = app.page.getByRole("dialog", { name: "Import" });
+  const file = { app: "rest-runner", kind: "flows", version: 1, exportedAt: "", flows: [flowOf("list-people")], suites: [], requests: [{ collectionName: "People", folderPath: [], node: saved(list) }] };
+  await dialog.locator("input[type=file]").setInputFiles({ name: "nightly.flow.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+  await dialog.getByRole("button", { name: "Review" }).click();
+  await dialog.getByText("Keep both", { exact: true }).click();
+  await app.shot("keep-both-review");
+  await dialog.getByRole("button", { name: /^Import \d/ }).click();
+  await expect(dialog.getByRole("heading", { name: "Import finished" })).toBeVisible();
+  await app.shot("keep-both-summary");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  expect(await urls(app)).toEqual(["{{baseUrl}}/people/v2", "{{baseUrl}}/people"]);
+
+  // Each flow sends its own version.
+  await app.section("Flows");
+  for (const [name, call] of [["Nightly", "GET /local/people/v2"], ["Nightly (2)", "GET /local/people"]] as const) {
+    const from = api.calls.length;
+    await app.root.getByText(name, { exact: true }).first().click();
+    await app.root.locator("button.send").click();
+    await expect.poll(() => api.calls.slice(from)).toEqual([call]);
+    await expect(app.root.locator("button.send")).toBeEnabled();
+  }
+});
