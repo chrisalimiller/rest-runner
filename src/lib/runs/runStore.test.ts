@@ -19,7 +19,7 @@ import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import type { HistoryEntry, RequestDef } from "../types";
 import { flowRecord, itemKey, suiteRecord, type KeyedItem, type RunCounts, type RunItems, type StoredRun } from "./record";
 import { appendPieces, clearRuns, closeRunsForTests, listListings, listRunPage, onRunsRemoved, readRun, RunWriter, runUsage, scrubRuns, setPinned, trimRuns } from "./runStore";
-import { ALL_STORES, PIECES, RUNS, RUNS_DB } from "./trim";
+import { ALL_STORES, overLimits, PIECES, removable, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB } from "./trim";
 
 const DAY = 24 * 60 * 60_000;
 const ago = (days: number, ms = 0) => new Date(Date.now() - days * DAY + ms).toISOString();
@@ -235,16 +235,15 @@ describe("30 days, 1 GB and pins", () => {
 
   it("a pin saved after the run was picked for removal wins", async () => {
     await saveTestRun(suiteRun("old", ago(29)));
-    const cursor = IDBIndex.prototype.openKeyCursor;
-    let pinning: Promise<void> | undefined;
-    vi.spyOn(IDBIndex.prototype, "openKeyCursor").mockImplementation(function (this: IDBIndex, ...args) {
-      // Its transaction waits behind the read that picks, and before the one that removes.
-      if (this.name === "trim") pinning ??= Promise.resolve().then(() => setPinned("old", true));
-      return cursor.apply(this, args);
-    });
-    await trimRuns(Date.now() + 10 * DAY);
-    await pinning;
+    await saveTestRun(suiteRun("older", ago(29, -1000)));
+    const db = await openRaw();
+    const picked = overLimits(await removable(db), Date.now() + 10 * DAY, RUN_LIMITS);
+    expect(picked.map((c) => c.id)).toEqual(["older", "old"]);
+    await setPinned("old", true);
+    await removeInBatches(db, picked);
+    db.close();
     expect((await listRunPage()).map((r) => r.id)).toEqual(["old"]);
+    expect((await getTestRun("old"))!.results).toHaveLength(1);
   });
 
   describe("when the storage is full", () => {
