@@ -462,3 +462,26 @@ test("R34 nothing clips at 900x600 with the largest text", async ({ app }) => {
     await expect(page.locator("html")).toHaveAttribute("data-density", "larger");
   }
 });
+
+test("R34 a locked tool with recent lookups still fits the title bar at 900x600", async ({ app, api }) => {
+  const { page } = app;
+  const tool: Tool = {
+    id: "person",
+    name: "Look up a person",
+    description: "",
+    inputs: [{ name: "id", label: "Person ID", kind: "text", default: "7" }],
+    calls: [{ id: "c1", name: "Person", requestId: "get-person", mappings: { id: { input: "id" } }, write: false }],
+    blocks: [{ id: "b1", type: "fields", title: "Person", fields: [{ path: "$.name", label: "Name", format: "text" }], row: 0, callId: "c1" }],
+    settings: { environment: { kind: "locked", environmentId: many[0].id }, runOnOpen: false, keepHistory: true },
+  };
+  api.on("GET /local/people/7", { json: { name: "Ada" } });
+  await asDesktop(page);
+  await page.setViewportSize({ width: 900, height: 600 });
+  await app.open({ environments: many, tools: [tool], more: { density: "larger", "tool-open": "person", "tools-mode": "use" } });
+  await app.section("Tools");
+  await app.root.getByRole("button", { name: /^Look up( on|$)/ }).click();
+  await expect(app.root.getByRole("button", { name: "Recent (1)" })).toBeVisible();
+  await app.shot("R34-tools-locked-900");
+  await expect.poll(() => clipped(page)).toEqual([]);
+  expect(await app.root.locator(".topbar-title").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+});
