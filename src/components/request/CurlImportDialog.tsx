@@ -12,7 +12,7 @@ import { Modal } from "../shell/Modal";
 import { RevealButton } from "../shell/RevealButton";
 import { WithPlaceholders } from "./RequestEditor";
 import "./curlImport.css";
-import { CloseIcon } from "../shell/Icons";
+import { ArrowRightIcon, CloseIcon } from "../shell/Icons";
 import { formatDate } from "../../lib/format";
 
 /** What the person chose in the dialog. App turns it into tabs and saved requests. */
@@ -222,7 +222,7 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
           <ul className="curl-swaps mono">
             {[...new Map(okCommands.flatMap(({ e }) => swapsFor(e).swaps).map((s) => [s.name, s])).values()].map((s) => (
               <li key={s.name}>
-                <span className="muted curl-swap-from">{s.secret ? "••••••" : mask(s.value)}</span> <span className="muted">→</span> <span className="curl-var">{`{{${s.name}}}`}</span>
+                <span className="muted curl-swap-from">{s.secret ? "••••••" : mask(s.value)}</span> <span className="muted"><ArrowRightIcon size={12} label="→" /></span> <span className="curl-var">{`{{${s.name}}}`}</span>
               </li>
             ))}
           </ul>

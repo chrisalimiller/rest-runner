@@ -58,5 +58,5 @@ export function formatWeekday(at: When): string {
 /** A stored "HH:MM" time of day, such as a schedule's, in the clock of the locale. Anything else is returned as it is. */
 export function formatClock(time: string): string {
   const m = /^(\d{1,2}):(\d{2})$/.exec(time);
-  return m ? formatTime(new Date(2000, 0, 1, Number(m[1]), Number(m[2]))) : time;
+  return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? formatTime(new Date(2000, 0, 1, Number(m[1]), Number(m[2]))) : time;
 }

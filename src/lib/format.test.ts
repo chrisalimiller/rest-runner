@@ -13,5 +13,6 @@ describe("formatClock", () => {
   it("writes a stored time of day in the clock of the locale", () => {
     expect(formatClock("21:30")).toBe(new Date(2000, 0, 1, 21, 30).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }));
     expect(formatClock("soon")).toBe("soon");
+    for (const impossible of ["25:00", "24:00", "09:60"]) expect(formatClock(impossible)).toBe(impossible);
   });
 });
