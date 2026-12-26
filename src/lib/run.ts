@@ -1,5 +1,5 @@
 import type { BatchEnd, BatchItemResult, BatchOptions } from "./batch";
-import { captureColumns, compileCaptureRules, evaluateCaptures, type CaptureCell, type CaptureColumn, type CaptureRule } from "./capture";
+import { alignCells, captureColumns, compileCaptureRules, evaluateCaptures, MAX_CAPTURE_RULES, type CaptureCell, type CaptureColumn, type CaptureRule } from "./capture";
 import { graphqlErrorsOf, summarizeGraphqlErrors } from "./graphqlErrors";
 import { scriptNotes } from "./requestScripts";
 import { findPlaceholders, type Vars } from "./template";
@@ -129,6 +129,25 @@ export function runStats(run: Run): RunStats {
     p95Ms: percentile(durations, 95),
     maxMs: durations[durations.length - 1] ?? 0,
     wallMs: Math.max(0, Date.parse(run.finishedAt) - Date.parse(run.startedAt)),
+  };
+}
+
+/**
+ * A saved run with one more captured column, read from the answers as they arrived (`responses`, by row), which
+ * may be longer than the saved copies. The same run when the column is already there, is unusable or does not fit.
+ */
+export function withCaptureColumn(run: Run, rule: CaptureRule, responses: ReadonlyMap<number, SendOutcome>, secrets: readonly string[] = []): Run {
+  const before = run.capture?.columns ?? [];
+  const [compiled] = compileCaptureRules([rule]);
+  if (!compiled || before.length >= MAX_CAPTURE_RULES || before.some((c) => c.ruleId === rule.id)) return run;
+  return {
+    ...run,
+    capture: { columns: [...before, compiled.column] },
+    entries: run.entries.map((entry) => {
+      const outcome = responses.get(entry.index);
+      const cells = evaluateCaptures([compiled], outcome?.ok ? outcome.response : null, secrets);
+      return { ...entry, captures: [...alignCells(before, entry.captures), ...cells] };
+    }),
   };
 }
 
