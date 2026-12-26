@@ -7,6 +7,7 @@ import { expect, request, saved, suite, test, testCase, type App } from "../chec
 
 /** Without an empty last row, as an import from Postman leaves it. */
 const list = request("list-people", "{{baseUrl}}/people", { name: "List people", headers: [{ id: "h1", key: "X-Team", value: "red", enabled: true }] });
+const add = request("add-person", "{{baseUrl}}/people", { name: "Add person", method: "POST", bodyMode: "json", body: '{"name":"Ada"}' });
 const people = (...requests: RequestDef[]): Collection[] => [{ id: "people", name: "People", items: requests.map(saved) }];
 /** A suite as 0.3 stored it: each case holds a copy and the id of its request. */
 const copies = (...from: RequestDef[]): TestSuite => suite("smoke", "Smoke", from.map((r) => ({ ...testCase(`k-${r.id}`, r.name, "", []), request: { ...structuredClone(r), id: `copy-${r.id}` }, sourceRequestId: r.id })));
@@ -64,4 +65,42 @@ test("a header that is changed and changed back follows the saved request again"
   await value.fill("red");
   await expect.poll(async () => JSON.stringify(await links(app))).not.toContain("blue");
   expect(await links(app)).toEqual([{ kind: "linked", requestId: "list-people", overrides: {} }]);
+});
+
+test("a first start without room for two texts: an edited request reaches its case, also after a restart", async ({ app, api }) => {
+  api.on("GET /local/people", { json: [] });
+  api.on("GET /local/new", { json: [] });
+  await app.open({ collections: people(list, add), suites: [], more: { expanded: ["people"] } });
+  // 0.3 stored whole requests. The rest of the storage is in use.
+  await app.page.goto(`${new URL(app.page.url()).origin}/__rr/blank`);
+  await app.page.evaluate((text) => {
+    localStorage.setItem("rest-runner.test-suites", text);
+    localStorage.setItem("rest-runner.test-open-suite", '"smoke"');
+    let fill = "";
+    for (let size = 4 * 1024 * 1024; size >= 1; size = Math.floor(size / 2)) {
+      try {
+        localStorage.setItem("fill", fill + "x".repeat(size));
+        fill += "x".repeat(size);
+      } catch {
+        // Too large: try half.
+      }
+    }
+    localStorage.setItem("fill", fill.slice(300));
+  }, JSON.stringify([copies(list)]));
+  await app.start();
+  await app.root.getByRole("treeitem", { name: /List people/ }).click();
+  await app.root.getByRole("textbox", { name: "URL" }).fill("{{baseUrl}}/new");
+  await app.page.keyboard.press("Control+s");
+  await expect.poll(() => urls(app)).toContain("{{baseUrl}}/new");
+  const run = async () => {
+    const from = api.calls.length;
+    await app.section("Testing");
+    await app.root.getByRole("button", { name: "Run suite" }).click();
+    await expect.poll(() => api.calls.length).toBeGreaterThan(from);
+    await expect(app.root.getByRole("button", { name: "Run suite" })).toBeEnabled();
+    return api.calls.slice(from);
+  };
+  expect(await run()).toEqual(["GET /local/new"]);
+  await app.start();
+  expect(await run(), "after a restart").toEqual(["GET /local/new"]);
 });

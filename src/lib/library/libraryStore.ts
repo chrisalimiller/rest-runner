@@ -6,7 +6,7 @@ import { redactCollectionsForStorage, TABS_KEY } from "../redactStorage";
 import { saveOverDrafts, type StoredTabs } from "../requestTabs";
 import { load, putBackText, readText, save } from "../storage";
 import { requestFinder } from "../testing/caseRequest";
-import { loadSuites, saveSuites, SUITES_KEY } from "../testing/suites";
+import { loadSuites, saveSuites, storeLinks, SUITES_KEY } from "../testing/suites";
 import type { SavedSuite } from "../testing/types";
 import { loadTools, saveTools, TOOLS_KEY } from "../tools/tools";
 import type { Tool } from "../tools/types";
@@ -86,6 +86,7 @@ export function createLibraryStore(): LibraryStore {
       if (changed.length === 0) return { stored: also?.() ?? true };
       // An upgrade of old schedules that still waits is not part of this change, so it is stored before the text is kept.
       if (changed.includes("flows")) finishSchedulePin();
+      if (changed.includes("collections")) storeLinks(now.suites);
       const texts = changed.map((list) => readText(KEYS[list]));
       const drafts = readText(TABS_KEY);
       const wasWaiting = [...waiting];

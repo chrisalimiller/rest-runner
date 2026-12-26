@@ -138,7 +138,7 @@ let sameAsOldText: SavedSuite[] | null = null;
 
 /**
  * The first start with suites in the old form stores them in the new one. It keeps the old text until a later start has read the
- * new form. Without room for both, the old text stays as it is until the user changes a suite.
+ * new form. Without room for both, the old text stays as it is until the user changes a suite or a saved request.
  */
 export function loadSuites(find: FindRequest): SavedSuite[] {
   const stored = load<unknown>(SUITES_KEY, []);
@@ -153,6 +153,13 @@ export function loadSuites(find: FindRequest): SavedSuite[] {
     sameAsOldText = suites;
   }
   return suites;
+}
+
+/** Before a change of the saved requests: read against the changed ones, the old text would no longer say the same. */
+export function storeLinks(suites: SavedSuite[]): void {
+  if (suites !== sameAsOldText) return;
+  sameAsOldText = null;
+  if (!saveSuites(suites)) sameAsOldText = suites;
 }
 
 /** Leaves out CSV data that is too large. Returns false when storage refused the value. */

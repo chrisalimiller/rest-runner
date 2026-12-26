@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { COLLECTIONS_KEY, listRequests, remove, removeWithRestore, requestNode, type Collection } from "../collections";
+import { COLLECTIONS_KEY, listRequests, remove, removeWithRestore, requestNode, updateRequest, type Collection } from "../collections";
 import { newRequest } from "../defaults";
 import { commitImport } from "../importCommit";
 import { defaultChoice, scanText } from "../importFlow";
@@ -111,6 +111,28 @@ describe("the first start with suites from 0.3", () => {
     expect(saveSuites([...suites])).toBe(true);
     expect(data.get(SUITES_KEY)).toContain('"linked"');
     expect(sentBodies(loadSuites(find), cols(req("a")))).toEqual(["a"]);
+  });
+});
+
+describe("a first start without room for both texts", () => {
+  /** A new start of the app: the modules forget what they knew. */
+  const open = async () => {
+    vi.resetModules();
+    const store = (await import("./libraryStore")).createLibraryStore();
+    store.get();
+    store.store("suites");
+    return store;
+  };
+  const sent = (store: { get: typeof libraryStore.get }) => sentBodies(store.get().suites, store.get().collections);
+
+  it("sends an edited request from its cases, also after the next start", async () => {
+    data.set(COLLECTIONS_KEY, JSON.stringify(cols(req("a"), req("b"))));
+    data.set(SUITES_KEY, JSON.stringify([oldSuite("s", req("a"), req("b"))]));
+    room = [...data.values()].join("").length + 10;
+    const store = await open();
+    expect(store.update((now) => ({ ...now, collections: updateRequest(now.collections, req("a", "v2")) })).stored).toBe(true);
+    expect(sent(store)).toEqual(["v2", "b"]);
+    expect(sent(await open())).toEqual(["v2", "b"]);
   });
 });
 
