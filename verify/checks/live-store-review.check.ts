@@ -4,8 +4,9 @@ import type { TestInfo } from "@playwright/test";
 import type { Collection } from "../../src/lib/collections";
 import type { Environment } from "../../src/lib/environments";
 import type { Flow } from "../../src/lib/flows/types";
+import type { TestSuite } from "../../src/lib/testing/types";
 import type { Tool } from "../../src/lib/tools/types";
-import { API, environments, expect, request, saved, test, type App } from "../check";
+import { API, assertion, environments, expect, request, saved, suite, test, testCase, type App } from "../check";
 
 const OLD = "made-up-old-token-7f3a";
 const NEW = "made-up-new-token-91bc";
@@ -139,4 +140,15 @@ test("Undo of an import brings back a collection it replaced, also when that was
   const [people] = names(await app.stored("collections"));
   expect(people).toEqual(expect.arrayContaining(["List people", "Add person"]));
   expect(people).not.toContain("Something else");
+});
+
+test("a flow runs the rows of a CSV that is too large to save", async ({ app, api }) => {
+  for (const id of [1, 2, 3]) api.on(`GET /local/people/${id}`, { json: { id } });
+  const big: TestSuite = {
+    ...suite("big", "Big file", [testCase("one", "Person", "{{baseUrl}}/people/{{id}}", [assertion("a", "status", "", "eq", "200")])]),
+    data: { name: "big.csv", text: `id,filler\n1,${"x".repeat(2 * 1024 * 1024 + 10)}\n2,b\n3,c\n` },
+  };
+  await app.open({ section: "flows", suites: [big], flows: [flowOf({ type: "run-suite", suiteId: "big" })], more: { "flow-open": "greet" } });
+  await app.root.locator("button.send").click();
+  await expect.poll(() => api.calls).toEqual(["GET /local/people/1", "GET /local/people/2", "GET /local/people/3"]);
 });

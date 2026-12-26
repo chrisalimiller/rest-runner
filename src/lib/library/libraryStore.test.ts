@@ -5,7 +5,8 @@ import { FLOWS_KEY, newFlow } from "../flows/flows";
 import { reinsert, removeById } from "../listUndo";
 import { newSuite } from "../testing/suites";
 import { newTool, TOOLS_KEY } from "../tools/tools";
-import { createLibraryStore, type LibraryState, type LibraryStore } from "./libraryStore";
+import { upgradeEnvironmentStorage } from "../workspaceStore";
+import { createLibraryStore, type LibraryList, type LibraryState, type LibraryStore } from "./libraryStore";
 
 const SUITES_KEY = "rest-runner.test-suites";
 const data = new Map<string, string>();
@@ -243,5 +244,59 @@ describe("Undo of a delete", () => {
     refused = [];
     store.store("suites");
     expect(names(reloaded().suites)).toEqual(["One", "Two"]);
+  });
+});
+
+describe("every refusal", () => {
+  const KEYS: Record<LibraryList, string> = { collections: COLLECTIONS_KEY, suites: SUITES_KEY, flows: FLOWS_KEY, tools: TOOLS_KEY };
+  const lists = Object.keys(KEYS) as LibraryList[];
+  const make: Record<LibraryList, (name: string) => object> = { collections: newCollection, suites: newSuite, flows: newFlow, tools: newTool };
+  const add = (to: LibraryList[], name: string) => (now: LibraryState): LibraryState => ({ ...now, ...Object.fromEntries(to.map((l) => [l, [...now[l], make[l](name)]])) });
+  const subsets = Array.from({ length: 16 }, (_, n) => lists.filter((_l, i) => n & (1 << i)));
+
+  it.each([{}, { onlyIfStored: true }, { also: () => false }])("leaves screen and storage right, whatever waits, changes or is refused (%o)", (options) => {
+    for (const waiting of subsets)
+      for (const change of subsets.slice(1))
+        for (const list of lists) {
+          data.clear();
+          refused = [];
+          const store = createLibraryStore();
+          store.update(add(lists, "first"));
+          refused = waiting.map((l) => KEYS[l]);
+          for (const l of waiting) store.update(add([l], "waiting"));
+          const before = store.get();
+          const texts = new Map(data);
+          refused = [KEYS[list]];
+          const { stored } = store.update(add(change, "second"), options);
+          const label = JSON.stringify({ waiting, change, list });
+          expect(stored, label).toBe(!change.includes(list) && !("also" in options));
+          if (!stored && (change.length > 1 || Object.keys(options).length > 0)) {
+            expect(store.get(), label).toBe(before);
+            expect(new Map(data), label).toEqual(texts);
+          }
+          refused = [];
+          for (const l of lists) expect(store.store(l), label).toBe(true);
+          for (const l of lists) expect(names(JSON.parse(data.get(KEYS[l])!)), label).toEqual(names(store.get()[l]));
+        }
+  });
+
+  it("keeps an upgrade of old schedules waiting until flows fit", () => {
+    const nightly = { ...newFlow("Nightly"), nodes: [{ id: "s", type: "schedule", position: { x: 0, y: 0 }, enabled: true, schedule: { kind: "daily", time: "03:00" } }] };
+    data.set(FLOWS_KEY, JSON.stringify([nightly]));
+    data.set("rest-runner.environments", JSON.stringify([{ id: "prod", name: "Production", vars: [] }]));
+    data.set("rest-runner.flow-environment", JSON.stringify("prod"));
+    const usedBy = (flows: unknown) => (flows as { nodes: { environmentId?: string }[] }[])[0].nodes[0].environmentId;
+    refused = [FLOWS_KEY];
+    upgradeEnvironmentStorage();
+    const store = createLibraryStore();
+    expect(usedBy(store.get().flows)).toBe("prod");
+    expect(store.update(add(["suites", "flows"], "x"))).toEqual({ stored: false });
+    refused = [COLLECTIONS_KEY];
+    expect(store.update(add(["flows", "collections"], "y"))).toEqual({ stored: false });
+    expect(usedBy(store.get().flows)).toBe("prod");
+    refused = [];
+    expect(store.store("flows")).toBe(true);
+    expect(usedBy(JSON.parse(data.get(FLOWS_KEY)!))).toBe("prod");
+    expect(data.has("rest-runner.flow-environment")).toBe(false);
   });
 });
