@@ -144,7 +144,7 @@ Masking matches the value wherever it appears, including inside JSON, URL-encode
 
 ## Sending
 
-- **Send** (or Ctrl/Cmd + Enter, or Enter in the URL box). While sending you see a live elapsed time, and the button becomes **Cancel**.
+- **Send** (or Ctrl/Cmd + Enter, or Enter in the URL box). While sending you see a live elapsed time, and the button becomes **Cancel**. In a window too small to show the request beside the response, the sending screen has its own **Cancel**.
 - Requests are sent from the Rust side of the app, so browser CORS rules do not apply. Allowed URLs are `http://` and `https://` on any host and port.
 - If the request has a pre-request script, it runs first. If that script throws, nothing is sent. See [Scripting](scripting.md#when-scripts-run).
 

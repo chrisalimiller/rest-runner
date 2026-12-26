@@ -24,6 +24,8 @@ interface Props {
   currentEnvironment?: Environment | null;
   outcome: SendOutcome | null;
   sending: boolean;
+  /** Cancels the send from the sending state. Shown only where the Send button is off screen. */
+  onCancel?: () => void;
   /** The outcome is a saved sample (an example's response or an earlier send), not a live call. */
   isSample?: boolean;
   /** Chip text for a sample; defaults to "Sample response". */
@@ -78,7 +80,7 @@ function IdleTabs() {
 }
 
 /** Status band, Body / Headers / Sent request / Scripts tabs, and the body. Also draws the empty and sending states. */
-export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironment, isSample = false, sampleLabel, errorHint, scripts, scriptVars, bodyNote, earlier }: Props) {
+export function ResponsePane({ outcome, sending, onCancel, runEnvironment, currentEnvironment, isSample = false, sampleLabel, errorHint, scripts, scriptVars, bodyNote, earlier }: Props) {
   const [chosenTab, setTab] = useState<Tab>("body");
   const tabStrip = useRef<HTMLDivElement>(null);
   useSlidingUnderline(tabStrip, chosenTab);
@@ -149,6 +151,11 @@ export function ResponsePane({ outcome, sending, runEnvironment, currentEnvironm
           <div className="indeterminate" aria-hidden>
             <span />
           </div>
+          {onCancel && (
+            <button className="secondary sending-cancel" onClick={onCancel} title="Cancel the request">
+              Cancel
+            </button>
+          )}
         </div>
         </>
         {live}

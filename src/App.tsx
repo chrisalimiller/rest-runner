@@ -1094,7 +1094,10 @@ export default function App({ active = true, shell, command }: Props) {
     if (isNew) setRuntime((r) => ({ ...r, [next.activeId]: INITIAL_RUNTIME }));
     else if (o.load)
       patchRuntime(next.activeId, { outcome: null, scriptRun: null, scriptVarsAfter: undefined, outcomeIsSample: false, sampleLabel: undefined, shownHistoryId: null });
-    showRequest(next.activeId);
+    // Clicking a request that is already open must not take away what its tab is showing, a running batch above all.
+    const shown = runtimeRef.current[next.activeId];
+    const showsResults = !!shown && (shown.sending || !!shown.batchRunning || !!shown.outcome || shown.pane === "batch");
+    if (isNew || o.load || !showsResults) showRequest(next.activeId);
     setOpenRun(null);
     return { id: next.activeId, isNew };
   };
@@ -1112,7 +1115,8 @@ export default function App({ active = true, shell, command }: Props) {
   const openExample = (ex: RequestExample, permanent = false) => {
     const { id, isNew } = openTab(ex.request, { permanent });
     if (isNew && ex.response) patchRuntime(id, { outcome: sampleOutcome(ex, ex.response, envVars), outcomeIsSample: true, runEnvironment: undefined, pane: "response" });
-    else if (ex.response && runtimeRef.current[id]?.outcome) patchRuntime(id, { pane: "response" });
+    // An open example goes back to its response, unless its tab is on a batch run.
+    else if (ex.response && runtimeRef.current[id]?.outcome && runtimeRef.current[id]?.pane === "response") patchRuntime(id, { pane: "response" });
   };
 
   /**
@@ -1800,6 +1804,7 @@ export default function App({ active = true, shell, command }: Props) {
               key={activeId}
               outcome={outcome}
               sending={sending}
+              onCancel={cancel}
               runEnvironment={sending ? rt.sendingEnvironment : rt.runEnvironment}
               currentEnvironment={activeEnv}
               isSample={outcomeIsSample}

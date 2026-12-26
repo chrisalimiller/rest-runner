@@ -11,7 +11,7 @@ The tree lives in the collections sidebar: open it with the **Collections** butt
 - **New**: adds a collection. **Import…** opens the [Import dialog](#the-import-dialog); **Export workspace…**: see below.
 - **+ New request**: opens a blank request in the editor (it is not saved until you save it).
 - **From cURL…**: makes a request from a pasted curl command, and can save it straight into a folder. See [Paste a cURL command](curl-import.md).
-- The tree itself. Click a request to open it.
+- The tree itself. Click a request to open it. If it is already open and its tab is showing a running batch, the Batch run pane or a response, the tab keeps showing it.
 
 Right-click a row, or use its **⋯** button, for the actions:
 

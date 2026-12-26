@@ -143,6 +143,8 @@ export function maskSentUrl(url: string, def: Pick<RequestDef, "auth"> | undefin
   const key = auth.key.trim();
   // By name, since the value may have come from a variable that has changed since.
   shown = shown.replace(/([?&])([^=&#]*)=[^&#]*/g, (pair, mark: string, name: string) => (decodedName(name) === key ? `${mark}${name}=${SECRET_MASK}` : pair));
+  // A name from a variable cannot be looked up in a past send, but Auth's parameter is always the last one.
+  if (key.includes("{{")) shown = shown.replace(/([?&][^=&#]*=)[^&#]*(?=#|$)/, `$1${SECRET_MASK}`);
   return maskSecrets(shown, auth.value.includes("{{") ? secrets : [...secrets, auth.value]);
 }
 

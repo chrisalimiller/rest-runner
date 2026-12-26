@@ -831,6 +831,16 @@ body.dragging-split {
   display: none;
 }
 
+/* The response's own Cancel, only where the request column, and its Send button, is off screen. */
+.inspector .sending-cancel {
+  display: none;
+}
+
+.inspector.request-folded .sending-cancel {
+  display: inline-block;
+  margin: 16px;
+}
+
 .compact-pane-switch {
   flex: none;
   padding: 6px 24px;
@@ -1124,6 +1134,8 @@ body.dragging-split {
 
 .url-row .send.cancel {
   display: inline-grid;
+  /* The hidden label sets the width; past the button's maximum it must not widen the column Cancel is centred in. */
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   overflow: hidden;
 }
@@ -2226,6 +2238,11 @@ button.unfilled-dot:hover {
     .inspector.compact-request,
     .inspector.compact-response {
       grid-template-rows: minmax(0, 1fr);
+    }
+
+    .inspector.compact-response .sending-cancel {
+      display: inline-block;
+      margin: 16px;
     }
 
     .inspector.compact-request .response-col,

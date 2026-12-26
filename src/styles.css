@@ -1091,7 +1091,8 @@ textarea.code {
 }
 
 .batch.wide .batch-results {
-  grid-template-columns: minmax(420px, 55%) 1fr;
+  /* The list gives way before the row's detail is left too narrow for one of its tabs. */
+  grid-template-columns: minmax(min(420px, 100% - 232px), 55%) 1fr;
   min-height: 220px;
 }
 
@@ -1391,6 +1392,7 @@ button.chip.active {
   flex-direction: column;
   min-height: 0;
   height: 100%;
+  container: call-detail / inline-size;
 }
 
 .call-detail-head {
@@ -1417,7 +1419,7 @@ button.chip.active {
 }
 
 .call-detail .tabs {
-  overflow-x: auto;
+  flex-wrap: wrap;
   flex-shrink: 0;
 }
 
@@ -1426,14 +1428,14 @@ button.chip.active {
   white-space: nowrap;
 }
 
-/* In a narrow window the detail column has room for all five tabs only when they sit closer. */
-@media (max-width: 1100px) {
+/* A narrow detail column has room for all five tabs only when they sit closer. Narrower still, they wrap. */
+@container call-detail (max-width: 420px) {
   .call-detail .tabs {
     gap: 0;
   }
 
   .call-detail .tabs button {
-    padding-inline: 4px;
+    padding-inline: 3px;
   }
 }
 

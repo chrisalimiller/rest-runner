@@ -166,6 +166,11 @@ describe("bodyModePatch", () => {
 describe("maskSentUrl", () => {
   const def = { auth: { type: "apikey", key: "api key", value: "{{k}}", addTo: "query" } as const };
 
+  it("hides the last parameter when the Auth key's name is a variable", () => {
+    const named = { auth: { type: "apikey", key: "{{name}}", value: "{{k}}", addTo: "query" } as const };
+    expect(maskSentUrl("https://example.test/a?x=1&api_key=abc#top", named, [])).toBe("https://example.test/a?x=1&api_key=••••••#top");
+  });
+
   it("hides the Auth key by name, even when its value came from a variable", () => {
     expect(maskSentUrl("https://u:p@example.test/a?api+key=abc&x=1", def, [])).toBe("https://••••••@example.test/a?api+key=••••••&x=1");
   });
