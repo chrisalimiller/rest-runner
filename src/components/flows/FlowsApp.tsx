@@ -50,6 +50,7 @@ import { FlowCanvas, type NodeRunState } from "./FlowCanvas";
 import { captureRunEnvironment } from "../../lib/runEnvironment";
 import { FlowRunPanel, type FlowRunView } from "./FlowRunPanel";
 import { FlowRunReport } from "./FlowRunReport";
+import { ImportButton } from "../shell/ImportButton";
 import { FlowsSidebar, type ScheduleInfo } from "./FlowsSidebar";
 import { NodeSettings } from "./NodeSettings";
 import { NAV_MAIN_MIN, navHandleProps, useNavWidth } from "../useNavWidth";
@@ -139,7 +140,6 @@ export function FlowsApp({ active, shell, command }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [schedules, setSchedules] = useState<SchedulesState>(() => load(SCHEDULE_STATE_KEY, {}, isPlainObject));
   const aborts = useRef(new Map<string, AbortController>());
-  const emptyImportRef = useRef<HTMLInputElement>(null);
   const scripts = useScriptRunner();
   const confirmRun = useProductionConfirm(active);
 
@@ -823,22 +823,7 @@ export function FlowsApp({ active, shell, command }: Props) {
                 <button className="secondary" onClick={createFlow}>
                   Create a flow
                 </button>
-                <button type="button" className="secondary" onClick={() => emptyImportRef.current?.click()}>
-                  Import
-                </button>
-                <input
-                  ref={emptyImportRef}
-                  type="file"
-                  accept=".json,application/json"
-                  hidden
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = "";
-                    if (f) void importFlows(f);
-                  }}
-                />
+                <ImportButton className="secondary" title="Import flows from a file" onImport={(f) => void importFlows(f)} />
               </div>
             </div>
           </main>
