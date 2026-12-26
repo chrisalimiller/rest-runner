@@ -92,7 +92,7 @@ test("Testing scripts keep every edit through random steps", async ({ app }) => 
   let [open, phase] = ["one", "pre"];
   const steps: string[] = [];
   const show = async () => {
-    const closed = app.root.locator(`.case-open[title="Open Case ${open}"]`);
+    const closed = app.root.locator(`.case-open[title^="Open Case ${open}"]`);
     if (await closed.count()) await closed.click();
     await app.root.getByRole("tab", { name: phase === "pre" ? /^Pre-request/ : /^Post-response/ }).click();
   };
