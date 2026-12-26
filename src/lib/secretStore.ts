@@ -347,8 +347,9 @@ export function removeSecrets(envId: string, varIds?: string[]): void {
   notify();
 }
 
-/** The variables are (still) in use: drops a clear waiting for the first load, such as after Undo of a delete. */
+/** The environment and these variables are (still) in use: drops a delete or clear waiting for the first load, such as after Undo. */
 export function keepSecrets(envId: string, varIds: readonly string[]): void {
+  pendingDeletes.delete(envId);
   for (const k of varIds) pendingClears.get(envId)?.delete(k);
 }
 
@@ -362,7 +363,6 @@ export function deleteEnv(envId: string): void {
     pump();
   } else {
     pendingDeletes.add(envId);
-    pendingClears.delete(envId);
   }
   notify();
 }
