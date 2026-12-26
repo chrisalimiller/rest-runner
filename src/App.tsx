@@ -1919,7 +1919,7 @@ export default function App({ active = true, shell, command }: Props) {
             </button>
             <span className="flex-gap" />
             <button
-              className="send"
+              className="secondary danger"
               onClick={() => {
                 const a = dialog.action;
                 setDialog(null);

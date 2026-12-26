@@ -53,7 +53,7 @@ export function RequestPicker({ onPick, onClose }: Props) {
         <button className="secondary" onClick={onClose}>
           Cancel
         </button>
-        <button className="send" disabled={picked.length === 0} onClick={() => onPick(picked.map((id) => all.find((r) => r.id === id)!).filter(Boolean))}>
+        <button className="secondary" disabled={picked.length === 0} onClick={() => onPick(picked.map((id) => all.find((r) => r.id === id)!).filter(Boolean))}>
           Add {picked.length || ""} case{picked.length === 1 ? "" : "s"}
         </button>
       </div>

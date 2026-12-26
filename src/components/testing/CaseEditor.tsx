@@ -280,7 +280,7 @@ export function CaseEditor(props: Props) {
               scriptsNote="In a test run, the request's scripts run first, then this case's own Pre-request and Post-response scripts."
             />
             <div className="action-footer">
-              <button className="send" onClick={() => setEditing(false)}>
+              <button className="secondary" onClick={() => setEditing(false)}>
                 Done
               </button>
               <span className="muted small">Changes apply to this case only.</span>

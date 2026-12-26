@@ -130,7 +130,7 @@ export function SaveRequestDialog({ collections, initialName, initialDest, onSav
           <button type="button" className="secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="send" disabled={!valid}>
+          <button type="submit" className="secondary" disabled={!valid}>
             Save
           </button>
         </div>
@@ -176,7 +176,7 @@ export function MoveDialog({ collections, itemName, allow, onMove, onClose }: Mo
           <button type="button" className="secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="send" disabled={!valid}>
+          <button type="submit" className="secondary" disabled={!valid}>
             Move
           </button>
         </div>
@@ -239,7 +239,7 @@ export function ExampleDialog({ requestName, initialName, choice, responseLabel,
           <button type="button" className="secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="send" disabled={!name.trim()}>
+          <button type="submit" className="secondary" disabled={!name.trim()}>
             Save example
           </button>
         </div>
@@ -302,7 +302,7 @@ export function ExportWorkspaceDialog({ secretCount, certificateFileCount = 0, o
           <button type="button" className="secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="send">
+          <button type="submit" className="secondary">
             Export
           </button>
         </div>
