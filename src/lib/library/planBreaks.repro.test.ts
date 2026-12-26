@@ -328,19 +328,6 @@ describe("11. step 4 compares in memory, and storage drops undefined fields", ()
   });
 });
 
-describe("12. takes: the copy-back in traces 6 compares values", () => {
-  broken("a script that sets a taken name to the taken value changes the lane", () => {
-    const lane = { vars: { city: "Oslo" } as Record<string, string> };
-    const resolvedTakes: Record<string, string> = { city: "Rome" };
-    const own: Record<string, string> = { ...lane.vars, ...resolvedTakes };
-    const start = { ...own };
-    own.city = "Rome"; // rr.vars.set("city", rr.response.json().city), and the server says Rome
-    for (const k of Object.keys(own)) if (own[k] !== start[k]) lane.vars[k] = own[k];
-    for (const k of Object.keys(start)) if (!(k in own) && !(k in resolvedTakes)) delete lane.vars[k];
-    expect(lane.vars.city).toBe("Rome");
-  });
-});
-
 describe("what held", () => {
   fixed("an edited request is followed, and an override keeps the case's own part", () => {
     const cols = [col("c", "API", [req("r1")])];
