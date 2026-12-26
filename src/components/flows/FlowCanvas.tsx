@@ -24,7 +24,7 @@ import { addStepAfter, addStepFromPalette, newEdge, newNode, NODE_TYPE_LABELS, n
 import { tidyFlow } from "../../lib/flows/layout";
 import { addedNodePosition } from "../../lib/flows/nodePlacement";
 import { flowNodeAccessibleName, type CanvasStatus } from "../../lib/flows/nodeAccessibility";
-import { chooseView, FIT_PADDING, MIN_ZOOM, READABLE_ZOOM } from "../../lib/flows/view";
+import { chooseView, FIT_PADDING, MIN_ZOOM, MINIMAP_MIN_WIDTH, READABLE_ZOOM, revealPan } from "../../lib/flows/view";
 import { nodeDetail, type FlowItems } from "../../lib/flows/items";
 import { MULTI_WIRE_OUTPUTS, NODE_OUTPUTS, type Flow, type FlowNode, type FlowNodeType, type FlowOutput } from "../../lib/flows/types";
 import type { FlowProblem } from "../../lib/flows/validate";
@@ -154,6 +154,12 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
   const [rfNodes, setRfNodes] = useState<RFNode[]>([]);
   const rfNodesRef = useRef(rfNodes);
   rfNodesRef.current = rfNodes;
+  const held = useRef(false);
+  const moveStart = useRef({ x: 0, y: 0, zoom: 1 });
+  const hold = useCallback(() => {
+    held.current = true;
+  }, []);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const [selectedEdges, setSelectedEdges] = useState<Set<string>>(new Set());
 
   // Rebuild canvas nodes from the flow, keeping what React Flow measured and selected.
@@ -168,7 +174,9 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     if (!focusNodeId) return;
     setRfNodes((list) => list.map((n) => ({ ...n, selected: n.id === focusNodeId })));
     const n = flowRef.current.nodes.find((x) => x.id === focusNodeId);
-    if (n) rf.setCenter(n.position.x + 100, n.position.y + 40, { duration: 250, zoom: rf.getZoom() });
+    if (!n) return;
+    held.current = true;
+    rf.setCenter(n.position.x + 100, n.position.y + 40, { duration: 250, zoom: rf.getZoom() });
   }, [focusNodeId, focusNonce, rf]);
 
   // Closing the settings panel clears the selection too, so clicking the same step opens it again.
@@ -194,6 +202,19 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     [flow.edges, selectedEdges, animatedEdges],
   );
 
+  const reveal = useCallback(
+    (nodeId: string) => {
+      const n = rf.getNode(nodeId);
+      const wrap = wrapRef.current?.getBoundingClientRect();
+      if (!n || !wrap) return;
+      const { x, y, zoom } = rf.getViewport();
+      const box = { x: n.position.x * zoom + x, y: n.position.y * zoom + y, width: (n.measured?.width ?? 220) * zoom, height: (n.measured?.height ?? 100) * zoom };
+      const pan = revealPan(box, wrap);
+      if (pan.x || pan.y) void rf.setViewport({ x: x + pan.x, y: y + pan.y, zoom }, { duration: 250 });
+    },
+    [rf],
+  );
+
   /** Opens a flow readably: the whole flow when it fits at a readable zoom, otherwise zoom 1 on Start. */
   const showDefaultView = useCallback(
     (animate = false) => {
@@ -217,10 +238,35 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     showDefaultView();
   }, [measured, showDefaultView]);
 
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      const { width, height } = el.getBoundingClientRect();
+      if (width > 0 && height > 0) setSize((s) => (s.width === width && s.height === height ? s : { width, height }));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const fittedSize = useRef(size);
+  useEffect(() => {
+    if (fittedSize.current === size || !opened.current) return;
+    fittedSize.current = size;
+    // After React Flow has taken the new size.
+    const frame = requestAnimationFrame(() => {
+      if (!held.current) showDefaultView();
+      const selected = rfNodesRef.current.filter((n) => n.selected);
+      if (selected.length === 1 && !readOnly) reveal(selected[0].id);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [size, readOnly, showDefaultView, reveal]);
+
   /** Arranges the steps left to right. One undo step puts them back. */
   const tidy = useCallback(() => {
     const sizes = new Map(rf.getNodes().filter((n) => n.measured?.width).map((n) => [n.id, { width: n.measured!.width!, height: n.measured!.height! }]));
     onChange(tidyFlow(flowRef.current, sizes));
+    held.current = false;
     requestAnimationFrame(() => showDefaultView(true));
   }, [rf, onChange, showDefaultView]);
 
@@ -287,17 +333,9 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
       onSelect(id);
       requestAnimationFrame(() => setRfNodes((list) => list.map((n) => ({ ...n, selected: n.id === id }))));
       // Bring the new step into view when it landed off screen (after the flow has re-rendered).
-      requestAnimationFrame(() => {
-        const pos = flowRef.current.nodes.find((n) => n.id === id)?.position;
-        const wrap = wrapRef.current?.getBoundingClientRect();
-        if (!pos || !wrap) return;
-        const { x, y, zoom } = rf.getViewport();
-        const right = (pos.x + 220) * zoom + x;
-        const bottom = (pos.y + 100) * zoom + y;
-        if (right > wrap.width || bottom > wrap.height || pos.x * zoom + x < 0 || pos.y * zoom + y < 0) void rf.setCenter(pos.x + 110, pos.y + 40, { zoom, duration: 250 });
-      });
+      requestAnimationFrame(() => reveal(id));
     },
-    [onSelect, rf],
+    [onSelect, reveal],
   );
 
   const placeNew = useCallback((next: Flow, node: FlowNode) => {
@@ -403,7 +441,18 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
           </div>
         ))}
       </div>
-      <div className="flow-canvas" ref={wrapRef}>
+      <div
+        className="flow-canvas"
+        ref={wrapRef}
+        // The minimap moves the view without saying so, unlike a drag or wheel on the canvas.
+        onPointerDownCapture={(e) => (e.target as Element).closest(".react-flow__minimap") && hold()}
+        onWheelCapture={(e) => (e.target as Element).closest(".react-flow__minimap") && hold()}
+        // A mouse click reveals through onNodeClick; this is the same for a step opened with the keyboard.
+        onKeyDown={(e) => {
+          const step = e.target as HTMLElement;
+          if ((e.key === "Enter" || e.key === " ") && !readOnly && step.classList.contains("react-flow__node")) reveal(step.dataset.id!);
+        }}
+      >
         <CanvasActions.Provider value={actions}>
           <ReactFlow
             nodes={rfNodes}
@@ -413,7 +462,15 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             isValidConnection={isValidConnection}
+            // Fires on renders too, so it must not move the view.
             onSelectionChange={({ nodes }) => onSelect(nodes.length === 1 ? nodes[0].id : null)}
+            onNodeClick={(_e, n) => !readOnly && reveal(n.id)}
+            // Only a person's pan or zoom comes with an event. A pointer that slips a pixel or two during a click is not a pan.
+            onMoveStart={(_event, view) => (moveStart.current = view)}
+            onMove={(event, view) => {
+              const from = moveStart.current;
+              if (event && (view.zoom !== from.zoom || Math.hypot(view.x - from.x, view.y - from.y) > 3)) hold();
+            }}
             deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
             nodesDraggable={!readOnly}
             nodesConnectable={!readOnly}
@@ -422,7 +479,15 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
             maxZoom={2}
           >
             <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
-            <Controls showInteractive={false} onFitView={() => showDefaultView(true)} />
+            <Controls
+              showInteractive={false}
+              onZoomIn={hold}
+              onZoomOut={hold}
+              onFitView={() => {
+                held.current = false;
+                showDefaultView(true);
+              }}
+            />
             {!readOnly && flow.nodes.length > 1 && (
               <Panel position="top-right">
                 <button className="secondary tidy-btn" onClick={tidy} title="Arrange the steps left to right. You can undo it.">
@@ -430,7 +495,7 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
                 </button>
               </Panel>
             )}
-            <MiniMap pannable zoomable className="flow-minimap" style={{ width: 150, height: 96 }} nodeBorderRadius={4} />
+            {size.width >= MINIMAP_MIN_WIDTH && <MiniMap pannable zoomable className="flow-minimap" style={{ width: 150, height: 96 }} nodeBorderRadius={4} />}
           </ReactFlow>
         </CanvasActions.Provider>
         {!readOnly && flow.nodes.length === 1 && flow.nodes[0].type === "start" && flow.edges.length === 0 && (

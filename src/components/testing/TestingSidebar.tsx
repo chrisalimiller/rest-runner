@@ -2,7 +2,7 @@ import { whenLabel } from "../../lib/earlierSends";
 import { ImportButton } from "../shell/ImportButton";
 import { sourceLabel, type TestRunSummary } from "../../lib/testing/testRun";
 import type { TestSuite } from "../../lib/testing/types";
-import { CollapseIcon } from "../shell/Icons";
+import { CheckIcon, CollapseIcon, CrossIcon } from "../shell/Icons";
 
 interface Props {
   /** The list is folded to a thin rail; the choice is remembered. */
@@ -111,12 +111,22 @@ ${s.description}` : s.name}
               key={r.id}
               className={`nav-row run-row ${activeRunId === r.id ? "active" : ""}`}
               onClick={() => onOpenRun(r.id)}
-              title={`${r.suiteName}${r.csvName ? `\n${r.csvName}` : ""}${r.source ? `\n${sourceLabel(r.source)}` : ""}`}
+              title={`${r.suiteName}\n${r.passed} passed, ${r.failed} failed${r.csvName ? `\n${r.csvName}` : ""}${r.source ? `\n${sourceLabel(r.source)}` : ""}`}
             >
               <span className="nav-row-name">{r.source && r.source.trigger !== "manual" ? "⏱ " : ""}{r.suiteName}</span>
               <span className="muted">{whenLabel(r.startedAt)}</span>
-              <span className="mono tone-ok">{r.passed}</span>
-              {r.failed > 0 && <span className="mono tone-bad">{r.failed}✕</span>}
+              <span className="run-count mono tone-ok">
+                <CheckIcon size={11} />
+                {r.passed}
+                <span className="visually-hidden"> passed</span>
+              </span>
+              {r.failed > 0 && (
+                <span className="run-count mono tone-bad">
+                  <CrossIcon size={10} />
+                  {r.failed}
+                  <span className="visually-hidden"> failed</span>
+                </span>
+              )}
             </button>
           ))}
         </div>

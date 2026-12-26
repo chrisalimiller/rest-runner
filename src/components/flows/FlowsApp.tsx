@@ -2,6 +2,7 @@ import { setBusy } from "../../lib/busyWork";
 import { setSectionStatus } from "../../lib/sectionStatus";
 import { FLOW_CANVAS_MIN, FLOW_PALETTE_WIDTH, FLOW_PANEL_MIN } from "../../lib/columnWidth";
 import { scheduleChip } from "../../lib/flows/scheduleChip";
+import { switcherId, switcherItems, switcherTarget } from "../../lib/flows/switcher";
 import { flowRunEnvironment, manualScheduleEntry, scheduleEnvironment, scheduleEnvironmentText } from "../../lib/flows/scheduleEnv";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cleanCollections } from "../../lib/collections";
@@ -49,6 +50,7 @@ import { FlowCanvas, type NodeRunState } from "./FlowCanvas";
 import { captureRunEnvironment } from "../../lib/runEnvironment";
 import { FlowRunPanel, type FlowRunView } from "./FlowRunPanel";
 import { FlowRunReport } from "./FlowRunReport";
+import { ImportButton } from "../shell/ImportButton";
 import { FlowsSidebar, type ScheduleInfo } from "./FlowsSidebar";
 import { NodeSettings } from "./NodeSettings";
 import { NAV_MAIN_MIN, navHandleProps, useNavWidth } from "../useNavWidth";
@@ -578,6 +580,10 @@ export function FlowsApp({ active, shell, command }: Props) {
   const runEntry = flow ? manualScheduleEntry(flow) : undefined;
   const appEnv = environments.find((e) => e.id === envId);
   const guard = guardFor(flowRunEnvironment(flow ?? { nodes: [] }, runEntry?.id, environments, envId));
+  const shownRuns = runs.filter((r) => !runDelete.hidden.has(r.id));
+  const small = viewportWidth <= 1000;
+  const openRunId = reportId ?? viewed?.id;
+  const showSwitcher = small || (!!flow && !reportId);
 
   return (
     <div className="mode flows-mode" onKeyDownCapture={preventRepeatedButtonActivation}>
@@ -586,16 +592,20 @@ export function FlowsApp({ active, shell, command }: Props) {
         onQuickOpen={shell.onQuickOpen}
         searchPlaceholder="Jump to a flow, flow run, suite or case…"
         switcher={
-          flow && !reportId ? (
+          showSwitcher ? (
             <TitleSwitcher
               noun="Flows"
-              title={flow.name}
-              items={flows.map((f) => ({ id: f.id, name: f.name, detail: String(f.nodes.filter((n) => n.type !== "note" && n.type !== "start" && n.type !== "schedule").length) }))}
-              activeId={openFlowId}
-              onOpen={openFlow}
+              title={reportId ? (shownRuns.find((r) => r.id === reportId)?.flowName ?? "Flow run") : (flow?.name ?? "Pick a flow")}
+              items={switcherItems(flows, small ? shownRuns : [])}
+              activeId={small && openRunId ? switcherId({ kind: "run", id: openRunId }) : openFlowId && switcherId({ kind: "flow", id: openFlowId })}
+              onOpen={(value) => {
+                const { kind, id } = switcherTarget(value);
+                if (kind === "run") openRunReport(id);
+                else openFlow(id);
+              }}
               onNew={createFlow}
               onImport={(f) => void importFlows(f)}
-              onExport={() => void exportFlows(flows)}
+              onExport={flows.length > 0 ? () => void exportFlows(flows) : undefined}
             />
           ) : undefined
         }
@@ -620,7 +630,7 @@ export function FlowsApp({ active, shell, command }: Props) {
           onNewFlow={createFlow}
           onExport={() => void exportFlows(flows)}
           onImport={(f) => void importFlows(f)}
-          runs={runs.filter((r) => !runDelete.hidden.has(r.id))}
+          runs={shownRuns}
           activeRunId={reportId ?? viewed?.id ?? null}
           onOpenRun={openRunReport}
           runningFlowIds={runningIds}
@@ -667,12 +677,13 @@ export function FlowsApp({ active, shell, command }: Props) {
                 ) : (
                   <>
                     <div className="flow-title">
-                      <input className="flow-name" value={flow.name} onChange={(e) => updateFlow({ ...flow, name: e.target.value }, "name")} aria-label="Flow name" placeholder="Flow name" />
+                      <input className="flow-name" value={flow.name} onChange={(e) => updateFlow({ ...flow, name: e.target.value }, "name")} aria-label="Flow name" placeholder="Flow name" title={flow.name || undefined} />
                       <input
                         className="flow-desc"
                         value={flow.description}
                         onChange={(e) => updateFlow({ ...flow, description: e.target.value }, "description")}
                         aria-label="Description"
+                        title={flow.description || undefined}
                         placeholder="What this flow checks (optional)"
                       />
                     </div>
@@ -688,7 +699,7 @@ export function FlowsApp({ active, shell, command }: Props) {
                       </button>
                     )}
                     {chip && (
-                      <label className={`schedule-chip ${chip.enabled ? "on" : "off"}`} title={`${chip.label} · ${chip.environment}${chip.count > 1 ? ` (first of ${chip.count} schedules)` : ""}. Runs only while the app is open.`}>
+                      <label className={`schedule-chip ${chip.enabled ? "on" : "off"}`} title={`${chip.label} · ${chip.environment}${chip.next ? ` · ${chip.next}` : ""}${chip.count > 1 ? ` (first of ${chip.count} schedules)` : ""}. Runs only while the app is open.`}>
                         <span aria-hidden>⏱</span>
                         <span className="schedule-text">
                           {chip.label} ·{" "}
@@ -808,9 +819,12 @@ export function FlowsApp({ active, shell, command }: Props) {
                 Chain test cases, whole suites and saved requests on a canvas. Branch on pass or fail, run steps in parallel, loop over CSV rows, retry, and run it all at once or on a schedule.
               </p>
               {notice && <p className="small notice">{notice}</p>}
-              <button className="secondary" onClick={createFlow}>
-                Create a flow
-              </button>
+              <div className="flows-empty-actions">
+                <button className="secondary" onClick={createFlow}>
+                  Create a flow
+                </button>
+                <ImportButton className="secondary" title="Import flows from a file" onImport={(f) => void importFlows(f)} />
+              </div>
             </div>
           </main>
         )}

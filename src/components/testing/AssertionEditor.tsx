@@ -8,6 +8,8 @@ interface Props {
   onChange: (assertions: Assertion[]) => void;
   /** Pass/fail and the value seen, per assertion id, from the latest Try case or run. */
   results?: Map<string, AssertionResult>;
+  /** What fails when a check does: a suite's case, or a flow's step. */
+  unit?: "case" | "step";
 }
 
 const SOURCES = Object.keys(SOURCE_LABELS) as AssertionSource[];
@@ -24,7 +26,7 @@ const EXPECTED_HINT: Partial<Record<AssertionSource, string>> = {
 };
 
 /** A table of no-code checks, each one row: source, property, operator, expected value. */
-export function AssertionEditor({ assertions, onChange, results }: Props) {
+export function AssertionEditor({ assertions, onChange, results, unit = "case" }: Props) {
   const update = (id: string, patch: Partial<Assertion>) =>
     onChange(
       assertions.map((a) => {
@@ -77,7 +79,7 @@ export function AssertionEditor({ assertions, onChange, results }: Props) {
               </td>
               <td data-label="Property">
                 {PROPERTY_HINT[a.source] ? (
-                  <input value={a.property} onChange={(e) => update(a.id, { property: e.target.value })} placeholder={PROPERTY_HINT[a.source]} spellCheck={false} aria-label="Property" />
+                  <input value={a.property} onChange={(e) => update(a.id, { property: e.target.value })} placeholder={PROPERTY_HINT[a.source]} title={a.property || undefined} spellCheck={false} aria-label="Property" />
                 ) : (
                   <span className="muted small">—</span>
                 )}
@@ -95,6 +97,7 @@ export function AssertionEditor({ assertions, onChange, results }: Props) {
                 {opNeedsValue(a.op) ? (
                   <input
                     value={a.expected}
+                    title={a.expected || undefined}
                     onChange={(e) => update(a.id, { expected: e.target.value })}
                     placeholder={a.op === "isType" ? "string, number, boolean, array, object, null" : (EXPECTED_HINT[a.source] ?? "Value")}
                     spellCheck={false}
@@ -135,7 +138,7 @@ export function AssertionEditor({ assertions, onChange, results }: Props) {
         </button>
       </div>
       <p className="muted small">
-        Each enabled row must pass for the case to pass. Expected values can use {"{{variables}}"}. JSON values compare loosely, so 42 matches "42".
+        Each enabled row must pass for the {unit} to pass. Expected values can use {"{{variables}}"}. JSON values compare loosely, so 42 matches "42".
       </p>
     </div>
   );

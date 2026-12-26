@@ -4,6 +4,7 @@ import { formatMs, whenLabel } from "../../lib/earlierSends";
 import { saveTextFile } from "../../lib/saveFile";
 import { groupFailures, type FailureGroup } from "../../lib/testing/testReport";
 import { testReportFileName, toTestCsvReport, toTestHtmlReport } from "../../lib/testing/testReport";
+import { caseRunsLabel } from "../../lib/testing/plan";
 import { iterationsLabel, sourceLabel, testRunTimes, type TestRun } from "../../lib/testing/testRun";
 import { LiveRun, type LiveRunState } from "./LiveRun";
 import type { Environment } from "../../lib/environments";
@@ -90,7 +91,7 @@ export function LastRunPanel({ live, run, currentEnvironment, onOpenReport }: Pr
       <div className="last-run-big">
         <span className={`mono big-num ${run.failed ? "tone-bad" : "tone-ok"}`}>{run.passed}</span>
         <span className="muted">
-          of {total} case{total === 1 ? "" : "s"} passed
+          of {caseRunsLabel(total)} passed
         </span>
       </div>
       <div className="pass-bar" aria-hidden>

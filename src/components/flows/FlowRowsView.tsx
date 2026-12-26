@@ -49,7 +49,7 @@ function RowStep({ step, onOpenChild }: { step: FlowStep; onOpenChild?: (i: numb
             <p className="muted small">The request was not sent.</p>
           ) : (
             <p className="small">
-              {step.child.passed} of {step.child.completed} cases passed.{" "}
+              {step.child.passed} of {step.child.completed} case run{step.child.completed === 1 ? "" : "s"} passed.{" "}
               {onOpenChild && (
                 <button className="link-btn" onClick={() => onOpenChild(step.index)}>
                   Open full report

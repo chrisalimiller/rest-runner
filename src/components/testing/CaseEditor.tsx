@@ -87,7 +87,7 @@ export function CaseEditor(props: Props) {
     <div className={`case-card open ${latest && !latest.passed ? "failed" : ""} ${props.locked ? "locked" : ""}`} inert={props.locked}>
       <div className="case-card-head">
         <input type="checkbox" checked={tc.enabled} onChange={(e) => onChange({ ...tc, enabled: e.target.checked })} aria-label={`Include ${tc.name}`} title="Include in runs" />
-        <input className="case-name-input" value={tc.name} onChange={(e) => onChange({ ...tc, name: e.target.value })} aria-label="Test case name" />
+        <input className="case-name-input" title={tc.name} value={tc.name} onChange={(e) => onChange({ ...tc, name: e.target.value })} aria-label="Test case name" />
         {props.sourceName && (
           <span className="muted small case-source" title={`Copied from ${props.sourceName}. This case has its own copy; changes here do not change the saved request.`}>
             from saved request

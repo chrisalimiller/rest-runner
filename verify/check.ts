@@ -1,5 +1,5 @@
 // What every check uses: a private browser session with seeded data, and a fake API. See README.md.
-import { chromium, expect, test as base, type BrowserContext, type Page } from "@playwright/test";
+import { chromium, expect, test as base, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 import { API, storage, type Seed } from "./data";
@@ -71,6 +71,36 @@ class App {
     await this.page.keyboard.press("Control+k");
     await this.page.keyboard.insertText(`>${name}`);
     await this.page.getByRole("option", { name }).first().click();
+  }
+  /**
+   * Copies `text` and pastes it over [from, to] of a text box with the keyboard, as a person does. All checks share one
+   * clipboard, so text that another check copied in between is refused, and the paste is done again.
+   */
+  async paste(field: Locator, text: string, from: number, to = from) {
+    const { page } = this;
+    for (;;) {
+      await page.evaluate((t) => {
+        const box = document.body.appendChild(Object.assign(document.createElement("textarea"), { id: "copy-from", value: t }));
+        box.focus();
+        box.select();
+      }, text);
+      await page.keyboard.press("Control+c");
+      await page.evaluate((mine) => {
+        document.getElementById("copy-from")!.remove();
+        const check = (e: ClipboardEvent) => {
+          const ok = e.clipboardData!.getData("text/plain").replaceAll("\r\n", "\n") === mine;
+          document.documentElement.dataset.pasted = String(ok);
+          if (ok) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        };
+        window.addEventListener("paste", check, { capture: true, once: true });
+      }, text);
+      await field.focus();
+      await field.evaluate((el, [a, b]) => (el as HTMLTextAreaElement).setSelectionRange(a, b), [from, to]);
+      await page.keyboard.press("Control+v");
+      if (await page.evaluate(() => document.documentElement.dataset.pasted === "true")) return;
+    }
   }
   stored<T>(key: string): Promise<T> {
     return this.page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null"), `rest-runner.${key}`);

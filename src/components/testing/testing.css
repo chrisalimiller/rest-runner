@@ -11,8 +11,24 @@
   text-align: center;
 }
 
-.testing-empty .send {
-  padding: 8px 22px;
+.testing-mode .testing-empty .secondary {
+  padding: 6px 14px;
+}
+
+.testing-mode .sidebar-actions .link-btn,
+.testing-mode .nav-group-head .sidebar-actions .icon-btn,
+.testing-mode .runbook-nav-compact .link-btn,
+.assertion-table .kv-del .icon-btn {
+  position: relative;
+}
+
+.testing-mode .sidebar-actions .link-btn::after,
+.testing-mode .nav-group-head .sidebar-actions .icon-btn::after,
+.testing-mode .runbook-nav-compact .link-btn::after,
+.assertion-table .kv-del .icon-btn::after {
+  content: "";
+  position: absolute;
+  inset: min(-2px, calc(50% - 12px));
 }
 
 .suite-icon {
@@ -26,8 +42,6 @@
   border-color: transparent;
   background: transparent;
   color: var(--muted);
-  padding: 2px 6px;
-  margin-top: -6px;
 }
 
 .suite-description:hover,
@@ -259,6 +273,7 @@ ol.cases li.active .case-actions {
 .assertion-table select,
 .assertion-table input:not([type="checkbox"]) {
   width: 100%;
+  text-overflow: ellipsis;
 }
 
 /* table-layout: fixed takes widths from the header row; Property and Expected share what is left. */
@@ -437,6 +452,13 @@ ul.checks li.bad .check-message {
   height: 100%;
 }
 
+.progress-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
 .live-body {
   flex: 1;
   min-height: 0;
@@ -471,6 +493,54 @@ table.results tr.failed td:first-child {
 .case-summary table.results th:nth-child(1) { width: 40px; }
 .case-summary table.results th:nth-child(2) { width: auto; }
 .case-summary table.results th:nth-child(n + 3) { width: 80px; }
+
+@media (max-height: 700px) {
+  .testing-mode .suite-doc:not(.testing-empty) {
+    overflow: auto;
+  }
+
+  .testing-mode .suite-doc > .suite-steps {
+    flex: none;
+    overflow: visible;
+  }
+
+  @container testing (max-width: 1200px) {
+    .testing-mode .runbook > .last-run {
+      flex-wrap: nowrap;
+      align-items: baseline;
+      gap: 12px;
+      padding: 8px 18px;
+    }
+
+    .testing-mode .last-run > * {
+      flex: none;
+    }
+
+    .testing-mode .last-run > :not(.last-run-head, .last-run-big, .live-run, .warning),
+    .testing-mode .last-run .live-run > :not(.last-run-big, .link-btn, .warning) {
+      display: none;
+    }
+
+    .testing-mode .last-run > .section-title + p {
+      display: block;
+      margin: 0;
+    }
+
+    .testing-mode .last-run .live-run {
+      flex-direction: row;
+      align-items: baseline;
+    }
+
+    .testing-mode .last-run-head {
+      order: 1;
+      margin-left: auto;
+    }
+
+    .testing-mode .last-run .big-num {
+      font-size: var(--fs-lg);
+    }
+  }
+}
 
 /* Request picker */
 .modal.picker {
