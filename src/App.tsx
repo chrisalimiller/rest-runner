@@ -1106,6 +1106,21 @@ export default function App({ active = true, shell, command }: Props) {
 
   const openDef = (d: RequestDef, permanent = false) => openTab(d, { permanent });
 
+  /** Shows the CSV run of a request that is going on, in its tab, or in a new one when that was closed. */
+  const showCsvRun = (request: RequestDef) => {
+    const { tabs, closed } = tabsRef.current;
+    const open = tabs.find((t) => t.def.id === request.id);
+    const gone = closed.find((t) => t.def.id === request.id);
+    if (open) activateTab(open.id);
+    else if (gone) applyTabs((s) => reopenClosed(s, gone.id));
+    else {
+      const found = locate(latestCollections(), request.id);
+      openDef(found?.kind === "request" || found?.kind === "example" ? found.node.request : request, true);
+    }
+    setOpenRun(null);
+    patchRuntime(tabsRef.current.activeId, { pane: "batch", batchVisited: true });
+  };
+
   const openExample = (ex: RequestExample, permanent = false) => {
     const { id, isNew } = openTab(ex.request, { permanent });
     if (isNew && ex.response) patchRuntime(id, { outcome: sampleOutcome(ex, ex.response, envVars), outcomeIsSample: true, runEnvironment: undefined, pane: "response" });
@@ -1341,6 +1356,7 @@ export default function App({ active = true, shell, command }: Props) {
     if (!command || lastCommand.current === command.nonce) return;
     lastCommand.current = command.nonce;
     if (command.type === "clear-history") void clearHistory();
+    else if (command.type === "show-csv-run") showCsvRun(command.request);
     else if (command.type === "edit-environments") {
       reloadEnvironments();
       setFocusVarId(command.varId);

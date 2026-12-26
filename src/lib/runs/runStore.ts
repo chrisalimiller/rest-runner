@@ -3,7 +3,7 @@ import { done, openDatabase, result } from "../idb";
 import { knownSecrets, redactRunForStorage, rememberSecrets, sentCredentials, usableSecrets, withEncodedForms, withhold } from "../redactStorage";
 import { withCaptureColumn, type RunEntry } from "../run";
 import { beforeSecretsAreSaved, hydrationEpoch, isHydrated, keychainAnswered, secretChanges, subscribe } from "../secretStore";
-import { maskSecrets } from "../secrets";
+import { holdsSecret, maskSecrets } from "../secrets";
 import type { HistoryEntry, SendOutcome } from "../types";
 import { OWN_STEP, runIdOf, summarize, type RunCut, type KeyedItem, type RunCounts, type RunHead, type RunItem, type RunItems, type RunKind, type RunState, type RunSummary, type StoredListing, type StoredPiece, type StoredRun } from "./record";
 import { ALL_STORES, BY_LIST, BY_MASK, BY_START, BY_STATE, deleteRunIn, LISTINGS, MASK_VERSION, META, overLimits, pause, pinned, PIECES, removable, removeCandidates, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB, upgradeRuns, type Candidate, type RunLimits } from "./trim";
@@ -17,6 +17,8 @@ import { ALL_STORES, BY_LIST, BY_MASK, BY_START, BY_STATE, deleteRunIn, LISTINGS
 const PIECE_BYTES = 1024 * 1024;
 const FLUSH_MS = 2000;
 const PAGE = 500;
+/** Masking again lets the page draw after this long. */
+const BUSY_MS = 10;
 /** How long the secrets must stay unchanged before saved runs are masked again: a value being typed must not mask its first half everywhere. */
 const SECRETS_SETTLE_MS = 10_000;
 
@@ -184,8 +186,8 @@ interface Append {
   keptFrom?: string;
 }
 
-/** The credentials each running run has sent so far. */
-const sentBy = new Map<string, ReadonlySet<string>>();
+/** The credentials each running run has sent so far, and the names under which it sends an API key. */
+const sentBy = new Map<string, { used: ReadonlySet<string>; keyNames: ReadonlySet<string> }>();
 
 /** Does all of `work` in one transaction, or none of it. When the database refused a request, the transaction has the reason. */
 async function allOrNothing(tx: IDBTransaction, work: () => Promise<void>): Promise<void> {
@@ -207,11 +209,11 @@ export async function appendPieces(append: Append): Promise<void> {
   await keychainAnswered();
   const maskedAt = isHydrated() ? maskVersion() : 0;
   const raw = append.items.map((i) => i.item);
-  const keyNames = new Set<string>();
-  const typed = sentCredentials(append.head, keyNames);
   const id = runIdOf(append.head);
-  const before = sentBy.get(id) ?? new Set();
-  const used = new Set([...before, ...typed, ...sentCredentials(raw, keyNames)]);
+  const before = sentBy.get(id) ?? { used: new Set<string>(), keyNames: new Set<string>() };
+  const keyNames = new Set(before.keyNames);
+  const typed = sentCredentials(append.head, keyNames);
+  const used = new Set([...before.used, ...typed, ...sentCredentials(raw, keyNames)]);
   const shared = used.size <= MAX_SHARED_CREDENTIALS;
   const needles = needlesFor(shared ? used : typed, keyNames);
   const { head, definitionMasked } = maskHead(append.head, needles);
@@ -227,7 +229,9 @@ export async function appendPieces(append: Append): Promise<void> {
   const packed = pack(items);
   const running = summary.state.at === "running";
   // An earlier piece may show a credential that only this one tells apart. It is masked there before this piece is saved.
-  if (!append.whole && shared && used.size > before.size) await maskRun(db, id, maskedAt, needles, true);
+  // Only what is new is looked for: searching all of them again in each piece took 11 s in a run with 30 tokens.
+  const added = [...used].filter((c) => !before.used.has(c));
+  if (!append.whole && shared && added.length) await maskRun(db, id, maskedAt, needles, keyNames.size > before.keyNames.size ? "every" : withEncodedForms(added));
 
   const write = async (remove: readonly Candidate[]) => {
     const tx = db.transaction([...ALL_STORES, META], "readwrite");
@@ -271,7 +275,7 @@ export async function appendPieces(append: Append): Promise<void> {
       throw isFull(again) ? new Error(FULL) : again;
     }
   }
-  if (running) sentBy.set(id, used);
+  if (running) sentBy.set(id, { used, keyNames });
   else {
     sentBy.delete(id);
     void trimRuns().catch(() => {});
@@ -581,16 +585,19 @@ async function scrubOnce(): Promise<number> {
 
 const piecesBefore = (id: string, version: number) => IDBKeyRange.bound([id, 0], [id, Math.max(version, 1)], false, true);
 
-/** Masks the pieces of a run again, one in each transaction: those with an older mask, or `every` one except the head. */
-async function maskRun(db: IDBDatabase, id: string, version: number, needles: Needles, every = false): Promise<void> {
+/** Masks the pieces of a run again, one in each transaction: those with an older mask, `every` one except the head, or every one except the head that holds one of the given texts. */
+async function maskRun(db: IDBDatabase, id: string, version: number, needles: Needles, which: "older" | "every" | readonly string[] = "older"): Promise<void> {
+  const every = which !== "older";
+  const holds = Array.isArray(which) ? holdsSecret(which) : () => true;
   const pieces = db.transaction(PIECES).objectStore(PIECES);
   const keys = await result(every ? pieces.getAllKeys(IDBKeyRange.bound([id, 1], [id, []])) : pieces.index(BY_MASK).getAllKeys(piecesBefore(id, version)));
   if (every && !keys.length) return;
+  let rested = performance.now();
   for (const key of keys) {
     const tx = db.transaction([RUNS, PIECES], "readwrite");
     const committed = done(tx);
     const [piece, run] = await Promise.all([result(tx.objectStore(PIECES).get(key) as IDBRequest<StoredPiece | undefined>), result(tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>)]);
-    if (piece && run) {
+    if (piece && run && holds(decoder.decode(piece.json))) {
       let json: Uint8Array;
       let definitionMasked = false;
       if (piece.seq === 0) {
@@ -610,7 +617,11 @@ async function maskRun(db: IDBDatabase, id: string, version: number, needles: Ne
       } satisfies StoredRun);
     }
     await committed;
-    await pause();
+    // A pause takes far longer than looking through a piece.
+    if (performance.now() - rested > BUSY_MS) {
+      await pause();
+      rested = performance.now();
+    }
   }
   const tx = db.transaction([...ALL_STORES, META], "readwrite");
   const committed = done(tx);

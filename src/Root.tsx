@@ -35,7 +35,9 @@ import { useSidePanelEscape } from "./components/shell/sidePanelEscape";
 import { FirstRun } from "./components/shell/FirstRun";
 import { startScheduler } from "./lib/flows/scheduler";
 import { modeForShortcut } from "./lib/topBar";
-import { markSectionSeen, useUnseenRun } from "./lib/sectionStatus";
+import { running } from "./lib/runs/registry";
+import { markSectionSeen, SECTION_OF, useUnseenRun, type StatusSection } from "./lib/sectionStatus";
+import type { RequestDef } from "./lib/types";
 import { load, save } from "./lib/storage";
 import { getActiveEnvironmentId, setActiveEnvironmentId } from "./lib/activeEnvironment";
 import { isFirstRun, upgradeEnvironmentStorage } from "./lib/workspaceStore";
@@ -46,6 +48,8 @@ const SECTION_KEY = "rest-runner.section";
 export type ShellCommand =
   | { type: "open"; item: QuickItem; nonce: number; permanent?: boolean }
   | { type: "clear-history"; nonce: number }
+  /** The status bar: show the request whose CSV run is going on. */
+  | { type: "show-csv-run"; nonce: number; request: RequestDef }
   /** The palette's "New tool" command. */
   | { type: "new-tool"; nonce: number }
   | { type: "tool-from-request"; nonce: number; requestId: string }
@@ -228,6 +232,18 @@ export default function Root() {
     },
   };
 
+  /** What is running in a section, also when its tab was closed or another item is open there. */
+  const showRunning = (mode: StatusSection) => {
+    const run = running().filter((r) => r.kind !== "send" && SECTION_OF[r.kind] === mode).at(-1);
+    setSection(mode);
+    if (!run) return;
+    const { view } = run;
+    if ("def" in view) send("requests", { type: "show-csv-run", nonce: Date.now(), request: view.def });
+    else if ("suiteId" in view) shell.onOpenSuite(view.suiteId);
+    else if ("flowId" in view) shell.onOpenFlow(view.flowId);
+    else if ("toolId" in view) send("tools", { type: "open", item: { kind: "tool", id: view.toolId, title: "", detail: "" }, nonce: Date.now() });
+  };
+
   /** The palette's registry and what it runs against, read fresh each time it opens. */
   const paletteProps = () => {
     const base = {
@@ -289,7 +305,7 @@ export default function Root() {
         <div className="side-panel-slot" ref={setPanelSlot} />
         <CertificatesPanel section={section} />
         </div>
-        <StatusBar section={section} onMode={setSection} />
+        <StatusBar section={section} onMode={setSection} onShowRunning={showRunning} />
         {firstRun && (
           <FirstRun
             onDone={(changed) => {
