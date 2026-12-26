@@ -1,10 +1,10 @@
 import { useRef, useSyncExternalStore } from "react";
 import { COLLECTIONS_KEY, loadCollections, type Collection } from "../collections";
-import { FLOWS_KEY, loadFlows, saveFlows } from "../flows/flows";
+import { finishSchedulePin, FLOWS_KEY, loadFlows, saveFlows } from "../flows/flows";
 import type { Flow } from "../flows/types";
 import { redactCollectionsForStorage, TABS_KEY } from "../redactStorage";
 import { saveOverDrafts, type StoredTabs } from "../requestTabs";
-import { load, save } from "../storage";
+import { load, putBackText, readText, save } from "../storage";
 import { loadSuites, saveSuites, SUITES_KEY } from "../testing/suites";
 import type { TestSuite } from "../testing/types";
 import { loadTools, saveTools, TOOLS_KEY } from "../tools/tools";
@@ -49,42 +49,21 @@ const writers: { [K in LibraryList]: (list: LibraryState[K]) => boolean } = {
 const LISTS = Object.keys(writers) as LibraryList[];
 const KEYS: Record<LibraryList, string> = { suites: SUITES_KEY, flows: FLOWS_KEY, tools: TOOLS_KEY, collections: COLLECTIONS_KEY };
 
-const readText = (key: string): string | null => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-/** Puts back exactly what was there, which fits where a repaired form may not. */
-const putBackText = (key: string, text: string | null) => {
-  if (text === null || readText(key) === text) return;
-  try {
-    localStorage.setItem(key, text);
-  } catch {
-    // Storage is fuller than before: the list stays waiting.
-  }
-};
-
 const write = <K extends LibraryList>(list: K, from: LibraryState): boolean => writers[list](from[list]);
 
 export function createLibraryStore(): LibraryStore {
   let state: LibraryState | null = null;
-  /** Last saved values for rollback. */
-  let stored: LibraryState;
   /** Rewrite initial lists because loading can repair or migrate them. */
   const waiting = new Set<LibraryList>(LISTS);
   const listeners = new Set<() => void>();
 
   // Read at first use, after `upgradeEnvironmentStorage` and the storage redaction are in place.
-  const get = () => (state ??= stored = { collections: loadCollections(), suites: loadSuites(), flows: loadFlows(), tools: loadTools() });
+  const get = () => (state ??= { collections: loadCollections(), suites: loadSuites(), flows: loadFlows(), tools: loadTools() });
 
   const keep = (list: LibraryList, next: LibraryState): boolean => {
     const ok = write(list, next);
-    if (ok) {
-      stored = { ...stored, [list]: next[list] };
-      waiting.delete(list);
-    } else waiting.add(list);
+    if (ok) waiting.delete(list);
+    else waiting.add(list);
     return ok;
   };
 
@@ -99,23 +78,19 @@ export function createLibraryStore(): LibraryStore {
       const next = change(now);
       const changed = LISTS.filter((list) => next[list] !== now[list]);
       if (changed.length === 0) return { stored: also?.() ?? true };
-      const before = stored;
-      const texts = new Map([...changed.map((list) => KEYS[list]), TABS_KEY].map((key) => [key, readText(key)]));
+      // An upgrade of old schedules that still waits is not part of this change, so it is stored before the text is kept.
+      if (changed.includes("flows")) finishSchedulePin();
+      const texts = changed.map((list) => readText(KEYS[list]));
+      const drafts = readText(TABS_KEY);
       const wasWaiting = [...waiting];
       const refused = changed.findIndex((list) => !keep(list, next));
       const complete = refused === -1 && (also?.() ?? true);
       if (!complete && (onlyIfStored || also || changed.length > 1)) {
-        const written = refused === -1 ? changed : changed.slice(0, refused);
-        // Last one first: storage goes back through sizes that fitted on the way.
-        const notPutBack = written.reverse().filter((list) => {
-          if (keep(list, before)) return false;
-          putBackText(KEYS[list], texts.get(KEYS[list]) ?? null);
-          return true;
-        });
-        // Closed drafts given up to make room for the collections.
-        putBackText(TABS_KEY, texts.get(TABS_KEY) ?? null);
         waiting.clear();
-        for (const list of [...wasWaiting, ...notPutBack]) waiting.add(list);
+        for (const list of wasWaiting) waiting.add(list);
+        // Last one first: storage goes back through sizes that fitted on the way. Then the closed drafts that made room for collections.
+        for (let i = (refused === -1 ? changed.length : refused) - 1; i >= 0; i--) if (!putBackText(KEYS[changed[i]], texts[i])) waiting.add(changed[i]);
+        putBackText(TABS_KEY, drafts);
         return { stored: false };
       }
       state = next;

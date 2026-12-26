@@ -234,6 +234,11 @@ export function retry(): Promise<StoreStatus> {
   return initSecretStore();
 }
 
+/** Resolves once the keychain is read, or after one more try (a few seconds at most) that did not work. See `isHydrated`. */
+export async function readKeychain(): Promise<void> {
+  if (!loaded) await retry();
+}
+
 // ---- writing ----
 
 async function writeWithRetry(op: () => Promise<void>): Promise<boolean> {

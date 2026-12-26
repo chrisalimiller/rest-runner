@@ -39,6 +39,26 @@ export function save(key: string, value: unknown): boolean {
   }
 }
 
+/** The stored text of a key, for `putBackText`. */
+export function readText(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/** Undoes writes to a key: exactly the text that was there, or no key at all. Returns false when storage refused. */
+export function putBackText(key: string, text: string | null): boolean {
+  try {
+    if (text === null) localStorage.removeItem(key);
+    else if (localStorage.getItem(key) !== text) localStorage.setItem(key, text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const isString = (x: unknown): x is string => typeof x === "string";
 export const isBoolean = (x: unknown): x is boolean => typeof x === "boolean";
 export const isArray = (x: unknown): x is unknown[] => Array.isArray(x);

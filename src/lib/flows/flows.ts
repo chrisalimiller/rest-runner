@@ -287,11 +287,16 @@ export function loadFlows(includeHeldPin = true): Flow[] {
   return includeHeldPin && heldPin ? pinFollowingSchedules(flows, heldPin.environmentId) : flows;
 }
 
-/** Returns false when storage refused the value. */
-export function saveFlows(flows: Flow[]): boolean {
+/** Stores a held pin. False while storage still refuses it. */
+export function finishSchedulePin(): boolean {
   if (heldPin && !heldPin.finish()) return false;
   heldPin = undefined;
-  return save(FLOWS_KEY, flows);
+  return true;
+}
+
+/** Returns false when storage refused the value. */
+export function saveFlows(flows: Flow[]): boolean {
+  return finishSchedulePin() && save(FLOWS_KEY, flows);
 }
 
 /** The palette and the step picker group step types like this, in this order. */
