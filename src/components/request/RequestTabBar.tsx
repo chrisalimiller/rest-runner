@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Collection } from "../../lib/collections";
 import { groupTabs, pinMonograms, type RequestTab } from "../../lib/requestTabs";
-import { ChevronDownIcon } from "../shell/Icons";
+import { ChevronDownIcon, CloseIcon } from "../shell/Icons";
 import { MOD_KEY } from "../shell/TopBar";
 import { useEscape } from "../useEscape";
 import { ExitDiv } from "../ExitDiv";
@@ -175,7 +175,7 @@ export function RequestTabBar(props: Props) {
         <span className="rtab-slot">
           {dirty && <span className="rtab-dot" aria-hidden />}
           <button className="rtab-x" tabIndex={-1} aria-label={`Close ${name}`} title="Close" onClick={() => props.onClose(t.id)}>
-            ×
+            <CloseIcon />
           </button>
         </span>
       </div>

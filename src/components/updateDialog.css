@@ -17,7 +17,7 @@
 .settings-nav button:hover, .settings-nav button.selected { background: var(--bg); color: var(--text); }
 .settings-nav button.selected { color: var(--brand); }
 .update-body { flex: 1; }
-.update-body h4 { margin: 0 0 16px; font-size: var(--fs-lg); }
+.update-body h4 { margin: 0 0 16px; font-size: var(--fs-lg); color: var(--text); }
 .settings-block { border-top: 1px solid var(--border); padding: 18px 0; }
 .settings-block .appearance-control,
 .settings-block .density-control { margin: 0; }

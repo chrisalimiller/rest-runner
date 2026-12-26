@@ -14,6 +14,6 @@ describe("switcherItems", () => {
       { kind: "flow", id: "a" },
       { kind: "run", id: "r:1" },
     ]);
-    expect(items[1].detail).toMatch(/^✕ /);
+    expect(items[1].mark).toBe("✕");
   });
 });

@@ -150,9 +150,7 @@
   font: inherit;
   font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0;
   text-align: left;
-  text-transform: none;
   cursor: pointer;
 }
 

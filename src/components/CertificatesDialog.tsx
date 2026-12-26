@@ -20,6 +20,8 @@ import { newId } from "../lib/ids";
 import { Modal } from "./shell/Modal";
 import { useToast } from "./shell/Toast";
 import "./certificates.css";
+import { CloseIcon } from "./shell/Icons";
+import { formatDate } from "../lib/format";
 
 interface Props {
   /** Open on this entry. */
@@ -32,10 +34,6 @@ export const ADDING = "__add__";
 
 export function useCertificates(): CertificateEntry[] {
   return useSyncExternalStore(subscribeCertificates, loadCertificates);
-}
-
-function formatDate(unixSeconds: number): string {
-  return new Date(unixSeconds * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
 /** Expiry badge for a certificate: amber within 30 days, red once expired. */
@@ -62,7 +60,7 @@ export function CertificatesDialog({ entryId, onClose }: Props) {
       <div className="modal-head">
         <h3>Certificates</h3>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
-          ×
+          <CloseIcon />
         </button>
       </div>
       {!desktop && <p className="cert-note warn">Certificates only apply in the desktop app. Importing is turned off here.</p>}
@@ -234,7 +232,7 @@ function Details({ title, details }: { title: string; details: CertDetails }) {
       <dd>{details.issuer}</dd>
       <dt>Valid</dt>
       <dd>
-        {formatDate(details.notBefore)} to {formatDate(details.notAfter)} <ExpiryBadge notAfter={details.notAfter} />
+        {formatDate(details.notBefore * 1000)} to {formatDate(details.notAfter * 1000)} <ExpiryBadge notAfter={details.notAfter} />
       </dd>
       <dt>SHA-256</dt>
       <dd className="mono cert-fingerprint">{formatFingerprint(details.sha256)}</dd>

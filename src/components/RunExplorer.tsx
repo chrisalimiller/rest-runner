@@ -1,7 +1,7 @@
 import { currentMasker, storedSecrets } from "../lib/secrets";
 import { useEffect, useMemo, useState } from "react";
 import { alignCells, cellDisplay, displayLabels } from "../lib/capture";
-import { statusClass } from "../lib/format";
+import { statusClass, formatDateTime, formatTime } from "../lib/format";
 import { toCsvReport, toHtmlReport, reportFileName } from "../lib/report";
 import { durationOf, runStats, statusLabel, type Run } from "../lib/run";
 import { getRun } from "../lib/runStore";
@@ -11,6 +11,7 @@ import { keepSelected } from "../lib/selection";
 import { CallDetail } from "./CallDetail";
 import { RunCompare } from "./RunCompare";
 import "./runExplorer.css";
+import { ArrowLeftIcon } from "./shell/Icons";
 
 interface Props {
   runId: string;
@@ -47,7 +48,7 @@ export function RunSummary({ run, mask, onOpenRun }: { run: Run; mask: (text: st
   const endLabel = run.error ? "Stopped by an error" : run.end === "cancelled" ? "Stopped by you" : run.end === "stopped-on-failure" ? "Stopped after a failure" : "Completed";
   return (
     <p className="muted small">
-      {new Date(run.startedAt).toLocaleString()} · {run.method} <span className="mono">{mask(run.urlTemplate)}</span> · {run.csvName}
+      {formatDateTime(run.startedAt)} · {run.method} <span className="mono">{mask(run.urlTemplate)}</span> · {run.csvName}
       {run.environmentName !== undefined ? ` · ${run.environmentName || "No environment"}` : ""} · {endLabel}
       {run.rerunOf && (
         <>
@@ -121,7 +122,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
     return (
       <section className="explorer">
         <button className="link-btn" onClick={onBack}>
-          ← Back to request
+          <ArrowLeftIcon label="←" /> Back to request
         </button>
         <p className="muted">This run could not be found. It may have been removed.</p>
       </section>
@@ -159,7 +160,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
       <div className={`explorer-head ${run.urlTemplate.length > 80 ? "long-url" : ""}`}>
         <div>
           <button className="link-btn" onClick={onBack}>
-            ← Back to request
+            <ArrowLeftIcon label="←" /> Back to request
           </button>
           <h2>{run.requestName}</h2>
           <RunSummary run={run} mask={mask} onOpenRun={onOpenRun} />
@@ -240,7 +241,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
         <ul className="run-log small">
           {run.log.map((l, i) => (
             <li key={i}>
-              <time>{new Date(l.at).toLocaleTimeString()}</time> {l.message}
+              <time>{formatTime(l.at, { seconds: true })}</time> {l.message}
             </li>
           ))}
         </ul>

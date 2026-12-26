@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Modal } from "./shell/Modal";
-import { AlertIcon, CheckIcon } from "./shell/Icons";
+import { AlertIcon, CheckIcon, CloseIcon } from "./shell/Icons";
 import { RevealButton } from "./shell/RevealButton";
 import { Segmented } from "./shell/Segmented";
 import { getActiveEnvironmentId } from "../lib/activeEnvironment";
@@ -171,7 +171,7 @@ export function ImportDialog({ onClose, onChanged }: Props) {
 
   const closeButton = (
     <button className="icon-btn" onClick={onClose} aria-label="Close">
-      ×
+      <CloseIcon />
     </button>
   );
 

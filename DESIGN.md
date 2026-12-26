@@ -77,9 +77,8 @@ typography:
     lineHeight: 1.5
   label:
     fontFamily: "Red Hat Text Variable, Red Hat Text, -apple-system, Segoe UI, sans-serif"
-    fontSize: "11px"
+    fontSize: "12px"
     fontWeight: 600
-    letterSpacing: "0.04em"
   code:
     fontFamily: "JetBrains Mono Variable, JetBrains Mono, ui-monospace, Menlo, Consolas, monospace"
     fontSize: "13px"
@@ -231,13 +230,17 @@ Cool grey ground, one blue, one green, and a status rainbow that always carries 
 - **Title** (600, 15px `--fs-lg`): request name, modal headings (`h3`), quick-open input, status text (Red Hat Display).
 - **Body** (400, 13px `--fs-md`, line-height 1.5): default text, menus, toasts.
 - **Small** (12px `--fs-sm`): summaries, hints, secondary lines, segmented buttons.
-- **Label** (600, 11px `--fs-xs`): section titles are uppercase with 0.04em to 0.6px tracking in muted; method labels are bold, uppercase, 0.04em; chips, counts, kbd and badges use 11px.
+- **Label** (600, 12px `--fs-sm`): section titles, field labels, table heads and panel titles are sentence case and muted, with no letter spacing. Only HTTP method labels (bold uppercase, 0.04em) and the production warnings (the PROD badge and the label on the question before a production run) are in capitals. Dialog and Settings page headings keep the Title style. Chips, counts, kbd and badges use 11px.
 - **Code** (mono, 13px): URL field, key/value inputs, editors, status code, the status bar glyphs, the wordmark (600, 13px).
 
 ### Named Rules
 **The Scale-Only Rule.** Font sizes come from `--fs-xs/sm/md/lg/xl/display` (11/12/13/15/18/22 at Default), or are derived from one with `calc()` (the Production badge is `calc(var(--fs-xs) * 10 / 11)`). No bare pixel font size appears in the app stylesheets or the CodeMirror theme; this is what lets Display density reach everything. The standalone export HTML (report, snapshot, test and flow reports) is exempt.
 
 **The Density Rule.** Settings > General > Display density (Compact, Default, Comfortable, Larger) sets `<html data-density>` (none for Default, applied by an inline script in `index.html` before first paint). `styles.css` turns it into two numbers: `--type-scale` multiplies every `--fs-*` token (Compact 0.96, Default 1, Comfortable 1.08, Larger 1.18, so the smallest text is 10.56px, 11px, 11.88px, 12.98px) and `--ui-scale` multiplies row and control heights and the matching widths of square icon buttons (Compact 0.9, Default 1, Comfortable 1.1, Larger 1.2). Write heights of roughly 18 to 60px as `calc(Npx * var(--ui-scale))`; at Default they are exactly Npx. Layout dimensions (columns, panes, dialog widths, 1px lines, radii) do not scale. The code editors use `--fs-sm` (12px at Default, which is what they always rendered; the Code line above describes the mono text elsewhere), and their line height is unitless so it follows the scale. The virtualised row picker keeps its fixed 30px rows (the row height is also a constant in `RowPicker.tsx`), so it does not scale.
+
+**The One Clock Rule.** Times and dates come from `formatTime`, `formatDate` and `formatDateTime` in `src/lib/format.ts`, so they follow the system locale (`09:30 PM` or `21:30`, `Dec 25, 2026`). A list about recency may show a relative age ("25s ago") with the full time as its title. Stored values, native time inputs and exports keep their own formats.
+
+**The Drawn Icon Rule.** An icon is drawn (`components/shell/Icons.tsx`), never a text symbol. Symbols inside a sentence, key hints and "×" meaning times are text.
 
 **The Data Is Mono Rule.** URLs, status codes, timings, variable names, counts on the status bar and code are mono. Names and prose are Red Hat.
 
@@ -331,7 +334,7 @@ Quiet and compact. Every interactive element has a hover, a keyboard focus ring 
 - **Sidebar overlay and earlier-sends list:** the sidebar slides over the panes below a 1100px window; the earlier-sends list opens like the method list (no animation).
 
 ### Flow nodes
-- **Style:** 220px wide, surface background, 1px border, 8px radius, 12px text. A kind row shows an 8px dot and an 11px uppercase label in the node colour. Passed and failed nodes get a 15% ok or bad wash; running nodes pulse a blue ring. Edges are muted by default, green when passed, red when failed, purple when the If is true, dashed grey when false, blue for parallel branches. The canvas uses React Flow with its colour variables mapped to app tokens, on dot-grid `--canvas-dot`.
+- **Style:** 220px wide, surface background, 1px border, 8px radius, 12px text. A kind row shows an 8px dot and a 12px sentence-case label in the node colour. Passed and failed nodes get a 15% ok or bad wash; running nodes pulse a blue ring. Edges are muted by default, green when passed, red when failed, purple when the If is true, dashed grey when false, blue for parallel branches. The canvas uses React Flow with its colour variables mapped to app tokens, on dot-grid `--canvas-dot`.
 
 ## Do's and Don'ts
 

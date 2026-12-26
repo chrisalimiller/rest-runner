@@ -563,8 +563,7 @@ button:disabled {
   justify-content: space-between;
   align-items: center;
   font-weight: 600;
-  text-transform: uppercase;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   color: var(--muted);
   margin-bottom: 6px;
 }
@@ -1494,8 +1493,7 @@ button.chip.active {
 
 .call-detail-body h4 {
   margin: 10px 0 4px;
-  font-size: var(--fs-xs);
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
@@ -1914,7 +1912,6 @@ select {
 
 .sidebar-title {
   color: var(--muted);
-  letter-spacing: 0.04em;
 }
 
 .history button {
@@ -2086,10 +2083,13 @@ textarea {
 }
 
 .json-status:not(:empty)::before {
-  content: "●";
-  font-size: var(--fs-xs);
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
   margin-right: 5px;
-  vertical-align: 1px;
 }
 
 .call-detail-body .code-view-frame,
@@ -3001,4 +3001,15 @@ table.results.row-picker-table tr.rp-filters th {
 :root[data-density="larger"] {
   --ui-scale: 1.2;
   --type-scale: 1.18;
+}
+
+/* Icons sit on the text line like the symbols they stand for. */
+svg[data-icon] {
+  vertical-align: -0.125em;
+}
+
+/* Section titles. */
+h4 {
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }

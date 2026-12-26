@@ -1,3 +1,4 @@
+import { formatDate } from "../format";
 import { describe, expect, it } from "vitest";
 import type { ChartData, XKind } from "./chartData";
 import { chartLayout, keyActive, markersAt, nearestIndex, pickIndices, pointText, stepIndex, tooltipAt, yAxisLabels, type Shape } from "./chartLayout";
@@ -154,7 +155,7 @@ describe("dates", () => {
     expect(xs[1]).toBeCloseTo((l.plot.left + l.plot.right) / 2);
   });
   it("puts date labels at whole days, in place", () => {
-    expect(l.xTicks.map((t) => t.label)).toEqual(["Dec 1", "Dec 2", "Dec 3", "Dec 4", "Dec 5"]);
+    expect(l.xTicks.map((t) => t.label)).toEqual([1, 2, 3, 4, 5].map((d) => formatDate(new Date(2026, 11, d), { year: false })));
     expect(l.xTicks[0].pos).toBe(l.plot.left);
     expect(l.xTicks[4].pos).toBe(l.plot.right);
   });

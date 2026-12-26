@@ -1,6 +1,7 @@
 import type { CurlNote } from "../../lib/curlImport";
 import type { VarSwap } from "../../lib/curlVariables";
 import "./curlImport.css";
+import { CloseIcon, CheckIcon } from "../shell/Icons";
 
 interface Props {
   summary: string;
@@ -39,7 +40,7 @@ export function CurlBanner({ summary, swaps, envName, usingVars, notes, onToggle
           Undo
         </button>
         <button className="link-btn muted" onClick={onDismiss} aria-label="Dismiss" title="Dismiss">
-          ✕
+          <CloseIcon />
         </button>
       </div>
       <ul className="curl-banner-notes">
@@ -47,7 +48,7 @@ export function CurlBanner({ summary, swaps, envName, usingVars, notes, onToggle
           <li>
             {usingVars ? (
               <>
-                <span className="curl-mark ok">✓</span> Used {listNames(names)} from {env} where the values matched.{" "}
+                <span className="curl-mark ok"><CheckIcon label="✓" /></span> Used {listNames(names)} from {env} where the values matched.{" "}
                 <button className="link-btn" onClick={onToggleVars}>
                   Keep literal values
                 </button>

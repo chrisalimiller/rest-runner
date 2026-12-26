@@ -2,6 +2,7 @@ import type { DestinationChoice } from "../lib/requestSaves";
 import { useState } from "react";
 import { destinations, type Collection, type Destination } from "../lib/collections";
 import { Modal } from "./shell/Modal";
+import { CloseIcon } from "./shell/Icons";
 
 export const NEW_COLLECTION = "__new__";
 
@@ -20,7 +21,7 @@ function SmallModal({ title, onClose, children }: { title: string; onClose: () =
       <div className="modal-head">
         <h3>{title}</h3>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
-          ×
+          <CloseIcon />
         </button>
       </div>
       {children}
@@ -70,7 +71,7 @@ export function DestinationPicker({
         <select value={value} onChange={(e) => onChange(e.target.value)} size={Math.min(10, Math.max(4, destinations(collections).length + 1))}>
           {destinations(collections).map((d) => (
             <option key={destKey(d.dest)} value={destKey(d.dest)} disabled={!allow(d.dest)}>
-              {d.depth === 0 ? `▸ ${d.label}` : d.label.replace(/ \/ /g, " › ")}
+              {d.depth === 0 ? d.label : d.label.replace(/ \/ /g, " › ")}
             </option>
           ))}
           <option value={NEW_COLLECTION}>+ New collection…</option>
@@ -130,7 +131,7 @@ export function SaveRequestDialog({ collections, initialName, initialDest, onSav
           <button type="button" className="secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="send" disabled={!valid}>
+          <button type="submit" className="secondary" disabled={!valid}>
             Save
           </button>
         </div>
@@ -176,7 +177,7 @@ export function MoveDialog({ collections, itemName, allow, onMove, onClose }: Mo
           <button type="button" className="secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="send" disabled={!valid}>
+          <button type="submit" className="secondary" disabled={!valid}>
             Move
           </button>
         </div>
@@ -239,7 +240,7 @@ export function ExampleDialog({ requestName, initialName, choice, responseLabel,
           <button type="button" className="secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="send" disabled={!name.trim()}>
+          <button type="submit" className="secondary" disabled={!name.trim()}>
             Save example
           </button>
         </div>
@@ -302,7 +303,7 @@ export function ExportWorkspaceDialog({ secretCount, certificateFileCount = 0, o
           <button type="button" className="secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="send">
+          <button type="submit" className="secondary">
             Export
           </button>
         </div>

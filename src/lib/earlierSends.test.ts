@@ -1,3 +1,4 @@
+import { formatClock } from "./format";
 import { describe, expect, it } from "vitest";
 import { newRequest } from "./defaults";
 import { diffSummary, earlierSendLabel, earlierSends, earlierSendTone, formatMs, previousSend, runIsForRequest, sendTooltip, whenLabel } from "./earlierSends";
@@ -65,8 +66,8 @@ describe("labels", () => {
     expect(whenLabel(at(2026, 9, 22, 13, 48, 0), now)).toBe("30s ago");
     expect(whenLabel(at(2026, 9, 22, 13, 44, 30), now)).toBe("4m ago");
     expect(whenLabel(at(2026, 9, 22, 12, 49, 0), now)).toBe("59m ago");
-    expect(whenLabel(at(2026, 9, 22, 12, 48, 0), now)).toBe("12:48");
-    expect(whenLabel(at(2026, 9, 22, 8, 5, 0), now)).toBe("08:05");
+    expect(whenLabel(at(2026, 9, 22, 12, 48, 0), now)).toBe(formatClock("12:48"));
+    expect(whenLabel(at(2026, 9, 22, 8, 5, 0), now)).toBe(formatClock("08:05"));
     expect(whenLabel(at(2026, 9, 21, 9, 0, 0), now)).toBe("Yesterday");
     expect(whenLabel(at(2026, 9, 18, 9, 0, 0), now)).toMatch(/Oct\w*\s+18|18\s+Oct/);
     expect(whenLabel("not a date", now)).toBe("");
@@ -81,7 +82,7 @@ describe("labels", () => {
     expect(earlierSendLabel({ ...dev, entry: { ...dev.entry, environmentName: undefined } }, now, "SIT")).toBe("201 · 2.0 s · 18m ago");
     expect(earlierSendTone(send)).toBe("bad");
     const b = { kind: "batch" as const, at: new Date(2026, 9, 22, 11, 52).toISOString(), run: run("b", new Date(2026, 9, 22, 11, 52).toISOString()) };
-    expect(earlierSendLabel(b, now)).toBe("Batch · 48/50 · 11:52");
+    expect(earlierSendLabel(b, now)).toBe(`Batch · 48/50 · ${formatClock("11:52")}`);
     expect(earlierSendTone({ ...send, entry: { ...send.entry, status: 422 } })).toBe("warn");
   });
 });

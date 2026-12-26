@@ -28,3 +28,35 @@ export function statusClass(status: number): string {
   if (status >= 300 && status < 400) return "redirect";
   return "bad";
 }
+
+// ---- times and dates ----
+// One clock style and one date style for the whole interface, in the system locale. Stored values and exports keep their own.
+
+type When = Date | number | string;
+
+const CLOCK = { hour: "2-digit", minute: "2-digit" } as const;
+const DAY = { day: "numeric", month: "short", year: "numeric" } as const;
+
+/** "09:30 PM" or "21:30". Seconds are for logs and send times. */
+export function formatTime(at: When, { seconds = false } = {}): string {
+  return new Date(at).toLocaleTimeString(undefined, seconds ? { ...CLOCK, second: "2-digit" } : CLOCK);
+}
+
+/** "Dec 25, 2026". Without the year only where a scale or a short name has no room for it. */
+export function formatDate(at: When, { year = true, timeZone }: { year?: boolean; timeZone?: string } = {}): string {
+  return new Date(at).toLocaleDateString(undefined, { ...DAY, year: year ? "numeric" : undefined, timeZone });
+}
+
+export function formatDateTime(at: When, { seconds = false, year = true } = {}): string {
+  return `${formatDate(at, { year })}, ${formatTime(at, { seconds })}`;
+}
+
+export function formatWeekday(at: When): string {
+  return new Date(at).toLocaleDateString(undefined, { weekday: "short" });
+}
+
+/** A stored "HH:MM" time of day, such as a schedule's, in the clock of the locale. Anything else is returned as it is. */
+export function formatClock(time: string): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(time);
+  return m ? formatTime(new Date(2000, 0, 1, Number(m[1]), Number(m[2]))) : time;
+}

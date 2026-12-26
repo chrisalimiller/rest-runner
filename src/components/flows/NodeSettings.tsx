@@ -28,6 +28,8 @@ import { useEscape } from "../useEscape";
 import { EnvPicker } from "../shell/EnvPicker";
 import type { Environment } from "../../lib/environments";
 import { scheduleEnvironment, scheduleEnvironmentText } from "../../lib/flows/scheduleEnv";
+import { CloseIcon } from "../shell/Icons";
+import { formatDateTime, formatWeekday } from "../../lib/format";
 
 const NO_STATUSES: ReadonlyMap<number, RowStatus> = new Map();
 
@@ -356,7 +358,7 @@ function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: Lo
 }
 
 function when(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" });
+  return `${formatWeekday(iso)}, ${formatDateTime(iso)}`;
 }
 
 /** Monday first, as most calendars show it. */
@@ -467,7 +469,7 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
       <div className="flow-panel-head">
         <span className="section-title">{NODE_TYPE_LABELS[node.type]}</span>
         <button className="icon-btn" onClick={onClose} aria-label="Close settings" title="Close">
-          ×
+          <CloseIcon />
         </button>
       </div>
 

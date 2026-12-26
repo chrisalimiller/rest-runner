@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { changeRule, newRule, OP_LABELS, opNeedsValue, removeRule, TONE_LABELS } from "../../lib/tools/formatRules";
 import { RULE_OPS, RULE_TONES, type FormatRule, type RuleOp, type RuleTone } from "../../lib/tools/types";
+import { CloseIcon } from "../shell/Icons";
 
 /**
  * The colour rules of one field: when the value matches, it is drawn in a tone. The first matching rule wins.
@@ -41,7 +42,7 @@ export function FormatRulesEditor({ rules, onChange, name }: { rules: readonly F
               onChange(removeRule(rules, i));
             }}
           >
-            ×
+            <CloseIcon />
           </button>
         </div>
       ))}

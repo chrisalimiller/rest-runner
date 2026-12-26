@@ -18,6 +18,7 @@ import {
   getRequestTimeoutSeconds, getResponseLimit, isRequestTimeoutSeconds, setRequestTimeoutSeconds, setResponseLimit,
 } from "../lib/http";
 import "./updateDialog.css";
+import { CloseIcon } from "./shell/Icons";
 
 type SettingsPage = "general" | "shortcuts" | "about";
 
@@ -132,7 +133,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
       <div className="modal-head">
         <h3>Settings</h3>
         <button className="icon-btn" onClick={close} aria-label="Close" disabled={working}>
-          ×
+          <CloseIcon />
         </button>
       </div>
       <div className="settings-layout">

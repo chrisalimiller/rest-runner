@@ -1,5 +1,5 @@
 import { OverflowMenu } from "../shell/OverflowMenu";
-import { TrashIcon } from "../shell/Icons";
+import { CloseIcon, TrashIcon, Mark, Marked, ArrowLeftIcon } from "../shell/Icons";
 import { storedSecrets } from "../../lib/secrets";
 import { useEffect, useMemo, useState } from "react";
 import { saveTextFile } from "../../lib/saveFile";
@@ -15,6 +15,8 @@ import { CaseResultView } from "./CaseResultView";
 import { ResultRow, resultStatus } from "./ResultRow";
 import type { Environment } from "../../lib/environments";
 import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
+import { localizeTrigger } from "../../lib/flows/schedule";
+import { formatDateTime, formatTime } from "../../lib/format";
 
 interface Props {
   /** A saved test run to load. */
@@ -45,7 +47,7 @@ function formatDuration(ms: number): string {
 }
 
 /** A saved test run: summary, per-case breakdown, run log, and every case result. */
-export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, onOpenFlowRun, backLabel = "← Back to suite", onDelete, initialCaseId, initialCheck, initialIndex }: Props) {
+export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, onOpenFlowRun, backLabel = "Back to suite", onDelete, initialCaseId, initialCheck, initialIndex }: Props) {
   const [run, setRun] = useState<TestRun | null | undefined>(undefined);
   const [filter, setFilter] = useState<Filter>("all");
   const [selection, setSelection] = useState<ReportSelection>(null);
@@ -120,7 +122,7 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
     return (
       <section className="explorer">
         <button className="link-btn" onClick={onBack}>
-          {backLabel}
+          <ArrowLeftIcon label="←" /> {backLabel}
         </button>
         <p className="muted">This test run could not be found. It may have been removed.</p>
       </section>
@@ -157,11 +159,11 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
       <div className="explorer-head">
         <div>
           <button className="link-btn" onClick={onBack}>
-            {backLabel}
+            <ArrowLeftIcon label="←" /> {backLabel}
           </button>
           <h2>{run.suiteName}</h2>
           <p className="muted small">
-            {new Date(run.startedAt).toLocaleString()} · {iterationsLabel(run)} iteration{run.iterations === 1 ? "" : "s"}
+            {formatDateTime(run.startedAt)} · {iterationsLabel(run)} iteration{run.iterations === 1 ? "" : "s"}
             {run.csvName ? ` from ${run.csvName}` : ""}
             {run.environmentName !== undefined && (
               <>
@@ -174,8 +176,8 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
           </p>
           {run.source && (
             <p className="muted small">
-              {sourceLabel(run.source)}
-              {run.source.triggerLabel ? ` · ${run.source.triggerLabel}` : ""}
+              <Marked text={sourceLabel(run.source)} />
+              {run.source.triggerLabel ? ` · ${localizeTrigger(run.source.triggerLabel)}` : ""}
               {onOpenFlowRun && (
                 <>
                   {" · "}
@@ -257,7 +259,7 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
               >
                 <td>{c.caseIndex + 1}</td>
                 <td>
-                  <span className={`pass-mark ${c.failed ? "bad" : "ok"}`}>{c.failed ? "✕" : "✓"}</span> {c.caseName}
+                  <span className={`pass-mark ${c.failed ? "bad" : "ok"}`}><Mark glyph={c.failed ? "✕" : "✓"} /></span> {c.caseName}
                 </td>
                 <td className="status ok">{c.passed}</td>
                 <td className={c.failed ? "status bad" : "muted"}>{c.failed}</td>
@@ -272,7 +274,7 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
       <div className="explorer-meta small">
         {caseFilter && (
           <button className="chip active" onClick={() => setSelection(null)}>
-            Case: {perCase.find((c) => c.caseId === caseFilter)?.caseName} ×
+            Case: {perCase.find((c) => c.caseId === caseFilter)?.caseName} <CloseIcon size={10} label="×" />
           </button>
         )}
         {checkFilter && (
@@ -286,7 +288,7 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               Check: {checkLabel?.checkName ?? "Failed check"}
             </span>
-            <span aria-hidden="true" style={{ flexShrink: 0 }}>×</span>
+            <span aria-hidden="true" style={{ flexShrink: 0 }}><CloseIcon size={10} /></span>
           </button>
         )}
         {grid && (
@@ -313,7 +315,7 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
         <ul className="run-log small">
           {run.log.map((l, i) => (
             <li key={i}>
-              <time>{new Date(l.at).toLocaleTimeString()}</time> {l.message}
+              <time>{formatTime(l.at, { seconds: true })}</time> {l.message}
             </li>
           ))}
         </ul>

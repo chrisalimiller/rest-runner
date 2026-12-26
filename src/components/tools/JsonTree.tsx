@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { buildTree, type TreeNode } from "../../lib/tools/builder";
+import { ChevronDownIcon, ChevronRightIcon, CheckIcon } from "../shell/Icons";
 
 interface Props {
   /** The sample response (or one row of it). */
@@ -59,7 +60,7 @@ function TreeRow({ node, depth, isPicked, onPick, rootLabel, rootPickable, revea
       <div className={`json-line ${picked ? "picked" : ""}`} style={{ paddingLeft: depth * 14 }}>
         {branch ? (
           <button type="button" className="json-twisty" onClick={() => setOpen(!open)} aria-label={open ? `Collapse ${name}` : `Expand ${name}`}>
-            <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+            <span aria-hidden="true">{open ? <ChevronDownIcon size={10} /> : <ChevronRightIcon size={10} />}</span>
           </button>
         ) : (
           <span className="json-twisty" aria-hidden="true" />
@@ -76,7 +77,7 @@ function TreeRow({ node, depth, isPicked, onPick, rootLabel, rootPickable, revea
           <span className={`json-val kind-${node.kind}`}>{node.preview}</span>
           {picked && (
             <span className="json-check" aria-hidden="true">
-              ✓
+              <CheckIcon size={11} />
             </span>
           )}
         </button>

@@ -621,7 +621,7 @@ export async function runFlow(flow: Flow, ctx: FlowRunContext): Promise<FlowRun>
     environmentDetails: ctx.environmentDetails,
     trigger: ctx.trigger ?? "manual",
     ...(ctx.trigger && ctx.trigger !== "manual" && e.byId.get(ctx.trigger)?.type === "schedule"
-      ? { triggerLabel: describeSchedule((e.byId.get(ctx.trigger) as Extract<FlowNode, { type: "schedule" }>).schedule) }
+      ? { triggerLabel: describeSchedule((e.byId.get(ctx.trigger) as Extract<FlowNode, { type: "schedule" }>).schedule, (time) => time) }
       : {}),
     startedAt,
     finishedAt,

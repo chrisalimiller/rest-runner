@@ -61,6 +61,7 @@ import { ListEntryControls, hasShowAs } from "./ListEntryControls";
 import { ChoiceEditor, RuleEditor, TransformEditor } from "./ListControls";
 import { RefBreadcrumb, RefSample, sampleOfRef } from "./ListValue";
 import { useResponseText } from "./useResponseText";
+import { CloseIcon, CheckIcon, ArrowUpIcon, ArrowDownIcon } from "../shell/Icons";
 
 /**
  * The Connect dialog: where a block gets its data, in four steps. 1. the saved request (a call), 2. where each
@@ -154,7 +155,7 @@ export function ConnectDialog({ tool, target, findRequest, state, blocked, sampl
       <div className="modal-head">
         <h3>{title}</h3>
         <button className="icon-btn" onClick={onCancel} aria-label="Close">
-          ×
+          <CloseIcon />
         </button>
       </div>
       {steps.length > 1 && (
@@ -661,7 +662,7 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
           )}
           {k === "fixed" && <input type="text" value={m!.fixed ?? ""} aria-label={`Fixed text for ${placeholder}`} placeholder="Text to send" onChange={(e) => setSource("fixed", e.target.value)} spellCheck={false} />}
           <button type="button" className="icon-btn" aria-label={`Remove ${labels[k].toLowerCase()} for ${placeholder}`} title="Remove" onClick={() => setSource(k, null)}>
-            ×
+            <CloseIcon />
           </button>
         </div>
       ))}
@@ -692,7 +693,7 @@ export function ResponseDetails({ result, label, isPicked, onPick }: { result: C
               <span className="json-val kind-string">{d.preview}</span>
               {picked && (
                 <span className="json-check" aria-hidden="true">
-                  ✓
+                  <CheckIcon size={11} />
                 </span>
               )}
             </button>
@@ -844,7 +845,7 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
               {f.callId !== undefined && <span className="muted small cd-picked-val">{work.calls.find((c) => c.id === f.callId)?.name ?? "a removed request"}: {formatFieldValue(sampleValue(perItemSample(state.results[f.callId]), f.path), f.format)}</span>}
               {sample !== undefined && !f.list && f.callId === undefined && <span className="muted small cd-picked-val">{formatFieldValue(sampleValue(sample, f.path), f.format)}</span>}
               <button type="button" className="icon-btn" aria-label={`Remove ${f.path}`} onClick={() => setBlock(removeField(block, i))}>
-                ×
+                <CloseIcon />
               </button>
               {hasShowAs(call, block, i, sample) ? (
                 <ListEntryControls
@@ -1210,10 +1211,10 @@ function FieldRow({ f, i, count, sample, value, block, setBlock, from }: { f: Bl
         {count > 1 && (
           <span className="cd-move">
             <button type="button" className="icon-btn" disabled={i === 0} aria-label={`Move ${f.label || f.path} up`} onClick={() => setBlock(moveField(block, i, i - 1))}>
-              ↑
+              <ArrowUpIcon />
             </button>
             <button type="button" className="icon-btn" disabled={i === count - 1} aria-label={`Move ${f.label || f.path} down`} onClick={() => setBlock(moveField(block, i, i + 1))}>
-              ↓
+              <ArrowDownIcon />
             </button>
           </span>
         )}
@@ -1289,7 +1290,7 @@ function ColourMapEditor({ block, setBlock, sample }: { block: ToolBlock; setBlo
           </select>
           <span className={`tool-badge badge-${r.colour}`}>{r.value || "…"}</span>
           <button type="button" className="icon-btn" aria-label={`Remove ${r.value || "value"}`} onClick={() => commit(rows.filter((_, j) => j !== i))}>
-            ×
+            <CloseIcon />
           </button>
         </div>
       ))}

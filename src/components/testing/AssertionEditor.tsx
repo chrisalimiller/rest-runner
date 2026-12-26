@@ -2,6 +2,7 @@ import { OP_LABELS, OPS_FOR_SOURCE, opNeedsValue, SOURCE_LABELS } from "../../li
 import type { AssertionResult } from "../../lib/testing/caseStatus";
 import { newAssertion } from "../../lib/testing/suites";
 import type { Assertion, AssertionSource } from "../../lib/testing/types";
+import { CloseIcon, Mark } from "../shell/Icons";
 
 interface Props {
   assertions: Assertion[];
@@ -42,7 +43,7 @@ export function AssertionEditor({ assertions, onChange, results, unit = "case" }
     if (!r) return <span className="muted">—</span>;
     return (
       <span className={r.passed ? "tone-ok" : "tone-bad"} title={r.actual}>
-        {r.passed ? "✓" : "✕"} {r.actual}
+        <Mark glyph={r.passed ? "✓" : "✕"} /> {r.actual}
       </span>
     );
   };
@@ -112,7 +113,7 @@ export function AssertionEditor({ assertions, onChange, results, unit = "case" }
               {results && <td className="last-result" data-label="Last result">{lastResult(a)}</td>}
               <td className="kv-del">
                 <button className="icon-btn" onClick={() => onChange(assertions.filter((x) => x.id !== a.id))} aria-label="Remove assertion" title="Remove">
-                  ×
+                  <CloseIcon />
                 </button>
               </td>
             </tr>

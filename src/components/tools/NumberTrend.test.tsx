@@ -1,3 +1,4 @@
+import { formatClock } from "../../lib/format";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { sparklinePath, trendOf } from "../../lib/tools/metrics";
@@ -15,7 +16,7 @@ describe("NumberTrend", () => {
   const html = renderToStaticMarkup(<NumberTrend trend={trend} format="number" now={NOW} />);
 
   it("says the change since the reading before", () => {
-    expect(html).toContain("+12 (+8%) since 10:42");
+    expect(html).toContain(`+12 (+8%) since ${formatClock("10:42")}`);
   });
 
   it("draws the readings as one line with a dot at the end, from theme classes only", () => {

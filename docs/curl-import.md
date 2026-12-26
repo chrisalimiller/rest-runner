@@ -41,7 +41,7 @@ The dialog has the command on the left and a live preview of the request on the 
 
 If the text holds more than one command, the dialog shows a list: one row per command with a checkbox, method, URL, an editable name and a note count. Commands start where a line begins with `curl`; lines between them (such as `export TOKEN=…` or `# comments`) are skipped and listed under the table.
 
-Choose **In N new tabs** or **In a collection**. A collection import goes into a folder named `Pasted <day> <month>` (change or clear the name), and the first request opens in a tab. A message offers **Undo**, which removes what was saved and closes the tabs it opened.
+Choose **In N new tabs** or **In a collection**. A collection import goes into a folder named `Pasted` and today's date without the year (change or clear the name), and the first request opens in a tab. A message offers **Undo**, which removes what was saved and closes the tabs it opened.
 
 ## What is read
 

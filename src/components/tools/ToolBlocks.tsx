@@ -47,7 +47,7 @@ import {
 import { eachFailed, inputChoices, type WriteGuard } from "../../lib/tools/engine";
 import { BodyView } from "../BodyView";
 import { RainbowText } from "../RainbowText";
-import { ChevronDownIcon } from "../shell/Icons";
+import { ChevronDownIcon, RetryIcon, ChevronUpIcon, ChevronRightIcon } from "../shell/Icons";
 import { OverflowMenu } from "../shell/OverflowMenu";
 import { Ago } from "./Ago";
 import { BlockTitle, FieldEdit, type BlockEditing } from "./BlockEdit";
@@ -58,6 +58,7 @@ import { NumberTrend } from "./NumberTrend";
 import { useMetricSeries } from "./useMetricSeries";
 import { useResponseText } from "./useResponseText";
 import { visibleFieldIndexes } from "../../lib/tools/builder";
+import { formatDateTime } from "../../lib/format";
 
 /** The blocks of a tool's page in Use mode. Each fills in by itself when its call finishes. */
 
@@ -398,7 +399,7 @@ function BlockCardView({ block, tool, state, findRequest, actions, edit, onRevea
               disabled={!result || state.running || state.refreshing || state.sending.includes(call.id)}
               onClick={() => actions.onRefreshBlock?.(call.id)}
             >
-              ↻
+              <RetryIcon />
             </button>
           )}
           {menu}
@@ -441,7 +442,7 @@ function ReusedLabel({ result }: { result: CallResult | undefined }) {
       </span>
     );
   }
-  return <Ago className="tool-block-status tone-faint" at={note.fetchedAt} prefix="Reused · fetched " title={`${title} Fetched ${new Date(note.fetchedAt).toLocaleString()}.`} />;
+  return <Ago className="tool-block-status tone-faint" at={note.fetchedAt} prefix="Reused · fetched " title={`${title} Fetched ${formatDateTime(note.fetchedAt)}.`} />;
 }
 
 /** Where the arrow keys, Home and End move in a list of `count` rows, or null when the key does nothing. */
@@ -973,7 +974,7 @@ function TableBody({ block, tool, call, result, state, actions, ui, edit }: { bl
                   <button type="button" className="tool-th-sort" onClick={() => setTableState(cycleSort(tableState, i))}>
                     {c}
                     <span className="tool-sort-mark" aria-hidden="true">
-                      {tableState.sort?.column === i ? (tableState.sort.dir === "asc" ? "▲" : "▼") : ""}
+                      {tableState.sort?.column === i ? (tableState.sort.dir === "asc" ? <ChevronUpIcon size={10} /> : <ChevronDownIcon size={10} />) : null}
                     </span>
                   </button>
                   {edit && <FieldEdit block={block} index={columnFields[i]} kind="column" edit={edit} />}
@@ -1023,7 +1024,7 @@ function TableBody({ block, tool, call, result, state, actions, ui, edit }: { bl
                                   } else if (e.key === "Enter" || e.key === " ") e.stopPropagation();
                                 }}
                               >
-                                <span aria-hidden="true">{isOpen ? "▾" : "▸"}</span>
+                                <span aria-hidden="true">{isOpen ? <ChevronDownIcon size={10} /> : <ChevronRightIcon size={10} />}</span>
                               </button>
                             ) : (
                               <span className="tool-row-toggle-gap" aria-hidden="true" />

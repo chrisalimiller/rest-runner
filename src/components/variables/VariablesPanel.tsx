@@ -13,6 +13,7 @@ import { useVariables, type PanelVariablesApi } from "./VariablesContext";
 import { ExitAside } from "../ExitAside";
 import "./variables.css";
 import "../panelsSidebarMotion.css";
+import { CloseIcon, ChevronDownIcon, ChevronRightIcon } from "../shell/Icons";
 
 const PANEL_KEY = "rest-runner.variables-panel";
 
@@ -301,7 +302,7 @@ export function VariablesPanel({ used, inputs, scope, showScript = true, api: gi
           <span className="muted small">No environment</span>
         )}
         <button className="icon-btn" onClick={onClose} aria-label="Close Variables" title="Close (Esc)">
-          ✕
+          <CloseIcon />
         </button>
       </div>
       <div className="variables-panel-tools">
@@ -395,7 +396,7 @@ export function VariablesPanel({ used, inputs, scope, showScript = true, api: gi
         {others.length > 0 && (
           <section>
             <button className="variables-fold" aria-expanded={state.othersOpen} onClick={() => onState({ othersOpen: !state.othersOpen })}>
-              {state.othersOpen ? "▾" : "▸"} Other environments ({others.length})
+              {state.othersOpen ? <ChevronDownIcon size={10} /> : <ChevronRightIcon size={10} />} Other environments ({others.length})
             </button>
             <Collapse open={state.othersOpen}>
               {others.map((g) => (

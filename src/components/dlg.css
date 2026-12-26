@@ -171,10 +171,8 @@
   flex: 1;
   min-width: 0;
   color: var(--muted);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .dlg-field {
@@ -188,9 +186,7 @@
   flex: none;
   width: 72px;
   color: var(--muted);
-  font-size: var(--fs-xs);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
 }
 
 .dlg-field > input[type="text"],
@@ -345,11 +341,9 @@
   background: var(--bg-inset);
   border-bottom: 1px solid var(--border);
   color: var(--muted);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.05em;
   text-align: left;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 

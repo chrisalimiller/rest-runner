@@ -7,6 +7,7 @@ import { blockTakesTrack, fieldCanTrack } from "./trackable";
 import type { BlockField, CallResult, FieldFormat, MetricPoint, Tool, ToolBlock, ToolCall } from "./types";
 import { valueText } from "./valueText";
 import { callView, formatFieldValue, tableRows } from "./view";
+import { formatDateTime, formatTime } from "../format";
 
 /**
  * A small numeric history for the values a tool marks "Keep history". Everything here is a plain function of its input:
@@ -284,15 +285,12 @@ export function trendOf(before: readonly MetricPoint[], current: number): Trend 
   return previous ? { values: [...ordered.map((p) => p.value), current], previous } : null;
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
-
-/** When a reading was taken, as the line says it: "10:42" for today, "Dec 13, 10:42" for another day. */
+/** When a reading was taken, as the line says it: the time for today, the date and time for another day. */
 export function sinceLabel(at: number, now: number): string {
   const d = new Date(at);
   const n = new Date(now);
-  const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   const today = d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
-  return today ? time : `${MONTHS[d.getMonth()]} ${d.getDate()}, ${time}`;
+  return today ? formatTime(d) : formatDateTime(d, { year: false });
 }
 
 const sign = (n: number) => (n > 0 ? "+" : n < 0 ? "-" : "");

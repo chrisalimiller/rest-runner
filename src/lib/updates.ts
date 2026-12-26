@@ -1,3 +1,4 @@
+import { formatDate } from "./format";
 /** Wording and state for the manual "Check for updates" dialog. Nothing here talks to the network. */
 
 export interface UpdateInfo {
@@ -25,12 +26,12 @@ export function versionLabel(version: string): string {
   return v ? `v${v}` : "";
 }
 
-/** "12 Nov 2026", or "" when the date is missing or unreadable. */
+/** The release day, or "" when the date is missing or unreadable. */
 export function releaseDate(date: string | undefined): string {
   if (!date) return "";
   const d = new Date(date);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  return formatDate(d, { timeZone: "UTC" });
 }
 
 /** Download progress as a whole percent, or null while the total size is unknown. */

@@ -5,7 +5,7 @@ import { emptyRow } from "../lib/defaults";
 import type { Vars } from "../lib/template";
 import type { KeyValue } from "../lib/types";
 import { PlaceholderInput } from "./PlaceholderInput";
-import { LockIcon } from "./shell/Icons";
+import { LockIcon, CloseIcon } from "./shell/Icons";
 import { RevealButton } from "./shell/RevealButton";
 
 interface Props {
@@ -132,7 +132,7 @@ export function KeyValueEditor({ rows, onChange, keyPlaceholder = "Key", valuePl
               <td className="kv-del">
                 {!isTrailing && (
                   <button className="icon-btn" onClick={() => remove(row.id)} title="Remove row" aria-label="Remove row">
-                    ×
+                    <CloseIcon />
                   </button>
                 )}
               </td>

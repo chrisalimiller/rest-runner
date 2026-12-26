@@ -1,3 +1,4 @@
+import { formatClock } from "../format";
 import { describe, expect, it } from "vitest";
 import { decide, describeSchedule, lastDueAtOrBefore, nextDueAfter, scheduleProblem, type Schedule } from "./schedule";
 
@@ -27,7 +28,7 @@ describe("due times", () => {
     const s: Schedule = { kind: "weekdays", time: "08:00", days: [1, 3] }; // Mon, Wed
     expect(lastDueAtOrBefore(s, monday(7, 0))).toEqual(at(2026, 10, 21, 8, 0)); // the Wednesday before
     expect(nextDueAfter(s, monday(8, 0))).toEqual(at(2026, 10, 28, 8, 0));
-    expect(describeSchedule(s)).toBe("Mon, Wed at 08:00");
+    expect(describeSchedule(s)).toBe(`Mon, Wed at ${formatClock("08:00")}`);
   });
 
   it("explains bad schedules", () => {

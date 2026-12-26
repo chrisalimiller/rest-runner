@@ -1,3 +1,4 @@
+import { formatClock, formatDate } from "../format";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { niceStep, niceTicks, stepDecimals, timeTicks } from "./chartScale";
 
@@ -32,19 +33,20 @@ describe("niceTicks", () => {
   });
 });
 
+const day = (y: number, m: number, d: number) => formatDate(new Date(y, m - 1, d), { year: false });
 const at = (y: number, m: number, d: number, h = 0, min = 0, sec = 0) => new Date(y, m - 1, d, h, min, sec).getTime();
 
 describe("timeTicks", () => {
   it("puts a tick on each day for a span of days, labelled with the month and day", () => {
     const t = timeTicks(at(2026, 12, 1), at(2026, 12, 5), 8);
-    expect(t.map((x) => x.label)).toEqual(["Dec 1", "Dec 2", "Dec 3", "Dec 4", "Dec 5"]);
+    expect(t.map((x) => x.label)).toEqual([1, 2, 3, 4, 5].map((d) => day(2026, 12, d)));
     expect(t.map((x) => x.value)).toEqual([1, 2, 3, 4, 5].map((d) => at(2026, 12, d)));
   });
   it("uses hours and minutes inside one day, and shows the date where a new day starts", () => {
     const t = timeTicks(at(2026, 12, 1, 9, 5), at(2026, 12, 1, 12, 55), 5);
-    expect(t.map((x) => x.label)).toEqual(["10:00", "11:00", "12:00"]);
+    expect(t.map((x) => x.label)).toEqual([formatClock("10:00"), formatClock("11:00"), formatClock("12:00")]);
     const across = timeTicks(at(2026, 12, 1, 18), at(2026, 12, 2, 6), 5);
-    expect(across.map((x) => x.label)).toContain("Dec 2");
+    expect(across.map((x) => x.label)).toContain(day(2026, 12, 2));
   });
   it("steps weekly from a Monday, monthly, then yearly as the span grows", () => {
     const weeks = timeTicks(at(2026, 11, 1), at(2026, 12, 31), 8);
@@ -66,7 +68,7 @@ describe("timeTicks", () => {
     }
   });
   it("one moment is one tick, and nothing for a bad value", () => {
-    expect(timeTicks(at(2026, 12, 3), at(2026, 12, 3), 5)).toEqual([{ value: at(2026, 12, 3), label: "Dec 3" }]);
+    expect(timeTicks(at(2026, 12, 3), at(2026, 12, 3), 5)).toEqual([{ value: at(2026, 12, 3), label: day(2026, 12, 3) }]);
     expect(timeTicks(NaN, 5, 5)).toEqual([]);
   });
 });
@@ -89,12 +91,12 @@ describe("timeTicks across a clock change (America/New_York)", () => {
   it("keeps 6 hour ticks at 0, 6, 12 and 18 o'clock on the day the clocks go forward", () => {
     const t = timeTicks(at(2026, 3, 8), at(2026, 3, 9), 6);
     expect(hours(t)).toEqual([0, 6, 12, 18, 0]);
-    expect(t.map((x) => x.label)).toEqual(["Mar 8", "06:00", "12:00", "18:00", "Mar 9"]);
+    expect(t.map((x) => x.label)).toEqual([day(2026, 3, 8), formatClock("06:00"), formatClock("12:00"), formatClock("18:00"), day(2026, 3, 9)]);
   });
   it("keeps 6 hour ticks at 0, 6, 12 and 18 o'clock on the day the clocks go back", () => {
     const t = timeTicks(at(2026, 11, 1), at(2026, 11, 2), 6);
     expect(hours(t)).toEqual([0, 6, 12, 18, 0]);
-    expect(t.map((x) => x.label)).toEqual(["Nov 1", "06:00", "12:00", "18:00", "Nov 2"]);
+    expect(t.map((x) => x.label)).toEqual([day(2026, 11, 1), formatClock("06:00"), formatClock("12:00"), formatClock("18:00"), day(2026, 11, 2)]);
   });
   it("hourly ticks skip the hour that does not exist, and stay in order through the hour that happens twice", () => {
     const forward = timeTicks(at(2026, 3, 8), at(2026, 3, 8, 6), 8);

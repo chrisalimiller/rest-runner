@@ -1,3 +1,4 @@
+import { formatClock, formatDate } from "../format";
 import { describe, expect, it, vi } from "vitest";
 import {
   alertMessage,
@@ -375,10 +376,10 @@ describe("the change a Number block shows", () => {
   const p = (when: number, value: number): MetricPoint => ({ toolId: "t", metricKey: "k", at: when, value });
 
   it("sinceLabel is the time for today and the date and time for another day", () => {
-    expect(sinceLabel(at(10, 42), NOW)).toBe("10:42");
-    expect(sinceLabel(at(9, 5), NOW)).toBe("09:05");
-    expect(sinceLabel(at(23, 59, 13), NOW)).toBe("Dec 13, 23:59");
-    expect(sinceLabel(new Date(2026, 10, 2, 0, 0).getTime(), NOW)).toBe("Nov 2, 00:00");
+    expect(sinceLabel(at(10, 42), NOW)).toBe(formatClock("10:42"));
+    expect(sinceLabel(at(9, 5), NOW)).toBe(formatClock("09:05"));
+    expect(sinceLabel(at(23, 59, 13), NOW)).toBe(`${formatDate(at(0, 0, 13), { year: false })}, ${formatClock("23:59")}`);
+    expect(sinceLabel(new Date(2026, 10, 2, 0, 0).getTime(), NOW)).toBe(`${formatDate(new Date(2026, 10, 2), { year: false })}, ${formatClock("00:00")}`);
   });
 
   it("trendOf has nothing to say without an earlier reading", () => {
@@ -399,56 +400,56 @@ describe("the change a Number block shows", () => {
   });
 
   it('says "+12 (+8%) since 10:42" for 150 to 162', () => {
-    expect(changeText(trendOf([p(at(10, 42), 150)], 162)!, "number", NOW)).toBe("+12 (+8%) since 10:42");
+    expect(changeText(trendOf([p(at(10, 42), 150)], 162)!, "number", NOW)).toBe(`+12 (+8%) since ${formatClock("10:42")}`);
   });
 
   it("says the same for a fall, with the sign on both", () => {
-    expect(changeText(trendOf([p(at(10, 42), 200)], 150)!, "number", NOW)).toBe("-50 (-25%) since 10:42");
+    expect(changeText(trendOf([p(at(10, 42), 200)], 150)!, "number", NOW)).toBe(`-50 (-25%) since ${formatClock("10:42")}`);
   });
 
   it("says nothing changed when nothing did, and floating point noise is nothing", () => {
-    expect(changeText(trendOf([p(at(10, 42), 5)], 5)!, "number", NOW)).toBe("No change since 10:42");
-    expect(changeText(trendOf([p(at(10, 42), 0.1 + 0.2)], 0.3)!, "number", NOW)).toBe("No change since 10:42");
+    expect(changeText(trendOf([p(at(10, 42), 5)], 5)!, "number", NOW)).toBe(`No change since ${formatClock("10:42")}`);
+    expect(changeText(trendOf([p(at(10, 42), 0.1 + 0.2)], 0.3)!, "number", NOW)).toBe(`No change since ${formatClock("10:42")}`);
   });
 
   it("says no change for a change the format shows as zero, instead of '-0.00 (-0%)'", () => {
-    expect(changeText(trendOf([p(at(10, 42), 40)], 39.9996)!, "money", NOW)).toBe("No change since 10:42");
-    expect(changeText(trendOf([p(at(10, 42), 1000)], 1000.2)!, "duration", NOW)).toBe("No change since 10:42");
-    expect(changeText(trendOf([p(at(10, 42), 0.5)], 0.50004)!, "percent", NOW)).toBe("No change since 10:42");
-    expect(changeText(trendOf([p(at(10, 42), 1024)], 1024.4)!, "bytes", NOW)).toBe("No change since 10:42");
+    expect(changeText(trendOf([p(at(10, 42), 40)], 39.9996)!, "money", NOW)).toBe(`No change since ${formatClock("10:42")}`);
+    expect(changeText(trendOf([p(at(10, 42), 1000)], 1000.2)!, "duration", NOW)).toBe(`No change since ${formatClock("10:42")}`);
+    expect(changeText(trendOf([p(at(10, 42), 0.5)], 0.50004)!, "percent", NOW)).toBe(`No change since ${formatClock("10:42")}`);
+    expect(changeText(trendOf([p(at(10, 42), 1024)], 1024.4)!, "bytes", NOW)).toBe(`No change since ${formatClock("10:42")}`);
   });
 
   it("leaves the percent out when a change that shows is under a tenth of a percent", () => {
-    expect(changeText(trendOf([p(at(10, 42), 40)], 40.0004)!, "number", NOW)).toBe("+0.0004 since 10:42");
-    expect(changeText(trendOf([p(at(10, 42), 40)], 40.5)!, "number", NOW)).toBe("+0.5 (+1.3%) since 10:42");
+    expect(changeText(trendOf([p(at(10, 42), 40)], 40.0004)!, "number", NOW)).toBe(`+0.0004 since ${formatClock("10:42")}`);
+    expect(changeText(trendOf([p(at(10, 42), 40)], 40.5)!, "number", NOW)).toBe(`+0.5 (+1.3%) since ${formatClock("10:42")}`);
   });
 
   it("leaves the percent out when the old value was 0", () => {
-    expect(changeText(trendOf([p(at(10, 42), 0)], 4)!, "number", NOW)).toBe("+4 since 10:42");
+    expect(changeText(trendOf([p(at(10, 42), 0)], 4)!, "number", NOW)).toBe(`+4 since ${formatClock("10:42")}`);
   });
 
   it("measures a negative old value from its size", () => {
-    expect(changeText(trendOf([p(at(10, 42), -10)], -5)!, "number", NOW)).toBe("+5 (+50%) since 10:42");
+    expect(changeText(trendOf([p(at(10, 42), -10)], -5)!, "number", NOW)).toBe(`+5 (+50%) since ${formatClock("10:42")}`);
   });
 
   it("writes the change in the field's own format", () => {
-    expect(changeText(trendOf([p(at(10, 42), 40)], 52.5)!, "money", NOW)).toBe("+12.50 (+31.3%) since 10:42");
-    expect(changeText(trendOf([p(at(10, 42), 1024)], 2560)!, "bytes", NOW)).toBe("+1.5 KB (+150%) since 10:42");
-    expect(changeText(trendOf([p(at(10, 42), 1000)], 3500)!, "duration", NOW)).toBe("+2.5 s (+250%) since 10:42");
+    expect(changeText(trendOf([p(at(10, 42), 40)], 52.5)!, "money", NOW)).toBe(`+12.50 (+31.3%) since ${formatClock("10:42")}`);
+    expect(changeText(trendOf([p(at(10, 42), 1024)], 2560)!, "bytes", NOW)).toBe(`+1.5 KB (+150%) since ${formatClock("10:42")}`);
+    expect(changeText(trendOf([p(at(10, 42), 1000)], 3500)!, "duration", NOW)).toBe(`+2.5 s (+250%) since ${formatClock("10:42")}`);
   });
 
   it("a text field with a number in it reads as a number", () => {
-    expect(changeText(trendOf([p(at(10, 42), 1000)], 1500)!, "text", NOW)).toMatch(/^\+500 \(\+50%\) since 10:42$/);
+    expect(changeText(trendOf([p(at(10, 42), 1000)], 1500)!, "text", NOW)).toBe(`+500 (+50%) since ${formatClock("10:42")}`);
   });
 
   it("a percent changes in points, not in percent of a percent", () => {
-    expect(changeText(trendOf([p(at(10, 42), 0.95)], 0.97)!, "percent", NOW)).toBe("+2 pts since 10:42");
-    expect(changeText(trendOf([p(at(10, 42), 94)], 95)!, "percent", NOW)).toBe("+1 pts since 10:42");
-    expect(changeText(trendOf([p(at(10, 42), 0.5)], 0.25)!, "percent", NOW)).toBe("-25 pts since 10:42");
+    expect(changeText(trendOf([p(at(10, 42), 0.95)], 0.97)!, "percent", NOW)).toBe(`+2 pts since ${formatClock("10:42")}`);
+    expect(changeText(trendOf([p(at(10, 42), 94)], 95)!, "percent", NOW)).toBe(`+1 pts since ${formatClock("10:42")}`);
+    expect(changeText(trendOf([p(at(10, 42), 0.5)], 0.25)!, "percent", NOW)).toBe(`-25 pts since ${formatClock("10:42")}`);
   });
 
   it("names the day of a reading from another day", () => {
-    expect(changeText(trendOf([p(at(10, 42, 13), 100)], 110)!, "number", NOW)).toBe("+10 (+10%) since Dec 13, 10:42");
+    expect(changeText(trendOf([p(at(10, 42, 13), 100)], 110)!, "number", NOW)).toBe(`+10 (+10%) since ${formatDate(at(0, 0, 13), { year: false })}, ${formatClock("10:42")}`);
   });
 });
 

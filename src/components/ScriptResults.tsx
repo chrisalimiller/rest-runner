@@ -51,7 +51,7 @@ export function ScriptResults({ run, vars }: { run: ScriptRun; vars?: Vars }) {
         <ul className="script-tests">
           {s.tests.map((t, i) => (
             <li key={`${t.phase}-${t.name}-${i}`}>
-              <span className={`pill ${t.passed ? "ok" : "bad"}`}>{t.passed ? "PASS" : "FAIL"}</span> {t.name}
+              <span className={`pill ${t.passed ? "ok" : "bad"}`}>{t.passed ? "Pass" : "Fail"}</span> {t.name}
               <span className="muted small"> · {t.phase.toLowerCase()}</span>
               {t.error && <span className="muted"> · {t.error}</span>}
             </li>

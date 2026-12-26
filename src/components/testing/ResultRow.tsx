@@ -2,6 +2,7 @@ import { statusClass } from "../../lib/format";
 import { iterationText } from "../../lib/testing/caseStatus";
 import { requestMs } from "../../lib/testing/testRun";
 import type { CaseResult } from "../../lib/testing/types";
+import { Mark, DotIcon } from "../shell/Icons";
 
 export function resultStatus(r: CaseResult): { label: string; cls: string } {
   if (!r.outcome) return { label: "Not sent", cls: "bad" };
@@ -21,12 +22,12 @@ export function ResultRow({ result: r, selected, onSelect }: { result: CaseResul
         {r.notes.length > 0 && (
           <span className="note-dot" title={r.notes.join("\n")}>
             {" "}
-            ●
+            <DotIcon label="●" />
           </span>
         )}
       </td>
       <td className="url-cell" title={firstFail ? `${firstFail.name}${firstFail.message ? `: ${firstFail.message}` : ""}` : r.caseName}>
-        <span className={`pass-mark ${r.passed ? "ok" : "bad"}`}>{r.passed ? "✓" : "✕"}</span> {r.caseName}
+        <span className={`pass-mark ${r.passed ? "ok" : "bad"}`}><Mark glyph={r.passed ? "✓" : "✕"} /></span> {r.caseName}
       </td>
       <td>
         <span className={`status ${s.cls}`}>{s.label}</span>

@@ -146,10 +146,8 @@
 
 .call-group h4 {
   margin: 0 0 6px;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -420,10 +418,8 @@ button.call-request:hover {
 
 .add-request-group {
   padding: 8px 8px 4px;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -697,10 +693,8 @@ button.call-request:hover {
 }
 
 .build-kind {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
   color: var(--muted);
   padding: 0 6px;
 }
@@ -1467,7 +1461,7 @@ button.call-request:hover {
 
 .ts-section h4 {
   margin: 0;
-  font-size: var(--fs-md);
+  font-size: var(--fs-sm);
 }
 
 .ts-section p {
@@ -2214,9 +2208,7 @@ button.call-request:hover {
 .build-unsectioned-label {
   margin: 4px 0 0;
   font-weight: 600;
-  letter-spacing: 0.3px;
-  text-transform: uppercase;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
 }
 
 .build-section {
