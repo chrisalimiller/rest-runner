@@ -1,9 +1,13 @@
 import { loadCertificates, saveCertificates } from "./certificates";
 import { describeCertificateImport, importCertificates } from "./certificatesFile";
+import { loadEnvironments, type Environment } from "./environments";
 import { canImport, computeImport, type ImportChoice, type ImportOutcome } from "./importFlow";
+import { libraryStore, maskAnswers, type LibraryState } from "./library/libraryStore";
+import { reinsert } from "./listUndo";
 import { requireStoredWrites } from "./pendingWrites";
+import { holdSecrets, initSecretStore } from "./secretStore";
 import { deleteLookups, saveLookup } from "./tools/lookupStore";
-import { readWorkspace, writeWorkspace } from "./workspaceStore";
+import { readWorkspace, replaceEnvironments, writeWorkspace } from "./workspaceStore";
 
 export interface CommittedImport {
   outcome: ImportOutcome;
@@ -13,27 +17,86 @@ export interface CommittedImport {
   undo: () => boolean;
 }
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Takes an import out of a list again. An item the import replaced or merged into always goes back to what it was. Any other item that
+ * was changed or added after the import stays as it is now, and one deleted after it stays deleted. Items nobody touched are the same
+ * objects as in `landed`.
+ */
+export function revertList<T extends { id: string }>(before: T[], landed: T[], now: T[]): T[] {
+  if (now === landed) return before;
+  const old = new Map(before.map((x) => [x.id, x]));
+  const came = new Map(landed.map((x) => [x.id, x]));
+  const kept = now.flatMap((x) => {
+    const was = old.get(x.id);
+    if (came.get(x.id) === x) return was ?? [];
+    return was && !same(was, came.get(x.id)) ? was : x;
+  });
+  return before.reduce((list, x, i) => (same(x, came.get(x.id)) ? list : reinsert(list, x, i)), kept);
+}
+
+/**
+ * Takes an import out of the environments again, by the rule of `revertList`, or null when it changed none. They are compared by value,
+ * because they are read from storage each time. Call right after the import was written.
+ */
+function environmentsUndo(before: Environment[]): { revert(now: Environment[]): Environment[]; release(): void } | null {
+  const landed = loadEnvironments();
+  if (same(before, landed)) return null;
+  const untouched = new Set(before.filter((e) => same(e, landed.find((x) => x.id === e.id))).map((e) => e.id));
+  // Secrets the keychain had not given yet are blank in `before`. The import left them alone, so they are filled in once read.
+  const held = new Map(before.filter((e) => !untouched.has(e.id)).map((e) => [e.id, holdSecrets(e.id)]));
+  const withHeld = (e: Environment): Environment => ({ ...e, vars: e.vars.map((v) => (v.secret && v.value === "" ? { ...v, value: held.get(e.id)?.get(v.id) ?? "" } : v)) });
+  return {
+    revert(now) {
+      // What the import left alone is taken as it is now, so nothing in it goes back.
+      const current = new Map(now.map((e) => [e.id, e]));
+      const asNow = (e: Environment) => {
+        const x = current.get(e.id);
+        return x && (untouched.has(e.id) || same(x, e)) ? x : e;
+      };
+      return revertList(before.map((e) => (untouched.has(e.id) ? asNow(e) : withHeld(e))), landed.map(asNow), now);
+    },
+    release: () => held.forEach((h) => h.release()),
+  };
+}
+
 /**
  * Writes an import to storage. The import is worked out on a copy first (`computeImport`); nothing is
- * written until it is complete, and a failed write puts the old data back. The returned `undo` restores
- * the workspace and certificate list exactly as they were.
+ * written until it is complete, and nothing at all when storage refuses a part of it. The returned `undo` puts
+ * the workspace and certificate list back as they were, without losing what was changed since.
  */
 export async function commitImport(choices: readonly ImportChoice[]): Promise<CommittedImport> {
+  // Until the keychain is read, secrets are blank here and could not be put back.
+  await initSecretStore();
   requireStoredWrites();
   const before = readWorkspace();
   const certificatesBefore = loadCertificates();
   const outcome = computeImport(before, choices);
   if (!canImport(choices, outcome)) throw new Error("Resolve every name clash and check something to import.");
-  if (!writeWorkspace(outcome.workspace)) {
-    writeWorkspace(before);
-    throw new Error("local storage is full");
-  }
+  if (!writeWorkspace(outcome.workspace)) throw new Error("local storage is full");
+  const landed = libraryStore.get();
+  const environments = environmentsUndo(before.environments);
+  // As they landed, so an item the import left alone is the same in both.
+  const collectionsBefore = maskAnswers(before.collections);
   const sampleIds = outcome.samples.map((r) => r.id);
   const undo = () => {
-    const ok = writeWorkspace(before);
+    const revert = (now: LibraryState): LibraryState => ({
+      collections: revertList(collectionsBefore, landed.collections, now.collections),
+      suites: revertList(before.suites, landed.suites, now.suites),
+      flows: revertList(before.flows, landed.flows, now.flows),
+      tools: revertList(before.tools, landed.tools, now.tools),
+    });
+    const also = () => {
+      if (!environments) return true;
+      const now = loadEnvironments();
+      return replaceEnvironments(environments.revert(now), now);
+    };
+    if (!libraryStore.update(revert, { also }).stored) return false;
+    environments?.release();
     saveCertificates(certificatesBefore);
     if (sampleIds.length > 0) void deleteLookups(sampleIds).catch(() => {});
-    return ok;
+    return true;
   };
   let certificates: string | null = null;
   try {

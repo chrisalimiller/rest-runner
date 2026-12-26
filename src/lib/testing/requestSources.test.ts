@@ -24,8 +24,8 @@ describe("listPickableRequests", () => {
       "rest-runner.collections",
       JSON.stringify([
         null,
-        { name: "C", items: "bad" },
-        { name: "D", items: [null, 5, { kind: "request", request, examples: [null, { id: "e", name: "Ex", request }] }] },
+        { id: "c", name: "C", items: "bad" },
+        { id: "d", name: "D", items: [null, 5, { kind: "request", request, examples: [null, { id: "e", name: "Ex", request }] }] },
       ]),
     );
     expect(listPickableRequests().map((p) => p.path.join("/"))).toEqual(["D/Get", "D/Get/Ex"]);

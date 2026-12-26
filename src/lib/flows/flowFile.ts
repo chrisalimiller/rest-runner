@@ -1,6 +1,7 @@
 import { cleanCollections, locate, newCollection, newFolder, type Collection, type FolderNode, type RequestNode, type TreeNode } from "../collections";
 import { cleanSuites } from "../testing/suites";
 import { validateImportedMethods } from "../importMethods";
+import { redactCollectionsForStorage } from "../redactStorage";
 import type { TestSuite } from "../testing/types";
 import { cleanImportedFlows } from "./flows";
 import { flowUsesCaptures, flowUsesLoopFeatures } from "./loopRows";
@@ -47,8 +48,9 @@ export function itemsUsedBy(flows: Flow[], suites: TestSuite[], collections: Col
   return { suites: suites.filter((s) => suiteIds.has(s.id)), requests: [...requests.values()] };
 }
 
+/** Known secrets in saved example responses are masked, as in the workspace file. */
 export function toFlowsFile(flows: Flow[], suites: TestSuite[], collections: Collection[]): string {
-  const used = itemsUsedBy(flows, suites, collections);
+  const used = itemsUsedBy(flows, suites, redactCollectionsForStorage(collections) as Collection[]);
   const usesLoop = flows.some(flowUsesLoopFeatures);
   const version = flows.some(flowUsesCaptures) ? 4 : usesLoop ? 3 : containsGraphql([flows, used]) ? 2 : 1;
   const file: FlowsFile = { app: "rest-runner", kind: "flows", version, exportedAt: new Date().toISOString(), flows, ...used };

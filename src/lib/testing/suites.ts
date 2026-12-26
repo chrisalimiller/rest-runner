@@ -2,8 +2,13 @@ import { newRequest } from "../defaults";
 import { newId } from "../ids";
 import { clampRepeat } from "./plan";
 import { cleanRetry } from "./retry";
+import { load, save } from "../storage";
 import { isHttpMethod, type RequestDef } from "../types";
 import { ASSERTION_OPS, DEFAULT_SUITE_OPTIONS, type Assertion, type TestCase, type TestSuite } from "./types";
+
+export const SUITES_KEY = "rest-runner.test-suites";
+/** CSV text longer than this is kept while the app is open, but not saved with its suite. */
+export const MAX_SAVED_CSV = 2 * 1024 * 1024;
 
 export function newAssertion(partial: Partial<Assertion> = {}): Assertion {
   return { id: newId(), enabled: true, source: "status", property: "", op: "eq", expected: "200", ...partial };
@@ -72,4 +77,13 @@ export function cleanSuites(input: unknown): TestSuite[] {
           ...(c.retry && cleanRetry(c.retry).times > 0 ? { retry: cleanRetry(c.retry) } : {}),
         })),
     }));
+}
+
+export function loadSuites(): TestSuite[] {
+  return cleanSuites(load(SUITES_KEY, []));
+}
+
+/** Leaves out CSV data that is too large. Returns false when storage refused the value. */
+export function saveSuites(suites: TestSuite[]): boolean {
+  return save(SUITES_KEY, suites.map((s) => (s.data && s.data.text.length > MAX_SAVED_CSV ? { ...s, data: undefined } : s)));
 }

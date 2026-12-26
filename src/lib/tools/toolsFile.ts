@@ -3,6 +3,7 @@ import { completeRequest } from "../defaults";
 import type { Environment } from "../environments";
 import { addByPath, mergeById, replaceNode, type ExportedRequest } from "../flows/flowFile";
 import { validateImportedMethods } from "../importMethods";
+import { redactCollectionsForStorage } from "../redactStorage";
 import { containsGraphql } from "../graphql";
 import { usesLayoutV6 } from "./layout";
 import { toolUsesLists, toolUsesRows } from "./lists";
@@ -108,8 +109,9 @@ export interface ToolsExportOptions {
   samples?: ToolSample[];
 }
 
+/** Known secrets in saved example responses are masked, as in the workspace file. */
 export function toToolsFile(tools: Tool[], collections: Collection[], options: ToolsExportOptions = {}): string {
-  const requests = requestsUsedBy(tools, collections);
+  const requests = requestsUsedBy(tools, redactCollectionsForStorage(collections) as Collection[]);
   const needs = toolsNeeds(tools, collections, options.environments);
   const samples = options.samples?.filter((s) => tools.some((t) => t.id === s.toolId));
   const extras = { needs, samples };

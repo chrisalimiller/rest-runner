@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addExample, locate, newCollection, insertAt, requestNode, type Collection, type SentSample } from "./collections";
 import { newRequest } from "./defaults";
 import { holds, planRemoveSample, planSave, planSetSample, removeSampleKey, sampleKey, saveKey, storedVersion } from "./requestSaves";
-import { commitSave, PendingSaves, type SaveAttempt, type SaveTarget } from "./saveStatus";
+import { PendingSaves, type SaveAttempt, type SaveTarget } from "./saveStatus";
 
 const response = { status: 200, statusText: "OK", headers: [], body: "{}", sizeBytes: 2, durationMs: 1 };
 
@@ -17,9 +17,9 @@ function app() {
   const lost: string[] = [];
   const state = { full: false };
   const commit = (next: Collection[]): SaveAttempt => {
-    const result = commitSave(next, () => !state.full);
-    if (result.saved) cols = result.value;
-    return result.saved ? "saved" : "refused";
+    if (state.full) return "refused";
+    cols = next;
+    return "saved";
   };
   const example = () => {
     const found = locate(cols, id);

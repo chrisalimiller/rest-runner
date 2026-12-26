@@ -1,30 +1,44 @@
-import { cleanCollections } from "./collections";
-import { loadEnvironments, saveEnvironments } from "./environments";
-import { FLOWS_KEY, holdSchedulePin, loadFlows, pinFollowingSchedules, saveFlows } from "./flows/flows";
+import { loadEnvironments, saveEnvironments, type Environment } from "./environments";
+import { FLOWS_KEY, holdSchedulePin, loadFlows, pinFollowingSchedules } from "./flows/flows";
+import { libraryStore, maskAnswers } from "./library/libraryStore";
+import { deleteEnv, isHydrated } from "./secretStore";
 import { isString, load, save } from "./storage";
-import { loadTools, saveTools } from "./tools/tools";
-import { cleanSuites } from "./testing/suites";
 import type { Workspace } from "./workspace";
 
-const COLLECTIONS_KEY = "rest-runner.collections";
-const SUITES_KEY = "rest-runner.test-suites";
 export const ONBOARDED_KEY = "rest-runner.onboarded";
 
-/** Everything the workspace file holds, as saved on this computer. */
 export function readWorkspace(): Workspace {
-  return {
-    collections: cleanCollections(load(COLLECTIONS_KEY, [])),
-    environments: loadEnvironments(),
-    suites: cleanSuites(load(SUITES_KEY, [])),
-    flows: loadFlows(),
-    tools: loadTools(),
-  };
+  return { ...libraryStore.get(), environments: loadEnvironments() };
 }
 
-/** Saves every part. Returns false when storage refused one of them. */
-export function writeWorkspace(ws: Workspace): boolean {
-  const results = [save(COLLECTIONS_KEY, ws.collections), saveEnvironments(ws.environments), save(SUITES_KEY, ws.suites), saveFlows(ws.flows), saveTools(ws.tools)];
-  return results.every(Boolean);
+/** Writes environments that differ from `now`. When storage refuses them, the secrets go back too. */
+export function replaceEnvironments(next: Environment[], now: Environment[]): boolean {
+  if (JSON.stringify(next) === JSON.stringify(now) || saveEnvironments(next)) return true;
+  // The keychain takes secrets even when local storage refuses the rest.
+  saveEnvironments(now);
+  for (const { id } of next) if (!now.some((e) => e.id === id)) deleteEnv(id);
+  return false;
+}
+
+/** A secret the keychain has not given yet cannot be put back once it is replaced or removed, so an import may not do that. */
+function requireReadSecrets(now: Environment[], next: Environment[]): void {
+  if (isHydrated()) return;
+  for (const env of now) {
+    const after = next.find((e) => e.id === env.id);
+    const lost = env.vars.find((v) => {
+      const kept = after?.vars.find((x) => x.id === v.id);
+      return v.secret && v.value === "" && !(kept?.secret && kept.value === "");
+    });
+    if (lost) throw new Error(`the keychain has not been read, and "${lost.key}" in the environment "${env.name}" would be lost`);
+  }
+}
+
+/** Saves every part, or none when storage refuses one of them. Throws when a secret that was not read yet would be lost. */
+export function writeWorkspace({ environments, ...items }: Workspace): boolean {
+  const before = loadEnvironments();
+  const collections = maskAnswers(items.collections);
+  requireReadSecrets(before, environments);
+  return libraryStore.update((now) => ({ ...now, ...items, collections }), { also: () => replaceEnvironments(environments, before) }).stored;
 }
 
 /** True for a fresh install: nothing saved yet and the first-run screen has not been dealt with. */

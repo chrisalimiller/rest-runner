@@ -4,6 +4,7 @@ import { checkCsvFile, parseCsv } from "../../lib/csv";
 import { requestPlaceholders } from "../../lib/request";
 import { caseRunsLabel, clampRepeat, MAX_REPEAT, plannedCases, planEstimate, splitCases } from "../../lib/testing/plan";
 import { planIterations } from "../../lib/testing/runner";
+import { MAX_SAVED_CSV } from "../../lib/testing/suites";
 import type { RunMode, SuiteRunOptions, TestSuite } from "../../lib/testing/types";
 
 interface Props {
@@ -11,9 +12,6 @@ interface Props {
   onChange: (suite: TestSuite) => void;
   envVarNames: string[];
 }
-
-/** CSV files above this size are used for the next run but not saved with the suite. */
-export const MAX_SAVED_CSV = 2 * 1024 * 1024;
 
 const MODES: { value: RunMode; label: string; help: string }[] = [
   { value: "sequential", label: "Sequential", help: "One case at a time, in order. Variables set by a case carry to the next case in the same iteration." },

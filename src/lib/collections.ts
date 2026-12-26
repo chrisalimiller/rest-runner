@@ -1,5 +1,6 @@
 import { newId } from "./ids";
 import { withAuthDefaults } from "./request";
+import { isArray, load } from "./storage";
 import { isHttpMethod, type KeyValue, type RequestDef, type ResponseResult } from "./types";
 
 /**
@@ -14,6 +15,8 @@ import { isHttpMethod, type KeyValue, type RequestDef, type ResponseResult } fro
 
 /** Local storage key for the saved collections. */
 export const COLLECTIONS_KEY = "rest-runner.collections";
+/** Old flat list of saved requests; read once to migrate into collections. */
+const SAVED_KEY = "rest-runner.saved";
 
 export interface SampleResponse {
   status: number;
@@ -484,6 +487,12 @@ export function cleanCollections(x: unknown): Collection[] {
   return x
     .filter((c) => c && typeof c.id === "string")
     .map((c) => ({ id: c.id, name: typeof c.name === "string" ? c.name : "Collection", items: cleanItems(c.items) }));
+}
+
+export function loadCollections(): Collection[] {
+  const stored = load<unknown>(COLLECTIONS_KEY, null);
+  if (stored !== null) return cleanCollections(stored);
+  return migrateSavedRequests(load<unknown[]>(SAVED_KEY, [], isArray).filter(isRequestDef));
 }
 
 export { isRequestDef };
