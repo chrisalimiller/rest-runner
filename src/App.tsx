@@ -75,6 +75,7 @@ import { certificatesForExport } from "./lib/certificatesFile";
 import { isTauri, sendRequest } from "./lib/http";
 import { newId } from "./lib/ids";
 import { prepareRequest, requestPlaceholders, unresolvedPlaceholders } from "./lib/request";
+import { redactForStorage } from "./lib/redactStorage";
 import { secretValues, storedSecrets } from "./lib/secrets";
 import { requestScriptRunner, sendWithScripts } from "./lib/requestScripts";
 import type { Vars } from "./lib/template";
@@ -1009,9 +1010,11 @@ export default function App({ active = true, shell, command }: Props) {
       outlives: true,
       withRequest: found?.kind === "example" && requestDiffers(found.example.request, sample.def),
     };
+    // Masked now: a secret that is replaced later is no longer known. The open answer stays as it is.
+    const kept = { ...sample, response: redactForStorage(sample.response) };
     attemptSave(sampleKey(id), (latest, seen) => {
       const before = locate(latest, id);
-      const plan = planSetSample(latest, id, sample, seen);
+      const plan = planSetSample(latest, id, kept, seen);
       if ("gone" in plan) {
         notStored(plan.gone);
         return "gone";
@@ -1972,22 +1975,26 @@ export default function App({ active = true, shell, command }: Props) {
           responseLabel={dialog.choice.kind === "none" ? "" : `${dialog.choice.sample.response.status} ${dialog.choice.sample.response.statusText}`.trim()}
           onClose={() => setDialog(null)}
           onEdit={() => cancelSave("dialog")}
-          onSave={(name, keepResponse) => attemptSave("dialog", (latest) => {
+          onSave={(name, keepResponse) => {
             const content = exampleContent(dialog.base, keepResponse && dialog.choice.kind !== "none" ? dialog.choice.sample : null);
-            const r = planExample(latest, dialog.requestId, name, content);
-            if ("gone" in r) {
-              notify(`"${name}" was not saved: the request "${dialog.requestName}" was deleted.`);
-              return "gone";
-            }
-            if (!commitCollections(r.next)) return "refused";
-            expand(dialog.requestId);
-            // The new example opens in its own tab; with a sample kept, that tab shows it.
-            const { id } = openTab(r.example.request, { permanent: true });
-            if (content.response) patchRuntime(id, { outcome: sampleOutcome(r.example, content.response, envVars), outcomeIsSample: true, runEnvironment: undefined });
-            setDialog(null);
-            notify(`Saved example "${name}".`);
-            return "saved";
-          })}
+            // Masked now: a secret that is replaced later is no longer known. The new tab still shows the answer as it came.
+            const kept = { ...content, response: redactForStorage(content.response) };
+            attemptSave("dialog", (latest) => {
+              const r = planExample(latest, dialog.requestId, name, kept);
+              if ("gone" in r) {
+                notify(`"${name}" was not saved: the request "${dialog.requestName}" was deleted.`);
+                return "gone";
+              }
+              if (!commitCollections(r.next)) return "refused";
+              expand(dialog.requestId);
+              // The new example opens in its own tab; with a sample kept, that tab shows it.
+              const { id } = openTab(r.example.request, { permanent: true });
+              if (content.response) patchRuntime(id, { outcome: sampleOutcome(r.example, content.response, envVars), outcomeIsSample: true, runEnvironment: undefined });
+              setDialog(null);
+              notify(`Saved example "${name}".`);
+              return "saved";
+            });
+          }}
         />
       )}
       {prodConfirm && prodConfirm.envId === currentEnvId && (

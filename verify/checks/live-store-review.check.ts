@@ -152,3 +152,63 @@ test("a flow runs the rows of a CSV that is too large to save", async ({ app, ap
   await app.root.locator("button.send").click();
   await expect.poll(() => api.calls).toEqual(["GET /local/people/1", "GET /local/people/2", "GET /local/people/3"]);
 });
+
+test("a token in an example saved from an answer is never stored once it is replaced, and the answer still shows it", async ({ app, api }) => {
+  api.on("GET /local/people", { json: { token: OLD, people: [] } });
+  await app.open({ environments: withToken, more: { expanded: ["people"] } });
+  const send = async () => {
+    await app.root.getByRole("button", { name: /^Send/ }).click();
+    await expect(app.root.getByText(OLD).first()).toBeVisible();
+  };
+  await app.root.getByRole("treeitem", { name: /List people/ }).click();
+  await send();
+  await app.root.getByRole("treeitem", { name: /List people/ }).hover();
+  await app.root.getByRole("button", { name: "Actions for List people" }).click();
+  await app.page.getByRole("menuitem", { name: "Add example" }).click();
+  await app.page.getByRole("button", { name: "Save example" }).click();
+  await expect(app.root.getByRole("treeitem", { name: /Example 1/ })).toBeVisible();
+  await expect(app.root.getByText(OLD).first()).toBeVisible();
+
+  await changeToken(app);
+  await app.command("New collection");
+  await expect.poll(async () => (await app.stored<Collection[]>("collections")).length).toBe(2);
+  const text = JSON.stringify(await app.stored("collections"));
+  expect(text).toContain("••••••");
+  expect(text).not.toContain(OLD);
+});
+
+test("a token in an answer set as the sample of an example is never stored once it is replaced", async ({ app, api }) => {
+  api.on("GET /local/people", { json: { token: OLD, people: [] } });
+  const def = request("list-people", "{{baseUrl}}/people", { name: "List people" });
+  const node = { ...saved(def), examples: [{ id: "x", name: "Everyone", request: { ...def, id: "x", name: "Everyone" } }] };
+  await app.open({ collections: [{ id: "people", name: "People", items: [node] }], environments: withToken, more: { expanded: ["people", "list-people"] } });
+  await app.root.getByRole("treeitem", { name: /Everyone/ }).click();
+  await app.root.getByRole("button", { name: /^Send/ }).click();
+  await expect(app.root.getByText(OLD).first()).toBeVisible();
+  await app.root.getByRole("button", { name: "More actions" }).click();
+  await app.page.getByRole("menuitem", { name: "Set sample response" }).click();
+  await expect.poll(async () => JSON.stringify(await app.stored("collections"))).toContain("••••••");
+  await expect(app.root.getByText(OLD).first()).toBeVisible();
+  await changeToken(app);
+  await app.command("New collection");
+  await expect.poll(async () => (await app.stored<Collection[]>("collections")).length).toBe(2);
+  expect(JSON.stringify(await app.stored("collections"))).not.toContain(OLD);
+});
+
+test("Undo of an import leaves an environment that was brought back since", async ({ app }) => {
+  await app.open();
+  await app.page.getByRole("button", { name: "Edit environments" }).click();
+  const editor = app.page.getByRole("dialog", { name: "Environments" });
+  await editor.getByRole("button", { name: /^Production/ }).click();
+  await editor.getByRole("button", { name: "Delete", exact: true }).click();
+  await editor.getByRole("button", { name: "Done" }).click();
+  const stored = async () => (await app.stored<Environment[]>("environments")).map((e) => e.name);
+  await expect.poll(stored).toEqual(["Local"]);
+  const dialog = await bringIn(app, { collections: [{ id: "theirs", name: "Theirs", items: [] }] });
+  await app.page.locator(".toast").filter({ hasText: "Production" }).getByRole("button", { name: "Undo" }).click();
+  await expect.poll(stored).toEqual(["Local", "Production"]);
+  await dialog.getByRole("button", { name: /^Undo/ }).click();
+  await expect(dialog.getByRole("heading", { name: "Import undone" })).toBeVisible();
+  expect(await stored()).toEqual(["Local", "Production"]);
+  expect((await app.stored<Collection[]>("collections")).map((c) => c.name)).toEqual(["People"]);
+});
