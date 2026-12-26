@@ -256,6 +256,7 @@ test("U28 the schedule reads in the clock of the locale", async ({ app }) => {
   await app.page.setViewportSize({ width: 1280, height: 850 });
   await app.open(seed({ section: "flows" }));
   await app.root.locator('.react-flow__node[data-id="daily"]').click();
+  await expect(app.root.getByRole("complementary", { name: "Step settings" })).toBeVisible();
   await app.shot("U28");
   await expect(app.root.locator(".schedule-chip")).toContainText("Daily at 09:30 PM");
   await expect(app.root.locator('.react-flow__node[data-id="daily"]')).toContainText("Daily at 09:30 PM");
