@@ -46,6 +46,22 @@ export interface BatchScripts {
   timeoutMs?: number;
 }
 
+interface BatchProgressCounts {
+  passed: number;
+  failed: number;
+  total: number;
+}
+
+/** Each segment is a share of the scheduled rows, including when a run stops early. */
+export function batchProgress({ passed, failed, total }: BatchProgressCounts) {
+  if (total === 0) return { passed: 0, failed: 0, completed: 0 };
+  return {
+    passed: (passed / total) * 100,
+    failed: (failed / total) * 100,
+    completed: Math.round(((passed + failed) / total) * 100),
+  };
+}
+
 export type BatchEnd = "completed" | "cancelled" | "stopped-on-failure";
 
 export type SendFn = (req: PreparedRequest, signal?: AbortSignal) => Promise<SendOutcome>;

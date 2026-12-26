@@ -5,7 +5,7 @@ A batch run sends the open request once per row of a CSV file, filling `{{column
 ## Running a batch
 
 1. Write the request with `{{column name}}` placeholders anywhere: URL, params, headers, body, form fields or auth.
-2. Choose **Run with CSV…** in the ⋯ menu next to Send. The response column turns into the **Batch run** view. A **Response / Batch run** switch lets you go back.
+2. Choose **Batch run** above the response. Select **Response** to return to the single-send response.
 3. Click **Choose CSV…** (file types `.csv`, `.tsv` and `.txt`).
 4. Check the placeholder list, then **Preview**, then **Run**. These buttons stay at the bottom of the pane while the rest scrolls.
 
@@ -41,7 +41,7 @@ A CSV column with the same name as an environment variable wins. If the request 
 
 ### Preview
 
-**Preview** shows the first three requests exactly as they will be sent. It does not run scripts, so values a pre-request script would set are not filled in yet (the preview says so).
+**Preview** scrolls to and focuses the first three selected requests exactly as they will be sent. It does not run scripts, so values a pre-request script would set are not filled in yet (the preview says so).
 
 ### Options
 
@@ -58,11 +58,11 @@ Your option choices are remembered.
 
 Once a run starts, and while its results are on screen, the request column folds into a one-line bar (method, name, URL, **Edit request**) and the results use the full width. **Edit request** brings the request back; the **Response / Batch run** switch still works, and the results stay put. Before a run, the chosen CSV is shown as a small grid of its first rows.
 
-While running you see a progress bar and tiles for done / total, passed, failed, elapsed time and average response time. **Stop** cancels the run; requests already sent are kept in the results.
+The progress bar shows the passed share in green and the failed share in red. The remaining share stays empty. The tiles show done / total, passed, failed, elapsed time and average response time. **Stop** cancels the run; requests already sent are kept in the results.
 
 The result table shows Row, Status, Time and the full URL. It can be filtered to **All** or **Failed**, shows 500 rows at a time (there is a control to show more), and clicking a row opens the same call detail as the run explorer: notes and CSV values, the request, the response, headers and script output. Results arrive as they complete, not in row order, and are sorted by row.
 
-When a run ends (finished, stopped, or stopped after a failure) it is saved automatically, and a link **Open in run explorer and export reports →** appears.
+When a run ends, the CSV setup folds to one line so there is more room for results. **Edit setup** brings the CSV, row selection and options back into view. The run is saved automatically, and a link **Open in run explorer and export reports →** appears.
 
 If something unexpected goes wrong inside the app during a run, the run ends as **Stopped by an error** with the message. Requests in flight are cancelled, and the results received up to then are kept and saved. A cancelled request may already have reached the server.
 

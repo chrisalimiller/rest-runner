@@ -32,6 +32,8 @@ interface Props {
   def: RequestDef;
   onChange: (patch: Partial<RequestDef>) => void;
   envVars: Vars;
+  /** Presentation-only variables, including any placeholders supplied by an active CSV. */
+  placeholderVars?: Vars;
   /** Name of the environment the values come from, or undefined for none. */
   envName?: string;
   /** Moves a plain-text auth credential into a secret variable of the active environment (path from findLiteralSecrets). */
@@ -145,7 +147,7 @@ const CURL_OPEN_KEY = "rest-runner.curl-open";
  * and the open tab filling the rest of the height. The URL row never wraps. Requests mode and the Testing
  * "Edit request" dialog both use it.
  */
-export function RequestEditor({ def, onChange, envVars, envName, onConvertLiteral, onEnter, detailsKey, urlPlaceholder, scriptVars, scriptsNote, onOpenVariables, sendSlot, menuItems, onPasteCurl, banner, onReplaceFromCurl }: Props) {
+export function RequestEditor({ def, onChange, envVars, placeholderVars = envVars, envName, onConvertLiteral, onEnter, detailsKey, urlPlaceholder, scriptVars, scriptsNote, onOpenVariables, sendSlot, menuItems, onPasteCurl, banner, onReplaceFromCurl }: Props) {
   const [stored, setStored] = useState<DetailsTab>(() => loadEditorTab(load<unknown>(detailsKey, null)));
   useEffect(() => {
     save(detailsKey, { tab: stored });
@@ -186,7 +188,8 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
   const certificates = useCertificates();
   const urlInputs = useDebounced(def, envVars, 150);
   const finalUrl = resolvedUrl(urlInputs.def, urlInputs.envVars);
-  const unfilled = unresolvedPlaceholders(urlInputs.def, urlInputs.envVars);
+  const placeholderInputs = useDebounced(def, placeholderVars, 150);
+  const unfilled = unresolvedPlaceholders(placeholderInputs.def, placeholderInputs.envVars);
   const unfilledNames = unfilled.map((n) => `{{${n}}}`).join(", ");
 
   // Warn-only: credentials typed in plain text. Recomputed only when headers or auth change.
@@ -300,11 +303,11 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
             <UrlInput
               value={def.url}
               onChange={(e) => onChange({ url: e.target.value })}
-              placeholder={urlPlaceholder ?? "Enter URL, e.g. https://api.example.com/users"}
+              placeholder={urlPlaceholder ?? "https://api.example.com/users"}
               spellCheck={false}
               onPasteCurl={onPasteCurl}
               aria-label="URL"
-              vars={envVars}
+              vars={placeholderVars}
               aria-describedby={finalUrl ? summaryId : undefined}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.repeat && !e.metaKey && !e.ctrlKey && onEnter) onEnter();
@@ -438,7 +441,7 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
                   mode={def.bodyMode}
                   body={def.body}
                   formBody={def.formBody}
-                  placeholderVars={envVars}
+                  placeholderVars={placeholderVars}
                   methodAllowsBody={methodAllowsBody}
                   onModeChange={(bodyMode) => onChange(bodyModePatch(def, bodyMode))}
                   onBodyChange={(b) => onChange({ body: b })}
@@ -453,9 +456,9 @@ export function RequestEditor({ def, onChange, envVars, envName, onConvertLitera
               </>
             ) : (
               <div className="req-details-body">
-                {tab === "params" && <KeyValueEditor rows={def.params} onChange={(rows) => onChange({ params: rows })} placeholderVars={envVars} />}
-                {tab === "auth" && <AuthEditor auth={def.auth} onChange={(a) => onChange({ auth: a })} placeholderVars={envVars} literalPath={literal.auth} envName={envName} onConvertLiteral={onConvertLiteral && literal.auth ? () => onConvertLiteral(literal.auth!) : undefined} />}
-                {tab === "headers" && <KeyValueEditor rows={def.headers} onChange={(rows) => onChange({ headers: rows })} placeholderVars={envVars} literalRows={literal.headerRows} />}
+                {tab === "params" && <KeyValueEditor rows={def.params} onChange={(rows) => onChange({ params: rows })} placeholderVars={placeholderVars} />}
+                {tab === "auth" && <AuthEditor auth={def.auth} onChange={(a) => onChange({ auth: a })} placeholderVars={placeholderVars} literalPath={literal.auth} envName={envName} onConvertLiteral={onConvertLiteral && literal.auth ? () => onConvertLiteral(literal.auth!) : undefined} />}
+                {tab === "headers" && <KeyValueEditor rows={def.headers} onChange={(rows) => onChange({ headers: rows })} placeholderVars={placeholderVars} literalRows={literal.headerRows} />}
                 {tab === "scripts" && <ScriptsPanel def={def} onChange={onChange} scriptVars={scriptVars} onOpenVariables={onOpenVariables} scriptsNote={scriptsNote} />}
               </div>
             )}

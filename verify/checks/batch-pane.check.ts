@@ -92,6 +92,7 @@ test("a changed file starts over once, and the original contents bring their row
   expect([...api.calls].sort()).toEqual(["GET /local/people/4", "GET /local/people/5"]);
 
   await pick(["1", "2", "3", "4", "6"]);
+  await expect(notice).toBeVisible();
   await expect(notice).toContainText("All rows are selected.");
   await expect(run(5)).toBeVisible();
   await expect(app.root.getByText("Last run:")).toHaveCount(0);

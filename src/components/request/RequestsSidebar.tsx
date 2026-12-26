@@ -1,4 +1,5 @@
-import { statusTone, whenLabel } from "../../lib/earlierSends";
+import { sentPath, statusTone, whenLabel } from "../../lib/earlierSends";
+import { currentMasker } from "../../lib/secrets";
 import type { HistoryEntry } from "../../lib/types";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
 import { SearchIcon } from "../shell/Icons";
@@ -37,6 +38,7 @@ export function RequestsSidebar(props: Props) {
     .filter((h) => q === "" || (h.def?.name ?? "").toLowerCase().includes(q) || h.url.toLowerCase().includes(q))
     .slice(0, MAX_HISTORY_ROWS);
   const now = new Date();
+  const mask = props.tab === "history" ? currentMasker() : (text: string) => text;
 
   return (
     <aside className={`requests-sidebar ${props.overlay ? "overlay" : ""}`} aria-label="Collections and history">
@@ -76,11 +78,12 @@ export function RequestsSidebar(props: Props) {
         ) : (
           <div className="hist-list">
             {rows.map((h) => (
-              <button key={h.id} className={`hist-row ${h.id === props.currentHistoryId ? "current" : ""}`} onClick={() => props.onOpenHistory(h)} title={`${h.method} ${h.url}`}>
+              <button key={h.id} className={`hist-row ${h.id === props.currentHistoryId ? "current" : ""}`} onClick={() => props.onOpenHistory(h)} title={`${h.method} ${mask(h.url)}`}>
                 <span className={`method m-${h.method.toLowerCase()}`}>{h.method}</span>
-                <span className="hist-name">{h.def?.name || h.url}</span>
+                <span className="hist-name">{h.def?.name || mask(h.url)}</span>
                 <span className={`hist-status tone-${statusTone(h.status)}`}>{h.status ?? "ERR"}</span>
                 <span className="hist-when">{whenLabel(h.sentAt, now)}</span>
+                <span className="hist-path">{mask(sentPath(h.url))}</span>
               </button>
             ))}
           </div>

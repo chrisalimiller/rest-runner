@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { buildRerunInput, DEFAULT_BATCH_OPTIONS,rerunDisabledReason, rerunLabel, runBatch, type BatchEnd, type BatchItemResult, type BatchOptions } from "../lib/batch";
+import { buildRerunInput, DEFAULT_BATCH_OPTIONS, batchProgress, rerunDisabledReason, rerunLabel, runBatch, type BatchEnd, type BatchItemResult, type BatchOptions } from "../lib/batch";
 import { RunnerMark } from "./shell/RunnerMark";
 import { cleanCaptureRules, loadRequestCaptures, parseSample, saveRequestCaptures, type CaptureRule } from "../lib/capture";
 import { usableSecrets } from "../lib/redactStorage";
-import { storedSecrets } from "../lib/secrets";
+import { currentMasker, storedSecrets } from "../lib/secrets";
 import { CaptureEditor, type CaptureSample } from "./CaptureEditor";
 import { checkCsvFile, parseCsv, type CsvData } from "../lib/csv";
 import { csvIdentity } from "../lib/csvIdentity";
@@ -12,6 +12,7 @@ import { sendRequest } from "../lib/http";
 import { newId } from "../lib/ids";
 import { buildRun, entryNotes, statusLabel, type RunEntry } from "../lib/run";
 import { getRun, listRuns, saveRun } from "../lib/runStore";
+import { urlLabel, urlValueColumns } from "../lib/runUrl";
 import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, selectionChangeNotice, type Marks } from "../lib/rowSelection";
 import { prepareRequest } from "../lib/request";
 import { classifyPlaceholders, retryContext } from "../lib/batchContext";
@@ -27,6 +28,7 @@ import { PresetField } from "./PresetField";
 import { ConfirmProductionDialog } from "./shell/ConfirmProductionDialog";
 import { RainbowText } from "./RainbowText";
 import { RowPicker } from "./RowPicker";
+import { UrlCell } from "./RunExplorer";
 import { ScriptExportPanel } from "./ScriptExportPanel";
 import type { Environment } from "../lib/environments";
 import { captureRunEnvironment, type RunEnvironment } from "../lib/runEnvironment";
@@ -41,6 +43,7 @@ interface Props {
   /** Called when a run is about to start: the name of a production environment to confirm, or null to go ahead. */
   confirmProduction?: () => string | null;
   onRunningChange: (running: boolean) => void;
+  onColumnsChange?: (columns: readonly string[]) => void;
   /** True while a run is going or its results are on screen: the request column gives way to them. */
   onWideChange?: (wide: boolean) => void;
   onRunSaved: (id: string) => void;
@@ -88,7 +91,7 @@ function formatElapsed(ms: number): string {
 
 const NO_VARS: Vars = {};
 
-export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, confirmProduction, onRunningChange, onWideChange, onRunSaved, onOpenRun }: Props) {
+export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, confirmProduction, onRunningChange, onColumnsChange, onWideChange, onRunSaved, onOpenRun }: Props) {
   const [file, setFile] = useState<LoadedFile | null>(null);
   const [selected, setSelectedRows] = useState<Set<number>>(new Set());
   const [fileChanged, setFileChanged] = useState(false);
@@ -103,6 +106,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const [end, setEnd] = useState<BatchEnd | null>(null);
   const [startedAt, setStartedAt] = useState(0);
   const [elapsed, setElapsed] = useState(0);
+  const [setupCollapsed, setSetupCollapsed] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
@@ -119,6 +123,13 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const abortRef = useRef<AbortController | null>(null);
   const bufferRef = useRef<BatchItemResult[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const previewId = useId();
+  const revealPreview = useCallback((preview: HTMLDivElement | null) => {
+    if (!preview) return;
+    preview.scrollIntoView({ block: "start" });
+    preview.focus({ preventScroll: true });
+  }, []);
   const retryNoteId = useId();
 
   useEffect(() => {
@@ -177,7 +188,9 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     return () => clearInterval(timer);
   }, [running, startedAt]);
 
-  const columns = file?.data.headers ?? [];
+  const csvHeaders = file?.data.headers;
+  useEffect(() => onColumnsChange?.(csvHeaders ?? []), [csvHeaders, onColumnsChange]);
+  const columns = csvHeaders ?? [];
   const { placeholders, matched, fromEnv, fromScripts, missing, unused } = useMemo(
     () => classifyPlaceholders(def, file?.data.headers ?? [], envVars, scriptVars),
     [def, file, envVars, scriptVars],
@@ -208,6 +221,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
       setResults([]);
       setEnd(null);
       setSelected(null);
+      setSetupCollapsed(false);
     } catch (e) {
       if (!isLatest()) return;
       setFileError(`Could not read the file: ${e instanceof Error ? e.message : String(e)}`);
@@ -268,6 +282,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     setSelected(null);
     setLimit(PAGE_SIZE);
     setShowPreview(false);
+    setShowExport(false);
     setSavedRunId(null);
     setSaveError(null);
     setRunError(null);
@@ -299,6 +314,8 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
     setEnd(result);
     setRunError(error ?? null);
     setRunning(false);
+    setSetupCollapsed(true);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
     abortRef.current = null;
     if (all.length === 0) return;
     try {
@@ -348,12 +365,19 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
   const passed = results.filter((r) => !r.failed).length;
   const failed = results.length - passed;
   const done = results.length;
-  const pct = total ? Math.round((done / total) * 100) : 0;
+  const progress = batchProgress({ passed, failed, total });
   const avgMs = done
     ? Math.round(results.reduce((s, r) => s + (r.outcome.ok ? r.outcome.response.durationMs : r.outcome.durationMs), 0) / done)
     : 0;
 
   const sorted = useMemo(() => [...results].sort((a, b) => a.index - b.index), [results]);
+  const valueColumns = useMemo(() => {
+    const snapshot = snapshotRef.current;
+    return snapshot && results.length
+      ? urlValueColumns({ request: snapshot.def, columns: snapshot.file.columns, entries: results })
+      : null;
+  }, [results]);
+  const mask = currentMasker();
   const filtered = filter === "failed" ? sorted.filter((r) => r.failed) : sorted;
   const visible = filtered.slice(0, limit);
   const selectedResult = selectedCall === null ? null : results.find((r) => r.index === selectedCall) ?? null;
@@ -386,32 +410,37 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
 
   return (
     <section className={`batch ${wide ? "wide" : ""}`}>
-      <div className="batch-scroll">
-        <div className="batch-setup">
-          <div className="batch-file">
-            <input ref={inputRef} type="file" accept=".csv,.tsv,.txt,text/csv" hidden onChange={(e) => void onPick(e.target.files?.[0])} />
-            <button className="secondary" onClick={() => inputRef.current?.click()} disabled={running}>
-              {file ? "Change CSV…" : "Choose CSV…"}
-            </button>
-            {file ? (
-              <span>
-                <strong>{file.name}</strong>{" "}
-                <span className="muted">
-                  · {rows.length} rows · {columns.length} columns
-                </span>
+      <div className="batch-scroll" ref={scrollRef}>
+        <div className={`batch-file${setupCollapsed ? " collapsed" : ""}`}>
+          <input ref={inputRef} type="file" accept=".csv,.tsv,.txt,text/csv" hidden onChange={(e) => void onPick(e.target.files?.[0])} />
+          <button className="secondary" onClick={() => inputRef.current?.click()} disabled={running} hidden={setupCollapsed}>
+            {file ? "Change CSV…" : "Choose CSV…"}
+          </button>
+          {file ? (
+            <span className="batch-file-name" title={file.name}>
+              <strong>{file.name}</strong>{" "}
+              <span className="muted">
+                · {setupCollapsed ? `${chosen.length} of ${rows.length} rows selected` : `${rows.length} rows · ${columns.length} columns`}
               </span>
-            ) : (
-              <span className="muted">Choose a CSV whose columns match your {"{{placeholders}}"}. Each row becomes one request.</span>
-            )}
-          </div>
+            </span>
+          ) : (
+            <span className="muted">Choose a CSV whose columns match your {"{{placeholders}}"}. Each row becomes one request.</span>
+          )}
+          {(end || setupCollapsed) && (
+            <button className="secondary" type="button" aria-expanded={!setupCollapsed} onClick={() => setSetupCollapsed((collapsed) => !collapsed)} disabled={running}>
+              {setupCollapsed ? "Edit setup" : "Hide setup"}
+            </button>
+          )}
+        </div>
 
+        <div className="batch-setup" hidden={setupCollapsed}>
           {fileError && <p className="warning small">{fileError}</p>}
           {file && fileChanged && (
             <p className="warning small" role="status">
               {selectionChangeNotice({ name: file.name, selectedCount: chosen.length, rowCount: rows.length })}
             </p>
           )}
-          {file && !wide && <RowPicker key={file.id} csv={file.data} selected={selected} onChange={setSelection} statuses={statuses} hasHistory={statuses.size > 0} disabled={running} />}
+          {file && !running && !setupCollapsed && <RowPicker key={file.id} csv={file.data} selected={selected} onChange={setSelection} statuses={statuses} hasHistory={statuses.size > 0} disabled={running} />}
           {file?.data.warnings.map((w) => (
             <p key={w} className="warning small">
               {w}
@@ -523,7 +552,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
           </div>
         </div>
 
-        <details className="batch-capture" open={captureRules.length > 0}>
+        <details className="batch-capture" hidden={setupCollapsed} open={captureRules.length > 0}>
           <summary className="capture-summary small">Capture response values{captureRules.length > 0 ? ` (${captureRules.length})` : ""}</summary>
           <CaptureEditor
             rules={captureRules}
@@ -537,7 +566,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
         {showExport && !running && <ScriptExportPanel input={exportInput} />}
 
         {showPreview && file && (
-          <div className="batch-preview">
+          <div className="batch-preview" id={previewId} ref={revealPreview} role="region" aria-label="Request preview" tabIndex={-1}>
             <p className="muted small">
               The first {Math.min(3, chosen.length)} selected requests as they will be sent
               {(def.preScript ?? "").trim() ? " (before the pre-request script runs, so values it sets are not filled in yet)" : ""}:
@@ -573,10 +602,11 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
 
         {(running || end || results.length > 0) && (
           <div className="batch-progress">
-            <div className="batch-track" style={{ "--p": Math.min(1, Math.max(0, pct / 100)) } as React.CSSProperties}>
+            <div className="batch-track" style={{ "--p": progress.completed / 100 } as React.CSSProperties}>
               <RunnerMark live={running} className={running ? "" : "idle"} />
-              <div className="progress-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-                <div className={`progress-fill ${failed ? "has-failures" : ""}`} style={{ transform: `scaleX(${Math.min(1, Math.max(0, pct / 100))})` }} />
+              <div className="progress-bar batch-progress-bar" role="progressbar" aria-label="Batch progress" aria-valuenow={progress.completed} aria-valuemin={0} aria-valuemax={100} aria-valuetext={`${passed} passed, ${failed} failed, ${done} of ${total} complete`}>
+                <div className="batch-progress-passed" style={{ width: `${progress.passed}%` }} />
+                <div className="batch-progress-failed" style={{ width: `${progress.failed}%` }} />
               </div>
             </div>
             <div className="batch-tiles">
@@ -667,9 +697,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
                           )}
                         </td>
                         <td>{r.outcome.ok ? r.outcome.response.durationMs : r.outcome.durationMs} ms</td>
-                        <td className="url-cell" title={r.outcome.request.url}>
-                          {r.outcome.request.url}
-                        </td>
+                        <UrlCell label={urlLabel(r, valueColumns, mask)} />
                       </tr>
                     ))}
                   </tbody>
@@ -701,7 +729,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, con
         >
           {showExport ? "Hide export" : "Export script…"}
         </button>
-        <button className="secondary" onClick={() => setShowPreview((s) => !s)} disabled={!file || chosen.length === 0 || running}>
+        <button className="secondary" aria-expanded={showPreview && !!file} aria-controls={showPreview && file ? previewId : undefined} onClick={() => setShowPreview((s) => !s)} disabled={!file || chosen.length === 0 || running}>
           {showPreview ? "Hide preview" : "Preview"}
         </button>
         <button

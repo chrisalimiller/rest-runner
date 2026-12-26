@@ -968,7 +968,7 @@ textarea.code {
   overflow-wrap: anywhere;
 }
 
-.batch-setup {
+.batch-setup:not([hidden]) {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -978,6 +978,17 @@ textarea.code {
   display: flex;
   gap: 10px;
   align-items: center;
+}
+
+.batch-file.collapsed .batch-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.batch-file.collapsed button {
+  flex-shrink: 0;
+  padding-block: 4px;
 }
 
 .batch-setup p {
@@ -1070,6 +1081,18 @@ textarea.code {
   overflow: hidden;
 }
 
+.batch-progress-bar {
+  display: flex;
+}
+
+.batch-progress-passed {
+  background: var(--ok);
+}
+
+.batch-progress-failed {
+  background: var(--bad);
+}
+
 .progress-fill {
   width: 100%;
   height: 100%;
@@ -1125,12 +1148,6 @@ textarea.code {
 .batch-tiles .link-btn {
   align-self: center;
   white-space: nowrap;
-}
-
-.batch.wide table.results td.url-cell {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-overflow: clip;
 }
 
 .batch.wide .batch-results {
@@ -1457,6 +1474,16 @@ button.chip.active {
 
 .pill.bad {
   background: var(--bad);
+}
+
+.call-detail .tabs {
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.call-detail .tabs button {
+  margin-bottom: 0;
+  white-space: nowrap;
 }
 
 .call-detail-body {
