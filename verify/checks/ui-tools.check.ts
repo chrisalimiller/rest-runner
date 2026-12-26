@@ -145,7 +145,8 @@ for (const theme of ["light", "dark"] as const) {
 test("Calls names the environment source once", async ({ app }) => {
   await openTools(app, build);
   await app.shot("R23-U20");
-  await expect(app.root.locator(".call-chip").filter({ hasText: "baseUrl" })).toHaveText("baseUrl ← environment");
+  await expect(app.root.locator(".call-chip").filter({ hasText: "baseUrl" })).toHaveText(/^baseUrl\s+environment$/);
+  await expect(app.root.locator(".call-chip").filter({ hasText: "baseUrl" }).getByRole("img", { name: "←" })).toBeVisible();
 });
 
 test("Connect stays quiet until needed and can be reached by keyboard", async ({ app }) => {
