@@ -78,3 +78,8 @@
   .settings-block .appearance-control,
   .settings-block .density-control { flex-wrap: wrap; }
 }
+
+.update-modal .modal-head .brand-beta {
+  margin-left: 4px;
+  vertical-align: middle;
+}
