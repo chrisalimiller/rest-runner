@@ -20,8 +20,7 @@ for (const page of pages)
       else if (way === "×") await settings.locator(".modal-head").getByRole("button", { name: "Close" }).click();
       else if (way === "Escape") await app.page.keyboard.press("Escape");
       else await app.page.mouse.click(4, 4);
-      // A click outside brings the field into view but then takes the focus away.
-      if (way !== "backdrop") await expect.soft(limit, way).toBeFocused({ timeout: 1000 });
+      await expect.soft(limit, way).toBeFocused({ timeout: 1000 });
       await expect.soft(limit, way).toBeInViewport({ ratio: 1, timeout: 1000 });
       await expect.soft(error, way).toBeInViewport({ ratio: 1, timeout: 1000 });
     }
