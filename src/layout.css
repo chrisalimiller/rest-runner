@@ -527,12 +527,14 @@ body.dragging-split {
   width: 104px;
 }
 
-/* Desktop with a larger text step: the window buttons and a section's own links need the room. */
+/* Desktop with a larger text step: the window buttons and a section's own links need the room. The search keeps only
+   its magnifier, and a tool's locked environment box stays dashed without the words beside it. */
 .topbar[data-fit-max] {
   column-gap: 8px;
 }
 
-.topbar[data-fit-max] > .quick-open-field.compact kbd {
+.topbar[data-fit-max] > .quick-open-field.compact kbd,
+.topbar[data-fit-max] .env-unused-note {
   display: none;
 }
 

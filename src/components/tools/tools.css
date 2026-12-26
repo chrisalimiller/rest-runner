@@ -1036,17 +1036,6 @@
   }
 }
 
-/* The title bar also holds Use/Build, and Import, Export and Recent when narrow. Once the bar has collapsed as far as
-   it can, the tool's name still needs room: the gaps close up, and the search keeps only its magnifier. The
-   environment box stays dashed for a locked tool without the words beside it. */
-.tools-mode-root .topbar[data-fit-max] {
-  gap: 8px;
-}
-
-.tools-mode-root .topbar[data-fit-max] :is(.quick-open-field kbd, .env-unused-note) {
-  display: none;
-}
-
 /* Under 720px of tool width, every block stacks to full width in source order; nothing scrolls sideways. */
 @container tool-pane (max-width: 719px) {
   .tool-row {
