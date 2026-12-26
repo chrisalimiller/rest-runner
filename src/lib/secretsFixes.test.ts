@@ -267,6 +267,36 @@ describe("edits made before the load", () => {
     await whenFlushed();
     expect(JSON.parse(fake.data.get("e1")!)).toEqual({ b: "T" });
   });
+
+  it("undoing an environment delete before the load keeps its secrets", async () => {
+    fake.data.set("e1", JSON.stringify({ a: "S" }));
+    const envs = [env("e1", [row("a", "x", "", true)])];
+    putRaw(envs);
+    fake.failReads = true;
+    await initSecretStore();
+    saveEnvironments([]);
+    saveEnvironments(envs);
+    fake.failReads = false;
+    await retry();
+    await whenFlushed();
+    expect(JSON.parse(fake.data.get("e1") ?? "null")).toEqual({ a: "S" });
+    expect(getSecret("e1", "a")).toBe("S");
+  });
+
+  it("a variable deleted before its environment stays deleted when the environment delete is undone", async () => {
+    fake.data.set("e1", JSON.stringify({ a: "S", b: "T" }));
+    putRaw([env("e1", [row("a", "x", "", true), row("b", "y", "", true)])]);
+    fake.failReads = true;
+    await initSecretStore();
+    const left = [env("e1", [row("b", "y", "", true)])];
+    saveEnvironments(left);
+    saveEnvironments([]);
+    saveEnvironments(left);
+    fake.failReads = false;
+    await retry();
+    await whenFlushed();
+    expect(JSON.parse(fake.data.get("e1") ?? "null")).toEqual({ b: "T" });
+  });
 });
 
 describe("variable ids", () => {
