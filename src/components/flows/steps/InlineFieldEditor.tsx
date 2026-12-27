@@ -707,7 +707,7 @@ function buildUpdatedNode(
     }
     const delayMs = parseDurationMs(fields.delay ?? "0 ms");
     if (delayMs === null) {
-      return { ok: false, why: "Enter a valid wait duration such as 5 s or 500 ms." };
+      return { ok: false, why: "Enter a valid wait duration with its unit, such as 5 s or 500 ms." };
     }
     return { ok: true, node: { ...node, retry: { times, delayMs } } };
   }
@@ -776,7 +776,7 @@ function buildUpdatedNode(
     }
     case "wait": {
       const ms = parseDurationMs(fields.ms ?? "");
-      if (ms === null) return { ok: false, why: "Enter a valid duration such as 5 s or 500 ms." };
+      if (ms === null) return { ok: false, why: "Enter a valid duration with its unit, such as 5 s or 500 ms." };
       return { ok: true, node: { ...node, ms } };
     }
     case "set-var": {

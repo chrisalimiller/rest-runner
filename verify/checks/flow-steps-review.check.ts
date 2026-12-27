@@ -239,3 +239,16 @@ test("each field typed in is one Undo step, and Enter without a change is none",
   }
   expect(seen).toEqual(["city=Leeds", "city=b", "a=b"]);
 });
+
+test("a wait on its way to 30 s is never saved as 3 or 30 ms", async ({ app }) => {
+  await open(app, [waits(1000)]);
+  await step(app, 1).getByRole("button", { name: "1 s" }).click();
+  const box = app.root.getByRole("textbox", { name: /Duration/ });
+  await box.fill("");
+  const seen: number[][] = [];
+  for (const key of ["3", "0", "Space", "s"]) {
+    await box.press(key);
+    seen.push(await waitsOf(app));
+  }
+  expect(seen).toEqual([[1000], [1000], [1000], [30_000]]);
+});
