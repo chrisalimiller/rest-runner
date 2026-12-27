@@ -108,6 +108,8 @@ export function RunsList({
   const [scrollTop, setScrollTop] = useState(0);
   const [viewHeight, setViewHeight] = useState(600);
   const pendingFocusId = useRef<string | null>(null);
+  /** A run stopped from its row, whose row is gone until its saved run arrives. */
+  const stoppedId = useRef<string | null>(null);
   const scrollAnchor = useRef<{ id: string; delta: number } | null>(null);
 
   const { items, offsets, totalHeight, selectableIndices, idToIndex } = useMemo(() => {
@@ -120,7 +122,7 @@ export function RunsList({
     const list: ListItem[] = [];
     if (liveRuns.length > 0) {
       list.push({ kind: "heading", key: "h-running", label: "Running" });
-      for (const run of liveRuns) list.push({ kind: "live", key: `live:${run.id}`, run });
+      for (const run of liveRuns) list.push({ kind: "live", key: run.id, run });
     }
 
     let lastDay = "";
@@ -260,6 +262,22 @@ export function RunsList({
     if (el) el.focus();
     else pendingFocusId.current = id;
   }, [selectedId, selectableIndices, items, idToIndex, ensureVisible]);
+
+  useLayoutEffect(() => {
+    const id = stoppedId.current;
+    if (!id) return;
+    const at = document.activeElement;
+    // The person went somewhere else in the meantime.
+    if (at && at !== document.body) {
+      if (at.getAttribute("data-run-id") !== id) stoppedId.current = null;
+      return;
+    }
+    const row = scrollRef.current?.querySelector<HTMLElement>(`[data-run-id="${CSS.escape(id)}"]`);
+    if (row) return row.focus();
+    // A run that was stopped before any result is not saved, so its row does not come back.
+    const timer = setTimeout(() => document.activeElement === document.body && focusSelected(), 1000);
+    return () => clearTimeout(timer);
+  }, [items, focusSelected]);
 
   useEffect(() => {
     listFocusRef.current = focusSelected;
@@ -405,6 +423,10 @@ export function RunsList({
                       aria-label={`Stop ${live.name}`}
                       onClick={(e) => {
                         e.stopPropagation();
+                        // The button goes with the run, and for a moment the row too.
+                        e.currentTarget.closest<HTMLElement>(".runs-row")?.focus();
+                        stoppedId.current = live.id;
+                        onSelect(live.id, "click");
                         onStopLive(live.id);
                       }}
                     >
