@@ -36,7 +36,7 @@ import { sendItem, sendJob, type SendAnswer } from "../../lib/runs/jobs/send";
 import { onRunSaved, running, runSaved, subscribe as subscribeRuns, watch } from "../../lib/runs/registry";
 import { onRunsRemoved } from "../../lib/runs/runStore";
 import { startRun } from "../../lib/runs/startRun";
-import { clearSends, getSend, listSends, MAX_HISTORY, moveHistory, saveSend } from "../../lib/sendStore";
+import { clearSends, getSend, listSends, MAX_HISTORY, moveHistory, publishRecentSends, saveSend } from "../../lib/sendStore";
 import { prepareRequest } from "../../lib/request";
 import { HISTORY_KEY, redactForStorage } from "../../lib/redactStorage";
 import type { Vars } from "../../lib/template";
@@ -245,6 +245,8 @@ export function useRequests({ active }: { /** False while keys belong to somethi
   const tabsRef = useRef(tabs);
   /** The newest sends. Those of this session are whole, the others as the store lists them. */
   const [history, setHistory] = useState<HistoryEntry[]>(() => cleanHistory(load<unknown>(HISTORY_KEY, [])));
+  // Quick open lists them.
+  useEffect(() => publishRecentSends(history), [history]);
   // After a restart each open tab shows its last send again, from the history, instead of an empty response.
   const [runtime, setRuntime] = useState<Record<string, TabRuntime>>(() =>
     Object.fromEntries(

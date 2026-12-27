@@ -33,6 +33,20 @@ export async function getSend(id: string): Promise<HistoryEntry | undefined> {
   return saved?.head.kind === "send" ? saved.head.entry : undefined;
 }
 
+let recent: readonly HistoryEntry[] = [];
+const recentListeners = new Set<() => void>();
+/** The history as the Library has it: the newest sends, with those that could not be saved. */
+export const recentSends = (): readonly HistoryEntry[] => recent;
+export function subscribeRecentSends(listener: () => void): () => void {
+  recentListeners.add(listener);
+  return () => void recentListeners.delete(listener);
+}
+export function publishRecentSends(next: readonly HistoryEntry[]): void {
+  if (next === recent) return;
+  recent = next;
+  for (const l of [...recentListeners]) l();
+}
+
 export interface SendContext {
   environment?: RunSummary["environment"];
   credentials?: readonly string[];

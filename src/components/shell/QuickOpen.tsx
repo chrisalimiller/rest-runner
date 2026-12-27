@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   collectionItems,
   CURL_COMMAND_ID,
@@ -15,7 +15,7 @@ import { commandItems, type Command, type CommandCtx } from "../../lib/commands"
 import { formatKeys, isMacPlatform } from "../../lib/shortcuts";
 import { looksLikeCurl } from "../../lib/curlImport";
 import { listRunPage } from "../../lib/runs/runStore";
-import { listSends } from "../../lib/sendStore";
+import { recentSends, subscribeRecentSends } from "../../lib/sendStore";
 import { resolveSuites } from "../../lib/testing/caseRequest";
 import { libraryStore } from "../../lib/library/libraryStore";
 import { useEscape } from "../useEscape";
@@ -50,16 +50,17 @@ function readStoredItems(): QuickItem[] {
 export function QuickOpen({ onClose, onPick, onClearHistory, commands, ctx }: Props) {
   const [query, setQuery] = useState("");
   const [stored, setItems] = useState<QuickItem[]>(readStoredItems);
-  const items = useMemo(() => [...commandItems(commands, ctx), ...stored], [commands, ctx, stored]);
+  const sends = useSyncExternalStore(subscribeRecentSends, recentSends, recentSends);
+  const items = useMemo(() => [...commandItems(commands, ctx), ...stored, ...historyItems(sends)], [commands, ctx, stored, sends]);
   const mac = isMacPlatform();
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let live = true;
-    Promise.all([listRunPage(undefined, RECENT_RUNS).catch(() => []), listSends().catch(() => [])]).then(([runs, sends]) => {
-      if (live) setItems((list) => [...list.filter((i) => i.kind !== "run" && i.kind !== "history"), ...runItems(runs), ...historyItems(sends)]);
-    });
+    void listRunPage(undefined, RECENT_RUNS)
+      .then((runs) => live && setItems((list) => [...list.filter((i) => i.kind !== "run"), ...runItems(runs)]))
+      .catch(() => {});
     return () => {
       live = false;
     };
@@ -177,10 +178,7 @@ export function QuickOpen({ onClose, onPick, onClearHistory, commands, ctx }: Pr
             <button
               type="button"
               className="link-btn"
-              onClick={() => {
-                onClearHistory();
-                setItems((list) => list.filter((i) => i.kind !== "history"));
-              }}
+              onClick={onClearHistory}
             >
               Clear history
             </button>

@@ -136,7 +136,7 @@ export function readableUrl(url: string): string {
   }
 }
 
-export function historyItems(history: HistoryEntry[]): QuickItem[] {
+export function historyItems(history: readonly HistoryEntry[]): QuickItem[] {
   const secrets = storedSecrets();
   return history.map((h) => [h, maskSentUrl(h.url, h.def, secrets)] as const).map(([h, url]) => ({
     kind: "history",
