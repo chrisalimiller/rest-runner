@@ -96,7 +96,7 @@ export function BlockInspector({
     setFieldIdx(0);
   }, [block.id]);
 
-  // Anchor next to the selected block in the DOM, clamped inside the tool main area and above the status bar.
+  // Anchor next to the selected block, inside the page area: the header above it (inputs, Look up, Save) stays uncovered.
   useLayoutEffect(() => {
     const measure = () => {
       const el = document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(block.id)}"]`);
@@ -110,7 +110,8 @@ export function BlockInspector({
       const r = el.getBoundingClientRect();
       const mainRect = el.closest<HTMLElement>(".tool-main")?.getBoundingClientRect();
       const minLeft = mainRect ? Math.max(EDGE, mainRect.left + EDGE) : EDGE;
-      const topLimit = mainRect ? Math.max(60, mainRect.top + EDGE) : 60;
+      const pageRect = el.closest<HTMLElement>(".build-page-scroll")?.getBoundingClientRect();
+      const topLimit = pageRect ? pageRect.top : 60;
       const availMaxH = Math.max(180, bottomLimit - topLimit);
       const clampedH = Math.min(h, availMaxH);
       let left: number;
@@ -125,7 +126,7 @@ export function BlockInspector({
         left = Math.max(minLeft, Math.min(r.right - PANEL_WIDTH, window.innerWidth - PANEL_WIDTH - EDGE));
         const below = bottomLimit - r.bottom - GAP;
         const above = r.top - GAP - topLimit;
-        top = below >= clampedH || below >= above ? Math.min(r.bottom + GAP, bottomLimit - clampedH) : Math.max(topLimit, r.top - GAP - clampedH);
+        top = Math.max(topLimit, below >= clampedH || below >= above ? Math.min(r.bottom + GAP, bottomLimit - clampedH) : r.top - GAP - clampedH);
       }
       setPos({ left, top, maxHeight: availMaxH });
     };

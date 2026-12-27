@@ -437,6 +437,11 @@ for (const size of [
     expect(inside.y).toBeLessThan(onPage.bottom);
     expect(inside.y + inside.height).toBeGreaterThan(onPage.box.page.top);
 
+    // The new block's settings panel is open, and lies on the page, not on the header's buttons.
+    // Polled: the panel pops in.
+    await expect.poll(async () => (await app.page.locator(".block-inspector").boundingBox())!.y).toBeGreaterThanOrEqual(onPage.box.page.top - 1);
+    await app.root.getByRole("button", { name: "Look up", exact: true }).click({ trial: true });
+
     // The list: from the top of the shell to its bottom, whatever the page is scrolled to.
     await show("Answers");
     const onList = await measure();
