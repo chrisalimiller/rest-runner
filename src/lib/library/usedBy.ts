@@ -12,6 +12,7 @@ import type { SavedSuite } from "../testing/types";
 import type { Tool } from "../tools/types";
 import type { RequestDef } from "../types";
 import type { LibraryState } from "./projects";
+import { readableFlowSteps } from "./useIn";
 
 export type LibrarySlice = Pick<LibraryState, "collections" | "suites" | "flows" | "tools"> & {
   projects?: LibraryState["projects"];
@@ -242,8 +243,10 @@ interface RawFlowStepUse {
 
 const flowsCache = new WeakMap<readonly Flow[], Map<string, RawFlowStepUse[]>>();
 
-/** Assigns 1-based step numbers in walk order from Start (or first Schedule), ignoring triggers and notes. */
+/** Matches the insertion menu for flows that can be read as steps. */
 function stepNumbersOf(flow: Flow): Map<string, number> {
+  const plan = readableFlowSteps(flow);
+  if (plan.readable) return new Map(plan.steps.map(({ nodeId, stepNumber }) => [nodeId, stepNumber]));
   const numbers = new Map<string, number>();
   const byId = new Map(flow.nodes.map((n) => [n.id, n]));
   const outByNode = new Map<string, Flow["edges"]>();

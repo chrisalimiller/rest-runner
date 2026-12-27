@@ -229,6 +229,19 @@ describe("usedBy", () => {
     expect(res.flowSteps[0].takes).toEqual([{ name: "name", from: "Echo a POST" }]);
   });
 
+  it("numbers uses in the same nested order as After step in a readable flow", () => {
+    const { library } = makeFixture();
+    const flow = library.flows[0];
+    const [start, first, used, alternative] = flow.nodes;
+    const branch = { ...newNode("if"), id: "if" };
+    const branching: Flow = {
+      ...flow,
+      nodes: [start, branch, first, used, alternative],
+      edges: [newEdge(start.id, "next", branch.id), newEdge(branch.id, "true", first.id), newEdge(first.id, "passed", used.id), newEdge(branch.id, "false", alternative.id)],
+    };
+    expect(usedBy({ ...library, flows: [branching] }, "r-echo").flowSteps[0].stepNumber).toBe(3);
+  });
+
   it("returns empty uses for an unused request", () => {
     const { library, runs } = makeFixture();
     const res = usedBy(library, "r-unused", { csvRuns: runs });
