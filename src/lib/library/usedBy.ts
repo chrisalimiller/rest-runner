@@ -290,30 +290,33 @@ function indexFlows(flows: readonly Flow[]): Map<string, RawFlowStepUse[]> {
   for (const flow of flows) {
     const flowName = flow.name || "(unnamed flow)";
     const numbers = stepNumbersOf(flow);
-    // Collect variable producers (keeps and set-var) per flow.
-    const producerEntries: { name: string; node: FlowNode; step: number }[] = [];
+    const produces = new Map<string, { names: string[]; node: FlowNode }>();
     for (const n of flow.nodes) {
-      const step = numbers.get(n.id) ?? Number.MAX_SAFE_INTEGER;
-      if (n.type === "run-request") {
-        for (const k of n.keeps ?? []) {
-          const varName = k.name.trim();
-          if (varName) producerEntries.push({ name: varName, node: n, step });
-        }
-      } else if (n.type === "set-var") {
-        const varName = n.name.trim();
-        if (varName) producerEntries.push({ name: varName, node: n, step });
+      const names = (n.type === "run-request" ? (n.keeps ?? []).map((k) => k.name.trim()) : n.type === "set-var" ? [n.name.trim()] : []).filter(Boolean);
+      if (names.length > 0) produces.set(n.id, { names, node: n });
+    }
+    const previous = new Map<string, string | null>();
+    if (produces.size > 0) {
+      // Stop at a branch, merge or loop boundary where a producer may not have run.
+      for (const edge of flow.edges) {
+        const follows = edge.sourceHandle === "next" || edge.sourceHandle === "passed";
+        previous.set(edge.target, follows && !previous.has(edge.target) ? edge.source : null);
       }
     }
-    producerEntries.sort((a, b) => a.step - b.step);
 
     for (const n of flow.nodes) {
       if (n.type !== "run-request" || !n.requestId) continue;
       const myStep = numbers.get(n.id) ?? null;
       const producers = new Map<string, FlowNode>();
-      for (const p of producerEntries) {
-        if (p.node.id === n.id) continue;
-        if (myStep !== null && p.step > myStep) continue;
-        producers.set(p.name, p.node);
+      if (myStep !== null && previous.has(n.id)) {
+        const seen = new Set([n.id]);
+        for (let id = previous.get(n.id); id && !seen.has(id); id = previous.get(id)) {
+          seen.add(id);
+          const producer = produces.get(id);
+          for (const name of producer?.names ?? []) {
+            if (producer && !producers.has(name)) producers.set(name, producer.node);
+          }
+        }
       }
       const explicitTakes: RawFlowTake[] = (n.takes ?? [])
         .filter((t) => t.name.trim() !== "")

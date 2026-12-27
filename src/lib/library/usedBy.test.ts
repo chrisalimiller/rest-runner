@@ -242,6 +242,19 @@ describe("usedBy", () => {
     expect(usedBy({ ...library, flows: [branching] }, "r-echo").flowSteps[0].stepNumber).toBe(3);
   });
 
+  it("does not attribute a step value to a producer on a different branch", () => {
+    const { library } = makeFixture();
+    const flow = library.flows[0];
+    const [start, producer, consumer] = flow.nodes;
+    const branch = { ...newNode("if"), id: "if" };
+    const branching: Flow = {
+      ...flow,
+      nodes: [start, branch, producer, consumer],
+      edges: [newEdge(start.id, "next", branch.id), newEdge(branch.id, "true", producer.id), newEdge(branch.id, "false", consumer.id)],
+    };
+    expect(usedBy({ ...library, flows: [branching] }, "r-echo").flowSteps[0].takes).toEqual([{ name: "name" }]);
+  });
+
   it("returns empty uses for an unused request", () => {
     const { library, runs } = makeFixture();
     const res = usedBy(library, "r-unused", { csvRuns: runs });
