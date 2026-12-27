@@ -98,8 +98,8 @@ test("R21: a run in the list says what its counts are", async ({ app, api }) => 
   await run(app.root);
   await app.root.getByRole("button", { name: "Earlier runs" }).click();
   const row = app.root.locator(".run-row");
-  await app.shot("R21");
   await expect(row).toContainText("4 passed");
+  await app.shot("R21");
   await expect(row).toContainText("2 failed");
   await expect(row.locator("svg")).toHaveCount(2);
   // The list is wider than the panel it opens from, which must not cut it off.

@@ -76,9 +76,9 @@ export function EarlierRuns({ kind, itemId, hidden, onOpen }: Props) {
       <button type="button" className="link-btn small" {...button}>
         Earlier runs
       </button>
-      {open && (
+      {open && rows !== null && (
         <div className="popover-panel" role="dialog" aria-label="Earlier runs" style={place}>
-          {rows !== null && shown.length === 0 && <p className="muted small nav-empty">No saved runs yet.</p>}
+          {shown.length === 0 && <p className="muted small nav-empty">No saved runs yet.</p>}
           <div className="popover-rows">
             {shown.map((r) => (
               <button
