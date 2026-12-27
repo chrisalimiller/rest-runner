@@ -209,9 +209,8 @@ export function lookUp(t: Tool, fresh = false): void {
 }
 
 /** Build's sample: answers to Build's own session. Nothing is saved to history. */
-export function runToolSample(t: Tool): void {
-  const env = sendingTo(t);
-  if (env) void buildSessions.get(t.id).lookup(t, { ...env, findRequest: requestLookup(), send: sendRequest, scripts: requestScriptRunner(), save: async () => {} });
+export function runToolSample(t: Tool, env: EnvironmentDeps): void {
+  void buildSessions.get(t.id).lookup(t, { ...env, findRequest: requestLookup(), send: sendRequest, scripts: requestScriptRunner(), save: async () => {} });
 }
 
 /** Makes a tool from a saved request, or fills the blank one given. It stays a draft until Save; a new tool is in the library, still empty. */

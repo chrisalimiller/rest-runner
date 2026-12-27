@@ -1,0 +1,59 @@
+import type { Tool } from "../../src/lib/tools/types";
+import { expect, test } from "../check";
+
+const tool: Tool = {
+  id: "edit-review",
+  name: "Inventory lookup",
+  description: "",
+  inputs: [{ name: "id", label: "Item ID", kind: "text", default: "7" }],
+  calls: [
+    { id: "read", name: "Read item", requestId: "get-person", mappings: { id: { input: "id" } }, write: false },
+    { id: "write", name: "Add item", requestId: "add-person", mappings: {}, write: true },
+  ],
+  blocks: [
+    { id: "item", type: "fields", title: "Item", callId: "read", fields: [{ path: "$.name", label: "Name", format: "text" }], row: 0, span: 12 },
+    { id: "add", type: "action", title: "Add item", callId: "write", fields: [], row: 1, span: 12 },
+  ],
+  settings: { environment: { kind: "follow" }, runOnOpen: false, keepHistory: true },
+};
+
+for (const trigger of ["button", "input"] as const) {
+  test(`editing Look up from the ${trigger} sends only reads to the confirmed environment`, async ({ app, api }) => {
+    api.on("GET /production/people/7", { json: { name: "Production item" } });
+    api.on("GET /local/people/7", { json: { name: "Local item" } });
+    api.on("POST /production/people", { json: {} });
+    api.on("POST /local/people", { json: {} });
+    await app.page.setViewportSize({ width: 1280, height: 820 });
+    await app.open({ section: "tools", environment: "production", tools: [tool] });
+    await app.root.getByRole("button", { name: "Edit", exact: true }).click();
+    const input = app.root.getByRole("textbox", { name: "Item ID" });
+    await input.fill("7");
+    if (trigger === "input") await input.press("Enter");
+    else await app.root.getByRole("button", { name: /^Look up/ }).click();
+    const dialog = app.page.getByRole("dialog", { name: /on Production\?$/ });
+    await expect(dialog).toBeVisible();
+    await app.command("Environment: Local");
+    expect(api.calls).toEqual([]);
+    await dialog.getByRole("button", { name: "Look up on Production" }).click();
+    await expect.poll(() => api.calls).toEqual(["GET /production/people/7"]);
+  });
+}
+
+test("Retry sends only the failed read", async ({ app, api }) => {
+  api.on("GET /local/people/7", { status: 500, json: {} });
+  api.on("GET /local/people", { json: [{ name: "Other item" }] });
+  api.on("POST /local/people", { json: {} });
+  const twoReads = {
+    ...tool,
+    calls: [...tool.calls, { id: "other", name: "Other items", requestId: "list-people", mappings: {}, write: false }],
+  };
+  await app.page.setViewportSize({ width: 1280, height: 820 });
+  await app.open({ section: "tools", tools: [twoReads] });
+  await app.root.getByRole("button", { name: "Edit", exact: true }).click();
+  await app.root.getByRole("button", { name: "Look up", exact: true }).click();
+  await expect(app.root.getByText("Returned 500")).toBeVisible();
+  api.on("GET /local/people/7", { json: { name: "Recovered item" } });
+  await app.root.getByRole("button", { name: "Retry", exact: true }).first().click();
+  await expect(app.root.locator('[data-block-id="item"]')).toContainText("Recovered item");
+  expect(api.calls).toEqual(["GET /local/people/7", "GET /local/people", "GET /local/people/7"]);
+});

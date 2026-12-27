@@ -296,7 +296,7 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
   const runEditLookup = (t: Tool) => {
     const env = sendingTo(t);
     if (!env) return;
-    sampleConfirm.startOrAsk(env.environment, "Look up", t.name, () => runToolSample(t));
+    sampleConfirm.startOrAsk(env.environment, "Look up", t.name, () => runToolSample(t, env));
   };
 
   const askToConfirm = (t: Tool, callId: string, env: EnvironmentDeps, g: WriteGuard | null): Promise<boolean> => {
