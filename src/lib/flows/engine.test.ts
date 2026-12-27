@@ -830,3 +830,16 @@ describe("a value that cannot be kept", () => {
     expect(run.stepList[1].notes).toEqual(["The request passed, but the step failed because a value could not be kept.", "city is not in the answer."]);
   });
 });
+
+describe("which value fills a placeholder", () => {
+  it("is the take, else the variable, else the CSV column, else the environment, also inside a take", async () => {
+    const server = fakeServer(() => ({ status: 200 }), 0);
+    const req = savedRequest("Get", "https://{{host}}/x?a={{a}}&b={{b}}&c={{c}}&d={{d}}");
+    const loop = { ...newNode("loop"), data: { name: "r.csv", text: "a,b,c\ncsv,csv,csv" } } as FlowNode;
+    const setA = { ...newNode("set-var"), name: "a", value: "var" } as FlowNode;
+    const setB = { ...newNode("set-var"), name: "b", value: "var" } as FlowNode;
+    const step = { ...runRequestNode(req), takes: [{ name: "a", value: "take" }, { name: "d", value: "{{a}}-{{c}}-{{host}}" }] } as FlowNode;
+    await runFlow(flowOf([setA, setB, loop, step], [[setA, "next", setB], [setB, "next", loop], [loop, "row", step]]), ctxOf(server.send, [], [req], { envVars: { host: "api.test", a: "env", b: "env", c: "env" } }));
+    expect(server.urls()).toEqual(["https://api.test/x?a=take&b=var&c=csv&d=var-csv-api.test"]);
+  });
+});
