@@ -291,8 +291,9 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
   );
 
   const visibleLive = useMemo(
-    () => runningRuns.filter((r) => matchesLive(r, filter, normalizedQuery)),
-    [runningRuns, filter, normalizedQuery],
+    // The run just started from here stays with its Stop, whatever the filter or search says.
+    () => runningRuns.filter((r) => r.id === pendingSelectId || matchesLive(r, filter, normalizedQuery)),
+    [runningRuns, filter, normalizedQuery, pendingSelectId],
   );
 
   // Scan older pages progressively when Failed or Search has few matches in the loaded pages.
@@ -383,12 +384,9 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
     if (visibleLive.some((r) => r.id === pendingSelectId)) return;
     const stillSaving = unsettledLiveRuns().some((r) => r.id === pendingSelectId);
     if (stillSaving) return;
+    // Released also when the run is saved but the filter does not show it.
     const timer = setTimeout(() => {
-      void mergeTopPage(filter).finally(() => {
-        if (!pagesRef.current.some((r) => r.id === pendingSelectId)) {
-          setPendingSelectId((cur) => (cur === pendingSelectId ? null : cur));
-        }
-      });
+      void mergeTopPage(filter).finally(() => setPendingSelectId((cur) => (cur === pendingSelectId ? null : cur)));
     }, 350);
     return () => clearTimeout(timer);
   }, [pendingSelectId, visibleLive, visibleSaved, filter, mergeTopPage]);
