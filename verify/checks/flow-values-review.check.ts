@@ -48,8 +48,8 @@ async function run(app: App) {
   await expect(app.root.getByRole("button", { name: "Open report" })).toBeVisible();
 }
 
-async function download(app: App, button: string, to: string) {
-  const [file] = await Promise.all([app.page.waitForEvent("download"), app.root.getByRole("button", { name: button, exact: true }).click()]);
+async function download(app: App, button: string, to: string, role: "button" | "menuitem" = "button") {
+  const [file] = await Promise.all([app.page.waitForEvent("download"), app.page.getByRole(role, { name: button, exact: true }).click()]);
   await file.saveAs(to);
   return readFileSync(to, "utf8");
 }
@@ -87,7 +87,8 @@ for (const how of ["keep", "script"] as const) {
       const html = (await download(app, "Export HTML report", info.outputPath("r.html"))).includes(TOKEN);
       const csv = (await download(app, "Export CSV report", info.outputPath("r.csv"))).includes(TOKEN);
       await app.root.getByRole("button", { name: "Back to flow" }).click();
-      const flowFile = (await download(app, "Export", info.outputPath("flows.json"))).includes(TOKEN);
+      await app.root.getByRole("button", { name: "Flow actions" }).click();
+      const flowFile = (await download(app, "Export", info.outputPath("flows.json"), "menuitem")).includes(TOKEN);
       const seen = { live, stored, report, log, html, csv, flowFile };
       console.log(how, use, JSON.stringify(seen));
       // Kept and set by a script are masked in the same places. A token that no credential carries is not known as one.
