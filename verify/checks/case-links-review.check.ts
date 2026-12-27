@@ -40,21 +40,101 @@ async function deleteSuite(app: App) {
   await app.page.getByRole("menuitem", { name: "Delete suite" }).click();
 }
 
+const edited = { collections: people({ ...list, url: "{{baseUrl}}/people/v2" }), flows: [flowOf("list-people")], suites: [copies({ ...list, url: "{{baseUrl}}/people/v2" })] };
+const withList = [{ collectionName: "People", folderPath: [], node: saved(list) }];
+const choose = (app: App, name: string, file: object) => app.page.getByRole("dialog", { name: "Import" }).locator("input[type=file]").setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+
+/** The dialog slides its steps in, which a picture would catch halfway. */
+async function shotOfDialog(app: App, name: string) {
+  const inside = app.page.getByRole("dialog", { name: "Import" }).locator(".dlg-section").last();
+  let last = "";
+  await expect.poll(async () => {
+    const [was, box] = [last, JSON.stringify(await inside.boundingBox())];
+    last = box;
+    return was === box;
+  }, { intervals: [150] }).toBe(true);
+  await app.shot(name);
+}
+
+/** Imports a flow that is here, with the older version of its request. */
+async function keepBoth(app: App, picture?: string) {
+  await app.command("Import…");
+  const dialog = app.page.getByRole("dialog", { name: "Import" });
+  await choose(app, "nightly.flow.json", { app: "rest-runner", kind: "flows", version: 1, exportedAt: "", flows: [flowOf("list-people")], suites: [], requests: withList });
+  await dialog.getByRole("button", { name: "Review" }).click();
+  await dialog.getByText("Keep both", { exact: true }).click();
+  if (picture) await shotOfDialog(app, `keep-both-review-${picture}`);
+  await dialog.getByRole("button", { name: /^Import \d/ }).click();
+  await expect(dialog.getByRole("heading", { name: "Import finished" })).toBeVisible();
+  if (picture) await shotOfDialog(app, `keep-both-summary-${picture}`);
+  return dialog;
+}
+
+for (const theme of ["dark", "light"] as const)
+  for (const [width, height] of [[1280, 800], [900, 600]] as const)
+    test(`the summary of Keep both, ${theme}, ${width}`, async ({ app }) => {
+      await app.page.setViewportSize({ width, height });
+      await app.open({ ...edited, theme });
+      const dialog = await keepBoth(app, `${theme}-${width}`);
+      await expect(dialog.getByText('Added 1 request that came with "nightly.flow.json".')).toBeVisible();
+    });
+
+/** A suites file whose case links to the request as it was, while the one here was edited. */
+const suitesFile = (id: string) => ({
+  app: "rest-runner", kind: "test-suites", version: 3, exportedAt: "",
+  suites: [suite(id, "From a colleague", [{ ...testCase("k", "Reads people", "", []), request: { kind: "linked", requestId: "list-people", overrides: {} } } as never])],
+  requests: withList,
+});
+
+test("an import of suites says which requests stay as they are, and which were added", async ({ app }) => {
+  await app.open(edited);
+  await app.command("Import…");
+  const dialog = app.page.getByRole("dialog", { name: "Import" });
+  await choose(app, "colleague.json", suitesFile("theirs"));
+  await dialog.getByRole("button", { name: "Review" }).click();
+  await dialog.getByRole("button", { name: /^Import \d/ }).click();
+  await expect(dialog.getByRole("heading", { name: "Import finished" })).toBeVisible();
+  await shotOfDialog(app, "kept-summary");
+  await expect(dialog.getByText('Left 1 request here as it is. The test cases from "colleague.json" keep what is different.')).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  expect(await urls(app)).toEqual(["{{baseUrl}}/people/v2"]);
+});
+
+test("the import in Testing says the same, in full", async ({ app }) => {
+  await app.open({ ...edited, section: "testing" });
+  await app.root.locator("input[type=file]").first().setInputFiles({ name: "again.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(suitesFile("again"))) });
+  await app.page.setViewportSize({ width: 900, height: 600 });
+  await expect(app.page.getByText(/^Imported again\.json/).first()).toBeVisible();
+  await app.shot("kept-notice-900");
+  const text = app.page.locator(".toast-text").filter({ hasText: "Imported again.json: 1 added, 0 updated. Left 1 request here as it is. The test cases keep what is different." });
+  await expect(text).toBeVisible();
+  expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), "nothing is cut off").toBe(true);
+  await app.open({ collections: [], section: "testing" });
+  await app.root.locator("input[type=file]").first().setInputFiles({ name: "new.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(suitesFile("new"))) });
+  await expect(app.page.locator(".toast").getByText("Imported new.json: 1 added, 0 updated. Added 1 request that came with it.")).toBeVisible();
+});
+
+test("a case that a start cannot read comes back from the old text, and a notice says so once", async ({ app }) => {
+  const broken = { ...copies(list), cases: [{ ...copies(list).cases[0], request: { kind: "unknown" } }] };
+  await app.open({ collections: people(list), suites: [broken as never], more: { "test-suites.before-links": [copies(list)] } });
+  const notice = app.page.locator(".toast").filter({ hasText: 'The test case "List people" could not be read. It is back as it was before the last update, without later changes. Check it before you run it.' });
+  await app.page.setViewportSize({ width: 900, height: 600 });
+  // The start has stored what it read.
+  await expect.poll(async () => JSON.stringify(await app.stored("test-suites"))).not.toContain("unknown");
+  await app.shot("restored-case-900");
+  await expect(notice).toBeVisible();
+  await expect.poll(() => links(app)).toEqual([{ kind: "linked", requestId: "list-people", overrides: {} }]);
+  await app.start();
+  // This start read all, so it gave the old text up.
+  await expect.poll(() => app.stored("test-suites.before-links")).toBeNull();
+  await expect(notice).toHaveCount(0);
+});
+
 test("Keep both leaves a request alone that was edited here", async ({ app, api }) => {
   api.on("GET /local/people", { json: [] });
   api.on("GET /local/people/v2", { json: [] });
-  await app.open({ collections: people({ ...list, url: "{{baseUrl}}/people/v2" }), flows: [flowOf("list-people")], suites: [copies({ ...list, url: "{{baseUrl}}/people/v2" })] });
-  await app.command("Import…");
-  const dialog = app.page.getByRole("dialog", { name: "Import" });
-  const file = { app: "rest-runner", kind: "flows", version: 1, exportedAt: "", flows: [flowOf("list-people")], suites: [], requests: [{ collectionName: "People", folderPath: [], node: saved(list) }] };
-  await dialog.locator("input[type=file]").setInputFiles({ name: "nightly.flow.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
-  await dialog.getByRole("button", { name: "Review" }).click();
-  await dialog.getByText("Keep both", { exact: true }).click();
-  await app.shot("keep-both-review");
-  await dialog.getByRole("button", { name: /^Import \d/ }).click();
-  await expect(dialog.getByRole("heading", { name: "Import finished" })).toBeVisible();
-  await app.shot("keep-both-summary");
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await app.open(edited);
+  await (await keepBoth(app)).getByRole("button", { name: "Done" }).click();
   expect(await urls(app)).toEqual(["{{baseUrl}}/people/v2", "{{baseUrl}}/people"]);
 
   // Each flow sends its own version.
@@ -82,13 +162,9 @@ test("a header that is changed and changed back follows the saved request again"
   expect(await links(app)).toEqual([{ kind: "linked", requestId: "list-people", overrides: {} }]);
 });
 
-test("a first start without room for two texts: an edited request reaches its case, also after a restart", async ({ app, api }) => {
-  api.on("GET /local/people", { json: [] });
-  api.on("GET /local/new", { json: [] });
-  await app.open({ collections: people(list, add), suites: [], more: { expanded: ["people"] } });
-  // 0.3 stored whole requests. The rest of the storage is in use.
-  await app.page.goto(`${new URL(app.page.url()).origin}/__rr/blank`);
-  await app.page.evaluate((text) => {
+/** Stores suites as 0.3 did and leaves `room` characters. The app must not be open. */
+const fillStorage = (app: App, suites: TestSuite[], room: number) =>
+  app.page.evaluate(([text, left]) => {
     localStorage.setItem("rest-runner.test-suites", text);
     localStorage.setItem("rest-runner.test-open-suite", '"smoke"');
     let fill = "";
@@ -100,8 +176,37 @@ test("a first start without room for two texts: an edited request reaches its ca
         // Too large: try half.
       }
     }
-    localStorage.setItem("fill", fill.slice(300));
-  }, JSON.stringify([copies(list)]));
+    localStorage.setItem("fill", fill.slice(left));
+  }, [JSON.stringify(suites), room] as const);
+
+test("an edited request is refused, and says so, when the links of the cases do not fit", async ({ app }) => {
+  await app.open({ collections: people(list, add), suites: [], more: { expanded: ["people"] } });
+  await app.page.goto(`${new URL(app.page.url()).origin}/__rr/blank`);
+  // Cases with their own request are longer in the new form.
+  const own = suite("own", "Own", Array.from({ length: 200 }, (_, i) => ({ ...testCase(`o${i}`, `Own ${i}`, "", []), request: { ...structuredClone(add), id: `x${i}` } })));
+  await fillStorage(app, [copies(list), own], 300);
+  await app.start();
+  await app.root.getByRole("treeitem", { name: /List people/ }).click();
+  await app.root.getByRole("textbox", { name: "URL" }).fill("{{baseUrl}}/new");
+  await app.page.keyboard.press("Control+s");
+  await expect(app.page.getByRole("alert").filter({ hasText: "Could not save: collections. Your changes are still here but not stored." })).toBeVisible();
+  await app.shot("refused-links");
+  expect(await urls(app)).toEqual(["{{baseUrl}}/people", "{{baseUrl}}/people"]);
+  // With room again, the retry stores the edit, and the case follows it after a restart.
+  await app.page.evaluate(() => localStorage.removeItem("fill"));
+  await app.page.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => urls(app)).toContain("{{baseUrl}}/new");
+  await app.start();
+  expect((await links(app))[0]).toEqual({ kind: "linked", requestId: "list-people", overrides: {} });
+});
+
+test("a first start without room for two texts: an edited request reaches its case, also after a restart", async ({ app, api }) => {
+  api.on("GET /local/people", { json: [] });
+  api.on("GET /local/new", { json: [] });
+  await app.open({ collections: people(list, add), suites: [], more: { expanded: ["people"] } });
+  // 0.3 stored whole requests. The rest of the storage is in use.
+  await app.page.goto(`${new URL(app.page.url()).origin}/__rr/blank`);
+  await fillStorage(app, [copies(list)], 300);
   await app.start();
   await app.root.getByRole("treeitem", { name: /List people/ }).click();
   await app.root.getByRole("textbox", { name: "URL" }).fill("{{baseUrl}}/new");
