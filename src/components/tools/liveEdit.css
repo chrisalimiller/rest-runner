@@ -6,7 +6,8 @@
   min-height: 0;
   display: flex;
   flex-direction: row;
-  overflow: hidden;
+  /* clip, not hidden: focus and scrollIntoView must never move the list and the page together. */
+  overflow: clip;
 }
 
 .tool-live-shell.editing-tabs {
@@ -17,6 +18,10 @@
   flex: none;
   padding: 0 16px;
   border-bottom: 1px solid var(--border-muted);
+}
+
+.tool-live-shell.editing-tabs .answers-panel-wrap {
+  flex: 1;
 }
 
 .tool-live-shell.editing-tabs .answers-panel {

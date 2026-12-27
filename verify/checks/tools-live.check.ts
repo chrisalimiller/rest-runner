@@ -390,3 +390,59 @@ test("a field is dragged onto a block and onto Drop here, and calls are added, m
   await act("Remove call");
   await expect(names).toHaveText(["Subscriber", "Account", "Invoices", "Suspend"]);
 });
+
+for (const size of [
+  { width: 900, height: 600 },
+  { width: 1280, height: 820 },
+]) {
+  test(`after adding a table at the end at ${size.width}x${size.height}, the list and the page scroll on their own and the header stays`, async ({ app, api }) => {
+    stubSubscriberApi(api);
+    await app.page.setViewportSize(size);
+    await app.open({ section: "tools", theme: "light", collections, tools: [subscriberTool(true)], more: { "tool-open": "sub-360", "tools-mode": "use" } });
+    await app.root.getByRole("button", { name: "Look up", exact: true }).click();
+    await expect(app.root.getByText("Ada Lovelace")).toBeVisible();
+    await app.root.getByRole("button", { name: "Edit", exact: true }).click();
+
+    // A narrow pane shows the list and the page as two tabs.
+    const tabs = app.root.getByRole("tablist", { name: "Editing panels" });
+    const show = async (name: "Answers" | "Page") => {
+      if (await tabs.count()) await tabs.getByRole("tab", { name }).click();
+    };
+    await show("Answers");
+    await app.root.locator('[data-answer-call="c-inv"][data-answer-path="$.invoices"]').click();
+    await show("Page");
+    const table = app.root.locator(".build-block").last();
+    await expect(table).toContainText("INV-1");
+    await table.evaluate((el) => el.scrollIntoView({ block: "center" }));
+
+    const measure = () =>
+      app.root.locator(".tool-live-shell").evaluate((shell) => {
+        const box = (selector: string) => shell.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
+        const s = shell.getBoundingClientRect();
+        const strip = shell.querySelector(".tool-edit-tabs")?.getBoundingClientRect();
+        let scrolled = 0;
+        for (let el: Element | null = shell; el; el = el.parentElement) scrolled += el.scrollTop;
+        return { top: strip ? strip.bottom : s.top, bottom: s.bottom, scrolled, box: { list: box(".answers-panel"), head: box(".tool-use-head"), page: box(".build-page-scroll") } };
+      });
+
+    // The page: its header is in place and the rest of the height is its own scroller, holding the table.
+    const onPage = await measure();
+    expect(onPage.scrolled).toBe(0);
+    expect(onPage.box.head.top).toBeGreaterThanOrEqual(onPage.top - 1);
+    expect(Math.abs(onPage.box.page.bottom - onPage.bottom)).toBeLessThanOrEqual(1);
+    const scroller = await app.root.locator(".build-page-scroll").evaluate((el) => ({ over: el.scrollHeight - el.clientHeight, style: getComputedStyle(el).overflowY }));
+    expect(scroller.style).toBe("auto");
+    expect(scroller.over).toBeGreaterThan(0);
+    const inside = (await table.boundingBox())!;
+    expect(inside.y).toBeLessThan(onPage.bottom);
+    expect(inside.y + inside.height).toBeGreaterThan(onPage.box.page.top);
+
+    // The list: from the top of the shell to its bottom, whatever the page is scrolled to.
+    await show("Answers");
+    const onList = await measure();
+    expect(onList.scrolled).toBe(0);
+    expect(Math.abs(onList.box.list.top - onList.top)).toBeLessThanOrEqual(1);
+    expect(Math.abs(onList.box.list.bottom - onList.bottom)).toBeLessThanOrEqual(1);
+    await expect(app.root.getByRole("heading", { name: "Answers you can add" })).toBeInViewport();
+  });
+}
