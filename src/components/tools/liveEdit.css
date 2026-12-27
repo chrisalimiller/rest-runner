@@ -310,7 +310,8 @@
 
 .answers-val {
   margin-left: auto;
-  flex: 0 1 116px;
+  flex: 0 1 auto;
+  max-width: 108px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -648,8 +649,9 @@
 }
 
 .bi-col-row select {
-  width: 108px;
-  height: calc(26px * var(--ui-scale));
+  width: 112px;
+  height: calc(28px * var(--ui-scale));
+  padding-block: 0;
   font-size: var(--fs-xs);
 }
 

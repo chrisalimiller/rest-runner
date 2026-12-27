@@ -61,31 +61,34 @@ export function BlockInspector({
     setFieldIdx(0);
   }, [block.id]);
 
-  // Anchor next to the selected block in the DOM, clamped inside the viewport.
+  // Anchor next to the selected block in the DOM, clamped inside the tool main area and above the status bar.
   useLayoutEffect(() => {
     const measure = () => {
       const el = document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(block.id)}"]`);
       const h = box.current?.offsetHeight ?? 260;
-      const maxHeight = Math.max(180, window.innerHeight - EDGE * 2);
+      const bottomLimit = window.innerHeight - 48;
+      const maxHeight = Math.max(180, bottomLimit - EDGE);
       if (!el) {
         setPos({ left: Math.max(EDGE, window.innerWidth - PANEL_WIDTH - EDGE), top: 120, maxHeight });
         return;
       }
       const r = el.getBoundingClientRect();
+      const mainRect = el.closest<HTMLElement>(".tool-main")?.getBoundingClientRect();
+      const minLeft = mainRect ? Math.max(EDGE, mainRect.left + EDGE) : EDGE;
       const clampedH = Math.min(h, maxHeight);
       let left: number;
       let top: number;
       if (r.right + GAP + PANEL_WIDTH + EDGE <= window.innerWidth) {
         left = r.right + GAP;
-        top = Math.max(EDGE, Math.min(r.top, window.innerHeight - clampedH - EDGE));
-      } else if (r.left - GAP - PANEL_WIDTH >= EDGE) {
+        top = Math.max(EDGE, Math.min(r.top, bottomLimit - clampedH));
+      } else if (r.left - GAP - PANEL_WIDTH >= minLeft) {
         left = r.left - GAP - PANEL_WIDTH;
-        top = Math.max(EDGE, Math.min(r.top, window.innerHeight - clampedH - EDGE));
+        top = Math.max(EDGE, Math.min(r.top, bottomLimit - clampedH));
       } else {
-        left = Math.max(EDGE, Math.min(r.right - PANEL_WIDTH, window.innerWidth - PANEL_WIDTH - EDGE));
-        const below = window.innerHeight - r.bottom - GAP - EDGE;
+        left = Math.max(minLeft, Math.min(r.right - PANEL_WIDTH, window.innerWidth - PANEL_WIDTH - EDGE));
+        const below = bottomLimit - r.bottom - GAP;
         const above = r.top - GAP - EDGE;
-        top = below >= clampedH || below >= above ? Math.min(r.bottom + GAP, window.innerHeight - clampedH - EDGE) : Math.max(EDGE, r.top - GAP - clampedH);
+        top = below >= clampedH || below >= above ? Math.min(r.bottom + GAP, bottomLimit - clampedH) : Math.max(EDGE, r.top - GAP - clampedH);
       }
       setPos({ left, top, maxHeight });
     };

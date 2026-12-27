@@ -838,7 +838,7 @@ function AddBlockBar({
           </button>
         )}
         {sections.length > 0 && onTabsChange && (
-          <label className="check small build-tabs-toggle" title="Show sections as tabs in Use mode instead of stacked collapsible sections">
+          <label className="check small build-tabs-toggle" title="Show sections as tabs instead of stacked collapsible sections">
             <input type="checkbox" checked={sectionsAsTabs === true} onChange={(e) => onTabsChange(e.target.checked)} />
             <span>Tabs in Use</span>
           </label>

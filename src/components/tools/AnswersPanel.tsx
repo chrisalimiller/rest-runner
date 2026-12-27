@@ -316,6 +316,9 @@ function CallAnswersSection({
   const hasSuggestions = !!def && !call.write && suggestionsForCall(call, result).length > 0;
   const menuItems: MenuItem[] = [
     { label: "Call settings…", onSelect: () => onCallSettings(call.id) },
+    ...(parsed.kind === "json" && result?.response
+      ? [{ label: rawView ? "Show field list" : "Pick from JSON", onSelect: () => setRawView((v) => !v) }]
+      : []),
     { label: "Move up", disabled: index === 0, onSelect: () => onChange(moveCall(tool, call.id, "up")) },
     { label: "Move down", disabled: index >= total - 1, onSelect: () => onChange(moveCall(tool, call.id, "down")) },
     ...(hasSuggestions ? [{ label: "Suggest views…", onSelect: () => onCallSettings(call.id) }] : []),
@@ -458,16 +461,13 @@ function CallAnswersSection({
 
           {parsed.kind === "json" && visible && (
             <>
-              {result?.response && (
-                <div className="answers-view-row">
-                  <button type="button" className="link-btn small" onClick={() => setRawView((v) => !v)}>
-                    {rawView ? "Show field list" : "Pick from JSON"}
-                  </button>
-                </div>
-              )}
-
               {rawView && result?.response ? (
                 <div className="answers-raw-picker">
+                  <div className="answers-view-row">
+                    <button type="button" className="link-btn small" onClick={() => setRawView(false)}>
+                      Show field list
+                    </button>
+                  </div>
                   <ValuePicker
                     answer={result.response}
                     mask={mask}

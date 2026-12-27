@@ -106,7 +106,7 @@ function stubOk(api: { on(call: string, reply: { status?: number; json?: unknown
 
 async function settleAnimations(page: Page) {
   await page.evaluate(async () => {
-    const anims = document.getAnimations({ subtree: true }).filter((a) => a.playState === "running");
+    const anims = document.getAnimations().filter((a) => a.playState === "running");
     await Promise.allSettled(anims.map((a) => a.finished));
   });
   await page.waitForTimeout(150);
@@ -145,7 +145,7 @@ for (const theme of ["light", "dark"] as const) {
         await settleAnimations(app.page);
         await app.shot(`selected-${suffix}`);
 
-        const closeConnect = app.page.getByRole("dialog").getByRole("button", { name: "Close" });
+        const closeConnect = app.page.getByRole("dialog").getByRole("button", { name: "Close", exact: true });
         if (await closeConnect.isVisible()) await closeConnect.click();
         await app.root.getByRole("button", { name: "Add block", exact: true }).click();
         await app.page.getByRole("option", { name: /^Table/ }).click();
