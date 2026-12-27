@@ -4,7 +4,7 @@ import { compileCaptureRules, evaluateCaptures, type CaptureRule } from "../../c
 import type { CsvData } from "../../csv";
 import { environmentVars, type Environment } from "../../environments";
 import { sendRequest } from "../../http";
-import { redactRunForStorage, usableSecrets, withEncodedForms, withhold } from "../../redactStorage";
+import { usableSecrets, withEncodedForms, withhold } from "../../redactStorage";
 import { textOnly } from "../../responseBody";
 import { buildRun, savedEntry, type RunInput } from "../../run";
 import { captureRunEnvironment, captureRunValues, type RunEnvironment } from "../../runEnvironment";
@@ -13,6 +13,7 @@ import { storedSecrets } from "../../secrets";
 import { cellsById, wholeAnswers, type RowSink } from "../../sheet/results";
 import type { Vars } from "../../template";
 import type { RequestDef } from "../../types";
+import { unsavedHider } from "../../unsavedValues";
 import { csvRecord, itemKey, type RunCounts } from "../record";
 import { runSaved, type RunJob } from "../registry";
 import { addRunColumn, deleteRuns, RunWriter } from "../runStore";
@@ -170,16 +171,20 @@ export function csvJob(plan: CsvPlan, env: Environment | null, scriptVars: Vars)
           const rowUnsaved = unsaved.size ? [...unsaved].map((name) => r.vars[name]).filter((v): v is string => typeof v === "string" && v !== "") : [];
           const rowNeedles = rowUnsaved.length ? withEncodedForms(usableSecrets(rowUnsaved)) : [];
           const rowSecrets = rowNeedles.length ? usableSecrets([...secretsNow(), ...rowNeedles]) : secretsNow();
-          const outcome = rowNeedles.length ? redactRunForStorage({ outcome: r.outcome }, rowNeedles, []).outcome : r.outcome;
+          const hide = unsavedHider(rowUnsaved);
+          const outcome = hide ? hide(r.outcome) : r.outcome;
           let entry = savedEntry({ ...r, outcome }, options, def, compiled, rowSecrets);
           if (unsaved.size) {
             const { values, withheld } = withhold(entry.vars, [], entry.withheld, (name) => unsaved.has(name) && entry.vars[name] !== "");
             if (withheld.length) entry = { ...entry, vars: values, withheld };
-            if (rowNeedles.length) entry = redactRunForStorage(entry, rowNeedles, []);
+            if (hide) {
+              const { preScript, postScript, scriptVars, notes, captures } = entry;
+              entry = { ...entry, ...hide({ notes, ...(preScript && { preScript }), ...(postScript && { postScript }), ...(scriptVars && { scriptVars }), ...(captures && { captures }) }) };
+            }
           }
           if (plan.sink) {
             const picked = waiting ?? [];
-            const late = evaluateCaptures(compileCaptureRules(picked), r.outcome.ok ? r.outcome.response : null, rowSecrets);
+            const late = evaluateCaptures(compileCaptureRules(picked), outcome.ok ? outcome.response : null, rowSecrets);
             plan.sink.add(id, entry, { ...cellsById(plan.rules, entry.captures), ...cellsById(picked, late) }, outcome);
           }
           writer.add({ key: itemKey.row(r.index), item: entry }, { ...counts });
