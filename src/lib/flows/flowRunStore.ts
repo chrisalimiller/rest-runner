@@ -11,7 +11,7 @@ export async function listFlowRuns(): Promise<FlowRunSummary[]> {
 }
 
 /** Puts the steps of a saved run together again. `cut`: when and why the app closed in the middle. */
-function joinSteps(parts: readonly FlowPart[], cut?: { finishedAt: string; error: string }): FlowStep[] {
+export function joinSteps(parts: readonly FlowPart[], cut?: { finishedAt: string; error: string }): FlowStep[] {
   const cases = parts.filter((p): p is SavedCase => "part" in p && p.part === "case");
   const rows = parts.filter((p): p is SavedRow => "part" in p && p.part === "row");
   const steps = parts

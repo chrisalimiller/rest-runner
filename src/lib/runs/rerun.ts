@@ -1,0 +1,436 @@
+import { environmentVars, type Environment } from "../environments";
+import { validateFlow } from "../flows/validate";
+import { libraryStore, type LibraryState } from "../library/libraryStore";
+import { requestPlaceholders } from "../request";
+import type { RunEntry } from "../run";
+import { captureRunEnvironment } from "../runEnvironment";
+import { SECRET_MASK } from "../secrets";
+import { requestFinder, resolveSuite } from "../testing/caseRequest";
+import { resolveToolEnvironment } from "../tools/environment";
+import { metricsRecorder } from "../tools/metrics";
+import { metricsSink, notifyMetrics } from "../tools/metricsStore";
+import { toolSessions } from "../tools/session";
+import { csvJob } from "./jobs/csv";
+import { flowJob } from "./jobs/flow";
+import { lookupJob } from "./jobs/lookup";
+import { sendJob } from "./jobs/send";
+import { suiteJob } from "./jobs/suite";
+import type { RunJob, RunKind } from "./registry";
+import type { SavedRun } from "./runStore";
+
+export interface RerunAction {
+  label: string;
+  askWhat: string;
+  buildJob: () => RunJob<RunKind>;
+}
+
+export interface RerunPlan {
+  label: string;
+  askWhat: string;
+  targetName: string;
+  env: Environment | null;
+  canRun: boolean;
+  disabledReason?: string;
+  note?: string;
+  buildJob?: () => RunJob<RunKind>;
+  secondary?: RerunAction;
+}
+
+function containsMask(value: unknown): boolean {
+  if (typeof value === "string") return value.includes(SECRET_MASK);
+  if (Array.isArray(value)) return value.some(containsMask);
+  if (value && typeof value === "object") return Object.values(value).some(containsMask);
+  return false;
+}
+
+function resolveRunEnvironment(
+  saved: SavedRun,
+  environments: readonly Environment[],
+  activeEnvId: string | null,
+): { ok: true; env: Environment | null } | { ok: false; reason: string } {
+  const { environmentId, environmentName } = saved.run.summary.environment;
+  if (environmentId === null) return { ok: true, env: null };
+  if (environmentId === undefined) {
+    return { ok: true, env: environments.find((e) => e.id === activeEnvId) ?? null };
+  }
+  const found = environments.find((e) => e.id === environmentId);
+  if (!found) {
+    return { ok: false, reason: `Environment "${environmentName || environmentId}" is missing.` };
+  }
+  return { ok: true, env: found };
+}
+
+function disabledPlan(label: string, askWhat: string, targetName: string, env: Environment | null, disabledReason: string): RerunPlan {
+  return { label, askWhat, targetName, env, canRun: false, disabledReason };
+}
+
+/**
+ * Plans how to re-run any saved run through `startRun(..., { ask: true })`.
+ * Uses the live item when it still exists, or the saved copy only if everything it reaches still exists
+ * and no secret was masked out. Never sends a masked or withheld value.
+ */
+export function planRerun(
+  saved: SavedRun,
+  library: LibraryState,
+  environments: readonly Environment[],
+  activeEnvId: string | null,
+): RerunPlan {
+  const findRequest = requestFinder(library.collections);
+  const { head, items, run } = saved;
+  const { summary } = run;
+
+  if (head.kind === "lookup") {
+    const record = head.run;
+    const liveTool = library.tools.find((t) => t.id === record.toolId);
+    const tool = liveTool ?? head.tool;
+    const targetName = tool?.name || record.toolName || "Lookup";
+
+    if (!tool) {
+      return disabledPlan("Look up again", "Look up", targetName, null, `Tool "${targetName}" was deleted.`);
+    }
+    if (!liveTool && summary.definitionMasked) {
+      return disabledPlan(
+        "Look up again",
+        "Look up",
+        targetName,
+        null,
+        `Tool "${targetName}" was deleted and its saved copy had a secret masked out.`,
+      );
+    }
+    const missingCall = tool.calls.find((c) => !c.write && !findRequest(c.requestId));
+    if (missingCall) {
+      return disabledPlan(
+        "Look up again",
+        "Look up",
+        targetName,
+        null,
+        `Cannot look up: the request for "${missingCall.name}" is missing.`,
+      );
+    }
+
+    const fallbackEnvId = summary.environment.environmentId === undefined ? activeEnvId : summary.environment.environmentId;
+    const resolvedEnv = resolveToolEnvironment(tool, environments, fallbackEnvId);
+    if (!resolvedEnv.usable) {
+      return disabledPlan(
+        "Look up again",
+        "Look up",
+        targetName,
+        null,
+        `Locked environment "${resolvedEnv.environmentId}" is missing.`,
+      );
+    }
+    const env = resolvedEnv.environment;
+    const envVars = environmentVars(env);
+
+    // Check withheld inputs (correction 26: never send a mask).
+    const inputs: Record<string, string> = {};
+    const withheld = new Set(record.withheld ?? []);
+    const missingInputs: string[] = [];
+    for (const [key, val] of Object.entries(record.inputs)) {
+      if (withheld.has(key) || val.includes(SECRET_MASK)) {
+        if (key in envVars) inputs[key] = envVars[key];
+        else missingInputs.push(key);
+      } else {
+        inputs[key] = val;
+      }
+    }
+    for (const key of withheld) {
+      if (!(key in record.inputs)) {
+        if (key in envVars) inputs[key] = envVars[key];
+        else missingInputs.push(key);
+      }
+    }
+    if (missingInputs.length > 0) {
+      return disabledPlan(
+        "Look up again",
+        "Look up",
+        targetName,
+        env,
+        `Input ${missingInputs.map((k) => `"${k}"`).join(", ")} was not kept (it held a secret) and is not in the environment.`,
+      );
+    }
+
+    const note = !liveTool ? "Using saved copy (tool was deleted)." : undefined;
+    return {
+      label: "Look up again",
+      askWhat: "Look up",
+      targetName,
+      env,
+      canRun: true,
+      note,
+      buildJob: () => {
+        const session = toolSessions.get(tool.id);
+        for (const [k, v] of Object.entries(inputs)) session.setInput(k, v);
+        const envDeps = {
+          environment: env,
+          envVars,
+          ...captureRunEnvironment(env),
+          environmentId: env?.id ?? null,
+        };
+        const recordMetrics = metricsRecorder(
+          metricsSink,
+          () => {},
+          (id) => notifyMetrics(id),
+          () => new Set(libraryStore.get().tools.map((t) => t.id)),
+        );
+        return lookupJob(tool, envDeps, {
+          findRequest,
+          record: recordMetrics,
+        });
+      },
+    };
+  }
+
+  const envResult = resolveRunEnvironment(saved, environments, activeEnvId);
+  const env = envResult.ok ? envResult.env : null;
+  const envVars = environmentVars(env);
+
+  switch (head.kind) {
+    case "send": {
+      const reqId = summary.subject.kind === "send" ? summary.subject.requestId : null;
+      const liveReq = reqId ? findRequest(reqId) : null;
+      const def = liveReq ?? head.entry.def;
+      const targetName = def.name || "Untitled request";
+      if (!envResult.ok) return disabledPlan("Send again", "Send", targetName, null, envResult.reason);
+      if (!liveReq && (summary.definitionMasked || containsMask(def))) {
+        return disabledPlan(
+          "Send again",
+          "Send",
+          targetName,
+          env,
+          "A secret was masked out of this request, so it cannot be sent again.",
+        );
+      }
+      const note = reqId && !liveReq ? "Using saved copy (request was deleted)." : undefined;
+      return {
+        label: "Send again",
+        askWhat: "Send",
+        targetName,
+        env,
+        canRun: true,
+        note,
+        buildJob: () =>
+          sendJob(`rerun-${run.id}`, def, env, {
+            vars: () => ({}),
+            onAnswer: () => {},
+            onSaved: () => {},
+          }),
+      };
+    }
+
+    case "csv": {
+      const csvRun = head.run;
+      const reqId = csvRun.requestId ?? csvRun.request.id;
+      const liveReq = findRequest(reqId);
+      const def = liveReq ?? csvRun.request;
+      const targetName = def.name || csvRun.requestName;
+      const entries = [...(items as RunEntry[])].sort((a, b) => a.index - b.index);
+      const failedEntries = entries.filter((e) => e.failed);
+      const primaryEntries = failedEntries.length > 0 ? failedEntries : entries;
+      const primaryLabel =
+        failedEntries.length > 0
+          ? `Run ${failedEntries.length} failed ${failedEntries.length === 1 ? "row" : "rows"}`
+          : "Run again";
+      const primaryAsk =
+        failedEntries.length > 0
+          ? `Run ${failedEntries.length} failed ${failedEntries.length === 1 ? "row" : "rows"}`
+          : `Run ${entries.length} ${entries.length === 1 ? "request" : "requests"}`;
+
+      if (!envResult.ok) return disabledPlan(primaryLabel, primaryAsk, targetName, null, envResult.reason);
+      if (!liveReq && (summary.definitionMasked || containsMask(def))) {
+        return disabledPlan(
+          primaryLabel,
+          primaryAsk,
+          targetName,
+          env,
+          "This request was deleted and its saved copy had a secret masked out.",
+        );
+      }
+      if (primaryEntries.length === 0) {
+        return disabledPlan(primaryLabel, primaryAsk, targetName, env, "This run has no saved rows to re-run.");
+      }
+
+      const prepareRows = (subset: RunEntry[]) => {
+        const usable: { index: number; row: Record<string, string> }[] = [];
+        const blocked: { rowNumber: number; columns: string[] }[] = [];
+        for (const e of subset) {
+          const withheld = new Set(e.withheld ?? []);
+          const cleanRow: Record<string, string> = {};
+          const missingCols: string[] = [];
+          for (const [k, v] of Object.entries(e.vars)) {
+            if (withheld.has(k) || v.includes(SECRET_MASK)) {
+              if (!(k in envVars)) missingCols.push(k);
+              // When in envVars, omit from row so runBatch fills from live envVars without sending a mask.
+            } else {
+              cleanRow[k] = v;
+            }
+          }
+          for (const k of withheld) {
+            if (!(k in e.vars) && !(k in envVars)) missingCols.push(k);
+          }
+          if (missingCols.length > 0) {
+            blocked.push({ rowNumber: e.index + 1, columns: [...new Set(missingCols)] });
+          } else {
+            usable.push({ index: e.index, row: cleanRow });
+          }
+        }
+        return { usable, blocked };
+      };
+
+      const primaryPrepared = prepareRows(primaryEntries);
+      if (primaryPrepared.usable.length === 0) {
+        const first = primaryPrepared.blocked[0];
+        const reason = first
+          ? `Row ${first.rowNumber} needs ${first.columns.join(", ")} again (not kept in saved runs).`
+          : "No rows can be re-run without withheld values.";
+        return disabledPlan(primaryLabel, primaryAsk, targetName, env, reason);
+      }
+
+      const buildCsvJob = (subset: { index: number; row: Record<string, string> }[], isFailedRerun: boolean) => {
+        const rows = subset.map((s) => s.row);
+        const indices = subset.map((s) => s.index);
+        const headers = csvRun.columns.length ? csvRun.columns : Object.keys(rows[0] ?? {});
+        const known = new Set([...headers, ...Object.keys(envVars)]);
+        const missing = requestPlaceholders(def).filter((p) => !known.has(p));
+        return csvJob(
+          {
+            def,
+            options: csvRun.options,
+            rules: [],
+            file: {
+              name: csvRun.csvName,
+              id: csvRun.csvId ?? "",
+              data: { headers, rows, delimiter: ",", warnings: [] },
+            },
+            rows,
+            indices,
+            ...(isFailedRerun ? { rerunOf: run.id } : {}),
+            missing,
+          },
+          env,
+          {},
+        );
+      };
+
+      const notes: string[] = [];
+      if (!liveReq) notes.push("Using saved copy (request was deleted).");
+      if (primaryPrepared.blocked.length > 0) {
+        const first = primaryPrepared.blocked[0];
+        notes.push(
+          primaryPrepared.blocked.length === 1
+            ? `Row ${first.rowNumber} needs ${first.columns.join(", ")} again and will not be sent.`
+            : `${primaryPrepared.blocked.length} rows need withheld values (starting with row ${first.rowNumber}: ${first.columns.join(", ")}) and will not be sent.`,
+        );
+      }
+
+      let secondary: RerunAction | undefined;
+      if (failedEntries.length > 0 && entries.length > failedEntries.length) {
+        const allPrepared = prepareRows(entries);
+        if (allPrepared.usable.length > 0) {
+          secondary = {
+            label: `Run all ${entries.length} rows`,
+            askWhat: `Run ${allPrepared.usable.length} ${allPrepared.usable.length === 1 ? "request" : "requests"}`,
+            buildJob: () => buildCsvJob(allPrepared.usable, false),
+          };
+        }
+      }
+
+      return {
+        label: primaryLabel,
+        askWhat: primaryAsk,
+        targetName,
+        env,
+        canRun: true,
+        note: notes.length ? notes.join(" ") : undefined,
+        buildJob: () => buildCsvJob(primaryPrepared.usable, failedEntries.length > 0),
+        secondary,
+      };
+    }
+
+    case "suite": {
+      const liveSaved = library.suites.find((s) => s.id === head.run.suiteId);
+      const targetName = liveSaved?.name || head.run.suiteName;
+      if (!envResult.ok) return disabledPlan("Run suite again", "Run suite", targetName, null, envResult.reason);
+      if (liveSaved) {
+        const resolved = resolveSuite(liveSaved, findRequest);
+        return {
+          label: "Run suite again",
+          askWhat: "Run suite",
+          targetName: resolved.name,
+          env,
+          canRun: true,
+          buildJob: () => suiteJob(resolved, env),
+        };
+      }
+      // Deleted suite: correction 27 — use saved copy only if everything it reaches still exists and nothing was masked.
+      if (summary.definitionMasked || containsMask(head.run.suite)) {
+        return disabledPlan(
+          "Run suite again",
+          "Run suite",
+          targetName,
+          env,
+          `Suite "${targetName}" was deleted and its saved copy had a secret masked out.`,
+        );
+      }
+      for (const c of head.run.suite.cases) {
+        if (c.sourceRequestId && !findRequest(c.sourceRequestId)) {
+          return disabledPlan(
+            "Run suite again",
+            "Run suite",
+            targetName,
+            env,
+            `Suite "${targetName}" was deleted and the request for "${c.name}" is missing.`,
+          );
+        }
+      }
+      return {
+        label: "Run suite again",
+        askWhat: "Run suite",
+        targetName,
+        env,
+        canRun: true,
+        note: "Using saved copy (suite was deleted).",
+        buildJob: () => suiteJob(head.run.suite, env),
+      };
+    }
+
+    case "flow": {
+      const liveFlow = library.flows.find((f) => f.id === head.run.flowId);
+      const flow = liveFlow ?? head.run.flow;
+      const targetName = flow.name || head.run.flowName;
+      if (!envResult.ok) return disabledPlan("Run flow again", "Run flow", targetName, null, envResult.reason);
+      if (!liveFlow && (summary.definitionMasked || containsMask(flow))) {
+        return disabledPlan(
+          "Run flow again",
+          "Run flow",
+          targetName,
+          env,
+          `Flow "${targetName}" was deleted and its saved copy had a secret masked out.`,
+        );
+      }
+      const resolvedSuites = library.suites.map((s) => resolveSuite(s, findRequest));
+      const problems = validateFlow(flow, resolvedSuites, findRequest, {
+        environmentIds: environments.map((e) => e.id),
+      });
+      const firstError = problems.find((p) => p.level === "error");
+      if (firstError) {
+        return disabledPlan(
+          "Run flow again",
+          "Run flow",
+          targetName,
+          env,
+          !liveFlow ? `Flow "${targetName}" was deleted and cannot run: ${firstError.message}` : firstError.message,
+        );
+      }
+      return {
+        label: "Run flow again",
+        askWhat: "Run flow",
+        targetName,
+        env,
+        canRun: true,
+        note: !liveFlow ? "Using saved copy (flow was deleted)." : undefined,
+        buildJob: () => flowJob(flow, env),
+      };
+    }
+  }
+}

@@ -1,4 +1,9 @@
+import { joinSteps } from "./flows/flowRunStore";
+import type { FlowPart } from "./flows/types";
 import { durationOf, runStats, statusLabel, type Run, type RunEntry, type RunSummary } from "./run";
+import type { SavedRun } from "./runs/runStore";
+import type { CaseResult } from "./testing/types";
+import type { CallResult, EachResult } from "./tools/types";
 
 /** A call counts as slower when it takes at least this much longer than before AND at least SLOWER_MIN_MS more. */
 export const SLOWER_RATIO = 1.5;
@@ -303,4 +308,311 @@ export function diffJson(before: string, after: string, cap = 100): JsonDiff {
   walk(a, b, "", changes, cap + 1);
   const capped = changes.length > cap;
   return { ok: true, changes: capped ? changes.slice(0, cap) : changes, capped };
+}
+
+// ---- Generalized comparison for all five run kinds (plan-traces section 7) ----
+
+export interface CompareItem {
+  /** Stable match key: "send", row index (CSV), case+iteration (Suite), node+row+count (Flow), call+item (Lookup). */
+  key: string;
+  label: string;
+  failed: boolean;
+  status: string;
+  ms: number;
+  body: string | null;
+  truncated?: boolean;
+}
+
+export interface ItemChange {
+  key: string;
+  label: string;
+  base: CompareItem | null;
+  current: CompareItem | null;
+  baseStatus: string;
+  currentStatus: string;
+  baseMs: number | null;
+  currentMs: number | null;
+  regression: boolean;
+  fix: boolean;
+  slower: boolean;
+  faster: boolean;
+  statusChanged: boolean;
+  onlyIn: "base" | "current" | null;
+  kind: ChangeKind;
+}
+
+export interface GenericComparison {
+  summary: CompareSummary;
+  changes: ItemChange[];
+  compared: number;
+  unchanged: number;
+  counts: Comparison["counts"];
+  warnings: string[];
+}
+
+function callFailed(call: Pick<CallResult, "status" | "graphqlErrors"> & { state: EachResult["state"] }): boolean {
+  return call.state === "network-error" || (call.state === "done" && ((call.status ?? 0) >= 400 || !!call.graphqlErrors?.length));
+}
+
+function callStatusText(call: Pick<CallResult, "status" | "graphqlErrors"> & { state: EachResult["state"] }): string {
+  if (call.state === "network-error") return "Error";
+  if (call.state === "skipped") return "Skipped";
+  if (call.state === "stopped") return "Stopped";
+  if (call.graphqlErrors?.length) return "GraphQL error";
+  return call.status !== undefined ? String(call.status) : "Done";
+}
+
+function caseStatusText(r: CaseResult): string {
+  if (!r.outcome) return "Not sent";
+  if (!r.outcome.ok) return "Error";
+  if (!r.passed && r.checks.some((c) => !c.passed)) return `${r.outcome.response.status} (check failed)`;
+  return String(r.outcome.response.status);
+}
+
+/** Extracts `CompareItem`s for any run kind, using the matching keys from plan-traces section 7 (CSV by rowIndex). */
+export function extractCompareItems(saved: SavedRun): CompareItem[] {
+  const { head, items, run } = saved;
+  switch (head.kind) {
+    case "send": {
+      const { entry } = head;
+      const failed = entry.status === null || entry.status >= 400 || !!entry.notSent;
+      const status = entry.notSent ? "Not sent" : entry.status === null ? "Error" : String(entry.status);
+      return [
+        {
+          key: "send",
+          label: `${entry.method} ${entry.def.name || entry.url}`,
+          failed,
+          status,
+          ms: entry.durationMs ?? 0,
+          body: entry.response?.body ?? null,
+        },
+      ];
+    }
+    case "csv": {
+      const entries = [...(items as RunEntry[])].sort((a, b) => a.index - b.index);
+      return entries.map((e) => ({
+        key: String(e.index),
+        label: `Row ${e.index + 1}`,
+        failed: e.failed,
+        status: statusLabel(e.outcome, e.sent),
+        ms: durationOf(e.outcome),
+        body: e.outcome.ok ? e.outcome.response.body : null,
+        truncated: isTruncated(e),
+      }));
+    }
+    case "suite": {
+      const results = items as CaseResult[];
+      return results.map((r) => {
+        const phase = r.phase ?? "each";
+        const iter = head.run.iterations > 1 ? ` · #${r.iteration + 1}` : "";
+        return {
+          key: `${phase}:${r.iteration}:${r.caseIndex}:${r.caseId}`,
+          label: `${r.caseName}${iter}`,
+          failed: !r.passed,
+          status: caseStatusText(r),
+          ms: r.durationMs,
+          body: r.outcome?.ok ? r.outcome.response.body : null,
+        };
+      });
+    }
+    case "flow": {
+      const cut = run.summary.state.at === "broken" ? run.summary.state : undefined;
+      const steps = joinSteps(items as FlowPart[], cut);
+      const seen = new Map<string, number>();
+      return steps.map((step) => {
+        const baseKey = `${step.nodeId}:${step.row ?? ""}`;
+        const occ = seen.get(baseKey) ?? 0;
+        seen.set(baseKey, occ + 1);
+        const call = step.child?.results.length === 1 ? step.child.results[0] : undefined;
+        const body = call?.outcome?.ok ? call.outcome.response.body : null;
+        const status =
+          step.status === "failed"
+            ? call?.outcome?.ok
+              ? String(call.outcome.response.status)
+              : "Failed"
+            : step.status === "cancelled"
+              ? "Stopped"
+              : call?.outcome?.ok
+                ? String(call.outcome.response.status)
+                : "Passed";
+        const suffix = step.row !== undefined ? ` (row ${step.row + 1})` : occ > 0 ? ` (#${occ + 1})` : "";
+        return {
+          key: `${baseKey}:${occ}`,
+          label: `${step.label}${suffix}`,
+          failed: step.status === "failed",
+          status,
+          ms: step.durationMs,
+          body,
+        };
+      });
+    }
+    case "lookup": {
+      const calls = items as CallResult[];
+      const out: CompareItem[] = [];
+      for (const call of calls) {
+        if (call.each && call.each.length > 0) {
+          call.each.forEach((each, idx) => {
+            out.push({
+              key: `${call.callId}:${idx}`,
+              label: `${call.name} · ${each.key || `item ${idx + 1}`}`,
+              failed: callFailed(each),
+              status: callStatusText(each),
+              ms: each.durationMs ?? 0,
+              body: each.response?.body ?? null,
+            });
+          });
+        } else {
+          out.push({
+            key: call.callId,
+            label: call.name,
+            failed: callFailed(call),
+            status: callStatusText(call),
+            ms: call.durationMs ?? 0,
+            body: call.response?.body ?? null,
+          });
+        }
+      }
+      return out;
+    }
+  }
+}
+
+export function classifyCompareItem(
+  base: CompareItem | null,
+  current: CompareItem | null,
+  compareBodyWhenSingle = false,
+): ItemChange | null {
+  if (!base && !current) return null;
+  const key = (current ?? base)!.key;
+  const label = (current ?? base)!.label;
+  const baseStatus = base ? base.status : "";
+  const currentStatus = current ? current.status : "";
+  const baseMs = base ? base.ms : null;
+  const currentMs = current ? current.ms : null;
+  const out: ItemChange = {
+    key,
+    label,
+    base,
+    current,
+    baseStatus,
+    currentStatus,
+    baseMs,
+    currentMs,
+    regression: false,
+    fix: false,
+    slower: false,
+    faster: false,
+    statusChanged: false,
+    onlyIn: !base ? "current" : !current ? "base" : null,
+    kind: "status",
+  };
+  if (!base || !current) {
+    out.kind = base ? "missing" : "new";
+    return out;
+  }
+  out.statusChanged = statusClassLabel(baseStatus) !== statusClassLabel(currentStatus);
+  if (!base.failed && current.failed) out.regression = true;
+  else if (base.failed && !current.failed) out.fix = true;
+  else if (out.statusChanged) {
+    const diff = severity(currentStatus) - severity(baseStatus);
+    if (diff > 0) out.regression = true;
+    else if (diff < 0) out.fix = true;
+  }
+  out.slower = isSlower(base.ms, current.ms);
+  out.faster = isFaster(base.ms, current.ms);
+  const bodyChanged = compareBodyWhenSingle && base.body !== null && current.body !== null && base.body !== current.body;
+  if (!out.regression && !out.fix && !out.statusChanged && !out.slower && !out.faster && !bodyChanged) return null;
+  out.kind = out.regression ? "regression" : out.fix ? "fix" : out.statusChanged ? "status" : out.slower ? "slower" : out.faster ? "faster" : "status";
+  return out;
+}
+
+/** Compares any two saved runs of the same kind. `base` is the reference run. */
+export function compareAnyRuns(base: SavedRun, current: SavedRun): GenericComparison {
+  const baseItems = extractCompareItems(base);
+  const currentItems = extractCompareItems(current);
+  const baseMap = new Map(baseItems.map((i) => [i.key, i]));
+  const currentMap = new Map(currentItems.map((i) => [i.key, i]));
+  const orderedKeys = [...new Set([...currentItems.map((i) => i.key), ...baseItems.map((i) => i.key)])];
+
+  const isSingleSend = base.head.kind === "send" && current.head.kind === "send";
+  const changes: ItemChange[] = [];
+  let compared = 0;
+  for (const k of orderedKeys) {
+    const b = baseMap.get(k) ?? null;
+    const c = currentMap.get(k) ?? null;
+    if (b && c) compared++;
+    const ch = classifyCompareItem(b, c, isSingleSend);
+    if (ch) changes.push(ch);
+  }
+
+  const basePassed = baseItems.filter((i) => !i.failed).length;
+  const baseFailed = baseItems.length - basePassed;
+  const currentPassed = currentItems.filter((i) => !i.failed).length;
+  const currentFailed = currentItems.length - currentPassed;
+  const baseMs = baseItems.map((i) => i.ms);
+  const currentMs = currentItems.map((i) => i.ms);
+  const avg = (arr: number[]) => (arr.length ? Math.round(arr.reduce((s, n) => s + n, 0) / arr.length) : 0);
+
+  const summary: CompareSummary = {
+    baseCompleted: baseItems.length,
+    currentCompleted: currentItems.length,
+    passed: delta(basePassed, currentPassed),
+    failed: delta(baseFailed, currentFailed),
+    avgMs: delta(avg(baseMs), avg(currentMs)),
+    p50Ms: delta(percentile(baseMs, 50), percentile(currentMs, 50)),
+    p95Ms: delta(percentile(baseMs, 95), percentile(currentMs, 95)),
+  };
+
+  const warnings: string[] = [];
+  if (base.head.kind === "csv" && current.head.kind === "csv") {
+    const bRun = base.head.run;
+    const cRun = current.head.run;
+    const names = bRun.csvName === cRun.csvName ? "" : ` (${bRun.csvName} and ${cRun.csvName})`;
+    const byRow = "Rows are matched by row number, so they may not be the same inputs.";
+    if (!bRun.csvId || !cRun.csvId) {
+      warnings.push(`It is not known whether the runs used the same CSV data${names}, because a run was saved before this was recorded. ${byRow}`);
+    } else if (bRun.csvId !== cRun.csvId) {
+      warnings.push(`The runs used different CSV data${names}. ${byRow}`);
+    }
+    if (bRun.method !== cRun.method || bRun.urlTemplate !== cRun.urlTemplate) {
+      warnings.push("The runs were made with different request URLs or methods, so differences may come from the request itself.");
+    }
+  } else if (base.head.kind === "lookup" && current.head.kind === "lookup") {
+    if (JSON.stringify(base.head.run.inputs) !== JSON.stringify(current.head.run.inputs)) {
+      warnings.push("The lookups used different inputs, so differences may reflect different records.");
+    }
+  }
+  if (base.run.summary.state.at === "broken" || current.run.summary.state.at === "broken" || (base.run.summary.state.at === "ended" && base.run.summary.state.how !== "completed") || (current.run.summary.state.at === "ended" && current.run.summary.state.how !== "completed")) {
+    warnings.push("At least one run did not finish, so some items are missing.");
+  }
+  const trunc = [...baseItems, ...currentItems].filter((i) => i.truncated).length;
+  if (trunc) warnings.push(`${trunc} saved ${trunc === 1 ? "response was" : "responses were"} cut short, so body differences for those items may be incomplete.`);
+
+  return {
+    summary,
+    changes,
+    compared,
+    unchanged: compared - changes.filter((c) => !c.onlyIn).length,
+    counts: {
+      regressions: changes.filter((c) => c.regression).length,
+      fixes: changes.filter((c) => c.fix).length,
+      slower: changes.filter((c) => c.slower).length,
+      onlyBase: changes.filter((c) => c.onlyIn === "base").length,
+      onlyCurrent: changes.filter((c) => c.onlyIn === "current").length,
+    },
+    warnings,
+  };
+}
+
+export function filterItemChanges(changes: ItemChange[], filter: CompareFilter): ItemChange[] {
+  switch (filter) {
+    case "regressions":
+      return changes.filter((c) => c.regression);
+    case "fixes":
+      return changes.filter((c) => c.fix);
+    case "slower":
+      return changes.filter((c) => c.slower);
+    default:
+      return changes;
+  }
 }
