@@ -91,6 +91,13 @@ it("moves the old history over, and its 30 days begin then", async () => {
   expect((await listSends()).map((h) => h.id)).toEqual(["new", "old"]);
 });
 
+it("moves later sends even if an old duration is invalid", async () => {
+  stored.set("rest-runner.history", JSON.stringify([{ ...old("new", 1), durationMs: "bad" }, old("old", 2)]));
+  await moveHistory();
+  expect((await listSends()).map((h) => h.id)).toEqual(["new", "old"]);
+  expect((await getSend("new"))?.durationMs).toBeUndefined();
+});
+
 it("clears every send, and Undo brings them back", async () => {
   stored.set("rest-runner.history", JSON.stringify([old("old", 40)]));
   await moveHistory();

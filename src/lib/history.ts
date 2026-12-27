@@ -109,6 +109,7 @@ export function cleanHistory(x: unknown): HistoryEntry[] {
       method: def.method,
       url: typeof h.url === "string" ? h.url : def.url,
       status: typeof h.status === "number" ? h.status : null,
+      durationMs: typeof h.durationMs === "number" && h.durationMs >= 0 && Number.isFinite(new Date(Date.parse(h.sentAt) + h.durationMs).getTime()) ? h.durationMs : undefined,
       response: response as HistoryEntry["response"],
       notSent: h.notSent === true ? true : undefined,
       unfilledPlaceholders: Array.isArray(h.unfilledPlaceholders) && h.unfilledPlaceholders.every((name) => typeof name === "string") ? h.unfilledPlaceholders : undefined,
