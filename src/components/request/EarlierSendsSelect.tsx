@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { earlierSendLabel, earlierSendTone, sendTooltip, whenLabel, type EarlierSend } from "../../lib/earlierSends";
 import { moveIndex } from "../../lib/listbox";
 import { ExitDiv } from "../ExitDiv";
@@ -36,6 +36,16 @@ export function EarlierSendsSelect({ items, currentId, envName, history, onOpen 
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const option = document.getElementById(`${id}-${active}`);
+    const list = option?.parentElement;
+    if (!option || !list) return;
+    const bottom = option.offsetTop + option.offsetHeight;
+    if (option.offsetTop < list.scrollTop) list.scrollTop = active === 0 ? 0 : option.offsetTop;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+  }, [open, active, id]);
 
   if (items.length === 0) return null;
 
