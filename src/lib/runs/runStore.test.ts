@@ -12,7 +12,7 @@ import { SECRET_MASK } from "../secrets";
 import { configureSecretStore, createFakeBackend, initSecretStore, isHydrated, resetSecretStoreForTests, setBackend, setSecrets, whenFlushed } from "../secretStore";
 import { newSuite } from "../testing/suites";
 import { buildTestRun, type TestRun } from "../testing/testRun";
-import { deleteTestRun, getTestRun, lastTestRunOf, listTestRuns, saveTestRun } from "../testing/testRunStore";
+import { deferDeleteTestRun, getTestRun, lastTestRunOf, listTestRuns, saveTestRun } from "../testing/testRunStore";
 import type { CaseResult } from "../testing/types";
 import { getLookup, saveLookup } from "../tools/lookupStore";
 import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
@@ -158,7 +158,11 @@ describe("saving and reading", () => {
     // What FlowsApp does after it saved the flow run.
     await saveTestRun(report!);
     expect(await listTestRuns()).toHaveLength(4);
-    await deleteTestRun("old-flow:2");
+    const deletion = deferDeleteTestRun("old-flow:2")!;
+    expect((await listTestRuns())[0].id).toBe("old-flow:1");
+    deletion.undo();
+    expect((await listTestRuns())[0].id).toBe("old-flow:2");
+    await deferDeleteTestRun("old-flow:2")!.commit();
     expect((await listTestRuns())[0].id).toBe("old-flow:1");
     expect((await getFlowRun("old-flow"))!.stepList).toHaveLength(3);
     await deleteFlowRun("old-flow");

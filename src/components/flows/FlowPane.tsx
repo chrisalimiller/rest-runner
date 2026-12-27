@@ -21,7 +21,7 @@ import { getActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/active
 
 import { stepStatusCode } from "../../lib/flows/flowReport";
 import { activeEdgeIds } from "../../lib/flows/progress";
-import { deleteFlowRun, getFlowRun, listFlowRuns } from "../../lib/flows/flowRunStore";
+import { getFlowRun, listFlowRuns } from "../../lib/flows/flowRunStore";
 import { nodeLabel, shownSteps } from "../../lib/flows/flows";
 import { readFlowItems } from "../../lib/flows/items";
 import { useLibrary } from "../../lib/library/libraryStore";
@@ -129,7 +129,7 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
     refreshRuns();
     return onRunSaved((kind) => kind === "flow" && refreshRuns());
   }, [refreshRuns]);
-  const runDelete = useDeferredDelete(deleteFlowRun, refreshRuns);
+  const runDelete = useDeferredDelete(refreshRuns);
 
   const saved = flows.find((f) => f.id === flowId) ?? null;
   const flow = viewed ? viewed.flow : saved;

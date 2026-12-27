@@ -1,5 +1,5 @@
 import { cutRow, listing, OWN_STEP, suiteRecord, type RunHead, type RunItems, type RunSummary, type StoredListing } from "../runs/record";
-import { appendPieces, deleteListing, deleteRuns, listListings, readRun, type SavedRun } from "../runs/runStore";
+import { appendPieces, deferDeleteListing, deferDeleteRuns, listListings, readRun, type SavedRun } from "../runs/runStore";
 import { flowSuiteRun, parseFlowSuiteRunId } from "../flows/shareRuns";
 import { getFlowRun } from "../flows/flowRunStore";
 import { buildTestRun, sortResults, type TestRun, type TestRunSummary } from "./testRun";
@@ -41,9 +41,11 @@ export async function getTestRun(id: string): Promise<TestRun | undefined> {
   return testRunFromSaved(await readRun(id));
 }
 
-export async function deleteTestRun(id: string): Promise<void> {
+export function deferDeleteTestRun(id: string) {
   const inFlow = parseFlowSuiteRunId(id);
-  await (inFlow ? deleteListing(inFlow.flowRunId, inFlow.step) : deleteRuns([id]));
+  if (inFlow) return deferDeleteListing(inFlow.flowRunId, inFlow.step);
+  const deletion = deferDeleteRuns([id]);
+  return deletion.count > 0 ? deletion : undefined;
 }
 
 export function suiteListings(head: RunHead, _items: unknown, summary: RunSummary): StoredListing[] {

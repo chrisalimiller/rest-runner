@@ -76,16 +76,14 @@ function removePendingDelete(token: string): void {
   writePendingDeletes(existing.filter((e) => e.token !== token));
 }
 
-const deferredBatches = new Map<string, { ids: string[]; clear?: PendingClearRule; keepPinned: boolean }>();
+const deferredBatches = new Map<string, PendingDeleteEntry>();
 let pagehideInstalled = false;
 
 function flushDeferredDeletes(): void {
   if (deferredBatches.size === 0) return;
   const existing = readPendingDeletes();
   const byToken = new Map(existing.map((e) => [e.token, e]));
-  for (const [token, batch] of deferredBatches) {
-    byToken.set(token, batch.clear ? { token, clear: batch.clear, keepPinned: batch.keepPinned } : { token, ids: batch.ids, keepPinned: batch.keepPinned });
-  }
+  for (const [token, batch] of deferredBatches) byToken.set(token, batch);
   writePendingDeletes([...byToken.values()]);
 }
 
@@ -550,7 +548,7 @@ export async function readRun(id: string): Promise<SavedRun | undefined> {
 }
 
 /** Up to `limit` records of an index, the last key first. */
-function newest<T>(source: IDBIndex, range: IDBKeyRange | null, limit: number, runIdOf: (record: T) => string): Promise<T[]> {
+function newest<T>(source: IDBIndex, range: IDBKeyRange | null, limit: number, visible: (record: T) => boolean): Promise<T[]> {
   return new Promise((resolve, reject) => {
     const found: T[] = [];
     const req = source.openCursor(range, "prev");
@@ -558,7 +556,8 @@ function newest<T>(source: IDBIndex, range: IDBKeyRange | null, limit: number, r
     req.onsuccess = () => {
       const cursor = req.result;
       if (!cursor) return resolve(found);
-      if (!clearing.has(runIdOf(cursor.value as T))) found.push(cursor.value as T);
+      const record = cursor.value as T;
+      if (visible(record)) found.push(record);
       if (found.length < limit) cursor.continue();
       else resolve(found);
     };
@@ -569,7 +568,7 @@ function newest<T>(source: IDBIndex, range: IDBKeyRange | null, limit: number, r
 export async function listRunPage(after?: Pick<StoredRun, "startedAt" | "id">, limit = PAGE): Promise<StoredRun[]> {
   const db = await openRuns();
   const range = after ? IDBKeyRange.upperBound([after.startedAt, after.id], true) : null;
-  return newest<StoredRun>(db.transaction(RUNS).objectStore(RUNS).index(BY_START), range, limit, (r) => r.id);
+  return newest<StoredRun>(db.transaction(RUNS).objectStore(RUNS).index(BY_START), range, limit, (r) => !clearing.has(r.id));
 }
 
 function collectFromList(
@@ -617,7 +616,7 @@ export async function listRunPageByKind(kind: RunKind, after?: Pick<StoredRun, "
 /** Pinned runs, newest start first, read through the pin index without scanning unpinned runs. */
 export async function listPinnedRuns(limit = PAGE): Promise<StoredRun[]> {
   const db = await openRuns();
-  const rows = await newest<StoredRun>(db.transaction(RUNS).objectStore(RUNS).index(BY_PIN), null, limit, (r) => r.id);
+  const rows = await newest<StoredRun>(db.transaction(RUNS).objectStore(RUNS).index(BY_PIN), null, limit, (r) => !clearing.has(r.id));
   return rows.sort((a, b) => b.startedAt.localeCompare(a.startedAt) || b.id.localeCompare(a.id));
 }
 
@@ -692,7 +691,8 @@ export async function listListings(list: string, limit = PAGE): Promise<StoredLi
   const db = await openRuns();
   // An array sorts after every text, so this is every key of the list.
   const range = IDBKeyRange.bound([list], [list, []]);
-  return newest<StoredListing>(db.transaction(LISTINGS).objectStore(LISTINGS).index(BY_LIST), range, limit, (l) => l.runId);
+  return newest<StoredListing>(db.transaction(LISTINGS).objectStore(LISTINGS).index(BY_LIST), range, limit,
+    (l) => !clearing.has(l.runId) && !clearingListings.has(listingKey(l.runId, l.step)));
 }
 
 /** The runs of a list that started up to `upTo`. */
@@ -795,6 +795,8 @@ export async function runUsage(): Promise<RunUsage> {
 
 /** Runs that were cleared and can still be brought back. No list shows them. */
 const clearing = new Set<string>();
+const clearingListings = new Set<string>();
+const listingKey = (runId: string, step: number) => `${runId}:${step}`;
 const listeners = new Set<(removed?: readonly string[]) => void>();
 
 /** True while `id` is hidden by a pending delete or Clear whose Undo is still open. */
@@ -821,7 +823,7 @@ export function deferDeleteRuns(ids: readonly string[], keepPinned = false, clea
   const hidden = [...new Set(ids)].filter((id) => !clearing.has(id));
   const token = nextPendingToken();
   for (const id of hidden) clearing.add(id);
-  if (hidden.length > 0) deferredBatches.set(token, { ids: hidden, ...(clear ? { clear } : {}), keepPinned });
+  if (hidden.length > 0) deferredBatches.set(token, { token, ...(clear ? { clear } : { ids: hidden }), keepPinned });
   changed();
   const settle = (removed?: readonly string[]) => {
     deferredBatches.delete(token);
@@ -842,6 +844,33 @@ export function deferDeleteRuns(ids: readonly string[], keepPinned = false, clea
     }
   };
   return { count: hidden.length, ids: new Set(hidden), undo: () => settle(), commit };
+}
+
+/** Hides a suite's listing without hiding the flow that ran it. */
+export function deferDeleteListing(runId: string, step: number): Pick<ClearedRuns, "undo" | "commit"> | undefined {
+  const key = listingKey(runId, step);
+  if (clearingListings.has(key)) return;
+  ensurePagehideListener();
+  const token = nextPendingToken();
+  deferredBatches.set(token, { token, listing: [runId, step] });
+  clearingListings.add(key);
+  changed();
+  const undo = () => {
+    deferredBatches.delete(token);
+    removePendingDelete(token);
+    clearingListings.delete(key);
+    changed();
+  };
+  return {
+    undo,
+    commit: async () => {
+      try {
+        await deleteListing(runId, step);
+      } finally {
+        undo();
+      }
+    },
+  };
 }
 
 /** Hides every ended run that is not pinned (or only those in `list`), until `undo` or `commit`. */
@@ -984,6 +1013,7 @@ export async function closeRunsForTests(): Promise<void> {
   recovered = false;
   sentBy.clear();
   clearing.clear();
+  clearingListings.clear();
   deferredBatches.clear();
   if (pagehideInstalled && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
     window.removeEventListener("pagehide", flushDeferredDeletes);
