@@ -53,6 +53,14 @@
   padding: 10px 8px 8px 12px;
 }
 
+.library-side-head .overflow-btn {
+  display: flex;
+  align-items: center;
+  width: 28px;
+  height: calc(32px * var(--ui-scale));
+  justify-content: center;
+}
+
 .side-search {
   flex: 1;
   min-width: 0;
