@@ -6,10 +6,12 @@ import { newEdge, newFlow, newNode } from "../flows/flows";
 import type { Flow, FlowNode } from "../flows/types";
 import { applyToAllClashes, computeImport, defaultChoice, scanText, type ImportChoice, type ImportKind, type Resolution } from "../importFlow";
 import { resolveSuites } from "../testing/caseRequest";
-import { importSuitesFile, toSuitesFile } from "../testing/suiteFile";
+import { describeSuitesImport, importSuitesFile, toSuitesFile } from "../testing/suiteFile";
 import { newSuite, newTestCase } from "../testing/suites";
 import type { SavedCase, SavedSuite } from "../testing/types";
 import type { RequestDef } from "../types";
+import { newCall, newTool } from "../tools/tools";
+import { toToolsFile } from "../tools/toolsFile";
 import { toWorkspaceFile, type Workspace } from "../workspace";
 import { lookup, recordSends } from "./linkTestHelper";
 
@@ -129,9 +131,22 @@ describe("requests that come along with a suite or a flow", () => {
 
   it("do not change a request here for a case, which keeps its own version", async () => {
     const mine = ws({ collections: [col("c", "API", [req("r1", { body: "edited here" })])], suites: [suiteOf("mine", "Mine", [linkedCase("k", "r1")])] });
-    const { suites, collections } = importSuitesFile(toSuitesFile(here.suites, here.collections), mine);
+    const text = toSuitesFile(here.suites, here.collections);
+    const result = importSuitesFile(text, mine);
+    const { suites, collections } = result;
     expect(collections).toEqual(mine.collections);
     expect(await bodies({ ...mine, suites, collections })).toEqual(["edited here", "r1"]);
+    expect(describeSuitesImport("f.json", result)).toBe("Imported f.json: 1 added, 0 updated. Left 1 request here as it is. The test cases keep what is different.");
+    const { lines } = computeImport(mine, scanText("f.json", text).items.map(defaultChoice));
+    expect(lines).toEqual(['Added suite "Smoke".', 'Left 1 request here as it is. The test cases from "f.json" keep what is different.']);
+  });
+
+  it("are named in the summary only when they were added or differ in what is sent", () => {
+    const text = toSuitesFile([suiteOf("s", "Smoke", [linkedCase("k", "r1"), linkedCase("l", "r2")])], here.collections);
+    const after = (collections: Collection[]) => describeSuitesImport("f.json", importSuitesFile(text, { suites: [], collections }));
+    expect(after([])).toBe("Imported f.json: 1 added, 0 updated. Added 2 requests that came with it.");
+    expect(after([col("c", "API", [req("r1", { name: "Renamed" }), req("r2")])])).toBe("Imported f.json: 1 added, 0 updated.");
+    expect(after([col("c", "API", [req("r1", { body: "x" }), req("r2", { body: "y" })])])).toBe("Imported f.json: 1 added, 0 updated. Left 2 requests here as they are. The test cases keep what is different.");
   });
 
   const edited = ws({ ...here, collections: [col("c", "API", [req("r1", { body: "edited here" })])] });
@@ -156,6 +171,31 @@ describe("requests that come along with a suite or a flow", () => {
     const { workspace, lines } = computeImport(edited, answer(flows, { flow: "replace" }));
     expect(await bodies(workspace, "flows")).toEqual(["r1"]);
     expect(lines).toEqual(expect.arrayContaining(['Updated 1 request that came with "f.json".', "1 test case follows a request that this import changed."]));
+  });
+
+  it("do not change the one here when one flow of a file is replaced and another that sends the same one is kept beside", async () => {
+    const second = flowOf("f2", "Second", { requestId: "r1" });
+    const mine = ws({ ...edited, flows: [...edited.flows, second] });
+    const choices = scanText("f.json", toFlowsFile([...here.flows, second], [], here.collections)).items.map(defaultChoice);
+    const { workspace, lines } = computeImport(mine, choices.map((c, i) => ({ ...c, resolution: i === 0 ? "replace" : "keep-both" })));
+    expect(workspace.flows.map((f) => f.name)).toEqual(["Smoke flow", "Second", "Second (2)"]);
+    expect(await bodies(workspace, "flows")).toEqual(["r1", "edited here", "r1"]);
+    expect(await bodies(workspace)).toEqual(["edited here"]);
+    expect(lines).toContain('Added 1 request that came with "f.json".');
+  });
+
+  it.each([["flow", "tool"], ["tool", "flow"]])("are sent by a flow that is replaced and a tool from another file that is kept beside (%s first)", async (first) => {
+    const tool = { ...newTool("Finder"), id: "t", calls: [newCall("r1", "Read")] };
+    const mine = ws({ ...edited, tools: [tool] });
+    const tools = answer(scanText("t.json", toToolsFile([tool], here.collections), "t").items.map(defaultChoice), { tool: "keep-both" });
+    const replaced = answer(scanText("f.json", toFlowsFile(here.flows, [], here.collections), "f").items.map(defaultChoice), { flow: "replace" });
+    const { workspace } = computeImport(mine, first === "flow" ? [...replaced, ...tools] : [...tools, ...replaced]);
+    expect(await bodies(workspace, "flows")).toEqual(["r1"]);
+    const find = lookup(workspace.collections);
+    // With the tool first, "Replace" changes the request here, as it does alone.
+    const here1 = first === "flow" ? "edited here" : "r1";
+    expect(workspace.tools.map((t) => [t.name, find(t.calls[0].requestId)?.body])).toEqual([["Finder", here1], ["Finder (2)", "r1"]]);
+    expect(await bodies(workspace)).toEqual([here1]);
   });
 
   it("stay out when the item they came with is left out", () => {

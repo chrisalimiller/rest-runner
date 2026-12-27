@@ -23,13 +23,13 @@ import { editSuite, requestFinder, resolveSuite } from "../../lib/testing/caseRe
 import { plannedCases } from "../../lib/testing/plan";
 import { planIterations, runCase, runUpTo, runSuite } from "../../lib/testing/runner";
 import { useScriptRunner } from "../../lib/testing/useScriptRunner";
-import { newSuite } from "../../lib/testing/suites";
+import { newSuite, takeRestoredCases } from "../../lib/testing/suites";
 import { buildTestRun, type TestRunSummary } from "../../lib/testing/testRun";
 import { flowsUsingSuiteOrItsCases, usedByLabel } from "../../lib/flows/usedBy";
 import { resolveOpenTarget } from "../../lib/testing/openTarget";
 import { ensureScheduleFlow, scheduleEnvironmentId } from "../../lib/flows/suiteSchedule";
 import { deleteTestRun, listTestRuns, saveTestRun } from "../../lib/testing/testRunStore";
-import { importSuitesFile, toSuitesFile } from "../../lib/testing/suiteFile";
+import { describeSuitesImport, importSuitesFile, toSuitesFile } from "../../lib/testing/suiteFile";
 import type { CaseResult, SavedSuite, TestCase, TestSuite } from "../../lib/testing/types";
 import type { QuickItem } from "../../lib/quickOpen";
 import { getTestRun } from "../../lib/testing/testRunStore";
@@ -70,6 +70,12 @@ interface OpenReport {
   caseId?: string;
   index?: number;
   check?: string;
+}
+
+function restoredCasesNotice(names: string[]): string {
+  if (names.length === 1) return `The test case "${names[0]}" could not be read. It is back as it was before the last update, without later changes. Check it before you run it.`;
+  const more = names.length > 3 ? ` and ${names.length - 3} more` : "";
+  return `${names.length} test cases could not be read: ${names.slice(0, 3).map((n) => `"${n}"`).join(", ")}${more}. They are back as they were before the last update, without later changes. Check them before you run them.`;
 }
 
 /** The Testing section: suites of test cases, running them, and their reports. */
@@ -128,6 +134,10 @@ export function TestingApp({ active, shell, command }: Props) {
   useEffect(refreshRuns, [refreshRuns]);
   const runDelete = useDeferredDelete(deleteTestRun, refreshRuns);
   const toast = useToast();
+  useEffect(() => {
+    const names = takeRestoredCases();
+    if (names.length > 0) toast.show({ message: restoredCasesNotice(names), ms: 30_000 });
+  }, []);
 
   const runByHand = (what: string, targetName: string, start: (env: Environment | null) => void) => {
     const fresh = prepareRunEnvironments();
@@ -310,7 +320,7 @@ export function TestingApp({ active, shell, command }: Props) {
         return { ...now, suites: result.suites, collections: result.requests[0] > 0 ? maskAnswers(result.collections) : now.collections };
       }, { onlyIfStored: true });
       if (!stored) throw new Error("local storage is full");
-      setNotice(`Imported ${file.name}: ${result.added} added, ${result.replaced} updated.`);
+      setNotice(describeSuitesImport(file.name, result));
     } catch (e) {
       setNotice(`Could not import ${file.name}: ${e instanceof Error ? e.message : String(e)}`);
     }

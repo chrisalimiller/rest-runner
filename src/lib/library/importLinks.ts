@@ -3,7 +3,7 @@ import { completeRequest } from "../defaults";
 import type { Flow } from "../flows/types";
 import { newId } from "../ids";
 import { migrateCase, requestFinder, type FindRequest } from "../testing/caseRequest";
-import { sameRequest } from "../testing/requestSame";
+import { differingParts, sameRequest } from "../testing/requestSame";
 import { isWholeCase, type ImportedSuite } from "../testing/suites";
 import type { SavedSuite } from "../testing/types";
 import type { Tool } from "../tools/types";
@@ -153,14 +153,15 @@ export function usesOf(items: { suites?: readonly ImportedSuite[]; flows?: reado
  * One that is here is updated when a step or call sends it, and keeps the examples the file does not have. When only cases link to it,
  * it stays as it is, and the cases keep the difference. `others` holds the ids that other files of the same import use.
  * `beside` holds those that items use which land beside what is here: one that would send something else lands beside the one here too.
- * `updated` also counts the requests that were the same.
+ * `updated` also counts the requests that were the same. `kept` counts those that stay and differ from what a case in the file links to.
  */
-export function landCarried(collections: Collection[], requests: readonly ExportedRequest[], uses: Uses, ids: FileIds, others: ReadonlySet<string> = new Set(), beside: ReadonlySet<string> = new Set()): { collections: Collection[]; added: number; updated: number; changed: number } {
+export function landCarried(collections: Collection[], requests: readonly ExportedRequest[], uses: Uses, ids: FileIds, others: ReadonlySet<string> = new Set(), beside: ReadonlySet<string> = new Set()): { collections: Collection[]; added: number; updated: number; changed: number; kept: number } {
   const used = idsIn(collections);
   let next = collections;
   let added = 0;
   let updated = 0;
   let changed = 0;
+  let kept = 0;
   for (const r of requests) {
     const all = [r.node.id, ...r.node.examples.map((e) => e.id)];
     const sent = all.some((id) => uses.sent.has(id));
@@ -168,12 +169,18 @@ export function landCarried(collections: Collection[], requests: readonly Export
     const at = locate(next, r.node.id);
     const here = at?.kind === "request" ? at.node : null;
     const apart = all.some((id) => beside.has(id));
+    const versions = (id: string) => [here, r.node].map((n) => (n?.id === id ? n.request : n?.examples.find((e) => e.id === id)?.request));
     const same = (id: string) => {
-      const [a, b] = [here, r.node].map((n) => (n?.id === id ? n.request : n?.examples.find((e) => e.id === id)?.request));
+      const [a, b] = versions(id);
       return !!a && !!b && sameRequest(a, b);
+    };
+    const sendsOther = (id: string) => {
+      const [a, b] = versions(id);
+      return !!b && (!a || differingParts(a, b).length > 0);
     };
     if (here && (!sent || (apart && all.every((id) => !uses.sent.has(id) || same(id))))) {
       for (const id of all) note(ids, id, id);
+      if (all.some((id) => uses.linked.has(id) && sendsOther(id))) kept += 1;
       continue;
     }
     if (here && !apart && (!others.has(here.id) || JSON.stringify(here) === JSON.stringify(r.node))) {
@@ -187,8 +194,12 @@ export function landCarried(collections: Collection[], requests: readonly Export
     next = addByPath(next, r.collectionName, r.folderPath, landNodes([r.node], used, ids)[0] as RequestNode);
     added += 1;
   }
-  return { collections: next, added, updated, changed };
+  return { collections: next, added, updated, changed, kept };
 }
+
+/** For an import summary. `cases` names whose cases they are. */
+export const describeKept = (kept: number, cases: string): string =>
+  `Left ${kept} ${kept === 1 ? "request here as it is" : "requests here as they are"}. ${cases} keep what is different.`;
 
 function addByPath(collections: Collection[], collectionName: string, folderPath: string[], node: RequestNode): Collection[] {
   const list = [...collections];

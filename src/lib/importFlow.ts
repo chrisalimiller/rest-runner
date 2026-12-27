@@ -1,6 +1,6 @@
 import { countRequests, type Collection } from "./collections";
 import { defaultEnvColor, newEnvironment, type Environment } from "./environments";
-import { idsIn, landCarried, landNodes, linkImportedFlow, linkImportedSuite, linkImportedTool, mergeNodes, newFileIds, usesOf, type ExportedRequest, type FileIds } from "./library/importLinks";
+import { describeKept, idsIn, landCarried, landNodes, linkImportedFlow, linkImportedSuite, linkImportedTool, mergeNodes, newFileIds, usesOf, type ExportedRequest, type FileIds } from "./library/importLinks";
 import { settleLinks, type Settled } from "./library/links";
 import { requestFinder, resolveCase } from "./testing/caseRequest";
 import { differingParts } from "./testing/requestSame";
@@ -354,6 +354,7 @@ function settleImport(current: Workspace, landed: Workspace, files: FileLanding[
     const r = landCarried(collections, f.requests, landingUses(f), f.ids, new Set(others), besideUses(f));
     collections = r.collections;
     if (r.added > 0) lines.push(`Added ${plural(r.added, "request")} that came with "${f.file}".`);
+    if (r.kept > 0) lines.push(describeKept(r.kept, `The test cases from "${f.file}"`));
     if (r.changed > 0) lines.push(`Updated ${plural(r.changed, "request")} that came with "${f.file}".`);
   }
 

@@ -1,7 +1,7 @@
 import type { Collection } from "../collections";
 import { assertFileVersionReadable, containsGraphql } from "../graphql";
 import { validateImportedMethods } from "../importMethods";
-import { carriedFinder, cleanCarried, landCarried, linkedRequestIds, linkImportedSuite, mergeById, newFileIds, requestsForFile, usesOf, type ExportedRequest } from "../library/importLinks";
+import { carriedFinder, cleanCarried, describeKept, landCarried, linkedRequestIds, linkImportedSuite, mergeById, newFileIds, requestsForFile, usesOf, type ExportedRequest } from "../library/importLinks";
 import { redactCollectionsForStorage } from "../redactStorage";
 import { requestFinder } from "./caseRequest";
 import { cleanImportedSuites, suitesForFile, type ImportedSuite } from "./suites";
@@ -41,7 +41,7 @@ export function readSuitesFile(data: Record<string, unknown>): { suites: Importe
   return { suites: cleanImportedSuites(data.suites, carriedFinder(requests)), requests };
 }
 
-export function importSuitesFile(text: string, current: { suites: SavedSuite[]; collections: Collection[] }): { suites: SavedSuite[]; collections: Collection[]; added: number; replaced: number; requests: [added: number, updated: number] } {
+export function importSuitesFile(text: string, current: { suites: SavedSuite[]; collections: Collection[] }): { suites: SavedSuite[]; collections: Collection[]; added: number; replaced: number; requests: [added: number, updated: number]; kept: number } {
   let data: Partial<SuitesFile>;
   try {
     data = JSON.parse(text);
@@ -54,5 +54,14 @@ export function importSuitesFile(text: string, current: { suites: SavedSuite[]; 
   const landed = landCarried(current.collections, file.requests, usesOf(file), ids);
   const find = requestFinder(landed.collections);
   const suites = mergeById(current.suites, file.suites.map((s) => linkImportedSuite(s, ids, find)));
-  return { suites: suites.list, collections: landed.collections, added: suites.added, replaced: suites.replaced, requests: [landed.added, landed.updated] };
+  return { suites: suites.list, collections: landed.collections, added: suites.added, replaced: suites.replaced, requests: [landed.added, landed.updated], kept: landed.kept };
+}
+
+export function describeSuitesImport(name: string, r: Pick<ReturnType<typeof importSuitesFile>, "added" | "replaced" | "requests" | "kept">): string {
+  const [added] = r.requests;
+  return [
+    `Imported ${name}: ${r.added} added, ${r.replaced} updated.`,
+    ...(added > 0 ? [`Added ${added} request${added === 1 ? "" : "s"} that came with it.`] : []),
+    ...(r.kept > 0 ? [describeKept(r.kept, "The test cases")] : []),
+  ].join(" ");
 }
