@@ -352,10 +352,19 @@ it("rows that cannot be read are never written over, and can be tried again", as
     throw new Error("made-up fault");
   });
   await startSheets();
+  expect(sheetState("r")).toEqual({ at: "failed", reason: "The saved rows could not be read: made-up fault" });
   expect(editSheet("r", filled(1))).toBe("The saved rows could not be read: made-up fault");
   await expect(openSheet("r")).rejects.toThrow("made-up fault");
   opening.mockRestore();
   expect(cells(await openSheet("r"))).toHaveLength(2);
   copySheet("r", "copy");
   expect(isSheet("copy")).toBe(true);
+});
+
+it("does not hang before first render when reading heads stalls, and surfaces the failure", async () => {
+  await closeSheetsForTests();
+  const getAll = vi.spyOn(IDBObjectStore.prototype, "getAll").mockImplementation(() => ({}) as IDBRequest);
+  await startSheets(40);
+  expect(sheetState("r")).toEqual({ at: "failed", reason: expect.stringContaining("did not open in time") });
+  getAll.mockRestore();
 });

@@ -42,6 +42,8 @@ interface Opened {
 /** How many edits Undo goes back. */
 const UNDO_STEPS = 100;
 const SECRETS_SETTLE_MS = 10_000;
+/** Bound startup before first render, matching the keychain timeout. */
+const START_TIMEOUT_MS = 3_000;
 /** Set while stored rows may hold a secret that was added since they were written. */
 export const TO_WITHHOLD_KEY = "rest-runner.sheets-to-withhold";
 const OPTIONS_KEY = "rest-runner.batch-options";
@@ -53,6 +55,7 @@ const saveProblem = (e: unknown) => `The last changes to these rows are only on 
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 let starting: Promise<void> | null = null;
+let startGen = 0;
 /** The heads were read, so a request that is not among them has no rows. */
 let ready = false;
 let startProblem = "";
@@ -88,6 +91,7 @@ function changed(requestId: string): void {
 function stateOf(id: string): SheetState {
   const o = opened.get(id);
   if (o) return hasRows(o.sheet) || o.past.length || o.future.length ? { at: "open", sheet: o.sheet, canUndo: o.past.length > 0, canRedo: o.future.length > 0, ...(o.saveError ? { saveError: o.saveError } : {}) } : NONE;
+  if (!ready && startProblem) return { at: "failed", reason: `The saved rows could not be read: ${startProblem}` };
   const head = heads.get(id);
   if (!head || !hasRows(head)) return NONE;
   if (reading.has(id)) return { at: "reading", rows: head.order.length };
@@ -430,14 +434,32 @@ function followSecrets(): () => void {
   };
 }
 
-async function start(): Promise<void> {
+function withTimeout<T>(work: Promise<T>, ms: number, reason: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(reason)), ms);
+    work.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      },
+    );
+  });
+}
+
+async function start(gen: number): Promise<void> {
   const db = await database();
   const all = await readHeads(db);
+  if (gen !== startGen) return;
   const here = requestsHere();
   const gone = here ? all.filter((h) => !here.has(h.requestId)).map((h) => h.requestId) : [];
   for (const head of all) if (!gone.includes(head.requestId)) heads.set(head.requestId, head);
   // The next start tries again.
   await deleteSheets(db, gone).catch(() => {});
+  if (gen !== startGen) return;
   ready = true;
   toWithhold = load<boolean>(TO_WITHHOLD_KEY, false);
   stops = [followLibrary(), followSecrets()];
@@ -445,22 +467,33 @@ async function start(): Promise<void> {
 }
 
 /** Reads which requests are sheets. Await it before the first render. Never rejects. */
-export function startSheets(): Promise<void> {
+export function startSheets(timeoutMs = START_TIMEOUT_MS): Promise<void> {
   if (ready) return Promise.resolve();
-  starting ??= start()
-    .then(
-      () => (startProblem = ""),
-      (e) => (startProblem = messageOf(e)),
-    )
-    .then(() => {
-      starting = null;
-      for (const id of [...states.keys()]) changed(id);
-    });
+  if (!starting) {
+    const gen = ++startGen;
+    starting = withTimeout(start(gen), timeoutMs, "the saved rows did not open in time. If another REST Runner window is open, close it and try again.")
+      .then(
+        () => {
+          if (gen === startGen) startProblem = "";
+        },
+        (e) => {
+          if (gen === startGen) {
+            startGen++;
+            startProblem = messageOf(e);
+          }
+        },
+      )
+      .then(() => {
+        starting = null;
+        for (const id of [...states.keys()]) changed(id);
+      });
+  }
   return starting;
 }
 
 /** For tests: forgets everything in memory, as a closed app does. What is being written goes on by itself. */
 export async function closeSheetsForTests(): Promise<void> {
+  startGen++;
   for (const stop of stops) stop();
   stops = [];
   const db = dbPromise;
