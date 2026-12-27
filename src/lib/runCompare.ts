@@ -14,8 +14,10 @@ export type ChangeKind = "regression" | "fix" | "slower" | "faster" | "status" |
 export type CompareFilter = "all" | "regressions" | "fixes" | "slower";
 
 export interface RowChange {
-  /** 0-based CSV row. */
+  /** 0-based CSV row. Of a sheet's row: its place in the current run, or in the base run when it is only there, so two rows can have the same. */
   index: number;
+  /** Different for every row. */
+  key: string;
   base: RunEntry | null;
   current: RunEntry | null;
   baseStatus: string;
@@ -100,7 +102,7 @@ function delta(base: number, current: number): Delta {
 }
 
 /** Classifies one row. Returns null when both sides exist and nothing meaningful changed. */
-export function classifyRow(index: number, base: RunEntry | null, current: RunEntry | null): RowChange | null {
+export function classifyRow(index: number, base: RunEntry | null, current: RunEntry | null, key = String(index)): RowChange | null {
   if (!base && !current) return null;
   const baseStatus = base ? statusLabel(base.outcome, base.sent) : "";
   const currentStatus = current ? statusLabel(current.outcome, current.sent) : "";
@@ -108,6 +110,7 @@ export function classifyRow(index: number, base: RunEntry | null, current: RunEn
   const currentMs = current ? durationOf(current.outcome) : null;
   const out: RowChange = {
     index,
+    key,
     base,
     current,
     baseStatus,
@@ -147,19 +150,48 @@ export function isTruncated(entry: RunEntry): boolean {
   return o.ok && o.response.body.length > 0 && o.response.sizeBytes > o.response.body.length && entry.notes.some((n) => n.includes("were saved"));
 }
 
-/** Compares two saved runs row by row (matching on CSV row index). `base` is the reference run. */
-export function compareRuns(base: Run, current: Run): Comparison {
-  const baseByIndex = new Map(base.entries.map((e) => [e.index, e]));
-  const currentByIndex = new Map(current.entries.map((e) => [e.index, e]));
-  const indexes = [...new Set([...baseByIndex.keys(), ...currentByIndex.keys()])].sort((a, b) => a - b);
+interface RowPair {
+  key: string;
+  base: RunEntry | null;
+  current: RunEntry | null;
+}
 
+/**
+ * Pairs the rows of two runs. Rows of the same sheet go by their id, also when they were moved. Without ids, or when the
+ * runs share none (the rows were replaced by another file), they go by their number.
+ */
+function pairRows(base: { requestId?: string; entries: readonly RunEntry[] }, current: { requestId?: string; entries: readonly RunEntry[] }): { byId: boolean; pairs: RowPair[]; edited: number } {
+  const haveIds = base.requestId === current.requestId && [...base.entries, ...current.entries].every((e) => e.rowId !== undefined);
+  const ids = haveIds ? new Set(base.entries.map((e) => e.rowId)) : null;
+  const byId = !!ids && current.entries.some((e) => ids.has(e.rowId));
+  const pairs = new Map<string, RowPair>();
+  const at = (e: RunEntry) => {
+    const key = String(byId ? e.rowId : e.index);
+    if (!pairs.has(key)) pairs.set(key, { key, base: null, current: null });
+    return pairs.get(key)!;
+  };
+  for (const e of base.entries) at(e).base = e;
+  for (const e of current.entries) at(e).current = e;
+  const place = (p: RowPair) => (p.current ?? p.base)!.index;
+  const sorted = [...pairs.values()].sort((a, b) => place(a) - place(b));
+  return { byId, pairs: sorted, edited: byId ? sorted.filter((p) => p.base && p.current && !sameValues(p.base.vars, p.current.vars)).length : 0 };
+}
+
+const sameValues = (a: RunEntry["vars"], b: RunEntry["vars"]) => {
+  const names = Object.keys(a);
+  return names.length === Object.keys(b).length && names.every((n) => a[n] === b[n]);
+};
+
+const editedWarning = (count: number) => `${count} ${count === 1 ? "row has" : "rows have"} other values than in the earlier run, so differences may come from those.`;
+
+/** Compares two saved runs row by row. `base` is the reference run. */
+export function compareRuns(base: Run, current: Run): Comparison {
+  const { byId, pairs, edited } = pairRows(base, current);
   const changes: RowChange[] = [];
   let compared = 0;
-  for (const i of indexes) {
-    const b = baseByIndex.get(i) ?? null;
-    const c = currentByIndex.get(i) ?? null;
+  for (const { key, base: b, current: c } of pairs) {
     if (b && c) compared++;
-    const change = classifyRow(i, b, c);
+    const change = classifyRow((c ?? b)!.index, b, c, key);
     if (change) changes.push(change);
   }
 
@@ -177,11 +209,13 @@ export function compareRuns(base: Run, current: Run): Comparison {
     p95Ms: delta(percentile(baseMs, 95), percentile(currentMs, 95)),
   };
 
-  // Rows are paired by position, so what the CSV held comes first.
+  // Rows of a file are paired by position, so what the CSV held comes first.
   const warnings: string[] = [];
   const names = base.csvName === current.csvName ? "" : ` (${base.csvName} and ${current.csvName})`;
   const byRow = "Rows are matched by row number, so they may not be the same inputs.";
-  if (!base.csvId || !current.csvId) {
+  if (byId) {
+    if (edited) warnings.push(editedWarning(edited));
+  } else if (!base.csvId || !current.csvId) {
     warnings.push(`It is not known whether the runs used the same CSV data${names}, because a run was saved before this was recorded. ${byRow}`);
   } else if (base.csvId !== current.csvId) {
     warnings.push(`The runs used different CSV data${names}. ${byRow}`);
@@ -189,7 +223,7 @@ export function compareRuns(base: Run, current: Run): Comparison {
   const differentRowCounts = base.totalRows !== current.totalRows || bs.completed !== cs.completed;
   if (differentRowCounts || bs.sent !== cs.sent) {
     warnings.push(
-      `The runs have different ${differentRowCounts ? "row counts" : "send counts"} (${bs.sent} of ${base.totalRows} sent, against ${cs.sent} of ${current.totalRows} sent). Rows are matched by row number; rows present in only one run are listed separately.`,
+      `The runs have different ${differentRowCounts ? "row counts" : "send counts"} (${bs.sent} of ${base.totalRows} sent, against ${cs.sent} of ${current.totalRows} sent). ${byId ? "Rows" : "Rows are matched by row number; rows"} present in only one run are listed separately.`,
     );
   }
   if (base.method !== current.method || base.urlTemplate !== current.urlTemplate) {
@@ -515,6 +549,13 @@ export function classifyCompareItem(
 export function compareAnyRuns(base: SavedRun, current: SavedRun): GenericComparison {
   const baseItems = extractCompareItems(base);
   const currentItems = extractCompareItems(current);
+  const rows = base.head.kind === "csv" && current.head.kind === "csv" ? pairRows({ ...base.head.run, entries: base.items as RunEntry[] }, { ...current.head.run, entries: current.items as RunEntry[] }) : null;
+  if (rows?.byId) {
+    for (const [list, saved] of [[baseItems, base], [currentItems, current]] as const) {
+      const ids = new Map((saved.items as RunEntry[]).map((e) => [String(e.index), String(e.rowId)]));
+      for (const item of list) item.key = ids.get(item.key)!;
+    }
+  }
   const baseMap = new Map(baseItems.map((i) => [i.key, i]));
   const currentMap = new Map(currentItems.map((i) => [i.key, i]));
   const orderedKeys = [...new Set([...currentItems.map((i) => i.key), ...baseItems.map((i) => i.key)])];
@@ -554,7 +595,9 @@ export function compareAnyRuns(base: SavedRun, current: SavedRun): GenericCompar
     const cRun = current.head.run;
     const names = bRun.csvName === cRun.csvName ? "" : ` (${bRun.csvName} and ${cRun.csvName})`;
     const byRow = "Rows are matched by row number, so they may not be the same inputs.";
-    if (!bRun.csvId || !cRun.csvId) {
+    if (rows?.byId) {
+      if (rows.edited) warnings.push(editedWarning(rows.edited));
+    } else if (!bRun.csvId || !cRun.csvId) {
       warnings.push(`It is not known whether the runs used the same CSV data${names}, because a run was saved before this was recorded. ${byRow}`);
     } else if (bRun.csvId !== cRun.csvId) {
       warnings.push(`The runs used different CSV data${names}. ${byRow}`);

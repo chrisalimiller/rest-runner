@@ -19,6 +19,12 @@ import { suiteJob } from "./jobs/suite";
 import type { RunJob, RunKind } from "./registry";
 import type { SavedRun } from "./runStore";
 
+interface CsvRow {
+  index: number;
+  rowId?: number;
+  row: Record<string, string>;
+}
+
 export interface RerunAction {
   label: string;
   askWhat: string;
@@ -261,7 +267,7 @@ export function planRerun(
 
       const placeholders = requestPlaceholders(def);
       const prepareRows = (subset: RunEntry[]) => {
-        const usable: { index: number; row: Record<string, string> }[] = [];
+        const usable: CsvRow[] = [];
         const blocked: { rowNumber: number; columns: string[] }[] = [];
         for (const e of subset) {
           const withheld = new Set(e.withheld ?? []);
@@ -287,7 +293,7 @@ export function planRerun(
           if (missingCols.length > 0) {
             blocked.push({ rowNumber: e.index + 1, columns: [...new Set(missingCols)] });
           } else {
-            usable.push({ index: e.index, row: cleanRow });
+            usable.push({ index: e.index, rowId: e.rowId, row: cleanRow });
           }
         }
         return { usable, blocked };
@@ -338,9 +344,10 @@ export function planRerun(
         return disabledPlan(fallbackLabel, primaryAsk, targetName, env, reason);
       }
 
-      const buildCsvJob = (subset: { index: number; row: Record<string, string> }[], isFailedRerun: boolean) => {
+      const buildCsvJob = (subset: CsvRow[], isFailedRerun: boolean) => {
         const rows = subset.map((s) => s.row);
         const indices = subset.map((s) => s.index);
+        const rowIds = subset.flatMap((s) => s.rowId ?? []);
         const headers = csvRun.columns.length ? csvRun.columns : Object.keys(rows[0] ?? {});
         const known = new Set([...headers, ...Object.keys(envVars)]);
         const missing = placeholders.filter((p) => !known.has(p));
@@ -356,6 +363,7 @@ export function planRerun(
             },
             rows,
             indices,
+            ...(rowIds.length === rows.length ? { rowIds } : {}),
             ...(isFailedRerun ? { rerunOf: run.id } : {}),
             missing,
           },

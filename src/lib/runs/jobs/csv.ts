@@ -1,14 +1,16 @@
 import { runBatch, type BatchEnd, type BatchItemResult, type BatchOptions } from "../../batch";
 import { settleBatch } from "../../batchRun";
-import { compileCaptureRules, type CaptureRule } from "../../capture";
+import { compileCaptureRules, evaluateCaptures, type CaptureRule } from "../../capture";
 import type { CsvData } from "../../csv";
 import { environmentVars, type Environment } from "../../environments";
 import { sendRequest } from "../../http";
 import { usableSecrets } from "../../redactStorage";
+import { textOnly } from "../../responseBody";
 import { buildRun, savedEntry, type RunInput } from "../../run";
 import { captureRunEnvironment, captureRunValues, type RunEnvironment } from "../../runEnvironment";
 import { csvListings } from "../../runStore";
 import { storedSecrets } from "../../secrets";
+import { cellsById, type RowSink } from "../../sheet/results";
 import type { Vars } from "../../template";
 import type { RequestDef } from "../../types";
 import { csvRecord, itemKey, type RunCounts } from "../record";
@@ -29,6 +31,7 @@ export interface CsvView {
   rules: CaptureRule[];
   file: CsvFile;
   environment: RunEnvironment;
+  /** Those of a sheet have no answer: see `CsvPlan.sink`. */
   results: BatchItemResult[];
   total: number;
   startedAt: number;
@@ -50,8 +53,26 @@ export interface CsvPlan {
   file: CsvFile;
   rows: Vars[];
   indices?: number[];
+  /** The id of each row, when they are rows of a sheet. */
+  rowIds?: readonly number[];
+  /** Gets each result as it comes. The run then keeps no answers itself: they leave memory once they are stored. */
+  sink?: RowSink;
   rerunOf?: string;
   missing: string[];
+}
+
+/** What the log and the counts of a run need. */
+function withoutAnswer(r: BatchItemResult): BatchItemResult {
+  const { outcome } = r;
+  const request = { ...outcome.request, headers: [], body: undefined };
+  const script = (s: BatchItemResult["preScript"]) => s && { ...s, logs: [] };
+  return {
+    ...r,
+    preScript: script(r.preScript),
+    postScript: script(r.postScript),
+    scriptVars: undefined,
+    outcome: outcome.ok ? { ...outcome, request, response: { ...textOnly(outcome.response, 0), headers: [] } } : { ...outcome, request },
+  };
 }
 
 export const csvItem = (requestId: string) => `csv:${requestId}`;
@@ -91,7 +112,8 @@ export function csvJob(plan: CsvPlan, env: Environment | null, scriptVars: Vars)
       const saveColumn = (rule: CaptureRule) => {
         saving = saving.then(async () => {
           try {
-            await addRunColumn(id, rule, new Map(results.map((r) => [r.index, r.outcome])));
+            const cells = await addRunColumn(id, rule, new Map(plan.sink ? [] : results.map((r) => [r.index, r.outcome])));
+            plan.sink?.column(id, rule.id, cells);
           } catch (e) {
             live.saveError = `The column shows here but could not be added to the saved run: ${messageOf(e)}`;
             show(now);
@@ -130,19 +152,29 @@ export function csvJob(plan: CsvPlan, env: Environment | null, scriptVars: Vars)
       });
       show(now, true);
       const counts: RunCounts = { unit: "rows", passed: 0, failed: 0, planned: plan.rows.length };
-      const writer = new RunWriter(csvRecord(buildRun(input("cancelled"))).head, counts, { listings: csvListings, environment: captureRunValues(env) });
+      const writer = new RunWriter(csvRecord(buildRun(input("cancelled"))).head, counts, { listings: csvListings, environment: captureRunValues(env) }, (keys) => plan.sink?.stored(id, keys));
+      const idOf = new Map(plan.rowIds?.map((rowId, i) => [plan.indices?.[i] ?? i, rowId]));
       const { end: how, error } = await settleBatch(
         (s, onResult) => runBatch(def, plan.rows, options, sendRequest, onResult, s, envVars, { runner: scripts, vars }, plan.indices),
         { signal, abort },
-        (r) => {
-          results.push(r);
+        (sent) => {
+          const rowId = idOf.get(sent.index);
+          const r = rowId === undefined ? sent : { ...sent, rowId };
+          results.push(plan.sink ? withoutAnswer(r) : r);
           if (r.failed) counts.failed++;
           else counts.passed++;
-          writer.add({ key: itemKey.row(r.index), item: savedEntry(r, options, def, compiled, secretsNow()) }, { ...counts });
+          const entry = savedEntry(r, options, def, compiled, secretsNow());
+          if (plan.sink) {
+            const picked = waiting ?? [];
+            const late = evaluateCaptures(compileCaptureRules(picked), r.outcome.ok ? r.outcome.response : null, live.secrets);
+            plan.sink.add(id, entry, { ...cellsById(plan.rules, entry.captures), ...cellsById(picked, late) });
+          }
+          writer.add({ key: itemKey.row(r.index), item: entry }, { ...counts });
           show(now);
         },
       );
       secretsNow();
+      plan.sink?.over();
       Object.assign(live, { running: false, end: how, runError: error, finishedAt: Date.now() } satisfies Partial<CsvView>);
       end(now());
       try {

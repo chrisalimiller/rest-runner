@@ -28,6 +28,8 @@ export const DEFAULT_BATCH_OPTIONS: BatchOptions = {
 export interface BatchItemResult {
   /** 0-based position of the CSV data row. */
   index: number;
+  /** The row of a sheet, which keeps its id when rows are moved, added or deleted. */
+  rowId?: number;
   vars: Vars;
   outcome: SendOutcome;
   failed: boolean;

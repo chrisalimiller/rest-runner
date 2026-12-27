@@ -1,0 +1,146 @@
+import { captureColumns, cleanCaptureRules, compileCaptureRules, type CaptureCell, type CaptureRule } from "../capture";
+import { durationOf, statusLabel, type RunEntry } from "../run";
+import { itemKey } from "../runs/record";
+import { addRunColumn, readRunItem, type SavedRun } from "../runs/runStore";
+import type { RowId } from "./sheet";
+
+/** The last result of each row, by row id. A result has no answer: that is held until it is stored, and read from the run after that. */
+
+export interface RowResult {
+  rowId: RowId;
+  runId: string;
+  /** Its place in the sheet when the run started. */
+  index: number;
+  failed: boolean;
+  /** Such as "200", "Error" or "Not sent". */
+  status: string;
+  ms: number;
+  sentAt: string;
+  /** Why there was no answer. */
+  error?: string;
+  /** Picked values, by the id of their rule. */
+  cells: Readonly<Record<string, CaptureCell>>;
+}
+
+type Results = ReadonlyMap<RowId, RowResult>;
+
+const NONE: Results = new Map();
+/** Results that come in one after another show together, this often. */
+const SHOW_MS = 150;
+
+const shown = new Map<string, Results>();
+const coming = new Map<string, Map<RowId, RowResult>>();
+/** Answers that no run has stored yet, by run and item. */
+const answers = new Map<string, Map<string, RunEntry>>();
+const listeners = new Set<() => void>();
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+/** The same map until something changes, and the same object for each row that did not. */
+export const resultsOf = (requestId: string): Results => shown.get(requestId) ?? NONE;
+
+export function subscribeResults(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+function show(): void {
+  clearTimeout(timer);
+  timer = undefined;
+  if (coming.size === 0) return;
+  for (const [id, rows] of coming) shown.set(id, new Map([...resultsOf(id), ...rows]));
+  coming.clear();
+  for (const listener of [...listeners]) listener();
+}
+
+export function rowResult(runId: string, entry: RunEntry, cells: RowResult["cells"]): RowResult {
+  const { outcome } = entry;
+  return {
+    rowId: entry.rowId as RowId,
+    runId,
+    index: entry.index,
+    failed: entry.failed,
+    status: statusLabel(outcome, entry.sent),
+    ms: durationOf(outcome),
+    sentAt: outcome.sentAt,
+    ...(outcome.ok ? {} : { error: outcome.error }),
+    cells,
+  };
+}
+
+/** What a run of rows reports to. */
+export interface RowSink {
+  add(runId: string, entry: RunEntry, cells: RowResult["cells"]): void;
+  /** The run stored these items, so their answers can go. */
+  stored(runId: string, keys: readonly string[]): void;
+  /** Values of a column that was added to the stored run. */
+  column(runId: string, ruleId: string, cells: ReadonlyMap<number, CaptureCell>): void;
+  /** Nothing more comes. */
+  over(): void;
+}
+
+export function sinkFor(requestId: string): RowSink {
+  const put = (result: RowResult) => {
+    if (!coming.has(requestId)) coming.set(requestId, new Map());
+    coming.get(requestId)!.set(result.rowId, result);
+    timer ??= setTimeout(show, SHOW_MS);
+  };
+  return {
+    add(runId, entry, cells) {
+      if (!answers.has(runId)) answers.set(runId, new Map());
+      answers.get(runId)!.set(itemKey.row(entry.index), entry);
+      put(rowResult(runId, entry, cells));
+    },
+    stored(runId, keys) {
+      const held = answers.get(runId);
+      for (const key of keys) held?.delete(key);
+      if (held?.size === 0) answers.delete(runId);
+    },
+    column(runId, ruleId, cells) {
+      show();
+      for (const result of resultsOf(requestId).values()) {
+        const cell = result.runId === runId ? cells.get(result.index) : undefined;
+        if (cell) put({ ...result, cells: { ...result.cells, [ruleId]: cell } });
+      }
+      show();
+    },
+    over: show,
+  };
+}
+
+/** The whole result of a row with its answer, or undefined when its run is gone. */
+export async function rowAnswer(result: Pick<RowResult, "runId" | "index">): Promise<RunEntry | undefined> {
+  const key = itemKey.row(result.index);
+  return answers.get(result.runId)?.get(key) ?? ((await readRunItem(result.runId, key)) as RunEntry | undefined);
+}
+
+/**
+ * Reads a new column from the answers of ended runs, for the rows on screen and in the saved runs. A run that goes on has
+ * `addColumn` in its view for that. Add the rule to the sheet's captures as well, for the runs that come.
+ */
+export async function pickFromResults(requestId: string, rule: CaptureRule, except?: string): Promise<void> {
+  const [clean] = cleanCaptureRules([rule]);
+  if (!clean) return;
+  const runs = new Set([...resultsOf(requestId).values()].map((r) => r.runId));
+  for (const runId of runs) if (runId !== except) sinkFor(requestId).column(runId, clean.id, await addRunColumn(runId, clean, new Map()));
+}
+
+/** Shows the rows of a saved run, for a request that has no results yet in this session. */
+export function showSavedRun(requestId: string, { run, head, items }: SavedRun): void {
+  if (head.kind !== "csv") return;
+  const columns = head.run.capture?.columns ?? [];
+  const rows = (items as RunEntry[]).filter((e) => e.rowId !== undefined);
+  const results = rows.map((e) => rowResult(run.id, e, Object.fromEntries(columns.flatMap((c, i) => (e.captures?.[i] ? [[c.ruleId, e.captures[i]]] : [])))));
+  coming.set(requestId, new Map([...results.map((r) => [r.rowId, r] as const), ...resultsOf(requestId), ...(coming.get(requestId) ?? [])]));
+  show();
+}
+
+export const cellsById = (rules: readonly CaptureRule[], cells: readonly CaptureCell[] = []): RowResult["cells"] =>
+  Object.fromEntries(captureColumns(compileCaptureRules(rules)).flatMap((c, i) => (cells[i] ? [[c.ruleId, cells[i]]] : [])));
+
+export function resetResultsForTests(): void {
+  clearTimeout(timer);
+  timer = undefined;
+  shown.clear();
+  coming.clear();
+  answers.clear();
+}

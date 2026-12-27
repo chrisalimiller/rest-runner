@@ -1,5 +1,5 @@
 import type { BatchEnd, BatchItemResult, BatchOptions } from "./batch";
-import { alignCells, captureColumns, compileCaptureRules, evaluateCaptures, MAX_CAPTURE_RULES, type CaptureCell, type CaptureColumn, type CaptureRule } from "./capture";
+import { alignCells, captureColumns, compileCaptureRules, evaluateCaptures, MAX_CAPTURE_RULES, problemCells, type CaptureCell, type CaptureColumn, type CaptureRule } from "./capture";
 import { graphqlErrorsOf, summarizeGraphqlErrors } from "./graphqlErrors";
 import type { RunCut } from "./runs/record";
 import { scriptNotes } from "./requestScripts";
@@ -14,6 +14,8 @@ export const MAX_SAVED_BODY = 1024 * 1024;
 export interface RunEntry {
   /** 0-based CSV data row. */
   index: number;
+  /** The row of a sheet. Runs of a CSV file, and older ones, have only `index`. */
+  rowId?: number;
   vars: Vars;
   /** Columns whose value was not saved because it held a secret. In `vars` they show the mask, which must never be sent. */
   withheld?: string[];
@@ -135,7 +137,7 @@ export function runStats(run: Run): RunStats {
   };
 }
 
-/** Use the original responses by row because saved bodies may be truncated. */
+/** Use the original responses by row because saved bodies may be truncated. A run of a sheet has only the saved ones. */
 export function withCaptureColumn(run: Run, rule: CaptureRule, responses: ReadonlyMap<number, SendOutcome>, secretsOf: (outcome: SendOutcome) => readonly string[] = () => []): Run {
   const before = run.capture?.columns ?? [];
   const [compiled] = compileCaptureRules([rule]);
@@ -144,8 +146,11 @@ export function withCaptureColumn(run: Run, rule: CaptureRule, responses: Readon
     ...run,
     capture: { columns: [...before, compiled.column] },
     entries: run.entries.map((entry) => {
-      const outcome = responses.get(entry.index);
-      const cells = evaluateCaptures([compiled], outcome?.ok ? outcome.response : null, outcome ? secretsOf(outcome) : []);
+      const live = responses.get(entry.index);
+      const outcome = live ?? entry.outcome;
+      const response = outcome.ok ? outcome.response : null;
+      const cut = !live && response !== null && response.sizeBytes > MAX_SAVED_BODY && response.body.length >= MAX_SAVED_BODY;
+      const cells = cut ? problemCells(1, "too-large") : evaluateCaptures([compiled], response, secretsOf(outcome));
       return { ...entry, captures: [...alignCells(before, entry.captures), ...cells] };
     }),
   };
