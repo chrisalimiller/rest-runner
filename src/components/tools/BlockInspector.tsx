@@ -75,7 +75,7 @@ export function BlockInspector({
       const r = el.getBoundingClientRect();
       const mainRect = el.closest<HTMLElement>(".tool-main")?.getBoundingClientRect();
       const minLeft = mainRect ? Math.max(EDGE, mainRect.left + EDGE) : EDGE;
-      const topLimit = mainRect ? Math.max(EDGE, mainRect.top + EDGE) : 60;
+      const topLimit = mainRect ? Math.max(60, mainRect.top + EDGE) : 60;
       const availMaxH = Math.max(180, bottomLimit - topLimit);
       const clampedH = Math.min(h, availMaxH);
       let left: number;
