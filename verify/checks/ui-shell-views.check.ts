@@ -114,8 +114,8 @@ for (const motion of ["reduce", "no-preference"] as const)
       await app.root.getByRole("radio", { name: "Build" }).click();
       await look("tools-build");
       await app.section("Requests");
-      await app.command("Run with CSV");
-      await look("batch");
+      await app.command("Add rows or a CSV");
+      await look("rows");
       expect(seen.filter((s) => s.includes("FOOTER"))).toEqual([]);
     });
 

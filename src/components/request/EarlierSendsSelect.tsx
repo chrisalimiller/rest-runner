@@ -22,7 +22,7 @@ const idOf = (item: EarlierSend) => (item.kind === "send" ? item.entry.id : item
 
 /**
  * The pill at the end of the response status field: "Latest ▾" or "11m ago ▾". Opens a listbox of this request's
- * earlier sends and batch runs, built like the method dropdown at the other end of the URL bar.
+ * earlier sends and runs of its rows, built like the method dropdown at the other end of the URL bar.
  */
 export function EarlierSendsSelect({ items, currentId, envName, history, hasMore, onShowMore, onOpen }: Props) {
   const [open, setOpen] = useState(false);
@@ -156,7 +156,7 @@ export function EarlierSendsSelect({ items, currentId, envName, history, hasMore
               title={
                 item.kind === "send"
                   ? sendTooltip(item.entry, prevSendById.has(item.entry.id) ? [item.entry, prevSendById.get(item.entry.id)!] : [item.entry])
-                  : `Open the batch run from ${item.run.csvName}`
+                  : `Open the run of the rows from ${item.run.csvName}`
               }
               onMouseEnter={() => moveTo(i)}
               onMouseDown={(e) => e.preventDefault()}

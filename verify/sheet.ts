@@ -27,10 +27,13 @@ export const sendRows = (app: App): Locator => app.page.locator(".rs-line .send"
 /** Every row was sent and the run is over. */
 export const count = (app: App): Locator => app.page.locator(".rs-count");
 
-/** Opens the rows of the request on screen, and chooses a CSV for them. */
+/** Opens the rows of the request on screen, and chooses a CSV for them. It takes the place of the rows that are there. */
 export async function addRows(app: App, file: CsvFile): Promise<void> {
   await app.command("Add rows or a CSV");
+  await expect(grid(app)).toBeVisible();
+  const had = await grid(app).getByRole("rowheader", { name: /^Row 1(,|$)/ }).count();
   await app.page.locator(".rs-file").setInputFiles(file);
+  if (had) await app.page.getByRole("dialog", { name: `Rows from ${file.name}` }).getByRole("button", { name: /^Replace the/ }).click();
   await expect(grid(app).getByRole("rowheader", { name: /^Row 1(,|$)/ })).toBeVisible();
 }
 

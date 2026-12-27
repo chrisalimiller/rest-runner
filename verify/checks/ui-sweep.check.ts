@@ -455,7 +455,7 @@ test("U24 U25 U28 hold in history rows, batch results, Undo notices, the empty F
   await visit("history");
   await page.getByRole("button", { name: "Clear history" }).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  await expect(page.locator(".toast").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await visit("history-cleared");
 
   await app.section("Flows");

@@ -554,3 +554,50 @@ test("a screen reader gets the row, the column and the state of a cell", async (
   await expect(row(app, 3).getByRole("rowheader")).toHaveAccessibleName("Row 3, failed, open");
   await expect(grid(app).getByRole("columnheader").nth(2)).toHaveAttribute("aria-colindex", "3");
 });
+
+test("rows that cannot be read say why, change nothing, and open with Try again", async ({ app }) => {
+  await open(app);
+  await addRows(app, csvFile(CSV));
+  await app.page.waitForTimeout(500);
+  await app.openItem("List people");
+  await app.start();
+  // Reading waits until it is let go, and fails the first time.
+  await app.page.evaluate(() => {
+    const real = IDBObjectStore.prototype.getAll;
+    IDBObjectStore.prototype.getAll = function () {
+      throw new DOMException("the disk said no", "UnknownError");
+    };
+    Object.assign(window, { heal: () => (IDBObjectStore.prototype.getAll = real) });
+  });
+  await app.openItem("Get person");
+  const alert = app.page.getByRole("alert");
+  await expect(alert).toContainText("the disk said no");
+  await expect(alert).toContainText("Nothing was changed or deleted.");
+  await expect(app.page.getByRole("grid")).toHaveCount(0);
+  await app.shot("rows-not-read");
+  await app.page.evaluate(() => (window as unknown as { heal: () => void }).heal());
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(row(app, 4)).toBeVisible();
+  expect(await column(app, "name")).toEqual(["ann", "bo", "cy", "di"]);
+});
+
+test("long values stay on one line, are whole in the editor, and do not push anything away", async ({ app, api }) => {
+  const long = "a rather long value that goes on ".repeat(40).trim();
+  await open(app);
+  await addRows(app, csvFile(`name,city,${"a_name_that_is_long_".repeat(6)}\nann,"${long}",x\nbo,"two\nlines",y\n`));
+  api.on(`GET /local/people/ann`, { json: { name: long } });
+  const height = async (n: number) => (await row(app, n).boundingBox())!.height;
+  expect(await height(1)).toBe(await height(2));
+  await sendRows(app).click();
+  await expect(count(app)).toHaveText(/ passed$/);
+  await (await at(app, 1, "city")).dblclick();
+  await expect(app.page.locator(".rs-editor")).toHaveValue(long);
+  await press(app, "Escape");
+  await (await at(app, 2, "city")).dblclick();
+  await expect(app.page.locator(".rs-editor")).toHaveValue("two\nlines");
+  await press(app, "Escape");
+  await expect(sendRows(app)).toBeInViewport();
+  await expect(row(app, 1).locator(".rs-status")).toBeInViewport();
+  expect(await app.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing scrolls the page").toBe(true);
+  await app.shot("long-values");
+});

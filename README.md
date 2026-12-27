@@ -20,10 +20,10 @@ The window has two pages, switched at the top or with `Ctrl/Cmd + 1` and `2`. Th
 ### Requests
 Build a request with params, auth, headers, a body and optional scripts (one row of tabs under the URL), with `{{placeholders}}`, and read the response next to it, including the exact request that was sent. The response is Pretty or Raw, with a Beautify button for Raw. A Save bar appears when a request has unsaved changes. Keep requests in collections and folders, open several as tabs, import a cURL command, or collections and environments from Postman, Insomnia, Bruno or a .env file.
 
-### Batch runs from a CSV
-Write the request once with `{{column}}` placeholders, pick a CSV, choose how many run at once and how long to pause, and results stream in as they arrive. Export an HTML or CSV report, or a Python/Bash script to run it without the app.
+### Rows: one request, many values
+Write the request once with `{{column}}` placeholders, then drop a CSV, paste from a spreadsheet or type the rows. They stay with the request, and results stream in beside them. Failed rows open by themselves, and a click on a value makes it a column. Export an HTML or CSV report, or a Python/Bash script to run it without the app.
 
-<p align="center"><img src="docs/images/batch.png" alt="A batch run: five CSV rows sent, all passed, with the selected row's values shown on the right" width="760"></p>
+<p align="center"><img src="docs/images/batch.png" alt="A request with twelve rows: eleven passed, and the one that failed is open with its answer" width="760"></p>
 
 ### Test suites
 Ordered test cases with no-code assertions (status, time, headers, JSON paths) and optional JavaScript scripts using the `rr` API. A suite can run once per CSV row. See [docs/testing.md](docs/testing.md).

@@ -88,9 +88,9 @@ export function sendTooltip(entry: HistoryEntry, history: HistoryEntry[]): strin
   return lines.join("\n");
 }
 
-/** Pill text: "201 · 142 ms · 4m ago" (plus "· Dev" for another environment), "ERR · 2.0 s · 13:30" or "Batch · 48/50 · 11:52". */
+/** Pill text: "201 · 142 ms · 4m ago" (plus "· Dev" for another environment), "ERR · 2.0 s · 13:30" or "Rows · 48/50 · 11:52". */
 export function earlierSendLabel(item: EarlierSend, now: Date = new Date(), currentEnvName?: string): string {
-  if (item.kind === "batch") return `Batch · ${item.run.passed}/${item.run.totalRows} · ${whenLabel(item.at, now, true)}`;
+  if (item.kind === "batch") return `Rows · ${item.run.passed}/${item.run.totalRows} · ${whenLabel(item.at, now, true)}`;
   const h = item.entry;
   const status = h.status ?? "ERR";
   const time = h.durationMs !== undefined ? ` · ${formatMs(h.durationMs)}` : "";

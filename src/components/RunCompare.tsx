@@ -450,7 +450,7 @@ export function RunCompare({ run, onClose }: { run: Run; onClose: () => void }) 
           <p className="muted">Loading saved runs…</p>
         ) : choices.length === 0 ? (
           <p className="muted" role="status">
-            There is no other saved run of this request to compare with. Run the batch again, then come back here. Saved runs with the same CSV file name also qualify.
+            There is no other saved run of this request to compare with. Send its rows again, then come back here. Saved runs with the same CSV file name also qualify.
           </p>
         ) : (
           <div className="compare-pick">

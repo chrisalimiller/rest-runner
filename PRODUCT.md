@@ -20,8 +20,8 @@ Jobs evidenced in the repo:
 - Build and send a single request (params, headers, auth, JSON/text/form body) and inspect the response and the exact request sent.
 - Turn a cURL command or Postman collection into a request.
 - Organise requests in collections and folders, with named examples and environments (for example Dev and Prod, with secret variables), and group collections, suites, flows and tools into projects.
-- Run a request in bulk from a CSV with concurrency and delay controls, then review results and export HTML/CSV reports or a standalone Python/Bash script.
-- Click a value in a batch answer (or reach it by keyboard) and make it a column of the results, without typing its path.
+- Give a request rows (drop a CSV, paste or type) and it becomes a sheet that sends each row, with concurrency and delay controls. Review the results beside the rows and export HTML/CSV reports or a standalone Python/Bash script.
+- Click a value in the answer to a row (or reach it by keyboard) and make it a column of the results, without typing its path.
 - Verify behaviour with test suites (no-code assertions plus `rr` JavaScript scripts), including per-CSV-row iterations.
 - Chain steps in flows with branches, loops, retries and schedules (scheduled while the app is open), keeping values from a Run request step's answer as flow variables (by typing a path or choosing from the last answer with the shared value picker) and setting per-step placeholder values without writing a script.
 - Review every send, CSV run, suite run, flow run and lookup of the last 30 days on the Runs page: see why it failed first, what changed since it last passed, then re-run, compare, export, pin or delete with undo.
@@ -63,7 +63,7 @@ From BRAND.md: the name is "REST Runner", set in monospace as `rest-runner` with
 ## Product Principles
 Derived from repo behaviour; confirmed correct and complete by the owner.
 1. Local first: nothing leaves the machine except the requests the user sends.
-2. Show exactly what will be and was sent (URL preview, Preview of batch rows, the request actually sent, notes on every call).
+2. Show exactly what will be and was sent (URL preview, each row before it is sent, the request actually sent, notes on every call).
 3. Guard against costly mistakes: warn on unfilled placeholders, mark production environments, mask secrets, undo instead of confirm on deletes.
 4. One set of ideas across the app: placeholders, environments and scripts work the same in requests, suites, flows and tools.
 5. Results stay portable: HTML/CSV reports, workspace JSON, standalone scripts.

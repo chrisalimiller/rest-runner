@@ -1,7 +1,7 @@
 // Runs page, found in review: what a running run, a filter, a secret added later and Undo do to the list and the panel.
 import { expect, test, type App } from "../check";
 import { copyRun } from "../runs";
-import { addRows, openReport, sendRows } from "../sheet";
+import { addRows, count, ended, openReport, sendRows } from "../sheet";
 
 const openRuns = async (app: App) => {
   await app.goTo("Runs");
@@ -143,12 +143,11 @@ test("comparing two CSV runs in Requests keeps the place in a long table", async
   for (let i = 1; i <= 80; i++) api.on(`GET /local/people/${i}`, () => ({ status, json: { i } }));
   await app.open();
   await csv(app, 80);
-  const again = sendRows(app);
-  await expect(again).toBeVisible({ timeout: 20_000 });
+  await ended(app);
   status = 500;
   await app.page.waitForTimeout(500);
-  await again.click();
-  await expect(again).toBeVisible({ timeout: 20_000 });
+  await sendRows(app).click();
+  await expect(count(app)).toHaveText("0 of 80 passed", { timeout: 20_000 });
   await app.page.waitForTimeout(500);
   await openReport(app);
   await app.root.getByRole("button", { name: /Compare with/ }).click();

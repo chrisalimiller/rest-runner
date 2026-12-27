@@ -56,7 +56,7 @@ export function SavedRunsSetting() {
         <dd>{usage ? `${formatBytes(usage.pinnedBytes)} in ${runs(usage.pinnedRuns)}` : error ? "Unknown" : "Loading…"}</dd>
       </dl>
       <p id="saved-runs-help" className="muted small">
-        Sends, batches, suite runs, flow runs and lookups stay on this computer for 30 days, up to about 1 GB; above that the oldest go first. Pinned runs stay until you unpin them, and do not count toward the 1 GB. Clear leaves them too.
+        Sends, runs of rows, suite runs, flow runs and lookups stay on this computer for 30 days, up to about 1 GB; above that the oldest go first. Pinned runs stay until you unpin them, and do not count toward the 1 GB. Clear leaves them too.
       </p>
       {error && <p role="alert" className="update-error">{error}</p>}
     </section>
