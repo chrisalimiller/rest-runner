@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Environment } from "../../lib/environments";
 import { formatDateTime, statusClass } from "../../lib/format";
 import type { RunEntry } from "../../lib/run";
-import { materializeLookupRun } from "../../lib/runs/export";
+import { lookupFromSaved } from "../../lib/tools/lookupStore";
 import type { SavedRun } from "../../lib/runs/runStore";
 import { currentMasker } from "../../lib/secrets";
 import type { HistoryEntry, SendOutcome } from "../../lib/types";
@@ -45,7 +45,6 @@ function historyEntryToRunEntry(entry: HistoryEntry): RunEntry {
   };
 }
 
-/** Opens the full detail of a saved run using the existing report views. */
 export function RunFullReport({ saved, currentEnvironment, onBack, onDelete, onOpenFlowCanvas, onOpenOtherRun }: Props) {
   const backRef = useRef<HTMLButtonElement>(null);
   const mask = currentMasker();
@@ -112,7 +111,7 @@ export function RunFullReport({ saved, currentEnvironment, onBack, onDelete, onO
             <button ref={backRef} type="button" className="link-btn" onClick={onBack}>
               <ArrowLeftIcon label="←" /> Back to runs
             </button>
-            <h2>{entry.def.name || "Untitled request"}</h2>
+            <h2>{mask(entry.def.name || "Untitled request")}</h2>
             <p className="muted small">
               {formatDateTime(entry.sentAt)} · {entry.method} <span className="mono">{mask(entry.url)}</span>
               {entry.environmentName ? ` · ${entry.environmentName}` : ""}
@@ -124,14 +123,14 @@ export function RunFullReport({ saved, currentEnvironment, onBack, onDelete, onO
     }
 
     case "lookup": {
-      const record = materializeLookupRun(saved)!;
+      const record = lookupFromSaved(saved, true)!;
       return (
         <section className="runs-subview runs-send-detail" aria-label="Lookup details">
           <div>
             <button ref={backRef} type="button" className="link-btn" onClick={onBack}>
               <ArrowLeftIcon label="←" /> Back to runs
             </button>
-            <h2>{record.toolName}</h2>
+            <h2>{mask(record.toolName)}</h2>
             <p className="muted small">
               {formatDateTime(record.startedAt)}
               {record.environmentName ? ` · ${record.environmentName}` : ""}

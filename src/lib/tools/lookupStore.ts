@@ -1,5 +1,5 @@
 import { listing, lookupRecord, OWN_STEP, type RunHead, type RunItems, type RunValues, type StoredListing } from "../runs/record";
-import { appendPieces, deleteRuns, listListings, readRun, runIdsOf } from "../runs/runStore";
+import { appendPieces, deleteRuns, listListings, readRun, runIdsOf, type SavedRun } from "../runs/runStore";
 import { base64ToBytes, lossyText, textOnly } from "../responseBody";
 import type { ResponseResult } from "../types";
 import { isImageResponse } from "./responseValue";
@@ -132,14 +132,17 @@ export async function clearLookups(toolId: string, upTo?: string): Promise<void>
   await deleteRuns(await runIdsOf(`tool:${toolId}`, upTo), true);
 }
 
-/** One saved lookup by its id, with its bodies made ready to show (see restoreBodies); undefined when it is not stored, or still runs. */
-export async function getLookup(id: string): Promise<LookupRecord | undefined> {
-  const saved = await readRun(id);
+export function lookupFromSaved(saved: SavedRun | undefined, allowRunning = false): LookupRecord | undefined {
   if (saved?.head.kind !== "lookup") return undefined;
   const { state } = saved.run.summary;
-  if (state.at === "running") return undefined;
+  if (!allowRunning && state.at === "running") return undefined;
   const { withheld = [], ...run } = saved.head.run;
   // An input that was not kept is empty, so that it is typed again and no mask is sent.
   const inputs = { ...run.inputs, ...Object.fromEntries(withheld.map((name) => [name, ""])) };
   return restoreBodies({ ...run, inputs, results: saved.items as RunItems["lookup"][], ...(state.at === "broken" ? { broken: state.error } : {}) });
+}
+
+/** One saved lookup by its id, with its bodies made ready to show (see restoreBodies); undefined when it is not stored, or still runs. */
+export async function getLookup(id: string): Promise<LookupRecord | undefined> {
+  return lookupFromSaved(await readRun(id));
 }

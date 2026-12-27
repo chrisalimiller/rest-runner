@@ -183,7 +183,7 @@ const glyphs = (app: App) =>
       found.push(`${t.slice(0, 40)} <${el.tagName.toLowerCase()} class="${el.getAttribute("class") ?? ""}">`);
     };
     for (const el of document.querySelectorAll("body *")) {
-      const shown = el.tagName === "OPTION" ? el.parentElement!.closest("select")!.checkVisibility() : el.checkVisibility({ visibilityProperty: true });
+      const shown = el.tagName === "OPTION" ? Boolean(el.parentElement?.closest("select")?.checkVisibility()) : el.checkVisibility({ visibilityProperty: true });
       if (!shown || el.closest("kbd, pre, .cm-editor, textarea, svg")) continue;
       // Neighbouring text nodes are one piece of text: React splits "{n}×" in two.
       let text = "";

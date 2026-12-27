@@ -1,5 +1,6 @@
 import { storedHome } from "../library/projects";
 import { cleanCaptureRules } from "../capture";
+import { cleanKeeps, cleanTakes } from "./values";
 import { newId } from "../ids";
 import { load, save } from "../storage";
 import { DEFAULT_SCHEDULE, describeSchedule, type Schedule } from "./schedule";
@@ -209,8 +210,21 @@ function cleanNode(v: unknown): FlowNode | null {
       return { ...base, type, suiteId: str(n.suiteId), caseId: str(n.caseId), retry: cleanRetry(n.retry) };
     case "run-suite":
       return { ...base, type, suiteId: str(n.suiteId), retry: cleanRetry(n.retry) };
-    case "run-request":
-      return { ...base, type, requestId: str(n.requestId), retry: cleanRetry(n.retry), httpErrorsFail: n.httpErrorsFail === false ? false : true, ...(Array.isArray(n.assertions) && cleanAssertions(n.assertions).length ? { assertions: cleanAssertions(n.assertions) } : {}) };
+    case "run-request": {
+      const assertions = Array.isArray(n.assertions) ? cleanAssertions(n.assertions) : [];
+      const keeps = cleanKeeps(n.keeps);
+      const takes = cleanTakes(n.takes);
+      return {
+        ...base,
+        type,
+        requestId: str(n.requestId),
+        retry: cleanRetry(n.retry),
+        httpErrorsFail: n.httpErrorsFail === false ? false : true,
+        ...(assertions.length ? { assertions } : {}),
+        ...(keeps.length ? { keeps } : {}),
+        ...(takes.length ? { takes } : {}),
+      };
+    }
     case "if":
       return { ...base, type, condition: cleanCondition(n.condition) };
     case "parallel":

@@ -119,7 +119,7 @@ export function runIdOf(head: RunHead): string {
 const HOW = { completed: "completed", cancelled: "stopped", "stopped-on-failure": "stopped-on-failure", passed: "completed", "passed-handled": "completed", failed: "stopped-on-failure" } as const;
 
 /** A lookup call fails on no answer, a status of 400 or more, or GraphQL errors. One that was not sent is neither. */
-function callFailed(call: Pick<CallResult, "status" | "graphqlErrors"> & { state: EachResult["state"] }): boolean {
+export function callFailed(call: Pick<CallResult, "status" | "graphqlErrors"> & { state: EachResult["state"] }): boolean {
   return call.state === "network-error" || (call.state === "done" && ((call.status ?? 0) >= 400 || !!call.graphqlErrors?.length));
 }
 /** Every answer of a call: its own, or one per item for a call that runs once per item. */

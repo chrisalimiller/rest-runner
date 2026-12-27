@@ -23,7 +23,7 @@ Jobs evidenced in the repo:
 - Run a request in bulk from a CSV with concurrency and delay controls, then review results and export HTML/CSV reports or a standalone Python/Bash script.
 - Click a value in a batch answer (or reach it by keyboard) and make it a column of the results, without typing its path.
 - Verify behaviour with test suites (no-code assertions plus `rr` JavaScript scripts), including per-CSV-row iterations.
-- Chain steps in flows with branches, loops, retries and schedules (scheduled while the app is open).
+- Chain steps in flows with branches, loops, retries and schedules (scheduled while the app is open), keeping values from a Run request step's answer as flow variables (by typing a path or choosing from the last answer with the shared value picker) and setting per-step placeholder values without writing a script.
 - Review every send, CSV run, suite run, flow run and lookup of the last 30 days on the Runs page: see why it failed first, what changed since it last passed, then re-run, compare, export, pin or delete with undo.
 - Use client certificates / CA for hosts that need them.
 

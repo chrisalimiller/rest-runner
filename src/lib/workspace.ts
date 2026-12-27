@@ -29,9 +29,10 @@ import type { SavedSuite, TestSuite } from "./testing/types";
 import { detectPostmanFile, importPostmanCollection, importPostmanEnvironment } from "./postman";
 import type { RequestDef } from "./types";
 import { flowUsesCaptures, flowUsesLoopFeatures } from "./flows/loopRows";
+import { flowUsesValues } from "./flows/values";
 import { assertFileVersionReadable, containsGraphql } from "./graphql";
 
-/** Versions 5, 6 and 7 add GraphQL, CSV Loop settings and response capture. Version 8 adds cases that link to a saved request, and projects. */
+/** Versions 5, 6 and 7 add GraphQL, CSV Loop settings and response capture. Version 8 adds cases that link to a saved request, projects, and the values flow steps keep and set. */
 const WORKSPACE_FILE_VERSION = 8;
 
 /**
@@ -96,7 +97,7 @@ export function toWorkspaceFile(
   const file: WorkspaceFile = {
     app: "rest-runner",
     kind: "workspace",
-    version: linked || homes ? 8
+    version: linked || homes || options.flows?.some(flowUsesValues) ? 8
       : options.flows?.some(flowUsesCaptures) ? 7
       : options.flows?.some(flowUsesLoopFeatures) ? 6
       : containsGraphql([collections, suites, options.flows, options.tools]) ? 5 : 4,

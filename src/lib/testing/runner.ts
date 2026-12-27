@@ -8,7 +8,7 @@ import { clampRepeat, splitCases, type CaseSlot } from "./plan";
 import { replaceVars, retryNote, runWithRetry, sleep } from "./retry";
 import type { ScriptContext } from "./sandbox";
 import type { ScriptRunner } from "./scriptRunner";
-import type { CaseResult, Check, ScriptOutput, SuiteRunEnd, SuiteRunOptions, TestCase, TestSuite } from "./types";
+import type { CaseResult, Check, ScriptOutput, SuiteRunEnd, SuiteRunOptions, TestCase, TestSuite, VarChange } from "./types";
 
 export interface Iteration {
   iteration: number;
@@ -73,6 +73,8 @@ interface CaseRun {
   iter: Iteration;
   /** Run variables for this iteration. Updated in place so later cases see changes. */
   runVars: Vars;
+  /** When set, scripts track explicit set/unset operations and report them here (never persisted in ScriptOutput). */
+  onVarChanges?: (changes: VarChange[]) => void;
 }
 
 /**
@@ -112,6 +114,7 @@ async function runCaseOnce(run: CaseRun, options: SuiteRunOptions, ctx: Omit<Sui
   const scriptCtx = (phase: "pre" | "post"): ScriptContext => ({
     phase,
     vars: { ...runVars },
+    ...(run.onVarChanges ? { trackChanges: true } : {}),
     data: iter.data,
     env: ctx.envVars,
     iteration: iter.iteration,
@@ -137,8 +140,11 @@ async function runCaseOnce(run: CaseRun, options: SuiteRunOptions, ctx: Omit<Sui
 
   let preScript: ScriptOutput | undefined;
   if (preCode.trim() !== "") {
-    preScript = await ctx.scripts(preCode, scriptCtx("pre"), options.scriptTimeoutMs, ctx.signal);
-    if (preScript.stopped) return null;
+    const raw = await ctx.scripts(preCode, scriptCtx("pre"), options.scriptTimeoutMs, ctx.signal);
+    if (raw.stopped) return null;
+    const { changes, ...rest } = raw;
+    preScript = rest;
+    if (changes) run.onVarChanges?.(changes);
     replaceVars(runVars, preScript.vars);
     if (preScript.error) {
       notes.push(`Pre-request script failed, so the request was not sent: ${preScript.error}`);
@@ -179,8 +185,11 @@ async function runCaseOnce(run: CaseRun, options: SuiteRunOptions, ctx: Omit<Sui
     const c = scriptCtx("post");
     c.request = { method: prepared.method, url: prepared.url, headers: prepared.headers, body: prepared.body };
     c.response = outcome.response;
-    postScript = await ctx.scripts(postCode, c, options.scriptTimeoutMs, ctx.signal);
-    if (postScript.stopped) return null;
+    const raw = await ctx.scripts(postCode, c, options.scriptTimeoutMs, ctx.signal);
+    if (raw.stopped) return null;
+    const { changes, ...rest } = raw;
+    postScript = rest;
+    if (changes) run.onVarChanges?.(changes);
     replaceVars(runVars, postScript.vars);
   }
 

@@ -1,5 +1,5 @@
 import { cutRow, listing, OWN_STEP, suiteRecord, type RunHead, type RunItems, type RunSummary, type StoredListing } from "../runs/record";
-import { appendPieces, deleteListing, deleteRuns, listListings, readRun } from "../runs/runStore";
+import { appendPieces, deleteListing, deleteRuns, listListings, readRun, type SavedRun } from "../runs/runStore";
 import { flowSuiteRun, parseFlowSuiteRunId } from "../flows/shareRuns";
 import { getFlowRun } from "../flows/flowRunStore";
 import { buildTestRun, sortResults, type TestRun, type TestRunSummary } from "./testRun";
@@ -23,6 +23,14 @@ export async function lastTestRunOf(suiteId: string, skip?: ReadonlySet<string>)
   return undefined;
 }
 
+export function testRunFromSaved(saved: SavedRun | undefined): TestRun | undefined {
+  if (saved?.head.kind !== "suite") return undefined;
+  const run = { ...saved.head.run, results: saved.items as RunItems["suite"][] };
+  const { state } = saved.run.summary;
+  // The head of a run that was cut off is from its start, so what it says about the results is made again from them.
+  return state.at === "broken" ? buildTestRun({ ...run, finishedAt: state.finishedAt, broken: state.error }) : { ...run, results: sortResults(run.results) };
+}
+
 export async function getTestRun(id: string): Promise<TestRun | undefined> {
   const inFlow = parseFlowSuiteRunId(id);
   if (inFlow) {
@@ -30,12 +38,7 @@ export async function getTestRun(id: string): Promise<TestRun | undefined> {
     const step = run?.stepList.find((s) => s.index === inFlow.step);
     return run && step?.child && flowSuiteRun(run, step.index, step.child);
   }
-  const saved = await readRun(id);
-  if (saved?.head.kind !== "suite") return undefined;
-  const run = { ...saved.head.run, results: saved.items as RunItems["suite"][] };
-  const { state } = saved.run.summary;
-  // The head of a run that was cut off is from its start, so what it says about the results is made again from them.
-  return state.at === "broken" ? buildTestRun({ ...run, finishedAt: state.finishedAt, broken: state.error }) : { ...run, results: sortResults(run.results) };
+  return testRunFromSaved(await readRun(id));
 }
 
 export async function deleteTestRun(id: string): Promise<void> {
