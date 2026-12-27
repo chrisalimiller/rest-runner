@@ -1,7 +1,7 @@
 import { cleanHistory } from "./history";
 import { HISTORY_KEY } from "./redactStorage";
 import { listing, OWN_STEP, type RunHead, type RunSummary, type StoredListing } from "./runs/record";
-import { appendPieces, deleteRuns, listListings, readRun, runIdsOf } from "./runs/runStore";
+import { appendPieces, clearRuns, listListings, readRun, type ClearedRuns } from "./runs/runStore";
 import { load } from "./storage";
 import type { HistoryEntry } from "./types";
 
@@ -69,17 +69,9 @@ export function moveHistory(): Promise<void> {
   return moving;
 }
 
-/** Removes every send that is not pinned. `undo` brings them back. */
-export async function clearSends(): Promise<{ count: number; undo: () => Promise<void> }> {
-  // Undo needs every old send in the store. Retry a failed move before removing anything.
+/** Hides every send that is not pinned until `undo` or `commit`. */
+export async function clearSends(): Promise<ClearedRuns> {
+  // Undo and commit need every old send in the store. Retry a failed move before hiding anything.
   await Promise.all([moveHistory(), Promise.allSettled([...saving])]);
-  const ids = await runIdsOf("send");
-  const removed = (await Promise.all(ids.map(readRun))).flatMap((r) => (r?.head.kind === "send" && !r.run.pinnedAt ? { entry: r.head.entry, environment: r.run.summary.environment, keptFrom: r.run.keptFrom } : []));
-  await deleteRuns(removed.map((r) => r.entry.id), true);
-  return {
-    count: removed.length,
-    undo: async () => {
-      for (const { entry, ...kept } of removed) await saveSend(entry, kept);
-    },
-  };
+  return clearRuns("send");
 }

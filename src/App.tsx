@@ -1094,15 +1094,17 @@ export default function App({ active = true, shell, command }: Props) {
     unsavedSends.current.clear();
     setHistory([]);
     try {
-      const { count, undo } = await clearSends();
-      const total = count + waiting.filter(([, w]) => w.failed).length;
+      const cleared = await clearSends();
+      const total = cleared.count + waiting.filter(([, w]) => w.failed).length;
       if (total === 0) return notify("History is already empty.");
       toast.show({
         message: `Cleared ${total} ${total === 1 ? "send" : "sends"} from history`,
         onUndo: () => {
           for (const [, w] of waiting) if (w.failed) keepSend(w.entry, w.context);
-          void undo().then(() => runSaved("send"), () => notify("Could not bring back the history."));
+          cleared.undo();
+          runSaved("send");
         },
+        onExpire: () => void cleared.commit().catch(() => notify("Could not clear all sends from history. The rest are back in the list.")),
       });
     } catch {
       for (const [id, send] of waiting) unsavedSends.current.set(id, send);

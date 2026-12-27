@@ -127,15 +127,18 @@ it("keeps the order of three sends with the same timestamp", async () => {
   expect((await listSends()).map((h) => h.id)).toEqual(["a", "b", "c"]);
 });
 
-it("clears every send, and Undo brings them back", async () => {
+it("hides cleared sends until commit, and Undo brings them back without rewriting", async () => {
   stored.set("rest-runner.history", JSON.stringify([old("old", 40)]));
   await moveHistory();
   await send("t1", def());
   const before = await listSends();
-  const { count, undo } = await clearSends();
-  expect(count).toBe(2);
+  const cleared = await clearSends();
+  expect(cleared.count).toBe(2);
   expect(await listRunPage()).toEqual([]);
-  await undo();
+  cleared.undo();
   await trimRuns();
   expect(await listSends()).toEqual(before);
+  const again = await clearSends();
+  await again.commit();
+  expect(await listRunPage()).toEqual([]);
 });

@@ -532,17 +532,18 @@ export function onRunsRemoved(listener: () => void): () => void {
   return () => void listeners.delete(listener);
 }
 
-interface ClearedRuns {
+export interface ClearedRuns {
   count: number;
   undo: () => void;
   /** Removes them for good, except one that was pinned in between. */
   commit: () => Promise<void>;
 }
 
-/** Hides every ended run that is not pinned, until `undo` or `commit`. */
-export async function clearRuns(): Promise<ClearedRuns> {
+/** Hides every ended run that is not pinned (or only those in `list`), until `undo` or `commit`. */
+export async function clearRuns(list?: string): Promise<ClearedRuns> {
   const db = await openRuns();
-  const runs = (await removable(db)).filter((c) => !clearing.has(c.id));
+  const wanted = list ? new Set(await runIdsOf(list)) : null;
+  const runs = (await removable(db)).filter((c) => !clearing.has(c.id) && (!wanted || wanted.has(c.id)));
   for (const c of runs) clearing.add(c.id);
   changed();
   const show = () => {

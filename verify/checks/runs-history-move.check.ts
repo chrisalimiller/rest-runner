@@ -60,8 +60,9 @@ test("Clear and Undo after a refused move restore the whole history", async ({ a
   await app.page.keyboard.press("Escape");
   const undo = app.page.getByRole("button", { name: "Undo", exact: true });
   await expect(undo).toBeVisible();
-  expect(await ids(app)).toEqual([]);
+  await expect(app.root.locator(".hist-row")).toHaveCount(0);
   await undo.click();
+  await expect(app.root.locator(".hist-row")).toHaveCount(5);
   await expect.poll(() => ids(app)).toEqual(history.map((h) => h.id));
   await app.start();
   expect(await ids(app)).toEqual(history.map((h) => h.id));
