@@ -67,6 +67,17 @@ it("keeps the request as typed, the answer cut to 32 KB, and lists it without th
   await vi.waitFor(() => expect(watch(sendItem("t1"))).toBeUndefined());
 });
 
+it("keeps Basic auth placeholders and masks the resolved header in the answer", async () => {
+  const value = crypto.randomUUID();
+  const echo = btoa("sample:" + value);
+  server.body = "Basic " + echo;
+  const auth = { type: "basic" as const, username: "sample", password: "{{pass}}" };
+  expect(await send("t1", def({ auth }), { pass: value })).toBe(true);
+  const saved = await getSend(answers[0].entry.id);
+  expect(saved!.def.auth).toEqual(auth);
+  expect(saved!.response!.body.includes(echo)).toBe(false);
+});
+
 it("sends once for each tab at a time, and Cancel ends only that one", async () => {
   server.hold = true;
   const first = send("t1", def({ url: "https://api.test/one" }));

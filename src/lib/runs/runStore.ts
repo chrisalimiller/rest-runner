@@ -176,6 +176,8 @@ interface Append {
   state?: RunState;
   counts?: RunCounts;
   environment?: RunSummary["environment"];
+  /** A single send keeps no request headers. Use their resolved credentials only for masking. */
+  credentials?: readonly string[];
   /** The whole run at once: takes the place of what is stored under its id. */
   whole?: true;
   /** The run was saved before. When it was deleted since, nothing is written, or it would come back without its first items. */
@@ -212,7 +214,7 @@ export async function appendPieces(append: Append): Promise<void> {
   const id = runIdOf(append.head);
   const before = sentBy.get(id) ?? { used: new Set<string>(), keyNames: new Set<string>() };
   const keyNames = new Set(before.keyNames);
-  const typed = sentCredentials(append.head, keyNames);
+  const typed = [...sentCredentials(append.head, keyNames), ...(append.credentials ?? [])];
   const used = new Set([...before.used, ...typed, ...sentCredentials(raw, keyNames)]);
   const shared = used.size <= MAX_SHARED_CREDENTIALS;
   const needles = needlesFor(shared ? used : typed, keyNames);

@@ -323,7 +323,7 @@ export default function App({ active = true, shell, command }: Props) {
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
   /** Sends that are not in the store yet, by id, and whether saving one failed. */
-  const unsavedSends = useRef(new Map<string, { entry: HistoryEntry; failed?: true }>());
+  const unsavedSends = useRef(new Map<string, { entry: HistoryEntry; context?: SendAnswer["context"]; failed?: true }>());
   const [sendsOf, setSendsOf] = useState<{ requestId: string; list: HistoryEntry[] }>({ requestId: "", list: [] });
   const [scriptState, setScriptState] = useState(() => initScriptVars(load<Vars>(SCRIPT_VARS_KEY, {}, isStringRecord)));
   const scriptRef = useRef(scriptState);
@@ -499,12 +499,12 @@ export default function App({ active = true, shell, command }: Props) {
     // Cleared while it was being saved.
     if (!unsavedSends.current.has(entry.id)) return;
     if (ok) unsavedSends.current.delete(entry.id);
-    else unsavedSends.current.set(entry.id, { entry, failed: true });
+    else unsavedSends.current.set(entry.id, { entry, context: unsavedSends.current.get(entry.id)?.context, failed: true });
     recordStore("history", ![...unsavedSends.current.values()].some((w) => w.failed));
   };
-  const keepSend = (entry: HistoryEntry) => {
-    unsavedSends.current.set(entry.id, { entry });
-    void saveSend(entry).then(() => true, () => false).then((ok) => {
+  const keepSend = (entry: HistoryEntry, context?: SendAnswer["context"]) => {
+    unsavedSends.current.set(entry.id, { entry, context });
+    void saveSend(entry, context).then(() => true, () => false).then((ok) => {
       sendSaved(entry, ok);
       if (ok) runSaved("send");
     });
@@ -515,7 +515,7 @@ export default function App({ active = true, shell, command }: Props) {
     tabs: () => fitTabs(tabsRef.current, (value) => save(TABS_KEY, value)),
     // Saving takes a moment. When it worked, the notice goes away then.
     history: () => {
-      for (const { entry } of unsavedSends.current.values()) keepSend(entry);
+      for (const { entry, context } of unsavedSends.current.values()) keepSend(entry, context);
       return unsavedSends.current.size === 0;
     },
     scriptVars: () => save(SCRIPT_VARS_KEY, scriptVars),
@@ -926,13 +926,13 @@ export default function App({ active = true, shell, command }: Props) {
         start = startSend(scriptRef.current);
         return scriptRef.current.vars;
       },
-      onAnswer: ({ outcome, entry, vars, changes }: SendAnswer) => {
+      onAnswer: ({ outcome, entry, context, vars, changes }: SendAnswer) => {
         if (changes) commitScriptVars(applySendChanges(scriptRef.current, start, changes));
         const scripts = entry.preScript || entry.postScript ? { pre: entry.preScript, post: entry.postScript } : null;
         const { tabs, closed } = tabsRef.current;
         if ([...tabs, ...closed].some((t) => t.id === tabId))
           patchRuntime(tabId, { runEnvironment: environment, scriptRun: scripts, scriptVarsAfter: scripts ? vars : undefined, outcome, outcomeIsSample: false, sampleLabel: undefined, sentDef: entry.def, shownHistoryId: entry.id });
-        unsavedSends.current.set(entry.id, { entry });
+        unsavedSends.current.set(entry.id, { entry, context });
         setHistory((h) => [entry, ...h].slice(0, MAX_HISTORY));
       },
       onSaved: sendSaved,
@@ -1094,7 +1094,7 @@ export default function App({ active = true, shell, command }: Props) {
       toast.show({
         message: `Cleared ${total} ${total === 1 ? "send" : "sends"} from history`,
         onUndo: () => {
-          for (const [, w] of waiting) if (w.failed) keepSend(w.entry);
+          for (const [, w] of waiting) if (w.failed) keepSend(w.entry, w.context);
           void undo().then(() => runSaved("send"), () => notify("Could not bring back the history."));
         },
       });

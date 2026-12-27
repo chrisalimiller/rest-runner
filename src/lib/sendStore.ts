@@ -32,15 +32,16 @@ export async function getSend(id: string): Promise<HistoryEntry | undefined> {
   return saved?.head.kind === "send" ? saved.head.entry : undefined;
 }
 
-interface Kept {
+export interface SendContext {
   environment?: RunSummary["environment"];
+  credentials?: readonly string[];
   /** When its 30 days begin, if not when it was sent. */
   keptFrom?: string;
 }
 
 const saving = new Set<Promise<void>>();
 
-export function saveSend(entry: HistoryEntry, kept: Kept = {}): Promise<void> {
+export function saveSend(entry: HistoryEntry, kept: SendContext = {}): Promise<void> {
   const save = appendPieces({ head: { kind: "send", entry }, items: [], whole: true, listings: sendListings, ...kept });
   saving.add(save);
   return save.finally(() => saving.delete(save));
