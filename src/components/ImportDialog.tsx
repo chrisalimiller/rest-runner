@@ -23,6 +23,7 @@ import {
   type Resolution,
   type ScannedFile,
 } from "../lib/importFlow";
+import { libraryStore, openProjectOf } from "../lib/library/libraryStore";
 import { takePendingImportFiles } from "../lib/importDialog";
 import { storePendingWrites, UNSAVED_FIRST } from "../lib/pendingWrites";
 import { readWorkspace } from "../lib/workspaceStore";
@@ -86,7 +87,7 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
   const input = useRef<HTMLInputElement>(null);
   // Review against what is saved now, read when the dialog opens. The import itself re-reads it.
   const current = useMemo(() => readWorkspace(), []);
-  const outcome = useMemo(() => computeImport(current, choices), [current, choices]);
+  const outcome = useMemo(() => computeImport(current, choices, openProjectOf(libraryStore.get())), [current, choices]);
   const ready = canImport(choices, outcome);
   const checkedCount = choices.filter((c) => c.checked).length;
   const clashCount = outcome.clashes.filter((c, i) => c && choices[i].checked).length;

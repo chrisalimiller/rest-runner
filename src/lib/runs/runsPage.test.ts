@@ -226,6 +226,7 @@ const prodEnv: Environment = {
 };
 
 const emptyLib = (): LibraryState => ({
+  projects: [{ id: "p", name: "My project" }],
   collections: [{ id: "col1", name: "People", items: [{ kind: "request", id: "r1", request: reqDef("r1"), examples: [] }] }],
   suites: [
     {

@@ -18,8 +18,8 @@ export function useWorkspaceExport(environments: Environment[], notify: (message
   const exportWorkspace = async (includeSecrets: boolean, includeCertificateFiles = false) => {
     try {
       const certificates = await certificatesForExport(loadCertificates(), includeCertificateFiles && isTauri());
-      const { collections, suites, flows, tools } = libraryStore.get();
-      const result = await saveTextFile("rest-runner-export.json", toWorkspaceFile(collections, environments, { includeSecrets, suites, flows, tools, certificates }), "REST Runner export", "json");
+      const { projects, collections, suites, flows, tools } = libraryStore.get();
+      const result = await saveTextFile("rest-runner-export.json", toWorkspaceFile(collections, environments, { includeSecrets, projects, suites, flows, tools, certificates }), "REST Runner export", "json");
       if (result.saved) notify(result.path ? `Exported to ${result.path}` : "Export downloaded.");
     } catch (e) {
       notify(`Could not export: ${e instanceof Error ? e.message : String(e)}`);

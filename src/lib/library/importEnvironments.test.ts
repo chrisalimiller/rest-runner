@@ -53,7 +53,7 @@ beforeEach(async () => {
   });
   await restart(false);
   saveEnvironments([dev]);
-  libraryStore.update(() => ({ collections: [], suites: [], flows: [], tools: [] }));
+  libraryStore.update((now) => ({ projects: now.projects, collections: [], suites: [], flows: [], tools: [] }));
   await whenFlushed();
   written = [];
 });

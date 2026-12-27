@@ -20,6 +20,7 @@ import { cleanImportedTools } from "./tools/tools";
 import { assertToolsVersionReadable, mergeToolsAndRequests, toolsVersionNeeded, type ToolsVersion } from "./tools/toolsFile";
 import type { Tool } from "./tools/types";
 import { cleanCarried, idsIn, landNodes, linkImportedFlow, linkImportedSuite, linkImportedTool, mergeById, newFileIds, type ExportedRequest, type FileIds } from "./library/importLinks";
+import { cleanProjects, projectsForFile, storedHome, withoutHome, type Project } from "./library/projects";
 import { requestFinder } from "./testing/caseRequest";
 import { importSuitesFile, readSuitesFile } from "./testing/suiteFile";
 import { cleanImportedSuites, suitesForFile, type ImportedSuite } from "./testing/suites";
@@ -30,7 +31,7 @@ import type { RequestDef } from "./types";
 import { flowUsesCaptures, flowUsesLoopFeatures } from "./flows/loopRows";
 import { assertFileVersionReadable, containsGraphql } from "./graphql";
 
-/** Versions 5, 6, 7 and 8 add GraphQL, CSV Loop settings, response capture, and cases that link to a saved request. */
+/** Versions 5, 6 and 7 add GraphQL, CSV Loop settings and response capture. Version 8 adds cases that link to a saved request, and projects. */
 const WORKSPACE_FILE_VERSION = 8;
 
 /**
@@ -45,6 +46,8 @@ export interface WorkspaceFile {
   kind: "workspace";
   version: 4 | 5 | 6 | 7 | 8;
   exportedAt: string;
+  /** Version 8. A file without them, which every older one is, goes into the project that is open. */
+  projects?: readonly Project[];
   collections: Collection[];
   environments: Environment[];
   suites: (SavedSuite | TestSuite)[];
@@ -58,6 +61,7 @@ export interface WorkspaceFile {
 
 /** Everything a workspace file holds. */
 export interface Workspace {
+  projects?: Project[];
   collections: Collection[];
   environments: Environment[];
   suites: SavedSuite[];
@@ -76,7 +80,7 @@ export function exportEnvironments(environments: Environment[], includeSecrets: 
 export function toWorkspaceFile(
   collections: Collection[],
   environments: Environment[],
-  options: { includeSecrets?: boolean; suites?: SavedSuite[]; flows?: Flow[]; tools?: Tool[]; certificates?: ExportedCertificate[] } = {},
+  options: { includeSecrets?: boolean; projects?: readonly Project[]; suites?: SavedSuite[]; flows?: Flow[]; tools?: Tool[]; certificates?: ExportedCertificate[] } = {},
 ): string {
   const includeSecrets = options.includeSecrets ?? false;
   if (!includeSecrets) {
@@ -85,20 +89,24 @@ export function toWorkspaceFile(
     collections = redactCollectionsForStorage(collections, known) as Collection[];
   }
   environments = exportEnvironments(environments, includeSecrets);
-  const { suites, linked } = suitesForFile(options.suites ?? []);
+  const projects = projectsForFile(options.projects);
+  const homes = projects.length > 0;
+  const { suites, linked } = suitesForFile(options.suites ?? [], homes);
+  const inFile = <T extends { projectId?: string }>(items: T[] = []): T[] => (homes ? items : items.map(withoutHome));
   const file: WorkspaceFile = {
     app: "rest-runner",
     kind: "workspace",
-    version: linked ? 8
+    version: linked || homes ? 8
       : options.flows?.some(flowUsesCaptures) ? 7
       : options.flows?.some(flowUsesLoopFeatures) ? 6
       : containsGraphql([collections, suites, options.flows, options.tools]) ? 5 : 4,
     exportedAt: new Date().toISOString(),
-    collections,
+    ...(homes ? { projects } : {}),
+    collections: inFile(collections),
     environments,
     suites,
-    flows: options.flows ?? [],
-    ...(options.tools?.length ? { tools: options.tools } : {}),
+    flows: inFile(options.flows),
+    ...(options.tools?.length ? { tools: inFile(options.tools) } : {}),
     ...(options.tools?.length && toolsVersionNeeded(options.tools) > 1 ? { toolsVersion: toolsVersionNeeded(options.tools) as Exclude<ToolsVersion, 1> } : {}),
     ...(options.certificates?.length ? { certificates: options.certificates } : {}),
   };
@@ -238,6 +246,7 @@ export function importWorkspace(text: string, current: Workspace): WorkspaceImpo
   const envReplaced = incomingEnvs.filter((e) => current.environments.some((x) => x.id === e.id)).length;
   const envCount: [number, number] = [incomingEnvs.length - envReplaced, envReplaced];
   return {
+    ...current,
     collections: base.collections,
     environments: base.environments,
     suites: suites.list,
@@ -255,6 +264,7 @@ export function importWorkspace(text: string, current: Workspace): WorkspaceImpo
 }
 
 interface FileContents {
+  projects: Project[];
   collections: Collection[];
   environments: Environment[];
   suites: ImportedSuite[];
@@ -264,20 +274,27 @@ interface FileContents {
   requests: ExportedRequest[];
 }
 
+/** The file's own collections, which still say their project. */
+function readCollections(data: Record<string, unknown>): { collections: Collection[]; environments: Environment[] } {
+  const homes = new Map(cleanCollections(data.collections).map((c) => [c.id, storedHome(c)]));
+  const read = importCollectionsAndEnvironments(data, [], [], newFileIds());
+  return { ...read, collections: read.collections.map((c) => ({ ...c, ...homes.get(c.id) })) };
+}
+
 function readWorkspaceFile(data: Record<string, unknown>): FileContents {
   if (!["collections", "savedRequests", "environments", "suites", "flows", "tools"].some((k) => Array.isArray(data[k]))) {
     throw new Error("This REST Runner file has no collections, environments, test suites, flows or tools to import.");
   }
   assertFileVersionReadable(data.version, WORKSPACE_FILE_VERSION);
   assertToolsVersionReadable(data.toolsVersion);
-  const { collections, environments } = importCollectionsAndEnvironments(data, [], [], newFileIds());
+  const { collections, environments } = readCollections(data);
   // Read against the file itself first, so that a case sends what it sent there, whatever happens to its collection here.
-  return { collections, environments, suites: cleanImportedSuites(data.suites, requestFinder(collections)), flows: cleanImportedFlows(data.flows), tools: cleanImportedTools(data.tools), requests: [] };
+  return { projects: cleanProjects(data.projects), collections, environments, suites: cleanImportedSuites(data.suites, requestFinder(collections)), flows: cleanImportedFlows(data.flows), tools: cleanImportedTools(data.tools), requests: [] };
 }
 
 export function readRestRunnerFile(text: string): FileContents {
   const data = parseExport(text);
-  const none: FileContents = { collections: [], environments: [], suites: [], flows: [], tools: [], requests: [] };
+  const none: FileContents = { projects: [], collections: [], environments: [], suites: [], flows: [], tools: [], requests: [] };
   if (data.kind === "flows") return { ...none, ...readFlowsFile(data) };
   if (data.kind === "test-suites") return { ...none, ...readSuitesFile(data) };
   if (data.kind === "tools") {

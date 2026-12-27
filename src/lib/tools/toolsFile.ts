@@ -1,3 +1,4 @@
+import { withoutHome } from "../library/projects";
 import type { Collection } from "../collections";
 import type { Environment } from "../environments";
 import { validateImportedMethods } from "../importMethods";
@@ -109,7 +110,7 @@ export function toToolsFile(tools: Tool[], collections: Collection[], options: T
     kind: "tools",
     version: toolsFileVersionNeeded(tools, requests, extras),
     exportedAt: new Date().toISOString(),
-    tools,
+    tools: tools.map(withoutHome),
     requests,
     ...(needs.variables.length > 0 ? { needs } : {}),
     ...(samples?.length ? { samples } : {}),

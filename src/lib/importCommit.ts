@@ -2,8 +2,9 @@ import { loadCertificates, saveCertificates } from "./certificates";
 import { describeCertificateImport, importCertificates } from "./certificatesFile";
 import { loadEnvironments, type Environment } from "./environments";
 import { canImport, computeImport, type ImportChoice, type ImportOutcome } from "./importFlow";
-import { libraryStore, maskAnswers, type LibraryState } from "./library/libraryStore";
+import { libraryStore, maskAnswers, openProjectOf, type LibraryState } from "./library/libraryStore";
 import { relinkSettled, settleLinks } from "./library/links";
+import { isEmptyProject } from "./library/projects";
 import { reinsert } from "./listUndo";
 import { requireStoredWrites } from "./pendingWrites";
 import { holdSecrets, readKeychain } from "./secretStore";
@@ -73,7 +74,7 @@ export async function commitImport(choices: readonly ImportChoice[]): Promise<Co
   requireStoredWrites();
   const before = readWorkspace();
   const certificatesBefore = loadCertificates();
-  const outcome = computeImport(before, choices);
+  const outcome = computeImport(before, choices, openProjectOf(libraryStore.get()));
   if (!canImport(choices, outcome)) throw new Error("Resolve every name clash and check something to import.");
   if (!writeWorkspace(outcome.workspace)) throw new Error("local storage is full");
   const landed = libraryStore.get();
@@ -88,13 +89,16 @@ export async function commitImport(choices: readonly ImportChoice[]): Promise<Co
     const revert = (now: LibraryState): LibraryState => {
       const collections = revertList(collectionsBefore, landed.collections, now.collections);
       const suites = relinkSettled(collections, revertList(suitesBefore, landed.suites, now.suites), outcome.settled);
-      return {
+      const lists = {
         collections,
         // A suite that goes back can link to a request that was deleted since.
         suites: settleLinks(collectionsBefore, collections, suites).suites,
         flows: revertList(before.flows, landed.flows, now.flows),
         tools: revertList(before.tools, landed.tools, now.tools),
       };
+      // A project that came with the import goes, unless something is in it now that stays.
+      const came = (id: string) => !before.projects?.some((p) => p.id === id) && landed.projects.some((p) => p.id === id);
+      return { ...lists, projects: now.projects.filter((p) => !came(p.id) || !isEmptyProject({ ...now, ...lists }, p.id)) };
     };
     const also = () => {
       if (!environments) return true;

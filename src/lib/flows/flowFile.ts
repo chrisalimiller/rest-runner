@@ -1,3 +1,4 @@
+import { withoutHome } from "../library/projects";
 import type { Collection } from "../collections";
 import { carriedFinder, cleanCarried, describeKept, landCarried, linkedRequestIds, linkImportedFlow, linkImportedSuite, mergeById, newFileIds, requestsForFile, usesOf, type ExportedRequest } from "../library/importLinks";
 import { requestFinder } from "../testing/caseRequest";
@@ -37,7 +38,7 @@ export function toFlowsFile(flows: Flow[], suites: SavedSuite[], collections: Co
   const { suites: written, linked } = suitesForFile(used.suites);
   const usesLoop = flows.some(flowUsesLoopFeatures);
   const version = linked ? 5 : flows.some(flowUsesCaptures) ? 4 : usesLoop ? 3 : containsGraphql([flows, written, used.requests]) ? 2 : 1;
-  const file: FlowsFile = { app: "rest-runner", kind: "flows", version, exportedAt: new Date().toISOString(), flows, suites: written, requests: used.requests };
+  const file: FlowsFile = { app: "rest-runner", kind: "flows", version, exportedAt: new Date().toISOString(), flows: flows.map(withoutHome), suites: written, requests: used.requests };
   return JSON.stringify(file, null, 2);
 }
 

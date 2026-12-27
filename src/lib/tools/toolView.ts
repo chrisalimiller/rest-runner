@@ -57,7 +57,7 @@ let own = false;
 const listed = new Set<string>();
 
 /** Every change of tools that must leave their drafts alone goes through here. */
-export function changeTools(change: (now: LibraryState) => LibraryState, options?: { onlyIfStored: boolean }): boolean {
+export function changeTools(change: (now: LibraryState) => LibraryState, options?: { onlyIfStored?: boolean; move?: boolean }): boolean {
   own = true;
   try {
     return libraryStore.update(change, options).stored;

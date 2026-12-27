@@ -18,6 +18,7 @@ function useStored(list: Exclude<LibraryList, "collections">): void {
 
 /** Runs for as long as the app is open: an item is stored whether or not its tab is. The collections report theirs with a Retry. */
 export function useStoredLibrary(): void {
+  useStored("projects");
   useStored("suites");
   useStored("flows");
   useStored("tools");

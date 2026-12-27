@@ -1,3 +1,4 @@
+import { storedHome } from "../library/projects";
 import type { RequestLookup } from "../flows/flows";
 import { newId } from "../ids";
 import { requestPlaceholders } from "../request";
@@ -316,6 +317,7 @@ export function cleanTools(input: unknown, legacy: (environmentId: string | null
     out.push({
       id: t.id,
       name: str(t.name, "Tool"),
+      ...storedHome(t),
       description: str(t.description),
       inputs: (Array.isArray(t.inputs) ? t.inputs : []).map(cleanInput).filter((i): i is ToolInput => i !== null),
       ...(derived.length > 0 ? { derived } : {}),

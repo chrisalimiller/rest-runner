@@ -2,6 +2,7 @@ import { countRequests, type Collection } from "./collections";
 import { defaultEnvColor, newEnvironment, type Environment } from "./environments";
 import { describeKept, idsIn, landCarried, landNodes, linkImportedFlow, linkImportedSuite, linkImportedTool, mergeNodes, newFileIds, usesOf, type ExportedRequest, type FileIds } from "./library/importLinks";
 import { settleLinks, type Settled } from "./library/links";
+import { MAX_PROJECTS, withoutHome, type Project } from "./library/projects";
 import { requestFinder, resolveCase } from "./testing/caseRequest";
 import { differingParts } from "./testing/requestSame";
 import type { ImportedSuite } from "./testing/suites";
@@ -55,6 +56,8 @@ export interface ImportItem {
   /** Collections and standalone environments start checked; embedded variables and globals do not. */
   defaultChecked: boolean;
   warnings: string[];
+  /** The project the file has it in. Missing in a file without projects. */
+  project?: Project;
   collection?: Collection;
   environment?: Environment;
   suite?: ImportedSuite;
@@ -123,16 +126,19 @@ export function scanText(file: string, text: string, keyPrefix = file): ScannedF
     if (obj && typeof obj === "object" && obj.app === "rest-runner") {
       const ws = readRestRunnerFile(trimmed);
       const items: ImportItem[] = [];
-      const b = () => ({ ...base("REST Runner file", "file", true, []), ...(ws.requests.length > 0 ? { requests: ws.requests } : {}) });
-      for (const c of ws.collections) items.push(collectionItem(b(), c));
+      const b = (x: { projectId?: string } = {}) => {
+        const project = ws.projects.find((p) => p.id === x.projectId);
+        return { ...base("REST Runner file", "file", true, []), ...(ws.requests.length > 0 ? { requests: ws.requests } : {}), ...(project ? { project } : {}) };
+      };
+      for (const c of ws.collections) items.push(collectionItem(b(c), c));
       for (const e of ws.environments) items.push(envItem(b(), e));
-      for (const s of ws.suites) items.push({ ...b(), kind: "suite", name: s.name, detail: plural(s.cases.length, "test case"), suite: s });
-      for (const f of ws.flows) items.push({ ...b(), kind: "flow", name: f.name, detail: plural(f.nodes.length, "step"), flow: f, warnings: ["Imported flow schedules are off. Review and enable them in Flows."] });
+      for (const s of ws.suites) items.push({ ...b(s), kind: "suite", name: s.name, detail: plural(s.cases.length, "test case"), suite: s });
+      for (const f of ws.flows) items.push({ ...b(f), kind: "flow", name: f.name, detail: plural(f.nodes.length, "step"), flow: f, warnings: ["Imported flow schedules are off. Review and enable them in Flows."] });
       const share = obj.kind === "tools" ? readToolsShare(trimmed) : { needs: [], samples: [] };
       for (const t of ws.tools) {
         const needs = needsOfTool(t, share.needs);
         const sample = share.samples.find((x) => x.toolId === t.id);
-        items.push({ ...b(), kind: "tool", name: t.name, detail: plural(t.blocks.length, "block"), tool: t, ...(needs.length > 0 ? { needs } : {}), ...(sample ? { sample } : {}) });
+        items.push({ ...b(t), kind: "tool", name: t.name, detail: plural(t.blocks.length, "block"), tool: t, ...(needs.length > 0 ? { needs } : {}), ...(sample ? { sample } : {}) });
       }
       const certs = Array.isArray(obj.certificates) ? obj.certificates : [];
       if (certs.length > 0) items.push({ ...b(), kind: "certificates", name: "Certificate rules", detail: plural(certs.length, "rule"), certificates: certs });
@@ -377,7 +383,7 @@ function settleImport(current: Workspace, landed: Workspace, files: FileLanding[
       suites: suites.map((s) => {
         const f = from("suites", s.id);
         if (!f) return s;
-        const suite = linkImportedSuite({ ...f.suites.get(s.id)!, id: s.id, name: s.name }, f.ids, find);
+        const suite = linkImportedSuite({ ...f.suites.get(s.id)!, id: s.id, name: s.name, projectId: s.projectId }, f.ids, find);
         const lost = suite.cases.filter((c) => resolveCase(c, find).blocked).length;
         if (lost > 0) warnings.push(`${plural(lost, "test case")} in "${s.name}" ${lost === 1 ? "uses a request that is" : "use requests that are"} not in the file.`);
         return suite;
@@ -402,9 +408,12 @@ function settleImport(current: Workspace, landed: Workspace, files: FileLanding[
  * order, to a copy of `current`. A clash is a checked item whose (renamed) name matches an existing
  * item of the same kind, ignoring case, or an earlier checked item. A clash with no resolution is
  * left out and counted in `unresolved`; the caller must not commit until that is zero.
+ *
+ * What is new goes into the project that its file names: one that is here with that id or name, else a new one. Without one in the
+ * file it goes into `open`. What is merged or replaced stays in its project here.
  */
-export function computeImport(current: Workspace, choices: readonly ImportChoice[]): ImportOutcome {
-  let ws: Workspace = { collections: [...current.collections], environments: [...current.environments], suites: [...current.suites], flows: [...current.flows], tools: [...current.tools] };
+export function computeImport(current: Workspace, choices: readonly ImportChoice[], open?: Project): ImportOutcome {
+  let ws: Workspace = { projects: current.projects, collections: [...current.collections], environments: [...current.environments], suites: [...current.suites], flows: [...current.flows], tools: [...current.tools] };
   const clashes: boolean[] = [];
   const lines: string[] = [];
   const warnings: string[] = [];
@@ -422,6 +431,24 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
     const landing = files.get(key)!;
     if (item.requests) landing.requests = item.requests;
     return landing;
+  };
+  const projectLines: string[] = [];
+  const homes = new Map<string, string>();
+  let intoOpen = 0;
+  /** The new item in its project. Without one the library store puts it into the open one. */
+  const housed = <T extends { projectId?: string }>(x: T, { project, fileKey, file }: ImportItem): T => {
+    const loose = withoutHome(x);
+    const list = ws.projects ?? [];
+    const key = project && `${fileKey ?? file}\n${project.id}`;
+    let home = key && (homes.get(key) ?? (list.find((p) => p.id === project.id) ?? list.find((p) => norm(p.name) === norm(project.name)))?.id);
+    if (project && !home && list.length < MAX_PROJECTS) {
+      ws = { ...ws, projects: [...list, { ...project }] };
+      home = project.id;
+      projectLines.push(`Added project "${project.name}".`);
+    }
+    if (key && home) homes.set(key, home);
+    if (!home) intoOpen += 1;
+    return home ? { ...loose, projectId: home } : loose;
   };
   const warn = (w: string) => {
     if (!warnings.includes(w)) warnings.push(w);
@@ -490,7 +517,8 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
       } else {
         const fresh = mode === "keep-both";
         const next: Collection = { ...col, id: fresh || used.has(col.id) ? newId() : col.id, name: finalName, items: landNodes(col.items, used, ids, fresh) };
-        ws = { ...ws, collections: [...ws.collections, next] };
+        const housedNext = housed(next, item);
+        ws = { ...ws, collections: [...ws.collections, housedNext] };
         counts.added += 1;
         lines.push(`Added ${label} (${plural(countRequests(next.items), "request")}).`);
       }
@@ -504,7 +532,8 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
         lines.push(`Replaced ${label}.`);
       } else {
         if (mode === "keep-both" || ws.suites.some((s) => s.id === suite.id)) suite.id = newId();
-        ws = { ...ws, suites: [...ws.suites, suite] };
+        const housedSuite = housed(suite, item);
+        ws = { ...ws, suites: [...ws.suites, housedSuite] };
         counts.added += 1;
         lines.push(`Added ${label}.`);
       }
@@ -523,7 +552,8 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
       } else {
         const idTaken = ws.tools.some((t) => t.id === tool.id);
         tool = { ...tool, id: mode === "keep-both" || idTaken ? newId() : tool.id };
-        ws = { ...ws, tools: [...ws.tools, tool] };
+        const housedTool = housed(tool, item);
+        ws = { ...ws, tools: [...ws.tools, housedTool] };
         imported.push({ id: tool.id, choice });
         counts.added += 1;
         lines.push(`Added ${label}.`);
@@ -545,7 +575,8 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
         lines.push(`Replaced ${label}.`);
       } else {
         if (mode === "keep-both" || ws.flows.some((f) => f.id === flow.id)) flow.id = newId();
-        ws = { ...ws, flows: [...ws.flows, flow] };
+        const housedFlow = housed(flow, item);
+        ws = { ...ws, flows: [...ws.flows, housedFlow] };
         counts.added += 1;
         lines.push(`Added ${label}.`);
       }
@@ -555,6 +586,8 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
       if (mode === "replace") landing.replaced.add(flow.id);
     }
   }
+  lines.push(...projectLines);
+  if (open && intoOpen > 0) lines.push(`Put ${plural(intoOpen, "new item")} into the project that is open, "${open.name}".`);
   const linked = settleImport(current, ws, [...files.values()]);
   ws = linked.workspace;
   lines.push(...linked.lines);

@@ -1,3 +1,4 @@
+import { storedHome } from "./library/projects";
 import { newId } from "./ids";
 import { withAuthDefaults } from "./request";
 import { isArray, load } from "./storage";
@@ -58,6 +59,8 @@ export type TreeNode = FolderNode | RequestNode;
 
 export interface Collection {
   id: string;
+  /** The project it lives in. The library store sees to it that every saved item has one that exists. */
+  projectId?: string;
   name: string;
   items: TreeNode[];
 }
@@ -486,7 +489,7 @@ export function cleanCollections(x: unknown): Collection[] {
   if (!Array.isArray(x)) return [];
   return x
     .filter((c) => c && typeof c.id === "string")
-    .map((c) => ({ id: c.id, name: typeof c.name === "string" ? c.name : "Collection", items: cleanItems(c.items) }));
+    .map((c) => ({ id: c.id, name: typeof c.name === "string" ? c.name : "Collection", ...storedHome(c), items: cleanItems(c.items) }));
 }
 
 export function loadCollections(): Collection[] {

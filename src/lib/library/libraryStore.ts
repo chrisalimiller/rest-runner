@@ -1,23 +1,16 @@
 import { useRef, useSyncExternalStore } from "react";
 import { COLLECTIONS_KEY, loadCollections, type Collection } from "../collections";
 import { finishSchedulePin, FLOWS_KEY, loadFlows, saveFlows } from "../flows/flows";
-import type { Flow } from "../flows/types";
 import { redactCollectionsForStorage, TABS_KEY } from "../redactStorage";
 import { saveOverDrafts, type StoredTabs } from "../requestTabs";
 import { load, putBackText, readText, save } from "../storage";
 import { requestFinder } from "../testing/caseRequest";
 import { loadSuites, saveSuites, storeLinks, SUITES_KEY } from "../testing/suites";
-import type { SavedSuite } from "../testing/types";
 import { loadTools, saveTools, TOOLS_KEY } from "../tools/tools";
-import type { Tool } from "../tools/types";
 import { keepLinked } from "./links";
+import { loadProjects, PROJECTS_KEY, saveProjects, settleHomes, type LibraryState, type Project } from "./projects";
 
-export interface LibraryState {
-  collections: Collection[];
-  suites: SavedSuite[];
-  flows: Flow[];
-  tools: Tool[];
-}
+export type { LibraryState };
 export type LibraryList = keyof LibraryState;
 
 export interface LibraryStore {
@@ -31,8 +24,10 @@ export interface LibraryStore {
    * When storage refuses a change of one list, the change stays in memory and is written with the next one. A change of several lists
    * belongs together, so a refusal changes nothing, in memory or in storage. `onlyIfStored` asks the same for one list. `also` writes
    * something outside the library that belongs with the change, after the lists. Its refusal (false) counts like that of a list.
+   *
+   * Every item ends up in one project that exists: see `settleHomes`. Only a change with `move` puts an item in another project.
    */
-  update(change: (now: LibraryState) => LibraryState, options?: { onlyIfStored?: boolean; also?: () => boolean }): { stored: boolean };
+  update(change: (now: LibraryState) => LibraryState, options?: { onlyIfStored?: boolean; also?: () => boolean; move?: boolean }): { stored: boolean };
   /** Writes a list again if storage does not have it as it is now. False when it is still refused. */
   store(list: LibraryList): boolean;
 }
@@ -43,13 +38,14 @@ const saveCollections = (value: Collection[]) =>
 
 /** Write collections last so a refusal elsewhere never evicts closed drafts. */
 const writers: { [K in LibraryList]: (list: LibraryState[K]) => boolean } = {
+  projects: saveProjects,
   suites: saveSuites,
   flows: saveFlows,
   tools: saveTools,
   collections: saveCollections,
 };
 const LISTS = Object.keys(writers) as LibraryList[];
-const KEYS: Record<LibraryList, string> = { suites: SUITES_KEY, flows: FLOWS_KEY, tools: TOOLS_KEY, collections: COLLECTIONS_KEY };
+const KEYS: Record<LibraryList, string> = { projects: PROJECTS_KEY, suites: SUITES_KEY, flows: FLOWS_KEY, tools: TOOLS_KEY, collections: COLLECTIONS_KEY };
 
 const write = <K extends LibraryList>(list: K, from: LibraryState): boolean => writers[list](from[list]);
 
@@ -64,7 +60,11 @@ export function createLibraryStore(): LibraryStore {
   const get = () => (state ??= read());
   const read = (): LibraryState => {
     const collections = (collectionsRead = loadCollections());
-    return { collections, suites: loadSuites(requestFinder(collections)), flows: loadFlows(), tools: loadTools() };
+    const stored = { projects: loadProjects(), collections, suites: loadSuites(requestFinder(collections)), flows: loadFlows(), tools: loadTools() };
+    const homed = settleHomes(null, stored);
+    // The same arrays as were read: storage may still have to keep the old form of what is in them (`saveSuites`, `storeLinks`).
+    for (const list of ["collections", "suites"] as const) stored[list].splice(0, stored[list].length, ...(homed[list] as never[]));
+    return { ...homed, collections: stored.collections, suites: stored.suites };
   };
 
   const keep = (list: LibraryList, next: LibraryState): boolean => {
@@ -81,9 +81,9 @@ export function createLibraryStore(): LibraryStore {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    update(change, { onlyIfStored = false, also } = {}) {
+    update(change, { onlyIfStored = false, also, move } = {}) {
       const now = get();
-      const next = keepLinked(now, change(now));
+      const next = settleHomes(now, keepLinked(now, change(now)), { open: openProjectId, move });
       const changed = LISTS.filter((list) => next[list] !== now[list]);
       if (changed.length === 0) return { stored: also?.() ?? true };
       // An upgrade of old schedules that still waits is not part of this change, so it is stored before the text is kept.
@@ -108,6 +108,11 @@ export function createLibraryStore(): LibraryStore {
     store: (list) => !waiting.has(list) || keep(list, get()),
   };
 }
+
+/** Where new items go: the project of the item on screen. */
+let openProjectId: string | null = null;
+export const setOpenProject = (id: string | null) => void (openProjectId = id);
+export const openProjectOf = ({ projects }: LibraryState): Project => projects.find((p) => p.id === openProjectId) ?? projects[0];
 
 export const libraryStore = createLibraryStore();
 

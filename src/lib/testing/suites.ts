@@ -1,3 +1,4 @@
+import { storedHome, withoutHome } from "../library/projects";
 import { newRequest } from "../defaults";
 import { newId } from "../ids";
 import { clampRepeat } from "./plan";
@@ -53,6 +54,7 @@ function readSuites<C>(input: unknown, readCase: (rest: CaseRest, request: unkno
     .map((s) => ({
       id: s.id,
       name: typeof s.name === "string" ? s.name : "Test suite",
+      ...storedHome(s),
       description: typeof s.description === "string" ? s.description : "",
       options: { ...DEFAULT_SUITE_OPTIONS, ...(s.options ?? {}), repeat: clampRepeat(s.options?.repeat ?? DEFAULT_SUITE_OPTIONS.repeat) },
       data: s.data && typeof s.data.name === "string" && typeof s.data.text === "string" ? { name: s.data.name, text: s.data.text } : undefined,
@@ -99,7 +101,8 @@ export type ImportedSuite = Omit<TestSuite, "cases"> & { cases: (TestCase | Save
 export const isWholeCase = (c: TestCase | SavedCase): c is TestCase => !isCaseRequest(c.request);
 
 /** For a file. Without links, the suites are written as 0.3 did, so 0.3 can read them. */
-export function suitesForFile(suites: SavedSuite[]): { suites: (SavedSuite | TestSuite)[]; linked: boolean } {
+export function suitesForFile(saved: SavedSuite[], homes = false): { suites: (SavedSuite | TestSuite)[]; linked: boolean } {
+  const suites = homes ? saved : saved.map(withoutHome);
   const linked = suites.some((s) => s.cases.some((c) => c.request.kind === "linked"));
   if (linked) return { suites, linked };
   return { suites: suites.map((s) => ({ ...s, cases: s.cases.flatMap((c) => (c.request.kind === "own" ? [{ ...c, request: c.request.request }] : [])) })), linked };

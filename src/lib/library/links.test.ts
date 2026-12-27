@@ -39,7 +39,7 @@ const kinds = (suites: SavedSuite[]) => suites.flatMap((s) => s.cases.map((c) =>
 describe("a delete of a request", () => {
   it("gives its cases their own copy, in the same change, and leaves other suites alone", () => {
     const store = createLibraryStore();
-    store.update(() => ({ collections: cols(req("a"), req("b")), suites: [suiteOf("s", req("a")), suiteOf("t", req("b"))], flows: [], tools: [] }));
+    store.update((now) => ({ projects: now.projects, collections: cols(req("a"), req("b")), suites: [suiteOf("s", req("a")), suiteOf("t", req("b"))], flows: [], tools: [] }));
     const other = store.get().suites[1];
     expect(store.update((now) => ({ ...now, collections: remove(now.collections, "a") })).stored).toBe(true);
     for (const now of [store.get(), createLibraryStore().get()]) {
@@ -53,7 +53,7 @@ describe("a delete of a request", () => {
     const big = req("a", "x".repeat(5000));
     const store = createLibraryStore();
     const suite = { ...suiteOf("s", big), cases: Array.from({ length: 8 }, (_, i) => ({ ...suiteOf("s", big).cases[0], id: `k${i}` })) };
-    store.update(() => ({ collections: cols(big), suites: [suite], flows: [], tools: [] }));
+    store.update((now) => ({ projects: now.projects, collections: cols(big), suites: [suite], flows: [], tools: [] }));
     const before = store.get();
     const texts = JSON.stringify([...data].sort());
     room = 20_000;
@@ -89,7 +89,7 @@ describe("Undo", () => {
   const both = [["suite", "request"], ["request", "suite"]] as const;
   it.each(both.flatMap((deletes) => both.map((undos) => [deletes, undos] as const)))("of a suite and its request, deleted %s, taken back %s, links the case again", (deletes, undos) => {
     const store = createLibraryStore();
-    store.update(() => ({ collections: cols(req("a"), req("b")), suites: [suiteOf("s", req("a"))], flows: [], tools: [] }));
+    store.update((now) => ({ projects: now.projects, collections: cols(req("a"), req("b")), suites: [suiteOf("s", req("a"))], flows: [], tools: [] }));
     const before = store.get();
     const undo = { suite: () => {}, request: () => {} };
     for (const what of deletes) {
@@ -309,7 +309,7 @@ describe("a first start without room for both texts", () => {
 });
 
 describe("Undo of an import that replaced a collection", () => {
-  beforeEach(() => libraryStore.update(() => ({ collections: cols(req("a"), req("b")), suites: [suiteOf("s", req("a"), req("b"))], flows: [], tools: [] })));
+  beforeEach(() => libraryStore.update((now) => ({ projects: now.projects, collections: cols(req("a"), req("b")), suites: [suiteOf("s", req("a"), req("b"))], flows: [], tools: [] })));
   const replace = () => commitImport(scanText("f.json", toWorkspaceFile(cols(req("a", "a, from the file")), []), "1").items.map((i) => ({ ...defaultChoice(i), resolution: "replace" as const })));
   const now = () => libraryStore.get();
 
