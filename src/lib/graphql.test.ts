@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { savedSuite } from "./testing/savedTestHelper";
 import { newRequest } from "./defaults";
 import { applyGraphqlTemplate, containsGraphql, graphqlToJsonRequest, graphqlWithoutComments } from "./graphql";
 import { toFlowsFile, importFlowsFile } from "./flows/flowFile";
@@ -173,20 +174,17 @@ describe("file versions", () => {
   });
 
   it("refuses a workspace file from a newer app", () => {
-    const text = JSON.stringify({ app: "rest-runner", kind: "workspace", version: 8, collections: [] });
+    const text = JSON.stringify({ app: "rest-runner", kind: "workspace", version: 9, collections: [] });
     expect(() => importWorkspace(text, { collections: [], environments: [], suites: [], flows: [], tools: [] })).toThrow("This file needs a newer REST Runner.");
   });
 
   it("bumps a suites file only when a case is GraphQL", () => {
-    const plain = newSuite("S");
-    plain.cases = [{ ...newTestCase(), request: newRequest() }];
-    expect(JSON.parse(toSuitesFile([plain])).version).toBe(1);
-    const g = newSuite("S");
-    g.cases = [{ ...newTestCase(), request: gql() }];
-    const text = toSuitesFile([g]);
+    const withCase = (request: RequestDef) => savedSuite({ ...newSuite("S"), cases: [{ ...newTestCase(), request }] });
+    expect(JSON.parse(toSuitesFile([withCase(newRequest())], [])).version).toBe(1);
+    const text = toSuitesFile([withCase(gql())], []);
     expect(JSON.parse(text).version).toBe(2);
-    expect(importSuitesFile(text, []).added).toBe(1);
-    expect(() => importSuitesFile(JSON.stringify({ app: "rest-runner", kind: "test-suites", version: 3, suites: [] }), [])).toThrow("newer REST Runner");
+    expect(importSuitesFile(text, { suites: [], collections: [] }).added).toBe(1);
+    expect(() => importSuitesFile(JSON.stringify({ app: "rest-runner", kind: "test-suites", version: 4, suites: [] }), { suites: [], collections: [] })).toThrow("newer REST Runner");
   });
 
   it("bumps a flows file only when a used request is GraphQL", () => {
@@ -197,7 +195,7 @@ describe("file versions", () => {
     const withStep = { ...flow, nodes: [{ id: "n", type: "run-request", requestId: reqId, x: 0, y: 0 } as never] };
     const text = toFlowsFile([withStep], [], [g]);
     expect(JSON.parse(text).version).toBe(2);
-    expect(() => importFlowsFile(JSON.stringify({ app: "rest-runner", kind: "flows", version: 5, flows: [] }), { flows: [], suites: [], collections: [] })).toThrow("newer REST Runner");
+    expect(() => importFlowsFile(JSON.stringify({ app: "rest-runner", kind: "flows", version: 6, flows: [] }), { flows: [], suites: [], collections: [] })).toThrow("newer REST Runner");
   });
 
   it("bumps a tools file to 4 only when a used request is GraphQL", () => {

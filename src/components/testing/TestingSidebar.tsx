@@ -1,7 +1,7 @@
 import { whenLabel } from "../../lib/earlierSends";
 import { ImportButton } from "../shell/ImportButton";
 import { sourceLabel, type TestRunSummary } from "../../lib/testing/testRun";
-import type { TestSuite } from "../../lib/testing/types";
+import type { SavedSuite } from "../../lib/testing/types";
 import { CheckIcon, CollapseIcon, CrossIcon, ClockIcon, Marked } from "../shell/Icons";
 import { formatDateTime } from "../../lib/format";
 
@@ -9,7 +9,7 @@ interface Props {
   /** The list is folded to a thin rail; the choice is remembered. */
   collapsed: boolean;
   onToggleCollapsed: () => void;
-  suites: TestSuite[];
+  suites: SavedSuite[];
   activeSuiteId: string | null;
   onOpenSuite: (id: string) => void;
   onNewSuite: () => void;

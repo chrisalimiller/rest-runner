@@ -1,27 +1,47 @@
-import { cleanSuites } from "./suites";
-import { validateImportedMethods } from "../importMethods";
-import type { TestSuite } from "./types";
+import type { Collection } from "../collections";
 import { assertFileVersionReadable, containsGraphql } from "../graphql";
+import { validateImportedMethods } from "../importMethods";
+import { carriedFinder, cleanCarried, describeKept, landCarried, linkedRequestIds, linkImportedSuite, mergeById, newFileIds, requestsForFile, usesOf, type ExportedRequest } from "../library/importLinks";
+import { redactCollectionsForStorage } from "../redactStorage";
+import { requestFinder } from "./caseRequest";
+import { cleanImportedSuites, suitesForFile, type ImportedSuite } from "./suites";
+import type { SavedSuite, TestSuite } from "./types";
 
-/** The newest suites file this app reads. Version 2 holds a GraphQL request. */
-const SUITES_FILE_VERSION = 2;
+/** The newest suites file this app reads. Version 2 holds a GraphQL request; version 3 cases that link to a saved request, with those requests. */
+const SUITES_FILE_VERSION = 3;
 
 /** File format for exporting and importing test suites. */
 export interface SuitesFile {
   app: "rest-runner";
   kind: "test-suites";
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   exportedAt: string;
-  suites: TestSuite[];
+  suites: (SavedSuite | TestSuite)[];
+  requests?: ExportedRequest[];
 }
 
-export function toSuitesFile(suites: TestSuite[]): string {
-  const file: SuitesFile = { app: "rest-runner", kind: "test-suites", version: containsGraphql(suites) ? 2 : 1, exportedAt: new Date().toISOString(), suites };
+/** Known secrets in saved example responses are masked, as in the workspace file. */
+export function toSuitesFile(suites: SavedSuite[], collections: Collection[]): string {
+  const { suites: written, linked } = suitesForFile(suites);
+  const file: SuitesFile = {
+    app: "rest-runner",
+    kind: "test-suites",
+    version: linked ? 3 : containsGraphql(written) ? 2 : 1,
+    exportedAt: new Date().toISOString(),
+    suites: written,
+    ...(linked ? { requests: requestsForFile(linkedRequestIds(suites), redactCollectionsForStorage(collections) as Collection[]) } : {}),
+  };
   return JSON.stringify(file, null, 2);
 }
 
-/** Merges suites from an exported file. A suite with the same id is replaced; others are added. */
-export function importSuitesFile(text: string, current: TestSuite[]): { suites: TestSuite[]; added: number; replaced: number } {
+export function readSuitesFile(data: Record<string, unknown>): { suites: ImportedSuite[]; requests: ExportedRequest[] } {
+  assertFileVersionReadable(data.version, SUITES_FILE_VERSION);
+  validateImportedMethods([data.suites, data.requests]);
+  const requests = cleanCarried(data.requests);
+  return { suites: cleanImportedSuites(data.suites, carriedFinder(requests)), requests };
+}
+
+export function importSuitesFile(text: string, current: { suites: SavedSuite[]; collections: Collection[] }): { suites: SavedSuite[]; collections: Collection[]; added: number; replaced: number; requests: [added: number, updated: number]; kept: number } {
   let data: Partial<SuitesFile>;
   try {
     data = JSON.parse(text);
@@ -29,21 +49,19 @@ export function importSuitesFile(text: string, current: TestSuite[]): { suites: 
     throw new Error("The file is not valid JSON.");
   }
   if (data.app !== "rest-runner" || data.kind !== "test-suites") throw new Error("This is not a REST Runner test suites file.");
-  assertFileVersionReadable(data.version, SUITES_FILE_VERSION);
-  validateImportedMethods(data.suites);
-  const incoming = cleanSuites(data.suites);
-  const suites = [...current];
-  let added = 0;
-  let replaced = 0;
-  for (const s of incoming) {
-    const i = suites.findIndex((x) => x.id === s.id);
-    if (i === -1) {
-      suites.push(s);
-      added += 1;
-    } else {
-      suites[i] = s;
-      replaced += 1;
-    }
-  }
-  return { suites, added, replaced };
+  const file = readSuitesFile(data as Record<string, unknown>);
+  const ids = newFileIds();
+  const landed = landCarried(current.collections, file.requests, usesOf(file), ids);
+  const find = requestFinder(landed.collections);
+  const suites = mergeById(current.suites, file.suites.map((s) => linkImportedSuite(s, ids, find)));
+  return { suites: suites.list, collections: landed.collections, added: suites.added, replaced: suites.replaced, requests: [landed.added, landed.updated], kept: landed.kept };
+}
+
+export function describeSuitesImport(name: string, r: Pick<ReturnType<typeof importSuitesFile>, "added" | "replaced" | "requests" | "kept">): string {
+  const [added] = r.requests;
+  return [
+    `Imported ${name}: ${r.added} added, ${r.replaced} updated.`,
+    ...(added > 0 ? [`Added ${added} request${added === 1 ? "" : "s"} that came with it.`] : []),
+    ...(r.kept > 0 ? [describeKept(r.kept, "The test cases")] : []),
+  ].join(" ");
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { savedSuite } from "./savedTestHelper";
 import { importSuitesFile, toSuitesFile } from "./suiteFile";
 import { newAssertion, newSuite, newTestCase } from "./suites";
 import { buildTestRun } from "./testRun";
@@ -96,18 +97,19 @@ it("guards untrusted case names, notes and variables in CSV", () => {
 
 describe("suite files", () => {
   it("round-trips suites and merges by id", () => {
-    const a = { ...newSuite("A"), cases: [{ ...newTestCase(), assertions: [newAssertion({ source: "time", op: "lt", expected: "300" })] }] };
-    const text = toSuitesFile([a]);
-    const first = importSuitesFile(text, []);
+    const none = { suites: [], collections: [] };
+    const a = savedSuite({ ...newSuite("A"), cases: [{ ...newTestCase(), assertions: [newAssertion({ source: "time", op: "lt", expected: "300" })] }] });
+    const text = toSuitesFile([a], []);
+    const first = importSuitesFile(text, none);
     expect(first.added).toBe(1);
     expect(first.suites[0].cases[0].assertions[0]).toMatchObject({ source: "time", op: "lt", expected: "300" });
-    const again = importSuitesFile(text, first.suites);
+    const again = importSuitesFile(text, first);
     expect([again.added, again.replaced, again.suites.length]).toEqual([0, 1, 1]);
   });
 
   it("rejects other files", () => {
-    expect(() => importSuitesFile('{"app":"rest-runner","version":1}', [])).toThrow(/not a REST Runner test suites file/);
-    expect(() => importSuitesFile("nope", [])).toThrow(/not valid JSON/);
+    expect(() => importSuitesFile('{"app":"rest-runner","version":1}', { suites: [], collections: [] })).toThrow(/not a REST Runner test suites file/);
+    expect(() => importSuitesFile("nope", { suites: [], collections: [] })).toThrow(/not valid JSON/);
   });
 });
 

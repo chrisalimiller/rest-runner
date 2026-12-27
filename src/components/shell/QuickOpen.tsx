@@ -18,6 +18,7 @@ import { formatKeys, isMacPlatform } from "../../lib/shortcuts";
 import { looksLikeCurl } from "../../lib/curlImport";
 import { listRuns } from "../../lib/runStore";
 import { load } from "../../lib/storage";
+import { resolveSuites } from "../../lib/testing/caseRequest";
 import { libraryStore } from "../../lib/library/libraryStore";
 import { cleanHistory } from "../../lib/history";
 import { listTestRuns } from "../../lib/testing/testRunStore";
@@ -44,7 +45,7 @@ function readStoredItems(): QuickItem[] {
   return [
     ...collectionItems(collections),
     ...historyItems(cleanHistory(load<unknown>("rest-runner.history", []))),
-    ...suiteItems(suites),
+    ...suiteItems(resolveSuites(suites, collections)),
     ...flowItems(flows),
     ...toolItems(tools),
   ];

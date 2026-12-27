@@ -18,6 +18,7 @@ import { useToast } from "../shell/Toast";
 import { reinsert, removeById } from "../../lib/listUndo";
 import { dropIndex, moveItem, reorderAnnouncement } from "../../lib/reorder";
 import { flowsUsing, usedByLabel } from "../../lib/flows/usedBy";
+import { useLibrary } from "../../lib/library/libraryStore";
 import type { Flow } from "../../lib/flows/types";
 import { sameRequest } from "../../lib/testing/requestSame";
 import { caseRuns, splitCases, type CaseSlot } from "../../lib/testing/plan";
@@ -86,8 +87,8 @@ export function SuiteEditor(props: Props) {
   propsRef.current = props;
   const enabledCount = suite.cases.filter((c) => c.enabled).length;
   const rows = useMemo(() => (suite.data ? parseCsv(suite.data.text).rows.length : 0), [suite.data]);
-  // Re-read saved requests when a different case opens, to pick up edits made in Requests mode.
-  const sources = useMemo(() => listPickableRequests(), [openCaseId]);
+  const collections = useLibrary("collections");
+  const sources = useMemo(() => listPickableRequests(collections), [collections]);
 
   const suiteUses = useMemo(() => flowsUsing(props.flows, suite.id), [props.flows, suite.id]);
   const setCases = (cases: TestCase[]) => onChange({ ...suite, cases });

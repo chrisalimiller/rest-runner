@@ -1,8 +1,7 @@
-import { cleanCollections, locate, type Collection } from "../collections";
-import { completeRequest } from "../defaults";
+import type { Collection } from "../collections";
 import type { Environment } from "../environments";
-import { addByPath, mergeById, replaceNode, type ExportedRequest } from "../flows/flowFile";
 import { validateImportedMethods } from "../importMethods";
+import { cleanCarried, landCarried, linkImportedTool, mergeById, newFileIds, requestsForFile, usesOf, type ExportedRequest } from "../library/importLinks";
 import { redactCollectionsForStorage } from "../redactStorage";
 import { containsGraphql } from "../graphql";
 import { usesLayoutV6 } from "./layout";
@@ -33,17 +32,7 @@ export interface ToolsFile {
 }
 
 /** The saved requests the given tools call. A call to an example brings its whole request along. */
-export function requestsUsedBy(tools: Tool[], collections: Collection[]): ExportedRequest[] {
-  const out = new Map<string, ExportedRequest>();
-  for (const t of tools) {
-    for (const c of t.calls) {
-      const found = locate(collections, c.requestId);
-      if (!found || (found.kind !== "request" && found.kind !== "example")) continue;
-      out.set(found.node.id, { collectionName: found.collection.name, folderPath: found.path.map((p) => p.name), node: found.node });
-    }
-  }
-  return [...out.values()];
-}
+export const requestsUsedBy = (tools: Tool[], collections: Collection[]): ExportedRequest[] => requestsForFile(tools.flatMap((t) => t.calls.map((c) => c.requestId)), collections);
 
 const pagePaths = (p: Paginate): string[] => [p.itemsPath, ...(p.kind === "next-link" ? [p.path] : p.kind === "cursor" ? [p.cursorPath] : [])];
 
@@ -149,36 +138,6 @@ export interface ToolsImport {
   counts: { tools: [added: number, replaced: number]; requests: [number, number] };
 }
 
-/** Merges the saved requests of a file into the collections: the same id is replaced, new ones go back where they sat (made if missing). */
-export function mergeRequests(collections: Collection[], incoming: unknown): { collections: Collection[]; counts: [number, number] } {
-  let next = collections;
-  let added = 0;
-  let replacedCount = 0;
-  for (const r of Array.isArray(incoming) ? (incoming as Partial<ExportedRequest>[]) : []) {
-    if (!r || typeof r !== "object") continue;
-    const [incoming] = cleanCollections([{ id: "import", name: "import", items: [r.node] }])[0].items;
-    if (!incoming || incoming.kind !== "request") continue;
-    const node = {
-      ...incoming,
-      request: completeRequest(incoming.request) ?? incoming.request,
-      examples: incoming.examples.map((example) => ({
-        ...example,
-        request: completeRequest(example.request) ?? example.request,
-      })),
-    };
-    const replaced = replaceNode(next, node);
-    if (replaced) {
-      next = replaced;
-      replacedCount += 1;
-    } else {
-      const folderPath = Array.isArray(r.folderPath) ? r.folderPath.filter((p): p is string => typeof p === "string") : [];
-      next = addByPath(next, typeof r.collectionName === "string" && r.collectionName ? r.collectionName : "Imported requests", folderPath, node);
-      added += 1;
-    }
-  }
-  return { collections: next, counts: [added, replacedCount] };
-}
-
 /**
  * The shared part of a tools file and a workspace file: clean the tools, then merge them and their requests. `environments` are the
  * ones here, which a lock may point at; null leaves the locks as the file has them, for the Import dialog to settle.
@@ -187,10 +146,11 @@ export function mergeToolsAndRequests(incomingTools: unknown, incomingRequests: 
   const incoming = cleanImportedTools(incomingTools);
   const cleaned = environments ? incoming.map((t) => arriveTool(t, environments)) : incoming;
   const unlocked = incoming.filter((t, i) => t.settings.environment.kind !== cleaned[i].settings.environment.kind).map((t) => t.name);
-  const tools = mergeById(current.tools, cleaned);
-  const reqs = mergeRequests(current.collections, incomingRequests);
+  const ids = newFileIds();
+  const landed = landCarried(current.collections, cleanCarried(incomingRequests), usesOf({ tools: cleaned }), ids);
+  const tools = mergeById(current.tools, cleaned.map((t) => linkImportedTool(t, ids)));
   const replacedIds = cleaned.filter((t) => current.tools.some((x) => x.id === t.id)).map((t) => t.id);
-  return { tools: tools.list, collections: reqs.collections, replacedIds, unlocked, counts: { tools: [tools.added, tools.replaced], requests: reqs.counts } };
+  return { tools: tools.list, collections: landed.collections, replacedIds, unlocked, counts: { tools: [tools.added, tools.replaced], requests: [landed.added, landed.updated] } };
 }
 
 /**
