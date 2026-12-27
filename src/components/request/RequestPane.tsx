@@ -23,7 +23,7 @@ import { sendItem } from "../../lib/runs/jobs/send";
 import { stop } from "../../lib/runs/registry";
 import { EARLIER_SENDS_PAGE, listSendsOf } from "../../lib/sendStore";
 import { csvPlaceholderMarkers } from "../../lib/batchContext";
-import { maskSentUrl, requestTarget, resolvedUrl, type RequestTarget } from "../../lib/requestSummary";
+import { maskSentUrl, requestTarget, resolvedUrl } from "../../lib/requestSummary";
 import { unresolvedPlaceholders } from "../../lib/request";
 import { storedSecrets } from "../../lib/secrets";
 import type { Vars } from "../../lib/template";
@@ -34,7 +34,6 @@ savedVersionOf, updateTabDef,
 type RequestTab
 } from "../../lib/library/tabs";
 import { load, save } from "../../lib/storage";
-import type { ProductionAsk } from "../../lib/productionGuard";
 import { matchesShortcut } from "../../lib/shortcuts";
 import "../panelsSidebarMotion.css";
 import { ConfirmProductionDialog } from "../shell/ConfirmProductionDialog";
@@ -141,14 +140,16 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
     patch({ auth: result.auth });
   };
 
-  const [prodConfirm, setProdConfirm] = useState<(ProductionAsk & { envId: string | null; target: RequestTarget }) | null>(null);
-  const currentEnvId = activeEnv?.id ?? null;
+  const prodConfirm = rt.productionAsk;
+  const sameTarget = prodConfirm?.environment === activeEnv && prodConfirm?.def === def;
   useEffect(() => {
-    setProdConfirm((ask) => (ask && ask.envId !== currentEnvId ? null : ask));
-  }, [currentEnvId]);
+    if (prodConfirm && !sameTarget) patchRuntime(tabId, { productionAsk: undefined });
+  }, [prodConfirm, sameTarget, patchRuntime, tabId]);
   /** Send, after asking first when the active environment is flagged production (and the setting is on). */
   const requestSend = () =>
-    requests.send(tabId, (question) => setProdConfirm(question && { ...question, envId: currentEnvId, target: requestTarget(def, sendVars, storedSecrets()) }));
+    requests.send(tabId, (question) => patchRuntime(tabId, {
+      productionAsk: question ? { ...question, environment: activeEnv, def, target: requestTarget(def, sendVars, storedSecrets()) } : undefined,
+    }));
   /** Cancels the send in the tab on screen; other tabs keep going. */
   const cancel = () => sending && stop(sending.id);
 
@@ -494,15 +495,15 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
           )}
         </section>
       </div>
-      {prodConfirm && prodConfirm.envId === currentEnvId && (
+      {onScreen && prodConfirm && sameTarget && (
         <ConfirmProductionDialog
           envName={prodConfirm.envName}
           what="Send"
           requestTarget={prodConfirm.target}
-          onCancel={() => setProdConfirm(null)}
+          onCancel={() => patchRuntime(tabId, { productionAsk: undefined })}
           onConfirm={() => {
-            setProdConfirm(null);
-            if (prodConfirm.envId === currentEnvId) prodConfirm.confirm();
+            patchRuntime(tabId, { productionAsk: undefined });
+            prodConfirm.confirm();
           }}
         />
       )}
