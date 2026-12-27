@@ -369,8 +369,7 @@ test("R01 the working area keeps most of a 900x600 window", async ({ app, api })
   await app.shot("R01-tools-900");
 
   await app.section("Requests");
-  await app.page.getByRole("button", { name: "Collections sidebar" }).click();
-  await app.root.getByText("Add person", { exact: true }).first().click();
+  await app.openItem("Add person");
   await app.root.getByRole("tab", { name: /Scripts/ }).first().click();
   await app.shot("R01-requests-900");
   expect((await app.root.locator(".request-col .cm-editor").first().boundingBox())!.height).toBeGreaterThan(100);

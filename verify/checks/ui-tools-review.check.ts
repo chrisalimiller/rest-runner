@@ -75,7 +75,8 @@ test("the title bar fits at 900 by 600 beside the Windows window buttons", async
   await expect
     .poll(() =>
       app.root.getByRole("banner").evaluate((bar) => {
-        const boxes = [...bar.children].map((el) => el.getBoundingClientRect()).filter((box) => box.width > 0);
+        // The empty space between the two sides lies under the centred search; it holds nothing.
+        const boxes = [...bar.children].filter((el) => !el.classList.contains("topbar-gap")).map((el) => el.getBoundingClientRect()).filter((box) => box.width > 0);
         return { overflow: bar.scrollWidth - bar.clientWidth, overlaps: boxes.filter((box, i) => i > 0 && box.left < boxes[i - 1].right - 0.5).length };
       }),
     )

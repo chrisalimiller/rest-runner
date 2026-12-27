@@ -100,6 +100,8 @@ test("R21: a run in the list says what its counts are", async ({ app, api }) => 
   await expect(row).toContainText("4 passed");
   await expect(row).toContainText("2 failed");
   await expect(row.locator("svg")).toHaveCount(2);
+  // The list is wider than the panel it opens from, which must not cut it off.
+  await expect(row).toBeInViewport({ ratio: 1 });
 });
 
 for (const theme of ["dark", "light"] as const) {
@@ -156,6 +158,7 @@ test("R23-U20: a flow step's checks speak of the step, a case's of the case", as
 const reaches = async (page: Page, targets: Locator[]) => {
   for (const target of targets) {
     await expect(target).toBeVisible();
+    await target.scrollIntoViewIfNeeded();
     expect(await misses(target), `${await target.getAttribute("aria-label")} ${await target.textContent()} at ${page.viewportSize()!.width}px`).toBe(0);
   }
 };

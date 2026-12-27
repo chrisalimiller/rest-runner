@@ -185,8 +185,8 @@ test("the sidebar opens another tool at 900 by 600, and the tool has the whole w
   expect([pane.x, pane.width]).toEqual([0, 900]);
   await app.openItem(other.name);
   await expect(app.root.getByRole("heading", { name: other.name, exact: true })).toBeVisible();
-  await app.root.getByRole("button", { name: "Recent", exact: true }).click();
-  await expect(app.root.getByRole("group", { name: "Recent lookups", exact: true })).toBeVisible();
+  await app.root.getByRole("button", { name: "Recent lookups", exact: true }).click();
+  await expect(app.root.getByRole("dialog", { name: "Recent lookups", exact: true })).toBeVisible();
 });
 
 test("the hit areas of the sidebar's buttons reach 24 by 24 without touching each other", async ({ app }) => {
@@ -202,7 +202,8 @@ test("the hit areas of the sidebar's buttons reach 24 by 24 without touching eac
     const y = box.y + insets[0];
     const width = box.width - insets[1] - insets[3];
     const height = box.height - insets[0] - insets[2];
-    const captures = [0.5, width - 0.5].every((dx) => [0.5, height - 0.5].every((dy) => button.contains(document.elementFromPoint(x + dx, y + dy))));
+    // The 24 by 24 around the middle: the buttons are larger and have round corners.
+    const captures = [-11.5, 11.5].every((dx) => [-11.5, 11.5].every((dy) => button.contains(document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy))));
     return { name: button.getAttribute("aria-label") ?? button.textContent, x, y, width, height, captures };
   }));
   expect(targets).toHaveLength(4);
@@ -243,9 +244,8 @@ test("the sidebar names the environment of a locked tool", async ({ app }) => {
   const locked: Tool = { ...tool, id: "locked-tool", name: "Locked lookup", settings: { ...tool.settings, environment: { kind: "locked", environmentId: "production" } } };
   await app.page.setViewportSize({ width: 900, height: 600 });
   await app.open({ section: "tools", theme: "light", tools: [tool, locked], more: use });
-  await app.root.getByTitle("Switch tools").click();
-  const choices = app.page.getByRole("dialog", { name: "Tools", exact: true });
-  await expect(choices.getByRole("button", { name: /Locked lookup.*Production/ })).toBeVisible();
+  await app.showSidebar();
+  await expect(app.sidebar.getByRole("treeitem", { name: /Locked lookup.*Production/ })).toBeVisible();
 });
 
 test("Retry on a failed Build card asks before sending to production", async ({ app, api }) => {

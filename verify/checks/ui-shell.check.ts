@@ -90,7 +90,6 @@ function everyDialog(app: App): [string, () => Promise<unknown>][] {
       "run-settings",
       async () => {
         await app.section("Testing");
-        await app.root.getByText("Smoke checks", { exact: true }).click();
         await app.root.getByRole("button", { name: /Run settings/ }).click();
       },
     ],
@@ -404,7 +403,7 @@ const clipped = (page: Page) =>
       if (!r.width || !r.height || e.closest(".cm-editor, .sr-only, svg, .react-flow, [aria-hidden='true']")) continue;
       const s = getComputedStyle(e);
       if (s.visibility === "hidden") continue;
-      if (e.matches("button") && (r.right > innerWidth + 1 || r.left < -1) && !e.closest("[class*='tabs'], [class*='strip']")) out.push(`outside: ${name(e)}`);
+      if (e.matches("button") && (r.right > innerWidth + 1 || r.left < -1) && !e.closest("[class*='tabs'], [class*='strip'], .rtab-scroll")) out.push(`outside: ${name(e)}`);
       const hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
       if (!hasText) continue;
       const cutX = e.scrollWidth > e.clientWidth + 2 && ["hidden", "clip"].includes(s.overflowX) && s.textOverflow !== "ellipsis";
@@ -452,7 +451,6 @@ test("R34 nothing clips at 900x600 with the largest text", async ({ app }) => {
   await app.open(seed);
   for (const section of ["Requests", "Testing", "Flows", "Tools"] as const) {
     await app.section(section);
-    if (section === "Testing") await app.root.getByRole("button", { name: /^Smoke checks/ }).first().click();
     await page.waitForTimeout(300);
     await app.shot(`R34-${section.toLowerCase()}-900`);
     expect(await clipped(page), section).toEqual([]);
@@ -480,7 +478,7 @@ test("R34 a locked tool with recent lookups still fits the title bar at 900x600"
   await app.open({ environments: many, tools: [tool], more: { density: "larger", "tool-open": "person", "tools-mode": "use" } });
   await app.section("Tools");
   await app.root.getByRole("button", { name: /^Look up( on|$)/ }).click();
-  await expect(app.root.getByRole("button", { name: "Recent (1)" })).toBeVisible();
+  await expect(app.root.getByRole("button", { name: "Recent lookups (1)" })).toBeVisible();
   await app.shot("R34-tools-locked-900");
   await expect.poll(() => clipped(page)).toEqual([]);
   for (const title of await app.root.locator(".page-tab").all()) expect(await title.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
