@@ -164,6 +164,7 @@ test("by keyboard alone: reset, reach Undo, and go on from the line", async ({ a
   await inLine(app, "Reset URL").focus();
   await app.page.keyboard.press("Enter");
   await expect(inLine(app, "Reset headers")).toBeFocused();
+  expect(await inLine(app, "Reset headers").evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
   const region = app.page.locator("#notices");
   await expect(region).toHaveAttribute("aria-live", "polite");
   await expect(region.getByRole("status")).toContainText('Reset URL of "Case a" to the saved request');
@@ -184,11 +185,13 @@ test("a missing request sends nothing from the case, the suite or a flow", async
   await expect(app.root.getByRole("button", { name: "Try case", exact: true })).toBeDisabled();
   await app.root.getByRole("button", { name: /^Run suite/ }).click();
   await expect(app.root.getByText(/Its request is missing/).first()).toBeVisible();
-  for (const type of ["run-suite", "run-case"] as const) {
-    await open(app, [gone], { section: "flows", flows: [flow(type)] });
-    await app.root.getByRole("button", { name: /^Run( flow)?$/ }).first().click();
-    await expect(app.root.getByText(/request is missing/i).first()).toBeAttached();
-  }
+  await open(app, [gone], { section: "flows", flows: [flow("run-suite")] });
+  await app.root.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(app.root.getByText(/request is missing/i).first()).toBeAttached();
+  await open(app, [gone], { section: "flows", flows: [flow("run-case")] });
+  await expect(app.root.getByRole("button", { name: "Run", exact: true })).toBeDisabled();
+  await expect(app.root.getByText('The request of the case "Case a" is missing. Pick another case.').first()).toBeVisible();
+  await app.shot("flow-missing-request");
   expect(api.calls).toEqual([]);
 });
 
