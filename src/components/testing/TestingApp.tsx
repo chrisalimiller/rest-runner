@@ -320,7 +320,9 @@ export function TestingApp({ active, shell, command }: Props) {
         return { ...now, suites: result.suites, collections: result.requests[0] > 0 ? maskAnswers(result.collections) : now.collections };
       }, { onlyIfStored: true });
       if (!stored) throw new Error("local storage is full");
-      setNotice(describeSuitesImport(file.name, result));
+      setNotice(null);
+      // Up to three sentences, which the one line for notices would cut off.
+      toast.show({ message: describeSuitesImport(file.name, result) });
     } catch (e) {
       setNotice(`Could not import ${file.name}: ${e instanceof Error ? e.message : String(e)}`);
     }
