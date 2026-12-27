@@ -57,3 +57,21 @@ test("Retry sends only the failed read", async ({ app, api }) => {
   await expect(app.root.locator('[data-block-id="item"]')).toContainText("Recovered item");
   expect(api.calls).toEqual(["GET /local/people/7", "GET /local/people", "GET /local/people/7"]);
 });
+test("Undo discard preserves a new draft", async ({ app }) => {
+  await app.page.setViewportSize({ width: 1280, height: 820 });
+  await app.open({ section: "tools", tools: [tool] });
+  const edit = () => app.root.getByRole("button", { name: "Edit", exact: true }).click();
+  const rename = async (name: string) => {
+    await app.root.locator('[data-block-id="item"]').press("Enter");
+    await app.page.getByRole("textbox", { name: "Block title" }).fill(name);
+    await app.page.keyboard.press("Escape");
+  };
+  await edit();
+  await rename("First draft");
+  await app.root.getByRole("button", { name: "Discard", exact: true }).click();
+  await edit();
+  await rename("Second draft");
+  await app.page.locator(".toast").getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(app.root.locator('[data-block-id="item"]')).toContainText("Second draft");
+});
+

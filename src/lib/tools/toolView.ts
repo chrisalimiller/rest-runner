@@ -128,7 +128,7 @@ export function discardDraft(id: string, say: Say, onUndo?: () => void): boolean
     message: "Discarded edits",
     onUndo: () => {
       const current = savedTool(id);
-      if (!current || (savedBefore !== null && JSON.stringify(current) !== savedBefore)) return;
+      if (!current || toolViews.get(id).draft || (savedBefore !== null && JSON.stringify(current) !== savedBefore)) return;
       setDraft(id, snapshot);
       onUndo?.();
     },
