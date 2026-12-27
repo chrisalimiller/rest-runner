@@ -77,6 +77,8 @@ test("R04-U19: the property path and the suite description show in full at 1280"
   await app.open(seed);
   await run(app.root);
   await app.shot("R04-U19");
+  // In the default window each check is one row of a table, also beside the sidebar and the last run.
+  await expect(app.root.locator(".assertion-table thead")).toBeVisible();
   const property = app.root.getByRole("textbox", { name: "Property" });
   await expect(property).toHaveValue("$.args.name");
   expect(await whole(property)).toBe(true);

@@ -2778,7 +2778,7 @@ body.dragging-case {
 }
 
 .table-scroll .assertion-table {
-  min-width: 600px;
+  min-width: 580px;
   table-layout: fixed;
 }
 
@@ -2795,8 +2795,8 @@ body.dragging-case {
   container: checks / inline-size;
 }
 
-/* Too narrow for the table's 600px (plus its border): each check becomes a labelled two-column block. */
-@container checks (width < 602px) {
+/* Too narrow for the table's 580px (plus its border): each check becomes a labelled two-column block. */
+@container checks (width < 582px) {
   .assertions .table-scroll .assertion-table {
     display: block;
     min-width: 0;
