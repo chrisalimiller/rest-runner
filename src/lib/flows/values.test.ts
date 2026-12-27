@@ -235,3 +235,17 @@ describe("shortNote", () => {
     expect(shortNote(maskSecrets(note, [secret]))).not.toContain("s3cret");
   });
 });
+
+describe("names that could not be read back", () => {
+  it.each(["__proto__", "{x}", "a}}b", "a{b"])("refuses %s", (name) => {
+    expect(checkValueName(name)).not.toBeNull();
+  });
+  it.each(["constructor", "toString", "my city"])("takes %s and offers it as filled", (name) => {
+    expect(checkValueName(name)).toBeNull();
+    const flow = newFlow("n");
+    const node = runReq({ id: "s", keeps: [{ id: "k", name, path: "$.a" }] });
+    const next = runReq({ id: "t" });
+    const found = flowAvailableVars({ ...flow, nodes: [...flow.nodes, node, next] }, "t", { suites: [], requests: [], findRequest: () => null }, {});
+    expect(Object.prototype.hasOwnProperty.call(found.vars, name)).toBe(true);
+  });
+});

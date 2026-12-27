@@ -78,6 +78,9 @@ export function checkValueName(name: string): string | null {
   const trimmed = name.trim();
   if (trimmed === "") return "Enter a variable name.";
   if (trimmed.length > MAX_FLOW_VALUE_NAME) return `A variable name can have at most ${MAX_FLOW_VALUE_NAME} characters.`;
+  // {{a{b}} can never be filled, and a plain object does not hold a value under __proto__.
+  if (/[{}]/.test(trimmed)) return "A variable name cannot contain { or }.";
+  if (trimmed === "__proto__") return "__proto__ cannot be used as a variable name.";
   return null;
 }
 
@@ -411,7 +414,7 @@ export function flowAvailableVars(flow: Flow, nodeId: string, items: FlowItems, 
     const n = name.trim();
     if (!n) return;
     if (!ordered.includes(n)) ordered.push(n);
-    if (!(n in vars)) vars[n] = "";
+    if (!Object.prototype.hasOwnProperty.call(vars, n)) vars[n] = "";
   };
   const repeatSelf = nodeCanRepeat(flow, nodeId);
   for (const n of flow.nodes) {
