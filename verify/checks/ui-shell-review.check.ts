@@ -94,18 +94,26 @@ function everyDialog(app: App): Record<"shell" | "requests" | "sections", { name
     { name: "production-suite", open: async () => (await app.section("Testing"), await production(app), await root.getByRole("button", { name: /^Run suite/ }).click()), after: () => local(app) },
     { name: "run-settings", open: () => root.getByRole("button", { name: /Run settings/ }).click() },
     { name: "production-flow", open: async () => (await app.section("Flows"), await production(app), await root.getByRole("button", { name: /^Run( |$)/ }).first().click()), after: () => local(app) },
-    { name: "tool-settings", open: async () => (await app.section("Tools"), await root.getByRole("radio", { name: "Build" }).click(), await root.getByRole("button", { name: "Settings", exact: true }).click()) },
-    { name: "tool-connect", open: async () => (await root.getByRole("tab", { name: "Page", exact: true }).or(root.getByRole("button", { name: /^Connect Person/ }).first()).first().click(), (await dialog(/^Connect/).count()) || (await root.getByRole("button", { name: /^Connect Person/ }).first().click())) },
-    { name: "production-sample", open: async () => (await production(app), await root.getByRole("button", { name: /^Run with sample/ }).click()), after: () => local(app) },
-    { name: "tool-action", open: async () => (await root.getByRole("radio", { name: "Use" }).click(), await root.getByRole("button", { name: /^Add person/ }).first().click()) },
+    { name: "tool-settings", open: async () => (await app.section("Tools"), await root.getByRole("button", { name: "Edit", exact: true }).click(), await root.getByRole("button", { name: "Settings", exact: true }).click()) },
+    {
+      name: "tool-connect",
+      open: async () => {
+        const pageTab = root.getByRole("tab", { name: "Page", exact: true });
+        if (await pageTab.isVisible()) await pageTab.click();
+        await root.locator(".build-block").first().click();
+        await page.getByRole("button", { name: "More", exact: true }).click();
+      },
+    },
+    { name: "production-sample", open: async () => (await production(app), await root.getByRole("button", { name: /^Look up( on Production)?$/ }).click()), after: () => local(app) },
+    { name: "tool-action", open: async () => (await root.getByRole("button", { name: "Save and finish" }).click(), await root.getByRole("button", { name: /^Add person/ }).first().click()) },
     {
       name: "tool-unsaved",
       open: async () => {
-        await root.getByRole("radio", { name: "Build" }).click();
+        await root.getByRole("button", { name: "Edit", exact: true }).click();
         await root.getByRole("button", { name: "Settings", exact: true }).click();
         await dialog("Tool settings").getByRole("textbox").first().fill("Look up someone");
         await page.keyboard.press("Escape");
-        await root.getByRole("radio", { name: "Use" }).click();
+        await page.locator(".rtab-wrap.on .rtab-x").click();
       },
     },
     ],

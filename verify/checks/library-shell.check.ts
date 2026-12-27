@@ -163,7 +163,7 @@ test("the tabs of the version with four sections are open again", async ({ app }
   await expect(tabs(app)).toHaveCount(4);
   await expect(onScreen(app)).toContainText("Greet people");
   await tabs(app).filter({ hasText: "Find a person" }).click();
-  await expect(app.root.getByRole("radio", { name: "Build" })).toBeChecked();
+  await expect(app.root.getByRole("button", { name: "Save and finish" })).toBeVisible();
   await tabs(app).first().click();
   await expect(app.root.locator("#request-panel")).toContainText("draft");
   await expect.poll(() => app.stored("flow-open")).toBeNull();

@@ -111,7 +111,7 @@ for (const motion of ["reduce", "no-preference"] as const)
       await app.root.locator(".react-flow__node").last().click();
       await look("flow-step");
       await app.section("Tools");
-      await app.root.getByRole("radio", { name: "Build" }).click();
+      await app.root.getByRole("button", { name: "Edit", exact: true }).click();
       await look("tools-build");
       await app.section("Requests");
       await app.command("Run with CSV");
