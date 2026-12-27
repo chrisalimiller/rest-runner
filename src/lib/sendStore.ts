@@ -71,8 +71,8 @@ export function moveHistory(): Promise<void> {
 
 /** Removes every send that is not pinned. `undo` brings them back. */
 export async function clearSends(): Promise<{ count: number; undo: () => Promise<void> }> {
-  await Promise.allSettled([...(moving ? [moving] : []), ...saving]);
-  localStorage.removeItem(HISTORY_KEY);
+  // Undo needs every old send in the store. Retry a failed move before removing anything.
+  await Promise.all([moveHistory(), Promise.allSettled([...saving])]);
   const ids = await runIdsOf("send");
   const removed = (await Promise.all(ids.map(readRun))).flatMap((r) => (r?.head.kind === "send" && !r.run.pinnedAt ? { entry: r.head.entry, environment: r.run.summary.environment, keptFrom: r.run.keptFrom } : []));
   await deleteRuns(removed.map((r) => r.entry.id), true);

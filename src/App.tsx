@@ -855,7 +855,10 @@ export default function App({ active = true, shell, command }: Props) {
   useEffect(() => {
     void (async () => {
       // Those of an earlier version are on screen already, and stay there if they can not be moved.
-      await moveHistory().catch(() => history.forEach((entry) => unsavedSends.current.set(entry.id, { entry })));
+      await moveHistory().catch(() => {
+        history.forEach((entry) => unsavedSends.current.set(entry.id, { entry }));
+        notify("Could not move history to saved runs. The app will try again next time it opens.");
+      });
       const stored = await refreshSends();
       for (const [tabId, row] of Object.entries(restoredSends(tabsRef.current.tabs, stored))) {
         const h = await getSend(row.id);
@@ -1099,6 +1102,8 @@ export default function App({ active = true, shell, command }: Props) {
         },
       });
     } catch {
+      for (const [id, send] of waiting) unsavedSends.current.set(id, send);
+      setHistory((now) => [...now, ...history.filter((h) => !now.some((other) => other.id === h.id))].slice(0, MAX_HISTORY));
       notify("Could not clear the history.");
       void refreshSends().catch(() => {});
     }
