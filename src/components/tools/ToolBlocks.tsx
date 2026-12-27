@@ -154,7 +154,7 @@ export function ToolBoard({ tool, state, findRequest, actions: pageActions, widt
   const onRevealPick = useCallback((callId: string, listId?: string) => revealRef.current(callId, listId), []);
 
   if (!board.unsectioned && board.sections.length === 0) {
-    return <p className="muted tool-empty-board">This tool has no blocks yet. Add some in Build mode.</p>;
+    return <p className="muted tool-empty-board">This tool has no blocks yet. Press Edit to add some.</p>;
   }
 
   const visibleSectionIds = board.sections.map((s) => s.section.id);
@@ -354,7 +354,7 @@ function BlockCardView({ block, tool, state, findRequest, actions, edit, onRevea
     );
   }
   if (block.type === "action") {
-    return <ActionBody block={block} call={call} title={title} hasRequest={!!def} state={state} actions={actions} />;
+    return <ActionBody block={block} call={call} title={title} hasRequest={!!def} state={state} actions={actions} editing={!!edit} />;
   }
 
   const copyTable = (delimiter: "," | "\t") => {
@@ -542,38 +542,64 @@ interface ActionProps {
   hasRequest: boolean;
   state: SessionState;
   actions: BoardActions;
+  editing?: boolean;
 }
 
-/** An Action button: runs a write request with the values on screen, and shows what came back. Never part of Look up. */
-function ActionBody({ block, call, title, hasRequest, state, actions }: ActionProps) {
+/** An Action button: runs a write request with the values on screen, and shows what came back. Never part of Look up, and inert while editing. */
+function ActionBody({ block, call, title, hasRequest, state, actions, editing = false }: ActionProps) {
+  const [pressedEditing, setPressedEditing] = useState(false);
   const label = title || call?.name || "Action";
   const result = call ? state.writes[call.id] : undefined;
-  const writing = !!call && state.writing.includes(call.id);
+  const writing = !editing && !!call && state.writing.includes(call.id);
   const usable = !!call && call.write && hasRequest;
-  const why = !call ? "No request chosen for this button." : !call.write ? "This is a lookup call, so it runs with Look up." : !hasRequest ? "The request is missing." : actions.blocked ? actions.blocked : state.running ? "Wait for the lookup to finish." : "";
+  const why = editing
+    ? "Actions do not run while editing."
+    : !call
+      ? "No request chosen for this button."
+      : !call.write
+        ? "This is a lookup call, so it runs with Look up."
+        : !hasRequest
+          ? "The request is missing."
+          : actions.blocked
+            ? actions.blocked
+            : state.running
+              ? "Wait for the lookup to finish."
+              : "";
   const origin = call && state.writingOn?.[call.id];
   const sendingLabel = !origin ? "Sending…" : origin.id === null
     ? "Sending without an environment…"
     : `Sending on ${origin.name || "(unnamed)"}…`;
-  const guarded = !writing && !!actions.guard;
-  const view = result ? callView({ result, sending: false, lookingUp: false }) : null;
+  const guarded = !editing && !writing && !!actions.guard;
+  const view = !editing && result ? callView({ result, sending: false, lookingUp: false }) : null;
   return (
     <section className="tool-block tool-action" data-block="action" data-state={writing ? "running" : (view?.kind ?? "idle")} aria-busy={writing}>
       <div className="tool-action-row">
         <button
           type="button"
           className={`secondary tool-action-btn ${guarded ? "guarded" : ""}`}
-          disabled={!usable || !!actions.blocked || state.running || writing}
+          disabled={!editing && (!usable || !!actions.blocked || state.running || writing)}
+          aria-disabled={editing ? true : undefined}
           style={guarded ? ({ "--guard": actions.guard?.cssColor } as React.CSSProperties) : undefined}
           title={why || (guarded ? actions.guard?.production ? `Asks first: ${actions.guard.name} is marked as production` : "Asks first" : block.text ? "Asks first" : "Sends this write request")}
-          onClick={() => call && actions.onRunAction(call.id)}
+          onClick={(e) => {
+            if (editing) {
+              e.stopPropagation();
+              setPressedEditing(true);
+              return;
+            }
+            if (call) actions.onRunAction(call.id);
+          }}
         >
           {writing ? sendingLabel : label}
         </button>
         {guarded && <span className="tool-action-env small">on {actions.guard?.name}</span>}
-        {why && <span className="muted small">{why}</span>}
+        {why && (
+          <span className="muted small" role={editing && pressedEditing ? "status" : undefined}>
+            {why}
+          </span>
+        )}
       </div>
-      {result && view && <ActionResult result={result} view={view} />}
+      {!editing && result && view && <ActionResult result={result} view={view} />}
     </section>
   );
 }

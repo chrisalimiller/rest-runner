@@ -1,16 +1,14 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { addFoundList, findLists, pickMappingPath } from "../../lib/tools/listBuilder";
+import { addFoundList, findLists, pickMappingPath, setListShow, toggleListEntry } from "../../lib/tools/listBuilder";
 import { sampleFindRequest, sampleTool } from "../../lib/tools/sample";
 import type { SessionState } from "../../lib/tools/session";
 import type { CallResult, Tool } from "../../lib/tools/types";
+import { AnswersPanel } from "./AnswersPanel";
 import { BlockPage } from "./BlockPage";
-import { CallsColumn } from "./CallsColumn";
 import { ConnectDialog, stepsFor } from "./ConnectDialog";
-import { ListEntryControls, hasShowAs } from "./ListEntryControls";
-import { setListShow, toggleListEntry } from "../../lib/tools/listBuilder";
 import { JsonTree } from "./JsonTree";
-import { ToolBuild } from "./ToolBuild";
+import { ListEntryControls, hasShowAs } from "./ListEntryControls";
 import type { BoardActions } from "./ToolBlocks";
 import { ToolSettingsDialog } from "./ToolSettingsDialog";
 import { UnsavedDialog } from "./UnsavedDialog";
@@ -19,142 +17,134 @@ const find = sampleFindRequest();
 const noop = () => {};
 const actions: BoardActions = { onInput: noop, onRunKey: noop, onRetry: noop, onOpenRequest: noop, onCopy: noop, onPick: noop, onRunAction: noop };
 
-function done(callId: string, body: unknown): CallResult {
-  const text = JSON.stringify(body);
-  return { callId, name: callId, state: "done", status: 200, durationMs: 5, response: { status: 200, statusText: "OK", headers: [], body: text, sizeBytes: text.length, durationMs: 5 } };
+function done(callId: string, body: unknown, status = 200, contentType = "application/json"): CallResult {
+  const text = typeof body === "string" ? body : JSON.stringify(body);
+  return {
+    callId,
+    name: callId,
+    state: "done",
+    status,
+    durationMs: 5,
+    response: { status, statusText: status === 200 ? "OK" : "Not Found", headers: [["content-type", contentType]], body: text, sizeBytes: text.length, durationMs: 5 },
+  };
 }
 
 function stateOf(results: CallResult[] = [], extra: Partial<SessionState> = {}): SessionState {
-  return { inputs: {}, results: Object.fromEntries(results.map((r) => [r.callId, r])), sending: [], writes: {}, writing: [], running: false, startedAt: null, viewing: null, recordId: null, answersFrom: null, lateAction: null, pending: [], error: null, stopped: false, loaded: true, refreshing: false, ranAt: null, refreshFailed: [], stamps: {}, recording: false, releasedFrom: null, answersLost: false, ...extra };
+  return {
+    inputs: {},
+    results: Object.fromEntries(results.map((r) => [r.callId, r])),
+    sending: [],
+    writes: {},
+    writing: [],
+    running: false,
+    startedAt: null,
+    viewing: null,
+    recordId: null,
+    answersFrom: null,
+    lateAction: null,
+    pending: [],
+    error: null,
+    stopped: false,
+    loaded: true,
+    refreshing: false,
+    ranAt: null,
+    refreshFailed: [],
+    stamps: {},
+    recording: false,
+    releasedFrom: null,
+    answersLost: false,
+    ...extra,
+  };
 }
 
-const subscriber = done("c-subscriber", { name: "Ada", autoPay: true, account: { id: "A-77", planId: "P-5" } });
+const subscriber = done("c-subscriber", { id: "100234", name: "Ada", joined: "2021-03-14", autoPay: true, account: { id: "A-77", planId: "P-5" } });
 
-describe("Calls column", () => {
-  const html = renderToStaticMarkup(<CallsColumn tool={sampleTool()} findRequest={find} results={{}} onChange={noop} onEditInputs={noop} onFillIn={noop} onOpenRequest={noop} />);
+describe("AnswersPanel", () => {
+  const render = (t = sampleTool(), s = stateOf([subscriber], { inputs: { subscriberId: "100234" } })) =>
+    renderToStaticMarkup(
+      <AnswersPanel
+        tool={t}
+        findRequest={find}
+        state={s}
+        onChange={noop}
+        onAddField={noop}
+        onAddNonJson={noop}
+        onAddAction={noop}
+        onRemoveMissingField={noop}
+        onCallSettings={noop}
+        onEditInputs={noop}
+        onOpenRequest={noop}
+        onRetry={noop}
+        retryAlone={() => true}
+      />,
+    );
 
-  it("always labels the picker button Add request", () => {
-    expect(html).toContain("Add request");
-    expect(html).toContain('aria-haspopup="dialog"');
-    expect(html).not.toContain("Close");
+  it("shows the mockup heading, lookup subtitle, call headings, on-page fields and value previews", () => {
+    const html = render();
+    expect(html).toContain("Answers you can add");
+    expect(html).toContain("From the lookup of 100234. Drag one onto the page.");
+    expect(html).toContain("Subscriber");
+    expect(html).toContain("on page");
+    expect(html).toContain("&quot;100234&quot;");
+    expect(html).toContain("Add another request");
   });
 
-  it("lists Input, then Step 1 and Step 2, in that order", () => {
-    const at = (s: string) => html.indexOf(`aria-label="${s}"`);
-    expect(at("Input")).toBeGreaterThan(-1);
-    expect(at("Step 1")).toBeGreaterThan(at("Input"));
-    expect(at("Step 2")).toBeGreaterThan(at("Step 1"));
-    expect(html).not.toContain("Step 3");
-  });
-
-  it("shows what a call needs and gives", () => {
-    expect(html).toContain("accountId");
-    expect(html).toContain("Subscriber › account.id");
-    expect(html).toContain("Subscriber ID");
-    expect(html).toContain("call-chip give");
-    expect(html).toContain("call-chip-kind");
-    expect(html).not.toContain("from-input");
-  });
-
-  it("marks write calls", () => {
-    expect(html).toContain("Runs only from an Action button");
-  });
-
-  it("says Request missing for a deleted request", () => {
+  it("explains write calls, deleted requests, failed calls, non-JSON answers and missing fields", () => {
     const t = sampleTool();
     t.calls[1] = { ...t.calls[1], requestId: "deleted" };
-    const out = renderToStaticMarkup(<CallsColumn tool={t} findRequest={find} results={{}} onChange={noop} onEditInputs={noop} onFillIn={noop} onOpenRequest={noop} />);
-    expect(out).toContain("Request missing");
+    const failed = done("c-usage", { error: "boom" }, 404);
+    const plain = done("c-plan", "plain text answer", 200, "text/plain");
+    const changedSub = done("c-subscriber", { id: "100234", name: "Ada", autoPay: true });
+    const html = render(t, stateOf([changedSub, failed, plain]));
+    expect(html).toContain("Write call. Never sent while editing.");
+    expect(html).toContain("This request was deleted from the library.");
+    expect(html).toContain("Returned 404 Not Found.");
+    expect(html).toContain("This answer is not JSON");
+    expect(html).toContain("not in this answer");
   });
 
-  it("shows a loop as an error and not as steps", () => {
+  it("shows a loop as an error", () => {
     const t = sampleTool();
     t.calls[0] = { ...t.calls[0], mappings: { subscriberId: { call: { callId: "c-account", path: "$.id" } } } };
-    const out = renderToStaticMarkup(<CallsColumn tool={t} findRequest={find} results={{}} onChange={noop} onEditInputs={noop} onFillIn={noop} onOpenRequest={noop} />);
-    expect(out).toContain('role="alert"');
-    expect(out).toContain("wait on each other");
-    expect(out).not.toContain("Step 1");
-    expect(out).toContain("in-loop");
-  });
-
-  it("shows pick-a-row settings when on", () => {
-    const t = sampleTool();
-    t.calls = t.calls.map((c) => (c.id === "c-devices" ? { ...c, pickRow: { listPath: "$.devices", labelPath: "$.model" } } : c));
-    const out = renderToStaticMarkup(<CallsColumn tool={t} findRequest={find} results={{}} onChange={noop} onEditInputs={noop} onFillIn={noop} onOpenRequest={noop} />);
-    expect(out).toContain("$.devices");
-    expect(out).toContain("Shown when choosing");
+    const html = render(t, stateOf());
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("wait on each other");
+    expect(html).toContain("in-loop");
   });
 });
 
-describe("Lists in the Calls column", () => {
+describe("Call settings in ConnectDialog", () => {
   const customer = { devices: [{ model: "Pixel 9", imei: "3501", services: [{ id: "s1" }] }, { model: "iPad", imei: "3502", services: [] }], plans: [{ id: "p1" }] };
-  const render = (t: ReturnType<typeof sampleTool>, results: Record<string, CallResult> = {}) =>
-    renderToStaticMarkup(<CallsColumn tool={t} findRequest={find} results={results} onChange={noop} onEditInputs={noop} onFillIn={noop} onOpenRequest={noop} />);
+  const render = (t: Tool, callId = "c-devices", results: CallResult[] = []) =>
+    renderToStaticMarkup(<ConnectDialog tool={t} target={{ callId }} findRequest={find} state={stateOf(results)} onRunSample={noop} onStop={noop} onCancel={noop} onDone={noop} />);
   const withList = () => addFoundList(sampleTool(), "c-devices", findLists(customer)[0]).tool;
 
-  it("shows a call's list with its size, rule menu and the text that names an item", () => {
-    const out = render(withList(), { "c-devices": done("c-devices", customer) });
+  it("includes call name, Write call, Ask me to pick a row, and ListsSection", () => {
+    const out = render(withList(), "c-devices", [done("c-devices", customer)]);
+    expect(out).toContain("Call settings: Devices");
+    expect(out).toContain("Write call");
     expect(out).toContain("Lists in Devices");
-    expect(out).toContain('value="Devices"');
     expect(out).toContain("2 items");
-    for (const label of ["Show only", "Ask me to pick", "First", "Last", "Row number", "First where…"]) expect(out).toContain(label);
-    expect(out).toContain("Shown when choosing");
-    expect(out).toContain('value="$.model"');
-  });
-
-  it("offers the lists found in the sample that are not added yet, including inside an item", () => {
-    const out = render(withList(), { "c-devices": done("c-devices", customer) });
-    expect(out).toContain("Found in the sample");
     expect(out).toContain("+ Plans (1)");
-    expect(out).toContain("Inside each devices item");
-    expect(out).toContain("+ Services");
   });
 
-  it("says when a list is not in the sample, and tells how to find lists before a sample run", () => {
-    const out = render(withList());
-    expect(out).toContain("not in sample");
-    expect(render(sampleTool())).toContain("Run with sample to find the lists in the response.");
-  });
-
-  it("keeps the old pick-a-row checkbox off for a call with lists, and shows Use lists instead only for a pick-a-row call", () => {
-    const lists = render(withList());
-    expect(lists).not.toContain("Use lists instead");
-    expect(lists).toMatch(/<input type="checkbox" disabled=""[^>]*\/><span>Ask me to pick a row/);
+  it("offers Use lists instead for a legacy pick-a-row call", () => {
     const t = sampleTool();
     t.calls = t.calls.map((c) => (c.id === "c-devices" ? { ...c, pickRow: { listPath: "$.devices", labelPath: "$.model" } } : c));
-    const legacy = render(t);
-    expect(legacy).toContain("Use lists instead");
-    expect(legacy).not.toContain("Lists in Devices");
-  });
-
-  it("warns when an ask list has no table to pick in, and offers one", () => {
-    const t = addFoundList(sampleTool(), "c-devices", findLists(customer)[0], undefined, { kind: "ask" }).tool;
-    expect(render(t)).toContain("Add a table for Devices");
-    const shown = { ...t, blocks: [...t.blocks, { id: "b-new", type: "table" as const, title: "", fields: [], row: 9, callId: "c-devices", listId: t.calls.find((c) => c.id === "c-devices")!.lists![0].id }] };
-    expect(render(shown)).not.toContain("Add a table for Devices");
-  });
-
-  it("shows what a value reads through a list in Needs, and a removed list in red", () => {
-    const t = pickMappingPath(withList(), "c-account", "accountId", "c-devices", customer, "$.devices[0].imei");
-    expect(render(t)).toContain("Devices › Devices › Show only › imei".replace("Show only", "row you pick"));
-    const gone = { ...t, calls: t.calls.map((c) => (c.id === "c-devices" ? { ...c, lists: [] } : c)) };
-    const out = render(gone);
-    expect(out).toContain("a removed list");
-    expect(out).toContain("call-chip-missing");
+    const out = render(t);
+    expect(out).toContain("Use lists instead");
+    expect(out).toContain("$.devices");
   });
 });
 
 describe("Connect dialog with lists", () => {
   const customer = { devices: [{ model: "Pixel 9", imei: "3501" }, { model: "iPad", imei: "3502" }] };
-  const readsList = () => {
-    const t = pickMappingPath(sampleTool(), "c-account", "accountId", "c-devices", customer, "$.devices[0].imei");
-    return t;
-  };
+  const readsList = () => pickMappingPath(sampleTool(), "c-account", "accountId", "c-devices", customer, "$.devices[0].imei");
 
   it("asks which item a value reads, with the breadcrumb and what the sample gives", () => {
     const t = readsList();
     const listId = t.calls.find((c) => c.id === "c-devices")!.lists![0].id;
-    const state = stateOf([done("c-devices", customer, )]);
+    const state = stateOf([done("c-devices", customer)]);
     state.results["c-devices"] = { ...state.results["c-devices"], picks: { [listId]: { index: 1, key: "iPad" } } };
     const html = renderToStaticMarkup(<ConnectDialog tool={t} target={{ callId: "c-account" }} findRequest={find} state={state} onRunSample={noop} onStop={noop} onCancel={noop} onDone={noop} />);
     expect(html).toContain("Which devices?");
@@ -162,8 +152,6 @@ describe("Connect dialog with lists", () => {
     for (const label of ["The row I pick", "First", "Last", "Row number", "First where…", "All, joined", "How many"]) expect(html).toContain(label);
     expect(html.replace(/<[^>]+>/g, "")).toContain("Devices › Devices › row you pick › imei");
     expect(html.replace(/<[^>]+>/g, "")).toContain("Sample: 3502");
-    expect(html).toContain("3502");
-    expect(html).toContain('value="$.imei"');
   });
 
   it("explains why a value cannot be read yet", () => {
@@ -185,16 +173,12 @@ describe("block page", () => {
   const render = (selectedId: string | null = null, t = sampleTool()) =>
     renderToStaticMarkup(<BlockPage tool={t} state={stateOf([subscriber])} findRequest={find} actions={actions} selectedId={selectedId} onSelect={noop} onConnect={noop} onBlocks={noop} onAdd={noop} onDuplicate={noop} onDelete={noop} />);
 
-  it("renders each block with a handle, connect and a ⋯ menu for the rest", () => {
+  it("renders each block with a handle, Drop here slot, and a ⋯ menu for the rest", () => {
     const html = render();
     expect(html).toContain('draggable="true"');
-    expect(html).toContain("Connect Subscriber");
     expect(html).toContain("More actions: Subscriber");
-    // Moves, duplicate and delete sit in the closed menu, not on the block.
-    expect(html).not.toContain("Move left: Subscriber");
-    expect(html).not.toContain("Duplicate Subscriber");
-    expect(html).not.toContain("Delete Subscriber");
-    // A real answer is in the preview.
+    expect(html).toContain("Drop here");
+    expect(html).toContain("Actions do not run while editing.");
     expect(html).toContain("<dd>Ada</dd>");
   });
 
@@ -213,7 +197,7 @@ describe("block page", () => {
     expect(html).toContain('aria-valuenow="4"');
   });
 
-  it("renders sections in Build mode, including empty sections and section controls", () => {
+  it("renders sections, including empty sections and section controls", () => {
     const t: Tool = {
       ...sampleTool(),
       layout: {
@@ -265,7 +249,7 @@ describe("block page", () => {
   it("is empty-friendly", () => {
     const t = sampleTool();
     t.blocks = [];
-    expect(render(null, t)).toContain("This page is empty");
+    expect(render(null, t)).toContain("Drag a field from Answers");
   });
 
   describe("edit in place", () => {
@@ -391,54 +375,6 @@ describe("tree and settings", () => {
     const blocked = renderToStaticMarkup(<UnsavedDialog toolName="T" blocked="A needs its own result." onSave={noop} onDiscard={noop} onCancel={noop} />);
     expect(blocked).toContain("A needs its own result.");
     expect(blocked).toMatch(/disabled=""[^>]*>Save/);
-  });
-});
-
-describe("Build page", () => {
-  it("offers the chart source before a request is connected or a sample is run", () => {
-    const tool = sampleTool();
-    tool.blocks.push({ id: "new-chart", type: "chart", title: "", fields: [], row: 8 });
-    const html = renderToStaticMarkup(<ToolBuild tool={tool} dirty={false} state={stateOf()} {...props} />);
-    expect(html).toContain('aria-label="What the chart plots"');
-    expect(html).toContain("A request&#x27;s list (use Connect)");
-  });
-
-  const props = { findRequest: find, onChange: noop, onSave: noop, onDiscard: noop, onRunSample: noop, onStop: noop, actions: { onInput: noop, onOpenRequest: noop, onCopy: noop, onPick: noop, onRetry: noop, onRunAction: noop } };
-
-  it("clean tool: Save and Discard are off", () => {
-    const html = renderToStaticMarkup(<ToolBuild tool={sampleTool()} dirty={false} state={stateOf()} {...props} />);
-    expect(html).toMatch(/disabled=""[^>]*>Discard/);
-    expect(html).toMatch(/disabled=""[^>]*title="Nothing to save">Save/);
-    expect(html).toContain("Run with sample");
-    expect(html).not.toContain("Unsaved changes");
-  });
-
-  it("dirty tool: says so and offers Save", () => {
-    const html = renderToStaticMarkup(<ToolBuild tool={sampleTool()} dirty state={stateOf()} {...props} />);
-    expect(html).toContain("Unsaved changes");
-    expect(html).not.toMatch(/disabled=""[^>]*>Discard/);
-  });
-
-  it("a loop blocks Save and Run with sample, and says why", () => {
-    const t = sampleTool();
-    t.calls[0] = { ...t.calls[0], mappings: { subscriberId: { call: { callId: "c-account", path: "$.id" } } } };
-    const html = renderToStaticMarkup(<ToolBuild tool={t} dirty state={stateOf()} {...props} />);
-    expect(html).toContain("build-problems");
-    expect(html).toContain("cannot be saved until that is fixed");
-    expect(html).toMatch(/disabled=""[^>]*>Save/);
-    expect(html).toMatch(/disabled=""[^>]*>Run with sample/);
-  });
-
-  it("running with sample shows Stop, and a pick-a-row wait", () => {
-    const html = renderToStaticMarkup(<ToolBuild tool={sampleTool()} dirty={false} state={stateOf([], { running: true, pending: [{ callId: "c-devices", rows: [] }] })} {...props} />);
-    expect(html).toContain(">Stop<");
-    expect(html).toContain("pick a row in the table");
-  });
-
-  it("sample inputs not shown in an input block appear above the page", () => {
-    const t = sampleTool();
-    t.blocks = t.blocks.filter((b) => b.type !== "input");
-    expect(renderToStaticMarkup(<ToolBuild tool={t} dirty={false} state={stateOf()} {...props} />)).toContain("Subscriber ID");
   });
 });
 

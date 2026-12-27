@@ -89,7 +89,9 @@ export function AnswersPanel({
   }, [tool.calls]);
 
   const hasResults = Object.keys(state.results).length > 0;
-  const rawSummary = inputsSummary(state.viewing?.inputs ?? state.inputs);
+  const shownInputs = state.viewing?.inputs ?? state.inputs;
+  const nonEmptyValues = Object.values(shownInputs).map((v) => v.trim()).filter(Boolean);
+  const rawSummary = nonEmptyValues.length === 1 ? nonEmptyValues[0] : inputsSummary(shownInputs);
   const lookupLabel = rawSummary ? mask(rawSummary) : "";
   const subtitle = hasResults
     ? lookupLabel

@@ -30,6 +30,9 @@ interface Props {
   onStop: () => void;
   onCopyAll: () => void;
   onSaveHtml: () => void;
+  onEdit?: () => void;
+  editBtnRef?: React.RefObject<HTMLButtonElement | null>;
+  headerExtra?: React.ReactNode;
   actions: Omit<BoardActions, "onRunKey">;
 }
 
@@ -44,7 +47,7 @@ export function mayTakeFocus(active: { tagName: string; isContentEditable?: bool
 }
 
 /** Use mode: the inputs and a Look up button in one header row, then the blocks. Nothing is sent until Look up (or Enter) is pressed. */
-export function ToolUse({ tool, state, findRequest, environment, locked = false, blocked, environmentBar, problems, active = true, refreshPaused = null, onRefreshChange, onLookup, onStop, onCopyAll, onSaveHtml, actions }: Props) {
+export function ToolUse({ tool, state, findRequest, environment, locked = false, blocked, environmentBar, problems, active = true, refreshPaused = null, onRefreshChange, onLookup, onStop, onCopyAll, onSaveHtml, onEdit, editBtnRef, headerExtra, actions }: Props) {
   // Inputs live in the header row beside Look up; Input blocks would only repeat them, so the board leaves them out.
   const boardTool = useMemo(() => (tool.blocks.some((b) => b.type === "input") ? { ...tool, blocks: tool.blocks.filter((b) => b.type !== "input") } : tool), [tool]);
   const onlyInputs = tool.blocks.length > 0 && boardTool.blocks.length === 0;
@@ -81,6 +84,11 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
             {tool.description && <p className="muted small">{tool.description}</p>}
           </div>
           <div className="tool-head-actions">
+            {onEdit && (
+              <button ref={editBtnRef} type="button" className="secondary" onClick={onEdit}>
+                Edit
+              </button>
+            )}
             <label className="tool-refresh" title="Look up again by itself while this tool is on screen. Action buttons never run by themselves.">
               <span className="muted">Refresh</span>
               <select value={tool.refresh?.everySeconds ?? ""} onChange={(e) => onRefreshChange(refreshFromValue(e.target.value))} aria-label="Refresh">
@@ -103,6 +111,7 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
             <button type="button" className="secondary" onClick={onSaveHtml} disabled={!hasAny || state.running} title="Save these answers as a web page to send to someone. Secret values are masked.">
               Save as HTML
             </button>
+            {headerExtra}
           </div>
         </div>
         {environmentBar}
@@ -185,7 +194,7 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
             Loading the last answers…
           </p>
         ) : onlyInputs ? (
-          <p className="muted tool-empty-board">This tool only has inputs. Add blocks for the answers in Build mode.</p>
+          <p className="muted tool-empty-board">This tool only has inputs. Press Edit to add blocks for the answers.</p>
         ) : (
           <ToolBoard key={tool.id} tool={boardTool} state={state} findRequest={findRequest} actions={boardActions} />
         )}
