@@ -855,6 +855,8 @@ async function scrubOnce(): Promise<number> {
       /* the run keeps its old version, so the next scrub tries it again */
     }
   }
+  // Lists that are open read the masked names again.
+  if (count) changed();
   return count;
 }
 

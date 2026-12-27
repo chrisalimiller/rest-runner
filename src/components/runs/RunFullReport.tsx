@@ -111,7 +111,7 @@ export function RunFullReport({ saved, currentEnvironment, onBack, onDelete, onO
             <button ref={backRef} type="button" className="link-btn" onClick={onBack}>
               <ArrowLeftIcon label="←" /> Back to runs
             </button>
-            <h2>{entry.def.name || "Untitled request"}</h2>
+            <h2>{mask(entry.def.name || "Untitled request")}</h2>
             <p className="muted small">
               {formatDateTime(entry.sentAt)} · {entry.method} <span className="mono">{mask(entry.url)}</span>
               {entry.environmentName ? ` · ${entry.environmentName}` : ""}
@@ -130,7 +130,7 @@ export function RunFullReport({ saved, currentEnvironment, onBack, onDelete, onO
             <button ref={backRef} type="button" className="link-btn" onClick={onBack}>
               <ArrowLeftIcon label="←" /> Back to runs
             </button>
-            <h2>{record.toolName}</h2>
+            <h2>{mask(record.toolName)}</h2>
             <p className="muted small">
               {formatDateTime(record.startedAt)}
               {record.environmentName ? ` · ${record.environmentName}` : ""}

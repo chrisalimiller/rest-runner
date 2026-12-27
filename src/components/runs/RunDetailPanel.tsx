@@ -266,7 +266,7 @@ export function RunDetailPanel({
       >
         <div className="runs-panel-head">
           <div className="runs-panel-top">
-            <h2 className="runs-panel-title">{selectedLive.name}</h2>
+            <h2 className="runs-panel-title">{mask(selectedLive.name)}</h2>
             <button ref={backBtnRef} type="button" className="icon-btn" onClick={leavePanel} aria-label="Back to runs list" title="Back to runs list (Esc)">
               <ArrowLeftIcon size={14} />
             </button>
@@ -345,7 +345,7 @@ export function RunDetailPanel({
     <aside
       ref={panelRef}
       className="runs-panel"
-      aria-label={`Details for ${summary.subject.name || "selected run"}`}
+      aria-label={mask(`Details for ${summary.subject.name || "selected run"}`)}
       onFocus={() => {
         hadFocusInPanel.current = true;
       }}
@@ -358,7 +358,7 @@ export function RunDetailPanel({
     >
       <div className="runs-panel-head">
         <div className="runs-panel-top">
-          <h2 className="runs-panel-title">{runResultSentence(summary)}</h2>
+          <h2 className="runs-panel-title">{mask(runResultSentence(summary))}</h2>
           <div className="runs-panel-head-btns">
             <button
               ref={backBtnRef}
@@ -373,7 +373,7 @@ export function RunDetailPanel({
           </div>
         </div>
         <p className="runs-panel-sub">
-          <span>{panelSubtitle(selectedStored)}</span>
+          <span>{mask(panelSubtitle(selectedStored))}</span>
           {isPinned && (
             <span className="runs-panel-pin-pill">
               <PinIcon size={11} filled /> Pinned

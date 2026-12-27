@@ -20,6 +20,7 @@ import {
   type SavedRun,
 } from "../../lib/runs/runStore";
 import { startRun } from "../../lib/runs/startRun";
+import { currentMasker } from "../../lib/secrets";
 import { RUN_LIMITS } from "../../lib/runs/trim";
 import { openUpdateDialog } from "../../lib/updateDialog";
 import { preventRepeatedButtonActivation, useProductionConfirm } from "../shell/ConfirmProductionDialog";
@@ -477,7 +478,7 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
     const olderThan30d = Date.parse(stored.keptFrom) < Date.now() - RUN_LIMITS.ageMs;
     if (olderThan30d) {
       const deferred = deferDeleteRuns([stored.id], false);
-      const name = stored.summary.subject.name || "Run";
+      const name = currentMasker()(stored.summary.subject.name || "Run");
       setPages((prev) => prev.filter((r) => r.id !== stored.id));
       toast.show({
         message: `Unpinned "${name}". It is older than 30 days and will be removed.`,
@@ -507,7 +508,7 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
   };
 
   const handleDelete = async (stored: StoredRun) => {
-    const name = stored.summary.subject.name || "run";
+    const name = currentMasker()(stored.summary.subject.name || "run");
     const isFlow = stored.summary.subject.kind === "flow";
     const hasSuites = isFlow ? await hasSuiteListings(stored.id).catch(() => false) : false;
     const message = hasSuites

@@ -327,7 +327,7 @@ function CompareShell<T extends CompareRow>({
                           style={{ height: `${COMPARE_ROW_H}px` }}
                           onClick={() => onSelectKey(c.key)}
                         >
-                          <td>{c.label}</td>
+                          <td>{currentMasker()(c.label)}</td>
                           <td>{statusCell(c.baseStatus)}</td>
                           <td>{statusCell(c.currentStatus)}</td>
                           <td className="mono">{c.baseMs === null || c.currentMs === null ? "" : `${c.baseMs} → ${c.currentMs} ms`}</td>
@@ -589,7 +589,7 @@ export function RunCompareView({ current, onClose }: { current: SavedRun; onClos
       backLabel="Back to runs"
       backRef={backRef}
       onClose={onClose}
-      titleSub={`${current.run.summary.subject.name || "(unnamed)"} · this run: ${formatDateTime(current.run.summary.startedAt)}`}
+      titleSub={`${mask(current.run.summary.subject.name || "(unnamed)")} · this run: ${formatDateTime(current.run.summary.startedAt)}`}
       picker={
         choices === null ? (
           <p className="muted">Loading saved runs…</p>
@@ -628,7 +628,7 @@ export function RunCompareView({ current, onClose }: { current: SavedRun; onClos
       renderDetail={(change) =>
         change ? (
           <>
-            <h3 className="compare-detail-title">{change.label}</h3>
+            <h3 className="compare-detail-title">{mask(change.label)}</h3>
             <BodyDiff
               baseBody={change.base?.body ?? null}
               currentBody={change.current?.body ?? null}
@@ -638,11 +638,11 @@ export function RunCompareView({ current, onClose }: { current: SavedRun; onClos
             <div className="runs-compare-bodies">
               <div className="runs-compare-body-box">
                 <h4>Baseline ({change.baseStatus || "none"})</h4>
-                <pre>{change.base?.body ? mask(change.base.body.slice(0, 4000)) : "(no response body)"}</pre>
+                <pre>{change.base?.body ? mask(change.base.body).slice(0, 4000) : "(no response body)"}</pre>
               </div>
               <div className="runs-compare-body-box">
                 <h4>This run ({change.currentStatus || "none"})</h4>
-                <pre>{change.current?.body ? mask(change.current.body.slice(0, 4000)) : "(no response body)"}</pre>
+                <pre>{change.current?.body ? mask(change.current.body).slice(0, 4000) : "(no response body)"}</pre>
               </div>
             </div>
           </>

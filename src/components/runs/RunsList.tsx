@@ -4,6 +4,7 @@ import { guardFor } from "../../lib/environments";
 import { formatDate, formatDateTime, formatTime } from "../../lib/format";
 import { liveProgress, runDurationMs, runSubjectSubtitle } from "../../lib/runs/cause";
 import { verdictOf, type RunKind, type StoredRun } from "../../lib/runs/record";
+import { currentMasker } from "../../lib/secrets";
 import type { LiveRun } from "../../lib/runs/registry";
 import { CheckIcon, ClockIcon, CrossIcon, DotIcon, FlowsIcon, PinIcon, PlayFilledIcon, StopIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
 
@@ -105,6 +106,8 @@ export function RunsList({
   listFocusRef,
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  // A value can become a secret after the run, before the stored runs are masked again.
+  const mask = currentMasker();
   const [scrollTop, setScrollTop] = useState(0);
   const [viewHeight, setViewHeight] = useState(600);
   const pendingFocusId = useRef<string | null>(null);
@@ -386,7 +389,7 @@ export function RunsList({
                   role="row"
                   aria-rowindex={i + 1}
                   aria-selected={isSelected}
-                  aria-label={`${live.name}, ${KIND_LABEL[live.kind]}, running, ${prog.sub}`}
+                  aria-label={mask(`${live.name}, ${KIND_LABEL[live.kind]}, running, ${prog.sub}`)}
                   tabIndex={live.id === activeId ? 0 : -1}
                   className={`runs-row ${isSelected ? "selected" : ""}`}
                   style={{ top: `${top}px`, height: `${ROW_H}px` }}
@@ -407,7 +410,7 @@ export function RunsList({
                     <span className="runs-kind-icon" aria-hidden="true">
                       <KindIcon kind={live.kind} />
                     </span>
-                    <span className="runs-name">{live.name}</span>
+                    <span className="runs-name">{mask(live.name)}</span>
                     <span className="runs-sub">{prog.sub}</span>
                   </div>
                   <div role="gridcell" className={`runs-env-cell ${prog.envName ? "" : "none"}`}>
@@ -420,7 +423,7 @@ export function RunsList({
                     <button
                       type="button"
                       className="secondary danger runs-row-stop"
-                      aria-label={`Stop ${live.name}`}
+                      aria-label={mask(`Stop ${live.name}`)}
                       onClick={(e) => {
                         e.stopPropagation();
                         // The button goes with the run, and for a moment the row too.
@@ -461,7 +464,7 @@ export function RunsList({
                 role="row"
                 aria-rowindex={i + 1}
                 aria-selected={isSelected}
-                aria-label={rowAccessibleName(stored)}
+                aria-label={mask(rowAccessibleName(stored))}
                 tabIndex={stored.id === activeId ? 0 : -1}
                 className={`runs-row ${isSelected ? "selected" : ""}`}
                 style={{ top: `${top}px`, height: `${ROW_H}px` }}
@@ -484,8 +487,8 @@ export function RunsList({
                   <span className="runs-kind-icon" aria-hidden="true">
                     <KindIcon kind={summary.subject.kind} />
                   </span>
-                  <span className="runs-name">{summary.subject.name || "(unnamed)"}</span>
-                  <span className="runs-sub">{runSubjectSubtitle(summary)}</span>
+                  <span className="runs-name">{mask(summary.subject.name || "(unnamed)")}</span>
+                  <span className="runs-sub">{mask(runSubjectSubtitle(summary))}</span>
                   {stored.pinnedAt && (
                     <span className="runs-pin-mark" title="Pinned">
                       <PinIcon size={12} filled label="Pinned" />
