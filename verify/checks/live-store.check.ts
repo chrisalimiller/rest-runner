@@ -76,7 +76,7 @@ async function countRenders(page: Page) {
     }
     const PERFORMED_WORK = 1;
     const last: (Fiber | null)[] = [];
-    const counts = [0, 0, 0, 0];
+    const counts: number[] = [];
     const find = (fiber: Fiber | null, el: Element): Fiber | null => {
       for (let f = fiber; f; f = f.sibling) {
         if (f.stateNode === el) return f;
@@ -95,6 +95,7 @@ async function countRenders(page: Page) {
         onPostCommitFiberRoot() {},
         onCommitFiberRoot(_id: number, root: { current: Fiber }) {
           document.querySelectorAll(".root-section").forEach((el, i) => {
+            if (counts[i] === undefined) counts[i] = 0;
             const section = find(root.current, el)?.child ?? null;
             // A section that was skipped is the same object as before, or a copy without this flag.
             if (section && section !== last[i] && section.flags & PERFORMED_WORK) counts[i]++;
@@ -128,7 +129,7 @@ test("typing in one section renders no other", async ({ app }) => {
     const renders = await during(() => app.page.keyboard.type("abcde"));
     await expect(field).toHaveValue(/abcde/);
     expect(renders[i], `${section} itself`).toBeGreaterThanOrEqual(5);
-    expect(renders.filter((_, j) => j !== i), `the others while typing in ${section}`).toEqual([0, 0, 0]);
+    expect(renders.filter((_, j) => j !== i), `the others while typing in ${section}`).toEqual(Array(renders.length - 1).fill(0));
   }
 });
 

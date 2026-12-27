@@ -3,7 +3,6 @@
 // delete with Undo surviving close within 8s, keyboard-only navigation, running+Stop, empty/no-match/full-disk,
 // suite Last run >500 runs back, and Earlier sends time beside Yesterday.
 import fs from "node:fs";
-import type { Page } from "@playwright/test";
 import type { Flow, FlowNode } from "../../src/lib/flows/types";
 import type { StoredRun } from "../../src/lib/runs/record";
 import type { Tool } from "../../src/lib/tools/types";
