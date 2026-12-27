@@ -1,7 +1,7 @@
 import { environmentVars, type Environment } from "../environments";
 import { validateFlow } from "../flows/validate";
 import { libraryStore, type LibraryState } from "../library/libraryStore";
-import { requestPlaceholders } from "../request";
+import { requestPlaceholders, unresolvedPlaceholders } from "../request";
 import type { RunEntry } from "../run";
 import { captureRunEnvironment } from "../runEnvironment";
 import { SECRET_MASK } from "../secrets";
@@ -58,6 +58,9 @@ function resolveRunEnvironment(
   }
   return { ok: true, env: found };
 }
+
+const noValueReason = (names: string[]) =>
+  `${names.map((name) => `{{${name}}}`).join(", ")} ${names.length === 1 ? "has" : "have"} no value in this environment. Run it from Requests.`;
 
 function disabledPlan(label: string, askWhat: string, targetName: string, env: Environment | null, disabledReason: string): RerunPlan {
   return { label, askWhat, targetName, env, canRun: false, disabledReason };
@@ -202,6 +205,9 @@ export function planRerun(
           "A secret was masked out of this request, so it cannot be sent again.",
         );
       }
+      // Runs does not have the values that scripts set in this session, so the name itself would be sent.
+      const unset = def.preScript?.trim() ? [] : unresolvedPlaceholders(def, envVars);
+      if (unset.length) return disabledPlan("Send again", "Send", targetName, env, noValueReason(unset));
       const note = reqId && !liveReq ? "Using saved copy (request was deleted)." : undefined;
       return {
         label: "Send again",
@@ -285,6 +291,9 @@ export function planRerun(
           "This request was deleted and its saved copy had a secret masked out.",
         );
       }
+      const columns = csvRun.columns.length ? csvRun.columns : Object.keys(entries[0]?.vars ?? {});
+      const unset = def.preScript?.trim() ? [] : unresolvedPlaceholders(def, envVars).filter((name) => !columns.includes(name));
+      if (unset.length) return disabledPlan(primaryLabel, primaryAsk, targetName, env, noValueReason(unset));
       if (primaryEntries.length === 0) {
         return disabledPlan(primaryLabel, primaryAsk, targetName, env, "This run has no saved rows to re-run.");
       }

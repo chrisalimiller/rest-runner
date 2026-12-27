@@ -167,3 +167,19 @@ test("comparing two CSV runs in Requests keeps the place in a long table", async
   // A screen reader hears how long the table is, though only the rows in view are drawn.
   await expect.soft(app.root.locator(".compare-table")).toHaveAttribute("aria-rowcount", "81");
 });
+
+test("Send again is off when a variable has no value here, instead of sending its name", async ({ app, api }) => {
+  api.on("GET /local/token", { status: 200, json: {} });
+  api.on("GET /local/people/from-script", { status: 404, json: {} });
+  const item = (id: string, name: string, url: string, postScript?: string) => ({ kind: "request", id, name, request: { id, name, method: "GET", url, params: [], headers: [], bodyType: "none", body: "", formBody: [], auth: { type: "none" }, postScript }, examples: [] });
+  await app.open({ collections: [{ id: "c", name: "People", items: [item("a", "Get token", "{{baseUrl}}/token", "rr.vars.set('tok', 'from-script')"), item("b", "Use token", "{{baseUrl}}/people/{{tok}}")] }] as never });
+  for (const name of ["Get token", "Use token"]) {
+    await app.page.getByText(name, { exact: true }).first().click();
+    await app.root.getByRole("button", { name: /^Send/ }).click();
+    await expect.poll(() => api.calls.length).toBe(name === "Get token" ? 1 : 2);
+  }
+  await openRuns(app);
+  await app.root.locator(".runs-row").first().click();
+  await expect(app.root.locator(".runs-panel")).toContainText("{{tok}} has no value in this environment");
+  await expect(app.root.locator(".runs-rerun-btn")).toBeDisabled();
+});

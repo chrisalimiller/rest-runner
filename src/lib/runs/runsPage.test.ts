@@ -397,7 +397,10 @@ describe("rerun.ts", () => {
 
   it("keeps the production environment on the plan so startRun asks first", () => {
     const prodSummaryEnv = { environmentId: "env-prod", environmentName: "Production", values: {} };
-    const plan = planRerun(makeSend("s1", 200, T1, prodSummaryEnv), emptyLib(), [sampleEnv, prodEnv], sampleEnv.id);
+    // With no item in the collection the saved copy is sent, which has no variable without a value.
+    const lib = emptyLib();
+    lib.collections[0].items = [];
+    const plan = planRerun(makeSend("s1", 200, T1, prodSummaryEnv), lib, [sampleEnv, prodEnv], sampleEnv.id);
     expect(plan.canRun).toBe(true);
     expect(plan.env?.isProduction).toBe(true);
   });
