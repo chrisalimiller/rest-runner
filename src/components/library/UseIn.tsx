@@ -3,7 +3,8 @@ import { locate } from "../../lib/collections";
 import type { Environment } from "../../lib/environments";
 import { editFlow } from "../../lib/flows/flowView";
 import type { Flow } from "../../lib/flows/types";
-import { libraryStore, updateList } from "../../lib/library/libraryStore";
+import { whyNotDeletable } from "../../lib/library/itemActions";
+import { libraryStore, type LibraryState } from "../../lib/library/libraryStore";
 import { navigate } from "../../lib/library/navigate";
 import { rowKey } from "../../lib/library/libraryTree";
 import { expand } from "../../lib/library/treeView";
@@ -21,7 +22,7 @@ import {
   type FlowStepChoice,
 } from "../../lib/library/useIn";
 import { requestFinder, resolveSuites } from "../../lib/testing/caseRequest";
-import { changeTools, forgetTool, patchTool } from "../../lib/tools/toolView";
+import { changeTools, forgetTool, isToolDirty, patchTool, toolViews } from "../../lib/tools/toolView";
 import type { RequestDef } from "../../lib/types";
 import { ExitDiv } from "../ExitDiv";
 import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, FlowsIcon, SearchIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
@@ -132,6 +133,30 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
 
   const backTarget = () => navigate({ kind: isExample ? "example" : "request", id: requestId });
 
+  const undoNew = (list: "suites" | "flows" | "tools", added: LibraryState[typeof list][number]) => {
+    const current = libraryStore.get()[list].find((item) => item.id === added.id);
+    if (!current) return;
+    const kind = list === "suites" ? "suite" : list === "flows" ? "flow" : "tool";
+    if (current !== added || (kind === "tool" && (isToolDirty(added.id) || toolViews.get(added.id).recents.length > 0))) {
+      toast.show({ message: `Kept "${current.name}" because it has work added since.` });
+      return;
+    }
+    const busy = whyNotDeletable(kind, added.id);
+    if (busy) {
+      toast.show({ message: `Could not undo creating "${current.name}". ${busy}.` });
+      return false;
+    }
+    const remove = (now: LibraryState) => ({ ...now, [list]: now[list].filter((item) => item.id !== added.id) });
+    const options = { onlyIfStored: true };
+    const stored = kind === "tool" ? changeTools(remove, options) : libraryStore.update(remove, options).stored;
+    if (!stored) {
+      toast.show({ message: `Could not undo creating "${current.name}": local storage is full.` });
+      return false;
+    }
+    if (kind === "tool") forgetTool(added.id)(false);
+    backTarget();
+  };
+
   const addToNewSuite = () => {
     const def = savedRequestDef(requestId);
     if (!def) return;
@@ -142,12 +167,10 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
     if (!stored) return toast.show({ message: "Could not create the suite: local storage is full." });
     if (suite.projectId) expand(rowKey("project", suite.projectId));
     navigate({ kind: "suite", id: suite.id, caseId: testCase.id });
+    const added = libraryStore.get().suites.find((s) => s.id === suite.id) ?? suite;
     toast.show({
       message: `Added "${def.name || "Untitled request"}" to new suite "${suite.name}"`,
-      onUndo: () => {
-        updateList("suites", (list) => list.filter((s) => s.id !== suite.id));
-        backTarget();
-      },
+      onUndo: () => undoNew("suites", added),
     });
   };
 
@@ -166,7 +189,20 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
     toast.show({
       message: `Added "${def.name || "Untitled request"}" to suite "${target.name}"`,
       onUndo: () => {
-        updateList("suites", (list) => list.map((s) => (s.id === suiteId ? removeAddedCase(s, testCase.id) : s)));
+        const added = libraryStore.get().suites.find((s) => s.id === suiteId)?.cases.find((c) => c.id === testCase.id);
+        if (!added) return;
+        if (JSON.stringify({ ...testCase, ...added }) !== JSON.stringify(testCase)) {
+          toast.show({ message: `Kept the case "${added.name}" because it was edited since it was added.` });
+          return;
+        }
+        const { stored } = libraryStore.update(
+          (cur) => ({ ...cur, suites: cur.suites.map((s) => (s.id === suiteId ? removeAddedCase(s, testCase.id) : s)) }),
+          { onlyIfStored: true },
+        );
+        if (!stored) {
+          toast.show({ message: "Could not undo adding to the suite: local storage is full." });
+          return false;
+        }
       },
     });
   };
@@ -181,12 +217,10 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
     if (!stored) return toast.show({ message: "Could not create the flow: local storage is full." });
     if (flow.projectId) expand(rowKey("project", flow.projectId));
     navigate({ kind: "flow", id: flow.id, nodeId: node.id });
+    const added = libraryStore.get().flows.find((f) => f.id === flow.id) ?? flow;
     toast.show({
       message: `Added "${def.name || "Untitled request"}" to new flow "${flow.name}"`,
-      onUndo: () => {
-        updateList("flows", (list) => list.filter((f) => f.id !== flow.id));
-        backTarget();
-      },
+      onUndo: () => undoNew("flows", added),
     });
   };
 
@@ -235,13 +269,10 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
     if (!stored) return toast.show({ message: "Could not create the tool: local storage is full." });
     if (tool.projectId) expand(rowKey("project", tool.projectId));
     navigate({ kind: "tool", id: tool.id, editing: true });
+    const added = libraryStore.get().tools.find((t) => t.id === tool.id) ?? tool;
     toast.show({
       message: `Added "${def.name || "Untitled request"}" to new tool "${tool.name}"`,
-      onUndo: () => {
-        changeTools((cur) => ({ ...cur, tools: cur.tools.filter((t) => t.id !== tool.id) }));
-        forgetTool(tool.id)(false);
-        backTarget();
-      },
+      onUndo: () => undoNew("tools", added),
     });
   };
 
