@@ -834,8 +834,18 @@ button.flow-problem:hover:not(:disabled) {
   padding-left: 18px;
 }
 
+.flow-report-notes li {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .flow-report-notes li + li {
   margin-top: 2px;
+}
+
+.flow-var-table td {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .flow-report-child {
@@ -1234,3 +1244,93 @@ table.results.flow-report-steps td {
 .flow-rows .flow-rows-table table.results th:nth-child(3) { width: 84px; }
 .flow-rows .flow-rows-table table.results td { overflow-wrap: anywhere; }
 .flow-rows-rerun { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* Run request keeps and takes */
+.flow-values-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.flow-value-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg-soft);
+  min-width: 0;
+}
+
+.flow-value-row-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+
+.flow-value-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.flow-value-field > span {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.flow-value-field input {
+  width: 100%;
+  min-width: 0;
+}
+
+.flow-value-field .ph-input {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg-input);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-md);
+}
+
+.flow-value-row input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+.flow-value-remove {
+  position: relative;
+  flex: none;
+  margin-bottom: 2px;
+}
+
+.flow-value-remove::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+.flow-values-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.flow-values-actions .secondary {
+  padding: 4px 10px;
+  border: 1px solid var(--btn-border);
+}
+
+.flow-value-picker {
+  height: 240px;
+  min-width: 0;
+}
+
+.flow-value-reason {
+  overflow-wrap: anywhere;
+}

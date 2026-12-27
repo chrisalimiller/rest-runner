@@ -207,3 +207,79 @@ describe("row outcomes in reports", () => {
     expect(rowsHtml([{ ...base } as never])).toBe("");
   });
 });
+
+describe("keeps and takes in flow reports and exports", () => {
+  it("reports kept values, step-only takes, missing-value failures and masks secrets in HTML and CSV", async () => {
+    const { newRequest } = await import("../defaults");
+    const secret = "tok-super-secret-999";
+    const r1 = { ...newRequest(), id: "r1", name: "Post city", url: "https://api.test/post" };
+    const r2 = { ...newRequest(), id: "r2", name: "Read city", url: "https://api.test/get?name={{name}}" };
+    const s1: FlowNode = {
+      ...newNode("run-request"),
+      type: "run-request",
+      requestId: "r1",
+      retry: { times: 0, delayMs: 0 },
+      keeps: [
+        { id: "k1", path: "$.json.city", name: "name" },
+        { id: "k2", path: "$.json.token", name: "tok" },
+      ],
+    };
+    const s2: FlowNode = {
+      ...newNode("run-request"),
+      type: "run-request",
+      requestId: "r2",
+      retry: { times: 0, delayMs: 0 },
+      takes: [{ name: "name", value: "{{name}}" }],
+    };
+    const base = newFlow("City flow");
+    const flow: Flow = {
+      ...base,
+      nodes: [...base.nodes, s1, s2],
+      edges: [newEdge(base.nodes[0].id, "next", s1.id), newEdge(s1.id, "passed", s2.id)],
+    };
+    const passSend: SendFn = async (req) => ({
+      ok: true,
+      request: req,
+      sentAt: new Date().toISOString(),
+      response: { status: 200, statusText: "OK", headers: [], body: JSON.stringify({ json: { city: "London", token: secret } }), sizeBytes: 50, durationMs: 2 },
+    });
+    const passRun = await runFlow(flow, {
+      suites: [],
+      findRequest: (id) => (id === "r1" ? r1 : id === "r2" ? r2 : null),
+      envVars: {},
+      environmentName: "Dev",
+      send: passSend,
+      scripts: inlineScriptRunner,
+      signal: new AbortController().signal,
+    });
+    const html = toFlowHtmlReport(passRun, { secrets: [secret] });
+    const csv = toFlowCsvReport(passRun, { secrets: [secret] });
+    expect(html).toContain("Kept json.city as {{name}}: London");
+    expect(html).toContain("Set {{name}} for this step: London");
+    expect(csv).toContain("Kept json.city as {{name}}: London");
+    expect(csv).toContain("Set {{name}} for this step: London");
+    expect(html).not.toContain(secret);
+    expect(csv).not.toContain(secret);
+
+    const failSend: SendFn = async (req) => ({
+      ok: true,
+      request: req,
+      sentAt: new Date().toISOString(),
+      response: { status: 200, statusText: "OK", headers: [], body: JSON.stringify({ json: {} }), sizeBytes: 11, durationMs: 2 },
+    });
+    const failRun = await runFlow(flow, {
+      suites: [],
+      findRequest: (id) => (id === "r1" ? r1 : id === "r2" ? r2 : null),
+      envVars: {},
+      environmentName: "Dev",
+      send: failSend,
+      scripts: inlineScriptRunner,
+      signal: new AbortController().signal,
+    });
+    expect(failRun.end).toBe("failed");
+    const failHtml = toFlowHtmlReport(failRun);
+    const failCsv = toFlowCsvReport(failRun);
+    expect(failHtml).toContain("name is not in the answer (json.city).");
+    expect(failCsv).toContain("name is not in the answer (json.city).");
+  });
+});

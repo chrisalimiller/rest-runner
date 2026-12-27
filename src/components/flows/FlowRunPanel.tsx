@@ -59,7 +59,7 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
       <Collapse open={open}>
         <div className="flow-step-body small">
           {step.notes.map((n, i) => (
-            <p key={i}>{n}</p>
+            <p key={i}>{mask(n)}</p>
           ))}
           {child && (
             <p className="muted">
@@ -71,7 +71,7 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
               {step.attempts.map((a, i) => (
                 <li key={i} className={a.passed ? "tone-ok" : "tone-bad"}>
                   Try {i + 1}: {a.passed ? "passed" : "failed"} · {formatMs(a.durationMs)}
-                  {a.reason ? ` · ${a.reason}` : ""}
+                  {a.reason ? ` · ${mask(a.reason)}` : ""}
                 </li>
               ))}
             </ol>
