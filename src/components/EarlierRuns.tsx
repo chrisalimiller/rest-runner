@@ -23,7 +23,7 @@ interface Row {
 const suiteRow = (r: TestRunSummary): Row => ({
   id: r.id,
   startedAt: r.startedAt,
-  text: r.failed > 0 ? `${r.failed} failed` : r.end === "completed" ? `${r.passed} passed` : "stopped",
+  text: r.failed > 0 ? `${r.failed} failed, ${r.passed} passed` : r.end === "completed" ? `${r.passed} passed` : "stopped",
   tone: r.failed > 0 ? "bad" : r.end === "completed" ? "ok" : "muted",
   from: r.source ? sourceLabel(r.source) ?? undefined : undefined,
 });

@@ -383,6 +383,7 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
           readOnly={readOnly}
           onChange={editFlow}
           onSelect={selectStep}
+          selectedId={selectedId}
           focusNodeId={focusNodeId}
           onFocused={clearFocusNode}
           deselectNonce={deselectNonce}

@@ -90,6 +90,8 @@ interface Props {
   /** `group` merges a burst of the same edit (typing in a note) into one undo step. */
   onChange: (flow: Flow, group?: string) => void;
   onSelect: (nodeId: string | null) => void;
+  /** The step whose settings are open. The canvas takes it when it comes on the page, and afterwards says it itself. */
+  selectedId: string | null;
   /** Ask to select a node from outside (for example from the problems list). */
   focusNodeId: string | null;
   /** The request above is done, so it is not repeated when this flow is opened again. */
@@ -152,7 +154,7 @@ const leftAt = new Map<string, { view: Viewport; held: boolean; owed: boolean; w
 /** Opened again, the flow is fitted. */
 export const forgetCanvas = (flowId: string) => void leftAt.delete(flowId);
 
-function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSelect, focusNodeId, onFocused, readOnly, deselectNonce, environmentId }: Props) {
+function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSelect, selectedId, focusNodeId, onFocused, readOnly, deselectNonce, environmentId }: Props) {
   const colorMode = useResolvedColorMode();
   const rf = useReactFlow();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -160,7 +162,9 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
   flowRef.current = flow;
   const environmentIdRef = useRef(environmentId);
   environmentIdRef.current = environmentId;
-  const [rfNodes, setRfNodes] = useState<RFNode[]>([]);
+  const [rfNodes, setRfNodes] = useState<RFNode[]>(() => flow.nodes.map((n) => ({ ...toRFNode(flow, n, items, problems, runState.get(n.id), undefined), selected: n.id === selectedId })));
+  /** React Flow first says that nothing is selected, which would close the open step. */
+  const restoring = useRef(!readOnly && flow.nodes.some((n) => n.id === selectedId));
   const rfNodesRef = useRef(rfNodes);
   rfNodesRef.current = rfNodes;
   const [left] = useState(() => leftAt.get(flow.id));
@@ -200,8 +204,10 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
   }, [focusNodeId, onFocused, rf]);
 
   // Closing the settings panel clears the selection too, so clicking the same step opens it again.
+  const deselected = useRef(deselectNonce);
   useEffect(() => {
-    if (deselectNonce === 0) return;
+    if (deselectNonce === deselected.current) return;
+    deselected.current = deselectNonce;
     setRfNodes((list) => list.map((n) => (n.selected ? { ...n, selected: false } : n)));
     setSelectedEdges(new Set());
   }, [deselectNonce]);
@@ -276,6 +282,7 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
   useEffect(() => {
     if (!measured || opened.current) return;
     opened.current = true;
+    restoring.current = false;
     const now = wrapRef.current?.getBoundingClientRect();
     const asLeft = left?.width === now?.width && left?.height === now?.height;
     if (left && (left.held || asLeft)) {
@@ -521,7 +528,11 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
               onConnect={onConnect}
               isValidConnection={isValidConnection}
               // Fires on renders too, so it must not move the view.
-              onSelectionChange={({ nodes }) => onSelect(nodes.length === 1 ? nodes[0].id : null)}
+              onSelectionChange={({ nodes }) => {
+                if (restoring.current && nodes.length === 0) return;
+                restoring.current = false;
+                onSelect(nodes.length === 1 ? nodes[0].id : null);
+              }}
               onNodeClick={(_e, n) => !readOnly && reveal(n.id)}
               // A click may slip a few pixels and still be a click.
               nodeClickDistance={3}
