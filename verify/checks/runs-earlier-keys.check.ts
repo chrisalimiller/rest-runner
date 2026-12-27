@@ -91,3 +91,30 @@ test("Earlier sends lets you load older sends past the first 500", async ({ app,
   await earlier.press("Escape");
   await expect(earlier).toHaveAttribute("aria-expanded", "false");
 });
+
+for (const theme of ["light", "dark"] as const)
+  for (const [width, height] of [[1280, 820], [900, 600]] as const)
+    test(`more than 500 earlier sends, ${theme} at ${width}`, async ({ app }) => {
+      const history = Array.from({ length: 520 }, (_, i) => ({
+        id: "h" + i,
+        method: "GET",
+        url: "http://api.example.test/local/people",
+        status: 200,
+        sentAt: new Date(Date.now() - 60_000 * (i + 1)).toISOString(),
+        def: request("list-people", "{{baseUrl}}/people", { name: "List people" }),
+      }));
+      await app.open({ theme, more: { history } });
+      // For the picture before: older versions keep the history where it is.
+      await app.page.waitForFunction(() => !localStorage.getItem("rest-runner.history"), null, { timeout: 8000 }).catch(() => {});
+      await app.root.getByText("List people", { exact: true }).first().click();
+      await app.page.setViewportSize({ width, height });
+      if (width < 1000) await app.root.locator(".compact-pane-switch").getByRole("tab", { name: "Response", exact: true }).click();
+      const earlier = app.root.getByRole("combobox", { name: "Earlier sends of this request" });
+      await expect(earlier).toBeVisible();
+      await earlier.press("Enter");
+      await app.root.locator(".earlier-more").waitFor({ timeout: 3000 }).catch(() => {});
+      await earlier.press("End");
+      await app.page.waitForTimeout(350);
+      await app.shot(`earlier-sends-${theme}-${width}`);
+      await expect(app.root.locator(".earlier-more.active")).toBeInViewport();
+    });
