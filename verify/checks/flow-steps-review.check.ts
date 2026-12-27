@@ -265,3 +265,17 @@ test("text typed in one flow does not show in another", async ({ app }) => {
   await app.openItem("Made up flow");
   await expect(box).toHaveValue("typed in the first flow");
 });
+
+test("a handled failure that ends the flow says so, one that goes on does not", async ({ app }) => {
+  const make = (goesOn: boolean) =>
+    flowOf(
+      [run("login", "login"), run("plain", "plain"), { id: "w", type: "wait", position: at, ms: 1000 }],
+      [["start", "next", "login"], ["login", "passed", "w"], ["login", "failed", "plain"], ...(goesOn ? ([["plain", "passed", "w"]] as [string, FlowOutput, string][]) : [])],
+    );
+  const failed = app.root.getByRole("region", { name: "If step 1 failed" });
+  await open(app, [make(false)]);
+  await expect(failed).toContainText("End this path");
+  await open(app, [make(true)]);
+  await expect(failed).toContainText("Plain");
+  await expect(failed).not.toContainText("End this path");
+});
