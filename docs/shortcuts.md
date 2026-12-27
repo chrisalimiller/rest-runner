@@ -69,7 +69,7 @@ Quick open is also a command palette. Type `>` first (as in VS Code) to see only
 | `F2` | Rename the open request |
 | `Mod + B` | Show or hide the library sidebar |
 | `Shift + Alt + F` | Format the JSON body, or the GraphQL query and variables (in the body editor). On a Mac it is Option + Shift + F |
-| `Alt + Arrow` | Move the focused block while you build a tool (also in the block's ⋯ menu) |
+| `Alt + Arrow` | Move the focused block while editing a tool (also in the block's ⋯ menu) |
 | `Mod + Z` | Undo, including undoing the automatic format after pasting JSON. In a flow, outside text fields, it undoes the last edit; `Mod + Shift + Z` redoes it |
 | `Tab` | Indent in the JSON and script editors |
 | `Space`, `↑ / ↓`, `Space` on a case's numbered circle | Pick up, move and drop a test case ([reordering](testing.md#reordering-cases)); `Esc` cancels |
@@ -77,7 +77,7 @@ Quick open is also a command palette. Type `>` first (as in VS Code) to see only
 | `←` / `→` on the column divider | Move the divider (2% steps). Double-click the divider to reset it |
 | `←` `→` `↑` `↓`, `Home`, `End` on the environment switch | Choose another environment |
 | `↑` / `↓` in the run explorer | Previous or next call |
-| `Esc` | Close Quick open, menus and dialogs. Focus goes back to what you were on, or to the URL box if that is gone |
+| `Esc` | Close Quick open, menus and dialogs. Focus goes back to what you were on, or to the active page if that is gone |
 | `Tab` (first stop with a request open) | **Skip to the URL box**: press Enter to jump past the top bar and sidebar. In Quick open, `↑` `↓` move through the results and `Tab` leaves the list |
 
 ### Steps of a flow

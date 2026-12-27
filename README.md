@@ -60,7 +60,7 @@ A GraphQL body type with Query and Variables boxes, `{{placeholders}}` and CSV c
 - Requests are sent from the Rust side, so browser CORS rules do not apply.
 - Secret variables are kept in the macOS Keychain or Windows Credential Manager and masked on screen and in reports.
 - Works offline; fonts are bundled.
-- Environments can be coloured; Prod-style ones turn Send red, and an environment marked as production asks before a send, batch run, test suite, case, flow, or tool action you start by hand (switch this off in Settings, opened from the info button in the top bar).
+- Environments can be coloured; Prod-style ones turn Send red, and an environment marked as production asks before a send, batch run, test suite, case, flow, or tool action you start by hand (switch this off in Settings, opened from the gear button in the top bar).
 
 ## Get it
 
@@ -75,7 +75,7 @@ Builds are not signed with a paid certificate yet:
 
 The beta does not update itself: install a newer beta build by hand. The rest of this section is about REST Runner.
 
-Updating is manual and never automatic. Click the info button in the top bar (Settings), open **About & updates** and press **Check for updates**; **Download and install** installs the newer release and restarts the app, and your saved data stays. Updates work in installed builds only, and versions before v0.3.0 need one manual install first. Details: [Updating](docs/getting-started.md#updating-rest-runner).
+Updating is manual and never automatic. Click the gear button in the top bar (Settings), open **About & updates** and press **Check for updates**; **Download and install** installs the newer release and restarts the app, and your saved data stays. Updates work in installed builds only, and versions before v0.3.0 need one manual install first. Details: [Updating](docs/getting-started.md#updating-rest-runner).
 
 ## Build from source
 

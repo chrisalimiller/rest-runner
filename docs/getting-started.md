@@ -92,9 +92,10 @@ The request you are editing is remembered between launches, even if you never sa
 
 ## Settings
 
-The **info button** in the top bar opens Settings, a dialog with a list on the left:
+The **gear button** in the top bar opens Settings, a dialog with a list on the left:
 
 - **General:** **Appearance** (System, Light or Dark), **Display density** (Compact, Default, Comfortable or Larger: how large text and rows are; it applies to every page and dialog and is remembered. When the system asks for more contrast, the app also strengthens secondary text and outlines), **Confirm production requests** (asks before you send a request, run a batch, suite or test case, start a flow, or press an Action in a tool on an environment marked as production; scheduled runs never ask), **Rainbow brackets** (on by default; see [Rainbow brackets](requests.md#rainbow-brackets)), **Response size limit (bytes)** (see [Response size limits](requests.md#response-size-limits)), **Request time limit (seconds)** (5 minutes by default, or 0 to turn it off; see [Request time limit](requests.md#request-time-limit)) and a note on where secrets are stored.
+- **Saved runs:** how much storage saved runs and pinned runs use, with a button to clear unpinned runs.
 - **Keyboard shortcuts:** the list from [Quick open and keyboard shortcuts](shortcuts.md).
 - **About & updates:** the installed version.
 
