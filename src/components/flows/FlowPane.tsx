@@ -41,7 +41,7 @@ import { FlowRunReport } from "./FlowRunReport";
 import { NodeSettings } from "./NodeSettings";
 import { StepDetailPanel } from "./steps/StepDetailPanel";
 import { StepsView } from "./steps/StepsView";
-import { buildUpdatedNode, initialInlineFields } from "./steps/InlineFieldEditor";
+import { buildUpdatedNode, initialInlineFields, settleEditor } from "./steps/InlineFieldEditor";
 import { useFlowPanelWidth } from "./useFlowPanelWidth";
 import "./flows.css";
 import "../panelsSidebarMotion.css";
@@ -180,7 +180,8 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
       const kept = Object.entries(editor.fields).every(([key, value]) => saved[key] === value) || (built.ok && JSON.stringify(built.node) === JSON.stringify(before));
       if (kept) set({ stepsDraft: { ...stepsDraft, editor: null } });
     }
-    editFlow({ ...flow, nodes: flow.nodes.map((n) => (n.id === node.id ? node : n)) }, `node:${node.id}`);
+    const now = findFlow(flow.id) ?? flow;
+    editFlow({ ...now, nodes: now.nodes.map((n) => (n.id === node.id ? node : n)) }, `node:${node.id}`);
   };
   const deleteNode = (id: string) => {
     if (!flow) return;
@@ -204,12 +205,18 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
   };
 
   /** Several flows can run at once, but one flow only once at a time. Switching the environment while it runs, or is being confirmed, does not move it. */
-  const runByHand = (f: Flow, what: string, entryNodeId?: string, onlyRows?: { loopNodeId: string; rows: number[] }, onStart?: () => void) => {
+  const runByHand = (given: Flow, what: string, entryNodeId?: string, onlyRows?: { loopNodeId: string; rows: number[] }, onStart?: () => void) => {
     const environments = prepareRunEnvironments();
     if (!environments) {
       setNotice(UNSAVED_ENVIRONMENTS);
       return;
     }
+    // A form in Steps that adds something: added first, or shown with what is missing.
+    if (!settleEditor(flowId, items, environments.map((e) => e.id), true)) {
+      set({ view: "steps", reportId: null, viewed: null });
+      return;
+    }
+    const f = findFlow(given.id) ?? given;
     if (flowViews.get(flowId).notice === UNSAVED_ENVIRONMENTS) setNotice(null);
     const appEnvironmentId = getActiveEnvironmentId();
     const runEntry = manualScheduleEntry(f);
@@ -404,10 +411,10 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
                   />
                 </label>
               )}
-              <button className="icon-btn" onClick={() => step("undo")} disabled={!flowStack || !canUndo(flowStack) || (flowRunning && activeView === "steps")} aria-label="Undo" title={`Undo (${MOD_KEY}+Z)`}>
+              <button className="icon-btn" data-history onClick={() => step("undo")} disabled={!flowStack || !canUndo(flowStack) || (flowRunning && activeView === "steps")} aria-label="Undo" title={`Undo (${MOD_KEY}+Z)`}>
                 <UndoIcon />
               </button>
-              <button className="icon-btn" onClick={() => step("redo")} disabled={!flowStack || !canRedo(flowStack) || (flowRunning && activeView === "steps")} aria-label="Redo" title={`Redo (${MOD_KEY}+Shift+Z)`}>
+              <button className="icon-btn" data-history onClick={() => step("redo")} disabled={!flowStack || !canRedo(flowStack) || (flowRunning && activeView === "steps")} aria-label="Redo" title={`Redo (${MOD_KEY}+Shift+Z)`}>
                 <RedoIcon />
               </button>
               <OverflowMenu

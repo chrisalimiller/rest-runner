@@ -11,6 +11,8 @@ import type { Flow, FlowNode, FlowRun } from "./types";
 export interface StepsInlineDraft {
   /** Which node and field is currently open for inline editing, plus its unvalidated draft fields. */
   editor: {
+    /** Counts the times Run asked for what a new form still lacks. */
+    asked?: number;
     nodeId: string;
     field: string;
     itemId?: string;

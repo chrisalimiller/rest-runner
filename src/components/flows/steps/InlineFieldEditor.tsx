@@ -1,8 +1,8 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { checkCsvFile, parseCsv } from "../../../lib/csv";
 import { CONDITION_SOURCE_LABELS, OPS_FOR_CONDITION } from "../../../lib/flows/conditions";
 import { formatMs } from "../../../lib/flows/flows";
-import { editStep, findFlow, flowViews, revertTo, setInlineEditorFieldsSilent, type StepsInlineDraft } from "../../../lib/flows/flowView";
+import { editFlow, editStep, findFlow, flowViews, revertTo, setInlineEditorFieldsSilent, type StepsInlineDraft } from "../../../lib/flows/flowView";
 import type { FlowItems } from "../../../lib/flows/items";
 import { parseDurationMs, stepTakeSuggestions, validateNodeUpdate } from "../../../lib/flows/steps";
 import type { ConditionSource, Flow, FlowNode, RunRequestNode } from "../../../lib/flows/types";
@@ -32,6 +32,7 @@ export interface InlineEditTarget {
   fields: Record<string, string>;
   error?: string | null;
   opened?: NonNullable<StepsInlineDraft["editor"]>["opened"];
+  asked?: number;
 }
 
 interface Props {
@@ -122,6 +123,42 @@ export function initialInlineFields(node: FlowNode, field: string, itemId?: stri
 }
 
 /**
+ * Settles what was typed in the open editor and not yet put in the flow, when the person goes elsewhere.
+ * A complete new Keep, Value or Check, retry or CSV is added as one Undo step, and an empty new form is closed.
+ * With `ask`, as Run does, a new form that is not complete says what is missing, takes the focus and gives false.
+ */
+export function settleEditor(flowId: string, items: FlowItems, environmentIds: string[], ask = false): boolean {
+  const draft = flowViews.get(flowId).stepsDraft;
+  const open = draft.editor;
+  const flow = findFlow(flowId);
+  if (!open || !flow) return true;
+  const node = flow.nodes.find((n) => n.id === open.nodeId);
+  if (!node) return true;
+  const adding = open.itemId === undefined && (open.field === "keep" || open.field === "take" || open.field === "assertion");
+  // These are put in the flow by Done. An error on one, such as a CSV read during a run, waits for the person.
+  const held = !open.error && (open.field.startsWith("retry") || node.type === "loop");
+  if (!adding && !held) return true;
+  const close = () => flowViews.set(flowId, { stepsDraft: { ...draft, editor: null } });
+  const then = open.opened?.flow.nodes.find((n) => n.id === node.id) ?? node;
+  const typed = Object.entries(initialInlineFields(then, open.field, open.itemId)).some(([key, value]) => open.fields[key] !== value);
+  if (!typed) {
+    if (adding) close();
+    return true;
+  }
+  const built = buildUpdatedNode(node, open.field, open.itemId, open.fields);
+  const valid = built.ok ? validateNodeUpdate(flow, built.node, items, environmentIds) : built;
+  if (!built.ok || !valid.ok) {
+    if (!adding || !ask) return true;
+    const why = valid.ok ? null : valid.why;
+    flowViews.set(flowId, { stepsDraft: { ...draft, editor: { ...open, error: why, asked: (open.asked ?? 0) + 1 } } });
+    return false;
+  }
+  close();
+  if (JSON.stringify(built.node) !== JSON.stringify(node)) editFlow(valid.flow);
+  return true;
+}
+
+/**
  * In-place editor for a single chip or value in a step sentence.
  * Holds half-finished text without losing it; commits to the flow only when valid;
  * names what is missing when empty or invalid.
@@ -142,6 +179,16 @@ export function InlineFieldEditor({
   const fileRef = useRef<HTMLInputElement>(null);
   const [fields, setFields] = useState<Record<string, string>>(() => target.fields);
   const [error, setError] = useState<string | null>(() => target.error ?? null);
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!target.asked) return;
+    target.asked = undefined;
+    setError(target.error ?? null);
+    // A kept value with a good path lacks its name; the others lack their first box.
+    const second = target.field === "keep" && !checkKeepPath((target.fields.path ?? "").trim());
+    rootRef.current?.querySelectorAll("input")[second ? 1 : 0]?.focus();
+  }, [target, target.asked]);
 
   const takeHints = useMemo(
     () => (node.type === "run-request" ? stepTakeSuggestions(flow, node, items, envVars) : { names: [], values: [] }),
@@ -277,6 +324,7 @@ export function InlineFieldEditor({
 
   return (
     <div
+      ref={rootRef}
       className="step-inline-editor"
       role="group"
       aria-label={`Edit ${target.field}`}
@@ -387,8 +435,11 @@ export function InlineFieldEditor({
                 const ops = OPS_FOR_SOURCE[source];
                 const op = ops.includes(fields.op as AssertionOp) ? fields.op : ops[0];
                 const next = { ...fields, source, op };
-                if (isAddingSubItem) setFields(next);
-                else tryCommit(next, false);
+                if (isAddingSubItem) {
+                  setFields(next);
+                  setError(null);
+                  setInlineEditorFieldsSilent(flowId, next, null);
+                } else tryCommit(next, false);
               }}
             >
               {ASSERTION_SOURCES.map((s) => (

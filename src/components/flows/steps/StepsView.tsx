@@ -13,7 +13,6 @@ import {
   lastStepForNode,
   makeLoopNode,
   tailPlace,
-  validateNodeUpdate,
   type ReadStepsResult,
   type StepBlock,
   type StepEdit,
@@ -28,7 +27,7 @@ import { PlayFilledIcon } from "../../shell/Icons";
 import { useToast } from "../../shell/Toast";
 import type { FlowRunView } from "../FlowRunPanel";
 import { CsvTextBox } from "./CsvTextBox";
-import { buildUpdatedNode, InlineFieldEditor, initialInlineFields } from "./InlineFieldEditor";
+import { InlineFieldEditor, initialInlineFields, settleEditor } from "./InlineFieldEditor";
 import { StepComposer } from "./StepComposer";
 import { StepRow } from "./StepRow";
 import { StepsOutline } from "./StepsOutline";
@@ -156,7 +155,8 @@ export function StepsView({
   const applyEdit = useCallback(
     (edit: StepEdit): boolean => {
       if (effectiveLocked) return false;
-      const result = editSteps(flow, edit, items);
+      // Asked now: leaving a form by this click may just have added to the flow.
+      const result = editSteps(findFlow(flowId) ?? flow, edit, items);
       if (!result.ok) {
         onNotice(result.why);
         return false;
@@ -194,22 +194,10 @@ export function StepsView({
     (nodeId: string, field: string, itemId?: string) => {
       const node = nodeById.get(nodeId);
       if (!node || effectiveLocked) return;
-      // A click elsewhere keeps the change: a new kept value, value or check that is complete is added.
       const open = flowViews.get(flowId).stepsDraft.editor;
       // Its own chip again: Escape still goes back to how the step was when the editor opened.
       if (open?.nodeId === nodeId && open.field === field && open.itemId === itemId) return;
-      const owner = open && nodeById.get(open.nodeId);
-      const adding = open && open.itemId === undefined && (open.field === "keep" || open.field === "take" || open.field === "assertion");
-      let now = flow;
-      if (owner && adding && !open.error) {
-        const typed = Object.entries(initialInlineFields(owner, open.field)).some(([key, value]) => open.fields[key] !== value);
-        const built = typed ? buildUpdatedNode(owner, open.field, undefined, open.fields) : null;
-        const valid = built?.ok ? validateNodeUpdate(flow, built.node, items, environmentIds) : null;
-        if (valid?.ok) {
-          now = valid.flow;
-          onCommitFlow(now);
-        }
-      }
+      const now = findFlow(flowId) ?? flow;
       setDraft({
         editor: {
           nodeId,
@@ -221,8 +209,30 @@ export function StepsView({
         },
       });
     },
-    [flowId, flow, items, environmentIds, nodeById, effectiveLocked, onCommitFlow, setDraft],
+    [flowId, flow, nodeById, effectiveLocked, setDraft],
   );
+
+  // A click elsewhere keeps the change. Seen before the click acts, so that what it does starts from the flow with it.
+  // Undo and Redo, at the top and in a notice, are about what is in the flow already.
+  useEffect(() => {
+    if (effectiveLocked) return;
+    let fromForm = false;
+    const inForm = (e: Event) => e.target instanceof Element && e.target.closest(".step-inline-editor") !== null;
+    const onDown = (e: Event) => void (fromForm = inForm(e));
+    const onClick = (e: MouseEvent) => {
+      // Text selected in the form and let go outside it is not a click elsewhere.
+      const dragged = fromForm && e.detail > 0;
+      fromForm = false;
+      if (dragged || inForm(e) || (e.target as Element).closest("[data-history], .toast")) return;
+      settleEditor(flowId, items, environmentIds);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [effectiveLocked, flowId, items, environmentIds]);
 
   const handleCloseEditor = useCallback(
     (focusNodeId?: string) => {
