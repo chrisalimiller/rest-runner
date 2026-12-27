@@ -355,3 +355,59 @@ test("two pages editing environment and running items stay in sync, block deleti
   }).toBe(true);
   await app.page.evaluate(() => (window as unknown as { __restoreStorage?: () => void }).__restoreStorage?.());
 });
+
+test("Runs detail panel does not steal focus from an Undo toast while the next run loads", async ({ app, api }) => {
+  api.on("GET /local/reading", { json: { stock: 8 } });
+  await app.open(fullSeed);
+  await app.openItem("Stock lookup");
+  for (let i = 0; i < 2; i++) {
+    await app.root.getByRole("button", { name: /^Look up/ }).click();
+    await expect.poll(() => api.calls.length).toBe(i + 1);
+    await expect(app.root.getByRole("button", { name: /^Look up/ })).toBeEnabled();
+  }
+  await app.goTo("Runs");
+  await app.root.getByRole("toolbar", { name: "Filter runs" }).getByRole("button", { name: "Lookups", exact: true }).click();
+  await expect(app.root.locator(".runs-row")).toHaveCount(2);
+  await app.root.locator(".runs-row").first().click();
+  const del = app.root.locator(".runs-panel").getByRole("button", { name: "Delete", exact: true });
+  await expect(del).toBeEnabled();
+
+  // Delay the next run's detail read so it arrives after focus moves to the Undo button.
+  await app.page.evaluate(() => {
+    const orig = IDBObjectStore.prototype.getAll;
+    IDBObjectStore.prototype.getAll = function (...args: Parameters<IDBObjectStore["getAll"]>) {
+      const req = orig.apply(this, args);
+      if (this.name === "pieces") {
+        const proxy = new Proxy(req, {
+          set(target, prop, value) {
+            if (prop === "onsuccess" && typeof value === "function") {
+              target.onsuccess = function (ev) {
+                setTimeout(() => value.call(this, ev), 250);
+              };
+              return true;
+            }
+            return Reflect.set(target, prop, value);
+          },
+          get(target, prop) {
+            const v = Reflect.get(target, prop, target);
+            return typeof v === "function" ? v.bind(target) : v;
+          },
+        });
+        return proxy;
+      }
+      return req;
+    };
+  });
+
+  await del.press("Enter");
+  const undoBtn = app.page.locator(".toast").filter({ hasText: /Deleted "Stock lookup"/ }).getByRole("button", { name: "Undo" });
+  await expect(undoBtn).toBeVisible();
+  await undoBtn.focus();
+  await expect(undoBtn).toBeFocused();
+  // Wait for the delayed detail load to complete: focus must stay on Undo, not jump to "Look up again".
+  await expect(app.root.locator(".runs-panel").getByRole("button", { name: "Look up again" })).toBeVisible();
+  await expect(undoBtn).toBeFocused();
+  await app.page.keyboard.press("Enter");
+  await expect(app.root.locator(".runs-row")).toHaveCount(2);
+  expect(api.calls).toHaveLength(2);
+});
