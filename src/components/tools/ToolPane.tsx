@@ -1026,6 +1026,9 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
                 onOpenRequest={onOpenRequest}
                 onCancel={() => setConnect(null)}
                 onDone={(next) => {
+                  if (next.calls.some((call) => call.write && activeTool.calls.some((previous) => previous.id === call.id && !previous.write))) {
+                    buildSession.stop();
+                  }
                   changeDraft(next);
                   setConnect(null);
                 }}

@@ -172,3 +172,25 @@ test("an older saved answer read on entry cannot replace a completed editing loo
   expect(api.calls).toEqual(["GET /local/people/7", "GET /local/people/8"]);
   await expect(card).toContainText("New result while editing");
 });
+
+for (const initiallyWrite of [false, true]) {
+  test(`editing an in-flight lookup from write=${initiallyWrite} never sends an unapproved downstream call`, async ({ app, api }) => {
+    api.on("GET /local/people/7", { json: { name: "Sample item", managerId: "8" }, delayMs: 1800 });
+    api.on("GET /local/people/8", { json: { name: "Downstream item" } });
+    const downstream = {
+      id: "downstream", name: "Downstream", requestId: "get-person",
+      mappings: { id: { call: { callId: "read", path: "$.managerId" } } }, write: initiallyWrite,
+    };
+    await app.page.setViewportSize({ width: 1280, height: 820 });
+    await app.open({ section: "tools", tools: [{ ...tool, calls: [tool.calls[0], downstream] }] });
+    await app.root.getByRole("button", { name: "Edit", exact: true }).click();
+    await app.root.getByRole("button", { name: "Look up", exact: true }).click();
+    await expect.poll(() => api.calls).toEqual(["GET /local/people/7"]);
+    await app.root.getByRole("button", { name: "Downstream", exact: true }).click();
+    const settings = app.page.getByRole("dialog", { name: "Call settings: Downstream" });
+    await settings.getByRole("checkbox", { name: /^Write call/ }).setChecked(!initiallyWrite);
+    await settings.getByRole("button", { name: "Done" }).click();
+    await expect(app.root.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+    expect(api.calls).toEqual(["GET /local/people/7"]);
+  });
+}
