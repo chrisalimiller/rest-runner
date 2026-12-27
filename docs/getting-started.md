@@ -54,7 +54,7 @@ The Library holds everything you save. The sidebar on the left lists it by [proj
 - Right-click a row, or use its **⋯** button, for its actions.
 - Hide the sidebar with the button at the left of the status bar or `Mod + B`, and drag its edge to change its width. Both are remembered.
 
-What you open gets a tab above the editor, whatever its kind, and one item has one tab. A single click opens a preview tab (its name is in italics) that the next one replaces; a double-click, or editing it, keeps it. Tabs come back when you start the app again. Closing a tab does not stop what runs in it. See [Tabs](requests.md#tabs).
+What you open gets a tab above the editor, whatever its kind, and one item has one tab. A single click opens a preview tab (its name is in italics) that the next one replaces; a double-click, or editing it, keeps it. Tabs come back when you start the app again. Closing a tab does not stop what runs in it. See [Tabs](requests.md#working-with-tabs).
 
 - **A request** has the URL row with **Send** and a ⋯ menu, a row of tabs for Params, Auth, Headers, Body and Scripts, and the response at the right. Save as example, Run with CSV and cURL are in the ⋯ menu next to Send, and a bar with **Save** appears over the bottom of the column whenever the request has unsaved changes. The request and response are flat panes divided by a 1px line: drag it to resize (your split is remembered; double-click it to reset; arrow keys move it when it has focus). Below 1000 px of room the panes stack and share the height.
 - **A suite** has its cases, and the latest run at the right. See [Testing](testing.md).

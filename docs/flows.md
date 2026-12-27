@@ -53,7 +53,7 @@ Different flows can run at the same time (for example, a scheduled flow while yo
 | **Parallel** | Starts every step wired to **branches** at the same time. See [Parallel and Join](#parallel-and-join). | branches (any number of wires) |
 | **Join** | Waits for every branch of the Parallel before it, then continues. Fails if any branch failed. | passed, failed |
 | **Loop over CSV** | Runs the steps wired to **each row** once per row of a CSV file, then continues from **done**. See [Loop over CSV](#loop-over-csv). | each row, done |
-| **End row** | Inside a loop, ends the current row right here as **Skipped**, **Passed** or **Failed**, with a reason that can use `{{placeholders}}`. See [End row](#end-row). Outside a loop it ends the whole flow the same way. | none |
+| **End row** | Inside a loop, ends the current row right here as **Skipped**, **Passed** or **Failed**, with a reason that can use `{{placeholders}}`. See "End row" below. Outside a loop it ends the whole flow the same way. | none |
 | **Wait** | Pauses for a set time. **Stop** cuts it short. | next |
 | **Set variable** | Sets a flow variable. The value can use `{{placeholders}}` from the environment and earlier steps. | next |
 
