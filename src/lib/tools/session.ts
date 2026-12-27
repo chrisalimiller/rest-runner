@@ -287,6 +287,54 @@ export class ToolSession {
   }
 
   /**
+   * Copies the answers and inputs from another session (for example seeding live editing from the page's
+   * latest lookup without sending anything). Ignored while a lookup is running.
+   */
+  seed(from: SessionState) {
+    if (this.state.running) return;
+    this.replacePage();
+    this.shownInputs = { ...from.inputs };
+    this.set({
+      inputs: { ...from.inputs },
+      results: { ...from.results },
+      sending: [],
+      writes: {},
+      writing: [],
+      writingOn: {},
+      running: false,
+      startedAt: from.startedAt,
+      stamps: { ...from.stamps },
+      answersFrom: from.answersFrom,
+      lateAction: null,
+      viewing: from.viewing,
+      recordId: from.recordId,
+      pending: [],
+      error: null,
+      stopped: from.stopped,
+      loaded: true,
+      refreshing: false,
+      recording: false,
+      ranAt: from.ranAt,
+      refreshFailed: [],
+      releasedFrom: null,
+      answersLost: false,
+    });
+  }
+
+  /** Clears answers (for example entering Edit on a tool that keeps no history, so it asks for an input first). */
+  clear(keepInputs = true) {
+    if (this.state.running) return;
+    this.replacePage();
+    this.shownInputs = null;
+    this.picks.clear();
+    this.set({
+      ...START,
+      inputs: keepInputs ? { ...this.state.inputs } : {},
+      loaded: true,
+    });
+  }
+
+  /**
    * Shows a saved lookup: its answers and the inputs it was made with. Nothing is sent.
    * Ignored while a lookup is running. `environments` name the environment of a lookup saved before its id was kept.
    */

@@ -114,6 +114,28 @@ export function saveDraft(id: string, say: Say): boolean {
   return true;
 }
 
+/** Discards the draft, with an Undo toast that restores it (and calls `onUndo` to return to editing). */
+export function discardDraft(id: string, say: Say, onUndo?: () => void): boolean {
+  const saved = savedTool(id);
+  const { draft, starter } = toolViews.get(id);
+  const dirty = isDirty(saved, draft ?? undefined);
+  setDraft(id, null);
+  if (starter) toolViews.set(id, { starter: null });
+  if (!dirty || !draft) return false;
+  const snapshot = draft;
+  const savedBefore = saved ? JSON.stringify(saved) : null;
+  say({
+    message: "Discarded edits",
+    onUndo: () => {
+      const current = savedTool(id);
+      if (!current || (savedBefore !== null && JSON.stringify(current) !== savedBefore)) return;
+      setDraft(id, snapshot);
+      onUndo?.();
+    },
+  });
+  return true;
+}
+
 // ---- Saved lookups ----------------------------------------------------------
 
 /** Lookups that were removed and can still be brought back. Lists read meanwhile leave them out. */
