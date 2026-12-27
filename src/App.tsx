@@ -574,7 +574,10 @@ export default function App({ active = true, shell, command }: Props) {
     const goesOn = isBatchRunning(t);
     const dirty = isUnsaved(t);
     applyTabs((s) => closeTab(s, id, displayOrder(s.tabs, collections), isUnsaved));
-    if (dirty) toast.show({ message: `Closed ${tabName(t)} with unsaved changes`, onUndo: () => applyTabs((s) => reopenClosed(s, id, t.def)) });
+    if (dirty) toast.show({
+      message: `Closed ${tabName(t)} with unsaved changes${goesOn ? ". The CSV run goes on." : ""}`,
+      onUndo: () => applyTabs((s) => reopenClosed(s, id, t.def)),
+    });
     else if (goesOn) toast.show({ message: `The CSV run of ${tabName(t)} goes on`, action: { label: "Show", onAction: () => applyTabs((s) => reopenClosed(s, id)) } });
   };
   /** Applies a bulk close and returns the ids it removed with the way to put them back. */
