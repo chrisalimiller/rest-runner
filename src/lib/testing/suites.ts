@@ -87,16 +87,12 @@ function readSuites<C>(input: unknown, readCase: (rest: CaseRest, request: unkno
 
 const isCaseRequest = (x: unknown): boolean => isPlainObject(x) && "kind" in x;
 
-/** A case as 0.3 stored it: the whole request, and the id of the one it was copied from. */
 function readOldCase(rest: CaseRest, request: unknown, sourceRequestId: string | undefined): TestCase | null {
   const own = cleanCaseRequest({ kind: "own", request });
   return own?.kind === "own" ? { ...rest, request: own.request, sourceRequestId } : null;
 }
 
-/**
- * Reads stored suites of either shape and drops what cannot be used. A case with a whole request is linked to the saved request it
- * came from. One whose request cannot be read takes the one it has in `spare`.
- */
+// A case whose request cannot be read takes the one it has in `spare`.
 export function cleanSuites(input: unknown, find: FindRequest, spare: SavedCase[] = []): SavedSuite[] {
   return readSuites<SavedCase>(input, (rest, x, sourceId) => {
     if (!isCaseRequest(x)) {
@@ -120,7 +116,6 @@ export function suitesForFile(suites: SavedSuite[]): { suites: (SavedSuite | Tes
   return { suites: suites.map((s) => ({ ...s, cases: s.cases.flatMap((c) => (c.request.kind === "own" ? [{ ...c, request: c.request.request }] : [])) })), linked };
 }
 
-/** Reads the suites of a file of any version. `inFile` finds the requests of the same file. */
 export function cleanImportedSuites(input: unknown, inFile: FindRequest): ImportedSuite[] {
   return readSuites<TestCase | SavedCase>(input, (rest, x, sourceId) => {
     if (!isCaseRequest(x)) return readOldCase(rest, x, sourceId);

@@ -60,7 +60,6 @@ export interface ImportItem {
   suite?: ImportedSuite;
   flow?: Flow;
   tool?: Tool;
-  /** The saved requests that came along in the file of a suite, flow or tool. The import brings in those the item uses. */
   requests?: ExportedRequest[];
   /** A tool from a tools file: the environment variables it needs, as its file says. */
   needs?: ToolNeed[];
@@ -328,7 +327,6 @@ function keepBlankSecrets(incoming: Environment, existing: Environment): Environ
   };
 }
 
-/** What one file put here: the ids its items got, and the items by the id they have here. */
 interface FileLanding {
   file: string;
   ids: FileIds;
@@ -343,10 +341,6 @@ interface FileLanding {
 const landingUses = (f: FileLanding) => usesOf({ suites: [...f.suites.values()], flows: [...f.flows.values()], tools: [...f.tools.values()] });
 const besideUses = (f: FileLanding) => usesOf({ flows: [...f.flows.values()].filter((x) => !f.replaced.has(x.id)), tools: [...f.tools.values()].filter((x) => !f.replaced.has(x.id)) }).sent;
 
-/**
- * The last part of an import, when all collections are in place. It brings in the requests that came along, keeps the cases that were
- * here able to send, and points what was imported at the requests it now has.
- */
 function settleImport(current: Workspace, landed: Workspace, files: FileLanding[]): { workspace: Workspace; settled: Settled[]; lines: string[]; warnings: string[] } {
   const lines: string[] = [];
   const warnings: string[] = [];

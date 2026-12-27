@@ -90,7 +90,6 @@ export interface RequestOverrides {
 /** `requestId` can name an example. The case then follows the example, not the request it belongs to. */
 export type CaseRequest = { kind: "linked"; requestId: string; overrides: RequestOverrides } | { kind: "own"; request: RequestDef };
 
-/** A case as it is stored. */
 export type SavedCase = Omit<TestCase, "request" | "sourceRequestId" | "blocked"> & { request: CaseRequest };
 
 /**
@@ -136,7 +135,6 @@ export interface TestSuite {
   data?: SuiteData;
 }
 
-/** A suite as it is stored. */
 export type SavedSuite = Omit<TestSuite, "cases"> & { cases: SavedCase[] };
 
 export interface SuiteData {

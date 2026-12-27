@@ -37,7 +37,6 @@ const answer = (choices: ImportChoice[], answers: Answers) =>
     return a === "leave out" ? { ...c, checked: false } : { ...c, resolution: a };
   });
 
-/** The bodies that the suites and flows send, in order. */
 async function bodies(w: Workspace, only: "suites" | "flows" = "suites"): Promise<unknown[]> {
   const suites = resolveSuites(w.suites, w.collections);
   const { log } = await recordSends({ suites, flows: only === "flows" ? w.flows : [], tools: [], find: lookup(w.collections) }, {}, undefined, only === "flows");

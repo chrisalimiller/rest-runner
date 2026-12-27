@@ -32,7 +32,6 @@ async function bringIn(app: App, text: string, answer?: string) {
   await expect(dialog.getByRole("heading", { name: "Import finished" })).toBeVisible();
   return dialog;
 }
-/** Runs the open suite and gives back what it sent. */
 async function run(app: App, api: Api, count: number) {
   const from = api.calls.length;
   await app.root.getByRole("button", { name: "Run suite" }).click();
@@ -111,7 +110,6 @@ for (const theme of ["dark", "light"] as const) {
   test(`the summary says what an import did to cases that were here, ${theme}`, async ({ app }) => {
     await app.open({ ...empty, theme });
     await (await bringIn(app, read("workspace"))).getByRole("button", { name: "Done" }).click();
-    // A later export: one request has a new address, one is gone.
     const file = JSON.parse(read("workspace").replace('"url": "{{baseUrl}}/orders"', '"url": "{{baseUrl}}/v2/orders"')) as Record<string, any[]>;
     const orders = file.collections[0].items[1];
     orders.items = orders.items.filter((n: { id: string }) => n.id !== "r-add");

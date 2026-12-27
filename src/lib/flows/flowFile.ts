@@ -24,7 +24,6 @@ export interface FlowsFile {
   requests: ExportedRequest[];
 }
 
-/** The suites and saved requests the given flows run, with the requests that the cases of those suites link to. */
 function itemsUsedBy(flows: Flow[], suites: SavedSuite[], collections: Collection[]): { suites: SavedSuite[]; requests: ExportedRequest[] } {
   const nodes = flows.flatMap((f) => f.nodes);
   const suiteIds = new Set(nodes.flatMap((n) => (n.type === "run-case" || n.type === "run-suite" ? [n.suiteId] : [])));
@@ -42,7 +41,6 @@ export function toFlowsFile(flows: Flow[], suites: SavedSuite[], collections: Co
   return JSON.stringify(file, null, 2);
 }
 
-/** What a flows file holds, checked. Its cases have the requests they sent where the file was written. */
 export function readFlowsFile(data: Record<string, unknown>): { flows: Flow[]; suites: ImportedSuite[]; requests: ExportedRequest[] } {
   assertFileVersionReadable(data.version, FLOWS_FILE_VERSION);
   validateImportedMethods([data.requests, data.suites]);

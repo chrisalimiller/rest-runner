@@ -3,7 +3,6 @@ import { applyOverrides, linkRequest, requestFinder } from "../testing/caseReque
 import { differingParts } from "../testing/requestSame";
 import type { CaseRequest, SavedSuite } from "../testing/types";
 
-/** A case that lost its saved request and keeps it as its own, with the link it had. */
 export interface Settled {
   suiteId: string;
   caseId: string;
@@ -31,7 +30,7 @@ export function settleLinks(before: Collection[], after: Collection[], suites: S
   return { suites: settled.length > 0 ? next : suites, settled };
 }
 
-/** For Undo, once the requests are back: gives the settled cases the link they had. An edit made since then stays, as an override. */
+// Undo keeps edits made since unlinking as overrides.
 export function relinkSettled(collections: Collection[], suites: SavedSuite[], settled: readonly Settled[]): SavedSuite[] {
   if (settled.length === 0) return suites;
   const find = requestFinder(collections);
@@ -52,10 +51,9 @@ export function relinkSettled(collections: Collection[], suites: SavedSuite[], s
   });
 }
 
-/** Links that an Undo has not given back yet, because the suite or the request was still away. */
 const owed = new Map<string, Settled>();
 
-/** `relinkSettled` for the Undo of one delete. When a suite and its request were both deleted, the second Undo gives the link back, in any order. */
+// When a suite and its request were both deleted, only the second Undo can link the case again.
 export function undoSettled(collections: Collection[], suites: SavedSuite[], settled: readonly Settled[]): SavedSuite[] {
   for (const x of settled) owed.set(`${x.suiteId}\n${x.caseId}`, x);
   const next = relinkSettled(collections, suites, [...owed.values()]);
@@ -64,7 +62,6 @@ export function undoSettled(collections: Collection[], suites: SavedSuite[], set
   return next;
 }
 
-/** Every library change goes through this, so none can take a request away from a case. */
 export function keepLinked<T extends { collections: Collection[]; suites: SavedSuite[] }>(now: T, next: T): T {
   const { suites } = settleLinks(now.collections, next.collections, next.suites);
   return suites === next.suites ? next : { ...next, suites };

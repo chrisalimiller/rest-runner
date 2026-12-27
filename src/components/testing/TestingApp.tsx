@@ -145,7 +145,6 @@ export function TestingApp({ active, shell, command }: Props) {
   const envVars = useMemo(() => environmentVars(env), [env]);
   const flows = useLibrary("flows", active);
   const savedSuite = suites.find((s) => s.id === openSuiteId) ?? null;
-  /** The open suite with whole requests, for the editors and the run. `updateSuite` turns an edit of it back into links. */
   const suite = useMemo(() => savedSuite && resolveSuite(savedSuite, findRequest), [savedSuite, findRequest]);
   const nav = useNavWidth("rest-runner.testing-nav-width", layoutRef, 240, suite !== null && openRunId === null ? lastRunColumnWidth : 0);
   const usedNames = useMemo(() => (suite ? suitePlaceholders(suite) : []), [suite]);
