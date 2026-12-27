@@ -211,3 +211,12 @@ it("keeps what was typed in your own row, and nothing of a column that is not sa
   const [listed] = await listSendsOf("r");
   expect(listed.inputs).toBeUndefined();
 });
+
+it("does not leak an unsaved own-row value through script variable changes", async () => {
+  const postScript = 'rr.vars.set("copied", rr.vars.get("note")); rr.vars.set("safe", "keep-me");';
+  const row = { path: "typed", note: "q7" };
+  const job = (onSaved: () => void) => sendJob("own-script", def({ postScript }), null, { vars: () => ({}), row, unsaved: ["note"], onAnswer: (a) => answers.push(a), onSaved });
+  await new Promise<void>((resolve) => startRun(job(resolve), { ask: false }));
+  expect(answers[0].changes).toEqual([{ op: "set", name: "safe", value: "keep-me" }]);
+  expect(answers[0].vars?.copied).toBe("••••••");
+});

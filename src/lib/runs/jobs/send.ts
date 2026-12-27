@@ -2,7 +2,7 @@ import { withoutColumns } from "../../batch";
 import { environmentVars, type Environment } from "../../environments";
 import { historyEntry } from "../../history";
 import { sendRequest } from "../../http";
-import { sentCredentials, withhold } from "../../redactStorage";
+import { knownSecrets, sentCredentials, withhold } from "../../redactStorage";
 import { prepareRequest } from "../../request";
 import { sendWithScripts } from "../../requestScripts";
 import { captureRunEnvironment, captureRunValues, type RunEnvironment } from "../../runEnvironment";
@@ -71,11 +71,12 @@ export function sendJob(tabId: string, source: RequestDef, env: Environment | nu
       const outcome = hide(sent);
       const entry = historyEntry(id, def, outcome, environment, hide({ pre: scripted?.preScript, post: scripted?.postScript }));
       if (Object.keys(row).length) {
-        const { values: inputs, withheld } = withhold(row, [], [], (name) => unsaved.includes(name) && row[name] !== "");
+        const { values: inputs, withheld } = withhold(row, knownSecrets(), [], (name) => unsaved.includes(name) && row[name] !== "");
         Object.assign(entry, { inputs, ...(withheld.length ? { withheld } : {}) } satisfies Partial<HistoryEntry>);
       }
       const context = { environment: values, credentials: sentCredentials([def, sent.request]) };
-      onAnswer({ outcome, entry, context, vars: scripted?.vars, changes: scripted?.changes, used: { ...envVars, ...row, ...(scripted?.preScript?.vars ?? start) } });
+      const changes = scripted?.changes?.filter((c) => c.op !== "set" || hide(c.value) === c.value);
+      onAnswer({ outcome, entry, context, vars: scripted?.vars && hide(scripted.vars), changes, used: { ...envVars, ...row, ...(scripted?.preScript?.vars ?? start) } });
       end(view);
       const ok = await saveSend(entry, context).then(() => true, () => false);
       onSaved(entry, ok);
