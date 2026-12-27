@@ -48,8 +48,6 @@ test("a changed mapping clears the finished page instead of showing the old answ
   await dialog.locator(".cd-map").filter({ hasText: "{{id}}" }).getByRole("button", { name: /fixed text/i }).click();
   await dialog.getByRole("textbox", { name: "Fixed text for id" }).fill("8");
   await dialog.getByRole("button", { name: "Done" }).click();
-  await expect(app.root.locator(".tool-editing-chip")).toHaveAttribute("title", "Editing, not saved yet");
-  await expect(app.root.locator(".tool-editing-chip")).toContainText("not saved yet");
   await app.root.getByRole("button", { name: "Save and finish", exact: true }).click();
   await expect(app.root.getByText(CHANGED)).toBeVisible();
   await expect(app.root.getByText("Original item answer", { exact: true })).toHaveCount(0);
@@ -66,6 +64,8 @@ test("a new block title keeps the answers", async ({ app, api }) => {
   await app.root.locator('[data-block-id="item"]').press("Enter");
   await app.page.getByRole("textbox", { name: "Block title" }).fill("Stock item");
   await app.page.keyboard.press("Escape");
+  await expect(app.root.locator(".tool-editing-chip")).toHaveAttribute("title", "Editing, not saved yet");
+  await expect(app.root.locator(".tool-editing-chip")).toContainText("not saved yet");
   await app.root.getByRole("button", { name: "Save and finish", exact: true }).click();
   await expect(app.root.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
   await expect(app.root.getByText("Original item answer", { exact: true })).toBeVisible();

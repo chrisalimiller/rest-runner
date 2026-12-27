@@ -386,6 +386,7 @@ A tool's page uses a single **12-column grid** with optional **sections** and **
 Press **Edit** and the same page gets handles. There is no separate builder. Edits are kept in a draft until you finish.
 
 - **Save and finish** saves the tool and goes back to using it. It is off while something must be fixed, and a line says what.
+- The answers go with you to the finished page only while the saved tool still sends and reads the same: the requests, values, **Write call**, lists and picks, the typed inputs and the environment. Otherwise the page is cleared and says to press **Look up**, and an Action button does not send values from answers of another setup. A new name, label, layout or colour rule keeps the answers.
 - **Discard** drops the edits. A notice offers **Undo**, which brings them back.
 - Switching to another tool or section keeps your edits. Closing the tool's tab asks whether to save, discard or keep editing.
 - **Settings** is at the top right (see [Tool settings](#tool-settings)).
@@ -399,6 +400,7 @@ The list on the left shows each call with the fields of its answer.
 - **Add a field:** click it, press Enter on it, or drag it onto the page. A plain value joins the selected block when it fits. Otherwise it becomes a new block.
 - **Add a list or an object:** a list becomes a **Table**, an object becomes a **Fields** block.
 - A field already on the page says **on page**. **Filter fields** narrows the list, and **Show more** brings in the rest of a long one.
+- A name that holds a known secret is shown masked, is not found by typing the secret and cannot be added, also not inside an object or a table added whole. **Filter fields** searches the whole answer; after 100 matches, **Show more matches** brings in the next.
 - Each call's ⋯ menu has **Call settings…**, **Pick from JSON**, **Move up**, **Move down**, **Suggest views…**, **Open request** and **Remove call**. A call whose request was deleted offers **Choose another request** instead of **Open request**.
 - **Add another request** adds a call from your saved requests and examples. The panel stays open so you can add more. You can also drag a request from it into the list.
 - **Edit inputs** opens the tool's inputs.
@@ -417,7 +419,7 @@ In a narrow window the list and the page are two tabs, **Answers** and **Page**.
 
 **More** on a block opens the Connect dialog. It chooses the block's request (**Request**), where each placeholder gets its value (**Values**), what to show (**Fields**), and the labels, formats and colour rules (**Labels**). **Look up** in the dialog gets an answer to click in. **Done** keeps the changes.
 
-A call's **Call settings…** (or a click on its name in the list) opens the same dialog for the call. It has **Write call** (on by default for POST, PUT, PATCH and DELETE requests), **Ask me to pick a row** or **Lists**, **Pages** and reusing answers.
+A call's **Call settings…** (or a click on its name in the list) opens the same dialog for the call. It has **Write call** (on by default for POST, PUT, PATCH and DELETE requests), **Ask me to pick a row** or **Lists**, **Pages** and reusing answers. With **Write call** off for a POST, PUT, PATCH or DELETE request, **Look up** sends it, also while you edit.
 
 #### Suggested views
 
