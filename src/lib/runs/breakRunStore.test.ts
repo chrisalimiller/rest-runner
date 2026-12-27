@@ -18,7 +18,7 @@ import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import { getLookup, saveLookup } from "../tools/lookupStore";
 import type { RequestDef } from "../types";
 import { suiteRecord } from "./record";
-import { appendPieces, clearRuns, closeRunsForTests, listRunPage, readRun, scrubRuns, setPinned, trimRuns } from "./runStore";
+import { appendPieces, clearRuns, closeRunsForTests, listRunPage, readRun, RunWriter, scrubRuns, setPinned, trimRuns } from "./runStore";
 import { ALL_STORES, PIECES, RUNS, RUNS_DB } from "./trim";
 
 const DAY = 86_400_000;
@@ -447,4 +447,36 @@ it("replays 16 seeded retention traces against a model, tracking the explicit qu
     await result(indexedDB.deleteDatabase(RUNS_DB));
   }
   expect(quotaVictims).toBeGreaterThan(0);
+});
+
+it("a running run masks a secret that is new since its start, and the old one it was changed from", async () => {
+  await desktop();
+  const [first, second] = [marker("first"), marker("second")];
+  setSecrets("e", { password: first });
+  const { head } = suiteRecord(suite("live"));
+  const writer = new RunWriter(head, { unit: "case runs", passed: 0, failed: 0, planned: 2 }, { listings: () => [] });
+  setSecrets("e", { password: second });
+  for (const [caseId, note] of [["one", first], ["two", second]]) writer.add(suiteRecord(suite("live", { caseId, notes: [note] })).items[0], { unit: "case runs", passed: 1, failed: 0, planned: 2 });
+  await writer.finish(head);
+  const items = (await readRun("live"))!.items as CaseResult[];
+  expect(items.map((i) => i.notes)).toEqual([[SECRET_MASK], [SECRET_MASK]]);
+  const all = await bytes();
+  expect(all).not.toContain(first);
+  expect(all).not.toContain(second);
+});
+
+it("a new token is looked for in every earlier piece, and only those that hold it are written again", async () => {
+  const { head } = suiteRecord(suite("tokens"));
+  const add = (caseId: string, token: string, note: string) => {
+    const request = { method: "GET" as const, url: "https://api.test", headers: [["Authorization", `Bearer ${token}`]] as [string, string][] };
+    const { items } = suiteRecord(suite("tokens", { caseId, notes: [note], outcome: { request, sentAt: date(), ok: false, error: "closed", durationMs: 1 } }));
+    return appendPieces({ head, items, state: { at: "running" }, listings: () => [] });
+  };
+  await add("a", marker("t1"), "plain");
+  await add("b", marker("t2"), `shows ${marker("t3")}`);
+  const put = vi.spyOn(IDBObjectStore.prototype, "put");
+  await add("c", marker("t3"), "plain");
+  // The head, the new piece, and the one that showed the token.
+  expect(put.mock.calls.filter(([value]) => value && typeof value === "object" && "seq" in value).map(([value]) => (value as { seq: number }).seq)).toEqual([2, 0, 3]);
+  expect(await bytes()).not.toContain(marker("t3"));
 });

@@ -1,25 +1,12 @@
-import type { RunEnvironment } from "../../lib/runEnvironment";
 import { useEffect, useState } from "react";
 import { caseRunsLabel } from "../../lib/testing/plan";
 import { iterationText } from "../../lib/testing/caseStatus";
-import type { CaseResult, SuiteRunEnd } from "../../lib/testing/types";
+import type { SuiteView } from "../../lib/runs/jobs/suite";
 import { CaseResultView } from "./CaseResultView";
 import { ResultRow } from "./ResultRow";
 import { Mark, ArrowRightIcon } from "../shell/Icons";
 
-export interface LiveRunState extends RunEnvironment {
-  suiteId: string;
-  running: boolean;
-  planned: number;
-  iterations: number;
-  results: CaseResult[];
-  startedAt: number;
-  finishedAt?: number;
-  end?: SuiteRunEnd;
-  /** Set once the run is saved. */
-  runId?: string;
-  saveError?: string;
-}
+export type LiveRunState = SuiteView;
 
 const SHOWN = 300;
 

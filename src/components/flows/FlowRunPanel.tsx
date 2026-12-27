@@ -1,11 +1,11 @@
-import type { RunEnvironment } from "../../lib/runEnvironment";
+import type { FlowView } from "../../lib/runs/jobs/flow";
 import { currentMasker } from "../../lib/secrets";
 import { useEffect, useState } from "react";
 import { Collapse } from "../Collapse";
 import { formatMs, whenLabel } from "../../lib/earlierSends";
-import type { FlowRunEnd, FlowStep } from "../../lib/flows/types";
+import type { FlowStep } from "../../lib/flows/types";
 import type { FlowProblem } from "../../lib/flows/validate";
-import { END_LABELS, varChanges } from "../../lib/flows/flowReport";
+import { flowEndLabel, varChanges } from "../../lib/flows/flowReport";
 import { loopSteps } from "../../lib/flows/rowsView";
 import { FlowRowsView } from "./FlowRowsView";
 import type { Environment } from "../../lib/environments";
@@ -14,24 +14,7 @@ import { Mark } from "../shell/Icons";
 import { formatDateTime } from "../../lib/format";
 
 /** The run in progress, or the finished run being shown, for the open flow. */
-export interface FlowRunView extends RunEnvironment {
-  flowId: string;
-  running: boolean;
-  steps: FlowStep[];
-  /** Steps running now (several at once inside Parallel). */
-  runningNodeIds: string[];
-  startedAt: number;
-  finishedAt?: number;
-  end?: FlowRunEnd;
-  endReason?: string;
-  passedSteps?: number;
-  failedSteps?: number;
-  /** Set once the run is saved. */
-  runId?: string;
-  saveError?: string;
-  /** Shown instead of progress when the flow could not start. */
-  error?: string;
-}
+export type FlowRunView = FlowView;
 
 interface Props {
   currentEnvironment: Environment | undefined;
@@ -148,7 +131,7 @@ export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFo
           </div>
           {run.end && (
             <div className={`flow-run-end end-${run.end}`}>
-              <strong>{END_LABELS[run.end]}</strong>
+              <strong>{flowEndLabel(run)}</strong>
               <span className="small">
                 {run.passedSteps ?? 0} run step{run.passedSteps === 1 ? "" : "s"} passed, {run.failedSteps ?? 0} failed
               </span>

@@ -5,7 +5,7 @@ import { currentMasker, storedSecrets } from "../../lib/secrets";
 import { useEffect, useMemo, useState } from "react";
 import { formatMs } from "../../lib/earlierSends";
 import { getFlowRun } from "../../lib/flows/flowRunStore";
-import { captureLoops, END_LABELS, flowReportFileName, flowRunWallMs, orderedSteps, singleCall, stepResultLabel, stepWhere, toFlowCaptureCsv, toFlowCsvReport, toFlowHtmlReport, variableRows } from "../../lib/flows/flowReport";
+import { captureLoops, flowEndLabel, flowReportFileName, flowRunWallMs, orderedSteps, singleCall, stepResultLabel, stepWhere, toFlowCaptureCsv, toFlowCsvReport, toFlowHtmlReport, variableRows } from "../../lib/flows/flowReport";
 import { NODE_TYPE_LABELS, shownSteps } from "../../lib/flows/flows";
 import type { FlowRun, FlowStep } from "../../lib/flows/types";
 import { saveTextFile } from "../../lib/saveFile";
@@ -220,7 +220,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
 
       <div className="stat-cards">
         <div className="stat">
-          <b className={run.end === "passed" ? "status ok" : run.end === "passed-handled" ? "status warn" : run.end === "failed" ? "status bad" : ""}>{END_LABELS[run.end]}</b>
+          <b className={run.end === "passed" ? "status ok" : run.end === "passed-handled" ? "status warn" : run.end === "failed" ? "status bad" : ""}>{flowEndLabel(run)}</b>
           <span>result</span>
         </div>
         <div className="stat">

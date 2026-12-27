@@ -46,6 +46,7 @@ export function stepResultLabel(step: FlowStep): string {
 }
 
 export const END_LABELS: Record<FlowRunEnd, string> = { passed: "Passed", "passed-handled": "Passed with handled failures", failed: "Failed", cancelled: "Stopped" };
+export const flowEndLabel = (run: { end?: FlowRunEnd; broken?: string }): string => (run.broken ? "The app closed" : run.end ? END_LABELS[run.end] : "");
 
 /** passed → ok, passed-handled → warn (amber), failed → bad, anything else none. */
 export function endTone(end: FlowRunEnd): "ok" | "warn" | "bad" | "" {
@@ -132,7 +133,7 @@ export function toFlowCsvReport(run: FlowRun, options?: CsvOptions): string {
     "row_reason",
   ];
   const rows: (string | number)[][] = [head];
-  const end = END_LABELS[run.end];
+  const end = flowEndLabel(run);
   for (const s of orderedSteps(run)) {
     const stepCells: (string | number)[] = [
       s.index + 1,
@@ -307,7 +308,7 @@ iframe.child { width: 100%; height: 600px; border: 1px solid var(--border); bord
 ${run.flow.description ? `<p>${esc(run.flow.description)}</p>` : ""}
 
 <div class="cards">
-  <div class="card"><b class="${resultTone}">${esc(END_LABELS[run.end])}</b><span>result</span></div>
+  <div class="card"><b class="${resultTone}">${esc(flowEndLabel(run))}</b><span>result</span></div>
   <div class="card"><b>${run.steps}</b><span>steps ran</span></div>
   <div class="card"><b class="ok">${run.passedSteps}</b><span>run steps passed</span></div>
   <div class="card"><b class="${run.failedSteps ? "bad" : ""}">${run.failedSteps}</b><span>run steps failed</span></div>

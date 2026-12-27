@@ -19,6 +19,7 @@ const MODE_ICONS: Record<Mode, () => React.ReactNode> = {
 interface Props {
   section: Mode;
   onMode: (mode: Mode) => void;
+  onShowRunning: (mode: StatusSection) => void;
 }
 
 function Badge({ badge }: { badge: RailBadge | null }) {
@@ -47,7 +48,7 @@ const CAN_FAIL: readonly StatusSection[] = ["testing", "flows", "tools"];
  * The bar along the bottom of the window: the four sections as tabs, what is running or has just failed in another
  * section, and the Variables and Certificates side panels at the right.
  */
-export function StatusBar({ section, onMode }: Props) {
+export function StatusBar({ section, onMode, onShowRunning }: Props) {
   const status = useSectionStatus();
   const panels = useSidePanels();
   const certs = useCertificates();
@@ -151,7 +152,7 @@ export function StatusBar({ section, onMode }: Props) {
       <span className="sb-sep" aria-hidden />
       <div className="sb-activity" role="status">
         {running.length > 0 ? (
-          <button type="button" className="sb-act" onClick={() => onMode(running[0])} title={`Go to ${MODE_LABELS[running[0]]}`}>
+          <button type="button" className="sb-act" onClick={() => onShowRunning(running[0])} title={`Show what is running in ${MODE_LABELS[running[0]]}`}>
             <RunnerMark live className="sb-runner" />
             <span className="sb-long">{running.map((s) => MODE_LABELS[s]).join(" and ")} running</span>
           </button>

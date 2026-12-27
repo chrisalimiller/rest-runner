@@ -1,0 +1,105 @@
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { newRequest } from "../../defaults";
+import { clearSends, getSend, listSends, listSendsOf, moveHistory } from "../../sendStore";
+import { executeScript } from "../../testing/sandbox";
+import { installFakeIndexedDb } from "../../tools/fakeIndexedDbHelper";
+import type { HistoryEntry, PreparedRequest, RequestDef, SendOutcome } from "../../types";
+import { resetRunsForTests, stop, unsettled, watch } from "../registry";
+import { closeRunsForTests, listRunPage, trimRuns } from "../runStore";
+import { startRun } from "../startRun";
+import { sendItem, sendJob, type SendAnswer } from "./send";
+
+const server = vi.hoisted(() => ({ calls: [] as string[], hold: false, body: "{}", release: () => {} }));
+vi.mock("../../http", async (original) => ({
+  ...(await original<object>()),
+  sendRequest: async (request: PreparedRequest, signal?: AbortSignal): Promise<SendOutcome> => {
+    server.calls.push(request.url);
+    if (server.hold)
+      await new Promise<void>((resolve) => {
+        server.release = resolve;
+        signal?.addEventListener("abort", () => resolve());
+      });
+    const sentAt = new Date().toISOString();
+    if (signal?.aborted) return { ok: false, request, sentAt, error: "Request cancelled", kind: "cancelled", durationMs: 1 };
+    return { ok: true, request, sentAt, response: { status: 200, statusText: "OK", headers: [], body: server.body, sizeBytes: server.body.length, durationMs: 1 } };
+  },
+}));
+
+class InlineWorker {
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  postMessage({ code, ctx, timeoutMs }: { code: string; ctx: never; timeoutMs: number }) {
+    void Promise.resolve(executeScript(code, ctx, timeoutMs)).then((output) => this.onmessage?.({ data: { output } }));
+  }
+  terminate() {}
+}
+
+const def = (over: Partial<RequestDef> = {}): RequestDef => ({ ...newRequest(), id: "r", name: "Made up", url: "https://api.test/{{path}}", ...over });
+const answers: SendAnswer[] = [];
+const send = (tab: string, request: RequestDef, vars = {}) =>
+  new Promise<boolean>((resolve) => startRun(sendJob(tab, request, null, { vars: () => vars, onAnswer: (a) => answers.push(a), onSaved: (_e, ok) => resolve(ok) }), { ask: false, onBusy: () => resolve(false) }));
+const old = (id: string, days: number): HistoryEntry => ({ id, method: "GET", url: "https://api.test/old", status: 200, sentAt: new Date(Date.now() - days * 86_400_000).toISOString(), def: def() });
+
+let stored: Map<string, string>;
+beforeAll(installFakeIndexedDb);
+beforeEach(() => {
+  stored = new Map();
+  vi.stubGlobal("Worker", InlineWorker);
+  vi.stubGlobal("localStorage", { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v), removeItem: (k: string) => void stored.delete(k) });
+  Object.assign(server, { calls: [], hold: false, body: "{}" });
+  answers.length = 0;
+});
+afterEach(async () => {
+  resetRunsForTests();
+  await closeRunsForTests();
+  await new Promise((resolve) => (indexedDB.deleteDatabase("rest-runner-runs").onsuccess = resolve));
+});
+
+it("keeps the request as typed, the answer cut to 32 KB, and lists it without the answer", async () => {
+  server.body = "x".repeat(40_000);
+  expect(await send("t1", def(), { path: "a" })).toBe(true);
+  expect(server.calls).toEqual(["https://api.test/a"]);
+  const [row] = await listSendsOf("r");
+  expect(row).toMatchObject({ listed: true, status: 200, url: "https://api.test/a", def: { url: "https://api.test/{{path}}" } });
+  expect(row.response).toBeUndefined();
+  const whole = (await getSend(row.id))!;
+  expect(whole).toEqual(answers[0].entry);
+  expect(whole.response!.body).toHaveLength(32 * 1024);
+  await vi.waitFor(() => expect(watch(sendItem("t1"))).toBeUndefined());
+});
+
+it("sends once for each tab at a time, and Cancel ends only that one", async () => {
+  server.hold = true;
+  const first = send("t1", def({ url: "https://api.test/one" }));
+  expect(await send("t1", def({ url: "https://api.test/again" }))).toBe(false);
+  const second = send("t2", def({ url: "https://api.test/two" }));
+  await vi.waitFor(() => expect(server.calls).toEqual(["https://api.test/one", "https://api.test/two"]));
+  expect(unsettled()).toHaveLength(2);
+  stop(watch(sendItem("t1"))!.id);
+  await first;
+  expect(answers[0].outcome).toMatchObject({ ok: false, kind: "cancelled" });
+  expect(watch(sendItem("t2"))?.running).toBe(true);
+  server.release();
+  await second;
+  expect(answers[1].outcome.ok).toBe(true);
+});
+
+it("moves the old history over, and its 30 days begin then", async () => {
+  stored.set("rest-runner.history", JSON.stringify([old("new", 1), old("old", 40)]));
+  await moveHistory();
+  expect(stored.has("rest-runner.history")).toBe(false);
+  await trimRuns();
+  expect((await listSends()).map((h) => h.id)).toEqual(["new", "old"]);
+});
+
+it("clears every send, and Undo brings them back", async () => {
+  stored.set("rest-runner.history", JSON.stringify([old("old", 40)]));
+  await moveHistory();
+  await send("t1", def());
+  const before = await listSends();
+  const { count, undo } = await clearSends();
+  expect(count).toBe(2);
+  expect(await listRunPage()).toEqual([]);
+  await undo();
+  await trimRuns();
+  expect(await listSends()).toEqual(before);
+});

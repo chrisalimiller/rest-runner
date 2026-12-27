@@ -100,7 +100,7 @@ export function LastRunPanel({ live, run, currentEnvironment, onOpenReport }: Pr
         <span className="pass" style={{ width: `${passPct}%` }} />
         <span className="fail" style={{ width: `${total ? 100 - passPct : 0}%` }} />
       </div>
-      {run.end !== "completed" && <p className="small warning">{run.end === "cancelled" ? "Stopped before the end." : run.results.some((r) => r.phase === "before" && !r.passed) ? "Setup failed, so the rows were not run." : "Stopped after a failure."}</p>}
+      {run.end !== "completed" && <p className="small warning">{run.broken ?? (run.end === "cancelled" ? "Stopped before the end." : run.results.some((r) => r.phase === "before" && !r.passed) ? "Setup failed, so the rows were not run." : "Stopped after a failure.")}</p>}
       <div className="stat-grid">
         <div className="mini-stat">
           <span>Iterations</span>

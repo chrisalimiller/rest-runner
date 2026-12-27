@@ -70,7 +70,7 @@ export function ToolsSidebar({ compact, collapsed, onToggleCollapsed, tools, act
           onOpenRecord(r);
           after?.();
         }}
-        title={`${formatDateTime(r.startedAt)}${r.environmentName ? ` · ${r.environmentName}` : ""}`}
+        title={`${formatDateTime(r.startedAt)}${r.environmentName ? ` · ${r.environmentName}` : ""}${r.broken ? `\n${r.broken}` : ""}`}
       >
         <span className="nav-row-name">{r.sample ? "Sample from the file" : inputsSummary(r.inputs) || "(no inputs)"}</span>
         <span className="muted">{whenLabel(r.startedAt)}</span>

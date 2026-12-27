@@ -2,6 +2,7 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import type { Environment } from "../../lib/environments";
 import { askBeforeProduction, loadConfirmProduction, type ProductionAsk } from "../../lib/productionGuard";
 import type { RequestTarget } from "../../lib/requestSummary";
+import type { AskFirst } from "../../lib/runs/startRun";
 import { Modal } from "./Modal";
 import "./confirmProduction.css";
 
@@ -57,10 +58,10 @@ export function useProductionConfirm(active: boolean) {
   useEffect(() => {
     if (!active) setAsk(null);
   }, [active]);
-  const startOrAsk = (env: Environment | null, what: string, targetName: string, start: () => void) => {
-    const question = askBeforeProduction(env, what, loadConfirmProduction(), start);
-    setAsk(question && { ...question, targetName: targetName.trim() || "(unnamed)" });
-  };
+  const show = (targetName: string) => (question: ProductionAsk | null) => setAsk(question && { ...question, targetName: targetName.trim() || "(unnamed)" });
+  const startOrAsk = (env: Environment | null, what: string, targetName: string, start: () => void) =>
+    show(targetName)(askBeforeProduction(env, what, loadConfirmProduction(), start));
+  const askFor = (env: Environment | null, what: string, targetName: string): AskFirst => ({ env, what, show: show(targetName) });
   const dialog = ask && (
     <ConfirmProductionDialog
       envName={ask.envName}
@@ -73,5 +74,5 @@ export function useProductionConfirm(active: boolean) {
       }}
     />
   );
-  return { startOrAsk, dialog };
+  return { startOrAsk, askFor, dialog };
 }

@@ -1,4 +1,4 @@
-import { listing, lookupRecord, OWN_STEP, type RunItems } from "../runs/record";
+import { listing, lookupRecord, OWN_STEP, type RunHead, type RunItems, type StoredListing } from "../runs/record";
 import { appendPieces, deleteRuns, listListings, readRun, runIdsOf } from "../runs/runStore";
 import { base64ToBytes, lossyText, textOnly } from "../responseBody";
 import type { ResponseResult } from "../types";
@@ -94,13 +94,18 @@ export function trimLookup(record: LookupRecord, maxBody = MAX_LOOKUP_BODY, maxT
 
 /** The newest LISTED_LOOKUPS, newest first. */
 export async function listLookups(toolId: string): Promise<LookupRecord[]> {
-  const listed = await listListings(`tool:${toolId}`, LISTED_LOOKUPS);
-  return (await Promise.all(listed.map((l) => getLookup(l.runId)))).flatMap((r) => r ?? []);
+  // One of them can be running, and is not listed until it ends.
+  const listed = await listListings(`tool:${toolId}`, LISTED_LOOKUPS + 1);
+  return (await Promise.all(listed.map((l) => getLookup(l.runId)))).flatMap((r) => r ?? []).slice(0, LISTED_LOOKUPS);
 }
 
 /** How many lookups `clearLookups` would find. */
 export async function countLookups(toolId: string): Promise<number> {
   return (await runIdsOf(`tool:${toolId}`)).length;
+}
+
+export function lookupListings(head: RunHead): StoredListing[] {
+  return head.kind === "lookup" ? [listing(head.run.id, OWN_STEP, "lookup", head.run.toolId, head.run.startedAt)] : [];
 }
 
 /** With `keepHistory` false (the tool's keep-nothing switch) nothing is written. Returns whether it was saved. */
@@ -110,7 +115,7 @@ export async function saveLookup(live: LookupRecord, keepHistory = true): Promis
   await appendPieces({
     ...lookupRecord(record),
     whole: true,
-    listings: () => [listing(record.id, OWN_STEP, "lookup", record.toolId, record.startedAt)],
+    listings: lookupListings,
     // A sample can be older than runs are kept. Its days begin with the import.
     ...(record.sample ? { keptFrom: new Date().toISOString() } : {}),
   });
@@ -126,12 +131,14 @@ export async function clearLookups(toolId: string, upTo?: string): Promise<void>
   await deleteRuns(await runIdsOf(`tool:${toolId}`, upTo), true);
 }
 
-/** One saved lookup by its id, with its bodies made ready to show (see restoreBodies); undefined when it is not stored. */
+/** One saved lookup by its id, with its bodies made ready to show (see restoreBodies); undefined when it is not stored, or still runs. */
 export async function getLookup(id: string): Promise<LookupRecord | undefined> {
   const saved = await readRun(id);
   if (saved?.head.kind !== "lookup") return undefined;
+  const { state } = saved.run.summary;
+  if (state.at === "running") return undefined;
   const { withheld = [], ...run } = saved.head.run;
   // An input that was not kept is empty, so that it is typed again and no mask is sent.
   const inputs = { ...run.inputs, ...Object.fromEntries(withheld.map((name) => [name, ""])) };
-  return restoreBodies({ ...run, inputs, results: saved.items as RunItems["lookup"][] });
+  return restoreBodies({ ...run, inputs, results: saved.items as RunItems["lookup"][], ...(state.at === "broken" ? { broken: state.error } : {}) });
 }

@@ -33,14 +33,14 @@ describe("restoredSends", () => {
 });
 
 describe("runtimesAfterRestore", () => {
-  it("brings back a removed tab's runtime without its sending state", () => {
-    const before = { a: { sending: true, outcome: "old" }, b: { sending: false, outcome: "b" } };
-    expect(runtimesAfterRestore({}, before, ["a", "b"])).toEqual({ a: { sending: false, outcome: "old" }, b: { sending: false, outcome: "b" } });
+  it("brings back a removed tab's runtime", () => {
+    const before = { a: { outcome: "old" }, b: { outcome: "b" } };
+    expect(runtimesAfterRestore({}, before, ["a", "b"])).toEqual(before);
   });
 
   it("keeps what is newer than the snapshot", () => {
-    const current = { a: { sending: false, outcome: "new" } };
-    expect(runtimesAfterRestore(current, { a: { sending: true, outcome: "old" } }, ["a"])).toEqual(current);
+    const current = { a: { outcome: "new" } };
+    expect(runtimesAfterRestore(current, { a: { outcome: "old" } }, ["a"])).toEqual(current);
   });
 });
 

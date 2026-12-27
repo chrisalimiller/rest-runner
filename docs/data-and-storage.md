@@ -14,7 +14,7 @@ The app is a desktop window around a web view, and it keeps its data in that web
 | --- | --- |
 | `rest-runner.tabs` | The open request tabs: each tab's working copy, which are pinned or preview, and the active tab (`{ v: 1, activeId, tabs, closed }`). `closed` holds the last 10 closed tabs that had unsaved changes. Responses and other closed tabs are not kept |
 | `rest-runner.draft` | Old: the single request being edited before tabs existed. It is read once, only when `rest-runner.tabs` is missing, to become the first tab, and is never written again |
-| `rest-runner.history` | The last 50 sends, with responses (text only, bodies cut at 32 KB of UTF-8, with a record of what was left out) |
+| `rest-runner.history` | Old: the last 50 sends. They are moved to the saved runs in IndexedDB at the first start, and the key is removed once all of them are there |
 | `rest-runner.collections` | Collections, folders, requests and examples |
 | `rest-runner.saved` | The old flat list of saved requests, read once to move them into collections, then left alone as a backup |
 | `rest-runner.expanded` | Which collections and folders are expanded |
@@ -48,10 +48,12 @@ The app is a desktop window around a web view, and it keeps its data in that web
 
 | Database | Contents | Limit |
 | --- | --- | --- |
-| `rest-runner-runs` | Every saved run: batch runs, test runs, flow runs and tool lookups (none for a tool with Keep recent lookups off) | 30 days, and about 1 GB in total; response bodies cut at 1 MB |
+| `rest-runner-runs` | Every saved run: single sends (the history), batch runs, test runs, flow runs and tool lookups (none for a tool with Keep recent lookups off) | 30 days, and about 1 GB in total; response bodies cut at 1 MB, those of single sends at 32 KB |
 | `rest-runner-tool-metrics` | The numbers a [tool](tools.md#trends-and-alerts) keeps for fields with **Keep history**: one small record per value per lookup or refresh (tool, which value, time, number). A value is named by its block, field, list item or table row, and the tool's input values (as a hash), so each subscriber looked up has its own. No response bodies | Per value at most 1,000 readings; per tool at most 100 values (twice what its latest run wrote, if more), the ones written longest ago going first; in the whole store nothing older than 90 days; a table column keeps its first 50 rows |
 
 **Saved runs.** A run is removed 30 days after it started. When all of them together take more than about 1 GB, the oldest go first. This happens at the start of the app and after each run, never while a run is going on. If the disk has no room for a new run, the oldest tenth of the saved runs is removed to make place, and only if the new run then fits. **Settings** > **General** > **Saved runs** shows how much they take and has **Clear saved runs**. A pinned run is kept until it is unpinned and does not count toward the 1 GB; unpinned, it has the 30 days it had before; the store can pin runs, but no page offers it yet.
+
+**A run in progress** is saved as it goes on: what is done is written every 2 seconds, or sooner when 1 MB waits. If the app closes in the middle, the run is kept and its page says "The app closed during this run. The last results may be missing." Nothing is sent again at the next start. A single send is saved when its answer is in, and a send that the app cut off is not kept.
 
 The database has four object stores: `runs` (one short summary per run), `pieces` (the run itself, as pieces of about 1 MB), `listings` (what the lists show) and `meta` (a number that goes up when a secret is added or changed, so the app knows which runs were masked with an older list). The results of a suite that a flow ran are stored once, in the flow run. The old databases `rest-runner` and `rest-runner-tests` exist only if you ran an earlier development build under this app's identity. They are neither read, masked nor removed; delete them in the web view's developer tools, or with the web view data folder.
 
@@ -111,7 +113,7 @@ The banner appears only when some variable is marked secret, and can be dismisse
 
 ## Limits
 
-- Local storage is limited in size (typically a few MB). In Requests, if collections, open tabs, history, script variables or environments cannot be saved, a notice names them and offers **Retry**. If it is full, open tabs and collections take priority over closed drafts, which can still be reopened until you close the app. History is saved without responses starting with the oldest entries; a suite's CSV data over 2 MB is used for the run but not saved with the suite; and the app shows a notice when suites cannot be saved.
+- Local storage is limited in size (typically a few MB). In Requests, if collections, open tabs, script variables, environments or a send cannot be saved, a notice names them and offers **Retry**. If it is full, open tabs and collections take priority over closed drafts, which can still be reopened until you close the app. A suite's CSV data over 2 MB is used for the run but not saved with the suite; and the app shows a notice when suites cannot be saved.
 - Reports you export (HTML and CSV) are plain files you can save anywhere. They are not tracked by the app.
 
 ## Backing up and moving to another computer
@@ -126,7 +128,7 @@ The banner appears only when some variable is marked secret, and can be dismisse
 
 From inside the app:
 
-- **History:** Quick open → **Clear history** at the bottom.
+- **History:** Quick open → **Clear history** at the bottom. It removes every send of the last 30 days, and **Undo** in the toast brings them back.
 - **Script variables:** **Clear** or **Clear all** in the Variables sidebar (**{x}** in the status bar, Requests mode).
 - **Collections, folders, requests, examples:** delete them from the collections sidebar's tree.
 - **Environments:** delete them in the environment editor.

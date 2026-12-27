@@ -10,26 +10,28 @@ import type { RequestLookup } from "../../lib/flows/flows";
 import { libraryStore, maskAnswers, useLibrary, type LibraryState } from "../../lib/library/libraryStore";
 import { subscribeCertificates } from "../../lib/certificates";
 import { getRequestTimeoutSeconds, getResponseLimit, sendRequest } from "../../lib/http";
+import { requestScriptRunner } from "../../lib/requestScripts";
 import { saveTextFile } from "../../lib/saveFile";
 import { storedSecrets } from "../../lib/secrets";
-import { setSectionStatus } from "../../lib/sectionStatus";
 import { omitIds, reinsert, removeById } from "../../lib/listUndo";
 import { isString, load, save } from "../../lib/storage";
 import { setLeaveGuard } from "../../lib/unsavedWork";
-import { useScriptRunner } from "../../lib/testing/useScriptRunner";
 import { listPickableRequests, requestLookup, type PickableRequest } from "../../lib/testing/requestSources";
 import { connectSuggestion, isDirty, saveBlockers, tidyTool, uniqueName } from "../../lib/tools/builder";
 import { CallShare } from "../../lib/tools/callShare";
 import { canRetryAlone, writeCallGuard, type CallSharing, type WriteGuard } from "../../lib/tools/engine";
 import { applyTopSuggestion, fillBlankTool, isBlankTool, toolFromRequest, viewStillShown } from "../../lib/tools/fromRequest";
 import { clearToolLayoutState } from "../../lib/tools/layoutState";
+import { lookupJob } from "../../lib/runs/jobs/lookup";
+import { onRunSaved } from "../../lib/runs/registry";
 import { onRunsRemoved } from "../../lib/runs/runStore";
+import { startRun } from "../../lib/runs/startRun";
 import { clearLookups, countLookups, getLookup, listLookups } from "../../lib/tools/lookupStore";
 import { alertMessage, metricsRecorder } from "../../lib/tools/metrics";
 import { deleteMetrics, metricsSink, notifyMetrics, seriesFor } from "../../lib/tools/metricsStore";
 import { refreshBlocker, runInFlight, withRefresh } from "../../lib/tools/refresh";
 import { sampleCollection, sampleTool, SAMPLE_COLLECTION_NAME } from "../../lib/tools/sample";
-import { answersElsewhere, RELEASE_HIDDEN_AFTER_MS, SessionRegistry, type AnswersFrom, type SessionState, type ToolSession } from "../../lib/tools/session";
+import { answersElsewhere, RELEASE_HIDDEN_AFTER_MS, toolSessions, buildSessions, type AnswersFrom, type SessionState, type ToolSession } from "../../lib/tools/session";
 import type { Suggestion } from "../../lib/tools/suggest";
 import { snapshotFileName, toToolSnapshot } from "../../lib/tools/snapshot";
 import { inputProblems } from "../../lib/tools/inputs";
@@ -38,7 +40,7 @@ import { describeToolsImport, importToolsFile, readToolsShare, toToolsFile, type
 import { buildSamples, type ToolSample } from "../../lib/tools/toolsShare";
 import { openImportDialogWith } from "../../lib/importDialog";
 import type { LookupRecord, Tool, ToolEnvironment, ToolRefresh } from "../../lib/tools/types";
-import { callView, environmentNames, lookupAsText, requestLine } from "../../lib/tools/view";
+import { environmentNames, lookupAsText, requestLine } from "../../lib/tools/view";
 import type { ShellCommand, ShellProps } from "../../Root";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
 import { TrashIcon, ExportIcon } from "../shell/Icons";
@@ -114,9 +116,6 @@ export function ToolsApp({ active, shell, command }: Props) {
   /** Lookup ids hidden by Clear history / Keep off whose Undo toast is still open. Reloads from the store skip them. */
   const pendingRemoval = useRef<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
-  const registry = useMemo(() => new SessionRegistry(), []);
-  // Build mode has its own sessions (sample inputs and Run with sample answers), so they never mix with Use mode's.
-  const buildRegistry = useMemo(() => new SessionRegistry(), []);
   // Edits made in Build mode, by tool id. They are kept (and the tool saved) only by Save.
   const [drafts, setDrafts] = useState<Record<string, Tool>>({});
   const [starter, setStarter] = useState<Starter | null>(null);
@@ -125,7 +124,6 @@ export function ToolsApp({ active, shell, command }: Props) {
   const [asking, setAsking] = useState<{ action: string; request: string; toolId: string; environmentId: string | null; environmentName: string; guard: WriteGuard | null; text?: string; answer: (ok: boolean) => void } | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
-  const scripts = useScriptRunner();
   // Use mode's lookups send identical read calls once, and reuse answers of calls with a "Reuse answers" time. Build's sample runs never do.
   const callShare = useMemo(() => new CallShare(), []);
   // Bumped when certificates change, so no answer fetched over the old ones is reused (the key holds it, and the store is emptied too).
@@ -187,18 +185,18 @@ export function ToolsApp({ active, shell, command }: Props) {
   }, [tools]);
 
   const tool = tools.find((t) => t.id === openToolId) ?? null;
-  const session = registry.get(tool?.id ?? "");
+  const session = toolSessions.get(tool?.id ?? "");
   const state = useToolSession(session);
   const visibleUseToolId = active && mode === "use" ? tool?.id ?? null : null;
-  useEffect(() => registry.open(visibleUseToolId), [registry, visibleUseToolId]);
+  useEffect(() => toolSessions.open(visibleUseToolId), [visibleUseToolId]);
   useEffect(() => {
-    const id = window.setInterval(() => void registry.releaseHidden(getLookup), RELEASE_HIDDEN_AFTER_MS);
+    const id = window.setInterval(() => void toolSessions.releaseHidden(getLookup), RELEASE_HIDDEN_AFTER_MS);
     return () => window.clearInterval(id);
-  }, [registry]);
+  }, []);
   useEffect(() => {
     if (visibleUseToolId !== null && state.releasedFrom !== null) void session.restore(getLookup);
   }, [session, state.releasedFrom, visibleUseToolId]);
-  const buildSession = buildRegistry.get(tool?.id ?? "");
+  const buildSession = buildSessions.get(tool?.id ?? "");
   const buildState = useToolSession(buildSession);
   const draft = tool ? drafts[tool.id] : undefined;
   const dirty = isDirty(tool ?? undefined, draft);
@@ -235,13 +233,11 @@ export function ToolsApp({ active, shell, command }: Props) {
   };
 
   // Re-render when any session changes (the sidebar shows which tools are running).
-  useSyncExternalStore(registry.subscribe, registry.getVersion);
-  useSyncExternalStore(buildRegistry.subscribe, buildRegistry.getVersion);
-  const runningIds = registry.runningIds();
-  const anyRunning = runningIds.length > 0 || buildRegistry.runningIds().length > 0;
-  useEffect(() => setBusy("tools", anyRunning), [anyRunning]);
-  const lookingUp = runningIds.length > 0;
-  useEffect(() => setSectionStatus("tools", { running: lookingUp }), [lookingUp]);
+  useSyncExternalStore(toolSessions.subscribe, toolSessions.getVersion);
+  useSyncExternalStore(buildSessions.subscribe, buildSessions.getVersion);
+  const runningIds = toolSessions.runningIds();
+  const sampleRunning = buildSessions.runningIds().length > 0;
+  useEffect(() => setBusy("tools-sample", sampleRunning), [sampleRunning]);
 
   /**
    * Hides a tool's saved lookups with an Undo toast; they are removed when the toast expires.
@@ -320,6 +316,13 @@ export function ToolsApp({ active, shell, command }: Props) {
       })
       .catch(() => setRecents([]));
   }, []);
+  useEffect(
+    () =>
+      onRunSaved((kind) => {
+        if (kind === "lookup" && toolRef.current) refreshRecents(toolRef.current.id);
+      }),
+    [refreshRecents],
+  );
   // Saved runs were removed elsewhere, such as by Clear in Settings, or are back.
   useEffect(
     () =>
@@ -332,30 +335,18 @@ export function ToolsApp({ active, shell, command }: Props) {
 
   /** Look up, or Retry of the whole lookup (`fresh`: answers a call keeps are not reused). */
   const lookUp = useCallback(
-    async (t: Tool, fresh = false) => {
-      const requests = requestLookup();
+    (t: Tool, fresh = false) => {
       const env = sendingTo(t);
-      if (!env) return;
-      const s = registry.get(t.id);
-      const record = await s.lookup(t, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, record: recordMetrics, share: shareFor(env, fresh) });
-      if (record) {
-        refreshRecents(t.id);
-        // The status bar marks a lookup with problems that finished while another section was on screen.
-        const failed = record.results.filter((r) => {
-          const k = callView({ result: r, sending: false, lookingUp: false }).kind;
-          return k === "http-error" || k === "network-error";
-        }).length;
-        setSectionStatus("tools", { failed, unseen: failed > 0 && !activeRef.current });
-      }
+      if (env) startRun(lookupJob(t, env, { findRequest: requestLookup(), record: recordMetrics, share: shareFor(env, fresh) }), { ask: false });
     },
-    [registry, scripts, refreshRecents, recordMetrics, shareFor],
+    [recordMetrics, shareFor],
   );
   /** Run with sample: the same lookup, on the draft, answering to Build mode's own session. Nothing is saved to history. */
   const runSample = (t: Tool) => {
     const env = sendingTo(t);
     if (!env) return;
     sampleConfirm.startOrAsk(env.environment, "Run with sample", t.name, () => {
-      void buildRegistry.get(t.id).lookup(t, { ...env, findRequest: requestLookup(), send: sendRequest, scripts: scripts.run, save: async () => {} });
+      void buildSessions.get(t.id).lookup(t, { ...env, findRequest: requestLookup(), send: sendRequest, scripts: requestScriptRunner(), save: async () => {} });
     });
   };
   /** Asks before an Action button sends: on a guarded environment, or when the block has confirm text. */
@@ -382,11 +373,11 @@ export function ToolsApp({ active, shell, command }: Props) {
       await s.runAction(
         t,
         callId,
-        { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, share: shareFor(env, true), confirm: (guard) => askToConfirm(t, callId, env, guard) },
+        { ...env, findRequest: requests, send: sendRequest, scripts: requestScriptRunner(), share: shareFor(env, true), confirm: (guard) => askToConfirm(t, callId, env, guard) },
         !!block?.text?.trim(),
       );
     },
-    [scripts, askToConfirm, shareFor],
+    [askToConfirm, shareFor],
   );
   /**
    * Retry on one call: only that call when nothing reads its answer, else the whole lookup so what depends on it is refreshed.
@@ -398,7 +389,7 @@ export function ToolsApp({ active, shell, command }: Props) {
     if (!env) return;
     // Retry the whole lookup to avoid mixing environments on one page.
     if (!retryAlone(t, s.getState(), callId, requests, env)) return whole();
-    const sendOne = () => s.retryCall(t, callId, { ...env, findRequest: requests, send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
+    const sendOne = () => s.retryCall(t, callId, { ...env, findRequest: requests, send: sendRequest, scripts: requestScriptRunner(), share: shared ? shareFor(env, true) : undefined });
     if (ask) {
       ask(env, () => void sendOne());
       return;
@@ -410,7 +401,7 @@ export function ToolsApp({ active, shell, command }: Props) {
     const env = sendingTo(t);
     if (!env) return;
     if (ask && answersElsewhere(s.getState(), { id: env.environmentId, name: env.environmentName }) !== null) return;
-    const sendOne = () => s.retryItem(t, callId, index, { ...env, findRequest: requestLookup(), send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, true) : undefined });
+    const sendOne = () => s.retryItem(t, callId, index, { ...env, findRequest: requestLookup(), send: sendRequest, scripts: requestScriptRunner(), share: shared ? shareFor(env, true) : undefined });
     if (ask) {
       ask(env, () => void sendOne());
       return;
@@ -421,7 +412,7 @@ export function ToolsApp({ active, shell, command }: Props) {
   const changeRow = async (s: ToolSession, t: Tool, callId: string, index: number | null, listId: string | undefined, shared: boolean) => {
     const env = sendingTo(t);
     if (!env) return;
-    const deps = { ...env, findRequest: requestLookup(), send: sendRequest, scripts: scripts.run, share: shared ? shareFor(env, false) : undefined };
+    const deps = { ...env, findRequest: requestLookup(), send: sendRequest, scripts: requestScriptRunner(), share: shared ? shareFor(env, false) : undefined };
     if (listId !== undefined) await s.changeListPick(t, callId, listId, index, deps);
     else await s.changePick(t, callId, index, deps);
   };
@@ -434,7 +425,7 @@ export function ToolsApp({ active, shell, command }: Props) {
    */
   const refreshDeps = (t: Tool, fresh: boolean) => {
     const env = sendingTo(t);
-    return env && { ...env, findRequest: requestLookup(), send: sendRequest, scripts: scripts.run, record: recordMetrics, share: shareFor(env, fresh) };
+    return env && { ...env, findRequest: requestLookup(), send: sendRequest, scripts: requestScriptRunner(), record: recordMetrics, share: shareFor(env, fresh) };
   };
   /** The refresh button of a block: that block's call and what reads from it, without blanking the page. */
   const refreshBlock = async (s: ToolSession, t: Tool, callId: string) => {
@@ -455,7 +446,7 @@ export function ToolsApp({ active, shell, command }: Props) {
     run: () => {
       const t = toolRef.current;
       const deps = t && refreshDeps(t, false);
-      if (t && deps) void registry.get(t.id).refreshAll(t, deps);
+      if (t && deps) void toolSessions.get(t.id).refreshAll(t, deps);
     },
   });
 
@@ -475,7 +466,7 @@ export function ToolsApp({ active, shell, command }: Props) {
         if (!on) return;
         const list = omitIds(all, pendingRemoval.current);
         setRecents(list);
-        const s = registry.get(toolId);
+        const s = toolSessions.get(toolId);
         const st = s.getState();
         if (st.loaded) return;
         s.markLoaded();
@@ -488,11 +479,11 @@ export function ToolsApp({ active, shell, command }: Props) {
           s.show(list[0], envs, resolved.usable ? resolved.environment?.id ?? null : undefined);
         }
       })
-      .catch(() => on && registry.get(toolId).markLoaded());
+      .catch(() => on && toolSessions.get(toolId).markLoaded());
     return () => {
       on = false;
     };
-  }, [toolId, registry, runOnOpen]);
+  }, [toolId, runOnOpen]);
 
   useEffect(() => {
     if (!starter || starter.applied || !tool || starter.toolId !== tool.id) return;
@@ -561,8 +552,8 @@ export function ToolsApp({ active, shell, command }: Props) {
   const deleteTool = (target: Tool) => {
     const taken = removeById(tools, target.id);
     if (!taken) return;
-    registry.drop(target.id);
-    buildRegistry.drop(target.id);
+    toolSessions.drop(target.id);
+    buildSessions.drop(target.id);
     dropDraft(target.id);
     setTools((list) => list.filter((t) => t.id !== target.id));
     setOpenToolId(null);
@@ -611,7 +602,7 @@ export function ToolsApp({ active, shell, command }: Props) {
 
   /** Save as HTML: the answers on screen as a page to send. Secret values are masked like in history and reports. */
   const saveHtml = async (t: Tool) => {
-    const st = registry.get(t.id).getState();
+    const st = toolSessions.get(t.id).getState();
     const inputs = st.viewing?.inputs ?? st.inputs;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let omittedHistory = false;

@@ -1,9 +1,10 @@
 import type { RunEnvironment } from "../runEnvironment";
+import type { RunCut } from "../runs/record";
 import type { CaptureCell, CaptureColumn, CaptureRule } from "../capture";
 import type { Vars } from "../template";
 import type { Schedule } from "./schedule";
 import type { TestRun } from "../testing/testRun";
-import { NO_RETRY, type Assertion, type AssertionOp, type AssertionSource, type Attempt, type Check, type RetrySettings } from "../testing/types";
+import { NO_RETRY, type Assertion, type AssertionOp, type AssertionSource, type Attempt, type CaseResult, type Check, type RetrySettings } from "../testing/types";
 
 /** The name of a node's output, which is also the handle a wire leaves from. */
 export type FlowOutput = "next" | "passed" | "failed" | "true" | "false" | "branches" | "row" | "done";
@@ -256,6 +257,32 @@ export interface FlowStep {
 }
 
 /**
+ * How a flow run is saved while it goes on. A step is saved when it starts, marked `unfinished`, and again when it ends.
+ * The cases of a Run suite step and the rows of a Loop come one by one between the two; flowRunStore.ts puts them together.
+ */
+export type SavedStep = FlowStep & {
+  unfinished?: true;
+  /** The try whose cases belong to the step. When set, they are saved beside it and not in its `child`. */
+  casesOfTry?: number;
+};
+/** One finished case of a Run suite step. `n` is its place in the try. */
+export interface SavedCase {
+  part: "case";
+  step: number;
+  attempt: number;
+  n: number;
+  result: CaseResult;
+}
+/** One finished row of a Loop step, and the steps that carry its result. */
+export interface SavedRow {
+  part: "row";
+  step: number;
+  outcome: RowOutcome;
+  tagged: number[];
+}
+export type FlowPart = SavedStep | SavedCase | SavedRow;
+
+/**
  * passed: the flow reached a step with nothing wired after it, and no Run step failed on the way.
  * passed-handled: it got there, but only because a failed Run step had a wire for its failed output.
  * failed: a step failed with nothing wired to its failed output, or the flow could not go on.
@@ -263,7 +290,7 @@ export interface FlowStep {
  */
 export type FlowRunEnd = "passed" | "passed-handled" | "failed" | "cancelled";
 
-export interface FlowRunSummary extends RunEnvironment {
+export interface FlowRunSummary extends RunEnvironment, RunCut {
   id: string;
   kind: "flow";
   flowId: string;

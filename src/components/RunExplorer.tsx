@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { alignCells, cellDisplay, displayLabels } from "../lib/capture";
 import { statusClass, formatDateTime, formatTime } from "../lib/format";
 import { toCsvReport, toHtmlReport, reportFileName } from "../lib/report";
-import { durationOf, runStats, statusLabel, type Run } from "../lib/run";
+import { durationOf, endText, runStats, statusLabel, type Run } from "../lib/run";
 import { getRun } from "../lib/runStore";
 import { saveTextFile } from "../lib/saveFile";
 import { urlLabel, urlValueColumns, type UrlLabel } from "../lib/runUrl";
@@ -45,7 +45,7 @@ export function UrlCell({ label: { url, path, values } }: { label: UrlLabel }) {
 
 /** The line under a run's name: when and what it sent, and how it ended. */
 export function RunSummary({ run, mask, onOpenRun }: { run: Run; mask: (text: string) => string; onOpenRun?: (id: string) => void }) {
-  const endLabel = run.error ? "Stopped by an error" : run.end === "cancelled" ? "Stopped by you" : run.end === "stopped-on-failure" ? "Stopped after a failure" : "Completed";
+  const endLabel = endText(run);
   return (
     <p className="muted small">
       {formatDateTime(run.startedAt)} · {run.method} <span className="mono">{mask(run.urlTemplate)}</span> · {run.csvName}
@@ -164,6 +164,7 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
           </button>
           <h2>{run.requestName}</h2>
           <RunSummary run={run} mask={mask} onOpenRun={onOpenRun} />
+          {run.broken && <p className="small warning" role="note">{run.broken}</p>}
         </div>
         <div className="explorer-actions">
           {onLoadRequest && (
