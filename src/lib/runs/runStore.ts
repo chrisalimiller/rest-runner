@@ -726,6 +726,7 @@ export async function deleteListing(runId: string, step: number): Promise<void> 
   } finally {
     removePendingDelete(token);
   }
+  changed();
 }
 
 /** A pinned run stays until it is unpinned, and does not count toward the 1 GB. */

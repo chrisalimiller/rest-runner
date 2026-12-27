@@ -124,7 +124,8 @@ export function SuitePane({ suiteId, active, environments, prepareRunEnvironment
     onOpenFlow(made.flow.id, made.scheduleNodeId);
   };
 
-  const live = suiteRuns.find((r) => r.view.suiteId === suite.id)?.view ?? null;
+  const liveRun = suiteRuns.find((r) => r.view.suiteId === suite.id)?.view ?? null;
+  const live = liveRun && !liveRun.running && liveRun.runId && hidden.has(liveRun.runId) ? null : liveRun;
   const latest = latestRun?.suiteId === suite.id ? latestRun : null;
 
   return (
