@@ -261,6 +261,17 @@ describe("edits", () => {
     expect(editSteps(flow, { kind: "add", place: { kind: "after", nodeId: "end" }, node: wait("n") }, items))
       .toEqual({ ok: false, flow, why: "This step ends the path." });
   });
+
+  it("leaves a loop body empty instead of self-wiring when deleting or moving its last loop-back step", () => {
+    const flow = makeFlow([start, loop("l"), run("a"), wait("done")], [
+      wire("start", "next", "l"), wire("l", "row", "a"), wire("a", "passed", "l"), wire("l", "done", "done"),
+    ]);
+    const deleted = editOk(flow, { kind: "delete", nodeId: "a" });
+    expect(target(deleted.flow, "l", "row")).toBeUndefined();
+    const moved = editOk(flow, { kind: "move", nodeId: "a", place: { kind: "after", nodeId: "done" } });
+    expect(target(moved.flow, "l", "row")).toBeUndefined();
+    expect(target(moved.flow, "done", "next")).toBe("a");
+  });
 });
 
 function random(seed: number) {

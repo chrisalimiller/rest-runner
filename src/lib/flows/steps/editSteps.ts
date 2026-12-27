@@ -177,7 +177,9 @@ export function editSteps(flow: Flow, edit: StepEdit, items: EditItems): StepEdi
   }
 
   function redirectIncoming(id: string, to: string | null) {
-    draft.edges = draft.edges.flatMap((wire) => wire.target !== id ? [wire] : to === null ? [] : [{ ...wire, target: to }]);
+    draft.edges = draft.edges.flatMap((wire) =>
+      wire.target !== id ? [wire] : to === null || wire.source === to ? [] : [{ ...wire, target: to }],
+    );
   }
 
   function continuation(location: StepLocation) {
