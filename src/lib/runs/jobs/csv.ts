@@ -170,7 +170,8 @@ export function csvJob(plan: CsvPlan, env: Environment | null, scriptVars: Vars)
           const rowUnsaved = unsaved.size ? [...unsaved].map((name) => r.vars[name]).filter((v): v is string => typeof v === "string" && v !== "") : [];
           const rowNeedles = rowUnsaved.length ? withEncodedForms(usableSecrets(rowUnsaved)) : [];
           const rowSecrets = rowNeedles.length ? usableSecrets([...secretsNow(), ...rowNeedles]) : secretsNow();
-          let entry = savedEntry(r, options, def, compiled, rowSecrets);
+          const outcome = rowNeedles.length ? redactRunForStorage({ outcome: r.outcome }, rowNeedles, []).outcome : r.outcome;
+          let entry = savedEntry({ ...r, outcome }, options, def, compiled, rowSecrets);
           if (unsaved.size) {
             const { values, withheld } = withhold(entry.vars, [], entry.withheld, (name) => unsaved.has(name) && entry.vars[name] !== "");
             if (withheld.length) entry = { ...entry, vars: values, withheld };
@@ -179,7 +180,7 @@ export function csvJob(plan: CsvPlan, env: Environment | null, scriptVars: Vars)
           if (plan.sink) {
             const picked = waiting ?? [];
             const late = evaluateCaptures(compileCaptureRules(picked), r.outcome.ok ? r.outcome.response : null, rowSecrets);
-            plan.sink.add(id, entry, { ...cellsById(plan.rules, entry.captures), ...cellsById(picked, late) }, r.outcome);
+            plan.sink.add(id, entry, { ...cellsById(plan.rules, entry.captures), ...cellsById(picked, late) }, outcome);
           }
           writer.add({ key: itemKey.row(r.index), item: entry }, { ...counts });
           show(now);

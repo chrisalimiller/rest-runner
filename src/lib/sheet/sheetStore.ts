@@ -201,6 +201,12 @@ export async function sheetsSaved(ids: Iterable<string> = opened.keys()): Promis
   return all.every((o) => o.sheet === o.stored);
 }
 
+/** Leaving the window would lose changes that storage has not accepted yet. */
+export function hasUnsavedSheets(): boolean {
+  for (const { sheet, stored } of opened.values()) if (sheet !== stored) return true;
+  return false;
+}
+
 /** Reads the rows of a request, or null when it has none. Rejects when they could not be read. */
 export function openSheet(requestId: string): Promise<Sheet | null> {
   const o = opened.get(requestId);

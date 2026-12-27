@@ -7,7 +7,7 @@ import { ToastProvider } from "./components/shell/Toast";
 import { installStorageRedaction } from "./lib/redactStorage";
 import { startRunStore } from "./lib/runs/runStore";
 import { initSecretStore } from "./lib/secretStore";
-import { startSheets } from "./lib/sheet/sheetStore";
+import { hasUnsavedSheets, startSheets } from "./lib/sheet/sheetStore";
 import { runSecretsMigration } from "./lib/secretsMigration";
 import { installAutocorrectOff } from "./lib/disableAutocorrect";
 import { initTheme } from "./lib/theme";
@@ -28,6 +28,9 @@ initTheme();
 initDensity();
 setupWindowChrome();
 showWindowWhenReady();
+window.addEventListener("beforeunload", (event) => {
+  if (hasUnsavedSheets()) event.preventDefault();
+});
 
 function render() {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

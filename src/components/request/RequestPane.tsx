@@ -32,7 +32,7 @@ import { requestTarget, resolvedUrl } from "../../lib/requestSummary";
 import { unresolvedPlaceholders } from "../../lib/request";
 import { storedSecrets } from "../../lib/secrets";
 import { startSheets } from "../../lib/sheet/sheetStore";
-import { sheetViews } from "../../lib/sheet/sheetView";
+import { firstColumns, ownOverrides, sheetViews } from "../../lib/sheet/sheetView";
 import { libraryStore } from "../../lib/library/libraryStore";
 import { usedBy } from "../../lib/library/usedBy";
 import {
@@ -144,7 +144,7 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
   }, [prodConfirm, sameTarget, patchRuntime, tabId]);
   /** Send, after asking first when the active environment is flagged production (and the setting is on). */
   const requestSend = () => {
-    const ownRow = rowsShown ? sheetViews.get(def.id).own : undefined;
+    const ownRow = rowsShown ? ownOverrides(sheetViews.get(def.id).own, rowColumns ?? firstColumns(def, sendVars)) : undefined;
     requests.send(tabId, (question) => patchRuntime(tabId, {
       productionAsk: question ? { ...question, environment: activeEnv, def, target: requestTarget(def, { ...sendVars, ...ownRow }, storedSecrets()) } : undefined,
     }), ownRow);

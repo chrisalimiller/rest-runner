@@ -21,7 +21,7 @@ import { addColumn, addRows, cellOf, columnNameProblem, deleteColumn, deleteRows
 import { toCsv } from "../../lib/sheet/sheetFile";
 import { blockedText, sheetRun, type Which } from "../../lib/sheet/sheetRun";
 import { editSheet, openSheet, redoSheet, saveAgain, setSheetSettings, undoSheet, type SheetState } from "../../lib/sheet/sheetStore";
-import { failedToOpen, firstColumns, loadLastResults, optionsText, sheetViews, type SheetView } from "../../lib/sheet/sheetView";
+import { failedToOpen, firstColumns, loadLastResults, optionsText, ownOverrides, sheetViews, type SheetView } from "../../lib/sheet/sheetView";
 import { fewValues, filterIds, nextShown, sortIds, type RowSort, type Shown } from "../../lib/sheet/view";
 import type { Vars } from "../../lib/template";
 import type { RequestDef, SendOutcome } from "../../lib/types";
@@ -141,10 +141,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
 
   // ---- The rows ---------------------------------------------------------------------
   const given = useMemo<Vars>(() => ({ ...envVars, ...scriptVars }), [envVars, scriptVars]);
-  const asked = useMemo(() => {
-    const names = firstColumns(def, given);
-    return names.length ? names : ["column1"];
-  }, [def, given]);
+  const asked = useMemo(() => firstColumns(def, given), [def, given]);
   const stored = state.at === "open" ? state.sheet : null;
   const nothing = useMemo(() => emptySheet(id, { concurrency: 5, delayMs: 0, httpErrorsFail: true, stopOnFailure: false }), [id]);
   const sheet: Sheet = stored ?? nothing;
@@ -344,7 +341,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
   };
 
   // ---- Your own row ----------------------------------------------------------------------
-  const ownShown = useMemo<Vars>(() => ({ ...given, ...view.own }), [given, view.own]);
+  const ownShown = useMemo<Vars>(() => ({ ...given, ...ownOverrides(view.own, real ? sheet.columns.map((c) => c.name) : asked) }), [given, view.own, real, sheet.columns, asked]);
   const ownResult = useMemo<RowResult | null>(() => {
     const { outcome } = own;
     if (!outcome) return null;
@@ -466,9 +463,13 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
   const bar = live ? { ok: live.results.length - liveFailed, bad: liveFailed, of: live.total } : { ok: counts.passed, bad: counts.failed.length, of: total };
   const took = live ? Math.max(0, now - live.startedAt) : view.tookMs;
   const pickedRows = picked.size ? ids.filter((row) => picked.has(row)) : [];
+  const pickedReady = pickedRows.filter((row) => !held.has(row)).length;
+  const shownReady = ids.length < total ? ids.reduce((n, row) => n + Number(!held.has(row)), 0) : sendable;
   const runEnv = ended?.view.environment;
   const otherEnv = runEnv && counts.sent > 0 && runEnv.environmentDetails && runEnv.environmentDetails.id !== (environment?.id ?? null) ? runEnv.environmentName || "no environment" : null;
   const waits = running ? "Wait until the rows that are being sent are done." : def.url.trim() === "" ? "Enter a URL first." : null;
+  const selectionWaits = waits ?? (pickedReady === 0 ? lacking : null);
+  const shownWaits = waits ?? (shownReady === 0 ? lacking : null);
   const rowVars = (row: RowId) => (): Vars => {
     const vars: Vars = { ...given };
     sheet.columns.forEach((c, i) => put(vars, c.name, textOf(cellOf(rowOf(sheet, row)!, i))));
@@ -512,8 +513,8 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
         {pickedRows.length > 0 ? (
           <>
             <strong>{many(pickedRows.length)} selected</strong>
-            <button type="button" className="link-btn" aria-disabled={waits !== null} title={waits ?? undefined} onClick={once(() => waits === null && send(pickedRows))}>
-              Send {many(pickedRows.length)}
+            <button type="button" className="link-btn" aria-disabled={selectionWaits !== null} title={selectionWaits ?? undefined} onClick={once(() => selectionWaits === null && send(pickedRows))}>
+              Send {many(pickedReady)}
             </button>
             <button type="button" className="link-btn" onClick={() => (edit((s) => addRows(s, pickedRows.map(() => []), pickedRows[0])), grid.current?.focus())}>
               Insert {many(pickedRows.length)} above
@@ -562,8 +563,8 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
               </button>
             )}
             {!live && by && ids.length > 0 && ids.length < total && (
-              <button type="button" className="link-btn" aria-disabled={waits !== null} onClick={once(() => waits === null && send(ids))}>
-                Send the {many(ids.length)} shown
+              <button type="button" className="link-btn" aria-disabled={shownWaits !== null} title={shownWaits ?? undefined} onClick={once(() => shownWaits === null && send(ids))}>
+                {shownReady === ids.length ? `Send the ${many(shownReady)} shown` : `Send ${many(shownReady)}`}
               </button>
             )}
           </>

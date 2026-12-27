@@ -4,6 +4,7 @@ import { createItemState } from "../itemState";
 import { listRuns } from "../runStore";
 import { readRun } from "../runs/runStore";
 import { NO_FILTERS, type RowFilters } from "../rowSelection";
+import type { Vars } from "../template";
 import type { RequestDef } from "../types";
 import { resultsOf, showSavedRun, type RowResult } from "./results";
 import type { RowId } from "./sheet";
@@ -67,7 +68,13 @@ export function firstColumns(def: RequestDef, given: Readonly<Record<string, str
   const missing = all.filter((name) => !Object.hasOwn(given, name));
   if (missing.length) return missing;
   const address = /^\s*\{\{\s*([^{}]+?)\s*\}\}/.exec(def.url)?.[1];
-  return all.filter((name) => name !== address);
+  const names = all.filter((name) => name !== address);
+  return names.length ? names : ["column1"];
+}
+
+/** Only overrides that still have a cell in Your own row can be sent. */
+export function ownOverrides(values: Readonly<Vars>, columns: readonly string[]): Vars {
+  return Object.fromEntries(columns.filter((name) => Object.hasOwn(values, name)).map((name) => [name, values[name]]));
 }
 
 /** The run options as one sentence. */
