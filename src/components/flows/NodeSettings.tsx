@@ -32,7 +32,8 @@ import { parseSample, type CaptureRule } from "../../lib/capture";
 import { getFlowRun, listFlowRuns } from "../../lib/flows/flowRunStore";
 import { loopColumnUsage } from "../../lib/flows/loopSettings";
 import type { Vars } from "../../lib/template";
-import type { RowStatus } from "../../lib/rowSelection";
+import { editStep } from "../../lib/flows/flowView";
+import { takePick, type RowStatus } from "../../lib/rowSelection";
 import { PlaceholderInput } from "../PlaceholderInput";
 import { PresetField } from "../PresetField";
 import { RowPicker } from "../RowPicker";
@@ -538,9 +539,12 @@ function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: Lo
     return { ok: false, reason: "No usable saved response for this step yet. Type the path or run the flow once." };
   };
   const setData = (patch: Partial<NonNullable<LoopNode["data"]>>) => node.data && onChange({ ...node, data: { ...node.data, ...patch } });
+  const pick = () => takePick(`loop-data:${flow.id}:${node.id}`);
   const load = async (file: File) => {
     setError(null);
+    const isLatest = pick();
     const text = await file.text();
+    if (!isLatest()) return;
     const problem = checkCsvFile(file.name, text);
     if (problem) {
       setError(problem);
@@ -552,7 +556,8 @@ function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: Lo
     }
     if (text.length > MAX_LOOP_CSV) setError(`${file.name} is large and may not fit in local storage with your other flows.`);
     // A new file starts with every row selected, but keeps the delay and stop settings.
-    onChange({ ...node, data: { name: file.name, text, ...(node.data?.delayMs ? { delayMs: node.data.delayMs } : {}), ...(node.data?.stopOnFail ? { stopOnFail: true } : {}) } });
+    // The step can have changed while the file was read, or its settings can be closed.
+    editStep(flow.id, node.id, (now) => (now.type === "loop" ? { ...now, data: { name: file.name, text, ...(now.data?.delayMs ? { delayMs: now.data.delayMs } : {}), ...(now.data?.stopOnFail ? { stopOnFail: true } : {}) } } : now));
   };
   return (
     <fieldset className="flow-fieldset">
@@ -572,7 +577,7 @@ function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: Lo
           {node.data ? "Replace CSV…" : "Load CSV…"}
         </button>
         {node.data && (
-          <button className="link-btn" onClick={() => onChange({ ...node, data: null })}>
+          <button className="link-btn" onClick={() => (pick(), onChange({ ...node, data: null }))}>
             Remove
           </button>
         )}
