@@ -538,17 +538,9 @@
   padding: 8px 12px;
   border-radius: var(--r-md);
   border: 1px solid var(--border-muted);
-  border-left: 2px solid var(--border-strong);
   background: color-mix(in srgb, var(--bg-soft) 55%, var(--bg));
   min-width: 0;
 }
-
-.step-side.side-failed { border-left-color: var(--bad); }
-.step-side.side-passed { border-left-color: var(--ok); }
-.step-side.side-true { border-left-color: var(--patch); }
-.step-side.side-false { border-left-color: var(--edge-muted); }
-.step-side.side-row { border-left-color: var(--node-loop); }
-.step-side.side-branches { border-left-color: var(--redirect); }
 
 .step-side-head {
   display: flex;
