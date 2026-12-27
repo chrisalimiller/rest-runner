@@ -167,6 +167,10 @@ const waits = (...ms: number[]) =>
     ms.map((_, i) => [i ? `w${i - 1}` : "start", "next", `w${i}`]),
   );
 const waitsOf = async (app: App) => (await stored(app)).nodes.flatMap((n) => (n.type === "wait" ? [n.ms] : []));
+const wrapIf = async (app: App, n: number) => {
+  await app.root.getByRole("button", { name: `Step ${n} actions`, exact: true }).click();
+  await app.root.getByRole("menuitem", { name: "Wrap in If" }).click();
+};
 const add = async (app: App, text: string) => {
   const box = app.root.getByRole("combobox", { name: "What happens next?" });
   await box.fill(text);
@@ -205,14 +209,14 @@ test("Undo in the notice of a delete takes back that delete or nothing", async (
   expect((await waitsOf(app)).sort()).toEqual([1000, 3000, 9000]);
 });
 
-test("a held Backspace deletes one step, and a wrap by key says so with Undo", async ({ app }) => {
+test("a held Backspace deletes one step, and a wrap from the menu says so with Undo", async ({ app }) => {
   await open(app, [waits(1000, 2000, 3000)]);
   await step(app, 1).focus();
   for (let i = 0; i < 4; i++) await app.page.keyboard.down("Backspace");
   await app.page.keyboard.up("Backspace");
   await expect.poll(() => waitsOf(app)).toEqual([2000, 3000]);
   await expect(step(app, 1)).toBeFocused();
-  await app.page.keyboard.press("i");
+  await wrapIf(app, 1);
   const notice = app.page.locator(".toast").filter({ hasText: "Wrapped the step in an If." });
   await notice.getByRole("button", { name: "Undo" }).click();
   await expect.poll(async () => (await stored(app)).nodes.map((n) => n.type)).toEqual(["start", "wait", "wait"]);

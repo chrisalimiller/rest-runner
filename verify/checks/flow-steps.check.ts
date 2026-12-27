@@ -349,8 +349,11 @@ test("keyboard-only add, edit, move, delete, wrap, view switch, and screen-reade
   await expect(app.root.locator('[data-step-number="1"]')).toContainText("Wait 3 s");
   await expect(app.root.locator('[data-step-number="1"]')).toBeFocused();
 
-  // Wrap step 1 in If with 'i' key -> nested heading level is 3.
-  await app.page.keyboard.press("i");
+  // Wrap step 1 in If from its menu -> nested heading level is 3.
+  await app.root.getByRole("button", { name: "Step 1 actions" }).focus();
+  await app.page.keyboard.press("Enter");
+  await app.page.getByRole("menuitem", { name: "Wrap in If" }).focus();
+  await app.page.keyboard.press("Enter");
   await expect(app.root.locator('[data-step-number="1"]')).toContainText("If");
   await expect(app.root.locator('[data-step-number="1"]')).toBeFocused();
   await expect(app.root.locator('[data-step-number="2"]').getByRole("heading", { level: 3 })).toBeVisible();
@@ -546,7 +549,10 @@ test("by keyboard: insert between two steps, wrap in a Loop with pasted rows, Un
   await expect(app.root.locator('[data-step-number="2"]')).toBeFocused();
   await expect(app.root.locator('[data-step-number="2"]')).toContainText("Wait 4 s");
 
-  await app.page.keyboard.press("l");
+  await app.root.getByRole("button", { name: "Step 2 actions" }).focus();
+  await app.page.keyboard.press("Enter");
+  await app.page.getByRole("menuitem", { name: "Wrap in Loop" }).focus();
+  await app.page.keyboard.press("Enter");
   await app.root.getByRole("textbox", { name: /CSV rows/ }).focus();
   await app.page.keyboard.insertText("city\nLondon\nBristol");
   await app.root.getByRole("button", { name: "Wrap in Loop" }).focus();
