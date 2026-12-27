@@ -23,6 +23,7 @@ import {
   moveField,
   pruneMappings,
   removeField,
+  renameCall,
   setFieldHidden,
   saveBlockers,
   sampleFor,
@@ -53,8 +54,13 @@ import type { SessionState } from "../../lib/tools/session";
 import { DEFAULT_MAX_PAGES, FIELD_FORMATS, MAX_CACHE_SECONDS, MAX_PAGES_CAP, type BlockField, type CallResult, type FieldFormat, type ListItemChoice, type Paginate, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "../../lib/tools/types";
 import { BADGE_COLOURS, FORMAT_LABELS, requestLine, formatFieldValue, pagesLabel, type BadgeColour } from "../../lib/tools/view";
 import { listPickableRequests } from "../../lib/testing/requestSources";
+import { maskSecrets, storedSecrets } from "../../lib/secrets";
+import { replaceCallRequest } from "../../lib/tools/liveEdit";
+import { defaultIsWrite } from "../../lib/tools/tools";
+import { ValuePicker } from "../picker/ValuePicker";
 import { Modal } from "../shell/Modal";
 import { JsonTree } from "./JsonTree";
+import { ListsSection } from "./ListsSection";
 import { FormatRulesEditor } from "./FormatRulesEditor";
 import { StepChartFields, StepChartLabels } from "./ChartConnect";
 import { ListEntryControls, hasShowAs } from "./ListEntryControls";
@@ -109,6 +115,7 @@ interface Props {
   onStop: () => void;
   onCancel: () => void;
   onDone: (tool: Tool) => void;
+  onOpenRequest?: (requestId: string) => void;
 }
 
 const SampleControls = createContext<{ blocked?: string; guard?: SampleGuard | null }>({});
@@ -119,7 +126,7 @@ function RunSampleButton({ disabled, ...props }: ComponentProps<"button">) {
   return <GuardedSampleButton {...props} className={className} guard={guard} disabled={disabled || !!blocked} title={blocked} />;
 }
 
-export function ConnectDialog({ tool, target, findRequest, state, blocked, sampleGuard, onRunSample, onStop, onCancel, onDone }: Props) {
+export function ConnectDialog({ tool, target, findRequest, state, blocked, sampleGuard, onRunSample, onStop, onCancel, onDone, onOpenRequest }: Props) {
   const [work, setWork] = useState<Tool>(tool);
   const blockId = "blockId" in target ? target.blockId : undefined;
   const block = blockId ? work.blocks.find((b) => b.id === blockId) : undefined;
@@ -145,7 +152,7 @@ export function ConnectDialog({ tool, target, findRequest, state, blocked, sampl
     if (call) finish(connectSuggestion(work, call.id, s, block?.id).tool);
   };
 
-  const title = block ? `Connect ${blockLabel(block.type).toLowerCase()} block` : `Fill in ${call?.name ?? "call"}`;
+  const title = block ? `Connect ${blockLabel(block.type).toLowerCase()} block` : `Call settings: ${call?.name ?? "call"}`;
   const needsCall = steps.includes("request") && !call;
   const isLast = stepIndex === steps.length - 1;
   const connected = step !== "request" && call ? requestLine(findRequest(call.requestId)) : null;
@@ -182,7 +189,7 @@ export function ConnectDialog({ tool, target, findRequest, state, blocked, sampl
           {blocked && <p className="cd-sample-help small muted" role="status">{blocked}</p>}
           {suggestions.length > 0 && (step === "fill" || step === "fields") && <SuggestionCards suggestions={suggestions} onChoose={useSuggestion} onByHand={() => setByHand(true)} />}
           {step === "request" && block && <StepRequest work={work} setWork={setWork} block={block} setBlock={setBlock} findRequest={findRequest} />}
-          {step === "fill" && call && <StepFill work={work} setWork={setWork} call={call} findRequest={findRequest} state={state} onRunSample={() => onRunSample(work)} />}
+          {step === "fill" && call && <StepFill work={work} setWork={setWork} call={call} findRequest={findRequest} state={state} onRunSample={() => onRunSample(work)} isCallDialog={!block} onOpenRequest={onOpenRequest} />}
           {step === "fields" && block?.type === "chart" && call && <ChartFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
           {step === "fields" && block && block.type !== "chart" && call && <StepFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
           {step === "format" && block && <StepFormat work={work} block={block} setBlock={setBlock} call={call} state={state} />}
@@ -357,18 +364,116 @@ function SampleStatus({ call, state, onRunSample }: { call: ToolCall; state: Ses
   );
 }
 
-function StepFill({ work, setWork, call, findRequest, state, onRunSample }: WorkProps & { call: ToolCall; findRequest: RequestLookup; state: SessionState; onRunSample: () => void }) {
+function StepFill({
+  work,
+  setWork,
+  call,
+  findRequest,
+  state,
+  onRunSample,
+  isCallDialog = false,
+  onOpenRequest,
+}: WorkProps & {
+  call: ToolCall;
+  findRequest: RequestLookup;
+  state: SessionState;
+  onRunSample: () => void;
+  isCallDialog?: boolean;
+  onOpenRequest?: (requestId: string) => void;
+}) {
   const def = findRequest(call.requestId);
+  const result = state.results[call.id];
+  const hasLists = (call.lists?.length ?? 0) > 0;
+  const rowList = result?.state === "done" ? listPathOptions(callBody(result)) : [];
+  const togglePick = (on: boolean) => {
+    if (!on) return setWork((w) => setPickRow(w, call.id, null));
+    const json = result?.state === "done" ? callBody(result) : undefined;
+    const list = rowList[0] ?? "$";
+    const rows = Array.isArray(json) ? json : (json as Record<string, unknown> | undefined)?.[list.replace(/^\$\./, "")];
+    setWork((w) => setPickRow(w, call.id, { listPath: list, labelPath: guessLabelPath(Array.isArray(rows) ? rows[0] : undefined) }));
+  };
+  const pickable = useMemo(() => (isCallDialog && !def ? listPickableRequests() : []), [isCallDialog, def]);
+  const callSettings = isCallDialog && (
+    <section className="cd-call-settings" aria-label="Call settings">
+      <div className="cd-call-head-row">
+        <label className="field small">
+          Call name
+          <input type="text" value={call.name} onChange={(e) => setWork((w) => renameCall(w, call.id, e.target.value))} spellCheck={false} />
+        </label>
+        {def && onOpenRequest && (
+          <button type="button" className="secondary" onClick={() => onOpenRequest(call.requestId)}>
+            Open request
+          </button>
+        )}
+      </div>
+      {!def && (
+        <label className="field small">
+          Choose another saved request
+          <select
+            value=""
+            onChange={(e) => {
+              const r = pickable.find((x) => x.id === e.target.value);
+              if (r) setWork((w) => replaceCallRequest(w, call.id, { id: r.id, name: r.request.name, method: r.request.method }));
+            }}
+          >
+            <option value="">Select a saved request…</option>
+            {pickable.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.request.method} {r.path.join(" › ")}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="cd-call-options">
+        <label className="check small" title="Write calls change data, so they run only from an Action button, never in Look up or while editing">
+          <input
+            type="checkbox"
+            checked={call.write}
+            onChange={(e) => setWork((w) => setCallWrite(w, call.id, e.target.checked))}
+          />
+          <span>Write call{def && call.write !== defaultIsWrite(def.method) ? " (overridden)" : ""}</span>
+        </label>
+        <label className="check small" title={hasLists ? 'This call has lists. Set "Ask me to pick" on a list instead.' : "When the response is a list, stop and ask which row to use"}>
+          <input type="checkbox" checked={!!call.pickRow} disabled={hasLists} onChange={(e) => togglePick(e.target.checked)} />
+          <span>Ask me to pick a row</span>
+        </label>
+      </div>
+      {call.pickRow && (
+        <div className="call-pick">
+          <label className="field small">
+            List
+            <input type="text" className="mono" list={`cd-lists-${call.id}`} value={call.pickRow.listPath} placeholder="$.items or $" onChange={(e) => setWork((w) => setPickRow(w, call.id, { ...call.pickRow!, listPath: e.target.value }))} spellCheck={false} />
+          </label>
+          <datalist id={`cd-lists-${call.id}`}>
+            {rowList.map((l) => (
+              <option key={l} value={l} />
+            ))}
+          </datalist>
+          <label className="field small">
+            Shown when choosing
+            <input type="text" className="mono" value={call.pickRow.labelPath} placeholder="$.name" onChange={(e) => setWork((w) => setPickRow(w, call.id, { ...call.pickRow!, labelPath: e.target.value }))} spellCheck={false} />
+          </label>
+          <button type="button" className="secondary use-lists" onClick={() => setWork((w) => convertPickRow(w, call.id))}>
+            Use lists instead
+          </button>
+        </div>
+      )}
+      {!call.pickRow && <ListsSection tool={work} call={call} result={result} onChange={setWork} />}
+    </section>
+  );
   if (!def) {
     return (
       <div className="cd-pane">
-        <p className="tone-bad">Request missing. The saved request this call used was deleted. Remove the call in the Calls column and add another.</p>
+        {callSettings}
+        <p className="tone-bad">Request missing. The saved request this call used was deleted. Choose another request above or remove the call from Answers.</p>
       </div>
     );
   }
   const placeholders = requestPlaceholders(def);
   return (
     <div className="cd-pane">
+      {callSettings}
       <p className="cd-lead">
         Where should each value in <strong>{call.name}</strong> come from?
       </p>
@@ -763,8 +868,12 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
   const [path, setPath] = useState("");
   const [reveal, setReveal] = useState<{ path: string } | undefined>();
   const [addedTable, setAddedTable] = useState<{ blockId: string; title: string } | null>(null);
+  const [fullPicker, setFullPicker] = useState(false);
+  const secrets = useMemo(() => storedSecrets(), [result]);
+  const mask = useMemo(() => (t: string) => maskSecrets(t, secrets), [secrets]);
   const pickingRow = state.pending.some((p) => p.callId === call.id);
   const table = block.type === "table";
+  const canFullPicker = !table && result?.state === "done" && !!result.response && body.ok;
   const lists = result?.state === "done" ? listPathOptions(callBody(result)) : [];
   const single = isSingleField(block.type);
   const src = result?.state === "done" ? listSource(call, result, resolve) : null;
@@ -781,9 +890,29 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
   return (
     <div className="cd-pane cd-fields">
       <div className="cd-fields-tree">
-        <p className="cd-lead">{table ? "Click values to use as columns" : single ? "Click the value to show" : block.type === "json" ? "Click a part of the response, or the top for all of it" : "Click the values to show"}</p>
+        <div className="cd-fields-mode-row">
+          <p className="cd-lead">{table ? "Click values to use as columns" : single ? "Click the value to show" : block.type === "json" ? "Click a part of the response, or the top for all of it" : "Click the values to show"}</p>
+          {canFullPicker && (
+            <button type="button" className="link-btn small" onClick={() => setFullPicker((v) => !v)}>
+              {fullPicker ? "Tree view" : "Full JSON"}
+            </button>
+          )}
+        </div>
         {table && <p className="small muted">Columns are read from each row of the list. This is the first row.</p>}
-        {sample !== undefined ? (
+        {fullPicker && canFullPicker && result?.response ? (
+          <ValuePicker
+            answer={result.response}
+            mask={mask}
+            use={{
+              use: "page",
+              add: (picked) => {
+                const inList = toggleListEntry(work, block.id, sample, picked.path) ?? toggleListField(work, block.id, sample, picked.path);
+                if (inList) setWork(inList);
+                else setBlock(togglePath(block, picked.path, sample));
+              },
+            }}
+          />
+        ) : sample !== undefined ? (
           <JsonTree
             sample={sample}
             label="Sample response"
