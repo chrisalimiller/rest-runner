@@ -38,7 +38,7 @@ function normal(v: unknown, exact: boolean): unknown {
   return v;
 }
 
-// Scripts can see disabled rows and unused body fields. Blank rows and default body fields, which the editor adds, count only when `exact`.
+// Rows that are off count: they are the user's. Blank rows and default body fields, which the editor adds, are never sent and no script sees them. They count only when `exact`.
 export function differingParts(a: RequestDef, b: RequestDef, exact = false): RequestPart[] {
   const x = partsOf(a);
   const y = partsOf(b);
