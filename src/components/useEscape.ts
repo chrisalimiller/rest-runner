@@ -1,15 +1,25 @@
 import { useEffect, useRef } from "react";
+import { usePageActive } from "./pageActive";
+import { keepFocus } from "./shell/focusHome";
 
 /** Open overlays, oldest first. Only the last one reacts to Escape. */
 const stack: symbol[] = [];
 
+const isVisibleFocus = (el: HTMLElement | null | undefined): el is HTMLElement =>
+  !!el && el.isConnected && el.getClientRects().length > 0 && !el.closest("[inert]");
+
 /**
  * Closes an overlay (modal, sheet or side panel) with Escape.
- * Only the most recently opened overlay that uses this hook responds, and a key press
+ * Only the most recently opened overlay on the visible page responds, and a key press
  * already handled by something inside it (an editor's autocomplete, an inline rename)
- * is left alone. When the overlay closes, focus goes back to where it was before it opened.
+ * is left alone. When the overlay closes, focus goes back to where it was before it opened
+ * if that element is still visible, or to the active page's focus home.
  */
 export function useEscape(onEscape: () => void, active = true): void {
+  const pageActive = usePageActive();
+  const pageActiveRef = useRef(pageActive);
+  pageActiveRef.current = pageActive;
+  const live = active && pageActive;
   const callback = useRef(onEscape);
   callback.current = onEscape;
   // Taken while rendering: an `autoFocus` inside the overlay moves focus during the commit, before any effect runs.
@@ -20,7 +30,7 @@ export function useEscape(onEscape: () => void, active = true): void {
   }
 
   useEffect(() => {
-    if (!active) return;
+    if (!live) return;
     const id = Symbol("overlay");
     stack.push(id);
     const before = opener.current;
@@ -37,9 +47,12 @@ export function useEscape(onEscape: () => void, active = true): void {
       window.removeEventListener("keydown", onKey);
       const i = stack.lastIndexOf(id);
       if (i >= 0) stack.splice(i, 1);
-      // Back to the opener; if it is gone or never existed (a shortcut opened it), the URL box.
-      if (before && before.isConnected) before.focus();
-      else if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>(".url-input")?.focus({ preventScroll: true });
+      // Switching to another page hides this subtree without closing its overlay: do not pull focus back here.
+      if (!pageActiveRef.current) return;
+      if (isVisibleFocus(before)) before.focus();
+      else if (!document.activeElement || document.activeElement === document.body || !isVisibleFocus(document.activeElement as HTMLElement)) {
+        keepFocus();
+      }
     };
-  }, [active]);
+  }, [live]);
 }

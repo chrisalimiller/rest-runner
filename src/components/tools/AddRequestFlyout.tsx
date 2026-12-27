@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
 import { requestLine } from "../../lib/tools/view";
 import { CheckIcon, SearchIcon } from "../shell/Icons";
+import { usePageActive } from "../pageActive";
 import { useEscape } from "../useEscape";
 import { useExitTransition } from "../useExitTransition";
 import "../popoversMotion.css";
@@ -82,6 +83,11 @@ export function AddRequestFlyout({ anchor, counts, onAdd, onClose }: Props) {
       window.removeEventListener("scroll", measure, true);
     };
   }, [anchor, shown.length]);
+
+  const pageActive = usePageActive();
+  useEffect(() => {
+    if (!pageActive) onClose(false);
+  }, [pageActive, onClose]);
 
   useEffect(() => {
     input.current?.focus({ preventScroll: true });

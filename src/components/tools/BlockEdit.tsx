@@ -6,6 +6,7 @@ import { canAlert, fieldCanTrack, setFieldHistory } from "../../lib/tools/tracka
 import { FIELD_FORMATS, type FieldFormat, type FormatRule, type ToolBlock } from "../../lib/tools/types";
 import { FORMAT_LABELS } from "../../lib/tools/view";
 import { ExitDiv } from "../ExitDiv";
+import { usePageActive } from "../pageActive";
 import { PencilIcon } from "../shell/Icons";
 import { useFocusTrap } from "../useFocusTrap";
 import { FormatRulesEditor } from "./FormatRulesEditor";
@@ -35,8 +36,12 @@ function focusSoon(el: HTMLElement | null | undefined) {
 export function FieldEdit({ block, index, kind, edit }: { block: ToolBlock; index: number; kind: FieldKind; edit: BlockEditing }) {
   const f = block.fields[index];
   const [open, setOpen] = useState(false);
+  const pageActive = usePageActive();
   const pencil = useRef<HTMLButtonElement>(null);
   const openAtMouseDown = useRef(false);
+  useEffect(() => {
+    if (!pageActive && open) setOpen(false);
+  }, [pageActive, open]);
   if (!f) return null;
   const name = f.label || f.path;
   const close = (focus: FocusAfter) => {

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { buildCopyOptions, primaryCopyResult, writeClipboard, type CopyOption, type CopyPayload, type CopyResult } from "../lib/copyFormats";
 import { ExitDiv } from "./ExitDiv";
+import { usePageActive } from "./pageActive";
 import { CheckIcon, ChevronDownIcon, CopyIcon } from "./shell/Icons";
 import { useEscape } from "./useEscape";
 
@@ -24,13 +25,15 @@ export function CopyMenu({ payload, disabled = false, label = "Copy body" }: Pro
   const menuRef = useRef<HTMLDivElement>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  const pageActive = usePageActive();
+
   useEscape(() => setOpen(false), open);
 
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   useEffect(() => {
-    if (disabled && open) setOpen(false);
-  }, [disabled, open]);
+    if ((disabled || !pageActive) && open) setOpen(false);
+  }, [disabled, pageActive, open]);
 
   useLayoutEffect(() => {
     if (!open) {
