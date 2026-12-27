@@ -247,7 +247,13 @@ export function planSingleStepSend(
       : `Cannot send this step: missing ${list}. Run the flow once first so earlier steps produce ${missing.length === 1 ? "it" : "them"}.`;
     return { ok: false, missing, why, inputs };
   }
-  return { ok: true, def, vars: sendVars, inputs };
+  // What is shown for this send is what it sends, also where the run's own value was hidden.
+  const used = inputs.map((entry) =>
+    Object.hasOwn(effective, entry.name)
+      ? { ...entry, value: effective[entry.name], missing: false, ...(hidden.includes(entry.name) ? { source: "from environment" } : {}) }
+      : entry,
+  );
+  return { ok: true, def, vars: sendVars, inputs: used };
 }
 
 /** Reads the kept value from the last run for a step's keep rule, or null if not kept. */
