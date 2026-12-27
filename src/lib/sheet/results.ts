@@ -86,7 +86,8 @@ export const wholeAnswers = (runId: string): Map<number, SendOutcome> => new Map
 
 /** The row has other values now than the ones that were sent. */
 export function isEdited({ vars, withheld }: RowResult, sheet: Sheet, row: SheetRow): boolean {
-  return sheet.columns.some(({ name }, i) => Object.hasOwn(vars, name) && !withheld?.includes(name) && vars[name] !== cellOf(row, i));
+  if (Object.keys(vars).length + (withheld?.length ?? 0) !== sheet.columns.length) return true;
+  return sheet.columns.some(({ name }, i) => !withheld?.includes(name) && (!Object.hasOwn(vars, name) || vars[name] !== cellOf(row, i)));
 }
 
 export function rowResult(runId: string, entry: RunEntry, cells: RowResult["cells"]): RowResult {

@@ -1,5 +1,5 @@
 import { collections, expect, request, saved, test, type App, type Seed } from "../check";
-import { addRows, csvFile, grid, openAnswer } from "../sheet";
+import { addRows, at, count, csvFile, grid, sendRows, verdict } from "../sheet";
 
 async function open(app: App, seed: Partial<Seed> = {}) {
   const item = saved(request("get-thing", "{{baseUrl}}/things?value={{item}}", { name: "Get thing" }));
@@ -42,4 +42,21 @@ test("the selection and filtered send buttons count only rows that will be sent"
   const shown = app.page.getByRole("group", { name: "Rows", exact: true }).getByRole("button", { name: "Send 0 rows", exact: true });
   await expect(shown).toHaveAttribute("aria-disabled", "true");
   expect(api.calls).toHaveLength(1);
+});
+
+test("renaming the column that supplied a placeholder marks the old answer", async ({ app, api }) => {
+  api.on("GET /local/things", { json: {} });
+  await open(app);
+  await addRows(app, csvFile("item\noriginal"));
+  await sendRows(app).click();
+  await expect(count(app)).toHaveText("1 of 1 passed");
+  await (await at(app, 1, "item")).click();
+  await app.page.keyboard.press("Control+ArrowUp");
+  await app.page.keyboard.press("Control+ArrowUp");
+  await app.page.keyboard.press("F2");
+  await app.page.locator(".rs-editor").fill("note");
+  await app.page.keyboard.press("Enter");
+  await expect(app.page.locator(".rs-notices")).toContainText("No column or variable gives a value for {{item}}");
+  expect(api.calls).toEqual(["GET /local/things?value=original"]);
+  await expect(verdict(app, 1)).toContainText("changed since it was sent");
 });
