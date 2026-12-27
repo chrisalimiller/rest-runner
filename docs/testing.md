@@ -24,20 +24,35 @@ Testing mode (the **Testing** tab at the top right) runs **test suites**. A suit
 
 Add cases at the bottom of the suite:
 
-- **+ From saved request** opens a picker over your collections (including examples). Search by name, folder or URL, tick several, and add them. Each case gets **its own copy** of the request. Changing the case does not change the saved request, and the other way round.
-- **+ Blank case** starts from an empty request.
+- **+ From saved request** opens a picker over your collections (including examples). Search by name, folder or URL, tick several, and add them. Each case **follows its saved request**: when you change the request in Requests, the case sends the new version. What you change in a case stays in that case. See [Where the request comes from](#where-the-request-comes-from).
+- **+ Blank case** starts from an empty request, which belongs to the case.
 
 Each case card has:
 
-- A header with a checkbox to include or skip it in runs, its name, "from saved request" when it was copied from one, **Try case** (sends this one case now, with its scripts and assertions; see [Try case](#try-case)), and a collapse button.
-- A **⋯** menu with **Move up**, **Move down**, **Duplicate**, **Delete case**, and (if it was made from a saved request) **Update from saved request**, which replaces the case's request (including the request's own scripts) with the current saved version, after a confirmation. The case's own Pre-request and Post-response scripts and its assertions are kept. When the saved request has changed since the case copied it, **changed since copied** appears next to "from saved request"; click it for the same confirmation and update. Nothing shows when the saved request is gone.
-- A request summary line (method, URL, "Params 1 · Bearer · Headers 3 · JSON body") and **Edit request**, which opens the same request editor as Requests mode in a dialog (params, auth, headers, body, and the request's own scripts). Changes apply to this case only. The request's scripts run before the case's own (see [Scripting](scripting.md#when-scripts-run)).
+- A header with a checkbox to include or skip it in runs, its name, **Try case** (sends this one case now, with its scripts and assertions; see [Try case](#try-case)), and a collapse button.
+- A **⋯** menu with **Move up**, **Move down**, **Duplicate** and **Delete case**.
+- A request summary line (method, URL, "Params 1 · Bearer · Headers 3 · JSON body") and **Edit request**, which opens the same request editor as Requests mode in a dialog (params, auth, headers, body, and the request's own scripts). Changes apply to this case only. Below the summary, a line says [where the request comes from](#where-the-request-comes-from). The request's scripts run before the case's own (see [Scripting](scripting.md#when-scripts-run)).
 - Tabs: **Assertions**, **Pre-request** and **Post-response**. A bullet marks scripts that have content, and the Assertions tab shows how many are enabled.
 - **Runs**: whether the case runs **for every row** (the default), **once before the rows** (a setup case) or **once after the rows** (a teardown case). See [Setup and teardown cases](#setup-and-teardown-cases).
 - **Retry**: how many extra tries the case gets when it fails, and how long to wait before each. See [Retrying a case](#retrying-a-case).
 - **Passes on**: below the tabs, lists the variables the case's scripts set with `rr.vars.set("name", …)`, with the expression, and the last value seen.
 
 A new case starts with one assertion, "Status code equals 200".
+
+### Where the request comes from
+
+The line under a case's request says what the case takes from Requests:
+
+- **From List people. Same as the saved request.** The case sends the saved request as it is. Click the name to open it in Requests.
+- **From List people. Overrides: headers, body.** The case has its own headers and body, and follows the saved request in everything else. The parts are method, URL, params, headers, body, auth, scripts and client certificate. In **Edit request** the changed tabs have a pencil, and the URL row says when the method or URL is changed.
+- **This case has its own request.** It does not follow a saved request. Blank cases are like this.
+- **The saved request of this case is missing.** The case fails without sending anything. Use **Choose request…** to follow another request (with **Undo**), or **Edit request** to give the case its own.
+
+The arrow next to a changed part resets it to the saved request, and **Reset all** resets every part. Both act at once, with **Undo** in the message. Changing a part back to what the saved request has does the same. The case's name, assertions and own scripts are not touched.
+
+When you delete a saved request, or a folder or collection with requests, the cases that follow them keep their own copy, so they send the same as before. The message says how many, and **Undo** brings the requests back and links the cases again.
+
+A run, and **Try case**, use the saved requests as they are when it starts. Changes you make during a run apply to the next one.
 
 ### Assertions
 

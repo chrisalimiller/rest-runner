@@ -1708,6 +1708,24 @@ button.unfilled-dot:hover {
   font-feature-settings: "tnum" 1;
 }
 
+.req-details-mark.changed,
+.changed-note {
+  color: var(--accent-fg);
+}
+
+.req-details-mark.changed svg,
+.changed-note svg {
+  vertical-align: -1px;
+}
+
+.changed-note {
+  flex: none;
+  align-self: center;
+  padding: 0 8px;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
 .req-details-mark.warn {
   color: var(--warn);
 }
@@ -2893,6 +2911,63 @@ body.dragging-case {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.case-source {
+  flex: 1 0 100%;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.case-source.missing > span {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.case-source-from {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.case-source-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.case-overrides {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.case-override {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.case-override .square-btn {
+  width: calc(24px * var(--ui-scale));
+  height: calc(24px * var(--ui-scale));
+}
+
+.request-editor-content > .case-source {
+  flex: none;
+  padding: 0 16px 8px;
+}
+
+.case-source.missing svg {
+  color: var(--bad);
 }
 
 .case-tabs {

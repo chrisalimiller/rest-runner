@@ -9,6 +9,7 @@ type Props<T extends string> = {
   options: readonly T[];
   onChange: (value: T) => void;
   "aria-label"?: string;
+  "aria-describedby"?: string;
   className?: string;
 };
 
@@ -97,6 +98,7 @@ export function MethodSelect<T extends string>({ value, options, onChange, class
         aria-controls={`${id}-list`}
         aria-activedescendant={open ? `${id}-${active}` : undefined}
         aria-label={rest["aria-label"]}
+        aria-describedby={rest["aria-describedby"]}
         className={`method-select method-trigger ${cls(value)}`}
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={onKeyDown}

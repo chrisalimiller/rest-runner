@@ -42,20 +42,20 @@ afterEach(async () => {
 });
 
 /** The desktop app with a keychain that holds `stored`. */
-async function desktop(stored: Record<string, Record<string, string>> = {}, delayMs = 0) {
+async function desktop(stored: Record<string, Record<string, string>> = {}, answer?: Promise<void>) {
   vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
   const backend = createFakeBackend();
   for (const [env, vars] of Object.entries(stored)) backend.data.set(env, JSON.stringify(vars));
-  if (delayMs) {
+  if (answer) {
     const read = backend.readEnv.bind(backend);
     backend.readEnv = async (id) => {
-      await new Promise((r) => setTimeout(r, delayMs));
+      await answer;
       return read(id);
     };
   }
   setBackend(backend);
   const ready = initSecretStore();
-  if (!delayMs) await ready;
+  if (!answer) await ready;
   return { backend, ready };
 }
 
@@ -336,11 +336,14 @@ describe("secrets", () => {
   });
 
   it("waits for the keychain, then masks with what it held, also when that was replaced before", async () => {
-    const { ready } = await desktop({ env: { token: secret } }, 50);
+    // The keychain answers when the test says so: on a busy computer a fixed time can be over before the look at the storage.
+    let answer!: () => void;
+    const { ready } = await desktop({ env: { token: secret } }, new Promise<void>((r) => { answer = r; }));
     setSecrets("env", { token: "typed-before-the-answer" });
     const saving = saveTestRun(suiteRun("r", ago(0), [caseResult("c1", { notes: [secret, "typed-before-the-answer"] })]));
-    await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 50));
     expect(await allStored()).toBe("[[],[],[]]");
+    answer();
     await Promise.all([saving, ready]);
     const stored = await allStored();
     expect(stored).not.toContain(secret);
@@ -557,9 +560,11 @@ describe("secrets", () => {
 
     it("is masked later when the keychain had not answered", async () => {
       const outcomes = await saved({ old: secret });
-      await desktop({ env: { token: secret } }, 50).then(async ({ ready }) => {
+      let answer!: () => void;
+      await desktop({ env: { token: secret } }, new Promise<void>((r) => { answer = r; })).then(async ({ ready }) => {
         configureSecretStore({ timeoutMs: 5 });
         await addRunColumn("r", rule("$.old"), outcomes);
+        answer();
         await ready;
         await vi.waitFor(() => expect(isHydrated()).toBe(true));
       });
