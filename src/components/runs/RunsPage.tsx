@@ -95,8 +95,16 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
   const toast = useToast();
   const confirmRun = useProductionConfirm(active);
 
-  const library = useSyncExternalStore(libraryStore.subscribe, libraryStore.get, libraryStore.get);
-  const allLive = useSyncExternalStore(subscribeLiveRuns, getLiveRuns, getLiveRuns);
+  const subscribeLibraryWhenActive = useCallback(
+    (listener: () => void) => (active ? libraryStore.subscribe(listener) : () => {}),
+    [active],
+  );
+  const subscribeLiveWhenActive = useCallback(
+    (listener: () => void) => (active ? subscribeLiveRuns(listener) : () => {}),
+    [active],
+  );
+  const library = useSyncExternalStore(subscribeLibraryWhenActive, libraryStore.get, libraryStore.get);
+  const allLive = useSyncExternalStore(subscribeLiveWhenActive, getLiveRuns, getLiveRuns);
   const runningRuns = useMemo(() => allLive.filter((r) => r.running), [allLive]);
 
   const [filter, setFilter] = useState<RunsFilter>("all");
@@ -109,6 +117,7 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
   const [pinnedCount, setPinnedCount] = useState(0);
   const [storageError, setStorageError] = useState<string | null>(null);
   const loadedSource = useRef<"all" | RunKind | "pinned" | null>(null);
+  const dirtyWhileHidden = useRef(false);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<SavedRun | null>(null);
@@ -181,14 +190,19 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
   // Load initial page when Runs becomes active, or when switching to a different index source.
   useEffect(() => {
     if (!active) return;
-    void fetchFirstPage(filter, loadedSource.current === null);
+    const force = loadedSource.current === null || dirtyWhileHidden.current;
+    dirtyWhileHidden.current = false;
+    void fetchFirstPage(filter, force);
     refreshPinnedCount();
   }, [active, filter, fetchFirstPage, refreshPinnedCount]);
 
-  // Refresh when runs are saved or removed.
+  // Refresh when runs are saved or removed; mark dirty without re-rendering while hidden.
   useEffect(() => {
-    if (!active) return;
     const refresh = () => {
+      if (!active) {
+        dirtyWhileHidden.current = true;
+        return;
+      }
       void fetchFirstPage(filter, true);
       refreshPinnedCount();
     };
