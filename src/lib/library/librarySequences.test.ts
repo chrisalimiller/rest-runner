@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { COLLECTIONS_KEY, insertAt, listRequests, move, removeWithRestore, rename, requestNode, type Collection } from "../collections";
 import { newRequest } from "../defaults";
 import { newFlow, newNode } from "../flows/flows";
-import { commitImport } from "../importCommit";
+import { commitImport, draftsReplacedBy } from "../importCommit";
 import { defaultChoice, scanText } from "../importFlow";
 import { planInsert, planSave } from "../requestSaves";
 import { TABS_KEY } from "../redactStorage";
@@ -19,7 +19,7 @@ import { rng } from "./linkTestHelper";
 import { settleLinks, undoOfDelete } from "./links";
 import { findItem, hasItem, isTabUnsaved, tabHomes, tabName } from "./openTabs";
 import { changeProjectName, createProject, deleteProject, moveToProject, splitIntoProject } from "./projectActions";
-import { activate, closeTab, displayOrder, dropGoneItems, duplicateTab, fitTabs, isRequestTab, loadTabs, openInTab, openItemTab, pin, promote, reopenClosed, unpin, updateTabDef, type ItemKind, type OpenTab, type TabsState } from "./tabs";
+import { bringBackItem, closeTab, displayOrder, dropGoneItems, duplicateTab, fitTabs, isRequestTab, loadTabs, openInTab, openItemTab, pin, promote, reopenClosed, unpin, updateTabDef, type ItemKind, type OpenTab, type TabsState } from "./tabs";
 
 type Kind = "request" | ItemKind;
 type Entry = {
@@ -190,7 +190,7 @@ class Session {
     for (const s of this.entries.values()) if (s.link === id) delete s.detached;
   }
 
-  async step({ action, target, full }: Step, reproducePinnedDelete = false) {
+  async step({ action, target, full }: Step) {
     const mark = String(++this.serial);
     const pick = <T,>(xs: Iterable<T>) => {
       const values = [...xs];
@@ -237,10 +237,18 @@ class Session {
           const closed = this.closed[0];
           if (!closed) return false;
           const open = this.tabs.find((t) => t.item === closed.item);
-          // The conflicting-copy behavior is isolated in its expected failure.
-          if (open && (open.text !== closed.text || open.name !== closed.name)) return false;
           this.app = reopenClosed(this.app);
           this.closed.shift();
+          if (open && closed.dirty && (open.text !== closed.text || open.name !== closed.name)) {
+            // Its edits come back as a request of their own.
+            const { dirty: _, ...back } = closed;
+            const own = this.app.tabs.find((t) => t.id === this.app.activeId)!;
+            if (!isRequestTab(own)) throw new Error("a draft came back as another kind");
+            expect(this.tabs.map((t) => t.item), "a new id").not.toContain(own.def.id);
+            this.tabs.push({ ...back, item: own.def.id, preview: false });
+            this.active = own.def.id;
+            break;
+          }
           if (!open) {
             const { dirty: _, ...back } = closed;
             this.tabs.push({ ...back, preview: false });
@@ -357,7 +365,6 @@ class Session {
           } else {
             const linkedUrl = entry.link ? this.entries.get(entry.link)?.text ?? entry.detached : undefined;
             const open = this.tabs.find((t) => t.item === id);
-            if (open?.pinned && !reproducePinnedDelete) return false;
             if (open) this.modelDrop(id, entry);
             this.closed = this.closed.filter((t) => t.item !== id);
             const active = this.app.activeId;
@@ -368,11 +375,7 @@ class Session {
             const returnOnScreen = was?.id === active;
             addUndo("delete item", () => {
               deleted.onUndo!();
-              if (was && findItem(kind, id)) {
-                const back = this.app.activeId;
-                this.app = openItemTab(this.app, kind, id, { preview: false, mayReplaceBlank: () => true });
-                if (!returnOnScreen) this.app = activate(this.app, back);
-              }
+              if (was && !isRequestTab(was) && findItem(kind, id)) this.app = bringBackItem(this.app, was, returnOnScreen, () => true);
             }, () => {
               if (!this.projects.has(home)) entry.home = this.projects.keys().next().value!;
               this.entries.set(id, entry);
@@ -384,6 +387,11 @@ class Session {
               if (open) {
                 const back = this.active;
                 this.modelOpen(entry, false);
+                if (open.pinned) {
+                  const again = this.tabs.find((t) => t.item === id)!;
+                  this.tabs = this.tabs.filter((t) => t !== again);
+                  this.tabs.splice(this.tabs.filter((t) => t.pinned).length, 0, { ...again, pinned: true });
+                }
                 if (!returnOnScreen && back) this.active = back;
               }
             });
@@ -531,7 +539,7 @@ class Session {
   }
 
   reload() {
-    expect(fitTabs(this.app, (value) => save(TABS_KEY, value)), "tabs stored before restart").toBe(true);
+    expect(fitTabs(this.app, (value) => save(TABS_KEY, value)), "tabs stored before restart").toEqual({ stored: true, leftOut: [] });
     this.checkLibrary(createLibraryStore().get());
     this.app = dropGoneItems(loadTabs(this.disk.data.get(TABS_KEY) ?? null, null), hasItem);
     this.tabs = [...this.tabs.filter((t) => t.pinned), ...this.tabs.filter((t) => !t.pinned)];
@@ -689,7 +697,7 @@ function inSession<T>(check: (session: Session) => T): T {
   }
 }
 
-it.fails("reopen after Close, Open, Type should preserve the edit in one tab for the saved request", () => inSession((session) => {
+it("reopen after Close, Open, Type should preserve the edit in one tab for the saved request", () => inSession((session) => {
   const alpha = session.entries.get("alpha")!;
   session.open(alpha);
   session.app = closeTab(session.app, session.appTab(alpha.id).id, session.order());
@@ -700,13 +708,12 @@ it.fails("reopen after Close, Open, Type should preserve the edit in one tab for
   expect(session.app.tabs.filter((t) => t.def?.id === alpha.id).map((t) => t.def?.url)).toEqual([typed]);
 }));
 
-it.fails("Undo of a deleted pinned suite should reopen it pinned", async () => {
+it("Undo of a deleted pinned suite should reopen it pinned", async () => {
   const session = new Session();
   try {
     session.open(session.entries.get("suite")!);
     await session.step({ action: "pin", target: 1 });
-    // Let the generated delete/Undo path run for this repro too.
-    await session.step({ action: "delete", target: 2 }, true);
+    await session.step({ action: "delete", target: 2 });
     await session.step({ action: "undo", target: 0 });
     expect(session.app.tabs.find((t) => !isRequestTab(t) && t.itemId === "suite")?.pinned).toBe(true);
   } finally {
@@ -724,19 +731,20 @@ it.fails("Undo of a deleted tool should restore unsaved Build text", () => inSes
   expect({ saved: libraryStore.get().tools[0].id, draft: toolViews.get(tool.id).draft?.description }).toEqual({ saved: tool.id, draft: typed });
 }));
 
-it.fails("a successful tab write should account for a closed draft it omitted to fit", () => inSession((session) => {
+it("a successful tab write accounts for a closed draft it omitted to fit", () => inSession((session) => {
   session.open(session.entries.get("alpha")!);
   const id = session.appTab("alpha").id;
   const typed = "https://example.test/closed-edit";
   session.app = updateTabDef(session.app, id, { url: typed });
   session.app = closeTab(session.app, id, session.order(), (t) => isTabUnsaved(t, libraryStore.get().collections));
   session.disk.refuse = (key, value) => key === TABS_KEY && value.includes(typed);
-  const stored = fitTabs(session.app, (value) => save(TABS_KEY, value));
-  const reloaded = loadTabs(session.disk.data.get(TABS_KEY) ?? null, null);
-  expect(stored && !reloaded.closed.some((t) => t.def?.url === typed)).toBe(false);
+  expect(fitTabs(session.app, (value) => save(TABS_KEY, value))).toEqual({ stored: true, leftOut: [id] });
+  expect(loadTabs(session.disk.data.get(TABS_KEY) ?? null, null).closed).toEqual([]);
+  // While the app is open it can be reopened.
+  expect(reopenClosed(session.app).tabs.some((t) => t.def?.url === typed)).toBe(true);
 }));
 
-it.fails("Undo of a deleted request should leave a newer save of it in another collection intact", () => inSession((session) => {
+it("Undo of a deleted request should leave a newer save of it in another collection intact", () => inSession((session) => {
   const beta = session.entries.get("beta")!;
   const editor = session.appTab(beta.id);
   if (!isRequestTab(editor)) throw new Error("expected request");
@@ -751,7 +759,7 @@ it.fails("Undo of a deleted request should leave a newer save of it in another c
     .map(({ collectionId, request: def }) => [collectionId, def.url])).toEqual([["left", typed]]);
 }));
 
-it.fails("Replace during import should preserve an undisclosed unsaved tool edit", async () => {
+it("Replace during import asks about an unsaved tool edit before it changes anything", async () => {
   const session = new Session();
   try {
     const tool = libraryStore.get().tools[0];
@@ -759,11 +767,27 @@ it.fails("Replace during import should preserve an undisclosed unsaved tool edit
     setDraft(tool.id, { ...tool, description: typed });
     session.drafts.set(tool.id, typed);
     const choices = importChoices({ toolsVersion: 7, tools: [{ ...tool, description: "from file" }] });
-    await commitImport(choices.map((c) => ({ ...c, resolution: "replace" })));
-    expect({
-      saved: libraryStore.get().tools[0].description,
-      draft: toolViews.get(tool.id).draft?.description,
-    }).toEqual({ saved: "from file", draft: typed });
+    const replace = choices.map((c) => ({ ...c, resolution: "replace" as const }));
+    const state = () => [libraryStore.get().tools[0].description, toolViews.get(tool.id).draft?.description];
+    expect(draftsReplacedBy(replace)).toEqual([tool.id]);
+    expect(draftsReplacedBy(choices.map((c) => ({ ...c, resolution: "keep-both" as const })))).toEqual([]);
+    // Without an answer, as after Cancel, nothing changes.
+    await expect(commitImport(replace)).rejects.toThrow("has unsaved changes");
+    expect(state()).toEqual([tool.description, typed]);
+    // Storage has no room for the file: the edits are unsaved again.
+    session.disk.refuse = (_key, text) => text.includes("from file");
+    await expect(commitImport(replace, new Map([[tool.id, "save"]]))).rejects.toThrow("local storage is full");
+    expect(state()).toEqual([tool.description, typed]);
+    session.disk.refuse = () => false;
+    const saved = await commitImport(replace, new Map([[tool.id, "save"]]));
+    expect(state()).toEqual(["from file", undefined]);
+    expect(saved.undo()).toBe(true);
+    expect(state()).toEqual([typed, undefined]);
+    setDraft(tool.id, { ...libraryStore.get().tools[0], description: "typed again" });
+    const discarded = await commitImport(replace, new Map([[tool.id, "discard"]]));
+    expect(state()).toEqual(["from file", undefined]);
+    expect(discarded.undo()).toBe(true);
+    expect(state()).toEqual([typed, undefined]);
   } finally {
     session.dispose();
   }
