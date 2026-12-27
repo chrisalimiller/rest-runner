@@ -46,7 +46,7 @@ test("typing in What happens next? on a 100-step flow takes under 50 ms", async 
     section: "flows",
     collections,
     flows: [hundredStepFlow()],
-    more: { "flow-open": "hundred" },
+    more: { "flow-open": "hundred", "flow-views": {} },
   });
   await expect(app.root.locator('[data-step-number="100"]')).toBeAttached();
   const composer = app.root.getByRole("combobox", { name: "What happens next?" });
@@ -70,7 +70,7 @@ test("typing in a value of a step on a 100-step flow takes under 50 ms", async (
   const flow = hundredStepFlow();
   flow.nodes[50] = { type: "set-var", id: flow.nodes[50].id, position: flow.nodes[50].position, name: "city", value: "Lon" };
   flow.edges[50].sourceHandle = "next";
-  await app.open({ section: "flows", collections, flows: [flow], more: { "flow-open": "hundred" } });
+  await app.open({ section: "flows", collections, flows: [flow], more: { "flow-open": "hundred", "flow-views": {} } });
   const row = app.root.locator('[data-step-number="50"]');
   await row.scrollIntoViewIfNeeded();
   await row.getByRole("button", { name: "Lon", exact: true }).click();

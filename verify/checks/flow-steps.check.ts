@@ -155,7 +155,7 @@ test("builds the mockup flow by typing only, switches to Map, verifies wires, an
     collections: mockupCollections(),
     suites: mockupSuites(),
     flows: [emptyFlow()],
-    more: { "flow-open": "create-read" },
+    more: { "flow-open": "create-read", "flow-views": {} },
   });
 
   // Editable flow opens on Steps.
@@ -245,7 +245,7 @@ test("crossing flow opens on Map and Steps shows read-only outline with reason, 
     section: "flows",
     collections: mockupCollections(),
     flows: [crossingFlow()],
-    more: { "flow-open": "crossing-flow" },
+    more: { "flow-open": "crossing-flow", "flow-views": {} },
   });
 
   // Opens on Map automatically because it is crossing.
@@ -269,7 +269,7 @@ test("Undo from Steps shows on Map, dropped notice appears, and nothing typed is
     section: "flows",
     collections: mockupCollections(),
     flows: [ifTwoSidesFlow()],
-    more: { "flow-open": "if-flow" },
+    more: { "flow-open": "if-flow", "flow-views": {} },
   });
 
   // Delete the If block (step 2) which owns nested steps -> notice says what was dropped.
@@ -310,7 +310,7 @@ test("keyboard-only add, edit, move, delete, wrap, view switch, and screen-reade
     section: "flows",
     collections: mockupCollections(),
     flows: [emptyFlow("kb-flow", "Keyboard flow")],
-    more: { "flow-open": "kb-flow" },
+    more: { "flow-open": "kb-flow", "flow-views": {} },
   });
 
   // Add Wait 1 s and Wait 2 s by keyboard.
@@ -382,7 +382,7 @@ test("Send just this step reports missing values, sends with last run values, an
     section: "flows",
     collections: mockupCollections(),
     flows: [mockupBuiltFlow()],
-    more: { "flow-open": "create-read" },
+    more: { "flow-open": "create-read", "flow-views": {} },
   });
 
   // Before running: Step 2 lacks {{name}} -> refuses and names {{name}}, sends nothing.
@@ -422,7 +422,7 @@ test("while running, shows which step is going and disables editing", async ({ a
     section: "flows",
     collections: mockupCollections(),
     flows: [mockupBuiltFlow()],
-    more: { "flow-open": "create-read" },
+    more: { "flow-open": "create-read", "flow-views": {} },
   });
 
   await app.root.locator(".flow-head").getByRole("button", { name: /^Run/ }).click();
@@ -465,7 +465,7 @@ test("900x600 dark theme with long names has no horizontal overflow", async ({ a
     edges: [{ id: "e1", source: "start", sourceHandle: "next", target: "s1" }],
   };
 
-  await app.open({ section: "flows", theme: "dark", collections: cols, flows: [flow], more: { "flow-open": "long-flow" } });
+  await app.open({ section: "flows", theme: "dark", collections: cols, flows: [flow], more: { "flow-open": "long-flow", "flow-views": {} } });
   await app.root.locator('[data-step-number="1"]').click();
   const stepsPane = app.root.locator(".steps-view");
   const detailPane = app.root.getByRole("complementary", { name: "Step details" });
@@ -493,7 +493,7 @@ test("a parallel step shows its branches and its Join, and a branch can be added
       { id: "e5", source: "w2", sourceHandle: "next", target: "j" },
     ],
   };
-  await app.open({ section: "flows", collections: mockupCollections(), flows: [flow], more: { "flow-open": "par-flow" } });
+  await app.open({ section: "flows", collections: mockupCollections(), flows: [flow], more: { "flow-open": "par-flow", "flow-views": {} } });
   await expect(app.root.getByRole("region", { name: "Branch 1" })).toContainText("Wait 1 s");
   await expect(app.root.getByRole("region", { name: "Branch 2" })).toContainText("Wait 2 s");
   await expect(app.root.getByRole("group", { name: /Wait for all branches to finish/ })).toBeVisible();
@@ -505,7 +505,7 @@ test("a parallel step shows its branches and its Join, and a branch can be added
 });
 
 test("focus stays in sight after a delete from the menu, an Undo and a cancelled add", async ({ app }) => {
-  await app.open({ section: "flows", collections: mockupCollections(), flows: [ifTwoSidesFlow()], more: { "flow-open": "if-flow" } });
+  await app.open({ section: "flows", collections: mockupCollections(), flows: [ifTwoSidesFlow()], more: { "flow-open": "if-flow", "flow-views": {} } });
   const somewhere = () => app.page.evaluate(() => document.activeElement !== document.body);
 
   // Delete from the menu of the last step, by keyboard.
@@ -536,7 +536,7 @@ test("focus stays in sight after a delete from the menu, an Undo and a cancelled
 });
 
 test("by keyboard: insert between two steps, wrap in a Loop with pasted rows, Undo and Redo across the views", async ({ app }) => {
-  await app.open({ section: "flows", collections: mockupCollections(), flows: [mockupBuiltFlow()], more: { "flow-open": "create-read" } });
+  await app.open({ section: "flows", collections: mockupCollections(), flows: [mockupBuiltFlow()], more: { "flow-open": "create-read", "flow-views": {} } });
   const nodes = () => app.stored<Flow[]>("flows").then((flows) => flows[0].nodes.length);
 
   await app.root.getByRole("button", { name: "Insert step after step 1" }).focus();
@@ -595,7 +595,7 @@ for (const theme of ["light", "dark"] as const) {
         collections: mockupCollections(),
         suites: mockupSuites(),
         flows: [mockupBuiltFlow()],
-        more: { "flow-open": "create-read" },
+        more: { "flow-open": "create-read", "flow-views": {} },
       });
       await app.root.locator(".flow-head").getByRole("button", { name: /^Run/ }).click();
       await expect(app.root.getByRole("button", { name: "Open report" })).toBeVisible();
@@ -621,7 +621,7 @@ for (const theme of ["light", "dark"] as const) {
         theme,
         collections: mockupCollections(),
         flows: [ifTwoSidesFlow()],
-        more: { "flow-open": "if-flow" },
+        more: { "flow-open": "if-flow", "flow-views": {} },
       });
       await shotPair("if-two-sides");
 
@@ -631,7 +631,7 @@ for (const theme of ["light", "dark"] as const) {
         theme,
         collections: mockupCollections(),
         flows: [loopFlow()],
-        more: { "flow-open": "loop-flow" },
+        more: { "flow-open": "loop-flow", "flow-views": {} },
       });
       await shotPair("loop");
 
@@ -641,7 +641,7 @@ for (const theme of ["light", "dark"] as const) {
         theme,
         collections: mockupCollections(),
         flows: [crossingFlow()],
-        more: { "flow-open": "crossing-flow" },
+        more: { "flow-open": "crossing-flow", "flow-views": {} },
       });
       await waitAnimations(app);
       await app.page.waitForTimeout(250);
@@ -656,7 +656,7 @@ for (const theme of ["light", "dark"] as const) {
         theme,
         collections: mockupCollections(),
         flows: [failedRunFlow()],
-        more: { "flow-open": "failed-flow" },
+        more: { "flow-open": "failed-flow", "flow-views": {} },
       });
       await app.root.locator(".flow-head").getByRole("button", { name: /^Run/ }).click();
       await expect(app.root.getByRole("button", { name: "Open report" })).toBeVisible();
@@ -674,7 +674,7 @@ for (const theme of ["light", "dark"] as const) {
         theme,
         collections: mockupCollections(),
         flows: [emptyFlow("empty-flow", "New flow")],
-        more: { "flow-open": "empty-flow" },
+        more: { "flow-open": "empty-flow", "flow-views": {} },
       });
       await shotPair("empty");
     });
