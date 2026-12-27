@@ -57,6 +57,7 @@ test("Retry sends only the failed read", async ({ app, api }) => {
   await expect(app.root.locator('[data-block-id="item"]')).toContainText("Recovered item");
   expect(api.calls).toEqual(["GET /local/people/7", "GET /local/people", "GET /local/people/7"]);
 });
+
 test("Undo discard preserves a new draft", async ({ app }) => {
   await app.page.setViewportSize({ width: 1280, height: 820 });
   await app.open({ section: "tools", tools: [tool] });
@@ -74,7 +75,6 @@ test("Undo discard preserves a new draft", async ({ app }) => {
   await app.page.locator(".toast").getByRole("button", { name: "Undo", exact: true }).click();
   await expect(app.root.locator('[data-block-id="item"]')).toContainText("Second draft");
 });
-
 
 test("a refused Save and finish leaves the draft open and available to retry", async ({ app }) => {
   await app.page.setViewportSize({ width: 1280, height: 820 });
@@ -128,3 +128,47 @@ test("drag data from a removed or different call does not create a disconnected 
   await expect(blocks).toHaveCount(count);
 });
 
+test("an older saved answer read on entry cannot replace a completed editing lookup", async ({ app, api }) => {
+  api.on("GET /local/people/7", { json: { name: "Original saved result" } });
+  api.on("GET /local/people/8", { json: { name: "New result while editing" } });
+  await app.page.clock.install();
+  await app.page.setViewportSize({ width: 1280, height: 820 });
+  await app.open({ section: "tools", tools: [tool] });
+  await app.root.getByRole("button", { name: "Look up", exact: true }).click();
+  await expect(app.root.getByRole("button", { name: /Recent lookups \(1\)/ })).toBeVisible();
+  await app.goTo("Runs");
+  await app.page.clock.fastForward(121_000);
+  await app.page.waitForTimeout(150);
+  await app.page.evaluate(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(IDBRequest.prototype, "onsuccess")!;
+    const delayed: (() => void)[] = [];
+    Reflect.set(window, "reviewDelayedReads", delayed);
+    Reflect.set(window, "reviewResumeReads", () => {
+      Object.defineProperty(IDBRequest.prototype, "onsuccess", descriptor);
+      for (const callback of delayed.splice(0)) callback();
+    });
+    Object.defineProperty(IDBRequest.prototype, "onsuccess", {
+      ...descriptor,
+      set(this: IDBRequest, handle: ((event: Event) => void) | null) {
+        const stores = this.transaction?.objectStoreNames;
+        if (handle && this.source instanceof IDBObjectStore && this.source.name === "runs" && stores?.contains("pieces") && this.transaction?.mode === "readonly") {
+          descriptor.set!.call(this, (event: Event) => delayed.push(() => handle.call(this, event)));
+        } else {
+          descriptor.set!.call(this, handle);
+        }
+      },
+    });
+  });
+  await app.goTo("Library");
+  await app.root.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect.poll(() => app.page.evaluate(() => Reflect.get(window, "reviewDelayedReads").length)).toBeGreaterThan(0);
+  const input = app.root.getByRole("textbox", { name: "Item ID" });
+  await input.fill("8");
+  await input.press("Enter");
+  const card = app.root.locator('[data-block-id="item"]');
+  await expect(card).toContainText("New result while editing");
+  await app.page.evaluate(() => Reflect.get(window, "reviewResumeReads")());
+  await app.page.waitForTimeout(150);
+  expect(api.calls).toEqual(["GET /local/people/7", "GET /local/people/8"]);
+  await expect(card).toContainText("New result while editing");
+});

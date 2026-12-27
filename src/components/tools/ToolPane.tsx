@@ -225,12 +225,15 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
     if (Object.keys(useState.results).length > 0) {
       if (useState.releasedFrom !== null) {
         const releasedId = useState.releasedFrom;
+        const before = buildSession.getState();
+        let live = true;
         void getLookup(releasedId).then((rec) => {
-          if (!rec || !buildingRef.current || toolRef.current.id !== tool.id) return;
+          if (!live || !rec || !buildingRef.current || toolRef.current.id !== tool.id || buildSession.getState() !== before) return;
           const envs = loadEnvironments();
           const resolved = resolveToolEnvironment(toolRef.current, envs, getActiveEnvironmentId());
           buildSession.show(rec, envs, resolved.usable ? (resolved.environment?.id ?? null) : undefined);
         });
+        return () => { live = false; };
       } else {
         buildSession.seed(useState);
       }
