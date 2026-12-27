@@ -100,6 +100,22 @@ test("a use whose last run failed says why", async ({ app, api }) => {
   await app.shot("failed-use");
 });
 
+test("the newest CSV run of the request is listed, and opens", async ({ app, api }) => {
+  answers(api);
+  await app.open(seed);
+  await openRequest(app);
+  await app.command("Run with CSV");
+  await app.root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
+  await app.root.getByRole("button", { name: "Run 2 requests" }).click();
+  await expect.poll(() => api.calls.length).toBe(2);
+  await app.root.getByRole("button", { name: "Edit request" }).click();
+  const row = region(app).getByRole("listitem").filter({ hasText: "people.csv" });
+  await expect(row).toContainText("Run over 2 rows on Local. Passed today");
+  await app.shot("csv-run-use");
+  await row.getByRole("button", { name: "Open run people.csv" }).click();
+  await expect(app.page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: /^Runs/ })).toHaveAttribute("aria-current", "page");
+});
+
 test("Save shows no dialog, says who uses the request, and every use sends the new one", async ({ app, api }) => {
   answers(api);
   await app.open(seed);
@@ -248,6 +264,8 @@ for (const theme of ["light", "dark"] as const)
       await app.shot(`save-bar-${tag}`);
       await app.page.keyboard.press("Escape");
       await app.page.keyboard.press("Control+s");
+      await toast(app).getByRole("button", { name: "Dismiss" }).click();
+      await expect(toast(app)).toHaveCount(0);
       await openRequest(app, "Lonely");
       if ((await toggle.count()) && (await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
       await app.shot(`unused-${tag}`);

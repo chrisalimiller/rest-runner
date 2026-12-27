@@ -762,6 +762,8 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     return onRunSaved((kind) => kind === "csv" && refreshRuns());
   }, [refreshRuns]);
   const runDelete = useDeferredDelete(deleteRun, refreshRuns);
+  /** The same list between renders, so Where this request is used does not index it at each key press. */
+  const shownRuns = useMemo(() => runs.filter((r) => !runDelete.hidden.has(r.id)), [runs, runDelete.hidden]);
 
   useEffect(() => {
     write("tabs");
@@ -1277,7 +1279,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
 
   return {
     tabs, applyTabs, runtime, patchRuntime, showRequest, leaveRun, openRun, deleteRunWithUndo,
-    history, runs: runs.filter((r) => !runDelete.hidden.has(r.id)), clearHistory, openSend,
+    history, runs: shownRuns, clearHistory, openSend,
     environments, setEnvironments, activeEnvId, activeEnv, envVars, sendVars, scriptVars, changeScriptVar,
     openItem, bringBack, patchPlace, guardTool, leavingTool, setLeavingTool,
     dirtyIds, busyIds, dropTab, activeTabId: () => tabsRef.current.activeId, activateTab, openNewTab, closeTabById, closeOtherTabs, closeSavedTabs, reopenLast, revealTab,
