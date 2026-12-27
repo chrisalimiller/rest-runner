@@ -501,12 +501,12 @@ function collectForTargets(
     }
   }
 
-  // Keep the newest run per distinct CSV file (by csvId or csvName), newest first.
+  // A CSV identity describes its data. Files with the same rows can have different names.
   rawCsv.sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt));
   const seenCsv = new Set<string>();
   const csvRuns: CsvRunUse[] = [];
   for (const { run, viaExample } of rawCsv) {
-    const csvKey = `${run.requestId ?? ""}\n${run.csvId || run.csvName}`;
+    const csvKey = JSON.stringify([run.requestId, run.csvName, run.csvId]);
     if (seenCsv.has(csvKey)) continue;
     seenCsv.add(csvKey);
     csvRuns.push({

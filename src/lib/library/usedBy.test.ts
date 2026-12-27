@@ -212,6 +212,12 @@ describe("usedBy", () => {
     expect(withExamples.toolCalls.filter((t) => t.viaExample?.id === "r-echo-404")).toHaveLength(1);
   });
 
+  it("keeps the newest use of each CSV name even if the rows match a different file", () => {
+    const { library, runs } = makeFixture();
+    const other = { ...runs[1], id: "run-other", csvName: "customers.csv", startedAt: "2026-12-27T05:00:00.000Z" };
+    expect(usedBy(library, "r-echo", { csvRuns: [...runs, other] }).csvRuns.map((run) => run.runId)).toEqual(["run-other", "run-new"]);
+  });
+
   it("finds implicit flow takes when an earlier step keeps a variable read by the request", () => {
     const { library } = makeFixture();
     const f = library.flows[0];
