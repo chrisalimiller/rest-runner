@@ -97,7 +97,8 @@ test("R19 discards only the target draft and restores it from another tab", asyn
 
 test("R07 navigates and expands the collection tree with arrows", async ({ app }) => {
   await app.open();
-  const collection = app.root.locator(".tree-main").filter({ hasText: "People" }).first();
+  // The only collection of a project has no row of its own, so its requests are right under the project.
+  const collection = app.root.locator(".tree-main").filter({ hasText: "My project" }).first();
   await collection.focus();
   if (await collection.getAttribute("aria-expanded") === "false") await collection.click();
   await collection.press("ArrowDown");
@@ -105,7 +106,7 @@ test("R07 navigates and expands the collection tree with arrows", async ({ app }
   const tree = app.root.getByRole("tree");
   await expect(tree.getByRole("treeitem", { name: /Get person/ })).toBeFocused();
   await app.page.keyboard.press("ArrowLeft");
-  await expect(tree.getByRole("treeitem", { name: /^People/ })).toBeFocused();
+  await expect(tree.getByRole("treeitem", { name: /^My project/ })).toBeFocused();
   await app.page.keyboard.press("ArrowLeft");
   await expect(tree.getByRole("treeitem", { name: /Get person/ })).toHaveCount(0);
   await app.page.keyboard.press("ArrowRight");
