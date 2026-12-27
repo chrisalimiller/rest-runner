@@ -806,7 +806,8 @@ function buildUpdatedNode(
         if (!Number.isInteger(minutes) || minutes < 1) return { ok: false, why: "Enter at least 1 minute." };
         return { ok: true, node: { ...node, enabled, schedule: { kind: "interval", minutes } } };
       }
-      const time = fields.time || "09:00";
+      const time = fields.time;
+      if (!time) return { ok: false, why: "Enter a time." };
       if (kind === "weekdays") {
         const days = node.schedule.kind === "weekdays" ? node.schedule.days : [1, 2, 3, 4, 5];
         return { ok: true, node: { ...node, enabled, schedule: { kind: "weekdays", time, days } } };

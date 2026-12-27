@@ -151,3 +151,12 @@ test("a CSV that is read while the flow runs waits for the person", async ({ app
   await editor(app).getByRole("button", { name: "Done" }).click();
   await expect(step(app, 1)).toContainText("new.csv");
 });
+
+test("a cleared schedule time keeps the saved time and says what is missing", async ({ app }) => {
+  const timer: FlowNode = { id: "timer", type: "schedule", position: at, schedule: { kind: "daily", time: "22:30" }, enabled: true, environmentId: "local" };
+  await open(app, [flowOf([timer, run("plain", "plain")], [["start", "next", "plain"], ["timer", "next", "plain"]])]);
+  await app.root.locator(".step-trigger-row").nth(1).getByRole("button").first().click();
+  await editor(app).locator("input[type=time]").fill("");
+  await expect(editor(app)).toContainText("Enter a time.");
+  expect((await stored(app)).nodes[1]).toMatchObject({ schedule: { kind: "daily", time: "22:30" } });
+});
