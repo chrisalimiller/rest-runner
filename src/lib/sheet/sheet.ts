@@ -229,10 +229,20 @@ export function replaceRows(sheet: Sheet, table: RowTable): Sheet {
 export function appendTable(sheet: Sheet, table: RowTable): Sheet {
   if (!hasRows(sheet)) return replaceRows(sheet, table);
   const here = new Map(sheet.columns.map((c, i) => [c.name, i]));
-  const fresh = table.columns.filter((name) => !here.has(name));
+  const used = new Set<number>();
+  const fresh: string[] = [];
+  const places: number[] = [];
+  for (const name of table.columns) {
+    const existing = here.get(name);
+    if (existing !== undefined && !used.has(existing)) {
+      used.add(existing);
+      places.push(existing);
+    } else {
+      places.push(sheet.columns.length + fresh.length);
+      fresh.push(name);
+    }
+  }
   const columns = [...sheet.columns, ...newColumns(sheet.columns, fresh)];
-  fresh.forEach((name, i) => here.set(name, sheet.columns.length + i));
-  const places = table.columns.map((name) => here.get(name)!);
   const rows = table.rows.map((cells) => {
     const out: SavedCell[] = Array.from({ length: columns.length }, () => "");
     places.forEach((to, from) => (out[to] = cells[from] ?? ""));
