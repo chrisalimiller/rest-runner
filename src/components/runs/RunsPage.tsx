@@ -11,6 +11,7 @@ import {
   deferDeleteRuns,
   getStoredRun,
   hasSuiteListings,
+  isRunClearing,
   listPinnedRuns,
   listRunPage,
   listRunPageByKind,
@@ -121,6 +122,7 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
   const [storageError, setStorageError] = useState<string | null>(null);
   const loadedSource = useRef<"all" | RunKind | "pinned" | null>(null);
   const dirtyWhileHidden = useRef(false);
+  const removedWhileHidden = useRef(false);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingSelectId, setPendingSelectId] = useState<string | null>(null);
@@ -226,8 +228,12 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
   useEffect(() => {
     if (!active) return;
     const force = loadedSource.current === null || dirtyWhileHidden.current;
+    const removed = removedWhileHidden.current;
     dirtyWhileHidden.current = false;
-    if (force && loadedSource.current === sourceFor(filter) && pagesRef.current.length > PAGE_SIZE) {
+    removedWhileHidden.current = false;
+    if (removed) {
+      void fetchFirstPage(filter, true, Math.max(PAGE_SIZE, pagesRef.current.length + 1));
+    } else if (force && loadedSource.current === sourceFor(filter) && pagesRef.current.length > PAGE_SIZE) {
       void mergeTopPage(filter);
     } else {
       void fetchFirstPage(filter, force);
@@ -244,9 +250,15 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
       void mergeTopPage(filter);
       refreshPinnedCount();
     };
-    const onRemoved = () => {
+    const onRemoved = (removed?: readonly string[]) => {
+      setSubview((cur) => {
+        if (!cur) return cur;
+        const id = cur.saved.run.id;
+        return isRunClearing(id) || removed?.includes(id) ? null : cur;
+      });
       if (!active) {
         dirtyWhileHidden.current = true;
+        removedWhileHidden.current = true;
         return;
       }
       // One more than is loaded: a run that Undo brought back must not push the last one out.
@@ -483,6 +495,7 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
     const olderThan30d = Date.parse(stored.keptFrom) < Date.now() - RUN_LIMITS.ageMs;
     if (olderThan30d) {
       const deferred = deferDeleteRuns([stored.id], false);
+      if (deferred.count === 0) return;
       const name = currentMasker()(stored.summary.subject.name || "Run");
       setPages((prev) => prev.filter((r) => r.id !== stored.id));
       toast.show({
@@ -521,6 +534,7 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
       : `Deleted "${name}"`;
 
     const deferred = deferDeleteRuns([stored.id], false);
+    if (deferred.count === 0) return;
     setPages((prev) => prev.filter((r) => r.id !== stored.id));
     if (subview?.saved.run.id === stored.id) setSubview(null);
     toast.show({

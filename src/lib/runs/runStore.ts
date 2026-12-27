@@ -789,8 +789,9 @@ export async function runUsage(): Promise<RunUsage> {
   const db = await openRuns();
   const [free, kept] = await Promise.all([removable(db), pinned(db)]);
   const left = free.filter((c) => !clearing.has(c.id));
+  const keptLeft = kept.filter((c) => !clearing.has(c.id));
   const total = (list: readonly Candidate[]) => list.reduce((n, c) => n + c.bytes, 0);
-  return { runs: left.length + kept.length, bytes: total(left) + total(kept), pinnedRuns: kept.length, pinnedBytes: total(kept) };
+  return { runs: left.length + keptLeft.length, bytes: total(left) + total(keptLeft), pinnedRuns: keptLeft.length, pinnedBytes: total(keptLeft) };
 }
 
 /** Runs that were cleared and can still be brought back. No list shows them. */
@@ -801,6 +802,9 @@ const listeners = new Set<(removed?: readonly string[]) => void>();
 
 /** True while `id` is hidden by a pending delete or Clear whose Undo is still open. */
 export const isRunClearing = (id: string): boolean => clearing.has(id);
+
+/** True while a suite-in-flow listing is hidden by a pending delete whose Undo is still open. */
+export const isListingClearing = (runId: string, step: number): boolean => clearingListings.has(listingKey(runId, step));
 
 const changed = (removed?: readonly string[]) => [...listeners].forEach((l) => l(removed));
 
@@ -864,6 +868,7 @@ export function deferDeleteListing(runId: string, step: number): Pick<ClearedRun
   return {
     undo,
     commit: async () => {
+      deferredBatches.delete(token);
       try {
         await deleteListing(runId, step);
       } finally {

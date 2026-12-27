@@ -41,8 +41,8 @@ export function useDeferredDelete(refresh: () => void, defer: (id: string) => { 
       toast.show({
         message,
         onUndo: () => {
-          deletion.undo();
           settle();
+          deletion.undo();
         },
         onExpire: () =>
           void deletion.commit().finally(() => {

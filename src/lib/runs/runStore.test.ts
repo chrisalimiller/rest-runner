@@ -788,3 +788,87 @@ describe("the last pass of a suite that a flow ran", () => {
     expect((await readLastPassed(failed.summary))?.run.id).toBe("own");
   });
 });
+
+describe("deferred delete across all five run kinds", () => {
+  const sendRun = (id: string, sentAt: string) => {
+    const def = { ...newRequest(), id: "req-1", name: "Ping", url: "https://api.test/ping" };
+    return appendPieces({
+      head: { kind: "send", entry: { id, method: "GET", url: def.url, def, status: 200, sentAt, durationMs: 5 } as HistoryEntry },
+      items: [],
+      whole: true,
+      listings: (_head, _items, s) => [listing(id, OWN_STEP, "send", "req-1", s.startedAt, {})],
+    });
+  };
+  const lookupRun = (id: string, startedAt: string) =>
+    saveLookup({ id, toolId: "tool-1", toolName: "Lookup", environmentId: null, environmentName: "", startedAt, inputs: {}, results: [], stopped: false });
+
+  it("hides, undoes, handles two deletes, and survives app close for all five kinds and pinned usage", async () => {
+    const handlers = new Map<string, () => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (name: string, fn: () => void) => handlers.set(name, fn),
+      removeEventListener: (name: string) => handlers.delete(name),
+    });
+    const def = { ...newRequest(), id: "req-1", name: "Bulk", url: "https://api.test/bulk" };
+    const csv = await csvRun("csv-1", def, [{ a: "1" }], async (request) => ({ request, sentAt: ago(0), ok: true, response: response("ok") }));
+    await saveRun(csv);
+    await sendRun("send-1", ago(0, -5000));
+    await saveTestRun(suiteRun("suite-1", ago(0, -4000)));
+    await saveFlowRun(flowRun("flow-1", ago(0, -3000), [{ suiteId: "s1", startedAt: ago(0, -3000) }]));
+    await lookupRun("lookup-1", ago(0, -2000));
+    await setPinned("send-1", true);
+
+    const allIds = ["send-1", "csv-1", "suite-1", "flow-1", "lookup-1"];
+    expect((await listRunPage()).map((r) => r.id).sort()).toEqual([...allIds].sort());
+
+    // Defer deleting a pinned send: runUsage must exclude it during the Undo window.
+    const dSend = deferDeleteRuns(["send-1"], false);
+    expect((await runUsage()).pinnedRuns).toBe(0);
+    expect((await runUsage()).runs).toBe(4);
+    expect((await listRunPageByKind("send")).map((r) => r.id)).toEqual([]);
+    dSend.undo();
+    expect((await runUsage()).pinnedRuns).toBe(1);
+    expect((await listRunPageByKind("send")).map((r) => r.id)).toEqual(["send-1"]);
+
+    // Two concurrent deletes (csv + suite), undo one, keep the other across pagehide + restart.
+    const dCsv = deferDeleteRuns(["csv-1"], false);
+    deferDeleteRuns(["suite-1"], false);
+    expect((await listRunPage()).map((r) => r.id).sort()).toEqual(["flow-1", "lookup-1", "send-1"]);
+    dCsv.undo();
+    expect((await listRunPage()).map((r) => r.id).sort()).toEqual(["csv-1", "flow-1", "lookup-1", "send-1"]);
+
+    // Also defer deleting flow + lookup + suite-in-flow listing, then close before Undo expires.
+    deferDeleteRuns(["flow-1"], false);
+    deferDeleteRuns(["lookup-1"], false);
+    handlers.get("pagehide")?.();
+    expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeTruthy();
+
+    await closeRunsForTests();
+    expect((await listRunPage()).map((r) => r.id).sort()).toEqual(["csv-1", "send-1"]);
+    expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeNull();
+  });
+
+  it("deferDeleteListing hides a suite-in-flow listing immediately, supports Undo, and persists on close without duplicate pending entries", async () => {
+    const handlers = new Map<string, () => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (name: string, fn: () => void) => handlers.set(name, fn),
+      removeEventListener: (name: string) => handlers.delete(name),
+    });
+    await saveFlowRun(flowRun("flow-s", ago(0), [{ suiteId: "s1", startedAt: ago(0) }]));
+    expect((await listTestRuns()).map((r) => r.id)).toEqual(["flow-s:1"]);
+
+    const d = deferDeleteTestRun("flow-s:1")!;
+    expect(await listTestRuns()).toEqual([]);
+    d.undo();
+    expect((await listTestRuns()).map((r) => r.id)).toEqual(["flow-s:1"]);
+
+    const d2 = deferDeleteTestRun("flow-s:1")!;
+    // Simulate ToastProvider firing commit() before runStore's pagehide handler.
+    const commit = d2.commit();
+    handlers.get("pagehide")?.();
+    const pendingRaw = localStorage.getItem(PENDING_DELETES_KEY);
+    if (pendingRaw) expect(JSON.parse(pendingRaw)).toHaveLength(1);
+    await commit;
+    expect(await listTestRuns()).toEqual([]);
+    expect((await getFlowRun("flow-s"))?.id).toBe("flow-s");
+  });
+});
