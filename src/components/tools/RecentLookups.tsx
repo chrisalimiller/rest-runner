@@ -17,14 +17,14 @@ interface Props {
 
 /** A tool's saved lookups, and whether it keeps them. */
 export function RecentLookups({ recents, activeId, onOpen, onClear, keeps, onKeep }: Props) {
-  const { open, close, box, button } = usePopover();
+  const { open, close, box, place, button } = usePopover();
   return (
     <div className="popover-host" ref={box}>
       <button type="button" className="link-btn recent-toggle" {...button}>
         Recent lookups{recents.length > 0 ? ` (${recents.length})` : ""}
       </button>
       {open && (
-        <div className="popover-panel" role="dialog" aria-label="Recent lookups">
+        <div className="popover-panel" role="dialog" aria-label="Recent lookups" style={place}>
           {recents.length === 0 && <p className="muted small nav-empty">{keeps ? "Lookups you run show up here." : "This tool keeps no history."}</p>}
           <div className="popover-rows">
             {recents.map((r) => (

@@ -9,13 +9,17 @@ import { sourceLabel, type TestRunSummary } from "../lib/testing/testRun";
 import { CheckIcon, ClockIcon, CrossIcon } from "./shell/Icons";
 import { usePopover } from "./usePopover";
 
+interface Count {
+  text: string;
+  tone: "ok" | "bad" | "muted";
+}
+
 /** One run in the list of the item it ran. */
 interface Row {
   id: string;
   startedAt: string;
-  /** "passed", "2 failed", "stopped". */
-  text: string;
-  tone: "ok" | "bad" | "muted";
+  /** "4 passed" and "2 failed", or how a flow ended. */
+  counts: Count[];
   /** Started by a schedule or a flow. */
   from?: string;
 }
@@ -23,15 +27,17 @@ interface Row {
 const suiteRow = (r: TestRunSummary): Row => ({
   id: r.id,
   startedAt: r.startedAt,
-  text: r.failed > 0 ? `${r.failed} failed, ${r.passed} passed` : r.end === "completed" ? `${r.passed} passed` : "stopped",
-  tone: r.failed > 0 ? "bad" : r.end === "completed" ? "ok" : "muted",
+  counts: [
+    ...(r.passed > 0 || (r.end === "completed" && r.failed === 0) ? [{ text: `${r.passed} passed`, tone: "ok" } as const] : []),
+    ...(r.failed > 0 ? [{ text: `${r.failed} failed`, tone: "bad" } as const] : []),
+    ...(r.end === "completed" ? [] : [{ text: "stopped", tone: "muted" } as const]),
+  ],
   from: r.source ? sourceLabel(r.source) ?? undefined : undefined,
 });
 const flowRow = (r: FlowRunSummary): Row => ({
   id: r.id,
   startedAt: r.startedAt,
-  text: flowEndLabel(r),
-  tone: r.end === "failed" ? "bad" : r.end === "cancelled" ? "muted" : "ok",
+  counts: [{ text: flowEndLabel(r), tone: r.end === "failed" ? "bad" : r.end === "cancelled" ? "muted" : "ok" }],
   from: r.trigger === "manual" ? undefined : "Scheduled",
 });
 
@@ -45,7 +51,7 @@ interface Props {
 
 /** The saved runs of one suite or flow. Each opens its report in the item's tab. */
 export function EarlierRuns({ kind, itemId, hidden, onOpen }: Props) {
-  const { open, close, box, button } = usePopover();
+  const { open, close, box, place, button } = usePopover();
   const [rows, setRows] = useState<Row[] | null>(null);
   useEffect(() => {
     if (!open) return;
@@ -71,7 +77,7 @@ export function EarlierRuns({ kind, itemId, hidden, onOpen }: Props) {
         Earlier runs
       </button>
       {open && (
-        <div className="popover-panel" role="dialog" aria-label="Earlier runs">
+        <div className="popover-panel" role="dialog" aria-label="Earlier runs" style={place}>
           {rows !== null && shown.length === 0 && <p className="muted small nav-empty">No saved runs yet.</p>}
           <div className="popover-rows">
             {shown.map((r) => (
@@ -93,10 +99,12 @@ export function EarlierRuns({ kind, itemId, hidden, onOpen }: Props) {
                     </>
                   )}
                 </span>
-                <span className={`run-count tone-${r.tone}`}>
-                  {r.tone === "bad" ? <CrossIcon size={10} /> : r.tone === "ok" ? <CheckIcon size={11} /> : null}
-                  {r.text}
-                </span>
+                {r.counts.map((c) => (
+                  <span key={c.tone} className={`run-count tone-${c.tone}`}>
+                    {c.tone === "bad" ? <CrossIcon size={10} /> : c.tone === "ok" ? <CheckIcon size={11} /> : null}
+                    {c.text}
+                  </span>
+                ))}
               </button>
             ))}
           </div>

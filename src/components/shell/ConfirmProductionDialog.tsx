@@ -40,7 +40,8 @@ export function ConfirmProductionDialog({ envName, what, targetName, note, reque
           <button className="secondary" onClick={onCancel} autoFocus>
             Cancel
           </button>
-          <button className="secondary production-confirm-send" onClick={onConfirm}>
+          {/* The second click of a double click on the button that asked can land here. It is not an answer. */}
+          <button className="secondary production-confirm-send" onClick={(e) => e.detail < 2 && onConfirm()}>
             {what} {relation} <bdi>{envName}</bdi>
           </button>
         </div>
