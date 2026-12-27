@@ -274,6 +274,13 @@ const emptyLib = (): LibraryState => ({
 describe("cause.ts", () => {
   const env = { environmentId: "env-sample", environmentName: "Sample", values: { baseUrl: "https://api.test" }, withheld: ["apiKey"] };
 
+  it("does not call the values of a suite case row values", () => {
+    const saved = makeSuiteRun("su-values", true, T1, env);
+    const [item] = saved.items as CaseResult[];
+    const withVars = { ...saved, items: [{ ...item, vars: { baseUrl: "https://api.test" } }] };
+    expect(extractFailure(withVars)).toMatchObject({ valuesLabel: "Values" });
+  });
+
   it("extracts the first failure with sent, values and answer for all five kinds", () => {
     expect(extractFailure(makeSend("s1", 404, T1, env))).toMatchObject({ headline: "Returned 404", sent: "GET /people", answer: '{"error":"missing"}' });
     expect(extractFailure(makeCsv("c1", true, T1, env, ["apiKey"]))).toMatchObject({
