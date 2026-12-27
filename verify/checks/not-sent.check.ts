@@ -91,7 +91,7 @@ test("a run saved before rows recorded whether they were sent claims nothing abo
   await app.start();
   await app.page.getByText("Create order", { exact: true }).first().click();
   await app.root.getByRole("combobox", { name: "Earlier sends of this request" }).click();
-  await app.root.getByRole("option", { name: /Batch/ }).click();
+  await app.root.getByRole("option", { name: /Rows/ }).click();
   await expect(app.root.locator(".stat").first()).toBeVisible();
   const card = await text(app.root.locator(".stat").first());
   const chips = await text(app.root.locator(".explorer-meta"));
