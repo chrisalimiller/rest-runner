@@ -61,7 +61,7 @@ Different flows can run at the same time (for example, a scheduled flow while yo
 
 In a Run case or Run suite step's settings, **Open in Testing** switches to Testing with that suite open, and that case when the step has one. In a Run request step's settings, **Open in Requests** opens the saved request. Testing shows the other direction: **Used by N flows** on a suite, and in a case's ⋯ menu.
 
-Run steps point at the **live** case, suite or request, by id. They do not copy it, so editing a case in Testing changes what the flow runs. A step whose item was deleted shows a warning, and the flow won't start until it is fixed. Each run uses the items as they are when the run starts.
+Run steps point at the **live** case, suite or request, by id. They do not copy it, so editing a case in Testing changes what the flow runs. A step whose item was deleted shows a warning, and the flow won't start until it is fixed. A case follows its saved request in the same way (see [Where the request comes from](testing.md#where-the-request-comes-from)). Each run uses the items as they are when the run starts.
 
 ## Wires and order
 
@@ -209,7 +209,7 @@ A run you start yourself asks first when its environment has **Production enviro
 
 **Export** in the Flows list saves every flow to one JSON file; **Export** above the canvas saves only the open flow. The file also carries the suites and saved requests the flows run, so it works on another computer.
 
-**Import** reads such a file. A flow, suite or saved request with the same id as one you have replaces it; everything else is added. Saved requests go back into a collection and folders with the same names, made if they are missing. The message after the import says how many of each were added and updated. Imported schedules are turned off, including when an existing flow is replaced. A flow with captured values is written as file version 4, which older app versions cannot import. Review the flow, then enable each schedule locally. A schedule keeps the environment it pinned; if no environment with that id exists on this computer, the step shows an error until you pick a local one. Schedule history is not in the file.
+**Import** reads such a file. A flow, suite or saved request with the same id as one you have replaces it; everything else is added. Saved requests go back into a collection and folders with the same names, made if they are missing. A saved request that only a test case in the file uses stays as it is here, and the case keeps what is different. The message after the import says how many of each were added and updated, and how many requests stay as they are. Imported schedules are turned off, including when an existing flow is replaced. A flow with captured values is written as file version 4, which older app versions cannot import. Review the flow, then enable each schedule locally. A schedule keeps the environment it pinned; if no environment with that id exists on this computer, the step shows an error until you pick a local one. Schedule history is not in the file.
 
 ## Quick open
 
