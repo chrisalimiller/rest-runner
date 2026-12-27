@@ -511,7 +511,6 @@ test("suite Last run asks for suite:<id> beyond 500 other runs, and Earlier send
 });
 
 // ---- Before / After pictures for lane "runs-page" ----
-// On --base (before Runs exists), each picture shows where a person had to look until now.
 
 for (const theme of ["light", "dark"] as const) {
   for (const [width, height] of [

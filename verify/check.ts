@@ -80,7 +80,10 @@ export class App {
     const here = (await tabs.count()) > 0 ? await tabs.locator('[data-tab-id]:has([aria-selected="true"]), [data-tab-id][aria-selected="true"]').first().getAttribute("data-tab-id") : null;
     if (here) this.lastTab.set(kindOf(here), here);
     const kind = { Requests: "request", Testing: "suite", Flows: "flow", Tools: "tool" }[name];
-    const editor = this.page.locator({ request: "#request-panel, .full-view", suite: ".testing-mode", flow: ".flows-layout", tool: ".tools-layout" }[kind]!);
+    const editors = { request: ".requests-main", suite: ".testing-mode", flow: ".flows-layout", tool: ".tools-layout" };
+    const editor = this.page.locator(editors[kind as keyof typeof editors]);
+    // One of them is always there, once the page is.
+    await expect(this.page.locator(Object.values(editors).join(", ")).filter({ visible: true }).first()).toBeVisible();
     if (await editor.first().isVisible()) return;
     const last = tabs.locator(`[data-tab-id="${this.lastTab.get(kind)}"]`);
     const tab = (await last.count()) > 0 ? last : tabs.locator(kind === "request" ? '[data-tab-id]:not([data-tab-id*=":"])' : `[data-tab-id^="${kind}:"]`).first();

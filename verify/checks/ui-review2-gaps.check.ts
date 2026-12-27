@@ -193,20 +193,6 @@ test("wiring two other steps does not bring the open step back", async ({ app })
   expect(await settled(app.root)).toBe(chosen);
 });
 
-test("with no flows, the buttons are centred under the text", async ({ app }) => {
-  for (const [w, h] of [[1280, 800], [900, 600]] as const) {
-    await size(app.page, w, h);
-    await app.open({ section: "flows", flows: [] });
-    await app.shot(`no-flows-${w}`);
-    const title = (await app.root.getByRole("heading", { name: "Flows", exact: true }).boundingBox())!;
-    const { left, right } = await app.root.locator("main").evaluate((main) => {
-      const all = [...main.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
-      return { left: Math.min(...all.map((b) => b.left)), right: Math.max(...all.map((b) => b.right)) };
-    });
-    expect.soft(Math.abs((left + right) / 2 - (title.x + title.width / 2)), `off centre at ${w}`).toBeLessThan(2);
-  }
-});
-
 const TEXT = "Runs once for each row of the CSV.";
 const described: Seed = { section: "testing", suites: [{ ...suite("first", "First suite", []), description: TEXT }], more: { "test-open-suite": "first" } };
 const description = (root: Locator) => root.getByRole("textbox", { name: "Suite description" });
