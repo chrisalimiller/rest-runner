@@ -1,0 +1,45 @@
+import { collections, expect, request, saved, test, type App, type Seed } from "../check";
+import { addRows, csvFile, grid, openAnswer } from "../sheet";
+
+async function open(app: App, seed: Partial<Seed> = {}) {
+  const item = saved(request("get-thing", "{{baseUrl}}/things?value={{item}}", { name: "Get thing" }));
+  await app.open({ collections: [{ ...collections[0], items: [item] }], ...seed });
+  await app.openItem("Get thing");
+}
+
+test("the selection and filtered send buttons count only rows that will be sent", async ({ app, api }) => {
+  api.on("GET /local/things", { json: {} });
+  await open(app);
+  await addRows(app, csvFile("item,note\na,\nb,withheld\nc,other"));
+  await app.page.getByRole("button", { name: "Column note", exact: true }).click();
+  await app.page.getByRole("menuitem", { name: "Do not save its values" }).click();
+  const notice = app.page.locator(".rs-notices");
+  await expect.poll(async () => await app.page.evaluate(async () => {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open("rest-runner-sheets");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const get = db.transaction("chunks").objectStore("chunks").getAll();
+        get.onsuccess = () => { db.close(); resolve(JSON.stringify(get.result)); };
+        get.onerror = () => { db.close(); reject(get.error); };
+      };
+    });
+  })).toContain('"withheld":true');
+  await app.start();
+  await expect(notice).toContainText("Row 2 needs note again");
+  await grid(app).focus();
+  await app.page.keyboard.press("Control+a");
+  const selected = app.page.getByRole("group", { name: "Rows", exact: true }).getByRole("button", { name: /^Send \d+ rows?$/ });
+  const selectedLabel = await selected.innerText();
+  await selected.click();
+  await expect.poll(() => api.calls.length).toBe(1);
+  expect(api.calls).toEqual(["GET /local/things?value=a"]);
+  expect(selectedLabel).toBe("Send 1 row");
+  await app.page.getByRole("button", { name: "Clear", exact: true }).click();
+  await app.page.getByRole("button", { name: /^Show:/ }).click();
+  await app.page.getByRole("menuitemradio", { name: /^Rows not sent/ }).click();
+  const shown = app.page.getByRole("group", { name: "Rows", exact: true }).getByRole("button", { name: "Send 0 rows", exact: true });
+  await expect(shown).toHaveAttribute("aria-disabled", "true");
+  expect(api.calls).toHaveLength(1);
+});
