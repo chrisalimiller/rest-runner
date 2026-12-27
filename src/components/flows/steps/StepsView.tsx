@@ -196,10 +196,12 @@ export function StepsView({
       if (!node || effectiveLocked) return;
       // A click elsewhere keeps the change: a new kept value, value or check that is complete is added.
       const open = flowViews.get(flowId).stepsDraft.editor;
+      // Its own chip again: Escape still goes back to how the step was when the editor opened.
+      if (open?.nodeId === nodeId && open.field === field && open.itemId === itemId) return;
       const owner = open && nodeById.get(open.nodeId);
       const adding = open && open.itemId === undefined && (open.field === "keep" || open.field === "take" || open.field === "assertion");
       let now = flow;
-      if (owner && adding && !open.error && (open.nodeId !== nodeId || open.field !== field || itemId !== undefined)) {
+      if (owner && adding && !open.error) {
         const typed = Object.entries(initialInlineFields(owner, open.field)).some(([key, value]) => open.fields[key] !== value);
         const built = typed ? buildUpdatedNode(owner, open.field, undefined, open.fields) : null;
         const valid = built?.ok ? validateNodeUpdate(flow, built.node, items, environmentIds) : null;

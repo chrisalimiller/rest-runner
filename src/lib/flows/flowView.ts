@@ -25,6 +25,8 @@ export interface StepsInlineDraft {
       changed: boolean;
       /** Something else changed the flow as well, so only this editor's part can be put back. */
       mixed: boolean;
+      /** Left with Escape: a file that is still being read is not used. */
+      left?: boolean;
     };
   } | null;
   /** Active composer text by serialized place key (e.g. "bottom", "after:n1", "side:n1:failed"). */

@@ -41,7 +41,7 @@ import { FlowRunReport } from "./FlowRunReport";
 import { NodeSettings } from "./NodeSettings";
 import { StepDetailPanel } from "./steps/StepDetailPanel";
 import { StepsView } from "./steps/StepsView";
-import { initialInlineFields } from "./steps/InlineFieldEditor";
+import { buildUpdatedNode, initialInlineFields } from "./steps/InlineFieldEditor";
 import { useFlowPanelWidth } from "./useFlowPanelWidth";
 import "./flows.css";
 import "../panelsSidebarMotion.css";
@@ -174,8 +174,11 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
     const { editor } = stepsDraft;
     const before = flow.nodes.find((n) => n.id === node.id);
     if (before && editor?.nodeId === node.id && !editor.error) {
-      const opened = initialInlineFields(before, editor.field, editor.itemId);
-      if (Object.entries(editor.fields).every(([key, value]) => opened[key] === value)) set({ stepsDraft: { ...stepsDraft, editor: null } });
+      const saved = initialInlineFields(before, editor.field, editor.itemId);
+      const built = buildUpdatedNode(before, editor.field, editor.itemId, editor.fields);
+      // Text such as "5000 ms" is saved, though it is not how the step writes it.
+      const kept = Object.entries(editor.fields).every(([key, value]) => saved[key] === value) || (built.ok && JSON.stringify(built.node) === JSON.stringify(before));
+      if (kept) set({ stepsDraft: { ...stepsDraft, editor: null } });
     }
     editFlow({ ...flow, nodes: flow.nodes.map((n) => (n.id === node.id ? node : n)) }, `node:${node.id}`);
   };

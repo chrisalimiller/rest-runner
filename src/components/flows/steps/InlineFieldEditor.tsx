@@ -165,19 +165,15 @@ export function InlineFieldEditor({
   /** Escape: the step goes back to how it was when the editor opened. */
   const revert = () => {
     const opened = target.opened;
+    if (opened) opened.left = true;
     const now = findFlow(flowId);
     if (opened?.changed && now) {
       if (!opened.mixed && now === opened.last) revertTo(opened.flow, opened.stack);
       else {
-        // Put back only what this editor edits, and keep what was changed elsewhere.
-        const then = opened.flow.nodes.find((n) => n.id === node.id);
-        if (then) {
-          const retry = "retry" in then && target.field.startsWith("retry");
-          const built = retry && "retry" in node
-            ? { ok: true as const, node: { ...node, retry: then.retry } }
-            : buildUpdatedNode(node, target.field, target.itemId, initialInlineFields(then, target.field, target.itemId));
-          if (built.ok) onCommitFlow({ ...now, nodes: now.nodes.map((n) => (n.id === node.id ? built.node : n)) });
-        }
+        const find = (f: Flow) => f.nodes.find((n) => n.id === node.id);
+        const [current, last, then] = [find(now), find(opened.last), find(opened.flow)];
+        const back = current && last && then ? putBack(current, last, then, target.field, target.itemId) : current;
+        if (back !== current) onCommitFlow({ ...now, nodes: now.nodes.map((n) => (n.id === node.id ? back! : n)) });
       }
     }
     onClose();
@@ -208,6 +204,7 @@ export function InlineFieldEditor({
   /** The flow can have changed, or started, while the file was read. */
   const loadCsv = async (file: File) => {
     const next = { name: file.name, text: await file.text() };
+    if (target.opened?.left) return;
     const built = buildUpdatedNode(node, target.field, target.itemId, next);
     const running = watch(flowItem(flowId))?.running;
     const why = !built.ok ? built.why : running ? "The flow was running when the file was read. Press Done to use it." : null;
@@ -720,6 +717,53 @@ export function InlineFieldEditor({
       </div>
     </div>
   );
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** What the editor of a field can change. A loop's other settings are not in it. */
+function ownedKeys(node: FlowNode, field: string): string[] {
+  if (field.startsWith("retry")) return ["retry"];
+  if (field === "take") return ["takes"];
+  if (field === "keep") return ["keeps"];
+  if (field === "assertion") return ["assertions"];
+  switch (node.type) {
+    case "run-request": return ["requestId"];
+    case "run-suite": return ["suiteId"];
+    case "run-case": return ["suiteId", "caseId"];
+    case "if": return ["condition"];
+    case "wait": return ["ms"];
+    case "set-var": return ["name", "value"];
+    case "end-row": return ["result", "reason"];
+    case "schedule": return ["enabled", "schedule"];
+    default: return [];
+  }
+}
+
+/**
+ * `now` with this editor's part as it was in `then`. A part that is no longer as the editor left it (`last`) was
+ * changed elsewhere since, and stays. Whole values are copied, because the text of a field does not hold everything.
+ */
+export function putBack(now: FlowNode, last: FlowNode, then: FlowNode, field: string, itemId?: string): FlowNode {
+  if (now.type === "loop" && last.type === "loop" && then.type === "loop") {
+    if (!now.data || !last.data || now.data.text !== last.data.text || now.data.name !== last.data.name) return now;
+    if (!then.data) return { ...now, data: then.data };
+    const { rows: _, ...settings } = now.data;
+    const { name, text, rows } = then.data;
+    return { ...now, data: { ...settings, name, text, ...(rows ? { rows } : {}) } };
+  }
+  const [a, b, c] = [now, last, then] as unknown as Record<string, unknown>[];
+  const out = { ...a };
+  for (const key of ownedKeys(now, field)) {
+    if (itemId !== undefined) {
+      const at = (list: unknown) => (Array.isArray(list) ? list.findIndex((item, i) => (item.id ?? String(i)) === itemId) : -1);
+      const [i, j, k] = [at(a[key]), at(b[key]), at(c[key])];
+      if (i < 0 || j < 0 || k < 0) continue;
+      const items = a[key] as unknown[];
+      if (same(items[i], (b[key] as unknown[])[j])) out[key] = items.map((item, n) => (n === i ? (c[key] as unknown[])[k] : item));
+    } else if (same(a[key], b[key])) out[key] = c[key];
+  }
+  return same(out, a) ? now : (out as unknown as FlowNode);
 }
 
 export function buildUpdatedNode(
