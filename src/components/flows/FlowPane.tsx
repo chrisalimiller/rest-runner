@@ -255,6 +255,8 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
       if (flow && stepsModel && (stepsModel.editable || next === "map")) {
         setSavedFlowView(flow.id, next);
       }
+      // After the draw: a settings panel that closes with the old view would take focus back to where it opened.
+      requestAnimationFrame(() => modeRadioRefs.current[next]?.focus());
     },
     [flowId, flow, stepsModel],
   );
@@ -400,7 +402,6 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
                   e.preventDefault();
                   const next: FlowViewMode = activeView === "steps" ? "map" : "steps";
                   switchView(next);
-                  modeRadioRefs.current[next]?.focus();
                 }}
               >
                 {(["steps", "map"] as const).map((m) => {

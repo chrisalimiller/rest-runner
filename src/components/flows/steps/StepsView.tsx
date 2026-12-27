@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { checkCsvFile, parseCsv } from "../../../lib/csv";
 import { newNode } from "../../../lib/flows/flows";
 import { EMPTY_STEPS_DRAFT, flowViews, setPromptFieldsSilent, type StepsInlineDraft } from "../../../lib/flows/flowView";
@@ -113,21 +113,24 @@ export function StepsView({
     [flowId],
   );
 
+  // Focus moves when the change that asked for it is drawn, so a late move cannot take it from an editor.
+  const pendingFocus = useRef<{ nodeId: string | null } | null>(null);
+  const [focusAsked, askFocus] = useReducer((n: number) => n + 1, 0);
   const focusStepRow = useCallback((nodeId: string | null) => {
-    requestAnimationFrame(() => {
-      const root = viewRef.current;
-      if (!root) return;
-      if (nodeId) {
-        const el = root.querySelector<HTMLElement>(`[data-step-row="${CSS.escape(nodeId)}"]`);
-        if (el) {
-          el.scrollIntoView({ block: "nearest" });
-          el.focus();
-          return;
-        }
-      }
-      root.querySelector<HTMLElement>(".steps-bottom-composer input")?.focus();
-    });
+    pendingFocus.current = { nodeId };
+    askFocus();
   }, []);
+  useLayoutEffect(() => {
+    const wanted = pendingFocus.current;
+    const root = viewRef.current;
+    if (!wanted || !root) return;
+    pendingFocus.current = null;
+    const row = wanted.nodeId ? root.querySelector<HTMLElement>(`[data-step-row="${CSS.escape(wanted.nodeId)}"]`) : null;
+    if (row) {
+      row.scrollIntoView({ block: "nearest" });
+      row.focus();
+    } else root.querySelector<HTMLElement>(".steps-bottom-composer input")?.focus();
+  }, [focusAsked]);
 
   const applyEdit = useCallback(
     (edit: StepEdit): boolean => {

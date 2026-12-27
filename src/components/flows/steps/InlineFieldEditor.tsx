@@ -46,6 +46,11 @@ interface Props {
 const CONDITION_SOURCES = Object.keys(CONDITION_SOURCE_LABELS) as ConditionSource[];
 const ASSERTION_SOURCES = Object.keys(SOURCE_LABELS) as AssertionSource[];
 
+/** A step without a retry yet starts from 5 s, up to 3 times, as the mockup reads. */
+function retryFields(retry: { times: number; delayMs: number }) {
+  return { delay: formatMs(retry.times ? retry.delayMs : 5000), times: String(retry.times || 3) };
+}
+
 /** Builds the initial draft fields for opening an inline editor on a chip or value. */
 export function initialInlineFields(node: FlowNode, field: string, itemId?: string): Record<string, string> {
   switch (node.type) {
@@ -71,21 +76,18 @@ export function initialInlineFields(node: FlowNode, field: string, itemId?: stri
         };
       }
       if (field === "retry.delayMs" || field === "retry.times" || field === "retry") {
-        return {
-          delay: formatMs(node.retry.delayMs || 5000),
-          times: String(node.retry.times || 3),
-        };
+        return retryFields(node.retry);
       }
       return {};
     }
     case "run-suite":
       if (field === "retry.delayMs" || field === "retry.times" || field === "retry") {
-        return { delay: formatMs(node.retry.delayMs || 5000), times: String(node.retry.times || 3) };
+        return retryFields(node.retry);
       }
       return { suiteId: node.suiteId };
     case "run-case":
       if (field === "retry.delayMs" || field === "retry.times" || field === "retry") {
-        return { delay: formatMs(node.retry.delayMs || 5000), times: String(node.retry.times || 3) };
+        return retryFields(node.retry);
       }
       return { suiteId: node.suiteId, caseId: node.caseId };
     case "if":
