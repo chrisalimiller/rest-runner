@@ -651,9 +651,9 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
           <RunDetailPanel
             selectedLive={selectedLive}
             selectedStored={selectedStored}
-            detail={detail}
-            detailLoading={detailLoading}
-            lastPassed={lastPassed}
+            detail={detail && selectedStored && detail.run.id === selectedStored.id ? detail : null}
+            detailLoading={detailLoading || (!!selectedStored && detail?.run.id !== selectedStored.id)}
+            lastPassed={detail && selectedStored && detail.run.id === selectedStored.id ? lastPassed : null}
             library={library}
             environments={environments}
             activeEnvId={envId}

@@ -24,6 +24,7 @@ Jobs evidenced in the repo:
 - Click a value in a batch answer (or reach it by keyboard) and make it a column of the results, without typing its path.
 - Verify behaviour with test suites (no-code assertions plus `rr` JavaScript scripts), including per-CSV-row iterations.
 - Chain steps in flows with branches, loops, retries and schedules (scheduled while the app is open).
+- Review every send, CSV run, suite run, flow run and lookup of the last 30 days on the Runs page: see why it failed first, what changed since it last passed, then re-run, compare, export, pin or delete with undo.
 - Use client certificates / CA for hosts that need them.
 
 **Owner-confirmed success:** it serves as a personal or internal tool, with no adoption target. The measure that matters is trust in batch runs: people rely on bulk runs and their reports without re-checking by hand.
@@ -35,7 +36,7 @@ Evidenced mechanisms: everything is local (no account, server or sync; requests 
 
 ## Operating Context
 - Desktop window used for sustained, repeated work, with several requests open as tabs and batches, suites and flows running side by side.
-- Four sections switched from a status bar along the bottom: Requests, Testing, Flows, Tools (Ctrl/Cmd + 1 to 4). Top bar holds the centered quick open (Ctrl/Cmd + K) and the environment switch. Requests has a collapsible collections sidebar on the left (Ctrl/Cmd + B); Variables and Certificates panels dock on the right.
+- Five sections switched from a status bar along the bottom: Requests, Testing, Flows, Tools (Ctrl/Cmd + 1 to 4) and Runs. Top bar holds the centered quick open (Ctrl/Cmd + K) and the environment switch. Requests has a collapsible collections sidebar on the left (Ctrl/Cmd + B); Variables and Certificates panels dock on the right.
 - Keyboard-driven (many shortcuts, see docs/shortcuts.md); system, light and dark appearance options.
 - Works offline; fonts are bundled. Data lives in the web view's local storage; builds are unsigned for now; updates are manual (never automatic).
 - Runs that may hit real environments: environments can be coloured, and Prod-style environments are marked red on Send and Run buttons.

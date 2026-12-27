@@ -336,6 +336,10 @@ Quiet and compact. Every interactive element has a hover, a keyboard focus ring 
 - **Toasts:** bottom-left, 16px from the left, above the status bar, 8px radius, undo link in blue. A docked footer (sidebar, panel, save bar, dialog) under that spot lifts them above it (`lib/toastPlacement.ts`).
 - **Sidebar overlay and earlier-sends list:** the sidebar slides over the panes below a 1100px window; the earlier-sends list opens like the method list (no animation).
 
+### Runs page
+- **Style:** a two-pane view on the canvas with a virtualised list on the left and a 380px detail panel on the right (332px below 1080px container width, 300px below 760px). The list opens with a toolbar of sentence-case filter pills (All, Failed, Sends, CSV runs, Suites, Flows, Lookups, Pinned; active pill in `--text` fill with `--bg` ink) and a search box, followed by day headings (Running, Today, Yesterday, date) and fixed 40px rows. Each row shows a pass/fail icon, a proportional green/red result bar, a tabular count, the kind icon, title, subtitle, pin mark when pinned, environment, local time (`formatTime`) and duration (hidden below 580px list width; Stop stays visible on running rows).
+- **Detail panel:** opens with the result sentence in Display (`--fs-xl`), a proportional bar, the cause-first failure card (or passed preview), "Since it last passed" with variable diffs and withheld-variable notes, and the actions row (Send Green for re-run, or guarded outline on production; secondary buttons for Open item, Open report, Compare, Export, Pin and Delete with undo). Compare and full reports open inside the Runs workspace with a Back to runs link.
+
 ### Flow nodes
 - **Style:** 220px wide, surface background, 1px border, 8px radius, 12px text. A kind row shows an 8px dot and a 12px sentence-case label in the node colour. Passed and failed nodes get a 15% ok or bad wash; running nodes pulse a blue ring. Edges are muted by default, green when passed, red when failed, purple when the If is true, dashed grey when false, blue for parallel branches. The canvas uses React Flow with its colour variables mapped to app tokens, on dot-grid `--canvas-dot`.
 

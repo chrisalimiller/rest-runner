@@ -377,10 +377,10 @@ export function RunsList({
                     <span className="runs-sub">{prog.sub}</span>
                   </div>
                   <div className={`runs-env-cell ${prog.envName ? "" : "none"}`}>{prog.envName || "None"}</div>
-                  <div className="runs-when-cell">Running</div>
+                  <div className="runs-when-cell runs-took-col">Running</div>
                   <button
                     type="button"
-                    className="secondary danger runs-row-stop runs-took-col"
+                    className="secondary danger runs-row-stop"
                     aria-label={`Stop ${live.name}`}
                     onClick={(e) => {
                       e.stopPropagation();
