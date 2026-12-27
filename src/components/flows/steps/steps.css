@@ -4,6 +4,17 @@
   flex: none;
 }
 
+/* In a narrow flow the title keeps a readable width and the controls go to a second line. */
+.flow-head {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.flow-head > .flow-title {
+  flex: 1 1 200px;
+  max-width: 420px;
+}
+
 .flow-title-row {
   display: flex;
   align-items: baseline;
@@ -954,6 +965,8 @@
 }
 
 .step-detail-var {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--mono);
   font-size: var(--fs-xs);
   color: var(--placeholder-fg);
