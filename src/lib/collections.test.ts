@@ -190,6 +190,21 @@ describe("removeWithRestore", () => {
     expect(r.restore(back)).toEqual(back);
   });
 
+  it("leaves a request that was saved again since where it is, and gives it its examples back", () => {
+    const { a, b, folder, cols: plain } = build();
+    const { collections: cols, example } = addExample(plain, a.id, "Ex", a);
+    const [col, other] = cols;
+    const newer = { ...a, url: "https://newer" };
+    const shape = (list: Collection[]) => list.map((c) => [c.name, listRequests([c]).map((x) => x.request.url || x.request.name)]);
+    for (const [id, rest] of [[a.id, ["B", "C"]], [folder.id, ["B", "C"]], [col.id, ["B", "C"]]] as const) {
+      const r = removeWithRestore(cols, id)!;
+      const back = r.restore(insertAt(r.collections, { collectionId: other.id, folderId: null }, [requestNode(newer)]));
+      expect(shape(back)).toEqual([["Col", rest], ["Other", ["https://newer"]]]);
+      expect(locate(back, example.id)).toMatchObject({ kind: "example", node: { id: a.id } });
+    }
+    expect(b.name).toBe("B");
+  });
+
   it("returns null for an unknown id", () => {
     expect(removeWithRestore([], "nope")).toBeNull();
   });

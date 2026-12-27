@@ -75,7 +75,7 @@ it("prioritizes open tabs and the newest closed drafts under quota", () => {
     const fits = (value.closed?.length ?? 0) <= 1;
     if (fits) stored.push(value);
     return fits;
-  })).toBe(true);
+  })).toEqual({ stored: true, leftOut: ["older", "oldest"] });
   expect(stored.at(-1)).toMatchObject({ tabs: [open], closed: [tab("recent", closed[0].def)] });
 });
 

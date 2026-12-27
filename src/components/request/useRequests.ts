@@ -43,7 +43,7 @@ import type { Vars } from "../../lib/template";
 import type { ScriptOutput } from "../../lib/testing/types";
 import type { RunSummary } from "../../lib/run";
 import { deleteRun, listRuns } from "../../lib/runStore";
-import { deletedNotice, notDeletedNotice } from "../../lib/library/deleted";
+import { deletedNotice, notDeletedNotice, savedAgainNotice } from "../../lib/library/deleted";
 import { settleLinks, undoOfDelete } from "../../lib/library/links";
 import { libraryStore, openProjectOf, updateList, useLibrary } from "../../lib/library/libraryStore";
 import { idsRemovedBy, toolsUsingRequests } from "../../lib/tools/usage";
@@ -60,10 +60,12 @@ displayOrder,
 dropGoneItems,
 isRequestTab,
 openItemTab,
+bringBackItem,
 requestTabs,
 setPlace,
 type ItemKind,
 type ItemPlace,
+type ItemTab,
 type OpenTab,
 loadTabs,
 mergeCurl,
@@ -353,14 +355,20 @@ export function useRequests({ active }: { /** False while keys belong to somethi
       if (ok) runSaved("send");
     });
   };
+  /** The open tabs go first. A closed draft that has no room stays reopenable while the app is open, and the notice says so. */
+  const storeTabs = () => {
+    const { stored, leftOut } = fitTabs(tabsRef.current, (value) => save(TABS_KEY, value));
+    if (stored) forgetSections();
+    const closedStored = !stored || leftOut.length === 0;
+    recordStore("tabs", stored);
+    recordStore("closedTabs", closedStored);
+    return { stored, closedStored };
+  };
   /** How each store is written from the current state; the effects below and Retry both use these. */
   const writers: Record<SaveStore, () => boolean> = {
     collections: () => libraryStore.store("collections"),
-    tabs: () => {
-      const stored = fitTabs(tabsRef.current, (value) => save(TABS_KEY, value));
-      if (stored) forgetSections();
-      return stored;
-    },
+    tabs: () => storeTabs().stored,
+    closedTabs: () => storeTabs().closedStored,
     // Saving takes a moment. When it worked, the notice goes away then.
     history: () => {
       for (const { entry, context } of unsavedSends.current.values()) keepSend(entry, context);
@@ -379,6 +387,8 @@ export function useRequests({ active }: { /** False while keys belong to somethi
 
   useEffect(() => {
     write("collections");
+    // Collections may have taken the room of closed drafts.
+    if (tabsRef.current.closed.some((t) => t.unsaved && isRequestTab(t))) write("tabs");
     applyTabs((s) => releaseSavedSnapshots(s, collections));
   }, [collections]);
   const { expanded } = useTreeView();
@@ -418,6 +428,8 @@ export function useRequests({ active }: { /** False while keys belong to somethi
   /** Shows a suite, flow or tool in its tab: a preview (single click) unless `permanent`. */
   const openItem = (kind: ItemKind, itemId: string, { permanent = true, ...place }: ItemPlace & { permanent?: boolean } = {}) =>
     void applyTabs((s) => openItemTab(s, kind, itemId, { preview: !permanent, hasWork, mayReplaceBlank, ...place }));
+  /** Undo of a delete opens the item's tab again, where and how it was. */
+  const bringBack = (was: ItemTab, onScreen: boolean) => void applyTabs((s) => bringBackItem(s, was, onScreen, mayReplaceBlank));
   const patchPlace = (tabId: string, place: ItemPlace) => applyTabs((s) => setPlace(s, tabId, place));
   /** Closes a tab. Unsaved changes of a request are not asked about: the toast offers Undo instead. A tool asks. */
   const closeTabById = (id: string) => {
@@ -895,7 +907,8 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     const stored = saveFailures.map((store) => [store, write(store)] as const);
     pendingSaves.retry();
     setHasPendingSaves(pendingSaves.hasPending);
-    return stored.every(([, ok]) => ok) && !pendingSaves.hasPending;
+    // A closed draft without room is no reason to refuse other work.
+    return stored.every(([store, ok]) => ok || store === "closedTabs") && !pendingSaves.hasPending;
   };
   const onRetry = () => void retrySaves();
   const retrySavesRef = useRef(retrySaves);
@@ -1139,13 +1152,16 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     const orphaned = tabsRef.current.tabs.filter(isOrphaned).length;
     if (orphaned) applyTabs((s) => ({ ...s, tabs: s.tabs.map((t) => isOrphaned(t) ? { ...t, loaded: undefined } : t) }));
     const links = undoOfDelete(settled);
+    const deletedIds = idsRemovedBy(before.collections, a.id);
     const undo = () => {
+      const again = deletedIds.filter((id) => locate(latestCollections(), id));
       libraryStore.update((now) => {
         const next = { ...now, collections: taken.restore(now.collections) };
         return { ...next, suites: links.relink(now, next) };
       });
       // Without room for both, the request comes back alone and the cases keep their copies.
       if (!locate(latestCollections(), a.id)) setCollections((c) => taken.restore(c));
+      if (again.length > 0) notify(savedAgainNotice(a.label, again.includes(a.id), again.length));
     };
     toast.show({ message: deletedNotice(a.label, settled.length, orphaned), onUndo: undo, onExpire: links.end });
   };
@@ -1213,7 +1229,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     tabs, applyTabs, runtime, patchRuntime, showRequest, leaveRun, openRun, deleteRunWithUndo,
     history, runs: runs.filter((r) => !runDelete.hidden.has(r.id)), clearHistory, openSend,
     environments, setEnvironments, activeEnvId, activeEnv, envVars, sendVars, scriptVars, changeScriptVar,
-    openItem, patchPlace, guardTool, leavingTool, setLeavingTool,
+    openItem, bringBack, patchPlace, guardTool, leavingTool, setLeavingTool,
     dirtyIds, busyIds, dropTab, activeTabId: () => tabsRef.current.activeId, activateTab, openNewTab, closeTabById, closeOtherTabs, closeSavedTabs, reopenLast, revealTab,
     send, saveOrAsk, setSample, startExample, discardChanges, renameTab, openBatch,
     openTab, openDef, openExample, openRunRequest, showCsvRun,

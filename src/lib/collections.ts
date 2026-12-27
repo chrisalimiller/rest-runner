@@ -317,15 +317,43 @@ export function removeImported(collections: Collection[], requestIds: readonly s
   }, without);
 }
 
+const idsIn = (items: TreeNode[]): string[] => items.flatMap((n) => (n.kind === "folder" ? idsIn(n.items) : [n.id, ...n.examples.map((e) => e.id)]));
+
+/** What an Undo puts back: without the requests and examples that are saved again somewhere by now. The newer ones stay. */
+function withoutSaved(items: TreeNode[], saved: ReadonlySet<string>): TreeNode[] {
+  if (!idsIn(items).some((id) => saved.has(id))) return items;
+  return items.flatMap((n): TreeNode[] => {
+    if (n.kind === "folder") return [{ ...n, items: withoutSaved(n.items, saved) }];
+    return saved.has(n.id) ? [] : [{ ...n, examples: n.examples.filter((e) => !saved.has(e.id)) }];
+  });
+}
+
+/** A request that was saved again since stays as it is, and gets back the examples that were deleted with the old one. */
+function returnExamples(collections: Collection[], deleted: TreeNode[], saved: ReadonlySet<string>): Collection[] {
+  const lost = new Map<string, RequestExample[]>();
+  const find = (items: TreeNode[]): void => items.forEach((n) => {
+    if (n.kind === "folder") return find(n.items);
+    const examples = saved.has(n.id) ? n.examples.filter((e) => !saved.has(e.id)) : [];
+    if (examples.length > 0) lost.set(n.id, examples);
+  });
+  find(deleted);
+  if (lost.size === 0) return collections;
+  const add = (items: TreeNode[]): TreeNode[] =>
+    items.map((n) => (n.kind === "folder" ? { ...n, items: add(n.items) } : lost.has(n.id) ? { ...n, examples: [...n.examples, ...lost.get(n.id)!] } : n));
+  return collections.map((c) => ({ ...c, items: add(c.items) }));
+}
+
 /**
  * Like `remove`, but also returns a function that puts the item back where it was
- * (same parent, same position) in whatever the collections look like by then.
+ * (same parent, same position) in whatever the collections look like by then. A request that was saved again
+ * since is not put back a second time.
  * Used for Undo; returns null when the id isn't there.
  */
 export function removeWithRestore(collections: Collection[], id: string): { collections: Collection[]; restore: (current: Collection[]) => Collection[] } | null {
   const found = locate(collections, id);
   if (!found) return null;
   const next = remove(collections, id);
+  const savedIn = (cur: Collection[]) => new Set(cur.flatMap((c) => idsIn(c.items)));
   const insertInto = (items: TreeNode[], parentId: string | null, index: number, node: TreeNode, collectionItems: TreeNode[]): TreeNode[] => {
     const put = (list: TreeNode[]) => (list.some((x) => x.id === node.id) ? list : [...list.slice(0, index), node, ...list.slice(index)]);
     if (parentId === null) return put(items);
@@ -349,7 +377,12 @@ export function removeWithRestore(collections: Collection[], id: string): { coll
     const collection = found.collection;
     return {
       collections: next,
-      restore: (cur) => (cur.some((c) => c.id === id) ? cur : [...cur.slice(0, index), collection, ...cur.slice(index)]),
+      restore: (cur) => {
+        if (cur.some((c) => c.id === id)) return cur;
+        const saved = savedIn(cur);
+        const back = { ...collection, items: withoutSaved(collection.items, saved) };
+        return returnExamples([...cur.slice(0, index), back, ...cur.slice(index)], collection.items, saved);
+      },
     };
   }
   if (found.kind === "example") {
@@ -362,7 +395,7 @@ export function removeWithRestore(collections: Collection[], id: string): { coll
         if (n.id !== requestId || n.examples.some((e) => e.id === id)) return n;
         return { ...n, examples: [...n.examples.slice(0, index), example, ...n.examples.slice(index)] };
       });
-    return { collections: next, restore: (cur) => cur.map((c) => ({ ...c, items: addBack(c.items) })) };
+    return { collections: next, restore: (cur) => (savedIn(cur).has(id) ? cur : cur.map((c) => ({ ...c, items: addBack(c.items) }))) };
   }
   const node: TreeNode = found.kind === "folder" ? found.folder : found.node;
   const path = found.path;
@@ -372,7 +405,11 @@ export function removeWithRestore(collections: Collection[], id: string): { coll
   const collectionId = found.collection.id;
   return {
     collections: next,
-    restore: (cur) => cur.map((c) => (c.id === collectionId ? { ...c, items: insertInto(c.items, parentId, index, node, c.items) } : c)),
+    restore: (cur) => {
+      const saved = savedIn(cur);
+      const [back] = withoutSaved([node], saved);
+      return returnExamples(back ? cur.map((c) => (c.id === collectionId ? { ...c, items: insertInto(c.items, parentId, index, back, c.items) } : c)) : cur, [node], saved);
+    },
   };
 }
 

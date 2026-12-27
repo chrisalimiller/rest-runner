@@ -706,6 +706,31 @@ describe("reopening a draft whose request is already open", () => {
     expect(r.closed).toEqual([]);
   });
 
+  it("gives the draft a request of its own, so the two do not write the same one", () => {
+    const { s } = closedDraft();
+    const ids = reopenClosed(s).tabs.map((t) => t.def!.id);
+    expect(ids[1]).toBe(saved.id);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it("goes to the open tab when the closed one had no edits", () => {
+    let s = withTabs(req("Other"), saved);
+    s = openInTab(closeTab(s, s.activeId, undefined, () => false), saved, { preview: false });
+    s = updateActiveDef(s, { url: "typed" });
+    const r = reopenClosed(activate(s, s.tabs[0].id));
+    expect(r.tabs.map((t) => t.def!.url)).toEqual(["", "typed"]);
+    expect(r.activeId).toBe(s.activeId);
+  });
+
+  it("holds for Undo of a bulk close too", () => {
+    const before = withTabs(req("Other"), saved, req("Draft", { url: "x" }));
+    const closed = closeOthers(before, before.tabs[0].id, undefined, (t) => t.def!.name === "Draft");
+    const since = [saved, before.tabs[2].def!].reduce((s, d) => updateActiveDef(openInTab(s, d, { preview: false }), { url: "typed" }), closed);
+    const undone = restoreTabs(since, before, [before.tabs[1].id, before.tabs[2].id]);
+    expect(undone.tabs.map((t) => t.def!.url).sort()).toEqual(["", "typed", "typed", "x"]);
+    expect(new Set(undone.tabs.map((t) => t.def!.id)).size).toBe(4);
+  });
+
   it("only activates the open tab when the copy is identical", () => {
     const { s } = closedDraft();
     const same = updateActiveDef(s, { url: "draft" });

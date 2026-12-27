@@ -354,11 +354,7 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
       ...gone,
       onUndo: () => {
         gone.onUndo?.();
-        if (!was || !findItem(kind, id)) return;
-        const { caseId, nodeId, editing } = was;
-        const back = requests.activeTabId();
-        openItem(kind, id, { caseId, nodeId, editing });
-        if (!wasOnScreen) requests.activateTab(back);
+        if (was && findItem(kind, id)) requests.bringBack(was, wasOnScreen);
       },
     });
   };
