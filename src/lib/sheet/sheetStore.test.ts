@@ -342,6 +342,22 @@ describe("secrets", () => {
     await withholdSecrets();
     expect(await everyByte()).not.toContain("fine");
   });
+
+  it("keeps normal cells and column names that only happen to contain a short known secret, while withholding exact matches", async () => {
+    setSecrets("env", { pin: "1234", code: "test" });
+    editSheet("r", (s) =>
+      replaceRows(s, {
+        columns: ["test_id", "address", "url", "pin", "auth"],
+        rows: [["row-1", "12345 Main St", "https://api.test/users", "1234", "Bearer test"]],
+        source: null,
+      }),
+    );
+    await sheetsSaved();
+    await restart();
+    const sheet = (await openSheet("r"))!;
+    expect(sheet.columns.map((c) => c.name)).toEqual(["test_id", "address", "url", "pin", "auth"]);
+    expect(cells(sheet)).toEqual([["row-1", "12345 Main St", "https://api.test/users", { withheld: true }, { withheld: true }]]);
+  });
 });
 
 it("rows that cannot be read are never written over, and can be tried again", async () => {

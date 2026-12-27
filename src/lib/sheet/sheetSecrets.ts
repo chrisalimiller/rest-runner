@@ -1,6 +1,10 @@
 import { knownSecrets, withEncodedForms } from "../redactStorage";
-import { freeName, maskSecrets } from "../secrets";
+import { freeName, maskSecrets, SECRET_MASK } from "../secrets";
 import { WITHHELD, type Chunk, type SavedCell, type SheetColumn, type SheetHead, type SheetRow } from "./sheet";
+
+/** Shorter secrets (4-7 chars, like "test" or "1234") match only as the whole cell value, never as a substring of normal text. */
+const MIN_SUBSTRING_SECRET = 8;
+const SCHEME = /^\s*(?:bearer|basic|token|digest|apikey)\s+/i;
 
 /** What a sheet may write: to its database, a workspace file or a CSV. Made from the secrets known at that moment. */
 export interface Withholder {
@@ -11,28 +15,34 @@ export interface Withholder {
 }
 
 export function withholder(secrets: readonly string[] = knownSecrets()): Withholder {
-  const needles = withEncodedForms(secrets);
-  const holds = (text: string) => maskSecrets(text, needles) !== text;
+  const longNeedles = withEncodedForms(secrets.filter((s) => s.length >= MIN_SUBSTRING_SECRET));
+  const shortExact = new Set(withEncodedForms(secrets.filter((s) => s.length < MIN_SUBSTRING_SECRET)));
+  const holdsLong = (text: string) => longNeedles.length > 0 && maskSecrets(text, longNeedles) !== text;
+  const holdsShort = (text: string) =>
+    shortExact.size > 0 && (shortExact.has(text) || shortExact.has(text.trim()) || shortExact.has(text.replace(SCHEME, "").trim()));
+  const maskName = (text: string) => (shortExact.has(text) ? SECRET_MASK : maskSecrets(text, longNeedles));
   return {
     rows(rows, columns) {
       const unsaved = new Set(columns.flatMap((c, i) => (c.saved ? [] : [i])));
+      if (longNeedles.length === 0 && shortExact.size === 0 && unsaved.size === 0) return rows;
       // Nearly always nothing is found, and one long text is searched much faster than thousands of short ones.
-      const suspect = needles.length > 0 && holds(rows.map((r) => r.cells.filter((c) => typeof c === "string").join("\n")).join("\n"));
-      if (!suspect && unsaved.size === 0) return rows;
-      const hide = (cell: SavedCell, i: number) => typeof cell === "string" && cell !== "" && (unsaved.has(i) || (suspect && holds(cell)));
+      const suspectLong = longNeedles.length > 0 && holdsLong(rows.map((r) => r.cells.filter((c) => typeof c === "string").join("\n")).join("\n"));
+      if (!suspectLong && shortExact.size === 0 && unsaved.size === 0) return rows;
+      const hide = (cell: SavedCell, i: number) => typeof cell === "string" && cell !== "" && (unsaved.has(i) || holdsShort(cell) || (suspectLong && holdsLong(cell)));
       return rows.map((row) => (row.cells.some(hide) ? { id: row.id, cells: row.cells.map((c, i) => (hide(c, i) ? WITHHELD : c)) } : row));
     },
     head(head) {
       const names = head.columns.map((c) => c.name);
       const fileName = head.source?.fileName ?? "";
-      if (!needles.length || !holds([fileName, ...names].join("\n"))) return head;
+      const hasShort = shortExact.size > 0 && (shortExact.has(fileName) || names.some((n) => shortExact.has(n)));
+      if (!hasShort && !holdsLong([fileName, ...names].join("\n"))) return head;
       const taken = new Set<string>();
       const columns = head.columns.map((c) => {
-        const name = freeName(maskSecrets(c.name, needles), (n) => taken.has(n));
+        const name = freeName(maskName(c.name), (n) => taken.has(n));
         taken.add(name);
         return { ...c, name };
       });
-      return { ...head, columns, source: head.source && { ...head.source, fileName: maskSecrets(fileName, needles) } };
+      return { ...head, columns, source: head.source && { ...head.source, fileName: maskName(fileName) } };
     },
   };
 }
