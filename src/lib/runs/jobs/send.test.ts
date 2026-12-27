@@ -98,6 +98,13 @@ it("moves later sends even if an old duration is invalid", async () => {
   expect((await getSend("new"))?.durationMs).toBeUndefined();
 });
 
+it("keeps the order of three sends with the same timestamp", async () => {
+  const first = old("a", 1);
+  stored.set("rest-runner.history", JSON.stringify([first, { ...first, id: "b" }, { ...first, id: "c" }]));
+  await moveHistory();
+  expect((await listSends()).map((h) => h.id)).toEqual(["a", "b", "c"]);
+});
+
 it("clears every send, and Undo brings them back", async () => {
   stored.set("rest-runner.history", JSON.stringify([old("old", 40)]));
   await moveHistory();

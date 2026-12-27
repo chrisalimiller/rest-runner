@@ -54,10 +54,13 @@ export function moveHistory(): Promise<void> {
     const old = cleanHistory(load<unknown>(HISTORY_KEY, []));
     const keptFrom = new Date().toISOString();
     // The store sorts by time, so two of the same moment, or one whose time can not be read, get a time that keeps the order.
+    const taken = new Set<number>();
     let last = Date.now();
     for (const entry of old) {
       const at = Date.parse(entry.sentAt);
-      last = Number.isNaN(at) || at === last ? last - 1 : at;
+      last = Number.isNaN(at) ? last - 1 : at;
+      while (taken.has(last)) last--;
+      taken.add(last);
       await saveSend({ ...entry, sentAt: new Date(last).toISOString() }, { keptFrom });
     }
     localStorage.removeItem(HISTORY_KEY);
