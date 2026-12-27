@@ -8,7 +8,7 @@ import { NODE_OUTPUTS, type Flow, type FlowEdge, type FlowNode, type FlowNodeTyp
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
 import type { SendOutcome } from "../types";
 import { usedBy } from "./usedBy";
-import { addRequestToFlow, flowPlaces, removeAddedFlowStep, type FlowPlace } from "./useIn";
+import { addRequestToFlow, flowPlaces, readableFlowSteps, removeAddedFlowStep, type FlowPlace } from "./useIn";
 
 const ADDED = "added";
 const idOf = (nodeId: string) => `request-${nodeId}`;
@@ -24,7 +24,7 @@ function random(seed: number) {
   return { chance: (p: number) => next() < p, pick: <T>(list: readonly T[]) => list[Math.floor(next() * list.length)] };
 }
 
-const TYPES: FlowNodeType[] = ["run-request", "run-request", "run-request", "set-var", "if", "parallel", "join", "loop", "end-row", "note"];
+const TYPES: FlowNodeType[] = ["run-request", "run-request", "run-request", "set-var", "if", "if", "parallel", "join", "loop", "end-row", "note"];
 
 function node(id: string, type: FlowNodeType): FlowNode {
   const base = { ...newNode(type), id } as FlowNode;
@@ -36,7 +36,7 @@ function node(id: string, type: FlowNodeType): FlowNode {
   return base;
 }
 
-/** Wires go anywhere, one per output as on the Map, so many of these flows cannot be read as steps. */
+/** Wires go nearly anywhere, one per output as on the Map, so some of these flows cannot be read as steps. */
 function madeUpFlow(seed: number): Flow {
   const r = random(seed);
   const flow = newFlow(`Flow ${seed}`);
@@ -47,15 +47,16 @@ function madeUpFlow(seed: number): Flow {
   const edges: FlowEdge[] = [];
   const wire = (from: FlowNode, sourceHandle: FlowEdge["sourceHandle"], to: FlowNode) => void edges.push({ id: `e${edges.length}`, source: from.id, sourceHandle, target: to.id });
   if (targets.length > 0) {
-    const first = r.pick(targets.slice(0, 2));
+    const first = r.chance(0.85) ? targets[0] : r.pick(targets);
     for (const t of triggers) if (r.chance(0.9)) wire(t, "next", r.chance(0.8) ? first : r.pick(targets));
     targets.forEach((from, i) => {
       for (const handle of NODE_OUTPUTS[from.type]) {
         const onward = targets.slice(i + 1);
-        const to = onward.length > 0 && r.chance(0.85) ? r.pick(onward) : r.pick(targets);
-        if (to !== from && r.chance(handle === "failed" ? 0.3 : 0.8)) wire(from, handle, to);
+        // Mostly onward, or nearly every flow goes round for ever and none reads as steps.
+        const to = r.chance(0.05) ? r.pick(targets) : onward.length > 0 ? r.pick(onward) : from;
+        if (to !== from && r.chance(handle === "failed" ? 0.3 : from.type === "if" ? 0.6 : 0.8)) wire(from, handle, to);
         if (handle === "branches") {
-          const other = r.pick(targets);
+          const other = onward.length > 0 ? r.pick(onward) : from;
           if (other !== from && other !== to) wire(from, handle, other);
         }
       }
@@ -97,10 +98,13 @@ describe("every place offered for a request in a flow", () => {
     let runs = 0;
     let ends = 0;
     let complex = 0;
-    for (let seed = 0; seed < 400; seed++) {
+    let openIfs = 0;
+    for (let seed = 0; seed < 1200; seed++) {
       const flow = madeUpFlow(seed);
       const { end, steps } = flowPlaces(flow);
       if (steps.length > 0 && end === null) complex += 1;
+      // An If with one open side has no single end.
+      if (readableFlowSteps(flow).readable && flow.nodes.some((n) => n.type === "if" && flow.edges.filter((e) => e.source === n.id).length === 1)) openIfs += 1;
       const requests = flow.nodes.flatMap((n) => (n.type === "run-request" ? [n] : []));
       const library = { collections: [], suites: [], flows: [flow], tools: [] };
       for (const n of requests) {
@@ -132,6 +136,6 @@ describe("every place offered for a request in a flow", () => {
         }
       }
     }
-    expect(Math.min(runs / 10, ends, complex)).toBeGreaterThan(20);
+    expect(Math.min(runs / 10, ends, complex, openIfs)).toBeGreaterThan(15);
   }, 120_000);
 });
