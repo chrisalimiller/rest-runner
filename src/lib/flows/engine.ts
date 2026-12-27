@@ -21,6 +21,8 @@ import type { Attempt, Flow, RowOutcome, FlowNode, FlowOutput, FlowRun, FlowRunE
 export const MAX_FLOW_STEPS = 1000;
 
 export interface FlowRunContext extends RunEnvironment {
+  /** The id of the run. A new one when missing. */
+  id?: string;
   /** The suites as they are now. Run nodes point at them by id. */
   suites: TestSuite[];
   findRequest: RequestLookup;
@@ -37,8 +39,16 @@ export interface FlowRunContext extends RunEnvironment {
   onlyRows?: { loopNodeId: string; rows: number[] };
   /** Secret values to mask in captured values (see usableSecrets). */
   captureSecrets?: readonly string[];
+  /** Called once the flow is known to run, with its report as if it had been stopped at once. */
+  onStart?: (run: FlowRun) => void;
   /** Called when a step starts, before it has a result. */
-  onStepStart?: (nodeId: string, index: number) => void;
+  onStepStart?: (nodeId: string, index: number, step: FlowStep) => void;
+  /** Called when a Run suite step starts a try, counted from 0, with its report before any case ran. */
+  onSuiteStart?: (index: number, attempt: number, child: TestRun) => void;
+  /** Called with each finished case of that try. */
+  onSuiteCase?: (index: number, attempt: number, result: CaseResult) => void;
+  /** Called when a row of a Loop step ended, with the indexes of the steps that now carry its result. */
+  onLoopRow?: (index: number, outcome: RowOutcome, tagged: number[]) => void;
   /** Called with each finished step. */
   onStep?: (step: FlowStep) => void;
 }
@@ -154,12 +164,28 @@ async function tryCase(e: Engine, lane: Lane, suite: TestSuite, tc: TestCase): P
   };
 }
 
-async function trySuite(e: Engine, lane: Lane, suite: TestSuite): Promise<TryResult> {
+async function trySuite(e: Engine, lane: Lane, suite: TestSuite, step: number, attempt: number): Promise<TryResult> {
   const startedAt = new Date().toISOString();
   const csv = suite.data ? parseCsv(suite.data.text) : null;
   const rows = csv ? csv.rows : null;
   const results: CaseResult[] = [];
   let finalVars: Vars | null = null;
+  const id = newId();
+  const report = (end: SuiteRunEnd) =>
+    buildTestRun({
+      id,
+      suite,
+      csvName: suite.data?.name,
+      columns: csv?.headers ?? [],
+      iterations: planIterations(rows, suite.options.repeat).length,
+      environmentName: e.ctx.environmentName,
+      environmentDetails: e.ctx.environmentDetails,
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      end,
+      results,
+    });
+  e.ctx.onSuiteStart?.(step, attempt, report("cancelled"));
   const end = await runSuite(suite, {
     rows,
     // A loop row's values sit under the suite's own CSV row.
@@ -168,26 +194,17 @@ async function trySuite(e: Engine, lane: Lane, suite: TestSuite): Promise<TryRes
     scripts: e.ctx.scripts,
     signal: e.ctx.signal,
     startVars: { ...lane.vars },
-    onResult: (r) => results.push(r),
+    onResult: (r) => {
+      results.push(r);
+      e.ctx.onSuiteCase?.(step, attempt, r);
+    },
     // With several iterations, the one that finished last decides what later steps see.
     onIterationDone: (_iter, runVars) => {
       finalVars = { ...runVars };
     },
   });
   if (finalVars) replaceVars(lane.vars, finalVars);
-  const child = buildTestRun({
-    id: newId(),
-    suite,
-    csvName: suite.data?.name,
-    columns: csv?.headers ?? [],
-    iterations: planIterations(rows, suite.options.repeat).length,
-    environmentName: e.ctx.environmentName,
-    environmentDetails: e.ctx.environmentDetails,
-    startedAt,
-    finishedAt: new Date().toISOString(),
-    end,
-    results,
-  });
+  const child = report(end);
   const passed = end === "completed" && results.length > 0 && results.every((r) => r.passed);
   return { passed, cancelled: end === "cancelled", child, lastResponse: lastResponseOf(results), reason: passed ? undefined : firstFailure(results, end) };
 }
@@ -201,10 +218,10 @@ function requestSuite(def: RequestDef, tc: TestCase, httpErrorsFail: boolean): T
   return { id: `request:${def.id}`, name: def.name, description: "Saved request run by a flow", cases: [tc], options: { ...DEFAULT_SUITE_OPTIONS, httpErrorsFail } };
 }
 
-async function tryRunNode(e: Engine, lane: Lane, node: RunNode): Promise<TryResult> {
+async function tryRunNode(e: Engine, lane: Lane, node: RunNode, step: number, attempt: number): Promise<TryResult> {
   if (node.type === "run-suite") {
     const suite = e.suites.find((s) => s.id === node.suiteId)!;
-    return trySuite(e, lane, suite);
+    return trySuite(e, lane, suite, step, attempt);
   }
   if (node.type === "run-case") {
     const suite = e.suites.find((s) => s.id === node.suiteId)!;
@@ -224,6 +241,8 @@ interface StepOutcome {
   attempts?: Attempt[];
   child?: TestRun;
   check?: FlowStep["check"];
+  /** The walk ends here whatever is wired. */
+  stops?: boolean;
 }
 
 /** Variables for {{placeholders}} outside requests: environment, then the loop row, then flow variables. */
@@ -232,7 +251,7 @@ function templateVars(e: Engine, lane: Lane): Vars {
 }
 
 /** Runs a node that does its work in one go (everything except Parallel, Join and Loop over CSV). */
-async function runSimpleNode(e: Engine, lane: Lane, node: FlowNode): Promise<StepOutcome> {
+async function runSimpleNode(e: Engine, lane: Lane, node: FlowNode, step: number): Promise<StepOutcome> {
   switch (node.type) {
     case "start":
       return { status: "done", output: "next", notes: [] };
@@ -269,7 +288,8 @@ async function runSimpleNode(e: Engine, lane: Lane, node: FlowNode): Promise<Ste
     case "run-suite":
     case "run-request": {
       const notes: string[] = [];
-      const { last, attempts } = await runWithRetry(node.retry, lane.vars, e.ctx.signal, () => tryRunNode(e, lane, node));
+      let attempt = 0;
+      const { last, attempts } = await runWithRetry(node.retry, lane.vars, e.ctx.signal, () => tryRunNode(e, lane, node, step, attempt++));
       if (e.ctx.signal.aborted || !last || last.cancelled) {
         return { status: "cancelled", notes: ["Stopped before this step finished."], attempts, child: last?.child };
       }
@@ -306,7 +326,7 @@ function beginStep(e: Engine, lane: Lane, node: FlowNode): FlowStep {
     notes: [],
   };
   e.steps.push(step);
-  e.ctx.onStepStart?.(node.id, step.index);
+  e.ctx.onStepStart?.(node.id, step.index, step);
   return step;
 }
 
@@ -316,7 +336,7 @@ function endStep(e: Engine, lane: Lane, step: FlowStep, outcome: StepOutcome): s
   Object.assign(step, {
     status: outcome.status,
     output: outcome.output,
-    nextNodeId: outcome.output ? (wire?.target ?? null) : undefined,
+    nextNodeId: outcome.stops ? null : outcome.output ? (wire?.target ?? null) : undefined,
     durationMs: Date.now() - Date.parse(step.startedAt),
     varsAfter: { ...lane.vars },
     notes: outcome.notes,
@@ -348,7 +368,6 @@ async function runParallel(e: Engine, lane: Lane, node: FlowNode, wc: WalkContex
   const step = beginStep(e, lane, node);
   const targets = e.flow.edges.filter((w) => w.source === node.id && w.sourceHandle === "branches").map((w) => w.target);
   endStep(e, lane, step, { status: "done", output: "branches", notes: [targets.length ? `Started ${targets.length} branch${targets.length === 1 ? "" : "es"} at once.` : "No branches are wired."] });
-  step.nextNodeId = targets[0] ?? null;
   if (targets.length === 0) return { end: { kind: "end", failed: false } };
 
   const finishOrder: number[] = [];
@@ -454,12 +473,15 @@ async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "l
       if (outcome.reason === undefined) delete outcome.reason;
       outcomes.push(outcome);
       // Tag this row's steps (inner loops tag theirs first, so they keep their own row's result).
+      const tagged: number[] = [];
       for (const s of e.steps.slice(firstStep)) {
         if (s.row === i && s.rowResult === undefined && (s.branch ?? "").startsWith(lane.branch)) {
           s.rowResult = outcome.result;
           if (outcome.reason !== undefined) s.rowReason = outcome.reason;
+          tagged.push(s.index);
         }
       }
+      e.ctx.onLoopRow?.(step.index, outcome, tagged);
       if (failedRow) {
         failedRows.push({ row: i, reason: r.reason });
         if (stopOnFail) {
@@ -493,10 +515,9 @@ async function runLoop(e: Engine, lane: Lane, node: Extract<FlowNode, { type: "l
     return { end };
   }
   const failed = failedRows.length > 0;
-  const next = endStep(e, lane, step, { status: failed ? "failed" : "passed", output: "done", notes });
+  const next = endStep(e, lane, step, { status: failed ? "failed" : "passed", output: "done", notes, stops: failed });
   if (failed) {
     // Every row has run; a failed row now stops the flow (or this branch).
-    step.nextNodeId = null;
     const reason = stoppedAt !== null ? `"${step.label}" stopped at row ${stoppedAt + 1}, its first failed row.` : `${failedRows.length} of ${indices.length} rows of "${step.label}" failed.`;
     return { end: { kind: "end", failed: true, reason } };
   }
@@ -525,8 +546,7 @@ async function walk(e: Engine, startId: string, lane: Lane, wc: WalkContext): Pr
     if (node.type === "end-row") {
       const reason = applyTemplate(node.reason, templateVars(e, lane)).trim() || undefined;
       const failed = node.result === "failed";
-      endStep(e, lane, step, { status: failed ? "failed" : "done", notes: [`Ended the row as ${node.result}${reason ? `: ${reason}` : ""}.`] });
-      step.nextNodeId = null;
+      endStep(e, lane, step, { status: failed ? "failed" : "done", notes: [`Ended the row as ${node.result}${reason ? `: ${reason}` : ""}.`], stops: true });
       if (failed) e.log.push({ at: step.startedAt, message: `"${step.label}"${where(lane)} ended as failed.` });
       return { kind: "end", failed, ...(node.result === "skipped" ? { skipped: true } : {}), reason: reason ?? (failed ? `"${step.label}" ended the row as failed` : undefined) };
     }
@@ -534,7 +554,7 @@ async function walk(e: Engine, startId: string, lane: Lane, wc: WalkContext): Pr
       node.type === "join"
         ? // A Join reached outside a Parallel has one path coming in, so it just passes through.
           ({ status: "passed", output: "passed", notes: ["Only one path reached this Join, so it passed straight through."] } satisfies StepOutcome)
-        : await runSimpleNode(e, lane, node);
+        : await runSimpleNode(e, lane, node, step.index);
     const next = endStep(e, lane, step, outcome);
     if (outcome.status === "cancelled") return { kind: "cancelled" };
     if (outcome.status === "failed" && !next) {
@@ -584,6 +604,33 @@ export async function runFlow(flow: Flow, ctx: FlowRunContext): Promise<FlowRun>
     maxSteps: ctx.maxSteps ?? MAX_FLOW_STEPS,
   };
   const lane: Lane = { vars: {}, data: {}, lastResult: null, lastResponse: null, branch: "" };
+  const trigger = ctx.trigger ? e.byId.get(ctx.trigger) : undefined;
+  const id = ctx.id ?? newId();
+  const report = (end: FlowRunEnd, endReason?: string): FlowRun => {
+    const runSteps = e.steps.filter((s) => s.attempts);
+    return {
+      id,
+      kind: "flow",
+      flowId: snapshot.id,
+      flowName: snapshot.name,
+      environmentName: ctx.environmentName,
+      environmentDetails: ctx.environmentDetails,
+      trigger: ctx.trigger ?? "manual",
+      ...(trigger?.type === "schedule" ? { triggerLabel: describeSchedule(trigger.schedule, (time) => time) } : {}),
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      end,
+      endReason,
+      steps: e.steps.length,
+      passedSteps: runSteps.filter((s) => s.status === "passed").length,
+      failedSteps: runSteps.filter((s) => s.status === "failed").length,
+      flow: snapshot,
+      stepList: e.steps,
+      vars: { ...lane.vars },
+      log: e.log,
+    };
+  };
+  ctx.onStart?.({ ...report("cancelled"), stepList: [], log: [...e.log] });
   const entry = ctx.entryNodeId ?? (snapshot.nodes.find((n) => n.type === "start") ?? snapshot.nodes.find((n) => n.type === "schedule"))!.id;
   const result = await walk(e, entry, lane, { inParallel: false });
 
@@ -600,39 +647,14 @@ export async function runFlow(flow: Flow, ctx: FlowRunContext): Promise<FlowRun>
     endReason = result.reason;
   }
 
-  const finishedAt = new Date().toISOString();
-  const runSteps = e.steps.filter((s) => s.attempts);
   // The flow got to its end, but only because failed Run steps had a failed wire to follow.
-  if (end === "passed" && runSteps.some((s) => s.status === "failed")) end = "passed-handled";
-  const passedSteps = runSteps.filter((s) => s.status === "passed").length;
-  const failedSteps = runSteps.filter((s) => s.status === "failed").length;
-  e.log.push({ at: finishedAt, message: endReason ?? "Reached the end of the flow." });
-  e.log.push({
-    at: finishedAt,
-    message: `Finished ${end}: ${e.steps.length} step${e.steps.length === 1 ? "" : "s"}, ${passedSteps} run step${passedSteps === 1 ? "" : "s"} passed, ${failedSteps} failed.`,
-  });
+  if (end === "passed" && e.steps.some((s) => s.attempts && s.status === "failed")) end = "passed-handled";
+  const run = report(end, endReason);
+  e.log.push({ at: run.finishedAt, message: endReason ?? "Reached the end of the flow." });
+  e.log.push({ at: run.finishedAt, message: finishedLine(end, run) });
+  return run;
+}
 
-  return {
-    id: newId(),
-    kind: "flow",
-    flowId: snapshot.id,
-    flowName: snapshot.name,
-    environmentName: ctx.environmentName,
-    environmentDetails: ctx.environmentDetails,
-    trigger: ctx.trigger ?? "manual",
-    ...(ctx.trigger && ctx.trigger !== "manual" && e.byId.get(ctx.trigger)?.type === "schedule"
-      ? { triggerLabel: describeSchedule((e.byId.get(ctx.trigger) as Extract<FlowNode, { type: "schedule" }>).schedule, (time) => time) }
-      : {}),
-    startedAt,
-    finishedAt,
-    end,
-    endReason,
-    steps: e.steps.length,
-    passedSteps,
-    failedSteps,
-    flow: snapshot,
-    stepList: e.steps,
-    vars: { ...lane.vars },
-    log: e.log,
-  };
+export function finishedLine(end: string, { steps, passedSteps, failedSteps }: Pick<FlowRun, "steps" | "passedSteps" | "failedSteps">): string {
+  return `Finished ${end}: ${steps} step${steps === 1 ? "" : "s"}, ${passedSteps} run step${passedSteps === 1 ? "" : "s"} passed, ${failedSteps} failed.`;
 }

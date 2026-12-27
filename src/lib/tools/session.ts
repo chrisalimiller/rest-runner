@@ -144,6 +144,10 @@ export interface LookupDeps {
   record?: RecordMetrics;
   /** Use mode's call sharing (with `fresh` for Refresh and Retry). Build mode's sample runs pass none, so they always send. */
   share?: CallSharing;
+  /** For a lookup that is saved while it runs: its id, and what happens. */
+  id?: string;
+  onCallStart?: () => void;
+  onCall?: (result: CallResult) => void;
 }
 
 /** The history can wait on an upgrade or another window for as long as it takes; the tool cannot. The readings are stored later. */
@@ -664,8 +668,15 @@ export class ToolSession {
         scripts: deps.scripts,
         share: deps.share,
         signal: controller.signal,
-        onCallStart: (id) => this.set({ sending: [...this.state.sending, id] }),
-        onCall: (r) => this.set({ results: { ...this.state.results, [r.callId]: r }, stamps: { ...this.state.stamps, [r.callId]: { at: startedMs(startedAt), inputs } }, sending: this.state.sending.filter((id) => id !== r.callId) }),
+        id: deps.id,
+        onCallStart: (id) => {
+          deps.onCallStart?.();
+          this.set({ sending: [...this.state.sending, id] });
+        },
+        onCall: (r) => {
+          deps.onCall?.(r);
+          this.set({ results: { ...this.state.results, [r.callId]: r }, stamps: { ...this.state.stamps, [r.callId]: { at: startedMs(startedAt), inputs } }, sending: this.state.sending.filter((id) => id !== r.callId) });
+        },
         pickRow: ({ call, result, rows }) => {
           // Only a table block can show the rows to choose from; without one the first row is used.
           if (!tool.blocks.some((b) => b.type === "table" && b.callId === call.id)) return Promise.resolve(0);
@@ -784,6 +795,11 @@ export class SessionRegistry {
     this.hiddenAt.delete(toolId);
   }
 }
+
+/** Use mode's sessions. They belong to the app, so a lookup goes on whatever page is open. */
+export const toolSessions = new SessionRegistry();
+/** Build mode has its own (sample inputs and Run with sample answers), so they never mix with Use mode's. */
+export const buildSessions = new SessionRegistry();
 
 /** The rows a pending pick-a-row call (or, with `listId`, one list of a call) is offering, if any. */
 export function pendingRows(state: SessionState, callId: string, listId?: string): unknown[] | null {

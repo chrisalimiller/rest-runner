@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { running, subscribe as watchRuns, type RunKind } from "./runs/registry";
 
 /**
  * What the status bar shows on its tabs and in its activity slot: whether Testing or Flows is running, whether the latest run failed
@@ -53,6 +54,14 @@ export function setSectionStatus(section: StatusSection, patch: Partial<SectionS
   if (next.running === cur.running && next.failed === cur.failed && next.unseen === cur.unseen) return;
   set({ ...state, [section]: next });
 }
+
+/** The section whose tab shows a run of this kind. A single send shows in its own tab only. */
+export const SECTION_OF: Record<Exclude<RunKind, "send">, StatusSection> = { csv: "requests", suite: "testing", flow: "flows", lookup: "tools" };
+
+watchRuns(() => {
+  const busy = new Set(running().flatMap((r) => (r.kind === "send" ? [] : SECTION_OF[r.kind])));
+  for (const section of new Set(Object.values(SECTION_OF))) setSectionStatus(section, { running: busy.has(section) });
+});
 
 /** The user opened a section: its "latest run failed" badge goes away. */
 export function markSectionSeen(section: StatusSection): void {

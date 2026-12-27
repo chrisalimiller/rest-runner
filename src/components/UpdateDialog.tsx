@@ -5,7 +5,8 @@ import { isBrowserFallback } from "../lib/secretStore";
 import { SavedRunsSetting } from "./SavedRunsSetting";
 import { AppearanceControl } from "./shell/AppearanceControl";
 import { DensityControl } from "./shell/DensityControl";
-import { isBusy } from "../lib/busyWork";
+import { busyText, isBusy } from "../lib/busyWork";
+import { unsettled } from "../lib/runs/registry";
 import { canUpdate, checkForUpdate, installedVersion, type FoundUpdate } from "../lib/updater";
 import { downloadPercent, plainNotes, releaseDate, versionLabel, type UpdateInfo, type UpdateState } from "../lib/updates";
 import { ShortcutsList } from "./shell/ShortcutsList";
@@ -234,7 +235,7 @@ function UpdateStatus({ state, supported }: { state: UpdateState; supported: boo
             <strong>{versionLabel(info.version)}</strong> is available{date ? `, released ${date}` : ""}.
           </p>
           {notes && <pre className="update-notes">{notes}</pre>}
-          {state.kind === "confirm-stop" && <p className="update-warn">A batch, test run or flow is running. Updating restarts the app and stops it.</p>}
+          {state.kind === "confirm-stop" && <p className="update-warn">{busyText()} Updating restarts the app and stops {unsettled().length > 1 ? "them" : "it"}.</p>}
           {state.kind === "downloading" && (
             <>
               <p>Downloading…{percent !== null ? ` ${percent}%` : ""}</p>

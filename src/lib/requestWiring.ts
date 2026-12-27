@@ -18,13 +18,10 @@ export function restoredSends(tabs: readonly RequestTab[], history: readonly His
   return out;
 }
 
-/**
- * Per-tab runtime after a bulk close is undone. A tab whose runtime was dropped gets the one it had, minus the
- * sending state: closing it stopped that send. Anything still held is newer than the snapshot and stays.
- */
-export function runtimesAfterRestore<T extends { sending: boolean }>(current: Record<string, T>, before: Record<string, T>, ids: readonly string[]): Record<string, T> {
+/** Per-tab runtime after a bulk close is undone. A tab whose runtime was dropped gets the one it had. Anything still held is newer than the snapshot and stays. */
+export function runtimesAfterRestore<T>(current: Record<string, T>, before: Record<string, T>, ids: readonly string[]): Record<string, T> {
   const out = { ...current };
-  for (const id of ids) if (!out[id] && before[id]) out[id] = { ...before[id], sending: false };
+  for (const id of ids) if (!out[id] && before[id]) out[id] = before[id];
   return out;
 }
 

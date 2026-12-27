@@ -1,6 +1,7 @@
 import type { BatchEnd, BatchItemResult, BatchOptions } from "./batch";
 import { alignCells, captureColumns, compileCaptureRules, evaluateCaptures, MAX_CAPTURE_RULES, type CaptureCell, type CaptureColumn, type CaptureRule } from "./capture";
 import { graphqlErrorsOf, summarizeGraphqlErrors } from "./graphqlErrors";
+import type { RunCut } from "./runs/record";
 import { scriptNotes } from "./requestScripts";
 import { findPlaceholders, type Vars } from "./template";
 import type { ScriptOutput } from "./testing/types";
@@ -35,7 +36,7 @@ export interface RunLogLine {
   message: string;
 }
 
-export interface RunSummary {
+export interface RunSummary extends RunCut {
   id: string;
   /** Id of the request the run was made from. Runs saved before this field existed don't have it. */
   requestId?: string;
@@ -254,18 +255,43 @@ function describeOptions(o: BatchOptions): string {
   ].join(", ");
 }
 
+export function savedEntry(r: BatchItemResult, options: BatchOptions, request: RequestDef, compiled: ReturnType<typeof compileCaptureRules>, secrets?: readonly string[]): RunEntry {
+  return {
+    ...r,
+    // Read before trimBody: the saved body is cut, the live one is not.
+    ...(compiled.length ? { captures: evaluateCaptures(compiled, r.outcome.ok ? r.outcome.response : null, secrets) } : {}),
+    outcome: trimBody(r.outcome),
+    notes: entryNotes(r, options, request),
+  };
+}
+
+/** A run that the app cut off, whose head is from its start: what it says about the rows is made again from them. */
+export function cutRun(run: Run, finishedAt: string, broken: string): Run {
+  const passed = run.entries.filter((e) => !e.failed).length;
+  const failed = run.entries.length - passed;
+  return {
+    ...run,
+    finishedAt,
+    broken,
+    completed: run.entries.length,
+    passed,
+    failed,
+    // The last two lines of the head say how a run without rows ended.
+    log: [...run.log.slice(0, -2), { at: finishedAt, message: broken }, { at: finishedAt, message: `Finished: ${countSent(run.entries)} of ${run.totalRows} sent, ${passed} passed, ${failed} failed.` }],
+  };
+}
+
+export function endText(run: Pick<RunSummary, "end" | "error" | "broken">): string {
+  if (run.broken) return "The app closed";
+  return run.error ? "Stopped by an error" : run.end === "cancelled" ? "Stopped by you" : run.end === "stopped-on-failure" ? "Stopped after a failure" : "Completed";
+}
+
 /** Turns the raw results of a batch into a saved run with notes and a run log. */
 export function buildRun(input: RunInput): Run {
   const compiled = compileCaptureRules(input.captureRules ?? []);
   const entries: RunEntry[] = [...input.results]
     .sort((a, b) => a.index - b.index)
-    .map((r) => ({
-      ...r,
-      // Read before trimBody: the saved body is cut, the live one is not.
-      ...(compiled.length ? { captures: evaluateCaptures(compiled, r.outcome.ok ? r.outcome.response : null, input.captureSecrets) } : {}),
-      outcome: trimBody(r.outcome),
-      notes: entryNotes(r, input.options, input.request),
-    }));
+    .map((r) => savedEntry(r, input.options, input.request, compiled, input.captureSecrets));
   const passed = entries.filter((e) => !e.failed).length;
   const failed = entries.length - passed;
   const sent = countSent(entries);

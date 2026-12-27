@@ -145,6 +145,11 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
             )}
           </div>
         </form>
+        {state.viewing?.broken && (
+          <p className="tool-refresh-note small tone-warn" role="status">
+            {state.viewing.broken}
+          </p>
+        )}
         {failedNote && (
           <p className="tool-refresh-note small tone-warn" role="status">
             {failedNote}

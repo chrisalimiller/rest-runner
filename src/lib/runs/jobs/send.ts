@@ -1,0 +1,71 @@
+import { environmentVars, type Environment } from "../../environments";
+import { historyEntry } from "../../history";
+import { sendRequest } from "../../http";
+import { sentCredentials } from "../../redactStorage";
+import { prepareRequest } from "../../request";
+import { sendWithScripts } from "../../requestScripts";
+import { captureRunEnvironment, captureRunValues, type RunEnvironment } from "../../runEnvironment";
+import { saveSend, type SendContext } from "../../sendStore";
+import type { Vars } from "../../template";
+import type { VarChange } from "../../testing/types";
+import type { HistoryEntry, RequestDef, SendOutcome } from "../../types";
+import { runSaved, type RunJob } from "../registry";
+
+export interface SendView {
+  environment: RunEnvironment;
+  saveError?: undefined;
+}
+
+export interface SendAnswer {
+  outcome: SendOutcome;
+  entry: HistoryEntry;
+  context: SendContext;
+  /** Script variables after the scripts ran, and what they changed. Missing for a send that was stopped before its answer. */
+  vars?: Vars;
+  changes?: VarChange[];
+}
+
+export const sendItem = (tabId: string) => `send:${tabId}`;
+
+interface SendHooks {
+  /** The script variables. Read when the send starts. */
+  vars: () => Vars;
+  /** The answer is in, whether or not the tab is still open. */
+  onAnswer: (answer: SendAnswer) => void;
+  /** It is in the history, or could not be saved there. */
+  onSaved: (entry: HistoryEntry, ok: boolean) => void;
+}
+
+export function sendJob(tabId: string, source: RequestDef, env: Environment | null, { vars, onAnswer, onSaved }: SendHooks): RunJob<"send"> {
+  const def = structuredClone(source);
+  const environment = captureRunEnvironment(env);
+  const view: SendView = { environment };
+  return {
+    kind: "send",
+    item: sendItem(tabId),
+    name: def.name || "Untitled request",
+    view,
+    brief: true,
+    run: async ({ id, signal, scripts, end }) => {
+      const start = vars();
+      const envVars = environmentVars(env);
+      const values = captureRunValues(env);
+      const scripted = await sendWithScripts({ def, env: envVars, data: {}, vars: start, iteration: 0, send: sendRequest, scripts, signal });
+      const outcome: SendOutcome = scripted?.outcome ?? {
+        ok: false,
+        request: prepareRequest(def, { ...envVars, ...start }),
+        error: "Request cancelled",
+        kind: "cancelled",
+        durationMs: 0,
+        sentAt: new Date().toISOString(),
+      };
+      const entry = historyEntry(id, def, outcome, environment, { pre: scripted?.preScript, post: scripted?.postScript });
+      const context = { environment: values, credentials: sentCredentials([def, outcome.request]) };
+      onAnswer({ outcome, entry, context, vars: scripted?.vars, changes: scripted?.changes });
+      end(view);
+      const ok = await saveSend(entry, context).then(() => true, () => false);
+      onSaved(entry, ok);
+      if (ok) runSaved("send");
+    },
+  };
+}

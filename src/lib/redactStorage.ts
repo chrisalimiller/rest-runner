@@ -308,7 +308,7 @@ const SCHEME = /^\s*(bearer|basic|token|digest|apikey)\b/i;
 /** True when nothing but placeholders (and an auth scheme word such as "Bearer") is in the value. */
 export function isPlaceholderOnly(value: string): boolean {
   const rest = value.replace(PLACEHOLDER, "").replace(SCHEME, "");
-  return !/[A-Za-z0-9]/.test(rest);
+  return !/[\p{L}\p{N}]/u.test(rest);
 }
 
 const CREDENTIAL_HEADERS = new Set(["authorization", "proxy-authorization", "cookie", "x-api-key"]);

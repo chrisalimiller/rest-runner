@@ -31,6 +31,12 @@ const needlesOf = new WeakMap<readonly string[], string[]>();
 
 const PLACEHOLDER = /\{\{[^{}]*\}\}/g;
 
+/** Whether `maskSecrets` would find one of them somewhere in a value, given the value's JSON. */
+export function holdsSecret(secrets: readonly string[]): (json: string) => boolean {
+  const needles = [...new Set(secrets.flatMap(variants))].map((v) => JSON.stringify(v).slice(1, -1));
+  return (json) => needles.some((n) => json.includes(n));
+}
+
 /**
  * Replaces every occurrence of a secret value with `••••••`. Empty values are ignored.
  * Overlapping matches (one secret containing, or running into, another) become one mask.

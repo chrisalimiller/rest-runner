@@ -5,7 +5,7 @@ import { newSuite, newTestCase } from "../testing/suites";
 import { sourceLabel, type TestRun } from "../testing/testRun";
 import { runFlow } from "./engine";
 import { newEdge, newFlow, newNode } from "./flows";
-import { parseFlowSuiteRunId, testRunsFromFlowRun } from "./shareRuns";
+import { flowSuiteRun, parseFlowSuiteRunId } from "./shareRuns";
 import { buildScheduleFlow, ensureScheduleFlow, findScheduleFlow } from "./suiteSchedule";
 import type { Flow, FlowNode } from "./types";
 
@@ -40,10 +40,9 @@ async function runWith(kinds: ("run-suite" | "run-case")[], entry?: string) {
 describe("sharing Run suite reports with Testing", () => {
   it("gives each Run suite report a source tag and the id of its step in the flow run", async () => {
     const { run } = await runWith(["run-suite", "run-case"]);
-    const copies = testRunsFromFlowRun(run);
-    expect(copies).toHaveLength(1);
     const step = run.stepList.find((s) => s.nodeType === "run-suite")!;
     const child = step.child!;
+    const copies = [flowSuiteRun(run, step.index, child)];
     expect(parseFlowSuiteRunId(copies[0].id)).toEqual({ flowRunId: run.id, step: step.index });
     expect(parseFlowSuiteRunId(run.id)).toBeNull();
     expect(copies[0].id).not.toBe(child.id);
@@ -52,11 +51,6 @@ describe("sharing Run suite reports with Testing", () => {
     expect(copies[0].source).toEqual({ kind: "flow", flowId: run.flowId, flowName: "Nightly regression", flowRunId: run.id, trigger: "manual" });
     // The flow run's own step is untouched.
     expect(child.source).toBeUndefined();
-  });
-
-  it("copies nothing for a flow with only Run case steps", async () => {
-    const { run } = await runWith(["run-case"]);
-    expect(testRunsFromFlowRun(run)).toEqual([]);
   });
 
   it("labels scheduled and manual runs, and runs started in Testing have no label", () => {
