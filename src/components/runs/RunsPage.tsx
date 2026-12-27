@@ -163,7 +163,8 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
     f === "pinned" ? "pinned" : KIND_FILTERS.has(f) ? (f as RunKind) : "all";
 
   const readSourcePage = useCallback(async (src: "all" | RunKind | "pinned", limit: number): Promise<StoredRun[]> => {
-    if (src === "pinned") return listPinnedRuns(limit);
+    // All of them: pinned runs are few, and this list has no further pages.
+    if (src === "pinned") return listPinnedRuns(Number.MAX_SAFE_INTEGER);
     if (src !== "all") return listRunPageByKind(src, undefined, limit);
     return listRunPage(undefined, limit);
   }, []);
