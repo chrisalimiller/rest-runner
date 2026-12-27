@@ -65,6 +65,8 @@ interface Props {
   onEditRequest: () => void;
   onShowResponse: () => void;
   onOpenRun: (id: string) => void;
+  /** Rows, columns or your own values were changed, or rows are being sent: the tab holds work. */
+  onWork: () => void;
   notify: (text: string) => void;
 }
 
@@ -122,7 +124,7 @@ export function SheetPane(props: Props) {
   );
 }
 
-function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, own, onEditRequest, onShowResponse, onOpenRun, notify, state }: Props & { state: Extract<SheetState, { at: "open" | "none" }> }) {
+function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, own, onEditRequest, onShowResponse, onOpenRun, onWork, notify, state }: Props & { state: Extract<SheetState, { at: "open" | "none" }> }) {
   const id = def.id;
   const view = useItemState(sheetViews, id);
   const show = (change: Partial<SheetView> | ((now: SheetView) => Partial<SheetView>)) => sheetViews.set(id, change);
@@ -139,6 +141,13 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
   const [problem, setProblem] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"options" | "script" | { row: RunEntry } | null>(null);
   const [typing, setTyping] = useState(false);
+
+  const shownFirst = useRef({ stored: state.at === "open" ? state.sheet : null, own: view.own });
+  useEffect(() => {
+    const first = shownFirst.current;
+    if (running || view.own !== first.own || (state.at === "open" ? state.sheet : null) !== first.stored) onWork();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, view.own, state]);
 
   // ---- The rows ---------------------------------------------------------------------
   const given = useMemo<Vars>(() => ({ ...envVars, ...scriptVars }), [envVars, scriptVars]);

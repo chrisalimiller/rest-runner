@@ -1269,9 +1269,10 @@ export function useRequests({ active }: { /** False while keys belong to somethi
       applyTabs((st) => ({ ...st, tabs: st.tabs.map((t) => (isRequestTab(t) && t.def.id === def.id ? { ...t, def: { ...t.def, name } } : t)) }));
     } else applyTabs((s) => updateTabDef(s, tabId, { name }));
   };
+  /** Rows are work, so the tab must not be replaced as a preview. */
+  const keepTab = (tabId: string) => void applyTabs((s) => promote(s, tabId));
   const openRows = (tabId: string) => {
-    // Rows are work, so the tab must not be replaced as a preview.
-    applyTabs((s) => promote(s, tabId));
+    keepTab(tabId);
     patchRuntime(tabId, { pane: "rows" });
   };
   const openRun = (tabId: string, runId: string) => patchRuntime(tabId, { openRun: runId });
@@ -1286,7 +1287,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     environments, setEnvironments, activeEnvId, activeEnv, envVars, sendVars, scriptVars, changeScriptVar,
     openItem, bringBack, patchPlace, guardTool, leavingTool, setLeavingTool,
     dirtyIds, busyIds, dropTab, activeTabId: () => tabsRef.current.activeId, activateTab, openNewTab, closeTabById, closeOtherTabs, closeSavedTabs, reopenLast, revealTab,
-    send, saveOrAsk, setSample, startExample, discardChanges, renameTab, openRows,
+    send, saveOrAsk, setSample, startExample, discardChanges, renameTab, keepTab, openRows,
     openTab, openDef, openExample, openRunRequest, showCsvRun,
     dialog, setDialog, attemptSave, cancelSave, notSaved, commitCollections, requestDelete, deleteNow, onTreeAction, addCollection,
     curlDialog, setCurlDialog, openCurlDialog, activeDest, importCurl, createFromCurl, curlBanners, dropCurlBanner, undoCurl, certificateList,

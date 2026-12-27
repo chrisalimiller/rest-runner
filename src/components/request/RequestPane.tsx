@@ -377,6 +377,7 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
           onEditRequest={() => showRequest(tabId, true)}
           onShowResponse={() => setPane("response")}
           onOpenRun={setOpenRun}
+          onWork={() => requests.keepTab(tabId)}
           notify={notify}
         />
       )}
