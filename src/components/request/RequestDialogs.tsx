@@ -13,6 +13,7 @@ updateTabDef
 import { planExample, planInsert, resolveDest } from "../../lib/requestSaves";
 import "../panelsSidebarMotion.css";
 
+import { rowKey, rowsOf } from "../../lib/library/libraryTree";
 import { expand } from "../../lib/library/treeView";
 import { sampleOutcome, setCollections, type Requests } from "./useRequests";
 
@@ -54,7 +55,7 @@ export function RequestDialogs({ requests }: { requests: Requests }) {
             if (!commitCollections(plan.next)) return "refused";
             const { dest } = plan;
             applyTabs((t) => updateTabDef(t, dialog.tabId, (current) => current === def ? copy : current));
-            expand(dest.collectionId, dest.folderId);
+            expand(...rowsOf(dest));
             setDialog(null);
             notify(`Saved "${name}".`);
             return "saved";
@@ -135,7 +136,7 @@ export function RequestDialogs({ requests }: { requests: Requests }) {
               return move(destination.cols, dialog.id, dest);
             });
             if (!dest) return;
-            expand(dest.collectionId, dest.folderId);
+            expand(...rowsOf(dest));
             setDialog(null);
           }}
         />
@@ -159,7 +160,7 @@ export function RequestDialogs({ requests }: { requests: Requests }) {
                 return "gone";
               }
               if (!commitCollections(r.next)) return "refused";
-              expand(dialog.requestId);
+              expand(rowKey("request", dialog.requestId));
               // The new example opens in its own tab; with a sample kept, that tab shows it.
               const { id } = openTab(r.example.request, { permanent: true });
               if (content.response) patchRuntime(id, { outcome: sampleOutcome(r.example, content.response, envVars), outcomeIsSample: true, runEnvironment: undefined });

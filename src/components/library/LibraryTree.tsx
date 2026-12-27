@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { countRows, rowAfter, visibleRows, type LibraryRow, type LibraryRowKind } from "../../lib/library/libraryTree";
+import { countRows, rowAfter, visibleRows, type LibraryRow, type LibraryRowKind, type RowKey } from "../../lib/library/libraryTree";
 import type { RowMenuItem } from "../../lib/library/rowMenu";
 import { treeKeyAction, type VisibleTreeRow } from "../../lib/treeMotion";
 import { ExitDiv } from "../ExitDiv";
@@ -37,9 +37,9 @@ export interface TreeHandlers {
 interface Props {
   rows: readonly LibraryRow[];
   /** The item on screen. */
-  activeId: string | null;
-  renamingId: string | null;
-  info: ReadonlyMap<string, RowInfo>;
+  active: RowKey | null;
+  renaming: RowKey | null;
+  info: ReadonlyMap<RowKey, RowInfo>;
   handlers: TreeHandlers;
 }
 
@@ -60,12 +60,12 @@ function rowLabel(row: LibraryRow, info: RowInfo | undefined): string {
 }
 
 /** The tree of the library: projects with their collections, folders, requests, examples, suites, flows and tools. */
-export function LibraryTree({ rows, activeId, renamingId, info, handlers }: Props) {
+export function LibraryTree({ rows, active, renaming, info, handlers }: Props) {
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const treeRef = useRef<HTMLUListElement>(null);
   const flat = useMemo(() => visibleRows(rows), [rows]);
   const ids = useMemo(() => new Set(flat.map((r) => r.id)), [flat]);
-  const stop = focusedId && ids.has(focusedId) ? focusedId : activeId && ids.has(activeId) ? activeId : flat[0]?.id;
+  const stop = focusedId && ids.has(focusedId) ? focusedId : active && ids.has(active) ? active : flat[0]?.id;
   const focusRow = (id: string | null | undefined) => id && treeRef.current?.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(id)}"]`)?.focus();
 
   // A row that goes away with the focus in it hands it to its neighbour. The browser says nothing when that happens.
@@ -102,7 +102,7 @@ export function LibraryTree({ rows, activeId, renamingId, info, handlers }: Prop
     const map = new Map<string, LibraryRow>();
     const visit = (list: readonly LibraryRow[]) => {
       for (const row of list) {
-        map.set(row.id, row);
+        map.set(row.key, row);
         if (row.children) visit(row.children);
       }
     };
@@ -141,24 +141,24 @@ export function LibraryTree({ rows, activeId, renamingId, info, handlers }: Prop
   }));
 
   const renderRow = (row: LibraryRow, level: number): React.ReactNode => {
-    const about = info.get(row.id);
+    const about = info.get(row.key);
     const depth = level - 1;
     const empty = row.open && row.children?.length === 0;
     return (
       <li
-        key={row.id}
+        key={row.key}
         role="treeitem"
-        tabIndex={row.id === stop ? 0 : -1}
+        tabIndex={row.key === stop ? 0 : -1}
         aria-label={rowLabel(row, about)}
         aria-level={level}
         aria-expanded={row.open}
-        aria-current={row.id === activeId ? "true" : undefined}
-        data-tree-id={row.id}
+        aria-current={row.key === active ? "true" : undefined}
+        data-tree-id={row.key}
         data-kind={row.kind}
         data-beside={row.beside ? "" : undefined}
       >
         <TreeRowBody
-          id={row.id}
+          rowId={row.key}
           kind={row.kind}
           name={row.name}
           depth={depth}
@@ -168,9 +168,9 @@ export function LibraryTree({ rows, activeId, renamingId, info, handlers }: Prop
           method={row.method}
           hint={row.kind === "request" ? row.url || row.name : row.kind === "example" ? `Example of ${row.url}` : [row.name, about?.title].filter(Boolean).join("\n")}
           status={row.status}
-          active={row.id === activeId}
-          renaming={row.id === renamingId}
-          menuOpen={menu?.id === row.id}
+          active={row.key === active}
+          renaming={row.key === renaming}
+          menuOpen={menu?.id === row.key}
           running={about?.running}
           tone={about?.tone}
           result={about?.result}
@@ -234,7 +234,8 @@ interface RowActions {
   menu: (id: string, e: React.MouseEvent) => void;
 }
 
-interface BodyProps extends Pick<LibraryRow, "id" | "kind" | "name" | "open" | "count" | "method" | "status" | "beside">, Pick<RowInfo, "running" | "tone" | "result" | "next" | "nextTitle" | "locked"> {
+interface BodyProps extends Pick<LibraryRow, "kind" | "name" | "open" | "count" | "method" | "status" | "beside">, Pick<RowInfo, "running" | "tone" | "result" | "next" | "nextTitle" | "locked"> {
+  rowId: RowKey;
   depth: number;
   hint: string;
   active: boolean;
@@ -244,7 +245,7 @@ interface BodyProps extends Pick<LibraryRow, "id" | "kind" | "name" | "open" | "
 }
 
 /** One row. All its props are plain values, so an edit elsewhere draws nothing here. */
-const TreeRowBody = memo(function TreeRowBody({ id, kind, name, depth, beside, open, count, method, hint, status, active, renaming, menuOpen, running, tone, result, next, nextTitle, locked, act }: BodyProps) {
+const TreeRowBody = memo(function TreeRowBody({ rowId: id, kind, name, depth, beside, open, count, method, hint, status, active, renaming, menuOpen, running, tone, result, next, nextTitle, locked, act }: BodyProps) {
   const folds = kind === "project" || kind === "collection" || kind === "folder";
   const icon =
     kind === "request" ? <MethodTag method={method ?? ""} />
@@ -255,7 +256,7 @@ const TreeRowBody = memo(function TreeRowBody({ id, kind, name, depth, beside, o
     : kind === "tool" ? <ToolsIcon size={15} className="tree-icon" />
     : null;
   return (
-    <div className={`tree-row ${kind} ${active ? "active" : ""} ${menuOpen ? "menu-open" : ""} ${beside ? "beside" : ""}`} data-node-id={id} style={indent(depth, folds || beside)} onContextMenu={(e) => act.menu(id, e)}>
+    <div className={`tree-row ${kind} ${active ? "active" : ""} ${menuOpen ? "menu-open" : ""} ${beside ? "beside" : ""}`} style={indent(depth, folds || beside)} onContextMenu={(e) => act.menu(id, e)}>
       {kind === "request" && (
         <button className={`tree-toggle ${open === undefined ? "invisible" : ""}`} onClick={() => act.toggle(id)} aria-label={`Examples of ${name}`} aria-expanded={open} tabIndex={-1}>
           <Chevron open={!!open} />

@@ -4,7 +4,7 @@ import { newRequest } from "../defaults";
 import { newFlow } from "../flows/flows";
 import { newSuite } from "../testing/suites";
 import { newTool } from "../tools/tools";
-import { libraryTree, rowAfter, visibleRows, type LibraryRow } from "./libraryTree";
+import { libraryTree, rowAfter, rowKey, visibleRows, type LibraryRow } from "./libraryTree";
 import { rowMenu, type RowCommands } from "./rowMenu";
 import type { LibraryState } from "./projects";
 
@@ -18,7 +18,7 @@ const library = (extra: Partial<LibraryState> = {}): LibraryState => ({
   tools: [{ ...newTool("Find"), id: "t", projectId: "o" }],
   ...extra,
 });
-const none = new Set<string>();
+const none = new Set<never>();
 const tree = (l: LibraryState, options: Partial<Parameters<typeof libraryTree>[1]> = {}) => libraryTree(l, { expanded: none, closed: none, query: "", ...options });
 const outline = (rows: LibraryRow[]): unknown[] => rows.map((r) => (r.children?.length ? [r.name, outline(r.children)] : r.name));
 
@@ -28,7 +28,27 @@ describe("the tree of the library", () => {
       ["People", ["get", "list", "Smoke"]],
       ["Orders", ["two", "three", "Nightly", "Find"]],
     ]);
-    expect(outline(tree(library(), { renamingId: "one" }))[0]).toEqual(["People", ["one", "Smoke"]]);
+    expect(outline(tree(library(), { renaming: "collection:one" }))[0]).toEqual(["People", ["one", "Smoke"]]);
+  });
+
+  it("tells items of different kinds with one id apart", () => {
+    const l = library({
+      projects: [{ id: "same", name: "Project" }],
+      collections: [{ ...collection("same", "same"), name: "Collection", items: [request("same")] }, collection("other", "same")],
+      suites: [{ ...newSuite("Suite"), id: "same", projectId: "same" }],
+      flows: [{ ...newFlow("Flow"), id: "same", projectId: "same" }],
+      tools: [{ ...newTool("Tool"), id: "same", projectId: "same" }],
+    });
+    const keys = (rows: LibraryRow[]): string[] => rows.flatMap((r) => [r.key, ...keys(r.children ?? [])]);
+    const all = keys(tree(l, { expanded: new Set(["collection:same"] as const) }));
+    expect(all).toEqual(["project:same", "collection:same", "request:same", "collection:other", "suite:same", "flow:same", "tool:same"]);
+    // Only the row that was opened is open, and a menu names its own row.
+    expect(keys(tree(l, { expanded: new Set(["request:same"] as const) }))).not.toContain("request:same");
+    const suiteRow = tree(l)[0].children!.find((r) => r.kind === "suite")!;
+    const done: string[] = [];
+    const commands = { rename: (k: string) => done.push(k), remove: (k: string) => done.push(k) } as unknown as RowCommands;
+    for (const item of rowMenu(suiteRow, commands, { usedBy: [], projectCount: 1, whyKept: null })) if (item.label === "Rename" || item.label === "Delete") item.run();
+    expect(done).toEqual(["suite:same", "suite:same"]);
   });
 
   it("says which items stand beside collections", () => {
@@ -39,7 +59,7 @@ describe("the tree of the library", () => {
   });
 
   it("shows no rows under what is closed", () => {
-    expect(outline(tree(library(), { closed: new Set(["p"]), expanded: new Set(["two"]) }))).toEqual(["People", ["Orders", [["two", ["pay"]], "three", "Nightly", "Find"]]]);
+    expect(outline(tree(library(), { closed: new Set(["p"]), expanded: new Set(["collection:two"] as const) }))).toEqual(["People", ["Orders", [["two", ["pay"]], "three", "Nightly", "Find"]]]);
   });
 
   it("filters every kind, opens what holds a match, and leaves out projects without one", () => {
@@ -59,14 +79,14 @@ describe("the tree of the library", () => {
     expect(rowAfter(before, rows("a", "c"), "b")).toBe("c");
     expect(rowAfter(before, rows("a", "b"), "c")).toBe("b");
     expect(rowAfter(before, [], "a")).toBeUndefined();
-    expect(visibleRows(tree(library())).map((r) => r.id)).toEqual(["p", "get", "list", "s", "o", "two", "three", "f", "t"]);
+    expect(visibleRows(tree(library())).map((r) => r.id)).toEqual(["project:p", "request:get", "request:list", "suite:s", "project:o", "collection:two", "collection:three", "flow:f", "tool:t"]);
   });
 });
 
 describe("the menu of a row", () => {
   const commands = () => new Proxy({} as Record<string, ReturnType<typeof vi.fn>>, { get: (all, key: string) => (all[key] ??= vi.fn()) }) as unknown as RowCommands;
   const labels = (row: LibraryRow, projectCount = 2, whyKept: string | null = null, usedBy: string[] = []) => rowMenu(row, commands(), { usedBy, projectCount, whyKept }).map((i) => i.label);
-  const row = (kind: LibraryRow["kind"], extra: Partial<LibraryRow> = {}): LibraryRow => ({ id: "x", kind, name: "X", ...extra });
+  const row = (kind: LibraryRow["kind"], extra: Partial<LibraryRow> = {}): LibraryRow => ({ key: rowKey(kind, "x"), id: "x", kind, name: "X", ...extra });
 
   it("has the commands of the collection whose level is left out", () => {
     expect(labels(row("project", { collections: 1, only: { id: "c", name: "C" } }))).toEqual([
@@ -97,8 +117,8 @@ describe("the menu of a row", () => {
     run("Rename the collection");
     run("Delete the collection");
     run("New request");
-    expect(vi.mocked(c.rename).mock.calls).toEqual([["x"], ["c"]]);
-    expect(vi.mocked(c.remove).mock.calls[0][0]).toBe("c");
+    expect(vi.mocked(c.rename).mock.calls).toEqual([["project:x"], ["collection:c"]]);
+    expect(vi.mocked(c.remove).mock.calls[0][0]).toBe("collection:c");
     expect(c.newRequest).toHaveBeenCalledWith({ collectionId: "c", folderId: null });
   });
 });

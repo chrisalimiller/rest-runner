@@ -96,6 +96,7 @@ import type { HistoryEntry, RequestDef, SendOutcome } from "../../lib/types";
 
 import { adoptSections, findItem, forgetSections, hasItem, isBatchRunning, isTabBusy as isBusy, isTabUnsaved, onPlace, placeOf, restorePlaces, tabHomes, tabName } from "../../lib/library/openTabs";
 import { dirtyTools, isToolDirty, toolViews } from "../../lib/tools/toolView";
+import { rowKey, rowsAbove, rowsOf } from "../../lib/library/libraryTree";
 import { expand, reveal, setRenaming, startTree, storeTree, useTreeView } from "../../lib/library/treeView";
 import { batchViewIds, dropBatchView } from "../../lib/batchView";
 /** What a cURL import did to a tab, kept in memory (not saved) so the banner can offer Undo. */
@@ -595,7 +596,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
           }
           if (!commitCollections(plan.next)) return "refused";
           const { dest } = plan;
-          expand(dest.collectionId, dest.folderId);
+          expand(...rowsOf(dest));
           saved = { requestId: requested.id, collectionId: "newCollection" in saveChoice ? dest.collectionId : undefined };
           notify(`Saved "${requested.name}".`);
         }
@@ -641,7 +642,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
       const { next, dest } = plan;
       if (!commitCollections(next)) return "refused";
       setCurlDialog(null);
-      expand(dest.collectionId, dest.folderId, folder?.id);
+      expand(...rowsOf(dest), ...(folder ? [rowKey("folder", folder.id)] : []));
       showRequest(applyTabs((s) => openInTab(s, defs[0], { preview: false })).activeId);
       leaveRun();
       const place = [destinations(next).find((d) => d.dest.collectionId === dest.collectionId && d.dest.folderId === dest.folderId)?.label.replace(/ \/ /g, " › ") ?? "", folder?.name]
@@ -697,14 +698,15 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     if (!t) return;
     activateTab(id);
     if (!isRequestTab(t)) {
-      expand(findItem(t.kind, t.itemId)?.projectId);
-      reveal(t.itemId);
+      const projectId = findItem(t.kind, t.itemId)?.projectId;
+      if (projectId) expand(rowKey("project", projectId));
+      reveal(rowKey(t.kind, t.itemId));
       return;
     }
     const found = locate(collections, t.def.id);
     if (found?.kind === "request" || found?.kind === "example") {
-      expand(found.collection.projectId, found.collection.id, ...found.path.map((f) => f.id), ...(found.kind === "example" ? [found.node.id] : []));
-      reveal(t.def.id);
+      expand(...rowsAbove(found));
+      reveal(rowKey(found.kind, t.def.id));
     } else notify(`${tabName(t)} is not saved in a collection yet.`);
   };
 
@@ -1098,16 +1100,16 @@ export function useRequests({ active }: { /** False while keys belong to somethi
       case "new-request": {
         const r = newRequest();
         setCollections((c) => insertAt(c, a.dest, [requestNode(r)]));
-        expand(a.dest.collectionId, a.dest.folderId);
+        expand(...rowsOf(a.dest));
         openDef(r, true);
-        setRenaming(r.id);
+        setRenaming(rowKey("request", r.id));
         break;
       }
       case "new-folder": {
         const f = newFolder("New folder");
         setCollections((c) => insertAt(c, a.dest, [f]));
-        expand(a.dest.collectionId, a.dest.folderId);
-        setRenaming(f.id);
+        expand(...rowsOf(a.dest));
+        setRenaming(rowKey("folder", f.id));
         break;
       }
       case "add-example":
@@ -1188,8 +1190,8 @@ export function useRequests({ active }: { /** False while keys belong to somethi
   const addCollection = (projectId?: string, name?: string): Collection => {
     const c: Collection = { ...newCollection(name ?? "New collection"), ...(projectId ? { projectId } : {}) };
     setCollections((list) => [...list, c]);
-    expand(projectId ?? openProjectOf(libraryStore.get()).id, c.id);
-    if (name === undefined) setRenaming(c.id);
+    expand(rowKey("project", projectId ?? openProjectOf(libraryStore.get()).id), rowKey("collection", c.id));
+    if (name === undefined) setRenaming(rowKey("collection", c.id));
     return c;
   };
   /** Closes the tab of something that is gone, without keeping it for Reopen. */

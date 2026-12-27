@@ -1,7 +1,7 @@
 import type { Destination } from "../collections";
 import { usedByLabel } from "../tools/usage";
 import type { HomedList } from "./projects";
-import type { LibraryRow } from "./libraryTree";
+import { rowKey, type LibraryRow, type RowKey } from "./libraryTree";
 import type { ItemKind } from "./tabs";
 
 /** The commands of a row in the library. Built when its menu opens. */
@@ -19,7 +19,7 @@ export interface RowMenuItem {
 
 export interface RowCommands {
   open: () => void;
-  rename: (id: string) => void;
+  rename: (row: RowKey) => void;
   newRequest: (dest: Destination) => void;
   newFolder: (dest: Destination) => void;
   /** A request or folder in a project that has no collection yet. */
@@ -34,7 +34,7 @@ export interface RowCommands {
   split: (collectionId: string) => void;
   exportItem: (withSamples?: boolean) => void;
   /** `label` as the question about it names it. */
-  remove: (id: string, label: string) => void;
+  remove: (row: RowKey, label: string) => void;
 }
 
 interface About {
@@ -49,12 +49,12 @@ const LISTS: Record<ItemKind, HomedList> = { suite: "suites", flow: "flows", too
 
 export function rowMenu(row: LibraryRow, c: RowCommands, about: About): RowMenuItem[] {
   const { id, name } = row;
-  const rename: RowMenuItem = { label: "Rename", run: () => c.rename(id) };
+  const rename: RowMenuItem = { label: "Rename", run: () => c.rename(row.key) };
   const collectionItems = (col: { id: string; name: string }, called: string): RowMenuItem[] => [
     ...(about.projectCount > 1 ? [{ label: `Move ${called}to project…`, run: () => c.moveToProject("collections", col.id, col.name) }] : []),
     { label: `Split ${called}into a project`, run: () => c.split(col.id) },
   ];
-  const remove = (label: string, what = "Delete", target = id): RowMenuItem => ({ label: what, danger: true, run: () => c.remove(target, label) });
+  const remove = (label: string, what = "Delete", target = row.key): RowMenuItem => ({ label: what, danger: true, run: () => c.remove(target, label) });
 
   switch (row.kind) {
     case "project": {
@@ -76,9 +76,9 @@ export function rowMenu(row: LibraryRow, c: RowCommands, about: About): RowMenuI
         // Its own row is left out, so what belongs to it is here.
         ...(only
           ? [
-              { label: "Rename the collection", separated: true, run: () => c.rename(only.id) },
+              { label: "Rename the collection", separated: true, run: () => c.rename(rowKey("collection", only.id)) },
               ...collectionItems(only, "the collection "),
-              remove(`the collection "${only.name}" and everything in it`, "Delete the collection", only.id),
+              remove(`the collection "${only.name}" and everything in it`, "Delete the collection", rowKey("collection", only.id)),
             ]
           : []),
         { ...remove(name, "Delete project"), separated: true, off: about.whyKept },

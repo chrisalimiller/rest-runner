@@ -42,6 +42,7 @@ import { nextResponseHidden, tabRowNeededWidth, unfoldedRequestWidth } from "../
 import { DotIcon } from "../shell/Icons";
 
 import type { Requests } from "./useRequests";
+import { rowKey, rowsAbove } from "../../lib/library/libraryTree";
 import { reveal, expand } from "../../lib/library/treeView";
 import { INITIAL_RUNTIME, sentSample, type TabRuntime } from "./useRequests";
 import { useRun } from "../useRuns";
@@ -318,9 +319,9 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
   const revealActive = (crumb?: number) => {
     const found = locate(collections, def.id);
     if (found?.kind === "request" || found?.kind === "example") {
-      expand(found.collection.id, ...found.path.map((f) => f.id), ...(found.kind === "example" ? [found.node.id] : []));
-      const ids = [found.collection.id, ...found.path.map((f) => f.id)];
-      reveal((crumb !== undefined ? ids[crumb] : undefined) ?? def.id);
+      expand(...rowsAbove(found));
+      const crumbs = [rowKey("collection", found.collection.id), ...found.path.map((f) => rowKey("folder", f.id))];
+      reveal((crumb !== undefined ? crumbs[crumb] : undefined) ?? rowKey(found.kind, def.id));
     } else notify("This request is not saved in a collection yet.");
   };
 

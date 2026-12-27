@@ -5,7 +5,7 @@ import { nextRuns } from "../../lib/flows/nextRuns";
 import { openImportDialog } from "../../lib/importDialog";
 import { lastResults, subscribeLastResults } from "../../lib/library/lastResults";
 import { libraryStore, openProjectOf } from "../../lib/library/libraryStore";
-import { libraryTree, type LibraryRow } from "../../lib/library/libraryTree";
+import { libraryTree, rowKey, type LibraryRow, type RowKey } from "../../lib/library/libraryTree";
 import type { ItemKind } from "../../lib/library/tabs";
 import { setQuery, useTreeView } from "../../lib/library/treeView";
 import { running, subscribe as subscribeRuns } from "../../lib/runs/registry";
@@ -23,7 +23,7 @@ export type ExportThing = "workspace" | ItemKind;
 
 interface Props {
   /** The item on screen. */
-  activeId: string | null;
+  active: RowKey | null;
   /** Keep these the same between renders: the tree is long. */
   handlers: TreeHandlers;
   onNew: (what: NewThing) => void;
@@ -35,8 +35,8 @@ interface Props {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** How every suite, flow, tool and request is doing, by id. */
-function useRowInfo(): ReadonlyMap<string, RowInfo> {
+/** How every suite, flow, tool and request is doing, by row. */
+function useRowInfo(): ReadonlyMap<RowKey, RowInfo> {
   const { suites, flows, tools } = useSyncExternalStore(libraryStore.subscribe, libraryStore.get);
   const { environments } = useEnvironments();
   const appEnvironmentId = useActiveEnvironmentId();
@@ -46,32 +46,32 @@ function useRowInfo(): ReadonlyMap<string, RowInfo> {
   return useMemo(() => {
     const now = new Set(busy.split("\n"));
     const next = nextRuns(flows, schedules, environments, appEnvironmentId);
-    const info = new Map<string, RowInfo>();
-    for (const item of now) if (item.startsWith("csv:")) info.set(item.slice(4), { running: true });
+    const info = new Map<RowKey, RowInfo>();
+    for (const item of now) if (item.startsWith("csv:")) for (const kind of ["request", "example"] as const) info.set(rowKey(kind, item.slice(4)), { running: true });
     const about = (kind: ItemKind, id: string): RowInfo => {
       const last = results.get(`${kind}:${id}`);
       return { running: now.has(`${kind}:${id}`), tone: last?.tone, result: last?.text };
     };
-    for (const s of suites) info.set(s.id, { ...about("suite", s.id), title: plural(s.cases.length, "case") });
+    for (const s of suites) info.set(rowKey("suite", s.id), { ...about("suite", s.id), title: plural(s.cases.length, "case") });
     for (const f of flows) {
       const { next: at, environment, skipped } = next.get(f.id) ?? {};
       const steps = f.nodes.filter((n) => n.type !== "note" && n.type !== "start" && n.type !== "schedule").length;
-      info.set(f.id, { ...about("flow", f.id), title: [f.description, plural(steps, "step")].filter(Boolean).join("\n"), ...(at ? { next: at, nextTitle: `Next run: ${[at, environment].filter(Boolean).join(" · ")}` } : {}), skipped });
+      info.set(rowKey("flow", f.id), { ...about("flow", f.id), title: [f.description, plural(steps, "step")].filter(Boolean).join("\n"), ...(at ? { next: at, nextTitle: `Next run: ${[at, environment].filter(Boolean).join(" · ")}` } : {}), skipped });
     }
     for (const t of tools) {
       const on = resolveToolEnvironment(t, environments, appEnvironmentId);
-      info.set(t.id, { ...about("tool", t.id), title: t.description, locked: on.locked ? (on.usable ? environmentLabel(on.environment) : "a deleted environment") : undefined });
+      info.set(rowKey("tool", t.id), { ...about("tool", t.id), title: t.description, locked: on.locked ? (on.usable ? environmentLabel(on.environment) : "a deleted environment") : undefined });
     }
     return info;
   }, [suites, flows, tools, environments, appEnvironmentId, schedules, results, busy]);
 }
 
 /** The left column of the Library: everything saved, by project, with a filter. */
-export const LibrarySidebar = memo(function LibrarySidebar({ activeId, handlers, onNew, onExport, overlay, onClose }: Props) {
+export const LibrarySidebar = memo(function LibrarySidebar({ active, handlers, onNew, onExport, overlay, onClose }: Props) {
   useEscape(onClose, overlay);
   const library = useSyncExternalStore(libraryStore.subscribe, libraryStore.get);
-  const { expanded, closed, renamingId, query } = useTreeView();
-  const rows = useMemo<LibraryRow[]>(() => libraryTree(library, { expanded, closed, query, renamingId }), [library, expanded, closed, query, renamingId]);
+  const { expanded, closed, renaming, query } = useTreeView();
+  const rows = useMemo<LibraryRow[]>(() => libraryTree(library, { expanded, closed, query, renaming }), [library, expanded, closed, query, renaming]);
   const info = useRowInfo();
   // What the filter hides must not stay hidden the next time the sidebar opens.
   useEffect(() => () => setQuery(""), []);
@@ -124,7 +124,7 @@ export const LibrarySidebar = memo(function LibrarySidebar({ activeId, handlers,
         <OverflowMenu label="Library menu" items={exportItems} />
       </div>
       <div className="side-body">
-        {rows.length > 0 ? <LibraryTree rows={rows} activeId={activeId} renamingId={renamingId} info={info} handlers={handlers} /> : <p className="muted small side-note" role="status">Nothing matches.</p>}
+        {rows.length > 0 ? <LibraryTree rows={rows} active={active} renaming={renaming} info={info} handlers={handlers} /> : <p className="muted small side-note" role="status">Nothing matches.</p>}
         {empty && <p className="muted small side-note">Save a request, or make a suite, a flow or a tool with New. Import brings in a file from Postman, Insomnia, Bruno or REST Runner.</p>}
       </div>
       <div className="side-foot">
