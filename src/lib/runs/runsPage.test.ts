@@ -504,3 +504,25 @@ describe("runCompare.ts generalized compareAnyRuns", () => {
     expect(diff.compared).toBe(3);
   });
 });
+
+describe("re-running a saved CSV run", () => {
+  const def: RequestDef = { ...newRequest(), id: "r1", name: "Get person", url: "https://api.test/{{id}}" };
+  const saved = (totalRows: number, capture?: boolean) => {
+    const sent = { ok: true as const, request: { method: "GET" as const, url: "https://api.test/1", headers: [] as [string, string][], body: "" }, sentAt: T1, response: { status: 200, statusText: "OK", headers: [] as [string, string][], body: "{}", durationMs: 1, sizeBytes: 2 } };
+    const run = buildRun({ id: "c", request: def, csvName: "p.csv", columns: ["id"], totalRows, options: DEFAULT_BATCH_OPTIONS, startedAt: T1, finishedAt: T1, end: totalRows > 1 ? "cancelled" : "completed", results: [{ index: 0, vars: { id: "1" }, outcome: sent, failed: false, sent: true }], missingPlaceholders: [], captureRules: capture ? [{ id: "k", label: "Name", path: "$.name" }] : [] });
+    const { entries, ...head } = run;
+    return storedOf({ kind: "csv", run: head }, entries);
+  };
+  const lib: LibraryState = { collections: [{ id: "c", name: "C", items: [{ kind: "request", id: "r1", request: def, examples: [] }] }], suites: [], flows: [], tools: [] } as unknown as LibraryState;
+
+  it("says how many rows go when a stopped run saved only some", () => {
+    const plan = planRerun(saved(10), lib, [], null);
+    expect(plan.label).toBe("Run 1 of 10 rows");
+    expect(plan.askWhat).toBe("Run 1 request");
+  });
+
+  it("captures the same columns again", () => {
+    const job = planRerun(saved(1, true), lib, [], null).buildJob!();
+    expect((job.view as { rules: unknown }).rules).toEqual([{ id: "k", label: "Name", path: "$.name" }]);
+  });
+});

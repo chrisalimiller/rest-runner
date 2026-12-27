@@ -311,7 +311,7 @@ export function planRerun(
           {
             def,
             options: csvRun.options,
-            rules: [],
+            rules: (csvRun.capture?.columns ?? []).map(({ ruleId, sourceLabel: _shown, ...rule }) => ({ id: ruleId, ...rule })),
             file: {
               name: csvRun.csvName,
               id: csvRun.csvId ?? "",
