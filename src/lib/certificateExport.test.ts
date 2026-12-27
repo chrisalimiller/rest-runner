@@ -10,6 +10,9 @@ import { requestToCurl } from "./curl";
 import { newRequest } from "./defaults";
 import { buildScript, scriptExportNotes, type ScriptExportInput } from "./scriptExport";
 
+/** Time for a test that starts Python and Bash, which can each take seconds on a busy computer. */
+const STARTS_PROGRAMS = 60_000;
+
 const details = { subject: "CN=x", issuer: "CN=ca", notBefore: 0, notAfter: 4_000_000_000, sha256: "ab".repeat(32) };
 const pem: CertificateEntry = {
   id: "a",
@@ -77,7 +80,7 @@ describe("script exports with certificates", () => {
         }
       }
     } finally { rmSync(dir, { recursive: true, force: true }); }
-  });
+  }, STARTS_PROGRAMS);
 
   it("writes a settings block for the matching certificate", () => {
     const py = buildScript("python", input);
@@ -128,6 +131,6 @@ describe("script exports with certificates", () => {
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
-    });
+    }, STARTS_PROGRAMS);
   }
 });

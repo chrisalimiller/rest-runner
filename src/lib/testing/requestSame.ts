@@ -1,7 +1,7 @@
 import type { RequestDef } from "../types";
 import type { RequestBodyPart, RequestOverrides } from "./types";
 
-type RequestPart = keyof RequestOverrides;
+export type RequestPart = keyof RequestOverrides;
 export const REQUEST_PARTS: RequestPart[] = ["method", "url", "params", "headers", "body", "auth", "scripts", "noCertificate"];
 
 export const BODY_FIELDS: (keyof RequestBodyPart)[] = ["bodyMode", "body", "formBody", "graphqlVariables", "graphqlOperationName", "graphqlErrorsFail"];
@@ -38,11 +38,13 @@ function normal(v: unknown, exact: boolean): unknown {
   return v;
 }
 
+export const samePart = (a: unknown, b: unknown, exact = false) => a === b || JSON.stringify(normal(a, exact)) === JSON.stringify(normal(b, exact));
+
 // Rows that are off count: they are the user's. Blank rows and default body fields, which the editor adds, are never sent and no script sees them. They count only when `exact`.
 export function differingParts(a: RequestDef, b: RequestDef, exact = false): RequestPart[] {
   const x = partsOf(a);
   const y = partsOf(b);
-  return REQUEST_PARTS.filter((p) => x[p] !== y[p] && JSON.stringify(normal(x[p], exact)) !== JSON.stringify(normal(y[p], exact)));
+  return REQUEST_PARTS.filter((p) => !samePart(x[p], y[p], exact));
 }
 
 export function sameRequest(copy: RequestDef, saved: RequestDef): boolean {

@@ -90,6 +90,7 @@ import { deleteRun, listRuns } from "./lib/runStore";
 import { saveTextFile } from "./lib/saveFile";
 import { toWorkspaceFile } from "./lib/workspace";
 import { openImportDialog } from "./lib/importDialog";
+import { deletedNotice, notDeletedNotice } from "./lib/library/deleted";
 import { settleLinks, undoOfDelete } from "./lib/library/links";
 import { libraryStore, updateList, useLibrary } from "./lib/library/libraryStore";
 import { deleteWarning, idsRemovedBy, toolsUsingRequests } from "./lib/tools/usage";
@@ -1300,14 +1301,13 @@ export default function App({ active = true, shell, command }: Props) {
     const { settled } = settleLinks(before.collections, taken.collections, before.suites);
     setCollections((c) => remove(c, a.id));
     if (locate(latestCollections(), a.id)) {
-      notify(`Could not delete ${a.label}: local storage is full.`);
+      notify(notDeletedNotice(a.label, settled.length));
       return;
     }
     // Tabs showing what was deleted stay open, now unsaved (and Undo makes them saved again).
     const isOrphaned = (t: RequestTab) => locate(collections, t.def.id) && !locate(taken.collections, t.def.id);
     const orphaned = tabsRef.current.tabs.filter(isOrphaned).length;
     if (orphaned) applyTabs((s) => ({ ...s, tabs: s.tabs.map((t) => isOrphaned(t) ? { ...t, loaded: undefined } : t) }));
-    const note = orphaned === 0 ? "" : `. ${orphaned === 1 ? "Its open tab stays" : `${orphaned} open tabs stay`} as unsaved ${orphaned === 1 ? "request" : "requests"}`;
     const links = undoOfDelete(settled);
     const undo = () => {
       libraryStore.update((now) => {
@@ -1317,7 +1317,7 @@ export default function App({ active = true, shell, command }: Props) {
       // Without room for both, the request comes back alone and the cases keep their copies.
       if (!locate(latestCollections(), a.id)) setCollections((c) => taken.restore(c));
     };
-    toast.show({ message: `Deleted ${a.label}${note}`, onUndo: undo, onExpire: links.end });
+    toast.show({ message: deletedNotice(a.label, settled.length, orphaned), onUndo: undo, onExpire: links.end });
   };
 
   const addCollection = () => {

@@ -2,7 +2,8 @@ import type { Collection, TreeNode } from "../collections";
 import { newRequest } from "../defaults";
 import { isPlainObject } from "../storage";
 import { isHttpMethod, type RequestDef } from "../types";
-import { BODY_FIELDS, differingParts, partsOf } from "./requestSame";
+import { newId } from "../ids";
+import { BODY_FIELDS, differingParts, partsOf, REQUEST_PARTS, samePart, type RequestPart } from "./requestSame";
 import type { CaseRequest, RequestOverrides, SavedCase, SavedSuite, TestCase, TestSuite } from "./types";
 
 export type FindRequest = (id: string) => RequestDef | null;
@@ -107,6 +108,51 @@ export function editCase(saved: SavedCase, next: TestCase, find: FindRequest): S
 export function editSuite(saved: SavedSuite, next: TestSuite, find: FindRequest): SavedSuite {
   const by = new Map(saved.cases.map((c) => [c.id, c]));
   return { ...next, cases: next.cases.map((c) => (by.has(c.id) ? editCase(by.get(c.id)!, c, find) : migrateCase(c, find))) };
+}
+
+export const PART_NAMES: Record<RequestPart, string> = { method: "method", url: "URL", params: "params", headers: "headers", body: "body", auth: "auth", scripts: "scripts", noCertificate: "client certificate" };
+
+export const overriddenParts = ({ request: r }: SavedCase): RequestPart[] => (r.kind === "linked" ? REQUEST_PARTS.filter((p) => r.overrides[p] !== undefined) : []);
+
+export interface TakenParts {
+  requestId: string;
+  overrides: RequestOverrides;
+  /** What the case last took from its saved request in these parts. */
+  followed: RequestOverrides;
+}
+
+export function resetParts(c: SavedCase, parts: readonly RequestPart[], source: RequestDef): { testCase: SavedCase; taken: TakenParts | null } {
+  const r = c.request;
+  if (r.kind !== "linked") return { testCase: c, taken: null };
+  const values = partsOf(source);
+  const taken: TakenParts = { requestId: r.requestId, overrides: {}, followed: {} };
+  const overrides = { ...r.overrides };
+  for (const p of parts) {
+    if (overrides[p] === undefined) continue;
+    Object.assign(taken.overrides, { [p]: overrides[p] });
+    Object.assign(taken.followed, { [p]: values[p] });
+    delete overrides[p];
+  }
+  return { testCase: { ...c, request: { ...r, overrides } }, taken };
+}
+
+/** Undo of `resetParts`. A part that was changed again since keeps that change. */
+export function restoreParts(c: SavedCase, { requestId, overrides, followed }: TakenParts): SavedCase {
+  const r = c.request;
+  const now: RequestOverrides = r.kind === "own" ? partsOf(r.request) : r.overrides;
+  const back = Object.fromEntries(Object.entries(overrides).filter(([p]) => now[p as RequestPart] === undefined || samePart(now[p as RequestPart], followed[p as RequestPart])));
+  // The saved request was deleted since, so the case has a copy of it.
+  if (r.kind === "own") return { ...c, request: { kind: "own", request: applyOverrides(r.request, back, r.request.id) } };
+  return r.requestId === requestId ? { ...c, request: { ...r, overrides: { ...r.overrides, ...back } } } : c;
+}
+
+export const linkCaseTo = (c: SavedCase, requestId: string): SavedCase => (c.request.kind === "linked" ? { ...c, request: { ...c.request, requestId } } : c);
+
+/** A copy with fresh ids, for "Duplicate". */
+export function duplicateCase(c: SavedCase): SavedCase {
+  const copy = structuredClone(c);
+  const request: CaseRequest = copy.request.kind === "own" ? { kind: "own", request: { ...copy.request.request, id: newId() } } : copy.request;
+  return { ...copy, id: newId(), name: `${c.name} copy`, request, assertions: copy.assertions.map((a) => ({ ...a, id: newId() })) };
 }
 
 // Dropping one invalid override could make the case send a different request.

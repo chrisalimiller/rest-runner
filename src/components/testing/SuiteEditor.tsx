@@ -5,22 +5,25 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { parseCsv } from "../../lib/csv";
 import type { Vars } from "../../lib/template";
 import { caseDiscLabel, checkCounts, failureLine, latestCaseResult, type TryResult } from "../../lib/testing/caseStatus";
-import { listPickableRequests } from "../../lib/testing/requestSources";
+import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
 import { caseTally, runningLabel, type CaseTally } from "../../lib/testing/progress";
-import { duplicateCase, newTestCase } from "../../lib/testing/suites";
+import { duplicateCase, linkCaseTo, PART_NAMES } from "../../lib/testing/caseRequest";
+import type { RequestPart } from "../../lib/testing/requestSame";
+import { newTestCase } from "../../lib/testing/suites";
 import type { TestRun } from "../../lib/testing/testRun";
-import type { CaseResult, RunMode, TestCase, TestSuite } from "../../lib/testing/types";
+import type { CaseResult, RunMode, SavedCase, SavedSuite, TestCase, TestSuite } from "../../lib/testing/types";
 import { detectVarSets } from "../../lib/testing/varsDetect";
 import { WithPlaceholders } from "../request/RequestEditor";
 import { CheckIcon, CopyIcon, ClockIcon, CrossIcon, PlayFilledIcon, SlidersIcon, TrashIcon, ChevronDownIcon, ArrowRightIcon, RetryIcon } from "../shell/Icons";
 import { OverflowMenu } from "../shell/OverflowMenu";
 import { useToast } from "../shell/Toast";
-import { reinsert, removeById } from "../../lib/listUndo";
+import { reinsert } from "../../lib/listUndo";
 import { dropIndex, moveItem, reorderAnnouncement } from "../../lib/reorder";
 import { flowsUsing, usedByLabel } from "../../lib/flows/usedBy";
-import { useLibrary } from "../../lib/library/libraryStore";
+import { holdDeleted } from "../../lib/library/deleted";
+import { resetCase } from "../../lib/library/resetCase";
+import { libraryStore, updateList, useLibrary } from "../../lib/library/libraryStore";
 import type { Flow } from "../../lib/flows/types";
-import { sameRequest } from "../../lib/testing/requestSame";
 import { caseRuns, splitCases, type CaseSlot } from "../../lib/testing/plan";
 import { CaseEditor } from "./CaseEditor";
 import { RequestPicker } from "./RequestPicker";
@@ -35,7 +38,9 @@ const MODE_LABELS: Record<RunMode, string> = {
 
 interface Props {
   suite: TestSuite;
+  saved: SavedSuite;
   onChange: (suite: TestSuite) => void;
+  onOpenRequest: (id: string) => void;
   onDelete: () => void;
   onDuplicate: () => void;
   /** Opens (or makes) the flow that runs this suite on a schedule. */
@@ -88,10 +93,73 @@ export function SuiteEditor(props: Props) {
   const enabledCount = suite.cases.filter((c) => c.enabled).length;
   const rows = useMemo(() => (suite.data ? parseCsv(suite.data.text).rows.length : 0), [suite.data]);
   const collections = useLibrary("collections");
-  const sources = useMemo(() => listPickableRequests(collections), [collections]);
+  const sources = useMemo(() => {
+    const byId = new Map<string, PickableRequest>();
+    for (const r of listPickableRequests(collections)) if (!byId.has(r.id)) byId.set(r.id, r);
+    return byId;
+  }, [collections]);
 
   const suiteUses = useMemo(() => flowsUsing(props.flows, suite.id), [props.flows, suite.id]);
   const setCases = (cases: TestCase[]) => onChange({ ...suite, cases });
+  /** Also works from a notice after another suite was opened. False when the suite is gone. */
+  const changeSaved = (change: (cases: SavedCase[]) => SavedCase[]) => {
+    if (!libraryStore.get().suites.some((s) => s.id === suite.id)) return false;
+    updateList("suites", (list) => list.map((s) => (s.id === suite.id ? { ...s, cases: change(s.cases) } : s)));
+    return true;
+  };
+  const changeSavedCase = (id: string, change: (c: SavedCase) => SavedCase) => {
+    const there = libraryStore.get().suites.some((s) => s.id === suite.id && s.cases.some((c) => c.id === id));
+    return there && changeSaved((cases) => cases.map((c) => (c.id === id ? change(c) : c)));
+  };
+  const caseGone = (name: string) => toast.show({ message: `"${name}" is not there any more, so its changes cannot come back.` });
+  const reset = (c: SavedCase, parts: RequestPart[]) => {
+    const held = resetCase(suite.id, c.id, parts);
+    if (!held) return;
+    toast.show({
+      message: parts.length === 1 ? `Reset ${PART_NAMES[parts[0]]} of "${c.name}" to the saved request` : `Reset ${parts.length} changes of "${c.name}" to the saved request`,
+      onUndo: () => {
+        const back = held.undo();
+        if (!back) caseGone(c.name);
+        return back;
+      },
+      onExpire: held.end,
+    });
+  };
+  const chooseRequest = (c: SavedCase, requestId: string) => {
+    const { request } = c;
+    if (request.kind !== "linked") return;
+    changeSavedCase(c.id, (now) => linkCaseTo(now, requestId));
+    toast.show({
+      message: `"${c.name}" follows "${sources.get(requestId)?.request.name}" now`,
+      onUndo: () => {
+        let back = false;
+        const there = changeSavedCase(c.id, (now) => {
+          back = now.request.kind === "linked" && now.request.requestId === requestId;
+          return back ? linkCaseTo(now, request.requestId) : now;
+        });
+        if (!there) caseGone(c.name);
+        else if (!back) toast.show({ message: `"${c.name}" does not follow that request any more, so it stays as it is.` });
+        return back;
+      },
+    });
+  };
+  const deleteCase = (c: SavedCase, index: number) => {
+    const held = holdDeleted({ ...props.saved, cases: [c] });
+    changeSaved((cases) => cases.filter((x) => x.id !== c.id));
+    onOpenCase(null);
+    const uses = flowsUsing(props.flows, suite.id, c.id);
+    toast.show({
+      message: `Deleted "${c.name}"${uses.length ? `. ${usedByLabel(uses)}` : ""}`,
+      onUndo: () => {
+        const back = held.putBack((suites, { id, cases: [item] }) =>
+          suites.some((s) => s.id === id) ? suites.map((s) => (s.id === id ? { ...s, cases: reinsert(s.cases, item, index) } : s)) : null,
+        );
+        if (!back) toast.show({ message: `The suite "${suite.name}" is not there any more, so the case cannot come back.` });
+        return back;
+      },
+      onExpire: held.end,
+    });
+  };
   const updateCase = (tc: TestCase) => setCases(suite.cases.map((c) => (c.id === tc.id ? tc : c)));
   // The runbook shows setup cases first, the normal list, then teardown. Reordering stays inside one group;
   // the Runs control on a case moves it to another group.
@@ -113,17 +181,20 @@ export function SuiteEditor(props: Props) {
   // FLIP: rows' positions just before a reorder, played back from in the layout effect below.
   const rectsRef = useRef<Rects>(new Map());
   const flipHowRef = useRef<"pointer" | "keyboard">("pointer");
-  const captureRects = (how: "pointer" | "keyboard") => {
+  const reorder = (cases: TestCase[], how: "pointer" | "keyboard") => {
     rectsRef.current = snapshotRects(stepsRef.current, "data-case-id");
     flipHowRef.current = how;
+    const { suite, openCaseId, onChange, onOpenCase } = propsRef.current;
+    // A case that is open only because it is the first must stay the open one.
+    onOpenCase(openCaseId);
+    onChange({ ...suite, cases });
   };
   const move = (id: string, by: number) => {
     const group = groupOf(suite.cases, id);
     const at = group.findIndex((s) => s.testCase.id === id);
     const to = group[at + by];
     if (at >= 0 && to) {
-      captureRects("keyboard");
-      setCases(moveItem(suite.cases, group[at].caseIndex, to.caseIndex));
+      reorder(moveItem(suite.cases, group[at].caseIndex, to.caseIndex), "keyboard");
     }
   };
 
@@ -141,8 +212,7 @@ export function SuiteEditor(props: Props) {
     if (from < 0 || !target) return;
     const next = moveItem(cur.cases, group[from].caseIndex, target.caseIndex);
     if (next !== cur.cases) {
-      captureRects(how);
-      propsRef.current.onChange({ ...cur, cases: next });
+      reorder(next, how);
     }
   };
   const caseOrder = suite.cases.map((c) => c.id).join(",");
@@ -242,8 +312,7 @@ export function SuiteEditor(props: Props) {
         queueMicrotask(() => say(c.id, "move"));
       } else if (e.key === "Escape") {
         e.preventDefault();
-        captureRects("keyboard");
-        propsRef.current.onChange({ ...propsRef.current.suite, cases: lifted.original });
+        reorder(lifted.original, "keyboard");
         setLifted(null);
         setAnnouncement(reorderAnnouncement(c.name || `Case ${i + 1}`, "cancel", i + 1, group.length));
       }
@@ -381,7 +450,7 @@ export function SuiteEditor(props: Props) {
             const disc: Disc = !c.enabled ? "skipped" : props.running || trying ? "running" : latest ? (latest.passed ? "passed" : "failed") : "none";
             const tally = disc === "running" && props.live ? caseTally(props.live.results, c.id) : undefined;
             const open = openCaseId === c.id;
-            const source = c.sourceRequestId ? sources.find((r) => r.id === c.sourceRequestId) : undefined;
+            const savedCase = props.saved.cases[i];
             return (
               <Fragment key={c.id}>
               {title && <h3 className="step-group-title section-title">{title}</h3>}
@@ -418,26 +487,11 @@ export function SuiteEditor(props: Props) {
                       onChange={updateCase}
                       onMove={(by) => move(c.id, by)}
                       onDuplicate={() => {
-                        const copy = duplicateCase(c);
-                        const cases = [...suite.cases];
-                        cases.splice(i + 1, 0, copy);
-                        setCases(cases);
+                        const copy = duplicateCase(savedCase);
+                        changeSaved((cases) => cases.flatMap((x) => (x.id === c.id ? [x, copy] : [x])));
                         onOpenCase(copy.id);
                       }}
-                      onDelete={() => {
-                        const taken = removeById(suite.cases, c.id);
-                        if (!taken) return;
-                        setCases(taken.list);
-                        onOpenCase(null);
-                        const uses = flowsUsing(props.flows, suite.id, c.id);
-                        toast.show({
-                          message: `Deleted "${c.name}"${uses.length ? `. ${usedByLabel(uses)}` : ""}`,
-                          onUndo: () => {
-                            const cur = propsRef.current.suite;
-                            propsRef.current.onChange({ ...cur, cases: reinsert(cur.cases, taken.item, taken.index) });
-                          },
-                        });
-                      }}
+                      onDelete={() => deleteCase(savedCase, i)}
                       onCollapse={() => onOpenCase(null)}
                       onTry={() => props.onTryCase(c)}
                       onTryUpTo={() => props.onTryUpTo(c)}
@@ -445,9 +499,11 @@ export function SuiteEditor(props: Props) {
                       tryingEnvironment={trying ? props.tryingEnvironment : undefined}
                       tryResult={tried ?? null}
                       latest={latest}
-                      sourceName={source?.path.join(" › ")}
-                      onRefreshFromSource={source ? () => updateCase({ ...c, request: { ...structuredClone(source.request), id: c.request.id } }) : undefined}
-                      sourceChanged={!!source && !sameRequest(c.request, source.request)}
+                      saved={savedCase}
+                      source={c.sourceRequestId ? sources.get(c.sourceRequestId) : undefined}
+                      onOpenRequest={props.onOpenRequest}
+                      onReset={(parts) => reset(savedCase, parts)}
+                      onChooseRequest={(id) => chooseRequest(savedCase, id)}
                       usedBy={flowsUsing(props.flows, suite.id, c.id)}
                       onOpenFlow={props.onOpenFlow}
                       envVars={props.envVars}
@@ -484,7 +540,7 @@ export function SuiteEditor(props: Props) {
           onClose={() => setPicking(false)}
           onPick={(list) => {
             setPicking(false);
-            addCases(list.map((r) => newTestCase(r.request)));
+            addCases(list.map((r) => newTestCase({ ...r.request, id: r.id })));
           }}
         />
       )}
@@ -544,10 +600,16 @@ function CaseSummary({ testCase: c, latest, tried, currentEnvironment, locked, o
         <input type="checkbox" checked={c.enabled} disabled={locked} onChange={(e) => onToggle(e.target.checked)} aria-label={`Include ${c.name}`} title={locked ? "Edits apply to the next run" : "Include in runs"} />
         <button className="case-open" onClick={onOpen} title={`Open ${c.name}\n${c.request.url}`}>
           <span className="case-name">{c.name}</span>
-          <span className={`method m-${c.request.method.toLowerCase()}`}>{c.request.method}</span>
-          <span className="case-path mono">
-            <WithPlaceholders text={shortPath(c.request.url)} />
-          </span>
+          {c.blocked ? (
+            <span className="small tone-bad"><CrossIcon size={10} /> Request missing</span>
+          ) : (
+            <>
+              <span className={`method m-${c.request.method.toLowerCase()}`}>{c.request.method}</span>
+              <span className="case-path mono">
+                <WithPlaceholders text={shortPath(c.request.url)} />
+              </span>
+            </>
+          )}
           <span className="flex-gap" />
           {c.runs === "before" || c.runs === "after" ? <span className="small muted">{c.runs === "before" ? "once before" : "once after"}</span> : null}
           {(c.retry?.times ?? 0) > 0 && <span className="small muted" title={`Tries again up to ${c.retry?.times} time${c.retry?.times === 1 ? "" : "s"} when it fails`}><RetryIcon size={11} label="↻" /> {c.retry?.times}</span>}

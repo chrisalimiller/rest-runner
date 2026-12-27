@@ -33,7 +33,7 @@ for (const [w, h] of [[1920, 1080], [1280, 850], [1000, 700], [900, 600]] as con
       await expect(main).toBeFocused();
       await app.page.keyboard.press("Enter");
     });
-    await expect(app.root.getByText(/sent\.flow\.json/).first(), "says what came in").toBeVisible();
+    await expect(app.page.locator(".toast-text").filter({ hasText: "Imported sent.flow.json: flows: 1 added" }), "says what came in").toBeVisible();
     await app.shot(`imported-${w}`);
     await app.open(none);
     if (w <= 1000) await app.root.getByTitle("Switch flows").click();

@@ -6,16 +6,21 @@ import type { RunEnvironment } from "../../lib/runEnvironment";
 import { assertionResults, failureLine, type TryResult } from "../../lib/testing/caseStatus";
 import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
 import { detectVarSets } from "../../lib/testing/varsDetect";
+import { overriddenParts } from "../../lib/testing/caseRequest";
 import { caseRuns } from "../../lib/testing/plan";
-import { NO_RETRY, type CaseResult, type CaseRuns, type TestCase } from "../../lib/testing/types";
+import type { RequestPart } from "../../lib/testing/requestSame";
+import type { PickableRequest } from "../../lib/testing/requestSources";
+import { NO_RETRY, type CaseResult, type CaseRuns, type SavedCase, type TestCase } from "../../lib/testing/types";
 import type { RequestDef } from "../../lib/types";
 import type { FlowUse } from "../../lib/flows/usedBy";
 import { RequestEditor, WithPlaceholders } from "../request/RequestEditor";
-import { ArrowDownIcon, CopyIcon, PlayFilledIcon, TrashIcon, CloseIcon, ArrowUpIcon, RetryIcon, ArrowRightIcon, ChevronDownIcon, CrossIcon, DotIcon } from "../shell/Icons";
+import { ArrowDownIcon, CopyIcon, PlayFilledIcon, TrashIcon, CloseIcon, ArrowUpIcon, ArrowRightIcon, ChevronDownIcon, CrossIcon, DotIcon } from "../shell/Icons";
 import { Modal } from "../shell/Modal";
 import { OverflowMenu } from "../shell/OverflowMenu";
 import { AssertionEditor } from "./AssertionEditor";
 import { CaseResultView } from "./CaseResultView";
+import { CaseSource } from "./CaseSource";
+import { RequestPicker } from "./RequestPicker";
 import { RetryEditor } from "./RetryEditor";
 import { ScriptEditor } from "./ScriptEditor";
 
@@ -42,11 +47,12 @@ interface Props {
   tryResult: TryResult | null;
   /** The latest result: the Try case result, or from the latest run. */
   latest: CaseResult | null;
-  /** Name of the saved request this case was copied from, when it still exists. */
-  sourceName?: string;
-  onRefreshFromSource?: () => void;
-  /** The saved request has changed since this case copied it. */
-  sourceChanged?: boolean;
+  saved: SavedCase;
+  source?: PickableRequest;
+  onOpenRequest: (id: string) => void;
+  onReset: (parts: RequestPart[]) => void;
+  /** For a case whose request is missing. */
+  onChooseRequest: (id: string) => void;
   /** Flows with a Run case step for this case. */
   usedBy?: FlowUse[];
   onOpenFlow?: (flowId: string, nodeId: string) => void;
@@ -62,6 +68,7 @@ export function CaseEditor(props: Props) {
   const { testCase: tc, onChange, latest } = props;
   const [tab, setTab] = useState<Tab>("assertions");
   const [editing, setEditing] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const tryRef = useRef<HTMLSpanElement>(null);
   const [lastTryOpen, setLastTryOpen] = useState(false);
   const def = tc.request;
@@ -76,9 +83,22 @@ export function CaseEditor(props: Props) {
     });
     return () => controller.abort();
   }, [tc.assertions, latest]);
-  const refreshFromSource = () => {
-    if (window.confirm(`Replace this case's request with the current version of "${props.sourceName}"? Scripts and assertions are kept.`)) props.onRefreshFromSource?.();
-  };
+  const changed = useMemo(() => new Set(overriddenParts(props.saved)), [props.saved]);
+  const sourceLine = (
+    <CaseSource
+      saved={props.saved}
+      source={props.source}
+      onOpen={() => {
+        setEditing(false);
+        if (props.source) props.onOpenRequest(props.source.id);
+      }}
+      onReset={props.onReset}
+      onChoose={() => {
+        setEditing(false);
+        setChoosing(true);
+      }}
+    />
+  );
   const varSets = useMemo(() => detectVarSets(tc.postScript), [tc.postScript]);
   const lastVars = latest?.postScript?.vars;
   const tryEnvironment = props.trying ? props.tryingEnvironment : props.tryResult;
@@ -88,16 +108,6 @@ export function CaseEditor(props: Props) {
       <div className="case-card-head">
         <input type="checkbox" checked={tc.enabled} onChange={(e) => onChange({ ...tc, enabled: e.target.checked })} aria-label={`Include ${tc.name}`} title="Include in runs" />
         <input className="case-name-input" title={tc.name} value={tc.name} onChange={(e) => onChange({ ...tc, name: e.target.value })} aria-label="Test case name" />
-        {props.sourceName && (
-          <span className="muted small case-source" title={`Copied from ${props.sourceName}. This case has its own copy; changes here do not change the saved request.`}>
-            from saved request
-          </span>
-        )}
-        {props.sourceName && props.sourceChanged && props.onRefreshFromSource && (
-          <button className="link-btn small case-source" onClick={refreshFromSource} title={`"${props.sourceName}" has changed since this case copied it. Click to update the case from it; scripts and assertions are kept.`}>
-            changed since copied
-          </button>
-        )}
         <span className="flex-gap" />
         {tryEnvironment?.environmentName !== undefined && <RunEnvironmentLabel run={tryEnvironment} current={props.currentEnvironment} />}
         <div className="case-actions-group">
@@ -107,16 +117,6 @@ export function CaseEditor(props: Props) {
               { label: "Move up", icon: <ArrowUpIcon />, onSelect: () => props.onMove(-1), disabled: props.index === 0 },
               { label: "Move down", icon: <ArrowDownIcon />, onSelect: () => props.onMove(1), disabled: props.index === props.count - 1 },
               { label: "Duplicate", icon: <CopyIcon />, onSelect: props.onDuplicate },
-              ...(props.onRefreshFromSource
-                ? [
-                    {
-                      label: "Update from saved request",
-                      icon: <RetryIcon />,
-                      title: `Replace this case's request with the current version of "${props.sourceName}". Scripts and assertions are kept.`,
-                      onSelect: refreshFromSource,
-                    },
-                  ]
-                : []),
               ...(props.usedBy ?? []).map((u, i) => ({
                 label: `Open flow “${u.flowName}”`,
                 icon: <ArrowRightIcon />,
@@ -128,7 +128,7 @@ export function CaseEditor(props: Props) {
             ]}
           />
           <span className="split-btn" ref={tryRef}>
-            <button className="secondary try-btn" onClick={() => { if (!props.trying) props.onTry(); }} aria-disabled={props.trying || undefined} disabled={def.url.trim() === ""} title="Send this case once, with its scripts and assertions">
+            <button className="secondary try-btn" onClick={() => { if (!props.trying) props.onTry(); }} aria-disabled={props.trying || undefined} disabled={!!tc.blocked || def.url.trim() === ""} title={tc.blocked ?? "Send this case once, with its scripts and assertions"}>
               <PlayFilledIcon size={10} />
               {props.trying ? "Running…" : "Try case"}
             </button>
@@ -164,14 +164,15 @@ export function CaseEditor(props: Props) {
 
       <div className="case-card-body">
         <div className="case-request">
-          <span className={`method m-${def.method.toLowerCase()}`}>{def.method}</span>
+          {(!tc.blocked || changed.has("method")) && <span className={`method m-${def.method.toLowerCase()}`}>{def.method}</span>}
           <span className="case-request-url mono" title={def.url}>
-            {def.url ? <WithPlaceholders text={def.url} /> : <span className="muted">No URL yet</span>}
+            {def.url ? <WithPlaceholders text={def.url} /> : <span className="muted">{tc.blocked ? "Request missing" : "No URL yet"}</span>}
           </span>
-          <span className="muted small">{requestSummaryLine(def)}</span>
+          {!tc.blocked && <span className="muted small">{requestSummaryLine(def)}</span>}
           <button className="link-btn small" onClick={() => setEditing(true)}>
             Edit request
           </button>
+          {sourceLine}
         </div>
 
         <label className="case-runs small">
@@ -273,6 +274,8 @@ export function CaseEditor(props: Props) {
             <RequestEditor
               def={def}
               onChange={patchReq}
+              banner={sourceLine}
+              changed={changed}
               envVars={props.envVars}
               envName={props.envName}
               detailsKey="rest-runner.case-request-details"
@@ -287,6 +290,16 @@ export function CaseEditor(props: Props) {
             </div>
           </div>
         </Modal>
+      )}
+      {choosing && (
+        <RequestPicker
+          single
+          onClose={() => setChoosing(false)}
+          onPick={([r]) => {
+            setChoosing(false);
+            props.onChooseRequest(r.id);
+          }}
+        />
       )}
     </div>
   );
