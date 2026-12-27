@@ -89,9 +89,6 @@ These work when a step of the [Steps view](flows.md#steps-view) has focus.
 | `↑` / `↓` | Go to the step above or below |
 | `Alt + ↑` / `Alt + ↓` | Move the step up or down |
 | `Enter` / `Space` | Choose the step |
-| `o` | Add a step below |
-| `i` | Wrap the step in an If |
-| `l` | Wrap the step in a Loop |
 | `Delete` / `Backspace` | Delete the step |
 | `←` / `→` on the **Steps \| Map** switch | Change the view |
 
