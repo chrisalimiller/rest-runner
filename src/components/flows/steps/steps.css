@@ -18,6 +18,8 @@
 
 .flow-title-row {
   display: flex;
+  /* The last result goes under a name that would otherwise be cut. */
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 10px;
   min-width: 0;

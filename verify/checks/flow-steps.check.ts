@@ -138,7 +138,7 @@ const failedRunFlow = (): Flow => ({
   ],
   edges: [
     { id: "e1", source: "start", sourceHandle: "next", target: "miss" },
-    { id: "e2", source: "miss", sourceHandle: "failed", target: "fallback" },
+    { id: "e2", source: "miss", sourceHandle: "passed", target: "fallback" },
   ],
 });
 
