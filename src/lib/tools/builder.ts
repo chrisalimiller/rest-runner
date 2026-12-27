@@ -4,11 +4,10 @@ import { requestPlaceholders } from "../request";
 import { parsePath } from "../testing/jsonPath";
 import type { HttpMethod, ResponseResult } from "../types";
 import { callBody, pickRows } from "./engine";
-import { blankChart, chartAxes, chartListId, resetChartSource } from "./chartSpec";
+import { blankChart, chartListId, resetChartSource } from "./chartSpec";
 import { cleanCacheSeconds } from "./tools";
-import { cleanInput, emptySource, inputRefs, newToolInput, validateInput } from "./inputs";
+import { cleanInput, emptySource, newToolInput, validateInput } from "./inputs";
 import { cleanRules } from "./formatRules";
-import { refBreadcrumb } from "./listText";
 import { metaLabel, parsedBody } from "./responseValue";
 import { callDependencies, orderCalls } from "./order";
 import { addBlock, normalizeToolLayout } from "./layout";
@@ -295,54 +294,6 @@ export function callGroups(tool: Tool, findRequest: RequestLookup): CallGroups {
   );
   if (!order.ok) return { ok: false, message: order.message, cycle: order.cycle, groups: tool.calls.length ? [{ label: "Calls", calls: tool.calls }] : [] };
   return { ok: true, groups: order.levels.map((calls, i) => ({ label: `Step ${i + 1}`, calls })) };
-}
-
-export interface CallNeed {
-  placeholder: string;
-  /** Where the value comes from, in the order tried. "environment" when nothing is mapped. */
-  from: { kind: SourceKind | "environment"; text: string }[];
-}
-
-function toolInputLabel(tool: Tool, name: string): string {
-  return inputRefs(tool).find((r) => r.ref === name)?.label ?? name;
-}
-
-/** What a call needs: each placeholder of its request and where it is filled from. Null when the request is missing. */
-export function callNeeds(tool: Tool, call: ToolCall, findRequest: RequestLookup): CallNeed[] | null {
-  const def = findRequest(call.requestId);
-  if (!def) return null;
-  return requestPlaceholders(def).map((placeholder) => {
-    const m = call.mappings[placeholder];
-    const from: CallNeed["from"] = [];
-    if (m?.input !== undefined) from.push({ kind: "input", text: toolInputLabel(tool, m.input) });
-    if (m?.call) {
-      const src = tool.calls.find((c) => c.id === m.call!.callId);
-      if (!src) from.push({ kind: "call", text: "a removed call" });
-      else if (m.call.list) from.push({ kind: "call", text: refBreadcrumb(tool, src, m.call.list, m.call.path).join(" › ") });
-      else from.push({ kind: "call", text: `${src.name}${m.call.path ? ` › ${m.call.path.replace(/^\$\.?/, "")}` : ""}` });
-    }
-    if (m?.fixed !== undefined) from.push({ kind: "fixed", text: m.fixed === "" ? "(empty)" : m.fixed });
-    if (from.length === 0) from.push({ kind: "environment", text: "environment" });
-    return { placeholder, from };
-  });
-}
-
-/** What a call gives: the labels of the fields blocks show from it, and the fields other calls read. */
-export function callGives(tool: Tool, call: ToolCall): string[] {
-  const out: string[] = [];
-  for (const b of tool.blocks) {
-    if (b.callId !== call.id || b.type === "action") continue;
-    // A column from a per-item call is that call's, not this block's call's.
-    for (const f of b.fields) if (f.callId === undefined && f.path.trim() && f.path !== "$") out.push(f.label || labelForPath(f.path));
-    for (const f of b.fields) if (f.callId === undefined && f.list && (!f.path.trim() || f.path === "$")) out.push(f.label || "item");
-    if (b.type === "chart" && b.chart) for (const a of chartAxes(b.chart)) if (a.path.trim()) out.push(a.label || labelForPath(a.path));
-    if (b.type === "json" && b.fields.length === 0) out.push("whole response");
-    if (b.type === "text" || b.type === "image") out.push(b.type === "text" ? "response text" : "image");
-  }
-  // Columns of a table that show this call's answer for each item.
-  for (const b of tool.blocks) for (const f of b.fields) if (f.callId === call.id) out.push(f.label || labelForPath(f.path));
-  for (const c of tool.calls) for (const m of Object.values(c.mappings)) if (m.call?.callId === call.id && m.call.path) out.push(m.call.path.replace(/^\$\.?/, ""));
-  return [...new Set(out)];
 }
 
 // ---- tool inputs ----

@@ -13,9 +13,7 @@ import {
   blankBlock,
   blockSample,
   buildTree,
-  callGives,
   callGroups,
-  callNeeds,
   childPath,
   colourEntries,
   colourMapText,
@@ -281,20 +279,6 @@ describe("the calls column", () => {
       expect(g.groups[0].label).toBe("Calls");
     }
     expect(saveBlockers(t, find).map((p) => p.code)).toEqual(["cycle"]);
-  });
-
-  it("says what a call needs and gives", () => {
-    const t = sampleTool();
-    const account = t.calls.find((c) => c.id === "c-account")!;
-    expect(callNeeds(t, account, find)?.find((n) => n.placeholder === "accountId")).toEqual({ placeholder: "accountId", from: [{ kind: "call", text: "Subscriber › account.id" }] });
-    const sub = t.calls.find((c) => c.id === "c-subscriber")!;
-    // baseUrl and subscriberId, the first left to the environment.
-    expect(callNeeds(t, sub, find)).toEqual([
-      { placeholder: "baseUrl", from: [{ kind: "environment", text: "environment" }] },
-      { placeholder: "subscriberId", from: [{ kind: "input", text: "Subscriber ID" }] },
-    ]);
-    expect(callGives(t, sub)).toEqual(expect.arrayContaining(["Name", "account.id", "account.planId", "whole response"]));
-    expect(callNeeds(t, { ...account, requestId: "gone" }, find)).toBeNull();
   });
 
   it("only offers calls that would not make a loop", () => {

@@ -364,14 +364,7 @@ describe("ToolSession: retrying one item", () => {
   });
 });
 
-describe("what a call gives", () => {
-  it("a column from a per-item call is given by that call, not by the call the table reads", async () => {
-    const { callGives } = await import("./builder");
-    const t = warrantyTool({ blocks: [newBlock("table", 0, { id: "t", callId: "c", listId: "devices", fields: [{ path: "$.model", label: "Model", format: "text" }, { path: "$.expires", label: "Ends", format: "date", callId: "w" }] })] });
-    expect(callGives(t, t.calls[0])).toEqual(["Model", "serial"]);
-    expect(callGives(t, t.calls[1])).toEqual(["Ends"]);
-  });
-
+describe("removing a per-item call", () => {
   it("removing a per-item call takes its columns with it", async () => {
     const { removeCall } = await import("./builder");
     const t = warrantyTool({ blocks: [newBlock("table", 0, { id: "t", callId: "c", listId: "devices", fields: [{ path: "$.model", label: "Model", format: "text" }, { path: "$.expires", label: "Ends", format: "date", callId: "w" }] })] });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callGives, callNeeds, setPickRow, setMappingSource } from "./builder";
+import { setPickRow, setMappingSource } from "./builder";
 import { listSource, readCallField } from "./engine";
 import {
   addFoundList,
@@ -289,12 +289,11 @@ describe("fields of a block inside a list", () => {
     expect(t.blocks.find((b) => b.id === "b-subscriber")!.fields.map((f) => f.path)).toEqual(["$.model"]);
   });
 
-  it("shows the field in the call's gives and the list in a mapping's needs", () => {
+  it("a value picked from a list for a mapping reads as a breadcrumb", () => {
     const t = toggleListField(withBlock(), "b-subscriber", customer, "$.data.customer.devices[0].imei")!;
-    expect(callGives(t, t.calls.find((c) => c.id === "c-devices")!)).toContain("Imei");
     const m = pickMappingPath(t, "c-account", "accountId", "c-devices", customer, "$.data.customer.devices[0].imei");
-    const needs = callNeeds(m, m.calls.find((c) => c.id === "c-account")!, find)!;
-    expect(needs.find((n) => n.placeholder === "accountId")!.from[0].text).toBe("Devices › Devices › row you pick › imei");
+    const { list, path } = m.calls.find((c) => c.id === "c-account")!.mappings.accountId.call!;
+    expect(refBreadcrumb(m, m.calls.find((c) => c.id === "c-devices")!, list!, path)).toEqual(["Devices", "Devices", "row you pick", "imei"]);
   });
 });
 
