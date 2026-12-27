@@ -20,7 +20,7 @@ import { cleanImportedTools } from "./tools/tools";
 import { assertToolsVersionReadable, mergeToolsAndRequests, toolsVersionNeeded, type ToolsVersion } from "./tools/toolsFile";
 import type { Tool } from "./tools/types";
 import { cleanCarried, idsIn, landNodes, linkImportedFlow, linkImportedSuite, linkImportedTool, mergeById, newFileIds, type ExportedRequest, type FileIds } from "./library/importLinks";
-import { cleanProjects, projectsForFile, storedHome, withoutHome, type Project } from "./library/projects";
+import { cleanProjects, landProject, projectsForFile, storedHome, withoutHome, type Project } from "./library/projects";
 import { requestFinder } from "./testing/caseRequest";
 import { importSuitesFile, readSuitesFile } from "./testing/suiteFile";
 import { cleanImportedSuites, suitesForFile, type ImportedSuite } from "./testing/suites";
@@ -244,15 +244,31 @@ export function importWorkspace(text: string, current: Workspace): WorkspaceImpo
   const flows = mergeById(current.flows, file.flows.map((f) => linkImportedFlow(f, ids)));
   const tools = mergeById(current.tools, file.tools.map((t) => linkImportedTool(arriveTool(t, base.environments), ids)));
   const incomingEnvs = (Array.isArray(data.environments) ? data.environments : []).filter(isEnvironment);
+  // Every project of the file, also one with nothing in it. What was here before keeps its own.
+  const homes = new Map<string, string>();
+  let projects: Project[] = current.projects ?? [];
+  for (const p of current.projects ? file.projects : []) {
+    const r = landProject(projects, p);
+    projects = r.projects;
+    if (r.landed) homes.set(p.id, r.landed.id);
+  }
+  const carried = new Map([...file.collections, ...file.suites, ...file.flows, ...file.tools].map((x) => [x.id, x.projectId]));
+  const housed = <T extends { id: string; projectId?: string }>(list: T[], before: readonly T[]): T[] =>
+    list.map((x) => {
+      const mine = before.find((y) => y.id === x.id);
+      const home = mine ? mine.projectId : homes.get(carried.get(x.id) ?? "");
+      return home ? { ...x, projectId: home } : withoutHome(x);
+    });
   const envReplaced = incomingEnvs.filter((e) => current.environments.some((x) => x.id === e.id)).length;
   const envCount: [number, number] = [incomingEnvs.length - envReplaced, envReplaced];
   return {
     ...current,
-    collections: base.collections,
+    ...(current.projects ? { projects } : {}),
+    collections: housed(base.collections, current.collections),
     environments: base.environments,
-    suites: suites.list,
-    flows: flows.list,
-    tools: tools.list,
+    suites: housed(suites.list, current.suites),
+    flows: housed(flows.list, current.flows),
+    tools: housed(tools.list, current.tools),
     counts: {
       ...counts,
       collections: [base.added - envCount[0], base.replaced - envCount[1]],
@@ -283,7 +299,7 @@ function readCollections(data: Record<string, unknown>): { collections: Collecti
 }
 
 function readWorkspaceFile(data: Record<string, unknown>): FileContents {
-  if (!["collections", "savedRequests", "environments", "suites", "flows", "tools"].some((k) => Array.isArray(data[k]))) {
+  if (!["projects", "collections", "savedRequests", "environments", "suites", "flows", "tools"].some((k) => Array.isArray(data[k]))) {
     throw new Error("This REST Runner file has no collections, environments, test suites, flows or tools to import.");
   }
   assertFileVersionReadable(data.version, WORKSPACE_FILE_VERSION);

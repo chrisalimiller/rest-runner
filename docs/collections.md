@@ -16,7 +16,7 @@ A **project** groups the collections, suites, flows and tools of one piece of wo
 
 Saved requests live in **collections**. A collection holds requests and **folders**, and folders nest as deep as you like.
 
-The tree lives in the library sidebar: show it with the button at the left of the status bar (`Mod + B`), or click any part of the path above the URL bar. The sidebar has:
+The tree lives in the library sidebar: show it with the button at the left of the status bar (`Mod + B`), or click any part of the path above the URL bar. In a narrow window it opens over the editor and takes the keyboard; `Escape` closes it and goes back to where you were. The sidebar has:
 
 - **+ New**: a request (not saved until you save it), **From cURL…** (a request from a pasted curl command, see [Paste a cURL command](curl-import.md)), a collection, a suite, a flow, a tool, a tool from a request, or a project.
 - **Import**: opens the [Import dialog](#the-import-dialog). The ⋯ menu beside the filter exports: see [below](#export-and-import).
@@ -58,7 +58,7 @@ An example is a named copy of a request's payload (URL, params, headers, body, a
 
 ## Export and import
 
-**Export workspace…** (in the ⋯ menu beside the filter) writes one JSON file, the *workspace file*, with all [projects](#projects), all collections (with folders and examples), all environments, all test suites (with their CSV data), all flows and all [tools](tools.md). It is the file to hand to a teammate or to back up with. If any environment variable is marked [secret](requests.md#secret-values), a dialog asks **Include secret values?** and leaves them out by default (the variables stay in the file with empty values). **Import** reads a workspace file and merges it, and the notice afterwards says how many collections, environments, suites, flows and tools were added or updated. What the file says about projects is kept: a project you have by the same name takes its items, and others are added. A file without projects, also one from an earlier version, goes into the project that is open, and the summary says so:
+**Export workspace…** (in the ⋯ menu beside the filter) writes one JSON file, the *workspace file*, with all [projects](#projects), all collections (with folders and examples), all environments, all test suites (with their CSV data), all flows and all [tools](tools.md). It is the file to hand to a teammate or to back up with. If any environment variable is marked [secret](requests.md#secret-values), a dialog asks **Include secret values?** and leaves them out by default (the variables stay in the file with empty values). **Import** reads a workspace file and merges it, and the notice afterwards says how many collections, environments, suites, flows and tools were added or updated. What the file says about projects is kept: a project you have by the same name takes its items, and others are added, also those with nothing in them. A file without projects, also one from an earlier version, goes into the project that is open, and the summary says so:
 
 Everything comes back in through one **Import** dialog, described next.
 
