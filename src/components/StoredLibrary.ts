@@ -16,10 +16,14 @@ function useStored(list: Exclude<LibraryList, "collections">): void {
   }, [items, list, toast]);
 }
 
-/** Runs for as long as the app is open: an item is stored whether or not its tab is. The collections report theirs with a Retry. */
-export function useStoredLibrary(): void {
+/**
+ * Mounted for as long as the app is open: an item is stored whether or not its tab is. The collections report theirs with a Retry.
+ * It shows nothing, and is a component of its own so an edit does not render the window around it.
+ */
+export function StoredLibrary(): null {
   useStored("projects");
   useStored("suites");
   useStored("flows");
   useStored("tools");
+  return null;
 }
