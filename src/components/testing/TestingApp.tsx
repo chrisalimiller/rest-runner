@@ -29,11 +29,10 @@ import type { TestRunSummary } from "../../lib/testing/testRun";
 import { flowsUsingSuiteOrItsCases, usedByLabel } from "../../lib/flows/usedBy";
 import { resolveOpenTarget } from "../../lib/testing/openTarget";
 import { ensureScheduleFlow, scheduleEnvironmentId } from "../../lib/flows/suiteSchedule";
-import { deleteTestRun, listTestRuns } from "../../lib/testing/testRunStore";
+import { deleteTestRun, lastTestRunOf, listTestRuns } from "../../lib/testing/testRunStore";
 import { describeSuitesImport, importSuitesFile, toSuitesFile } from "../../lib/testing/suiteFile";
 import type { SavedSuite, TestCase, TestSuite } from "../../lib/testing/types";
 import type { QuickItem } from "../../lib/quickOpen";
-import { getTestRun } from "../../lib/testing/testRunStore";
 import type { TestRun } from "../../lib/testing/testRun";
 import type { ShellCommand, ShellProps } from "../../Root";
 import { TopBar } from "../shell/TopBar";
@@ -158,22 +157,20 @@ export function TestingApp({ active, shell, command }: Props) {
   const nav = useNavWidth("rest-runner.testing-nav-width", layoutRef, 240, suite !== null && openRunId === null ? lastRunColumnWidth : 0);
   const usedNames = useMemo(() => (suite ? suitePlaceholders(suite) : []), [suite]);
   const openCaseId = suite ? (suite.id in openCases ? openCases[suite.id] : (suite.cases[0]?.id ?? null)) : null;
-  const latestRunId = suite ? (runs.find((r) => r.suiteId === suite.id)?.id ?? null) : null;
-
-  // Load the latest saved run of the open suite, for the Last run panel and Last result values.
+  // Load the latest saved run of the open suite directly from `suite:<id>`, not the newest 500 of all suites.
   useEffect(() => {
     let live = true;
-    if (!latestRunId) {
+    if (!suite) {
       setLatestRun(null);
       return;
     }
-    getTestRun(latestRunId)
+    lastTestRunOf(suite.id, runDelete.hidden)
       .then((r) => live && setLatestRun(r ?? null))
       .catch(() => live && setLatestRun(null));
     return () => {
       live = false;
     };
-  }, [latestRunId]);
+  }, [suite?.id, runs, runDelete.hidden]);
 
   const updateSuite = (next: TestSuite) => setSuites((list) => list.map((s) => (s.id === next.id ? editSuite(s, next, findRequest) : s)));
 

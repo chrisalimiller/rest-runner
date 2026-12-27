@@ -68,7 +68,9 @@ describe("labels", () => {
     expect(whenLabel(at(2026, 9, 22, 12, 48, 0), now)).toBe(formatClock("12:48"));
     expect(whenLabel(at(2026, 9, 22, 8, 5, 0), now)).toBe(formatClock("08:05"));
     expect(whenLabel(at(2026, 9, 21, 9, 0, 0), now)).toBe("Yesterday");
+    expect(whenLabel(at(2026, 9, 21, 9, 0, 0), now, true)).toBe(`Yesterday, ${formatClock("09:00")}`);
     expect(whenLabel(at(2026, 9, 18, 9, 0, 0), now)).toMatch(/Oct\w*\s+18|18\s+Oct/);
+    expect(whenLabel(at(2026, 9, 18, 9, 0, 0), now, true)).toContain(formatClock("09:00"));
     expect(whenLabel("not a date", now)).toBe("");
   });
 
@@ -82,6 +84,8 @@ describe("labels", () => {
     expect(earlierSendTone(send)).toBe("bad");
     const b = { kind: "batch" as const, at: new Date(2026, 9, 22, 11, 52).toISOString(), run: run("b", new Date(2026, 9, 22, 11, 52).toISOString()) };
     expect(earlierSendLabel(b, now)).toBe(`Batch · 48/50 · ${formatClock("11:52")}`);
+    const yest = { kind: "send" as const, at: new Date(2026, 9, 21, 9, 5).toISOString(), entry: entry("y", "r1", new Date(2026, 9, 21, 9, 5).toISOString(), 200, 12) };
+    expect(earlierSendLabel(yest, now)).toBe(`200 · 12 ms · Yesterday, ${formatClock("09:05")}`);
     expect(earlierSendTone({ ...send, entry: { ...send.entry, status: 422 } })).toBe("warn");
   });
 });
