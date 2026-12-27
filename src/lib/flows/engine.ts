@@ -8,13 +8,14 @@ import { replaceVars, retryNote, runWithRetry, sleep } from "../testing/retry";
 import { planIterations, runCase, runSuite } from "../testing/runner";
 import type { ScriptRunner } from "../testing/scriptRunner";
 import { buildTestRun, type TestRun } from "../testing/testRun";
-import { DEFAULT_SUITE_OPTIONS, type Assertion, type CaseResult, type SuiteRunEnd, type TestCase, type TestSuite } from "../testing/types";
+import { DEFAULT_SUITE_OPTIONS, type Assertion, type CaseResult, type SuiteRunEnd, type TestCase, type TestSuite, type VarChange } from "../testing/types";
 import type { RequestDef, ResponseResult } from "../types";
 import { evaluateCondition } from "./conditions";
 import { formatMs, nodeLabel, type RequestLookup } from "./flows";
 import { loopRowIndices } from "./loopRows";
 import { describeSchedule } from "./schedule";
 import { hasErrors, validateFlow } from "./validate";
+import { describeKept, describeTaken, evaluateKeeps, type KeptValue } from "./values";
 import type { Attempt, Flow, RowOutcome, FlowNode, FlowOutput, FlowRun, FlowRunEnd, FlowStep, RunNode } from "./types";
 
 /** A flow that keeps going round a loop stops after this many steps. */
@@ -75,6 +76,8 @@ interface TryResult {
   child: TestRun;
   lastResponse: ResponseResult | null;
   reason?: string;
+  taken?: { name: string; value: string }[];
+  kept?: KeptValue[];
 }
 
 /** The captured values of one loop row. Every branch of the row shares this one object, so a later write wins. */
@@ -134,10 +137,22 @@ function lastResponseOf(results: CaseResult[]): ResponseResult | null {
 }
 
 /** Runs one case (a suite's case, or a saved request wrapped as one) against the lane's variables. */
-async function tryCase(e: Engine, lane: Lane, suite: TestSuite, tc: TestCase): Promise<TryResult> {
+async function tryCase(
+  e: Engine,
+  lane: Lane,
+  suite: TestSuite,
+  tc: TestCase,
+  options?: { runVars?: Vars; onVarChanges?: (changes: VarChange[]) => void },
+): Promise<TryResult> {
   const startedAt = new Date().toISOString();
   const result = await runCase(
-    { testCase: tc, caseIndex: 0, iter: { iteration: lane.row ?? 0, rowIndex: lane.row ?? null, repeatIndex: 0, data: lane.data }, runVars: lane.vars },
+    {
+      testCase: tc,
+      caseIndex: 0,
+      iter: { iteration: lane.row ?? 0, rowIndex: lane.row ?? null, repeatIndex: 0, data: lane.data },
+      runVars: options?.runVars ?? lane.vars,
+      ...(options?.onVarChanges ? { onVarChanges: options.onVarChanges } : {}),
+    },
     suite.options,
     { envVars: e.ctx.envVars, send: e.ctx.send, scripts: e.ctx.scripts, signal: e.ctx.signal },
   );
@@ -230,8 +245,52 @@ async function tryRunNode(e: Engine, lane: Lane, node: RunNode, step: number, at
   }
   const def = e.ctx.findRequest(node.requestId)!;
   const tc = requestCase(def, node.assertions ?? []);
-  // A 4xx/5xx fails the step unless the step's switch was turned off. Older flows have no switch and count as on.
-  return tryCase(e, lane, requestSuite(def, tc, node.httpErrorsFail !== false), tc);
+  const suite = requestSuite(def, tc, node.httpErrorsFail !== false);
+  const hasTakes = (node.takes?.length ?? 0) > 0;
+  const hasKeeps = (node.keeps?.length ?? 0) > 0;
+  // Without keeps and takes, take today's code path exactly.
+  if (!hasTakes && !hasKeeps) {
+    return tryCase(e, lane, suite, tc);
+  }
+
+  const beforeVars = { ...lane.vars };
+  let taken: { name: string; value: string }[] | undefined;
+  let res: TryResult;
+  if (hasTakes) {
+    const baseVars = templateVars(e, lane);
+    const resolvedTakes: Vars = {};
+    taken = [];
+    for (const t of node.takes!) {
+      const name = t.name.trim();
+      if (!name) continue;
+      const value = applyTemplate(t.value, baseVars);
+      resolvedTakes[name] = value;
+      taken.push({ name, value });
+    }
+    const own: Vars = { ...lane.vars, ...resolvedTakes };
+    const changes: VarChange[] = [];
+    res = await tryCase(e, lane, suite, tc, { runVars: own, onVarChanges: (c) => changes.push(...c) });
+    if (!res.cancelled) {
+      for (const ch of changes) {
+        if (ch.op === "set") lane.vars[ch.name] = ch.value;
+        else delete lane.vars[ch.name];
+      }
+    }
+  } else {
+    res = await tryCase(e, lane, suite, tc);
+  }
+  const withTaken = taken?.length ? { taken } : {};
+  if (res.cancelled || !res.passed) return { ...res, ...withTaken };
+  if (hasKeeps) {
+    const evaluated = evaluateKeeps(node.keeps!, res.lastResponse);
+    if (!evaluated.ok) {
+      replaceVars(lane.vars, beforeVars);
+      return { ...res, passed: false, reason: evaluated.reason, ...withTaken };
+    }
+    for (const k of evaluated.kept) lane.vars[k.name] = k.value;
+    return { ...res, kept: evaluated.kept, ...withTaken };
+  }
+  return { ...res, ...withTaken };
 }
 
 interface StepOutcome {
@@ -293,8 +352,12 @@ async function runSimpleNode(e: Engine, lane: Lane, node: FlowNode, step: number
       if (e.ctx.signal.aborted || !last || last.cancelled) {
         return { status: "cancelled", notes: ["Stopped before this step finished."], attempts, child: last?.child };
       }
+      for (const t of last.taken ?? []) notes.push(describeTaken(t.name, t.value));
       const note = retryNote(attempts, last.passed, node.retry.times);
       if (note) notes.push(note);
+      if (last.passed) {
+        for (const k of last.kept ?? []) notes.push(describeKept(k.path, k.name, k.value));
+      }
       if (!last.passed && last.reason) notes.push(/[.!?]$/.test(last.reason) ? last.reason : last.reason + ".");
       lane.lastResult = last.passed ? "passed" : "failed";
       lane.lastResponse = last.lastResponse;

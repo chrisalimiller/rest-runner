@@ -677,3 +677,145 @@ describe("Loop over CSV", () => {
     expect(validateFlow(f, [], () => null).find((p) => p.level === "error")?.message).toMatch(/Load a CSV/);
   });
 });
+
+describe("Run request keeps and takes", () => {
+  it("keeps a 3,000-character value without cutting or masking, passes it via take, and does not leak takes", async () => {
+    const big = "A".repeat(3000);
+    const server = fakeServer((req) => {
+      if (req.url.endsWith("/step1")) return { status: 200, body: JSON.stringify({ json: { payload: big, city: "London" } }) };
+      return { status: 200, body: "{}" };
+    }, 0);
+    const r1 = savedRequest("Step 1", "https://{{host}}/step1");
+    const r2 = savedRequest("Step 2", "https://{{host}}/step2?name={{name}}", { method: "POST", bodyMode: "text", body: "{{payload}}" });
+    const r3 = savedRequest("Step 3", "https://{{host}}/step3?name={{name}}&city={{city}}");
+    const s1 = node("run-request", {
+      requestId: r1.id,
+      retry: { times: 0, delayMs: 0 },
+      keeps: [
+        { id: "k1", path: "$.json.payload", name: "big" },
+        { id: "k2", path: "$.json.city", name: "city" },
+      ],
+    });
+    const s2 = node("run-request", {
+      requestId: r2.id,
+      retry: { times: 0, delayMs: 0 },
+      takes: [
+        { name: "name", value: "{{city}}" },
+        { name: "payload", value: "{{big}}" },
+      ],
+    });
+    const s3 = node("run-request", { requestId: r3.id, retry: { times: 0, delayMs: 0 } });
+    const run = await runFlow(
+      flowOf([s1, s2, s3], [[s1, "passed", s2], [s2, "passed", s3]]),
+      ctxOf(server.send, [], [r1, r2, r3], { captureSecrets: [big] }),
+    );
+    expect(run.end).toBe("passed");
+    expect(server.sent[1].url).toBe("https://api.test/step2?name=London");
+    expect(server.sent[1].body).toBe(big);
+    expect(server.sent[1].body?.length).toBe(3000);
+    // Takes did not leak to step 3, while kept variables did.
+    expect(server.sent[2].url).toBe("https://api.test/step3?name={{name}}&city=London");
+    expect(run.stepList[1].notes).toContain(`Kept json.city as {{city}}: London`);
+    expect(run.stepList[2].notes).toContain("Set {{name}} for this step: London");
+    expect(run.vars).toEqual({ big, city: "London" });
+  });
+
+  it("keeps a secret value unmasked for the next step while storage redaction masks it everywhere", async () => {
+    const secret = "sk-live-very-secret-9999";
+    const { redactRunForStorage } = await import("../redactStorage");
+    const server = fakeServer((req) => (req.url.endsWith("/login") ? { status: 200, body: JSON.stringify({ json: { token: secret } }) } : { status: 200 }), 0);
+    const r1 = savedRequest("Login", "https://{{host}}/login");
+    const r2 = savedRequest("Use", "https://{{host}}/use?t={{tok}}");
+    const s1 = node("run-request", { requestId: r1.id, retry: { times: 0, delayMs: 0 }, keeps: [{ id: "k1", path: "$.json.token", name: "tok" }] });
+    const s2 = node("run-request", { requestId: r2.id, retry: { times: 0, delayMs: 0 } });
+    const run = await runFlow(flowOf([s1, s2], [[s1, "passed", s2]]), ctxOf(server.send, [], [r1, r2], { captureSecrets: [secret] }));
+    expect(server.sent[1].url).toBe(`https://api.test/use?t=${secret}`);
+    const saved = redactRunForStorage(run, [secret]);
+    expect(JSON.stringify(saved)).not.toContain(secret);
+  });
+
+  it("applies keeps all together only when every keep succeeds, fails with the missing name, and stops downstream steps", async () => {
+    const server = fakeServer(() => ({ status: 200, body: JSON.stringify({ first: "ok" }) }), 0);
+    const r1 = savedRequest("First", "https://{{host}}/first");
+    const r2 = savedRequest("Second", "https://{{host}}/second");
+    const s1 = node("run-request", {
+      requestId: r1.id,
+      retry: { times: 0, delayMs: 0 },
+      keeps: [
+        { id: "k1", path: "$.first", name: "first" },
+        { id: "k2", path: "$.city", name: "city" },
+      ],
+    });
+    const s2 = node("run-request", { requestId: r2.id, retry: { times: 0, delayMs: 0 } });
+    const run = await runFlow(flowOf([s1, s2], [[s1, "passed", s2]]), ctxOf(server.send, [], [r1, r2]));
+    expect(run.end).toBe("failed");
+    expect(server.urls()).toEqual(["https://api.test/first"]);
+    expect(run.stepList[1].status).toBe("failed");
+    expect(run.stepList[1].notes).toContain("city is not in the answer.");
+    expect(run.stepList[1].attempts?.[0]).toMatchObject({ passed: false, reason: "city is not in the answer" });
+    expect(run.stepList[1].varsAfter).toEqual({});
+    expect(run.vars).toEqual({});
+  });
+
+  it("checks keeps inside each try so retries recover when a later try includes the value", async () => {
+    let calls = 0;
+    const server = fakeServer(() => (++calls === 1 ? { status: 200, body: "{}" } : { status: 200, body: '{"city":"Paris"}' }), 0);
+    const r1 = savedRequest("Fetch", "https://{{host}}/city");
+    const r2 = savedRequest("Next", "https://{{host}}/next?c={{city}}");
+    const s1 = node("run-request", {
+      requestId: r1.id,
+      retry: { times: 2, delayMs: 0 },
+      keeps: [{ id: "k1", path: "$.city", name: "city" }],
+    });
+    const s2 = node("run-request", { requestId: r2.id, retry: { times: 0, delayMs: 0 } });
+    const run = await runFlow(flowOf([s1, s2], [[s1, "passed", s2]]), ctxOf(server.send, [], [r1, r2]));
+    expect(run.end).toBe("passed");
+    expect(run.stepList[1].attempts?.map((a) => [a.passed, a.reason])).toEqual([
+      [false, "city is not in the answer"],
+      [true, undefined],
+    ]);
+    expect(server.urls()).toEqual(["https://api.test/city", "https://api.test/city", "https://api.test/next?c=Paris"]);
+    expect(run.vars).toEqual({ city: "Paris" });
+  });
+
+  it("uses trackChanges with takes so setting the same value and unsetting both copy back while untouched takes do not leak", async () => {
+    const server = fakeServer(() => ({ status: 200, body: "{}" }), 0);
+    const req = savedRequest("Scripted", "https://{{host}}/s?a={{a}}&b={{b}}&c={{c}}&d={{d}}", {
+      preScript: `
+        rr.vars.set("sameAsTake", "val");
+        rr.vars.unset("a");
+        rr.vars.unset("onlyTake");
+      `,
+      postScript: `
+        rr.vars.set("d", "fromScript");
+      `,
+    });
+    const setA = node("set-var", { name: "a", value: "origA" });
+    const setB = node("set-var", { name: "b", value: "origB" });
+    const step = node("run-request", {
+      requestId: req.id,
+      retry: { times: 0, delayMs: 0 },
+      takes: [
+        { name: "a", value: "takenA" },
+        { name: "b", value: "takenB" },
+        { name: "sameAsTake", value: "val" },
+        { name: "onlyTake", value: "temp" },
+        { name: "untouchedTake", value: "secretTemp" },
+        { name: "d", value: "takenD" },
+      ],
+    });
+    const run = await runFlow(
+      flowOf([setA, setB, step], [[setA, "next", setB], [setB, "next", step]]),
+      ctxOf(server.send, [], [req]),
+    );
+    expect(run.end).toBe("passed");
+    // Pre-script unset `a` before prepareRequest, kept taken `b`, saw taken `d` before post-script.
+    expect(server.sent[0].url).toBe("https://api.test/s?a={{a}}&b=takenB&c={{c}}&d=takenD");
+    // After the step: `a` was unset by script, `b` restored to origB, `sameAsTake` kept because script explicitly set it,
+    // `onlyTake` and `untouchedTake` did not leak, `d` kept script's value.
+    expect(run.vars).toEqual({ b: "origB", sameAsTake: "val", d: "fromScript" });
+    // `changes` is never persisted on saved ScriptOutput.
+    expect(run.stepList[3].child?.results[0].preScript?.changes).toBeUndefined();
+    expect(run.stepList[3].child?.results[0].postScript?.changes).toBeUndefined();
+  });
+});
