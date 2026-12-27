@@ -252,3 +252,16 @@ test("a wait on its way to 30 s is never saved as 3 or 30 ms", async ({ app }) =
   }
   expect(seen).toEqual([[1000], [1000], [1000], [30_000]]);
 });
+
+test("text typed in one flow does not show in another", async ({ app }) => {
+  await open(app, [waits(1000), { ...waits(2000), id: "other", name: "Other flow" }]);
+  const box = app.root.getByRole("combobox", { name: "What happens next?" });
+  await step(app, 1).getByRole("button", { name: "1 s" }).click();
+  await app.page.keyboard.press("Escape");
+  await box.fill("typed in the first flow");
+  await app.openItem("Other flow");
+  await expect(app.root.getByRole("textbox", { name: "Flow name" })).toHaveValue("Other flow");
+  await expect(box).toHaveValue("");
+  await app.openItem("Made up flow");
+  await expect(box).toHaveValue("typed in the first flow");
+});

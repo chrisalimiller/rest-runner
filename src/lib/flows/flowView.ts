@@ -92,7 +92,8 @@ export function setComposerTextSilent(flowId: string, key: string, value: string
     flowViews.set(flowId, { stepsDraft: { ...EMPTY_STEPS_DRAFT, composerText: { [key]: value } } });
     return;
   }
-  current.stepsDraft.composerText[key] = value;
+  // A new object: a draft that was only copied still shares this one with every other flow.
+  current.stepsDraft.composerText = { ...current.stepsDraft.composerText, [key]: value };
 }
 
 export function setInlineEditorFieldsSilent(flowId: string, fields: Record<string, string>, error?: string | null): void {
