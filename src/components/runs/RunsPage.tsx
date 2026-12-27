@@ -341,10 +341,11 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
     const buildJob = action?.buildJob ?? plan.buildJob;
     if (!plan.canRun || !buildJob) return;
     const askWhat = action?.askWhat ?? plan.askWhat;
-    startRun(buildJob(), {
+    const job = buildJob();
+    startRun(job, {
       ask: confirmRun.askFor(plan.env, askWhat, plan.targetName),
       onStarted: (runId) => {
-        setSelectedId(runId);
+        if (!job.brief) setSelectedId(runId);
       },
       onBusy: () => toast.show({ message: `${plan.targetName} is already running.` }),
     });

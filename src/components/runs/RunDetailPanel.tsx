@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { writeClipboard } from "../../lib/copyFormats";
 import { formatMs } from "../../lib/earlierSends";
 import { guardFor, type Environment } from "../../lib/environments";
@@ -113,22 +113,50 @@ export function RunDetailPanel({
   const [exportMsg, setExportMsg] = useState<string | null>(null);
   const exportWrapRef = useRef<HTMLDivElement>(null);
   const exportBtnRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const firstActionRef = useRef<HTMLButtonElement>(null);
   const backBtnRef = useRef<HTMLButtonElement>(null);
+  const wantsActionFocus = useRef(false);
+  const hadFocusInPanel = useRef(false);
 
   useEffect(() => {
     setExportOpen(false);
     setExportMsg(null);
+    if (hadFocusInPanel.current || panelRef.current?.contains(document.activeElement)) {
+      wantsActionFocus.current = true;
+    } else {
+      wantsActionFocus.current = false;
+    }
   }, [selectedStored?.id, selectedLive?.id]);
 
   useEffect(() => {
     panelFocusRef.current = () => {
-      (firstActionRef.current ?? backBtnRef.current)?.focus();
+      hadFocusInPanel.current = true;
+      if (firstActionRef.current) {
+        wantsActionFocus.current = false;
+        firstActionRef.current.focus();
+      } else {
+        wantsActionFocus.current = true;
+        backBtnRef.current?.focus();
+      }
     };
     return () => {
       panelFocusRef.current = null;
     };
   }, [panelFocusRef]);
+
+  useLayoutEffect(() => {
+    if (!wantsActionFocus.current) return;
+    if (selectedLive && firstActionRef.current) {
+      firstActionRef.current.focus();
+      // Keep wantsActionFocus true so if the quick run finishes and becomes selectedStored, focus moves smoothly to its action too.
+    } else if (detail && firstActionRef.current) {
+      wantsActionFocus.current = false;
+      firstActionRef.current.focus();
+    } else if (backBtnRef.current && (!document.activeElement || document.activeElement === document.body)) {
+      backBtnRef.current.focus();
+    }
+  }, [detail, selectedLive, selectedStored?.id]);
 
   useEffect(() => {
     if (!exportOpen) return;
@@ -224,7 +252,20 @@ export function RunDetailPanel({
             : "Running now…";
 
     return (
-      <aside className="runs-panel" aria-label="Run details" onKeyDown={onPanelKeyDown}>
+      <aside
+        ref={panelRef}
+        className="runs-panel"
+        aria-label="Run details"
+        onFocus={() => {
+          hadFocusInPanel.current = true;
+        }}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null) && e.relatedTarget !== null) {
+            hadFocusInPanel.current = false;
+          }
+        }}
+        onKeyDown={onPanelKeyDown}
+      >
         <div className="runs-panel-head">
           <div className="runs-panel-top">
             <h2 className="runs-panel-title">{selectedLive.name}</h2>
@@ -270,7 +311,20 @@ export function RunDetailPanel({
   const rerunButtonLabel = rerunPlan ? (guard ? `${rerunPlan.label} on ${guard.name}` : rerunPlan.label) : "Run again";
 
   return (
-    <aside className="runs-panel" aria-label={`Details for ${summary.subject.name || "selected run"}`} onKeyDown={onPanelKeyDown}>
+    <aside
+      ref={panelRef}
+      className="runs-panel"
+      aria-label={`Details for ${summary.subject.name || "selected run"}`}
+      onFocus={() => {
+        hadFocusInPanel.current = true;
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null) && e.relatedTarget !== null) {
+          hadFocusInPanel.current = false;
+        }
+      }}
+      onKeyDown={onPanelKeyDown}
+    >
       <div className="runs-panel-head">
         <div className="runs-panel-top">
           <h2 className="runs-panel-title">{runResultSentence(summary)}</h2>

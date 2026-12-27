@@ -730,15 +730,14 @@ export async function deleteListing(runId: string, step: number): Promise<void> 
 export async function setPinned(id: string, pin: boolean): Promise<void> {
   const db = await openRuns();
   const tx = db.transaction(RUNS, "readwrite");
-  const store = tx.objectStore(RUNS);
-  const req = store.get(id) as IDBRequest<StoredRun | undefined>;
-  req.onsuccess = () => {
-    if (!req.result) return;
-    const { pinnedAt, trimAt: _trim, ...run } = req.result;
+  await allOrNothing(tx, async () => {
+    const store = tx.objectStore(RUNS);
+    const cur = await result(store.get(id) as IDBRequest<StoredRun | undefined>);
+    if (!cur) return;
+    const { pinnedAt, trimAt: _trim, ...run } = cur;
     const running = run.summary.state.at === "running";
     store.put({ ...run, ...(pin ? { pinnedAt: pinnedAt ?? new Date().toISOString() } : running ? {} : { trimAt: run.keptFrom }) } satisfies StoredRun);
-  };
-  await done(tx);
+  });
   changed();
 }
 
