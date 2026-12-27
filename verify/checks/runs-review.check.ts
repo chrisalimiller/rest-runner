@@ -153,3 +153,34 @@ test("nothing is called changed when nothing changed, for each kind", async ({ a
     await expect.soft(app.root.locator(".runs-live-note")).toHaveCount(0);
   }
 });
+
+test("comparing two CSV runs in Requests keeps the place in a long table", async ({ app, api }) => {
+  test.setTimeout(90_000);
+  let status = 200;
+  for (let i = 1; i <= 80; i++) api.on(`GET /local/people/${i}`, () => ({ status, json: { i } }));
+  await app.open();
+  await csv(app, 80);
+  const again = app.root.getByRole("button", { name: /^Run \d+ requests?$/ });
+  await expect(again).toBeVisible({ timeout: 20_000 });
+  status = 500;
+  await app.page.waitForTimeout(500);
+  await again.click();
+  await expect(again).toBeVisible({ timeout: 20_000 });
+  await app.page.waitForTimeout(500);
+  await app.page.keyboard.press("Control+k");
+  await app.page.getByRole("option", { name: /Get person.*p\.csv/ }).first().click();
+  await app.root.getByRole("button", { name: /Compare with/ }).click();
+  const table = app.root.locator(".compare-body .results-scroll");
+  await expect(table.locator("tbody tr.selected")).toContainText("1");
+  await table.evaluate((el) => (el.scrollTop = 1500));
+  await app.page.waitForTimeout(300);
+  await table.locator("tbody tr:not(.compare-spacer)").nth(18).click();
+  await app.page.waitForTimeout(300);
+  expect.soft(await table.evaluate((el) => el.scrollTop), "a click leaves the table where it was").toBeGreaterThan(1000);
+  await table.focus();
+  await app.page.keyboard.press("End");
+  await app.page.waitForTimeout(300);
+  await expect.soft(table.locator("tbody tr.selected"), "End shows the last row").toBeInViewport();
+  // A screen reader hears how long the table is, though only the rows in view are drawn.
+  await expect.soft(app.root.locator(".compare-table")).toHaveAttribute("aria-rowcount", "81");
+});
