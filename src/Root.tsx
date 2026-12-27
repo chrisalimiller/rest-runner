@@ -30,6 +30,7 @@ import {
   useCertificatesDialog,
 } from "./lib/certificatesDialog";
 import { CertificatesPanel } from "./components/CertificatesPanel";
+import { useStoredLibrary } from "./components/useStoredLibrary";
 import { SidePanelSlotContext } from "./components/shell/SidePanelSlot";
 import { StatusBar } from "./components/shell/StatusBar";
 import { useSidePanelEscape } from "./components/shell/sidePanelEscape";
@@ -110,6 +111,7 @@ export default function Root() {
   useEffect(() => {
     save(SECTION_KEY, section);
   }, [section]);
+  useStoredLibrary();
   useEffect(startScheduler, []);
   // Opening Testing or Flows counts as looking at its latest run, so the status bar's failure badge goes away.
   const [panelSlot, setPanelSlot] = useState<HTMLElement | null>(null);

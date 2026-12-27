@@ -21,7 +21,7 @@ import { activeEdgeIds } from "../../lib/flows/progress";
 import { deleteFlowRun, getFlowRun, listFlowRuns } from "../../lib/flows/flowRunStore";
 import { nodeLabel, shownSteps } from "../../lib/flows/flows";
 import { readFlowItems } from "../../lib/flows/items";
-import { libraryStore, updateList, useLibrary } from "../../lib/library/libraryStore";
+import { updateList, useLibrary } from "../../lib/library/libraryStore";
 import type { Flow, FlowNode, FlowRun, FlowRunSummary } from "../../lib/flows/types";
 import { hasErrors, validateFlow } from "../../lib/flows/validate";
 import { newId } from "../../lib/ids";
@@ -113,10 +113,6 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
   const schedules = useSchedules();
   const confirmRun = useProductionConfirm(active);
   const toast = useToast();
-
-  useEffect(() => {
-    if (!libraryStore.store("flows")) setNotice("Could not save flows: local storage is full.");
-  }, [flows]);
 
   const refreshRuns = useCallback(() => {
     listFlowRuns()

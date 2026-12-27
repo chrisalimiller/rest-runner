@@ -23,7 +23,7 @@ export function shouldAnimateToggle({ rows, reducedMotion, sinceLastToggleMs, dr
 }
 
 /** Number of rows currently visible in a subtree given the expanded ids (stops early past `cap`). */
-export function countVisibleRows(items: TreeNode[], expanded: Set<string>, cap = MAX_ANIMATED_ROWS + 1): number {
+export function countVisibleRows(items: TreeNode[], expanded: ReadonlySet<string>, cap = MAX_ANIMATED_ROWS + 1): number {
   let n = 0;
   for (const item of items) {
     n += 1;

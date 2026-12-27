@@ -57,10 +57,6 @@ export function SuitePane({ suiteId, active, environments, prepareRunEnvironment
   const confirmRun = useProductionConfirm(active);
   const toast = useToast();
 
-  useEffect(() => {
-    if (!libraryStore.store("suites")) setNotice("Could not save suites: local storage is full. Try removing large CSV files from suites.");
-  }, [suites]);
-
   const env = environments.find((e) => e.id === envId) ?? null;
   const envVars = useMemo(() => environmentVars(env), [env]);
   const savedSuite = suites.find((s) => s.id === suiteId) ?? null;

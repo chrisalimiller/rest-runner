@@ -157,7 +157,7 @@ test("a refused save keeps the change on screen, says so, and is stored with the
   await fillStorage(app.page);
   const name = app.root.getByRole("textbox", { name: "Suite name" });
   await name.fill("A much longer name for this suite");
-  await expect(app.root.getByText("Could not save suites: local storage is full.")).toBeVisible();
+  await expect(app.page.getByText("Could not save suites: local storage is full.")).toBeVisible();
   await expect(name).toHaveValue("A much longer name for this suite");
   await app.section("Requests");
   await app.section("Testing");

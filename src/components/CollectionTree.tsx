@@ -27,7 +27,7 @@ export type TreeAction =
 interface Props {
   collections: Collection[];
   activeId: string | null;
-  expanded: Set<string>;
+  expanded: ReadonlySet<string>;
   onToggle: (id: string, open?: boolean) => void;
   renamingId: string | null;
   onRenamingChange: (id: string | null) => void;

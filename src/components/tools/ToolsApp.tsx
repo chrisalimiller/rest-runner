@@ -73,9 +73,6 @@ export function ToolsApp({ active, shell, command }: Props) {
   useEffect(() => startTools(toast.show), []);
 
   useEffect(() => {
-    if (!libraryStore.store("tools")) setNotice("Could not save tools: local storage is full.");
-  }, [tools]);
-  useEffect(() => {
     save(OPEN_TOOL_KEY, openToolId);
   }, [openToolId]);
   useEffect(() => {
