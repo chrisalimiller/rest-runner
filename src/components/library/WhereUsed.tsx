@@ -1,6 +1,5 @@
 import { memo, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { formatDate, formatDateTime } from "../../lib/format";
-import { lastResults, subscribeLastResults, type LastResult } from "../../lib/library/lastResults";
 import { libraryStore } from "../../lib/library/libraryStore";
 import { navigate } from "../../lib/library/navigate";
 import {
@@ -14,6 +13,7 @@ import {
   type RequestUse,
   type ToolCallUse,
 } from "../../lib/library/usedBy";
+import { lastUseOutcomes, type UseList, type UseOutcome } from "../../lib/library/useResults";
 import type { RunSummary } from "../../lib/run";
 import { onRunSaved, running, subscribe as subscribeRuns } from "../../lib/runs/registry";
 import { getStoredRun, onRunsRemoved } from "../../lib/runs/runStore";
@@ -47,25 +47,26 @@ function formatPassedWhen(iso: string): string {
   return `Passed ${formatDate(iso, { year: date.getFullYear() !== now.getFullYear() })}`;
 }
 
+function containerOf(item: CaseUse | FlowStepUse | ToolCallUse): { list: UseList; itemId: string; id: string } {
+  if (item.kind === "case") return { list: "suite", itemId: item.suiteId, id: item.caseId };
+  if (item.kind === "flow-step") return { list: "flow", itemId: item.flowId, id: item.nodeId };
+  return { list: "tool", itemId: item.toolId, id: item.callId };
+}
+
 function itemResultInfo(
   item: CaseUse | FlowStepUse | ToolCallUse,
-  results: ReadonlyMap<string, LastResult>,
+  outcomes: ReadonlyMap<string, UseOutcome>,
   busy: ReadonlySet<string>,
-  causes: ReadonlyMap<string, string>,
 ): { text: string; tone: "ok" | "bad" | "muted" | "running"; title?: string } | null {
-  const key = item.kind === "case" ? `suite:${item.suiteId}` : item.kind === "flow-step" ? `flow:${item.flowId}` : `tool:${item.toolId}`;
-  if (busy.has(key)) return { text: "Running", tone: "running" };
-  const last = results.get(key);
+  const { list, itemId } = containerOf(item);
+  if (busy.has(`${list}:${itemId}`)) return { text: "Running", tone: "running" };
+  const last = outcomes.get(item.key);
   if (!last) return null;
-  const title = last.at ? formatDateTime(last.at) : undefined;
-  if (last.tone === "ok") return { text: formatPassedWhen(last.at), tone: "ok", title };
-  if (last.tone === "muted") return { text: last.text || "Stopped", tone: "muted", title };
-  const cause = last.runId ? causes.get(last.runId) : undefined;
-  if (cause) {
-    const label = /^failed\b/i.test(cause) ? cause : `Failed: ${cause}`;
-    return { text: label, tone: "bad", title: title ? `${label} (${title})` : label };
-  }
-  return { text: last.text || "Failed", tone: "bad", title };
+  const when = last.at ? formatDateTime(last.at) : "";
+  if (last.tone === "ok") return { text: formatPassedWhen(last.at), tone: "ok", title: when };
+  if (last.tone === "muted") return { text: last.text, tone: "muted", title: when };
+  const text = !last.cause ? last.text : last.text === "Failed" ? `Failed: ${last.cause}` : `${last.text}: ${last.cause}`;
+  return { text, tone: "bad", title: when ? `${text} (${when})` : text };
 }
 
 function csvResultInfo(
@@ -120,7 +121,6 @@ function openLabel(item: RequestUse): string {
  */
 export const WhereUsed = memo(function WhereUsed({ requestId, csvRuns }: Props) {
   const library = useSyncExternalStore(libraryStore.subscribe, libraryStore.get);
-  const results = useSyncExternalStore(subscribeLastResults, lastResults);
   const busyText = useSyncExternalStore(subscribeRuns, () => running().map((r) => r.item).join("\n"));
   const busy = useMemo(() => new Set(busyText ? busyText.split("\n") : []), [busyText]);
 
@@ -151,32 +151,39 @@ export const WhereUsed = memo(function WhereUsed({ requestId, csvRuns }: Props) 
     return () => offs.forEach((off) => off());
   }, []);
 
+  // Each row's own result, from the last run that had that case, step or call.
+  const [outcomes, setOutcomes] = useState<ReadonlyMap<string, UseOutcome>>(() => new Map());
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    const containers = new Map<string, { list: UseList; itemId: string; rows: { key: string; id: string }[] }>();
+    for (const item of [...uses.cases, ...uses.flowSteps, ...uses.toolCalls]) {
+      const { list, itemId, id } = containerOf(item);
+      const at = `${list}:${itemId}`;
+      const container = containers.get(at) ?? { list, itemId, rows: [] };
+      container.rows.push({ key: item.key, id });
+      containers.set(at, container);
+    }
+    void (async () => {
+      const next = new Map<string, UseOutcome>();
+      // One after another: a run can be large.
+      for (const { list, itemId, rows } of containers.values()) {
+        const found = await lastUseOutcomes(list, itemId, [...new Set(rows.map((r) => r.id))]).catch(() => undefined);
+        if (!live) return;
+        for (const { key, id } of rows) {
+          const outcome = found?.get(id);
+          if (outcome) next.set(key, outcome);
+        }
+      }
+      setOutcomes(next);
+    })();
+    return () => void (live = false);
+  }, [open, uses, runEpoch]);
+
   const failedRunIds = useMemo(() => {
     if (!open) return [];
-    const ids: string[] = [];
-    const seen = new Set<string>();
-    const add = (id: string | undefined) => {
-      if (!id || seen.has(id) || ids.length >= MAX_CAUSE_LOOKUPS) return;
-      seen.add(id);
-      ids.push(id);
-    };
-    for (const c of uses.cases) {
-      const r = results.get(`suite:${c.suiteId}`);
-      if (r?.tone === "bad") add(r.runId);
-    }
-    for (const f of uses.flowSteps) {
-      const r = results.get(`flow:${f.flowId}`);
-      if (r?.tone === "bad") add(r.runId);
-    }
-    for (const t of uses.toolCalls) {
-      const r = results.get(`tool:${t.toolId}`);
-      if (r?.tone === "bad") add(r.runId);
-    }
-    for (const r of uses.csvRuns) {
-      if (r.failed > 0 || r.error || r.broken) add(r.runId);
-    }
-    return ids;
-  }, [open, uses, results]);
+    return uses.csvRuns.filter((r) => r.failed > 0 || r.error || r.broken).map((r) => r.runId).slice(0, MAX_CAUSE_LOOKUPS);
+  }, [open, uses]);
 
   const failedKey = `${runEpoch}:${failedRunIds.join(",")}`;
   useEffect(() => {
@@ -254,7 +261,7 @@ export const WhereUsed = memo(function WhereUsed({ requestId, csvRuns }: Props) 
                   key={item.key}
                   item={item}
                   showProject={showProjects}
-                  results={results}
+                  outcomes={outcomes}
                   busy={busy}
                   causes={causes}
                 />
@@ -270,13 +277,13 @@ export const WhereUsed = memo(function WhereUsed({ requestId, csvRuns }: Props) 
 function WhereUsedRow({
   item,
   showProject,
-  results,
+  outcomes,
   busy,
   causes,
 }: {
   item: RequestUse;
   showProject: boolean;
-  results: ReadonlyMap<string, LastResult>;
+  outcomes: ReadonlyMap<string, UseOutcome>;
   busy: ReadonlySet<string>;
   causes: ReadonlyMap<string, string>;
 }) {
@@ -293,7 +300,7 @@ function WhereUsedRow({
     : item.csvName;
 
   const projectName = item.kind !== "csv-run" ? item.projectName : undefined;
-  const result = item.kind === "csv-run" ? csvResultInfo(item, causes) : itemResultInfo(item, results, busy, causes);
+  const result = item.kind === "csv-run" ? csvResultInfo(item, causes) : itemResultInfo(item, outcomes, busy);
 
   return (
     <li className="where-used-row">
