@@ -1,7 +1,9 @@
 import { CsvPreview } from "../CsvPreview";
 import { useMemo, useRef, useState } from "react";
 import { checkCsvFile, parseCsv } from "../../lib/csv";
+import { updateList } from "../../lib/library/libraryStore";
 import { requestPlaceholders } from "../../lib/request";
+import { takePick } from "../../lib/rowSelection";
 import { caseRunsLabel, clampRepeat, MAX_REPEAT, plannedCases, planEstimate, splitCases } from "../../lib/testing/plan";
 import { planIterations } from "../../lib/testing/runner";
 import { MAX_SAVED_CSV } from "../../lib/testing/suites";
@@ -38,9 +40,14 @@ export function SuiteSettings({ suite, onChange, envVarNames }: Props) {
   const known = new Set([...(csv?.headers ?? []), ...envVarNames]);
   const fromScripts = (name: string) => enabled.some((c) => c.preScript.includes(name) || c.postScript.includes(name));
 
+  /** The dialog can close while a file is read, and the suite can change. Only its data is written, to the suite as it is by then. */
+  const pick = () => takePick(`suite-data:${suite.id}`);
+  const setData = (data: TestSuite["data"]) => updateList("suites", (list) => list.map((s) => (s.id === suite.id ? { ...s, data } : s)));
   const loadFile = async (file: File) => {
     setFileError(null);
+    const isLatest = pick();
     const text = await file.text();
+    if (!isLatest()) return;
     const problem = checkCsvFile(file.name, text);
     if (problem) {
       setFileError(problem);
@@ -52,7 +59,7 @@ export function SuiteSettings({ suite, onChange, envVarNames }: Props) {
       return;
     }
     if (text.length > MAX_SAVED_CSV) setFileError(`${file.name} is large; it is kept for this session but may not be saved with the suite.`);
-    onChange({ ...suite, data: { name: file.name, text } });
+    setData({ name: file.name, text });
   };
 
   return (
@@ -116,7 +123,7 @@ export function SuiteSettings({ suite, onChange, envVarNames }: Props) {
             <span>
               <b>{suite.data.name}</b> · {csv?.rows.length ?? 0} rows · {csv?.headers.length ?? 0} columns
             </span>
-            <button className="link-btn" onClick={() => onChange({ ...suite, data: undefined })}>
+            <button className="link-btn" onClick={() => (pick(), setData(undefined))}>
               Remove
             </button>
           </>

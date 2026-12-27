@@ -5,8 +5,11 @@ import type { Environment } from "../environments";
 import type { Flow, FlowRun, FlowStep } from "../flows/types";
 import type { LibraryState } from "../library/libraryStore";
 import { buildRun } from "../run";
+import type { RunEntry } from "../run";
 import { compareAnyRuns, extractCompareItems } from "../runCompare";
+import { scriptValues } from "../scriptValues";
 import { SECRET_MASK } from "../secrets";
+import { toolSessions } from "../tools/session";
 import { newSuite } from "../testing/suites";
 import { buildTestRun } from "../testing/testRun";
 import type { CaseResult, SavedSuite, TestCase } from "../testing/types";
@@ -273,6 +276,13 @@ const emptyLib = (): LibraryState => ({
 describe("cause.ts", () => {
   const env = { environmentId: "env-sample", environmentName: "Sample", values: { baseUrl: "https://api.test" }, withheld: ["apiKey"] };
 
+  it("does not call the values of a suite case row values", () => {
+    const saved = makeSuiteRun("su-values", true, T1, env);
+    const [item] = saved.items as CaseResult[];
+    const withVars = { ...saved, items: [{ ...item, vars: { baseUrl: "https://api.test" } }] };
+    expect(extractFailure(withVars)).toMatchObject({ valuesLabel: "Values" });
+  });
+
   it("extracts the first failure with sent, values and answer for all five kinds", () => {
     expect(extractFailure(makeSend("s1", 404, T1, env))).toMatchObject({ headline: "Returned 404", sent: "GET /people", answer: '{"error":"missing"}' });
     expect(extractFailure(makeCsv("c1", true, T1, env, ["apiKey"]))).toMatchObject({
@@ -387,9 +397,36 @@ describe("rerun.ts", () => {
     expect(plan.disabledReason).toContain("secret was masked");
   });
 
+  it("is off for a CSV run whose request has a variable that neither a column nor the environment fills", () => {
+    const lib = emptyLib();
+    lib.collections[0].items = [{ kind: "request", id: "r1", request: reqDef("r1", "https://api.test/people/{{id}}?t={{tok}}"), examples: [] }];
+    const plan = planRerun(makeCsv("c1", true, T1, env), lib, [sampleEnv], sampleEnv.id);
+    expect(plan.canRun).toBe(false);
+    expect(plan.disabledReason).toContain("{{tok}} has no value");
+  });
+
+  it("fills a name from what scripts have set, over the environment, but never with a mask", () => {
+    const lib = emptyLib();
+    lib.collections[0].items = [{ kind: "request", id: "r1", request: reqDef("r1", "https://api.test/people?t={{tok}}"), examples: [] }];
+    const plan = (vars: Environment["vars"] = []) => planRerun(makeSend("s1", 200, T1, env), lib, [{ ...sampleEnv, vars: [...sampleEnv.vars, ...vars] }], sampleEnv.id);
+    const tok = (value: string) => [{ id: "t", key: "tok", value, enabled: true }];
+    expect(plan().canRun).toBe(false);
+    expect(plan(tok(SECRET_MASK)).canRun).toBe(false);
+    const undo = scriptValues.change({ op: "set", name: "tok", value: "scripted" });
+    expect(plan().canRun).toBe(true);
+    expect(plan(tok(SECRET_MASK)).canRun).toBe(true);
+    scriptValues.change({ op: "set", name: "tok", value: SECRET_MASK });
+    expect(plan(tok("environment")).canRun).toBe(false);
+    undo();
+    expect(plan(tok("environment")).canRun).toBe(true);
+  });
+
   it("keeps the production environment on the plan so startRun asks first", () => {
     const prodSummaryEnv = { environmentId: "env-prod", environmentName: "Production", values: {} };
-    const plan = planRerun(makeSend("s1", 200, T1, prodSummaryEnv), emptyLib(), [sampleEnv, prodEnv], sampleEnv.id);
+    // With no item in the collection the saved copy is sent, which has no variable without a value.
+    const lib = emptyLib();
+    lib.collections[0].items = [];
+    const plan = planRerun(makeSend("s1", 200, T1, prodSummaryEnv), lib, [sampleEnv, prodEnv], sampleEnv.id);
     expect(plan.canRun).toBe(true);
     expect(plan.env?.isProduction).toBe(true);
   });
@@ -399,6 +436,31 @@ describe("rerun.ts", () => {
     const plan = planRerun(lookup, emptyLib(), [sampleEnv], sampleEnv.id);
     expect(plan.canRun).toBe(false);
     expect(plan.disabledReason).toContain("token");
+  });
+
+  it("Point 4: Look up again does not overwrite what the user typed in Tools when building the job", () => {
+    const lookup = makeLookupRun("l-typed", true, T1, env);
+    const session = toolSessions.get("t1");
+    session.setInput("subscriber", "typed-in-tools");
+    const plan = planRerun(lookup, emptyLib(), [sampleEnv], sampleEnv.id);
+    expect(plan.canRun).toBe(true);
+    plan.buildJob!();
+    expect(session.getState().inputs.subscriber).toBe("typed-in-tools");
+  });
+
+  it("Point 5: CSV re-run label and askWhat report only the rows that will be sent", () => {
+    const base = makeCsv("c-partial", true, T1, env);
+    // 3 rows: row 0 passed, row 1 failed + blocked (missing withheld col), row 2 failed + usable (withheld col in env)
+    const e0 = (base.items as RunEntry[])[0];
+    const e1: RunEntry = { ...(base.items as RunEntry[])[1], index: 1, failed: true, vars: { id: "2" }, withheld: ["rowOnlySecret"] };
+    const e2: RunEntry = { ...(base.items as RunEntry[])[1], index: 2, failed: true, vars: { id: "3" }, withheld: ["apiKey"] };
+    const saved: SavedRun = { ...base, items: [e0, e1, e2] };
+    const plan = planRerun(saved, emptyLib(), [sampleEnv], sampleEnv.id);
+    expect(plan.canRun).toBe(true);
+    expect(plan.label).toBe("Run 1 failed row");
+    expect(plan.askWhat).toBe("Run 1 failed row");
+    expect(plan.secondary?.label).toBe("Run 2 of 3 rows");
+    expect(plan.secondary?.askWhat).toBe("Run 2 requests");
   });
 });
 
@@ -435,7 +497,7 @@ describe("runCompare.ts generalized compareAnyRuns", () => {
     expect(csvDiff.changes[0]).toMatchObject({ key: "1", regression: true });
 
     const suiteDiff = compareAnyRuns(makeSuiteRun("a", false, T0, env), makeSuiteRun("b", true, T1, env));
-    expect(suiteDiff.changes[0]).toMatchObject({ key: "each:0:0:c1", regression: true });
+    expect(suiteDiff.changes[0]).toMatchObject({ key: "each:c1:0", regression: true });
 
     const flowDiff = compareAnyRuns(makeFlowRun("a", false, T0, env), makeFlowRun("b", true, T1, env));
     expect(flowDiff.changes[0]).toMatchObject({ key: "step1::0", regression: true });
@@ -455,5 +517,61 @@ describe("runCompare.ts generalized compareAnyRuns", () => {
 
   it("never reports SECRET_MASK as a leaked secret when comparing", () => {
     expect(SECRET_MASK.length).toBeGreaterThan(0);
+  });
+
+  it("Point 6: Suite compare keys by caseId and iteration (not caseIndex), keeping setup and teardown separate by phase", () => {
+    const base = makeSuiteRun("s-base", false, T0, env);
+    const cur = makeSuiteRun("s-cur", false, T1, env);
+    const bItem = (base.items as CaseResult[])[0];
+    const cItem = (cur.items as CaseResult[])[0];
+    base.items = [
+      { ...bItem, caseId: "setup-1", caseName: "Setup", caseIndex: 0, phase: "before", iteration: 0 },
+      { ...bItem, caseId: "c1", caseName: "Check 1", caseIndex: 0, phase: undefined, iteration: 0 },
+      { ...bItem, caseId: "setup-1", caseName: "Teardown", caseIndex: 0, phase: "after", iteration: 0 },
+    ];
+    cur.items = [
+      { ...cItem, caseId: "setup-1", caseName: "Setup", caseIndex: 0, phase: "before", iteration: 0 },
+      { ...cItem, caseId: "c-new", caseName: "Inserted", caseIndex: 0, phase: undefined, iteration: 0 },
+      { ...cItem, caseId: "c1", caseName: "Check 1", caseIndex: 1, phase: undefined, iteration: 0 },
+      { ...cItem, caseId: "setup-1", caseName: "Teardown", caseIndex: 0, phase: "after", iteration: 0 },
+    ];
+    const diff = compareAnyRuns(base, cur);
+    expect(diff.changes.map((c) => ({ key: c.key, kind: c.kind }))).toEqual([{ key: "each:c-new:0", kind: "new" }]);
+    expect(diff.compared).toBe(3);
+  });
+});
+
+describe("re-running a saved CSV run", () => {
+  const def: RequestDef = { ...newRequest(), id: "r1", name: "Get person", url: "https://api.test/{{id}}" };
+  const saved = (totalRows: number, capture?: boolean) => {
+    const sent = { ok: true as const, request: { method: "GET" as const, url: "https://api.test/1", headers: [] as [string, string][], body: "" }, sentAt: T1, response: { status: 200, statusText: "OK", headers: [] as [string, string][], body: "{}", durationMs: 1, sizeBytes: 2 } };
+    const run = buildRun({ id: "c", request: def, csvName: "p.csv", columns: ["id"], totalRows, options: DEFAULT_BATCH_OPTIONS, startedAt: T1, finishedAt: T1, end: totalRows > 1 ? "cancelled" : "completed", results: [{ index: 0, vars: { id: "1" }, outcome: sent, failed: false, sent: true }], missingPlaceholders: [], captureRules: capture ? [{ id: "k", label: "Name", path: "$.name" }] : [] });
+    const { entries, ...head } = run;
+    return storedOf({ kind: "csv", run: head }, entries);
+  };
+  const lib: LibraryState = { collections: [{ id: "c", name: "C", items: [{ kind: "request", id: "r1", request: def, examples: [] }] }], suites: [], flows: [], tools: [] } as unknown as LibraryState;
+
+  it("says how many rows go when a stopped run saved only some", () => {
+    const plan = planRerun(saved(10), lib, [], null);
+    expect(plan.label).toBe("Run 1 of 10 rows");
+    expect(plan.askWhat).toBe("Run 1 request");
+  });
+
+  it("captures the same columns again", () => {
+    const job = planRerun(saved(1, true), lib, [], null).buildJob!();
+    expect((job.view as { rules: unknown }).rules).toEqual([{ id: "k", label: "Name", path: "$.name" }]);
+  });
+});
+
+describe("exporting a send as cURL", () => {
+  it("does not carry a secret password inside the Basic header", async () => {
+    const secret = "made up secret 9";
+    const def = { ...newRequest(), url: "https://api.test/a", auth: { type: "basic", username: "u", password: secret } } as RequestDef;
+    const entry = { id: "s", method: "GET", url: def.url, def, status: 200, sentAt: T1 } as HistoryEntry;
+    for (const option of buildRunExports(storedOf({ kind: "send", entry }, []), emptyLib(), [secret])) {
+      if (option.disabled) continue;
+      const { content } = await option.run();
+      expect(content).not.toContain(btoa(`u:${secret}`));
+    }
   });
 });

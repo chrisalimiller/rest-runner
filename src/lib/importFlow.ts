@@ -2,7 +2,7 @@ import { countRequests, type Collection } from "./collections";
 import { defaultEnvColor, newEnvironment, type Environment } from "./environments";
 import { describeKept, idsIn, landCarried, landNodes, linkImportedFlow, linkImportedSuite, linkImportedTool, mergeNodes, newFileIds, usesOf, type ExportedRequest, type FileIds } from "./library/importLinks";
 import { settleLinks, type Settled } from "./library/links";
-import { MAX_PROJECTS, withoutHome, type Project } from "./library/projects";
+import { landProject, MAX_PROJECTS, projectName, withoutHome, type Project } from "./library/projects";
 import { requestFinder, resolveCase } from "./testing/caseRequest";
 import { differingParts } from "./testing/requestSame";
 import type { ImportedSuite } from "./testing/suites";
@@ -35,7 +35,7 @@ import type { LookupRecord, Tool } from "./tools/types";
  * Pure: it works on a copy of the workspace and never writes anything.
  */
 
-export type ImportKind = "collection" | "environment" | "suite" | "flow" | "tool" | "certificates";
+export type ImportKind = "collection" | "environment" | "suite" | "flow" | "tool" | "project" | "certificates";
 
 /** Where an item came from: its own file, variables embedded in a collection, or a Postman globals file. */
 export type ImportOrigin = "file" | "embedded" | "globals";
@@ -56,7 +56,7 @@ export interface ImportItem {
   /** Collections and standalone environments start checked; embedded variables and globals do not. */
   defaultChecked: boolean;
   warnings: string[];
-  /** The project the file has it in. Missing in a file without projects. */
+  /** The project the file has it in. Missing in a file without projects. An item of the kind "project" is this one, with nothing in it. */
   project?: Project;
   collection?: Collection;
   environment?: Environment;
@@ -140,6 +140,9 @@ export function scanText(file: string, text: string, keyPrefix = file): ScannedF
         const sample = share.samples.find((x) => x.toolId === t.id);
         items.push({ ...b(t), kind: "tool", name: t.name, detail: plural(t.blocks.length, "block"), tool: t, ...(needs.length > 0 ? { needs } : {}), ...(sample ? { sample } : {}) });
       }
+      // The other projects come with what is in them.
+      const used = new Set(items.map((i) => i.project?.id));
+      for (const p of ws.projects) if (!used.has(p.id)) items.push({ ...b({ projectId: p.id }), kind: "project", name: p.name, detail: "empty project" });
       const certs = Array.isArray(obj.certificates) ? obj.certificates : [];
       if (certs.length > 0) items.push({ ...b(), kind: "certificates", name: "Certificate rules", detail: plural(certs.length, "rule"), certificates: certs });
       if (items.length === 0) return fail("This REST Runner file has nothing to import.");
@@ -438,13 +441,13 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
   /** The new item in its project. Without one the library store puts it into the open one. */
   const housed = <T extends { projectId?: string }>(x: T, { project, fileKey, file }: ImportItem): T => {
     const loose = withoutHome(x);
-    const list = ws.projects ?? [];
     const key = project && `${fileKey ?? file}\n${project.id}`;
-    let home = key && (homes.get(key) ?? (list.find((p) => p.id === project.id) ?? list.find((p) => norm(p.name) === norm(project.name)))?.id);
-    if (project && !home && list.length < MAX_PROJECTS) {
-      ws = { ...ws, projects: [...list, { ...project }] };
-      home = project.id;
-      projectLines.push(`Added project "${project.name}".`);
+    let home = key && homes.get(key);
+    if (project && !home) {
+      const { projects, landed, added } = landProject(ws.projects ?? [], project);
+      ws = { ...ws, projects };
+      home = landed?.id;
+      if (added) projectLines.push(`Added project "${project.name}".`);
     }
     if (key && home) homes.set(key, home);
     if (!home) intoOpen += 1;
@@ -461,6 +464,16 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
       continue;
     }
     const wanted = choice.name.trim() === "" ? item.name : choice.name.trim();
+    if (item.kind === "project") {
+      // A project here with its name is the same one, so there is no clash.
+      clashes.push(false);
+      const { projects, landed, added } = landProject(ws.projects ?? [], { id: item.project!.id, name: projectName(wanted) });
+      ws = { ...ws, projects };
+      if (added) counts.added += 1;
+      if (landed) lines.push(added ? `Added project "${landed.name}".` : `Project "${landed.name}" is here already.`);
+      else warn(`Project "${wanted}" was not added. There is room for ${MAX_PROJECTS} projects.`);
+      continue;
+    }
     const list = item.kind === "collection" ? ws.collections : item.kind === "environment" ? ws.environments : item.kind === "suite" ? ws.suites : item.kind === "tool" ? ws.tools : ws.flows;
     const names = new Set(list.map((x) => norm(x.name)));
     const clashing = list.find((x) => norm(x.name) === norm(wanted));

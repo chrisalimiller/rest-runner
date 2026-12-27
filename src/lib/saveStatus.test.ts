@@ -17,6 +17,10 @@ describe("save failures", () => {
     expect(saveFailureMessage(failures)).toBe("Could not save: Collections, Open tabs, History, Script variables, Environments.");
   });
 
+  it("names closed drafts that had no room", () => {
+    expect(saveFailureMessage(recordSave([], "closedTabs", false))).toBe("Could not save: Closed tabs with unsaved changes.");
+  });
+
   it("clears only the store that saved again", () => {
     let failures: SaveFailures = recordSave(recordSave([], "tabs", false), "history", false);
     failures = recordSave(failures, "tabs", true);

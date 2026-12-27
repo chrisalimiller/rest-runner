@@ -193,20 +193,21 @@ test("Undo of a delete keeps a change made after it", async ({ app }) => {
   expect((await app.stored<TestSuite[]>("test-suites")).map((s) => s.name)).toEqual(["Smoke", "Second suite, edited"]);
 });
 
-test("an import keeps unsaved edits, except in a tool it replaces", async ({ app }) => {
+test("an import keeps unsaved edits, except in a tool it replaces, after a question", async ({ app }) => {
   await app.open(seed("tools", { "tools-mode": "build" }));
   await (await openSettings(app)).fill("Edited, not saved");
   await app.page.keyboard.press("Escape");
   const title = app.root.locator(".tool-title h2");
   await expect(title).toHaveText("Edited, not saved");
 
-  const bringIn = async (tools: Tool[], answer?: string) => {
+  const bringIn = async (tools: Tool[], answer?: string, unsaved?: string) => {
     await app.command("Import…");
     const dialog = app.page.getByRole("dialog", { name: "Import" });
     await dialog.locator("input[type=file]").setInputFiles(file("workspace.json", { app: "rest-runner", kind: "workspace", version: 4, collections: [], environments: [], suites: [], flows: [], tools }));
     await dialog.getByRole("button", { name: "Review" }).click();
     if (answer) await dialog.getByText(answer, { exact: true }).click();
     await dialog.getByRole("button", { name: /^Import \d/ }).click();
+    if (unsaved) await app.page.getByRole("dialog", { name: "Unsaved changes" }).getByRole("button", { name: unsaved }).click();
     await expect(dialog.getByRole("heading", { name: "Import finished" })).toBeVisible();
     await dialog.getByRole("button", { name: "Done" }).click();
   };
@@ -215,7 +216,7 @@ test("an import keeps unsaved edits, except in a tool it replaces", async ({ app
   await expect(app.root.getByText("Third tool").first()).toBeVisible();
   await bringIn([{ ...tool("second", "Second tool"), description: "From the file" }], "Replace");
   await expect(title).toHaveText("Edited, not saved");
-  await bringIn([{ ...tool("person", "Find a person"), description: "From the file" }], "Replace");
+  await bringIn([{ ...tool("person", "Find a person"), description: "From the file" }], "Replace", "Discard");
   await expect(title).toHaveText("Find a person");
   expect((await app.stored<Tool[]>("tools")).map((t) => [t.name, t.description])).toEqual([["Find a person", "From the file"], ["Second tool", "From the file"], ["Third tool", ""]]);
 });

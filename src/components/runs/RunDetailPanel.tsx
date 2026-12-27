@@ -1,14 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { writeClipboard } from "../../lib/copyFormats";
 import { formatMs } from "../../lib/earlierSends";
 import { guardFor, type Environment } from "../../lib/environments";
 import { formatDateTime, formatTime } from "../../lib/format";
 import type { LibraryState } from "../../lib/library/libraryStore";
-import { extractFailure, extractPassedPreview, runResultSentence, runSubjectSubtitle } from "../../lib/runs/cause";
+import { extractFailure, extractPassedPreview, liveProgress, runResultSentence, runSubjectSubtitle } from "../../lib/runs/cause";
 import { changesSinceLastPassed, liveItemNote } from "../../lib/runs/changes";
 import { buildRunExports, type RunExportOption } from "../../lib/runs/export";
 import { verdictOf, type StoredRun } from "../../lib/runs/record";
 import type { LiveRun } from "../../lib/runs/registry";
+import { scriptValues } from "../../lib/scriptValues";
 import { planRerun, type RerunAction, type RerunPlan } from "../../lib/runs/rerun";
 import type { SavedRun } from "../../lib/runs/runStore";
 import { saveTextFile } from "../../lib/saveFile";
@@ -19,9 +20,10 @@ import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, CrossIcon, PinIcon, StopIcon
 interface Props {
   selectedLive: LiveRun | null;
   selectedStored: StoredRun | null;
+  pendingRun?: boolean;
   detail: SavedRun | null;
   detailLoading: boolean;
-  lastPassed: SavedRun | null;
+  lastPassed: SavedRun | null | undefined;
   library: LibraryState;
   environments: readonly Environment[];
   activeEnvId: string | null;
@@ -92,6 +94,7 @@ function openItemInfo(
 export function RunDetailPanel({
   selectedLive,
   selectedStored,
+  pendingRun,
   detail,
   detailLoading,
   lastPassed,
@@ -122,12 +125,7 @@ export function RunDetailPanel({
   useEffect(() => {
     setExportOpen(false);
     setExportMsg(null);
-    if (hadFocusInPanel.current || panelRef.current?.contains(document.activeElement)) {
-      wantsActionFocus.current = true;
-    } else {
-      wantsActionFocus.current = false;
-    }
-  }, [selectedStored?.id, selectedLive?.id]);
+  }, [selectedStored?.id, selectedLive?.id, pendingRun]);
 
   useEffect(() => {
     panelFocusRef.current = () => {
@@ -146,17 +144,22 @@ export function RunDetailPanel({
   }, [panelFocusRef]);
 
   useLayoutEffect(() => {
-    if (!wantsActionFocus.current) return;
+    const inPanel = hadFocusInPanel.current || Boolean(panelRef.current?.contains(document.activeElement));
+    if (!inPanel && !wantsActionFocus.current) return;
     if (selectedLive && firstActionRef.current) {
+      wantsActionFocus.current = true;
       firstActionRef.current.focus();
-      // Keep wantsActionFocus true so if the quick run finishes and becomes selectedStored, focus moves smoothly to its action too.
-    } else if (detail && firstActionRef.current) {
+    } else if (pendingRun && backBtnRef.current) {
+      wantsActionFocus.current = true;
+      backBtnRef.current.focus();
+    } else if (detail && firstActionRef.current && (wantsActionFocus.current || !panelRef.current?.contains(document.activeElement))) {
       wantsActionFocus.current = false;
       firstActionRef.current.focus();
     } else if (backBtnRef.current && (!document.activeElement || document.activeElement === document.body)) {
+      wantsActionFocus.current = true;
       backBtnRef.current.focus();
     }
-  }, [detail, selectedLive, selectedStored?.id]);
+  }, [detail, selectedLive, selectedStored?.id, pendingRun]);
 
   useEffect(() => {
     if (!exportOpen) return;
@@ -167,9 +170,11 @@ export function RunDetailPanel({
     return () => document.removeEventListener("mousedown", onDown);
   }, [exportOpen]);
 
+  // The plan reads them: a script or a hand edit can give a name its value while this is open.
+  const scriptVars = useSyncExternalStore(scriptValues.subscribe, scriptValues.get);
   const rerunPlan = useMemo(
     () => (detail ? planRerun(detail, library, environments, activeEnvId) : null),
-    [detail, library, environments, activeEnvId],
+    [detail, library, environments, activeEnvId, scriptVars],
   );
 
   const exportOptions = useMemo(
@@ -204,6 +209,12 @@ export function RunDetailPanel({
     exportBtnRef.current?.focus();
   };
 
+  const leavePanel = () => {
+    hadFocusInPanel.current = false;
+    wantsActionFocus.current = false;
+    onBackToList();
+  };
+
   const onPanelKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       if (exportOpen) {
@@ -213,7 +224,7 @@ export function RunDetailPanel({
         exportBtnRef.current?.focus();
       } else {
         e.preventDefault();
-        onBackToList();
+        leavePanel();
       }
     }
   };
@@ -239,18 +250,8 @@ export function RunDetailPanel({
     }
   };
 
-  // Running run panel
   if (selectedLive) {
-    const { view } = selectedLive;
-    const progressLine =
-      "results" in view && "total" in view
-        ? `${view.results.length} of ${view.total} rows done`
-        : "planned" in view && "results" in view
-          ? `${view.results.length} of ${view.planned} case runs done`
-          : "steps" in view
-            ? `${view.steps.length} ${view.steps.length === 1 ? "step" : "steps"} finished`
-            : "Running now…";
-
+    const prog = liveProgress(selectedLive);
     return (
       <aside
         ref={panelRef}
@@ -268,15 +269,17 @@ export function RunDetailPanel({
       >
         <div className="runs-panel-head">
           <div className="runs-panel-top">
-            <h2 className="runs-panel-title">{selectedLive.name}</h2>
-            <button ref={backBtnRef} type="button" className="icon-btn" onClick={onBackToList} aria-label="Back to runs list" title="Back to runs list (Esc)">
+            <h2 className="runs-panel-title">{mask(selectedLive.name)}</h2>
+            <button ref={backBtnRef} type="button" className="icon-btn" onClick={leavePanel} aria-label="Back to runs list" title="Back to runs list (Esc)">
               <ArrowLeftIcon size={14} />
             </button>
           </div>
-          <p className="runs-panel-sub">Running now · {progressLine}</p>
-          <div className="runs-panel-bar" aria-hidden="true">
-            <span className="runs-bar-running" style={{ width: "60%" }} />
-          </div>
+          <p className="runs-panel-sub">Running now · {prog.sub}</p>
+          {prog.pct !== null && (
+            <div className="runs-panel-bar" aria-hidden="true">
+              <span className="runs-bar-running" style={{ width: `${prog.pct}%` }} />
+            </div>
+          )}
         </div>
         <div className="runs-actions">
           <button
@@ -288,6 +291,37 @@ export function RunDetailPanel({
             <StopIcon size={12} /> Stop run
           </button>
         </div>
+      </aside>
+    );
+  }
+
+  if (pendingRun) {
+    return (
+      <aside
+        ref={panelRef}
+        className="runs-panel"
+        aria-label="Run details"
+        onFocus={() => {
+          hadFocusInPanel.current = true;
+        }}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null) && e.relatedTarget !== null) {
+            hadFocusInPanel.current = false;
+          }
+        }}
+        onKeyDown={onPanelKeyDown}
+      >
+        <div className="runs-panel-head">
+          <div className="runs-panel-top">
+            <h2 className="runs-panel-title">Finishing run…</h2>
+            <button ref={backBtnRef} type="button" className="icon-btn" onClick={leavePanel} aria-label="Back to runs list" title="Back to runs list (Esc)">
+              <ArrowLeftIcon size={14} />
+            </button>
+          </div>
+        </div>
+        <p className="muted small" role="status">
+          Saving results…
+        </p>
       </aside>
     );
   }
@@ -314,7 +348,7 @@ export function RunDetailPanel({
     <aside
       ref={panelRef}
       className="runs-panel"
-      aria-label={`Details for ${summary.subject.name || "selected run"}`}
+      aria-label={mask(`Details for ${summary.subject.name || "selected run"}`)}
       onFocus={() => {
         hadFocusInPanel.current = true;
       }}
@@ -327,7 +361,7 @@ export function RunDetailPanel({
     >
       <div className="runs-panel-head">
         <div className="runs-panel-top">
-          <h2 className="runs-panel-title">{runResultSentence(summary)}</h2>
+          <h2 className="runs-panel-title">{mask(runResultSentence(summary))}</h2>
           <div className="runs-panel-head-btns">
             <button
               ref={backBtnRef}
@@ -342,7 +376,7 @@ export function RunDetailPanel({
           </div>
         </div>
         <p className="runs-panel-sub">
-          <span>{panelSubtitle(selectedStored)}</span>
+          <span>{mask(panelSubtitle(selectedStored))}</span>
           {isPinned && (
             <span className="runs-panel-pin-pill">
               <PinIcon size={11} filled /> Pinned

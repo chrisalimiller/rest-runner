@@ -1,7 +1,7 @@
 import { createItemState } from "../itemState";
 import { libraryStore, updateList } from "../library/libraryStore";
 import { createUndoStack, pushUndo, redo, undo, type UndoStack } from "../undoStack";
-import type { Flow, FlowRun } from "./types";
+import type { Flow, FlowNode, FlowRun } from "./types";
 
 export interface FlowView {
   selectedId: string | null;
@@ -33,6 +33,13 @@ export function editFlow(next: Flow, group?: string): void {
   const before = findFlow(next.id) ?? next;
   updateList("flows", (list) => list.map((f) => (f.id === next.id ? next : f)));
   flowViews.set(next.id, ({ stack }) => ({ stack: pushUndo(stack ?? createUndoStack(before), next, { group }) }));
+}
+
+/** For what arrives later, such as a file that was read: changes one step of the flow as it is by then. Nothing when it is gone. */
+export function editStep(flowId: string, nodeId: string, change: (node: FlowNode) => FlowNode): void {
+  const flow = findFlow(flowId);
+  if (!flow?.nodes.some((n) => n.id === nodeId)) return;
+  editFlow({ ...flow, nodes: flow.nodes.map((n) => (n.id === nodeId ? change(n) : n)) }, `node:${nodeId}`);
 }
 
 export function stepHistory(id: string, direction: "undo" | "redo"): void {

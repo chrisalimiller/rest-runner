@@ -142,6 +142,14 @@ export function openItemTab(s: TabsState, kind: ItemKind, itemId: string, { prev
   return replaceBlank(now, tab, hasWork, mayReplaceBlank) ?? openFreshTab(now, tab, hasWork);
 }
 
+/** Undo of a delete: the item's tab as it was, pinned too. `onScreen` says whether it was the one on screen. */
+export function bringBackItem(s: TabsState, was: ItemTab, onScreen: boolean, mayReplaceBlank?: TabTest): TabsState {
+  const { id, kind, itemId, pinned, preview: _, def: __, ...place } = was;
+  const opened = openItemTab(s, kind, itemId, { ...place, preview: false, mayReplaceBlank });
+  const back = pinned ? pin(opened, id) : opened;
+  return onScreen ? back : activate(back, s.activeId);
+}
+
 /** Remembers the place in an item. */
 export function setPlace(s: TabsState, id: string, place: ItemPlace): TabsState {
   const tab = s.tabs.find((t) => t.id === id);
@@ -345,26 +353,33 @@ export function closeSaved(s: TabsState, isDirty: TabTest, order?: string[], isP
   return removeTabs(s, new Set(s.tabs.filter((t) => !t.pinned && !isDirty(t) && !isProtected(t)).map((t) => t.id)), never, order);
 }
 
+/** The open tab of the same request or example as `tab`, if any. */
+const openTwin = (tabs: OpenTab[], tab: OpenTab) => tabs.find((t) => (isRequestTab(tab) ? t.def?.id === tab.def.id : t.id === tab.id));
+const sameDef = (a: OpenTab, b: OpenTab) => JSON.stringify(a.def) === JSON.stringify(b.def);
+/** Its edits as an unsaved request of its own, so no two tabs write the same saved one. */
+const asOwnRequest = <T extends OpenTab>(tab: T): T => (tab.def ? { ...tab, def: { ...tab.def, id: newId() } } : tab);
+
 /**
- * Reopens the most recently closed tab (or the closed tab with this tab id) at the end. When an open tab already
- * holds an identical copy it is activated instead; a copy that differs opens as its own tab, so both are kept.
+ * Reopens the most recently closed tab (or the closed tab with this tab id) at the end. When its request is open in another
+ * tab by now, that one is activated instead. Unsaved edits that differ from it come back as an unsaved request, so both are kept.
  */
 export function reopenClosed(s: TabsState, tabId?: string, def?: RequestDef): TabsState {
   const at = tabId === undefined ? 0 : s.closed.findIndex((t) => def ? t.def === def : t.id === tabId);
   const tab = s.closed[at];
   if (!tab) return s;
   const rest = s.closed.filter((_, i) => i !== at);
-  const same = s.tabs.find((t) => (isRequestTab(tab) ? !!t.def && JSON.stringify(t.def) === JSON.stringify(tab.def) : t.id === tab.id));
-  if (same) return { ...s, closed: rest, activeId: same.id };
-  const { unsaved: _, ...open } = tab;
-  const reopened = { ...open, preview: false };
+  const twin = openTwin(s.tabs, tab);
+  if (twin && (!tab.unsaved || sameDef(twin, tab))) return { ...s, closed: rest, activeId: twin.id };
+  const { unsaved: _, ...open } = twin ? asOwnRequest(tab) : tab;
+  const reopened = { ...open, preview: false, ...(s.tabs.some((t) => t.id === open.id) ? { id: newId() } : {}) };
   const tabs = reopened.pinned ? insertPinned(s.tabs, reopened) : [...s.tabs, reopened];
   return { tabs, activeId: reopened.id, closed: rest };
 }
 
 /**
  * Undoes a bulk close: puts back the tabs of `before` named in `ids`, however many, with their ids, places, pins
- * and definitions. It does not use the capped closed list. Tabs opened or changed since stay as they are.
+ * and definitions. It does not use the capped closed list. Tabs opened or changed since stay as they are. A request that was opened
+ * again since keeps that tab, as in `reopenClosed`.
  */
 export function restoreTabs(s: TabsState, before: TabsState, ids: string[]): TabsState {
   const wanted = new Set(ids);
@@ -373,13 +388,24 @@ export function restoreTabs(s: TabsState, before: TabsState, ids: string[]): Tab
   const placeholder = s.tabs.length === 1 && !had.has(s.tabs[0].id) && isRequestTab(s.tabs[0]) && isBlankRequest(s.tabs[0].def);
   const tabs = placeholder ? [] : [...s.tabs];
   let at = 0;
+  let activeTwin: string | null = null;
   for (const t of before.tabs) {
     const open = tabs.findIndex((x) => x.id === t.id);
     if (open >= 0) at = open + 1;
-    else if (wanted.has(t.id)) tabs.splice(at++, 0, t.preview && tabs.some((x) => x.preview) ? { ...t, preview: false } : t);
+    else if (wanted.has(t.id)) {
+      const twin = openTwin(tabs, t);
+      // What is no longer in the capped list may have had edits.
+      const edited = s.closed.find((x) => x.id === t.id && sameDef(x, t))?.unsaved ?? true;
+      if (twin && (!edited || sameDef(twin, t))) {
+        if (t.id === before.activeId) activeTwin = twin.id;
+        continue;
+      }
+      const back = twin ? asOwnRequest(t) : t;
+      tabs.splice(at++, 0, back.preview && tabs.some((x) => x.preview) ? { ...back, preview: false } : back);
+    }
   }
   if (tabs.length === 0) return s;
-  const activeId = wanted.has(before.activeId) || !tabs.some((t) => t.id === s.activeId) ? before.activeId : s.activeId;
+  const activeId = activeTwin ?? (wanted.has(before.activeId) || !tabs.some((t) => t.id === s.activeId) ? before.activeId : s.activeId);
   const prior = new Set(before.closed);
   const restored = new Map(before.tabs.filter((t) => wanted.has(t.id)).map((t) => [t.id, t.def]));
   const newer = s.closed.filter((t) => !prior.has(t) && (!restored.has(t.id) || JSON.stringify(t.def) !== JSON.stringify(restored.get(t.id))));
@@ -634,14 +660,17 @@ export function serializeTabs(s: TabsState): StoredTabs {
   return { v: TABS_VERSION, activeId, tabs: tabs.map(storedTab), ...(drafts.length > 0 ? { closed: drafts } : {}) };
 }
 
-/** Keeps all open work, and of the closed drafts, newest first, each one that fits. */
-export function fitTabs(state: TabsState, save: (tabs: StoredTabs) => boolean): boolean {
+/**
+ * Keeps all open work, and of the closed drafts, newest first, each one that fits. `leftOut` has the tab ids of the others: they can be
+ * reopened only while the app is open.
+ */
+export function fitTabs(state: TabsState, save: (tabs: StoredTabs) => boolean): { stored: boolean; leftOut: string[] } {
   const { closed = [], ...open } = serializeTabs(state);
-  if (closed.length > 0 && save({ ...open, closed })) return true;
-  if (!save(open)) return false;
+  if (closed.length > 0 && save({ ...open, closed })) return { stored: true, leftOut: [] };
+  if (!save(open)) return { stored: false, leftOut: closed.map((t) => t.id) };
   const kept: StoredTab[] = [];
   for (const draft of closed) if (save({ ...open, closed: [...kept, draft] })) kept.push(draft);
-  return true;
+  return { stored: true, leftOut: closed.filter((t) => !kept.includes(t)).map((t) => t.id) };
 }
 
 /**

@@ -252,9 +252,10 @@ for (const windows of [true, false])
         await app.open(everySection({ more: { density } }));
         await showSidebar(app);
         await app.root.getByText("List people", { exact: true }).first().click();
-        await showSidebar(app);
         await fillStorage(page);
         await app.root.getByRole("textbox", { name: "URL" }).fill(`http://api.example.test/${"long/".repeat(300)}`);
+        // Over the editor in a small window, which cannot be typed in then.
+        await showSidebar(app);
         const notice = page.locator(".save-failure");
         await expect(notice).toBeVisible();
         const found: string[] = [];

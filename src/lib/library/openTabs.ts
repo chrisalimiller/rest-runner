@@ -3,7 +3,7 @@ import { flowViews } from "../flows/flowView";
 import { csvItem } from "../runs/jobs/csv";
 import { sendItem } from "../runs/jobs/send";
 import { watch } from "../runs/registry";
-import { isString, load } from "../storage";
+import { isString, load, readText } from "../storage";
 import { suiteViews } from "../testing/suiteView";
 import { isToolDirty } from "../tools/toolView";
 import { libraryStore, type LibraryState } from "./libraryStore";
@@ -61,11 +61,16 @@ export const onPlace = (listener: () => void) => {
 
 // ---- From the version with four sections -------------------------------------
 
+const PAGE_KEY = "rest-runner.page";
+const TABS_KEY = "rest-runner.tabs";
 const OLD = { section: "rest-runner.section", suite: "rest-runner.test-open-suite", flow: "rest-runner.flow-open", tool: "rest-runner.tool-open", mode: "rest-runner.tools-mode" } as const;
 const SECTION_KIND: Record<string, ItemKind> = { testing: "suite", flows: "flow", tools: "tool" };
-/** Written by the sections and read by nothing any more. */
-const OLD_KEYS = [
-  ...Object.values(OLD),
+/** Written by the sections and read by nothing once tabs v2 are stored. */
+const OLD_TAB_KEYS = [
+  OLD.suite,
+  OLD.flow,
+  OLD.tool,
+  OLD.mode,
   ...["requests-sidebar-collapsed", "requests-sidebar-width", "testing-nav-collapsed", "testing-nav-width", "flows-nav-collapsed", "flows-nav-width", "tools-nav-collapsed", "tools-nav-width"].map((k) => `rest-runner.${k}`),
 ];
 
@@ -88,11 +93,30 @@ export function adoptSections(s: TabsState): TabsState {
   return { ...s, tabs: [...(blank ? [] : s.tabs), ...items], activeId: shown?.id ?? s.activeId };
 }
 
+/** `rest-runner.section` feeds both `rest-runner.page` and `adoptSections`, so it goes only once both new forms are stored. */
+function maybeForgetSection(): void {
+  if (readText(PAGE_KEY) === null) return;
+  const tabsRaw = readText(TABS_KEY);
+  const tabsMigrated = tabsRaw !== null && !/"v":1\b/.test(tabsRaw);
+  if (!tabsMigrated) return;
+  try {
+    localStorage.removeItem(OLD.section);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 /** Call once the tabs are stored, so that nothing is lost when storage is full. */
 export function forgetSections(): void {
   try {
-    for (const key of OLD_KEYS) localStorage.removeItem(key);
+    for (const key of OLD_TAB_KEYS) localStorage.removeItem(key);
   } catch {
     /* storage unavailable: nothing was read either */
   }
+  maybeForgetSection();
+}
+
+/** Call once `rest-runner.page` is stored. Drops `rest-runner.section` once tabs are migrated too. */
+export function forgetSectionPage(): void {
+  maybeForgetSection();
 }

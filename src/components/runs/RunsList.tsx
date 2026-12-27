@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatMs } from "../../lib/earlierSends";
+import { guardFor } from "../../lib/environments";
 import { formatDate, formatDateTime, formatTime } from "../../lib/format";
-import { runDurationMs, runSubjectSubtitle } from "../../lib/runs/cause";
+import { liveProgress, runDurationMs, runSubjectSubtitle } from "../../lib/runs/cause";
 import { verdictOf, type RunKind, type StoredRun } from "../../lib/runs/record";
+import { currentMasker } from "../../lib/secrets";
 import type { LiveRun } from "../../lib/runs/registry";
 import { CheckIcon, ClockIcon, CrossIcon, DotIcon, FlowsIcon, PinIcon, PlayFilledIcon, StopIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
 
@@ -19,7 +21,7 @@ interface Props {
   liveRuns: readonly LiveRun[];
   savedRuns: readonly StoredRun[];
   selectedId: string | null;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, source?: "click" | "keyboard") => void;
   onOpenPanel: () => void;
   onStopLive: (runId: string) => void;
   hasMore: boolean;
@@ -61,60 +63,21 @@ export const KIND_LABEL: Record<RunKind, string> = {
   lookup: "Lookup",
 };
 
-function liveProgressText(run: LiveRun): { sub: string; pct: number | null; envName: string; isProd: boolean } {
-  const { view } = run;
-  if ("results" in view && "total" in view) {
-    const done = view.results.length;
-    const total = view.total;
-    return {
-      sub: `${done} of ${total} rows`,
-      pct: total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null,
-      envName: view.environment.environmentName ?? "",
-      isProd: false,
-    };
-  }
-  if ("planned" in view && "results" in view) {
-    const done = view.results.length;
-    return {
-      sub: `${done} of ${view.planned} case runs`,
-      pct: view.planned > 0 ? Math.min(100, Math.round((done / view.planned) * 100)) : null,
-      envName: view.environmentName ?? "",
-      isProd: false,
-    };
-  }
-  if ("steps" in view) {
-    const n = view.steps.length;
-    return {
-      sub: n > 0 ? `${n} ${n === 1 ? "step" : "steps"} done` : "Running steps…",
-      pct: null,
-      envName: view.environmentName ?? "",
-      isProd: false,
-    };
-  }
-  if ("toolId" in view) {
-    return { sub: "Looking up…", pct: null, envName: "", isProd: false };
-  }
-  return {
-    sub: "Sending…",
-    pct: null,
-    envName: "environment" in view ? (view.environment.environmentName ?? "") : "",
-    isProd: false,
-  };
-}
-
 function rowAccessibleName(stored: StoredRun): string {
   const { summary } = stored;
   const verdict = verdictOf(summary);
   const statusWord =
-    verdict === "failed"
-      ? `${summary.counts.failed} failed`
-      : verdict === "stopped"
-        ? "stopped"
-        : verdict === "running"
-          ? "running"
-          : summary.counts.passed > 0
-            ? `${summary.counts.passed} passed`
-            : "passed";
+    summary.state.at === "broken" && summary.counts.failed === 0
+      ? "cut off"
+      : verdict === "failed"
+        ? `${summary.counts.failed} failed`
+        : verdict === "stopped"
+          ? "stopped"
+          : verdict === "running"
+            ? "running"
+            : summary.counts.passed > 0
+              ? `${summary.counts.passed} passed`
+              : "passed";
   const env = summary.environment.environmentName || "No environment";
   const ms = runDurationMs(summary);
   const parts = [
@@ -129,7 +92,6 @@ function rowAccessibleName(stored: StoredRun): string {
   return parts.filter(Boolean).join(", ");
 }
 
-/** Virtualized list of running and saved runs, grouped under day headings. */
 export function RunsList({
   liveRuns,
   savedRuns,
@@ -144,11 +106,15 @@ export function RunsList({
   listFocusRef,
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  // A value can become a secret after the run, before the stored runs are masked again.
+  const mask = currentMasker();
   const [scrollTop, setScrollTop] = useState(0);
   const [viewHeight, setViewHeight] = useState(600);
   const pendingFocusId = useRef<string | null>(null);
+  /** A run stopped from its row, whose row is gone until its saved run arrives. */
+  const stoppedId = useRef<string | null>(null);
+  const scrollAnchor = useRef<{ id: string; delta: number } | null>(null);
 
-  // Build flat items + precomputed offsets for O(log n) virtualization.
   const { items, offsets, totalHeight, selectableIndices, idToIndex } = useMemo(() => {
     const now = new Date();
     const todayStr = now.toDateString();
@@ -159,7 +125,7 @@ export function RunsList({
     const list: ListItem[] = [];
     if (liveRuns.length > 0) {
       list.push({ kind: "heading", key: "h-running", label: "Running" });
-      for (const run of liveRuns) list.push({ kind: "live", key: `live:${run.id}`, run });
+      for (const run of liveRuns) list.push({ kind: "live", key: run.id, run });
     }
 
     let lastDay = "";
@@ -190,6 +156,44 @@ export function RunsList({
     return { items: list, offsets: pos, totalHeight: y, selectableIndices: selectables, idToIndex: byId };
   }, [liveRuns, savedRuns]);
 
+  const recordAnchor = useCallback(
+    (top: number) => {
+      if (top <= 0 || items.length === 0) {
+        scrollAnchor.current = null;
+        return;
+      }
+      let lo = 0;
+      let hi = items.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (offsets[mid] + ROW_H < top) lo = mid + 1;
+        else hi = mid;
+      }
+      for (let i = lo; i < items.length; i++) {
+        const it = items[i];
+        if (it.kind !== "heading") {
+          scrollAnchor.current = { id: it.run.id, delta: offsets[i] - top };
+          return;
+        }
+      }
+    },
+    [items, offsets],
+  );
+
+  // Keep the user's visible anchor row stationary when new rows are prepended at the top.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const anchor = scrollAnchor.current;
+    if (!el || !anchor || el.scrollTop <= 0) return;
+    const newIdx = idToIndex.get(anchor.id);
+    if (newIdx === undefined) return;
+    const targetTop = Math.max(0, offsets[newIdx] - anchor.delta);
+    if (Math.abs(targetTop - el.scrollTop) >= 1) {
+      el.scrollTop = targetTop;
+      setScrollTop(targetTop);
+    }
+  }, [items, offsets, idToIndex]);
+
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -204,12 +208,12 @@ export function RunsList({
     const el = scrollRef.current;
     if (!el) return;
     setScrollTop(el.scrollTop);
+    recordAnchor(el.scrollTop);
     if (hasMore && !loadingMore && el.scrollTop + el.clientHeight >= el.scrollHeight - 600) {
       onLoadMore();
     }
-  }, [hasMore, loadingMore, onLoadMore]);
+  }, [hasMore, loadingMore, onLoadMore, recordAnchor]);
 
-  // Binary search for first visible index.
   const { start, end } = useMemo(() => {
     const n = items.length;
     if (n === 0) return { start: 0, end: 0 };
@@ -236,11 +240,11 @@ export function RunsList({
       if (top < el.scrollTop) el.scrollTop = Math.max(0, top - HEADING_H);
       else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
       setScrollTop(el.scrollTop);
+      recordAnchor(el.scrollTop);
     },
-    [items.length, offsets],
+    [items.length, offsets, recordAnchor],
   );
 
-  // Focus a newly navigated row once virtualized into the DOM.
   useEffect(() => {
     const id = pendingFocusId.current;
     if (!id) return;
@@ -252,7 +256,8 @@ export function RunsList({
   }, [start, end, selectedId, items]);
 
   const focusSelected = useCallback(() => {
-    const id = selectedId ?? (selectableIndices.length > 0 ? (items[selectableIndices[0]] as { run: { id: string } }).run.id : null);
+    const firstId = selectableIndices.length > 0 ? (items[selectableIndices[0]] as { run: { id: string } }).run.id : null;
+    const id = selectedId && idToIndex.has(selectedId) ? selectedId : firstId;
     if (!id) return;
     const idx = idToIndex.get(id);
     if (idx !== undefined) ensureVisible(idx);
@@ -260,6 +265,22 @@ export function RunsList({
     if (el) el.focus();
     else pendingFocusId.current = id;
   }, [selectedId, selectableIndices, items, idToIndex, ensureVisible]);
+
+  useLayoutEffect(() => {
+    const id = stoppedId.current;
+    if (!id) return;
+    const at = document.activeElement;
+    // The person went somewhere else in the meantime.
+    if (at && at !== document.body) {
+      if (at.getAttribute("data-run-id") !== id) stoppedId.current = null;
+      return;
+    }
+    const row = scrollRef.current?.querySelector<HTMLElement>(`[data-run-id="${CSS.escape(id)}"]`);
+    if (row) return row.focus();
+    // A run that was stopped before any result is not saved, so its row does not come back.
+    const timer = setTimeout(() => document.activeElement === document.body && focusSelected(), 1000);
+    return () => clearTimeout(timer);
+  }, [items, focusSelected]);
 
   useEffect(() => {
     listFocusRef.current = focusSelected;
@@ -282,7 +303,7 @@ export function RunsList({
     const targetId = targetItem.run.id;
     ensureVisible(targetItemIdx);
     pendingFocusId.current = targetId;
-    onSelect(targetId);
+    onSelect(targetId, "keyboard");
     const el = scrollRef.current?.querySelector<HTMLElement>(`[data-run-id="${CSS.escape(targetId)}"]`);
     if (el) {
       pendingFocusId.current = null;
@@ -306,6 +327,8 @@ export function RunsList({
       moveSelection("end");
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
+      const rowId = e.currentTarget.dataset.runId;
+      if (rowId && rowId !== selectedId) onSelect(rowId, "click");
       onOpenPanel();
     }
   };
@@ -329,8 +352,9 @@ export function RunsList({
       <div
         ref={scrollRef}
         className="runs-list-scroll"
-        role="listbox"
+        role="grid"
         aria-label="Runs"
+        aria-rowcount={items.length}
         onScroll={handleScroll}
       >
         <div className="runs-list-canvas" style={{ height: `${totalHeight}px` }}>
@@ -339,56 +363,79 @@ export function RunsList({
             const top = offsets[i];
             if (item.kind === "heading") {
               return (
-                <div key={item.key} className="runs-day-heading" style={{ top: `${top}px`, height: `${HEADING_H}px` }} role="presentation">
-                  {item.label}
+                <div
+                  key={item.key}
+                  className="runs-day-heading"
+                  style={{ top: `${top}px`, height: `${HEADING_H}px` }}
+                  role="row"
+                  aria-rowindex={i + 1}
+                >
+                  <div role="columnheader" aria-colspan={5} className="runs-day-heading-cell">
+                    <span role="heading" aria-level={2}>
+                      {item.label}
+                    </span>
+                  </div>
                 </div>
               );
             }
             if (item.kind === "live") {
               const live = item.run;
               const isSelected = live.id === selectedId;
-              const prog = liveProgressText(live);
+              const prog = liveProgress(live);
               return (
                 <div
                   key={item.key}
                   data-run-id={live.id}
-                  role="option"
+                  role="row"
+                  aria-rowindex={i + 1}
                   aria-selected={isSelected}
-                  aria-label={`${live.name}, ${KIND_LABEL[live.kind]}, running, ${prog.sub}`}
+                  aria-label={mask(`${live.name}, ${KIND_LABEL[live.kind]}, running, ${prog.sub}`)}
                   tabIndex={live.id === activeId ? 0 : -1}
                   className={`runs-row ${isSelected ? "selected" : ""}`}
                   style={{ top: `${top}px`, height: `${ROW_H}px` }}
-                  onClick={() => onSelect(live.id)}
+                  onClick={() => onSelect(live.id, "click")}
                   onKeyDown={onRowKeyDown}
                 >
-                  <div className="runs-result-cell">
+                  <div role="gridcell" className="runs-result-cell">
                     <span className="runs-verdict-icon running" aria-hidden="true">
                       <DotIcon size={9} />
                     </span>
-                    <span className="runs-bar" aria-hidden="true">
-                      <span className="runs-bar-running" style={{ width: `${prog.pct ?? 55}%` }} />
-                    </span>
+                    {prog.pct !== null && (
+                      <span className="runs-bar" aria-hidden="true">
+                        <span className="runs-bar-running" style={{ width: `${prog.pct}%` }} />
+                      </span>
+                    )}
                   </div>
-                  <div className="runs-what-cell">
+                  <div role="gridcell" className="runs-what-cell">
                     <span className="runs-kind-icon" aria-hidden="true">
                       <KindIcon kind={live.kind} />
                     </span>
-                    <span className="runs-name">{live.name}</span>
+                    <span className="runs-name">{mask(live.name)}</span>
                     <span className="runs-sub">{prog.sub}</span>
                   </div>
-                  <div className={`runs-env-cell ${prog.envName ? "" : "none"}`}>{prog.envName || "None"}</div>
-                  <div className="runs-when-cell runs-took-col">Running</div>
-                  <button
-                    type="button"
-                    className="secondary danger runs-row-stop"
-                    aria-label={`Stop ${live.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onStopLive(live.id);
-                    }}
-                  >
-                    Stop
-                  </button>
+                  <div role="gridcell" className={`runs-env-cell ${prog.envName ? "" : "none"}`}>
+                    {prog.envName || "None"}
+                  </div>
+                  <div role="gridcell" className="runs-when-cell runs-took-col">
+                    Running
+                  </div>
+                  <div role="gridcell" className="runs-action-cell">
+                    <button
+                      type="button"
+                      className="secondary danger runs-row-stop"
+                      aria-label={mask(`Stop ${live.name}`)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        // The button goes with the run, and for a moment the row too.
+                        e.currentTarget.closest<HTMLElement>(".runs-row")?.focus();
+                        stoppedId.current = live.id;
+                        onSelect(live.id, "click");
+                        onStopLive(live.id);
+                      }}
+                    >
+                      Stop
+                    </button>
+                  </div>
                 </div>
               );
             }
@@ -397,56 +444,69 @@ export function RunsList({
             const { summary } = stored;
             const isSelected = stored.id === selectedId;
             const verdict = verdictOf(summary);
+            const cutOffNoFails = summary.state.at === "broken" && summary.counts.failed === 0;
             const total = Math.max(1, summary.counts.planned, summary.counts.passed + summary.counts.failed);
             const passPct = Math.round((summary.counts.passed / total) * 100);
             const failPct = Math.round((summary.counts.failed / total) * 100);
-            const countNum = verdict === "failed" ? Math.max(1, summary.counts.failed) : summary.counts.passed;
+            const countText = cutOffNoFails ? "Cut off" : String(verdict === "failed" ? summary.counts.failed : summary.counts.passed);
             const toneClass = verdict === "failed" ? "bad" : verdict === "stopped" ? "stopped" : "ok";
             const envName = summary.environment.environmentName;
-            const isProd = summary.environment.color === "red" || envName.toLowerCase() === "production";
+            const envGuard =
+              summary.environment.color && summary.environment.color !== "none"
+                ? guardFor({ id: summary.environment.environmentId ?? "", name: envName, vars: [], color: summary.environment.color })
+                : null;
             const ms = runDurationMs(summary);
 
             return (
               <div
                 key={item.key}
                 data-run-id={stored.id}
-                role="option"
+                role="row"
+                aria-rowindex={i + 1}
                 aria-selected={isSelected}
-                aria-label={rowAccessibleName(stored)}
+                aria-label={mask(rowAccessibleName(stored))}
                 tabIndex={stored.id === activeId ? 0 : -1}
                 className={`runs-row ${isSelected ? "selected" : ""}`}
                 style={{ top: `${top}px`, height: `${ROW_H}px` }}
-                onClick={() => onSelect(stored.id)}
+                onClick={() => onSelect(stored.id, "click")}
                 onKeyDown={onRowKeyDown}
               >
-                <div className="runs-result-cell">
+                <div role="gridcell" className="runs-result-cell">
                   <span className={`runs-verdict-icon ${toneClass}`} aria-hidden="true">
                     {verdict === "failed" ? <CrossIcon size={10} /> : verdict === "stopped" ? <StopIcon size={10} /> : <CheckIcon size={11} />}
                   </span>
-                  <span className="runs-bar" aria-hidden="true">
-                    {passPct > 0 && <span className="runs-bar-pass" style={{ width: `${passPct}%` }} />}
-                    {failPct > 0 && <span className="runs-bar-fail" style={{ width: `${failPct}%` }} />}
-                  </span>
-                  <span className={`runs-count-num ${toneClass}`}>{countNum}</span>
+                  {!cutOffNoFails && (
+                    <span className="runs-bar" aria-hidden="true">
+                      {passPct > 0 && <span className="runs-bar-pass" style={{ width: `${passPct}%` }} />}
+                      {failPct > 0 && <span className="runs-bar-fail" style={{ width: `${failPct}%` }} />}
+                    </span>
+                  )}
+                  <span className={`runs-count-num ${toneClass}`}>{countText}</span>
                 </div>
-                <div className="runs-what-cell">
+                <div role="gridcell" className="runs-what-cell">
                   <span className="runs-kind-icon" aria-hidden="true">
                     <KindIcon kind={summary.subject.kind} />
                   </span>
-                  <span className="runs-name">{summary.subject.name || "(unnamed)"}</span>
-                  <span className="runs-sub">{runSubjectSubtitle(summary)}</span>
+                  <span className="runs-name">{mask(summary.subject.name || "(unnamed)")}</span>
+                  <span className="runs-sub">{mask(runSubjectSubtitle(summary))}</span>
                   {stored.pinnedAt && (
                     <span className="runs-pin-mark" title="Pinned">
                       <PinIcon size={12} filled label="Pinned" />
                     </span>
                   )}
                 </div>
-                <div className={`runs-env-cell ${isProd ? "prod" : envName ? "" : "none"}`}>{envName || "None"}</div>
-                <div className="runs-when-cell" title={formatDateTime(summary.startedAt)}>
+                <div
+                  role="gridcell"
+                  className={`runs-env-cell ${envGuard ? "guarded" : envName ? "" : "none"}`}
+                  style={envGuard ? { color: envGuard.cssColor } : undefined}
+                >
+                  {envName || "None"}
+                </div>
+                <div role="gridcell" className="runs-when-cell" title={formatDateTime(summary.startedAt)}>
                   {formatTime(summary.startedAt)}
                 </div>
-                <div className="runs-took-cell runs-took-col">
-                  {summary.state.at === "broken" ? "Cut off" : ms !== null ? formatMs(ms) : ""}
+                <div role="gridcell" className="runs-took-cell runs-took-col">
+                  {summary.state.at === "broken" && !cutOffNoFails ? "Cut off" : ms !== null ? formatMs(ms) : ""}
                 </div>
               </div>
             );

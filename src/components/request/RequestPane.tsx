@@ -23,7 +23,7 @@ import { sendItem } from "../../lib/runs/jobs/send";
 import { stop } from "../../lib/runs/registry";
 import { EARLIER_SENDS_PAGE, listSendsOf } from "../../lib/sendStore";
 import { csvPlaceholderMarkers } from "../../lib/batchContext";
-import { maskSentUrl, requestTarget, resolvedUrl, type RequestTarget } from "../../lib/requestSummary";
+import { maskSentUrl, requestTarget, resolvedUrl } from "../../lib/requestSummary";
 import { unresolvedPlaceholders } from "../../lib/request";
 import { storedSecrets } from "../../lib/secrets";
 import type { Vars } from "../../lib/template";
@@ -34,7 +34,6 @@ savedVersionOf, updateTabDef,
 type RequestTab
 } from "../../lib/library/tabs";
 import { load, save } from "../../lib/storage";
-import type { ProductionAsk } from "../../lib/productionGuard";
 import { matchesShortcut } from "../../lib/shortcuts";
 import "../panelsSidebarMotion.css";
 import { ConfirmProductionDialog } from "../shell/ConfirmProductionDialog";
@@ -43,6 +42,7 @@ import { nextResponseHidden, tabRowNeededWidth, unfoldedRequestWidth } from "../
 import { DotIcon } from "../shell/Icons";
 
 import type { Requests } from "./useRequests";
+import { rowKey, rowsAbove } from "../../lib/library/libraryTree";
 import { reveal, expand } from "../../lib/library/treeView";
 import { INITIAL_RUNTIME, sentSample, type TabRuntime } from "./useRequests";
 import { useRun } from "../useRuns";
@@ -60,6 +60,7 @@ function TabBatch({
   envVars,
   scriptVars,
   environment,
+  onScreen,
   patchRuntime,
   onOpenRun,
 }: {
@@ -67,13 +68,14 @@ function TabBatch({
   envVars: Vars;
   scriptVars: Vars;
   environment: Environment | null;
+  onScreen: boolean;
   patchRuntime: (id: string, p: Partial<TabRuntime>) => void;
   onOpenRun: (id: string) => void;
 }) {
   const id = tab.id;
   const onColumnsChange = useCallback((batchColumns: readonly string[]) => patchRuntime(id, { batchColumns }), [id, patchRuntime]);
   const onWideChange = useCallback((batchWide: boolean) => patchRuntime(id, { batchWide }), [id, patchRuntime]);
-  return <BatchPane tabId={id} onColumnsChange={onColumnsChange} def={tab.def} envVars={envVars} scriptVars={scriptVars} environment={environment} onWideChange={onWideChange} onOpenRun={onOpenRun} />;
+  return <BatchPane tabId={id} onColumnsChange={onColumnsChange} def={tab.def} envVars={envVars} scriptVars={scriptVars} environment={environment} onScreen={onScreen} onWideChange={onWideChange} onOpenRun={onOpenRun} />;
 }
 
 interface Props {
@@ -141,14 +143,16 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
     patch({ auth: result.auth });
   };
 
-  const [prodConfirm, setProdConfirm] = useState<(ProductionAsk & { envId: string | null; target: RequestTarget }) | null>(null);
-  const currentEnvId = activeEnv?.id ?? null;
+  const prodConfirm = rt.productionAsk;
+  const sameTarget = prodConfirm?.environment === activeEnv && prodConfirm?.def === def;
   useEffect(() => {
-    setProdConfirm((ask) => (ask && ask.envId !== currentEnvId ? null : ask));
-  }, [currentEnvId]);
+    if (prodConfirm && !sameTarget) patchRuntime(tabId, { productionAsk: undefined });
+  }, [prodConfirm, sameTarget, patchRuntime, tabId]);
   /** Send, after asking first when the active environment is flagged production (and the setting is on). */
   const requestSend = () =>
-    requests.send(tabId, (question) => setProdConfirm(question && { ...question, envId: currentEnvId, target: requestTarget(def, sendVars, storedSecrets()) }));
+    requests.send(tabId, (question) => patchRuntime(tabId, {
+      productionAsk: question ? { ...question, environment: activeEnv, def, target: requestTarget(def, sendVars, storedSecrets()) } : undefined,
+    }));
   /** Cancels the send in the tab on screen; other tabs keep going. */
   const cancel = () => sending && stop(sending.id);
 
@@ -158,7 +162,7 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
 
   const onKeyRef = useRef((_e: KeyboardEvent): void => {});
   onKeyRef.current = (e) => {
-    if (!active || openRun !== null) return;
+    if (!active || openRun !== null || document.querySelector('[aria-modal="true"]')) return;
     if (matchesShortcut("send", e)) {
       e.preventDefault();
       requestSend();
@@ -317,9 +321,9 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
   const revealActive = (crumb?: number) => {
     const found = locate(collections, def.id);
     if (found?.kind === "request" || found?.kind === "example") {
-      expand(found.collection.id, ...found.path.map((f) => f.id), ...(found.kind === "example" ? [found.node.id] : []));
-      const ids = [found.collection.id, ...found.path.map((f) => f.id)];
-      reveal((crumb !== undefined ? ids[crumb] : undefined) ?? def.id);
+      expand(...rowsAbove(found));
+      const crumbs = [rowKey("collection", found.collection.id), ...found.path.map((f) => rowKey("folder", f.id))];
+      reveal((crumb !== undefined ? crumbs[crumb] : undefined) ?? rowKey(found.kind, def.id));
     } else notify("This request is not saved in a collection yet.");
   };
 
@@ -489,20 +493,20 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
           </div>
           {(rt.batchVisited || batchRunning) && (
             <div className="batch-main" hidden={pane !== "batch"}>
-              <TabBatch tab={tab} envVars={envVars} scriptVars={scriptVars} environment={activeEnv} patchRuntime={patchRuntime} onOpenRun={setOpenRun} />
+              <TabBatch tab={tab} envVars={envVars} scriptVars={scriptVars} environment={activeEnv} onScreen={onScreen} patchRuntime={patchRuntime} onOpenRun={setOpenRun} />
             </div>
           )}
         </section>
       </div>
-      {prodConfirm && prodConfirm.envId === currentEnvId && (
+      {onScreen && prodConfirm && sameTarget && (
         <ConfirmProductionDialog
           envName={prodConfirm.envName}
           what="Send"
           requestTarget={prodConfirm.target}
-          onCancel={() => setProdConfirm(null)}
+          onCancel={() => patchRuntime(tabId, { productionAsk: undefined })}
           onConfirm={() => {
-            setProdConfirm(null);
-            if (prodConfirm.envId === currentEnvId) prodConfirm.confirm();
+            patchRuntime(tabId, { productionAsk: undefined });
+            prodConfirm.confirm();
           }}
         />
       )}

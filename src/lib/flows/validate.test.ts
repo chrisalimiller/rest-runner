@@ -134,6 +134,88 @@ describe("Run request checks", () => {
   });
 });
 
+describe("Run request keeps and takes validation", () => {
+  const reqA = { ...newRequest(), id: "rA", url: "https://api.test/a" };
+  const reqB = { ...newRequest(), id: "rB", url: "https://api.test/b?city={{city}}" };
+  const find = (id: string) => (id === "rA" ? reqA : id === "rB" ? reqB : null);
+
+  it("flags empty names, duplicate names and bad paths as errors, and unused kept names only as warnings", () => {
+    const f = newFlow("F");
+    const stepA: FlowNode = {
+      ...newNode("run-request"),
+      type: "run-request",
+      requestId: "rA",
+      retry: { times: 0, delayMs: 0 },
+      keeps: [
+        { id: "k1", path: "$.json.city", name: "city" },
+        { id: "k2", path: "$.json.other", name: "unused" },
+        { id: "k3", path: "$.json.dup", name: "city" },
+        { id: "k4", path: "$.bad[*]", name: "" },
+      ],
+      takes: [
+        { name: "x", value: "1" },
+        { name: "x", value: "2" },
+        { name: "", value: "3" },
+      ],
+    };
+    const stepB: FlowNode = { ...newNode("run-request"), type: "run-request", requestId: "rB", retry: { times: 0, delayMs: 0 } };
+    const flow: Flow = {
+      ...f,
+      nodes: [...f.nodes, stepA, stepB],
+      edges: [newEdge(f.nodes[0].id, "next", stepA.id), newEdge(stepA.id, "passed", stepB.id)],
+    };
+    const problems = validateFlow(flow, [], find);
+    const errors = problems.filter((p) => p.level === "error").map((p) => p.message);
+    const warnings = problems.filter((p) => p.level === "warning").map((p) => p.message);
+    expect(errors.some((m) => /Variable "city" is kept more than once/.test(m))).toBe(true);
+    expect(errors.some((m) => /Kept value: Enter a variable name/.test(m))).toBe(true);
+    expect(errors.some((m) => /Wildcards/.test(m))).toBe(true);
+    expect(errors.some((m) => /Variable "x" is set more than once/.test(m))).toBe(true);
+    expect(errors.some((m) => /Set for this step: Enter a variable name/.test(m))).toBe(true);
+    expect(warnings).toEqual(['Kept variable "unused" is not used by any step in this flow.']);
+  });
+
+  it("accepts a flow where a kept variable is unused (only a warning, not an error)", () => {
+    const f = newFlow("F");
+    const stepA: FlowNode = {
+      ...newNode("run-request"),
+      type: "run-request",
+      requestId: "rA",
+      retry: { times: 0, delayMs: 0 },
+      keeps: [{ id: "k1", path: "$.json.city", name: "unused" }],
+    };
+    const flow: Flow = { ...f, nodes: [...f.nodes, stepA], edges: [newEdge(f.nodes[0].id, "next", stepA.id)] };
+    const problems = validateFlow(flow, [], find);
+    expect(hasErrors(problems)).toBe(false);
+    expect(problems).toEqual([{ level: "warning", nodeId: stepA.id, message: 'Kept variable "unused" is not used by any step in this flow.' }]);
+  });
+
+  it("recognizes a kept variable used inside another step's take template", () => {
+    const reqC = { ...newRequest(), id: "rC", url: "https://api.test/c?name={{name}}" };
+    const f = newFlow("F");
+    const stepA: FlowNode = {
+      ...newNode("run-request"),
+      type: "run-request",
+      requestId: "rA",
+      retry: { times: 0, delayMs: 0 },
+      keeps: [{ id: "k1", path: "$.json.city", name: "city" }],
+    };
+    const stepC: FlowNode = {
+      ...newNode("run-request"),
+      type: "run-request",
+      requestId: "rC",
+      retry: { times: 0, delayMs: 0 },
+      takes: [{ name: "name", value: "{{city}}" }],
+    };
+    const flow: Flow = {
+      ...f,
+      nodes: [...f.nodes, stepA, stepC],
+      edges: [newEdge(f.nodes[0].id, "next", stepA.id), newEdge(stepA.id, "passed", stepC.id)],
+    };
+    expect(validateFlow(flow, [], (id) => (id === "rA" ? reqA : id === "rC" ? reqC : null))).toEqual([]);
+  });
+});
+
 describe("Run request switch", () => {
   const raw = (extra: object) => {
     const f = newFlow("F");

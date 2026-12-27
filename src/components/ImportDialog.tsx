@@ -5,7 +5,7 @@ import { AlertIcon, CheckIcon, CloseIcon } from "./shell/Icons";
 import { RevealButton } from "./shell/RevealButton";
 import { Segmented } from "./shell/Segmented";
 import { getActiveEnvironmentId } from "../lib/activeEnvironment";
-import { commitImport, type CommittedImport } from "../lib/importCommit";
+import { commitImport, draftsReplacedBy, type CommittedImport, type DraftAnswer } from "../lib/importCommit";
 import { revealKey } from "../lib/envVars";
 import { ENV_COLOR_VARS, type Environment } from "../lib/environments";
 import { markSecretLooking } from "../lib/importFormats";
@@ -27,6 +27,8 @@ import { libraryStore, openProjectOf } from "../lib/library/libraryStore";
 import { takePendingImportFiles } from "../lib/importDialog";
 import { storePendingWrites, UNSAVED_FIRST } from "../lib/pendingWrites";
 import { readWorkspace } from "../lib/workspaceStore";
+import { ToolDraftQuestion } from "./library/ToolLeaving";
+import { useToast } from "./shell/Toast";
 import { ToolNeedsSetup } from "./ToolNeedsSetup";
 import { lostLockNote } from "../lib/tools/environment";
 import "./dlg.css";
@@ -43,9 +45,9 @@ const RESOLUTION_HINTS: Record<Resolution, string> = {
   replace: "Swap the existing one for the imported one",
   "keep-both": "Add the imported one under a new name",
 };
-const KIND_LABELS: Record<ImportItem["kind"], string> = { collection: "Collection", environment: "Environment", suite: "Test suite", flow: "Flow", tool: "Tool", certificates: "Certificates" };
-const KIND_ARTICLE: Record<ImportItem["kind"], string> = { collection: "A collection", environment: "An environment", suite: "A test suite", flow: "A flow", tool: "A tool", certificates: "Certificates" };
-const KIND_NOUN: Record<ImportItem["kind"], string> = { collection: "collection", environment: "environment", suite: "test suite", flow: "flow", tool: "tool", certificates: "certificates" };
+const KIND_LABELS: Record<ImportItem["kind"], string> = { collection: "Collection", environment: "Environment", suite: "Test suite", flow: "Flow", tool: "Tool", project: "Project", certificates: "Certificates" };
+const KIND_ARTICLE: Record<ImportItem["kind"], string> = { collection: "A collection", environment: "An environment", suite: "A test suite", flow: "A flow", tool: "A tool", project: "A project", certificates: "Certificates" };
+const KIND_NOUN: Record<ImportItem["kind"], string> = { collection: "collection", environment: "environment", suite: "test suite", flow: "flow", tool: "tool", project: "project", certificates: "certificates" };
 
 const STEPS = ["Add files", "Review", "Resolve clashes", "Done"] as const;
 
@@ -83,6 +85,9 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
   const onClose = () => {
     if (!importing.current) onDismiss();
   };
+  /** A tool with unsaved edits that the import would replace, and the answers given for others. */
+  const [asking, setAsking] = useState<{ toolId: string; answers: ReadonlyMap<string, DraftAnswer> } | null>(null);
+  const toast = useToast();
   const counter = useRef(0);
   const input = useRef<HTMLInputElement>(null);
   // Review against what is saved now, read when the dialog opens. The import itself re-reads it.
@@ -125,13 +130,17 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
     setChoices((list) => list.filter((c) => !keys.has(c.item.key)));
   };
 
-  const doImport = async () => {
+  const doImport = async (answers: ReadonlyMap<string, DraftAnswer> = new Map()) => {
     if (importing.current) return;
+    // Every answer is in before anything changes, so Cancel leaves it all as it was.
+    const next = draftsReplacedBy(choices).find((id) => !answers.has(id));
+    setAsking(next ? { toolId: next, answers } : null);
+    if (next) return;
     importing.current = true;
     setBusy(true);
     setError(null);
     try {
-      const result = await commitImport(choices);
+      const result = await commitImport(choices, answers, toast.show);
       onChanged();
       setDone({ kind: "done", result });
     } catch (e) {
@@ -485,30 +494,41 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
   }
 
   return (
-    <Modal label="Import" onClose={onClose} className="dlg-modal import-modal">
-      {header}
-      <div className="dlg-body">
-        {side}
-        <div className="imp-stage-wrap">
-          <AnimatePresence mode="popLayout" initial={false} custom={direction}>
-            <motion.section
-              className="dlg-main"
-              key={stageKey}
-              aria-label={mainLabel}
-              custom={direction}
-              variants={stageVariants}
-              initial="enter"
-              animate="center"
-              exit="exit"
-              transition={stageTransition}
-            >
-              {main}
-            </motion.section>
-          </AnimatePresence>
+    <>
+      <Modal label="Import" onClose={onClose} className="dlg-modal import-modal">
+        {header}
+        <div className="dlg-body">
+          {side}
+          <div className="imp-stage-wrap">
+            <AnimatePresence mode="popLayout" initial={false} custom={direction}>
+              <motion.section
+                className="dlg-main"
+                key={stageKey}
+                aria-label={mainLabel}
+                custom={direction}
+                variants={stageVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={stageTransition}
+              >
+                {main}
+              </motion.section>
+            </AnimatePresence>
+          </div>
         </div>
-      </div>
-      {foot}
-    </Modal>
+        {foot}
+      </Modal>
+      {asking && (
+        <ToolDraftQuestion
+          key={asking.toolId}
+          toolId={asking.toolId}
+          why="You changed this tool and have not saved it. The import replaces it. Undo of the import brings back what you save here."
+          cancelLabel="Cancel"
+          onAnswer={(answer) => (answer ? void doImport(new Map(asking.answers).set(asking.toolId, answer)) : setAsking(null))}
+        />
+      )}
+    </>
   );
 }
 
@@ -524,6 +544,8 @@ function namesOf(ws: ReturnType<typeof readWorkspace>, kind: ImportItem["kind"])
       return ws.flows.map((c) => c.name);
     case "tool":
       return ws.tools.map((c) => c.name);
+    case "project":
+      return (ws.projects ?? []).map((c) => c.name);
     default:
       return [];
   }

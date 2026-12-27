@@ -240,6 +240,102 @@ test("by keyboard alone, with the focus always somewhere visible", async ({ app 
   expect(await focused()).not.toContain("lost");
 });
 
+test("at 900x600 the keyboard goes into the sidebar over the editor, and back when it closes", async ({ app }) => {
+  const { keyboard } = app.page;
+  await app.page.setViewportSize({ width: 900, height: 600 });
+  await app.open(seed);
+  await app.showSidebar();
+  await openRow(app, "List people");
+  await expect(app.sidebar).toHaveCount(0);
+  const url = app.root.locator(".url-input").first();
+  const inside = () => app.page.evaluate(() => !!document.activeElement?.closest(".library-sidebar"));
+  const main = app.root.locator(".library-main");
+
+  // By key.
+  await url.click();
+  await keyboard.press("Control+b");
+  await expect(row(app, "List people")).toBeFocused();
+  await expect(main).toHaveAttribute("inert", "");
+  // Tab never reaches what is covered.
+  for (let i = 0; i < 30; i++) {
+    await keyboard.press("Tab");
+    expect(await main.evaluate((el) => el.contains(document.activeElement)), `Tab ${i + 1}`).toBe(false);
+  }
+  await row(app, "List people").focus();
+  await keyboard.press("Escape");
+  await expect(app.sidebar).toHaveCount(0);
+  await expect(main).not.toHaveAttribute("inert", "");
+  await expect(url).toBeFocused();
+  // The key that opened it closes it, too.
+  await keyboard.press("Control+b");
+  // Also while it is still fading out from the last time.
+  await expect.poll(inside).toBe(true);
+  await keyboard.press("Control+b");
+  await expect(app.sidebar).toHaveCount(0);
+  await expect(url).toBeFocused();
+
+  // By button.
+  const button = app.page.getByRole("button", { name: "Library sidebar" });
+  await button.focus();
+  await keyboard.press("Enter");
+  await expect(row(app, "List people")).toBeFocused();
+  await keyboard.press("Escape");
+  await expect(app.sidebar).toHaveCount(0);
+  await expect(button).toBeFocused();
+
+  // An item opened from it: the editor is there for the keyboard again.
+  await keyboard.press("Control+b");
+  await row(app, "Add person").focus();
+  await keyboard.press("Enter");
+  await expect(app.sidebar).toHaveCount(0);
+  await expect(main).not.toHaveAttribute("inert", "");
+  expect(await app.page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+});
+
+test("a double click on a row at 900x600 does nothing in the editor under it", async ({ app, api }) => {
+  replies(api);
+  await app.page.setViewportSize({ width: 900, height: 600 });
+  await app.open(seed);
+  // Counts what of a second click arrives anywhere but in the sidebar.
+  await app.page.evaluate(() => {
+    const w = window as unknown as { __second: string[] };
+    w.__second = [];
+    for (const type of ["mousedown", "mouseup", "click", "dblclick"]) document.addEventListener(type, (e) => (e as MouseEvent).detail > 1 && !(e.target as Element).closest(".library-sidebar") && w.__second.push(`${type} ${(e.target as Element).className}`));
+  });
+  const stray = () => app.page.evaluate(() => ({ events: (window as unknown as { __second: string[] }).__second, selected: getSelection()!.toString() }));
+  for (const name of ["Get person", "Add person", /^People checks/, /^Greet people/, /^Find a person/]) {
+    await app.showSidebar();
+    await openRow(app, name);
+    await expect(app.sidebar).toHaveCount(0);
+    expect(await stray(), String(name)).toEqual({ events: [], selected: "" });
+    // The double click still means what it says: the tab stays.
+    await expect(app.root.locator(".rtab-name.preview")).toHaveCount(0);
+  }
+  await expect(tabs(app)).toHaveCount(5);
+  expect(api.calls).toEqual([]);
+  // The same beside the sidebar, which only closes it.
+  await app.showSidebar();
+  await app.page.mouse.dblclick(500, 350);
+  await expect(app.sidebar).toHaveCount(0);
+  expect(await stray()).toEqual({ events: [], selected: "" });
+  // The next click is an ordinary one, and so is a double click of its own.
+  await app.root.getByText("Build", { exact: true }).click();
+  await expect(app.root.locator(".library-main .seg .on, .library-main [aria-checked=true], .library-main [aria-pressed=true]").filter({ hasText: "Build" })).toBeVisible();
+  await app.root.getByText("Build", { exact: true }).dblclick();
+  expect((await stray()).events.length).toBeGreaterThan(0);
+});
+
+test("the items of a project stand beside its collections, not in the last one", async ({ app }) => {
+  await app.open(seed);
+  const left = (name: string | RegExp, part: string) => row(app, name).locator(`> .tree-row ${part}`).evaluate((el) => Math.round(el.getBoundingClientRect().left));
+  const collection = await left("Orders", ".tree-label");
+  for (const name of [/^People checks/, /^Greet people/, /^Find a person/]) expect(Math.abs((await left(name, ".tree-label")) - collection), String(name)).toBeLessThanOrEqual(1);
+  expect(await left("List orders", ".tree-label")).toBeGreaterThan(collection + 20);
+  // With one collection its level is left out, and every name starts in one column, as in the mockup.
+  await app.open({ ...seed, collections: [people] });
+  expect(await left(/^People checks/, ".tree-label")).toBe(await left("List people", ".tree-label"));
+});
+
 const many = (n: number): Seed => ({
   ...seed,
   suites: Array.from({ length: n }, (_, i): TestSuite => ({ ...checks, id: `s${i}`, name: `Suite ${i + 1}` })),

@@ -3,12 +3,12 @@ import { setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/active
 import { libraryStore } from "../../lib/library/libraryStore";
 import { runSubjectSubtitle } from "../../lib/runs/cause";
 import { verdictOf, type RunKind, type StoredRun } from "../../lib/runs/record";
-import { onRunSaved, runs as getLiveRuns, stop as stopLiveRun, subscribe as subscribeLiveRuns, type LiveRun } from "../../lib/runs/registry";
+import { readLastPassed } from "../../lib/runs/lastPassed";
+import { onRunSaved, runs as getLiveRuns, stop as stopLiveRun, subscribe as subscribeLiveRuns, unsettled as unsettledLiveRuns, type LiveRun } from "../../lib/runs/registry";
 import type { RerunAction, RerunPlan } from "../../lib/runs/rerun";
 import {
   countPinnedRuns,
   deferDeleteRuns,
-  findLastPassedRun,
   getStoredRun,
   hasSuiteListings,
   listPinnedRuns,
@@ -20,6 +20,7 @@ import {
   type SavedRun,
 } from "../../lib/runs/runStore";
 import { startRun } from "../../lib/runs/startRun";
+import { currentMasker } from "../../lib/secrets";
 import { RUN_LIMITS } from "../../lib/runs/trim";
 import { openUpdateDialog } from "../../lib/updateDialog";
 import { preventRepeatedButtonActivation, useProductionConfirm } from "../shell/ConfirmProductionDialog";
@@ -122,24 +123,34 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
   const dirtyWhileHidden = useRef(false);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pendingSelectId, setPendingSelectId] = useState<string | null>(null);
   const [detail, setDetail] = useState<SavedRun | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [lastPassed, setLastPassed] = useState<SavedRun | null>(null);
+  const [lastPassed, setLastPassed] = useState<SavedRun | null | undefined>(null);
   const [subview, setSubview] = useState<{ kind: "report" | "compare"; saved: SavedRun } | null>(null);
 
   const listFocusRef = useRef<(() => void) | null>(null);
   const panelFocusRef = useRef<(() => void) | null>(null);
   const filterBarRef = useRef<HTMLDivElement>(null);
   const loadGen = useRef(0);
+  const loadMoreGen = useRef(0);
   const scanGen = useRef(0);
+  const detailGen = useRef(0);
+  const selectionSource = useRef<"click" | "keyboard" | "auto">("auto");
+  const prevLiveIds = useRef<Set<string>>(new Set());
   const pagesRef = useRef<StoredRun[]>([]);
   pagesRef.current = pages;
+
+  const selectRun = useCallback((id: string | null, source: "click" | "keyboard" | "auto" = "click") => {
+    selectionSource.current = source;
+    if (id !== pendingSelectId) setPendingSelectId(null);
+    setSelectedId(id);
+  }, [pendingSelectId]);
 
   useEffect(() => {
     if (active) readEnvironments();
   }, [active, readEnvironments]);
 
-  // Surface any save failure from a background run (e.g. disk full).
   const liveSaveError = useMemo(() => {
     const failedSave = allLive.find((r) => r.view.saveError);
     return failedSave?.view.saveError ?? null;
@@ -154,26 +165,28 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
   const sourceFor = (f: RunsFilter): "all" | RunKind | "pinned" =>
     f === "pinned" ? "pinned" : KIND_FILTERS.has(f) ? (f as RunKind) : "all";
 
-  const fetchFirstPage = useCallback(async (activeFilter: RunsFilter, force = false) => {
+  const readSourcePage = useCallback(async (src: "all" | RunKind | "pinned", limit: number): Promise<StoredRun[]> => {
+    // All of them: pinned runs are few, and this list has no further pages.
+    if (src === "pinned") return listPinnedRuns(Number.MAX_SAFE_INTEGER);
+    if (src !== "all") return listRunPageByKind(src, undefined, limit);
+    return listRunPage(undefined, limit);
+  }, []);
+
+  const fetchFirstPage = useCallback(async (activeFilter: RunsFilter, force = false, limit = PAGE_SIZE) => {
     const src = sourceFor(activeFilter);
     if (!force && loadedSource.current === src) return;
     const gen = ++loadGen.current;
+    loadMoreGen.current++;
     scanGen.current++;
+    setLoadingMore(false);
     setScanning(false);
     if (loadedSource.current === null) setLoading(true);
     try {
-      let rows: StoredRun[];
-      if (src === "pinned") {
-        rows = await listPinnedRuns(PAGE_SIZE);
-      } else if (src !== "all") {
-        rows = await listRunPageByKind(src, undefined, PAGE_SIZE);
-      } else {
-        rows = await listRunPage(undefined, PAGE_SIZE);
-      }
+      const rows = await readSourcePage(src, limit);
       if (gen !== loadGen.current) return;
       loadedSource.current = src;
       setPages(rows);
-      setHasMore(rows.length === PAGE_SIZE);
+      setHasMore(rows.length === limit);
       setStorageError(null);
     } catch (e) {
       if (gen !== loadGen.current) return;
@@ -187,40 +200,73 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
     } finally {
       if (gen === loadGen.current) setLoading(false);
     }
-  }, []);
+  }, [readSourcePage]);
 
-  // Load initial page when Runs becomes active, or when switching to a different index source.
+  /** Merges newly saved runs at the top of already-loaded pages without dropping older pages or resetting scroll. */
+  const mergeTopPage = useCallback(async (activeFilter: RunsFilter) => {
+    const src = sourceFor(activeFilter);
+    if (loadedSource.current !== src || pagesRef.current.length === 0) {
+      await fetchFirstPage(activeFilter, true);
+      return;
+    }
+    const gen = loadGen.current;
+    try {
+      const fresh = await readSourcePage(src, PAGE_SIZE);
+      if (gen !== loadGen.current) return;
+      setPages((prev) => {
+        const freshIds = new Set(fresh.map((r) => r.id));
+        return [...fresh, ...prev.filter((r) => !freshIds.has(r.id))];
+      });
+      setStorageError(null);
+    } catch (e) {
+      if (isQuotaMessage(e)) setStorageError("Storage is full. New runs cannot be saved on this computer.");
+    }
+  }, [fetchFirstPage, readSourcePage]);
+
   useEffect(() => {
     if (!active) return;
     const force = loadedSource.current === null || dirtyWhileHidden.current;
     dirtyWhileHidden.current = false;
-    void fetchFirstPage(filter, force);
+    if (force && loadedSource.current === sourceFor(filter) && pagesRef.current.length > PAGE_SIZE) {
+      void mergeTopPage(filter);
+    } else {
+      void fetchFirstPage(filter, force);
+    }
     refreshPinnedCount();
-  }, [active, filter, fetchFirstPage, refreshPinnedCount]);
+  }, [active, filter, fetchFirstPage, mergeTopPage, refreshPinnedCount]);
 
-  // Refresh when runs are saved or removed; mark dirty without re-rendering while hidden.
   useEffect(() => {
-    const refresh = () => {
+    const onSaved = () => {
       if (!active) {
         dirtyWhileHidden.current = true;
         return;
       }
-      void fetchFirstPage(filter, true);
+      void mergeTopPage(filter);
       refreshPinnedCount();
     };
-    const unSaved = onRunSaved(refresh);
-    const unRemoved = onRunsRemoved(refresh);
+    const onRemoved = () => {
+      if (!active) {
+        dirtyWhileHidden.current = true;
+        return;
+      }
+      // One more than is loaded: a run that Undo brought back must not push the last one out.
+      void fetchFirstPage(filter, true, Math.max(PAGE_SIZE, pagesRef.current.length + 1));
+      refreshPinnedCount();
+    };
+    const unSaved = onRunSaved(onSaved);
+    const unRemoved = onRunsRemoved(onRemoved);
     return () => {
       unSaved();
       unRemoved();
     };
-  }, [active, filter, fetchFirstPage, refreshPinnedCount]);
+  }, [active, filter, fetchFirstPage, mergeTopPage, refreshPinnedCount]);
 
   const loadMore = useCallback(async () => {
     if (loadingMore || !hasMore) return;
     const last = pagesRef.current.at(-1);
     if (!last) return;
     const gen = loadGen.current;
+    const moreGen = ++loadMoreGen.current;
     setLoadingMore(true);
     try {
       const next = KIND_FILTERS.has(filter)
@@ -228,7 +274,7 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
         : filter === "pinned"
           ? []
           : await listRunPage(last, PAGE_SIZE);
-      if (gen !== loadGen.current) return;
+      if (gen !== loadGen.current || moreGen !== loadMoreGen.current) return;
       setPages((prev) => {
         const seen = new Set(prev.map((r) => r.id));
         return [...prev, ...next.filter((r) => !seen.has(r.id))];
@@ -237,28 +283,30 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
     } catch (e) {
       if (isQuotaMessage(e)) setStorageError("Storage is full. New runs cannot be saved on this computer.");
     } finally {
-      if (gen === loadGen.current) setLoadingMore(false);
+      if (moreGen === loadMoreGen.current) setLoadingMore(false);
     }
   }, [filter, hasMore, loadingMore]);
 
   const normalizedQuery = query.trim().toLowerCase();
 
-  // Synchronous filter over already-loaded runs (< 1ms even for thousands of items).
   const visibleSaved = useMemo(
-    () => pages.filter((r) => matchesFilter(r, filter) && matchesQuery(r, normalizedQuery)),
+    // A run that goes on has its own row under Running. Its saved record says only how it began.
+    () => pages.filter((r) => r.summary.state.at !== "running" && matchesFilter(r, filter) && matchesQuery(r, normalizedQuery)),
     [pages, filter, normalizedQuery],
   );
 
   const visibleLive = useMemo(
-    () => runningRuns.filter((r) => matchesLive(r, filter, normalizedQuery)),
-    [runningRuns, filter, normalizedQuery],
+    // The run just started from here stays with its Stop, whatever the filter or search says.
+    () => runningRuns.filter((r) => r.id === pendingSelectId || matchesLive(r, filter, normalizedQuery)),
+    [runningRuns, filter, normalizedQuery, pendingSelectId],
   );
 
-  // When Failed or Search has few matches in the loaded pages and older pages remain, scan ahead progressively without blocking paint.
+  // Scan older pages progressively when Failed or Search has few matches in the loaded pages.
   useEffect(() => {
-    if (!active || loading || !hasMore) return;
-    if (filter !== "failed" && !normalizedQuery) return;
-    if (visibleSaved.length >= SCAN_TARGET) return;
+    if (!active || loading || !hasMore || (filter !== "failed" && !normalizedQuery) || visibleSaved.length >= SCAN_TARGET) {
+      setScanning(false);
+      return;
+    }
     const myScan = ++scanGen.current;
     let alive = true;
     setScanning(true);
@@ -271,7 +319,6 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
       let more = true;
 
       while (alive && myScan === scanGen.current && cursor && matched < SCAN_TARGET) {
-        // Yield a frame so typing/clicking stays instant.
         await new Promise((r) => setTimeout(r, 0));
         if (!alive || myScan !== scanGen.current) return;
         const chunk = KIND_FILTERS.has(filter)
@@ -287,7 +334,6 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
         cursor = chunk.at(-1);
         more = chunk.length === SCAN_BATCH;
         if (!more) break;
-        // Flush matches incrementally so results show up right away.
         if (appended.length >= SCAN_BATCH) {
           const batch = appended.splice(0, appended.length);
           setPages((prev) => [...prev, ...batch]);
@@ -304,23 +350,58 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
     });
     return () => {
       alive = false;
+      setScanning(false);
     };
   }, [active, loading, hasMore, filter, normalizedQuery, visibleSaved.length]);
 
-  // Keep selection valid as filters/deletes change.
+  // Hold selection across the brief gap after a live run ends and before its saved row arrives in `pages`.
+  useEffect(() => {
+    const liveIds = new Set(visibleLive.map((r) => r.id));
+    if (selectedId && prevLiveIds.current.has(selectedId) && !liveIds.has(selectedId) && !visibleSaved.some((r) => r.id === selectedId)) {
+      setPendingSelectId(selectedId);
+    }
+    prevLiveIds.current = liveIds;
+  }, [visibleLive, visibleSaved, selectedId]);
+
   useEffect(() => {
     if (selectedId) {
-      if (visibleLive.some((r) => r.id === selectedId) || visibleSaved.some((r) => r.id === selectedId)) return;
+      if (visibleSaved.some((r) => r.id === selectedId)) {
+        if (pendingSelectId === selectedId) setPendingSelectId(null);
+        return;
+      }
+      if (visibleLive.some((r) => r.id === selectedId)) return;
+      if (pendingSelectId === selectedId) return;
     }
     const next = visibleLive[0]?.id ?? visibleSaved[0]?.id ?? null;
-    if (next !== selectedId) setSelectedId(next);
-  }, [selectedId, visibleLive, visibleSaved]);
+    if (next !== selectedId) {
+      selectionSource.current = "auto";
+      setSelectedId(next);
+    }
+  }, [selectedId, pendingSelectId, visibleLive, visibleSaved]);
+
+  // If a pending run settled without being saved (e.g. keepHistory is off or save failed), release the hold.
+  useEffect(() => {
+    if (!pendingSelectId) return;
+    if (visibleSaved.some((r) => r.id === pendingSelectId)) {
+      setPendingSelectId(null);
+      return;
+    }
+    if (visibleLive.some((r) => r.id === pendingSelectId)) return;
+    const stillSaving = unsettledLiveRuns().some((r) => r.id === pendingSelectId);
+    if (stillSaving) return;
+    // Released also when the run is saved but the filter does not show it.
+    const timer = setTimeout(() => {
+      void mergeTopPage(filter).finally(() => setPendingSelectId((cur) => (cur === pendingSelectId ? null : cur)));
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [pendingSelectId, visibleLive, visibleSaved, filter, mergeTopPage]);
 
   const selectedLive = useMemo(() => visibleLive.find((r) => r.id === selectedId) ?? null, [visibleLive, selectedId]);
   const selectedStored = useMemo(() => visibleSaved.find((r) => r.id === selectedId) ?? null, [visibleSaved, selectedId]);
 
-  // Load detail + last passed run ONLY for the selected saved run (never for unlisted or unselected runs).
+  // Load detail + last passed run only for the selected saved run; wait for keyboard arrow movement to rest.
   useEffect(() => {
+    const gen = ++detailGen.current;
     if (!active || !selectedStored || selectedLive) {
       setDetail(null);
       setLastPassed(null);
@@ -333,23 +414,39 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
     setDetailLoading(true);
     const id = selectedStored.id;
     const summary = selectedStored.summary;
-    Promise.all([readRun(id), findLastPassedRun(summary).then((prev) => (prev ? readRun(prev.id) : undefined))])
-      .then(([saved, prev]) => {
-        if (!live) return;
-        setDetail(saved ?? null);
-        setLastPassed(prev ?? null);
-      })
-      .catch((e) => {
-        if (!live) return;
-        setDetail(null);
-        setLastPassed(null);
-        if (isQuotaMessage(e)) setStorageError("Storage is full. New runs cannot be saved on this computer.");
-      })
-      .finally(() => {
-        if (live) setDetailLoading(false);
-      });
+    const delayMs = selectionSource.current === "keyboard" ? 120 : 0;
+
+    const load = () => {
+      Promise.all([
+        readRun(id),
+        readLastPassed(summary).then((prev) => prev ?? null, () => undefined),
+      ])
+        .then(([saved, prev]) => {
+          if (!live || gen !== detailGen.current) return;
+          setDetail(saved ?? null);
+          setLastPassed(prev);
+        })
+        .catch((e) => {
+          if (!live || gen !== detailGen.current) return;
+          setDetail(null);
+          setLastPassed(null);
+          if (isQuotaMessage(e)) setStorageError("Storage is full. New runs cannot be saved on this computer.");
+        })
+        .finally(() => {
+          if (live && gen === detailGen.current) setDetailLoading(false);
+        });
+    };
+
+    if (delayMs === 0) {
+      load();
+      return () => {
+        live = false;
+      };
+    }
+    const timer = setTimeout(load, delayMs);
     return () => {
       live = false;
+      clearTimeout(timer);
     };
   }, [active, selectedStored?.id, selectedLive]);
 
@@ -361,7 +458,9 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
     startRun(job, {
       ask: confirmRun.askFor(plan.env, askWhat, plan.targetName),
       onStarted: (runId) => {
-        if (!job.brief) setSelectedId(runId);
+        selectionSource.current = "auto";
+        setPendingSelectId(runId);
+        setSelectedId(runId);
       },
       onBusy: () => toast.show({ message: `${plan.targetName} is already running.` }),
     });
@@ -384,15 +483,11 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
     const olderThan30d = Date.parse(stored.keptFrom) < Date.now() - RUN_LIMITS.ageMs;
     if (olderThan30d) {
       const deferred = deferDeleteRuns([stored.id], false);
-      const name = stored.summary.subject.name || "Run";
+      const name = currentMasker()(stored.summary.subject.name || "Run");
       setPages((prev) => prev.filter((r) => r.id !== stored.id));
       toast.show({
         message: `Unpinned "${name}". It is older than 30 days and will be removed.`,
-        onUndo: () => {
-          deferred.undo();
-          void fetchFirstPage(filter, true);
-          refreshPinnedCount();
-        },
+        onUndo: deferred.undo,
         onExpire: () => {
           void setPinned(stored.id, false)
             .catch(() => {})
@@ -418,7 +513,7 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
   };
 
   const handleDelete = async (stored: StoredRun) => {
-    const name = stored.summary.subject.name || "run";
+    const name = currentMasker()(stored.summary.subject.name || "run");
     const isFlow = stored.summary.subject.kind === "flow";
     const hasSuites = isFlow ? await hasSuiteListings(stored.id).catch(() => false) : false;
     const message = hasSuites
@@ -430,11 +525,7 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
     if (subview?.saved.run.id === stored.id) setSubview(null);
     toast.show({
       message,
-      onUndo: () => {
-        deferred.undo();
-        void fetchFirstPage(filter, true);
-        refreshPinnedCount();
-      },
+      onUndo: deferred.undo,
       onExpire: () => {
         void deferred.commit().finally(refreshPinnedCount);
       },
@@ -654,7 +745,7 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
                 liveRuns={visibleLive}
                 savedRuns={visibleSaved}
                 selectedId={selectedId}
-                onSelect={setSelectedId}
+                onSelect={selectRun}
                 onOpenPanel={() => panelFocusRef.current?.()}
                 onStopLive={stopLiveRun}
                 hasMore={hasMore}
@@ -669,6 +760,7 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
           <RunDetailPanel
             selectedLive={selectedLive}
             selectedStored={selectedStored}
+            pendingRun={Boolean(pendingSelectId && selectedId === pendingSelectId && !selectedLive && !selectedStored)}
             detail={detail && selectedStored && detail.run.id === selectedStored.id ? detail : null}
             detailLoading={detailLoading || (!!selectedStored && detail?.run.id !== selectedStored.id)}
             lastPassed={detail && selectedStored && detail.run.id === selectedStored.id ? lastPassed : null}

@@ -644,7 +644,7 @@ export function ReuseEditor({ setWork, call }: { setWork: WorkProps["setWork"]; 
     <section className="cd-paginate" aria-label="Reuse answers">
       <NumberField label={`Reuse an answer for this many seconds (up to ${MAX_CACHE_SECONDS}, one day)`} value={call.cacheSeconds} min={1} max={MAX_CACHE_SECONDS} hint="Off" onChange={(n) => setWork((w) => setCacheSeconds(w, call.id, n))} />
       <p className="small muted">
-        Use mode only. A lookup with the same request and environment within that time shows the answer already fetched, and the block says how old it is. Refresh, Retry and Run with sample always send, and an Action button clears every kept answer. Empty: every lookup sends.
+        Only while using the tool, never while editing. A lookup with the same request and environment within that time shows the answer already fetched, and the block says how old it is. Refresh, Retry and Run with sample always send, and an Action button clears every kept answer. Empty: every lookup sends.
       </p>
     </section>
   );

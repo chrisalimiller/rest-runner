@@ -55,6 +55,12 @@ export function deletedNotice(label: string, kept: number, openTabs: number): st
   ].join(". ");
 }
 
+/** After an Undo that found requests saved again since the delete. `itself`: the deleted request is one of them. */
+export function savedAgainNotice(label: string, itself: boolean, count: number): string {
+  if (itself) return `Kept the newer version of ${label}. It was saved again after you deleted it.`;
+  return `Restored ${label}, except ${count === 1 ? "one request that was" : `${count} requests that were`} saved again somewhere else since. The newer ${count === 1 ? "version stays" : "versions stay"} there.`;
+}
+
 export function notDeletedNotice(label: string, kept: number): string {
   if (kept === 0) return `Could not delete ${label}: local storage is full.`;
   return `Could not delete ${label}: ${cases(kept)} would keep ${kept === 1 ? "its" : "their"} own copy, and local storage has no room for that. Remove large CSV files from suites, then try again.`;

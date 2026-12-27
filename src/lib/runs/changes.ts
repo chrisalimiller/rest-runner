@@ -7,6 +7,7 @@ import type { TestSuite } from "../testing/types";
 import type { Tool } from "../tools/types";
 import type { RunValues } from "./record";
 import type { SavedRun } from "./runStore";
+import { RUN_LIMITS } from "./trim";
 
 export interface ChangeRow {
   label: string;
@@ -178,10 +179,16 @@ function capitalize(s: string): string {
 /** Computes the "Since it last passed" section for any saved run. */
 export function changesSinceLastPassed(
   current: SavedRun,
-  lastPassed: SavedRun | null,
+  lastPassed: SavedRun | null | undefined,
   now: Date = new Date(),
   mask: (text: string) => string = (s) => s,
 ): ChangesReport {
+  if (lastPassed === undefined) {
+    return { hasPassedBefore: false, headline: "The previous pass could not be read.", rows: [] };
+  }
+  if (Date.parse(current.run.summary.startedAt) < now.getTime() - RUN_LIMITS.ageMs) {
+    return { hasPassedBefore: false, headline: "This run is older than the 30-day comparison window.", rows: [] };
+  }
   if (!lastPassed || lastPassed.head.kind !== current.head.kind) {
     return {
       hasPassedBefore: false,

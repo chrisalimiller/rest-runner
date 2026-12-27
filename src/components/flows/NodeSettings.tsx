@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useExitTransition } from "../useExitTransition";
 import "../panelsSidebarMotion.css";
 import { checkCsvFile, parseCsv } from "../../lib/csv";
@@ -7,17 +7,37 @@ import { formatMs, NODE_TYPE_LABELS, nodeLabel } from "../../lib/flows/flows";
 import { NumberField, RetryEditor } from "../testing/RetryEditor";
 import type { FlowItems } from "../../lib/flows/items";
 import { nextDueAfter, scheduleProblem, WEEKDAY_NAMES, type Schedule, type ScheduleState } from "../../lib/flows/schedule";
-import type { ConditionSource, Flow, FlowCondition, FlowNode, LoopNode, ScheduleNode } from "../../lib/flows/types";
+import type { ConditionSource, Flow, FlowCondition, FlowNode, LoopNode, RunRequestNode, ScheduleNode } from "../../lib/flows/types";
 import { loopRowIndices, withLoopRows } from "../../lib/flows/loopRows";
 import { loopCaptureSourceIds } from "../../lib/flows/progress";
+import {
+  addKeep,
+  addPickedKeep,
+  addTake,
+  checkKeepPath,
+  checkValueName,
+  flowAvailableVars,
+  MAX_FLOW_KEEPS,
+  MAX_FLOW_KEEP_PATH,
+  MAX_FLOW_TAKES,
+  MAX_FLOW_VALUE_NAME,
+  removeKeep,
+  removeTake,
+  takeNameSuggestions,
+  updateKeep,
+  updateTake,
+} from "../../lib/flows/values";
 import { CaptureEditor, type CaptureSample } from "../CaptureEditor";
 import { parseSample, type CaptureRule } from "../../lib/capture";
 import { getFlowRun, listFlowRuns } from "../../lib/flows/flowRunStore";
 import { loopColumnUsage } from "../../lib/flows/loopSettings";
 import type { Vars } from "../../lib/template";
-import type { RowStatus } from "../../lib/rowSelection";
+import { editStep } from "../../lib/flows/flowView";
+import { takePick, type RowStatus } from "../../lib/rowSelection";
+import { PlaceholderInput } from "../PlaceholderInput";
 import { PresetField } from "../PresetField";
 import { RowPicker } from "../RowPicker";
+import { ValuePicker } from "../picker/ValuePicker";
 import type { FlowProblem } from "../../lib/flows/validate";
 import { OP_LABELS, opNeedsValue } from "../../lib/testing/assertions";
 import type { Assertion } from "../../lib/testing/types";
@@ -28,6 +48,7 @@ import { useEscape } from "../useEscape";
 import { EnvPicker } from "../shell/EnvPicker";
 import type { Environment } from "../../lib/environments";
 import { scheduleEnvironment, scheduleEnvironmentText } from "../../lib/flows/scheduleEnv";
+import { maskSecrets, storedSecrets } from "../../lib/secrets";
 import { CloseIcon } from "../shell/Icons";
 import { formatDateTime, formatWeekday } from "../../lib/format";
 
@@ -72,6 +93,314 @@ const EXPECTED_HINT: Partial<Record<ConditionSource, string>> = {
   size: "1024",
   "last-result": "passed or failed",
 };
+
+/** Keep values from a Run request step's JSON answer as flow variables, with the shared value picker. */
+function KeepsEditor({
+  node,
+  lastCall,
+  locked,
+  onChange,
+}: {
+  node: RunRequestNode;
+  lastCall?: CaseResult | null;
+  locked: boolean;
+  onChange: (n: RunRequestNode) => void;
+}) {
+  const keeps = node.keeps ?? [];
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const listRef = useRef<HTMLUListElement>(null);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const pendingFocus = useRef<{ kind: "path" | "remove" | "add"; index: number } | null>(null);
+
+  const secrets = storedSecrets();
+  const secretKey = secrets.join("\0");
+  const mask = useMemo(() => (text: string) => maskSecrets(text, secrets), [secretKey]);
+
+  const matchingCall = lastCall && (!node.requestId || lastCall.caseId === node.requestId) ? lastCall : null;
+  const answer = matchingCall?.outcome?.ok ? matchingCall.outcome.response : null;
+  const noAnswerReason = matchingCall && !matchingCall.outcome?.ok
+    ? "The last run got no answer for this step, so no value can be picked. Run the flow again or type a path."
+    : "No saved answer for this step yet. Run the flow once to choose a value, or type a path.";
+
+  const nameCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const k of keeps) {
+      const n = k.name.trim();
+      if (n) counts.set(n, (counts.get(n) ?? 0) + 1);
+    }
+    return counts;
+  }, [keeps]);
+
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (!target) return;
+    pendingFocus.current = null;
+    if (target.kind === "add") {
+      addBtnRef.current?.focus();
+      return;
+    }
+    const items = listRef.current?.querySelectorAll<HTMLLIElement>(":scope > li");
+    if (!items || items.length === 0) {
+      addBtnRef.current?.focus();
+      return;
+    }
+    const row = items[Math.min(target.index, items.length - 1)];
+    const el = row?.querySelector<HTMLElement>(target.kind === "path" ? "[data-keep-path]" : "[data-keep-remove]");
+    el?.focus();
+  }, [keeps.length]);
+
+  const handleAdd = () => {
+    pendingFocus.current = { kind: "path", index: keeps.length };
+    onChange(addKeep(node));
+  };
+
+  const handleRemove = (id: string, index: number) => {
+    pendingFocus.current = keeps.length <= 1 ? { kind: "add", index: 0 } : { kind: "remove", index: Math.min(index, keeps.length - 2) };
+    onChange(removeKeep(node, id));
+  };
+
+  return (
+    <fieldset className="flow-fieldset">
+      <legend className="section-title">Keep</legend>
+      {keeps.length > 0 && (
+        <ul ref={listRef} className="flow-values-list">
+          {keeps.map((k, i) => {
+            const name = k.name.trim();
+            const label = name || String(i + 1);
+            const pathInvalid = checkKeepPath(k.path) !== null;
+            const nameInvalid = checkValueName(k.name) !== null || (name !== "" && (nameCounts.get(name) ?? 0) > 1);
+            return (
+              <li key={k.id} className="flow-value-row">
+                <div className="flow-value-row-head">
+                  <label className="flow-value-field">
+                    <span>Path</span>
+                    <input
+                      className="mono"
+                      data-keep-path=""
+                      value={k.path}
+                      maxLength={MAX_FLOW_KEEP_PATH}
+                      placeholder="$.json.city"
+                      aria-label={`Path for kept value ${i + 1}`}
+                      aria-invalid={pathInvalid}
+                      title={k.path || undefined}
+                      spellCheck={false}
+                      onChange={(e) => onChange(updateKeep(node, k.id, { path: e.target.value }))}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="icon-btn flow-value-remove"
+                    data-keep-remove=""
+                    aria-label={`Remove kept value ${label}`}
+                    title="Remove"
+                    onClick={() => handleRemove(k.id, i)}
+                  >
+                    <CloseIcon />
+                  </button>
+                </div>
+                <label className="flow-value-field">
+                  <span>Variable</span>
+                  <input
+                    className="mono"
+                    value={k.name}
+                    maxLength={MAX_FLOW_VALUE_NAME}
+                    placeholder="city"
+                    aria-label={`Variable name for kept value ${i + 1}`}
+                    aria-invalid={nameInvalid}
+                    title={k.name || undefined}
+                    spellCheck={false}
+                    onChange={(e) => onChange(updateKeep(node, k.id, { name: e.target.value }))}
+                  />
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="flow-values-actions">
+        <button ref={addBtnRef} type="button" className="secondary" disabled={locked || keeps.length >= MAX_FLOW_KEEPS} onClick={handleAdd}>
+          {keeps.length >= MAX_FLOW_KEEPS ? `At most ${MAX_FLOW_KEEPS} kept values` : "Add kept value"}
+        </button>
+        {answer && (
+          <button type="button" className="secondary" disabled={locked} aria-expanded={pickerOpen} onClick={() => setPickerOpen((o) => !o)}>
+            {pickerOpen ? "Hide answer" : "Choose from answer"}
+          </button>
+        )}
+      </div>
+      {!answer && (
+        <p className="muted small flow-value-reason" role="status">
+          {noAnswerReason}
+        </p>
+      )}
+      {answer && pickerOpen && (
+        <div className="flow-value-picker">
+          <ValuePicker
+            key={`${node.id}-${matchingCall?.startedAt ?? ""}`}
+            answer={answer}
+            use={{
+              use: "variable",
+              add: (picked, suggestedName) => {
+                onChange(addPickedKeep(node, picked.path, suggestedName));
+              },
+            }}
+            mask={mask}
+            blocked={(path) => {
+              const list = node.keeps ?? [];
+              const hasBlank = list.some((k) => k.path.trim() === "" && k.name.trim() === "");
+              if (!hasBlank && list.length >= MAX_FLOW_KEEPS) return `At most ${MAX_FLOW_KEEPS} values can be kept on one step.`;
+              if (list.some((k) => k.path.trim() === path)) return "Already kept.";
+              return null;
+            }}
+          />
+        </div>
+      )}
+      <p className="muted small">Save values from the JSON answer as flow variables for later steps, read as {"{{name}}"}. A missing value fails the step.</p>
+    </fieldset>
+  );
+}
+
+/** Set placeholder values for this single Run request step only, without leaking to later steps. */
+function TakesEditor({
+  node,
+  flow,
+  items,
+  envVars,
+  locked,
+  onChange,
+}: {
+  node: RunRequestNode;
+  flow: Flow;
+  items: FlowItems;
+  envVars: Vars;
+  locked: boolean;
+  onChange: (n: RunRequestNode) => void;
+}) {
+  const takes = node.takes ?? [];
+  const uid = useId();
+  const nameListId = `${uid}-take-names`;
+  const valueListId = `${uid}-take-values`;
+  const listRef = useRef<HTMLUListElement>(null);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const pendingFocus = useRef<{ kind: "name" | "remove" | "add"; index: number } | null>(null);
+
+  const nameSuggestions = useMemo(() => takeNameSuggestions(node, items), [node.requestId, node.assertions, items]);
+  const available = useMemo(() => flowAvailableVars(flow, node.id, items, envVars), [flow, node.id, items, envVars]);
+  const valueSuggestions = useMemo(() => available.names.map((n) => `{{${n}}}`), [available.names]);
+
+  const nameCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const t of takes) {
+      const n = t.name.trim();
+      if (n) counts.set(n, (counts.get(n) ?? 0) + 1);
+    }
+    return counts;
+  }, [takes]);
+
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (!target) return;
+    pendingFocus.current = null;
+    if (target.kind === "add") {
+      addBtnRef.current?.focus();
+      return;
+    }
+    const rows = listRef.current?.querySelectorAll<HTMLLIElement>(":scope > li");
+    if (!rows || rows.length === 0) {
+      addBtnRef.current?.focus();
+      return;
+    }
+    const row = rows[Math.min(target.index, rows.length - 1)];
+    const el = row?.querySelector<HTMLElement>(target.kind === "name" ? "[data-take-name]" : "[data-take-remove]");
+    el?.focus();
+  }, [takes.length]);
+
+  const handleAdd = () => {
+    pendingFocus.current = { kind: "name", index: takes.length };
+    onChange(addTake(node));
+  };
+
+  const handleRemove = (index: number) => {
+    pendingFocus.current = takes.length <= 1 ? { kind: "add", index: 0 } : { kind: "remove", index: Math.min(index, takes.length - 2) };
+    onChange(removeTake(node, index));
+  };
+
+  return (
+    <fieldset className="flow-fieldset">
+      <legend className="section-title">Set for this step</legend>
+      {takes.length > 0 && (
+        <ul ref={listRef} className="flow-values-list">
+          {takes.map((t, i) => {
+            const name = t.name.trim();
+            const label = name || String(i + 1);
+            const nameInvalid = checkValueName(t.name) !== null || (name !== "" && (nameCounts.get(name) ?? 0) > 1);
+            return (
+              <li key={i} className="flow-value-row">
+                <div className="flow-value-row-head">
+                  <label className="flow-value-field">
+                    <span>Name</span>
+                    <input
+                      className="mono"
+                      data-take-name=""
+                      list={nameListId}
+                      value={t.name}
+                      maxLength={MAX_FLOW_VALUE_NAME}
+                      placeholder={nameSuggestions[0] ?? "name"}
+                      aria-label={`Variable name for step value ${i + 1}`}
+                      aria-invalid={nameInvalid}
+                      title={t.name || undefined}
+                      spellCheck={false}
+                      onChange={(e) => onChange(updateTake(node, i, { name: e.target.value }))}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="icon-btn flow-value-remove"
+                    data-take-remove=""
+                    aria-label={`Remove step value ${label}`}
+                    title="Remove"
+                    onClick={() => handleRemove(i)}
+                  >
+                    <CloseIcon />
+                  </button>
+                </div>
+                <label className="flow-value-field">
+                  <span>Value</span>
+                  <PlaceholderInput
+                    className="mono"
+                    list={valueListId}
+                    value={t.value}
+                    vars={available.vars}
+                    placeholder={valueSuggestions[0] ?? "Value or {{variable}}"}
+                    aria-label={`Value for ${name || `step value ${i + 1}`}`}
+                    title={t.value || undefined}
+                    spellCheck={false}
+                    onChange={(value) => onChange(updateTake(node, i, { value }))}
+                  />
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="flow-values-actions">
+        <button ref={addBtnRef} type="button" className="secondary" disabled={locked || takes.length >= MAX_FLOW_TAKES} onClick={handleAdd}>
+          {takes.length >= MAX_FLOW_TAKES ? `At most ${MAX_FLOW_TAKES} step values` : "Add step value"}
+        </button>
+      </div>
+      <datalist id={nameListId}>
+        {nameSuggestions.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
+      <datalist id={valueListId}>
+        {valueSuggestions.map((v) => (
+          <option key={v} value={v} />
+        ))}
+      </datalist>
+      <p className="muted small">Fills {"{{placeholders}}"} for this step only. Values can use {"{{variables}}"} and do not carry to later steps.</p>
+    </fieldset>
+  );
+}
 
 /** No-code checks on a Run request step, with the value each one saw in the latest run. */
 function ChecksEditor({ assertions, lastCall, onChange }: { assertions: Assertion[]; lastCall?: CaseResult | null; onChange: (a: Assertion[]) => void }) {
@@ -210,9 +539,12 @@ function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: Lo
     return { ok: false, reason: "No usable saved response for this step yet. Type the path or run the flow once." };
   };
   const setData = (patch: Partial<NonNullable<LoopNode["data"]>>) => node.data && onChange({ ...node, data: { ...node.data, ...patch } });
+  const pick = () => takePick(`loop-data:${flow.id}:${node.id}`);
   const load = async (file: File) => {
     setError(null);
+    const isLatest = pick();
     const text = await file.text();
+    if (!isLatest()) return;
     const problem = checkCsvFile(file.name, text);
     if (problem) {
       setError(problem);
@@ -224,7 +556,8 @@ function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: Lo
     }
     if (text.length > MAX_LOOP_CSV) setError(`${file.name} is large and may not fit in local storage with your other flows.`);
     // A new file starts with every row selected, but keeps the delay and stop settings.
-    onChange({ ...node, data: { name: file.name, text, ...(node.data?.delayMs ? { delayMs: node.data.delayMs } : {}), ...(node.data?.stopOnFail ? { stopOnFail: true } : {}) } });
+    // The step can have changed while the file was read, or its settings can be closed.
+    editStep(flow.id, node.id, (now) => (now.type === "loop" ? { ...now, data: { name: file.name, text, ...(now.data?.delayMs ? { delayMs: now.data.delayMs } : {}), ...(now.data?.stopOnFail ? { stopOnFail: true } : {}) } } : now));
   };
   return (
     <fieldset className="flow-fieldset">
@@ -244,7 +577,7 @@ function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: Lo
           {node.data ? "Replace CSV…" : "Load CSV…"}
         </button>
         {node.data && (
-          <button className="link-btn" onClick={() => onChange({ ...node, data: null })}>
+          <button className="link-btn" onClick={() => (pick(), onChange({ ...node, data: null }))}>
             Remove
           </button>
         )}
@@ -555,6 +888,10 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
           Open the request
         </button>
       )}
+
+      {node.type === "run-request" && <KeepsEditor node={node} lastCall={lastCall} locked={locked} onChange={onChange} />}
+
+      {node.type === "run-request" && <TakesEditor node={node} flow={flow} items={items} envVars={envVars} locked={locked} onChange={onChange} />}
 
       {node.type === "run-request" && <ChecksEditor assertions={node.assertions ?? []} lastCall={lastCall} onChange={(assertions) => onChange({ ...node, assertions })} />}
 

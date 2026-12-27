@@ -7,14 +7,14 @@ import { flowViews, showFlow } from "../../lib/flows/flowView";
 import { exportFlows, exportSuites, exportTools } from "../../lib/library/exports";
 import { createItem, deleteItem, duplicateItem, renameItem, whyNotDeletable } from "../../lib/library/itemActions";
 import { libraryStore, openProjectOf, setOpenProject } from "../../lib/library/libraryStore";
-import type { LibraryRow } from "../../lib/library/libraryTree";
+import { rowKey, rowsAbove, type LibraryRow } from "../../lib/library/libraryTree";
 import { setNavigator, type Target } from "../../lib/library/navigate";
 import { findItem, projectOfTab, tabHomes } from "../../lib/library/openTabs";
 import { changeProjectName, createProject, deleteProject, moveToProject, splitIntoProject, whyNotDeleted, type Said } from "../../lib/library/projectActions";
 import { rowMenu } from "../../lib/library/rowMenu";
 import type { HomedList } from "../../lib/library/projects";
 import { duplicateTab, isRequestTab, itemTabId, pin, unpin, type ItemKind, type ItemTab } from "../../lib/library/tabs";
-import { expand, setRenaming, toggle, toggleProject, useTreeView } from "../../lib/library/treeView";
+import { expand, setQuery, setRenaming, toggle, toggleProject, useTreeView } from "../../lib/library/treeView";
 import { publishLibrarySidebar } from "../../lib/librarySidebar";
 import { csvItem } from "../../lib/runs/jobs/csv";
 import { watch } from "../../lib/runs/registry";
@@ -51,6 +51,7 @@ import { useWorkspaceExport } from "../useWorkspaceExport";
 import { VariablesProvider } from "../variables/VariablesContext";
 import { showAllVariables, showOwnVariables } from "../variables/VariablesPanel";
 import type { TreeHandlers } from "./LibraryTree";
+import { catchSecondClick } from "./secondClick";
 import { LibrarySidebar, type ExportThing, type NewThing } from "./LibrarySidebar";
 import { MoveToProjectDialog } from "./MoveToProjectDialog";
 import { SuiteTab } from "./SuiteTab";
@@ -119,7 +120,19 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
   };
   const toggleSidebarRef = useRef(toggleSidebar);
   toggleSidebarRef.current = toggleSidebar;
-  const closeOverlay = useCallback(() => setOverlayOpen(false), []);
+  /** The sidebar lies over the editor: a double click that closes it must not go on in the editor. */
+  const closeOverlay = useCallback(() => {
+    setOverlayOpen(false);
+    catchSecondClick();
+  }, []);
+  const covered = sideOverlay && overlayOpen;
+  // The keyboard goes where the sidebar opens. It hands the focus back when it closes (useEscape).
+  useEffect(() => {
+    if (!covered) return;
+    // Not the copy that is still fading out from the last time.
+    const side = document.querySelector<HTMLElement>('[data-state="open"] > .library-sidebar.overlay');
+    if (side && !side.contains(document.activeElement)) (side.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') ?? side.querySelector<HTMLElement>("input"))?.focus({ preventScroll: true });
+  }, [covered]);
   const openSidebar = () => {
     if (sideOpen) return;
     if (sideOverlay) setOverlayOpen(true);
@@ -163,6 +176,11 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
 
   const tab = tabs.tabs.find((t) => t.id === tabs.activeId) ?? tabs.tabs[0];
   const shownId = isRequestTab(tab) ? (runtime[tab.id]?.openRun ? null : tab.def.id) : tab.itemId;
+  const shownRow = useMemo(() => {
+    if (shownId === null) return null;
+    if (!isRequestTab(tab)) return rowKey(tab.kind, shownId);
+    return rowKey(locate(library.collections, shownId)?.kind === "example" ? "example" : "request", shownId);
+  }, [shownId, tab.id, library.collections]);
   const homes = useMemo(() => tabHomes(library), [library.collections, library.suites, library.flows, library.tools, library.projects]);
 
   /** After the sidebar has rendered with the path open, bring the row into view, and say where it landed. */
@@ -171,7 +189,7 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
     const delay = sideOpen ? 60 : 340;
     openSidebar();
     const t = window.setTimeout(() => {
-      const row = document.querySelector<HTMLElement>(`.library-sidebar [data-node-id="${CSS.escape(wanted.id)}"]`);
+      const row = document.querySelector<HTMLElement>(`.library-sidebar [data-tree-id="${CSS.escape(wanted.key)}"] > .tree-row`);
       if (!row) return;
       row.scrollIntoView({ block: "nearest" });
       row.classList.remove("reveal-hit");
@@ -191,19 +209,18 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
   }, [projectId]);
 
   // An editor that goes takes the focus along. The strip has it then.
-  useKeepFocus(tab.id);
+  useKeepFocus(`${tab.id}:${tabs.tabs.length}`);
 
   const say = (said: Said | null) => said && toast.show(said);
   const show = () => {
     onShow();
-    closeOverlay();
+    if (overlayOpen) closeOverlay();
   };
 
   /** Shows the row of an item, its project and folders open. */
   const openPath = (id: string) => {
     const found = locate(libraryStore.get().collections, id);
-    if (!found || found.kind === "collection") return;
-    expand(found.collection.projectId, found.collection.id, ...found.path.map((f) => f.id), ...(found.kind === "example" ? [found.node.id] : []));
+    if (found) expand(...rowsAbove(found));
   };
 
   const go = async (target: Target, permanent: boolean): Promise<void> => {
@@ -267,7 +284,7 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
 
   const newItem = (kind: ItemKind, inProject?: string) => {
     const id = createItem(kind, inProject);
-    expand(inProject ?? openProjectOf(libraryStore.get()).id);
+    expand(rowKey("project", inProject ?? openProjectOf(libraryStore.get()).id));
     show();
     // A new tool has nothing to show yet; Build is where it starts.
     openItem(kind, id, kind === "tool" ? { editing: true } : {});
@@ -278,8 +295,8 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
     if (!project) return;
     setOpenProject(project.id);
     openSidebar();
-    expand(project.id);
-    setRenaming(project.id);
+    expand(rowKey("project", project.id));
+    setRenaming(rowKey("project", project.id));
   };
   const toolFromRequest = (pick: PickableRequest | undefined) => {
     if (!pick) return notify("That request is not saved any more.");
@@ -349,11 +366,7 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
       ...gone,
       onUndo: () => {
         gone.onUndo?.();
-        if (!was || !findItem(kind, id)) return;
-        const { caseId, nodeId, editing } = was;
-        const back = requests.activeTabId();
-        openItem(kind, id, { caseId, nodeId, editing });
-        if (!wasOnScreen) requests.activateTab(back);
+        if (was && findItem(kind, id)) requests.bringBack(was, wasOnScreen);
       },
     });
   };
@@ -366,10 +379,12 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
   const openRow = ({ kind, id }: LibraryRow, permanent: boolean) => {
     if (kind === "project" || kind === "collection" || kind === "folder") return;
     void go({ kind, id }, permanent);
+    // The second click of a double click on the row still makes the tab stay.
+    if (sideOverlay && !permanent) catchSecondClick(() => void goRef.current({ kind, id }, true));
   };
   const latest = useRef<TreeHandlers>(null!);
   latest.current = {
-    toggle: ({ kind, id }) => (kind === "project" ? toggleProject(id) : toggle(id)),
+    toggle: ({ kind, id, key }) => (kind === "project" ? toggleProject(id) : toggle(key)),
     open: openRow,
     rename: ({ kind, id, name: old }, name) => {
       setRenaming(null);
@@ -389,7 +404,14 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
         row,
         {
           open: () => openRow(row, true),
-          rename: setRenaming,
+          rename: (target) => {
+            // The collection whose own row is left out.
+            if (target !== row.key) {
+              expand(row.key);
+              setQuery("");
+            }
+            setRenaming(target);
+          },
           newRequest: (dest) => onTreeAction({ type: "new-request", dest }),
           newFolder: (dest) => onTreeAction({ type: "new-folder", dest }),
           newInProject: (what) => newInProject(what, id),
@@ -401,7 +423,7 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
           moveToProject: (list, itemId, itemName) => setDialog({ type: "to-project", list, id: itemId, name: itemName }),
           split: (collectionId) => {
             const { project, said } = splitIntoProject(collectionId);
-            if (project) expand(project.id);
+            if (project) expand(rowKey("project", project.id));
             say(said);
           },
           exportItem: (withSamples) => {
@@ -410,9 +432,10 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
             void written.then((text) => text && notify(text));
           },
           remove: (target, label) => {
-            if (kind === "project" && target === id) removeProject(id);
-            else if (isItem) removeItem(kind, id);
-            else requests.requestDelete({ type: "delete", id: target, label });
+            if (isItem) removeItem(kind, id);
+            else if (target !== row.key) requests.requestDelete({ type: "delete", id: row.only!.id, label });
+            else if (kind === "project") removeProject(id);
+            else requests.requestDelete({ type: "delete", id, label });
           },
         },
         {
@@ -526,7 +549,7 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
     );
   };
 
-  const sidebarEl = (sideOverlay ? sideOpen : sideMounted) ? <LibrarySidebar activeId={shownId} handlers={handlers} onNew={onNew} onExport={onExport} overlay={sideOverlay} onClose={closeOverlay} /> : null;
+  const sidebarEl = (sideOverlay ? sideOpen : sideMounted) ? <LibrarySidebar active={shownRow} handlers={handlers} onNew={onNew} onExport={onExport} overlay={sideOverlay} onClose={closeOverlay} /> : null;
   // Docked, the sidebar sits in a slot whose width animates; it stays mounted until the close has finished.
   const sidebar = sideOverlay ? (
     sidebarEl && <ExitDiv className="side-overlay-wrap">{sidebarEl}</ExitDiv>
@@ -543,8 +566,8 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
       <div className="library-body" ref={bodyRef} data-sidebar-animate={sideAnimating ? "true" : undefined} style={{ "--side-w": `${sideNav.width}px` } as React.CSSProperties}>
         {sidebar}
         {!sideOverlay && sideOpen && <div className="nav-resize library-resize" {...navHandleProps(sideNav)} />}
-        {sideOverlay && overlayOpen && <ExitDiv className="side-scrim" onClick={closeOverlay} aria-hidden />}
-        <div className="library-main">
+        {covered && <ExitDiv className="side-scrim" onClick={closeOverlay} aria-hidden />}
+        <div className="library-main" inert={covered}>
           {showTabStrip(tabs.tabs) && (
             <TabStrip
               tabs={tabs.tabs}
@@ -594,7 +617,7 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
             if (made?.said) return say(made.said);
             const projectId = "id" in to ? to.id : made?.project?.id;
             if (!projectId) return;
-            expand(projectId);
+            expand(rowKey("project", projectId));
             say(moveToProject(moving.list, moving.id, projectId));
           }}
         />

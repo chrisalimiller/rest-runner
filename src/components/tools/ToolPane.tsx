@@ -716,7 +716,7 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
         items={[
           { label: "Export tool", icon: <ExportIcon />, onSelect: () => exportThis(), title: "Save this tool, with the saved requests it uses and the names (never the values) of the environment variables it needs, to a file. Unsaved edits are not included." },
           { label: "Export with sample answers", icon: <ExportIcon />, onSelect: () => exportThis(true), title: "Also include the last successful answer of each call, with secrets masked, so the blocks have something to show on import." },
-          { label: "Delete tool", icon: <TrashIcon />, onSelect: onDelete, danger: true, disabled: state.running || state.recording, title: state.running || state.recording ? "Stop the lookup first" : "Its recent lookups are removed too" },
+          { label: "Delete tool", icon: <TrashIcon />, onSelect: onDelete, danger: true, disabled: state.running || state.recording || buildState.running, title: state.running || state.recording || buildState.running ? "Stop the lookup first" : "Its recent lookups are removed too" },
         ]}
       />
     </>

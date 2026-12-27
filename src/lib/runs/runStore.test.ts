@@ -18,6 +18,7 @@ import { getLookup, saveLookup } from "../tools/lookupStore";
 import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import type { HistoryEntry, RequestDef } from "../types";
 import { flowRecord, itemKey, listing, OWN_STEP, suiteRecord, verdictOf, type KeyedItem, type RunCounts, type RunItems, type StoredRun } from "./record";
+import { readLastPassed } from "./lastPassed";
 import { addRunColumn, appendPieces, clearRuns, closeRunsForTests, deferDeleteRuns, deleteRuns, findLastPassedRun, hasSuiteListings, listListings, listPinnedRuns, listRunPage, listRunPageByKind, listRunsForItem, onRunsRemoved, PENDING_DELETES_KEY, readRun, RunWriter, runUsage, scrubRuns, setPinned, trimRuns } from "./runStore";
 import { ALL_STORES, overLimits, PIECES, removable, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB } from "./trim";
 
@@ -675,5 +676,111 @@ describe("Runs page queries, pending deletes on close, and lastTestRunOf", () =>
     const after = await listRunPage();
     expect(after.map((r) => r.id)).toEqual(["pin-me"]);
     expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeNull();
+  });
+
+  it("Point 11a: Clear of 43,000 runs holds across close even when localStorage only has ~2 KB free", async () => {
+    const handlers = new Map<string, () => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (name: string, fn: () => void) => handlers.set(name, fn),
+      removeEventListener: (name: string) => handlers.delete(name),
+    });
+    // Seed 200 real runs + simulate tight localStorage quota (2 KB max for new writes).
+    for (let i = 0; i < 200; i++) {
+      await saveTestRun(suiteRun(`bulk-${i}`, ago(1, -i * 1000), [caseResult("c1")], "s-bulk"));
+    }
+    await setPinned("bulk-0", true);
+    const origSetItem = localStorage.setItem.bind(localStorage);
+    const quotaSpy = vi.spyOn(localStorage, "setItem").mockImplementation((k: string, v: string) => {
+      if (v.length > 2048) throw new DOMException("Quota exceeded", "QuotaExceededError");
+      return origSetItem(k, v);
+    });
+    try {
+      await clearRuns();
+      handlers.get("pagehide")?.();
+      const raw = localStorage.getItem(PENDING_DELETES_KEY);
+      expect(raw).toBeTruthy();
+      expect(raw!.length).toBeLessThan(1024);
+    } finally {
+      quotaSpy.mockRestore();
+    }
+    await closeRunsForTests();
+    const after = await listRunPage();
+    expect(after.map((r) => r.id)).toEqual(["bulk-0"]);
+  });
+
+  it("Point 11b: failed deleteRuns cleans up its pending entry so the run does not vanish on next start", async () => {
+    await saveTestRun(suiteRun("must-stay", ago(0)));
+    const delSpy = vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementationOnce(() => {
+      throw new DOMException("Disk I/O error", "AbortError");
+    });
+    await expect(deleteRuns(["must-stay"])).rejects.toThrow();
+    delSpy.mockRestore();
+    expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeNull();
+    await closeRunsForTests();
+    expect((await listRunPage()).map((r) => r.id)).toEqual(["must-stay"]);
+  });
+});
+
+describe("closing the app during Clear", () => {
+  let close: () => void = () => {};
+  beforeEach(() => void vi.stubGlobal("window", { addEventListener: (name: string, f: () => void) => void (name === "pagehide" && (close = f)), removeEventListener: () => {} }));
+  const left = async () => (await listRunPage(undefined, 10_000)).map((r) => r.id);
+
+  it("keeps a run that was still going at Clear and ended before the close", async () => {
+    const slow = suiteRun("slow", ago(0, -60_000));
+    const writer = new RunWriter(suiteRecord(slow).head, suiteCounts(0), { listings: (_head, _items, s) => [listing("slow", OWN_STEP, "suite", "s1", s.startedAt, {})] });
+    await saveTestRun(suiteRun("old", ago(0, -30_000)));
+    await clearRuns();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await writer.finish(suiteRecord(slow).head);
+    close();
+    await closeRunsForTests();
+    expect(await left()).toEqual(["slow"]);
+  });
+
+  it("removes the rest at the next start when the app closed in the middle of the removal", async () => {
+    for (let i = 0; i < 1200; i++) await saveTestRun(suiteRun(`r${i}`, ago(0, i - 100_000)));
+    const commit = (await clearRuns()).commit();
+    close();
+    const survives = localStorage.getItem(PENDING_DELETES_KEY)!;
+    // The process is gone: nothing more reaches the database, and local storage stays as it was.
+    const raw = await openRaw();
+    raw.close();
+    const dead = vi.spyOn(Object.getPrototypeOf(raw) as IDBDatabase, "transaction").mockImplementation(() => {
+      throw new Error("closed");
+    });
+    await commit.catch(() => {});
+    dead.mockRestore();
+    await closeRunsForTests();
+    localStorage.setItem(PENDING_DELETES_KEY, survives);
+    expect(await left()).toEqual([]);
+  }, 60_000);
+});
+
+describe("the last pass of a send that was never saved as a request", () => {
+  const send = (id: string, url: string, status: number, sentAt: string) => {
+    const def = { ...newRequest(), id: "", url };
+    return appendPieces({ head: { kind: "send", entry: { id, method: "GET", url, def, status, sentAt, durationMs: 1 } as HistoryEntry }, items: [], whole: true, listings: (_head, _items, s) => [listing(id, OWN_STEP, "send", "", s.startedAt, {})] });
+  };
+
+  it("is found behind more than 200 other sends, and Compare offers it", async () => {
+    await send("passed", "https://api.test/a", 200, ago(2));
+    for (let i = 0; i < 620; i++) await send(`other-${i}`, "https://api.test/b", 200, ago(1, i * 1000));
+    await send("failed", "https://api.test/a", 500, ago(0));
+    const failed = (await listRunPage(undefined, 1))[0];
+    expect((await findLastPassedRun(failed.summary))?.id).toBe("passed");
+    expect((await listRunsForItem(failed.summary)).map((r) => r.id)).toEqual(["failed", "passed"]);
+  }, 60_000);
+});
+
+describe("the last pass of a suite that a flow ran", () => {
+  it("is the baseline, and a newer pass of its own wins", async () => {
+    await saveFlowRun(flowRun("flow", ago(2), [{ suiteId: "s1", startedAt: ago(2) }]));
+    await saveTestRun(suiteRun("failed", ago(0), [caseResult("c1", { passed: false })]));
+    const failed = (await listRunPage(undefined, 1))[0];
+    const inFlow = await readLastPassed(failed.summary);
+    expect([inFlow?.head.kind, inFlow?.run.summary.startedAt.slice(0, 16)]).toEqual(["suite", ago(2).slice(0, 16)]);
+    await saveTestRun(suiteRun("own", ago(1)));
+    expect((await readLastPassed(failed.summary))?.run.id).toBe("own");
   });
 });

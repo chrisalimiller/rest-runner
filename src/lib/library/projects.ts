@@ -74,6 +74,17 @@ export function withoutHome<T extends { projectId?: string }>(item: T): T {
 /** The projects as a file carries them. One that nobody named says nothing, so its file is like one from before projects. */
 export const projectsForFile = (projects: readonly Project[] = []): readonly Project[] => (projects.length > 1 || (projects[0] && projects[0].name !== FIRST_NAME) ? projects : []);
 
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Where a project of a file lands: the one that is here with its id, else with its name, else a new one. Null when there is no room for one. */
+export function landProject(projects: Project[], wanted: Project): { projects: Project[]; landed: Project | null; added: boolean } {
+  const here = projects.find((p) => p.id === wanted.id) ?? projects.find((p) => sameName(p.name, wanted.name));
+  if (here) return { projects, landed: here, added: false };
+  if (projects.length >= MAX_PROJECTS) return { projects, landed: null, added: false };
+  const landed = { id: wanted.id, name: wanted.name };
+  return { projects: [...projects, landed], landed, added: true };
+}
+
 interface Homed {
   id: string;
   projectId?: string;

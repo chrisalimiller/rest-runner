@@ -5,7 +5,7 @@ import { newFlow } from "../flows/flows";
 import { computeImport, defaultChoice, scanText } from "../importFlow";
 import { newSuite } from "../testing/suites";
 import { newTool } from "../tools/tools";
-import { toWorkspaceFile } from "../workspace";
+import { importWorkspace, toWorkspaceFile } from "../workspace";
 import type { LibraryState, LibraryStore } from "./libraryStore";
 import { rng } from "./linkTestHelper";
 import { addProject, HOMED_LISTS, isEmptyProject, MAX_PROJECT_NAME, MAX_PROJECTS, moveItem, newProject, PROJECTS_KEY, removeProject, renameProject, splitCollection, type HomedList, type Project } from "./projects";
@@ -165,6 +165,48 @@ describe("the workspace file", () => {
     const { outcome } = await commitImport(scanText("f.json", text).items.map(defaultChoice));
     expect(new Set(Object.values(homes(store.get())))).toEqual(new Set(["Billing"]));
     expect(outcome.lines).toContain('Put 4 new items into the project that is open, "Billing".');
+  });
+
+  const empty = { id: "empty", name: "Next exercise" };
+
+  it("brings projects that hold nothing, alone or beside others, and Undo takes them back", async () => {
+    const filled = two();
+    for (const [state, names] of [
+      [{ projects: [empty, { id: "e2", name: "Later" }], collections: [], suites: [], flows: [], tools: [] }, ["Next exercise", "Later"]],
+      [{ ...filled, projects: [...filled.projects, empty] }, ["API", "Billing", "Next exercise"]],
+    ] as [LibraryState, string[]][]) {
+      const { store, commitImport } = await restart();
+      const before = store.get();
+      const scan = scanText("f.json", file(state));
+      const done = await commitImport(scan.items.map(defaultChoice));
+      expect(store.get().projects.map((p) => p.name).sort()).toEqual(["My project", ...names].sort());
+      expect(done.outcome.lines).toContain('Added project "Next exercise".');
+      expect(done.undo()).toBe(true);
+      expect(store.get()).toEqual(before);
+      // Not checked, it stays out.
+      if (state.collections.length > 0) await commitImport(scan.items.map((i) => ({ ...defaultChoice(i), checked: i.kind !== "project" })));
+      expect(store.get().projects.map((p) => p.name)).not.toContain("Next exercise");
+    }
+  });
+
+  it("finds an empty project that is here by its id or name, and says when there is no room", () => {
+    const text = file({ projects: [empty, { id: "e2", name: "Later" }], collections: [], suites: [], flows: [], tools: [] });
+    const run = (projects: LibraryState["projects"]) => computeImport({ projects, collections: [], suites: [], flows: [], tools: [], environments: [] }, scanText("f.json", text).items.map(defaultChoice), projects[0]);
+    const here = [{ id: "empty", name: "Renamed" }, { id: "x", name: "LATER" }];
+    expect(run(here).workspace.projects).toEqual(here);
+    expect(run(here).unresolved).toBe(0);
+    const full = Array.from({ length: MAX_PROJECTS }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
+    expect(run(full).workspace.projects).toEqual(full);
+    expect(JSON.stringify(run(full))).toContain('Project \\"Later\\" was not added.');
+  });
+
+  it("brought in from the welcome screen keeps its projects, also the empty ones", async () => {
+    const state = two();
+    const here = { projects: [newProject("My project"), newProject("billing")], collections: [], suites: [], flows: [], tools: [], environments: [] };
+    const next = { ...importWorkspace(file({ ...state, projects: [...state.projects, empty] }), here) } as LibraryState;
+    expect(next.projects.map((p) => p.name)).toEqual(["My project", "billing", "API", "Next exercise"]);
+    expect(homes(next)).toEqual({ People: "API", Nightly: "API", Smoke: "billing", Lookup: "billing" });
+    expect(importWorkspace(file({ projects: [empty, here.projects[0]], collections: [], suites: [], flows: [], tools: [] }), here).projects).toHaveLength(3);
   });
 
   it("is read without touching anything", () => {

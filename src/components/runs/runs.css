@@ -394,8 +394,19 @@
   text-overflow: ellipsis;
 }
 
-.runs-env-cell.prod {
-  color: var(--bad);
+.runs-day-heading-cell {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+}
+
+.runs-action-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.runs-env-cell.guarded {
   font-weight: 600;
 }
 
@@ -821,6 +832,7 @@
   display: flex;
   flex-direction: column;
   overflow: auto;
+  padding: 16px 20px 20px;
 }
 
 .runs-subview .compare-body,
@@ -834,7 +846,6 @@
 }
 
 .runs-send-detail {
-  padding: 16px 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;
