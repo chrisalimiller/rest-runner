@@ -541,8 +541,11 @@ export function SheetGrid(props: Props) {
             const sorted = sort && (c.kind === "cell" ? sort.column === i : c.kind === "check" ? false : sort.column === c.key);
             const typing = editing && row === "head" && at.column === i;
             const menu = menuOf(c, i, () => {
-              go({ row: "head", column: i });
-              setEditing({ text: c.name, typed: false });
+              requestAnimationFrame(() => {
+                if (!box.current) return;
+                go({ row: "head", column: i });
+                setEditing({ text: c.name, typed: false });
+              });
             });
             return (
               <div
