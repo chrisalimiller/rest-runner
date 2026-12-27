@@ -152,6 +152,16 @@
   margin-right: 25px;
 }
 
+/* With collections in between, the items of the project line up with those, and a gap ends the last one. */
+.library-tree .tree-row.beside .tree-icon {
+  width: 14px;
+  margin: 0 -1px;
+}
+
+.library-tree li:not([data-beside]) + li[data-beside] {
+  margin-top: 10px;
+}
+
 .tree-result,
 .tree-next,
 .tree-lock {

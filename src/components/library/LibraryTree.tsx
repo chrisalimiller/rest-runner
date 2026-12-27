@@ -155,12 +155,14 @@ export function LibraryTree({ rows, activeId, renamingId, info, handlers }: Prop
         aria-current={row.id === activeId ? "true" : undefined}
         data-tree-id={row.id}
         data-kind={row.kind}
+        data-beside={row.beside ? "" : undefined}
       >
         <TreeRowBody
           id={row.id}
           kind={row.kind}
           name={row.name}
           depth={depth}
+          beside={row.beside}
           open={row.open}
           count={row.count}
           method={row.method}
@@ -232,7 +234,7 @@ interface RowActions {
   menu: (id: string, e: React.MouseEvent) => void;
 }
 
-interface BodyProps extends Pick<LibraryRow, "id" | "kind" | "name" | "open" | "count" | "method" | "status">, Pick<RowInfo, "running" | "tone" | "result" | "next" | "nextTitle" | "locked"> {
+interface BodyProps extends Pick<LibraryRow, "id" | "kind" | "name" | "open" | "count" | "method" | "status" | "beside">, Pick<RowInfo, "running" | "tone" | "result" | "next" | "nextTitle" | "locked"> {
   depth: number;
   hint: string;
   active: boolean;
@@ -242,7 +244,7 @@ interface BodyProps extends Pick<LibraryRow, "id" | "kind" | "name" | "open" | "
 }
 
 /** One row. All its props are plain values, so an edit elsewhere draws nothing here. */
-const TreeRowBody = memo(function TreeRowBody({ id, kind, name, depth, open, count, method, hint, status, active, renaming, menuOpen, running, tone, result, next, nextTitle, locked, act }: BodyProps) {
+const TreeRowBody = memo(function TreeRowBody({ id, kind, name, depth, beside, open, count, method, hint, status, active, renaming, menuOpen, running, tone, result, next, nextTitle, locked, act }: BodyProps) {
   const folds = kind === "project" || kind === "collection" || kind === "folder";
   const icon =
     kind === "request" ? <MethodTag method={method ?? ""} />
@@ -253,13 +255,13 @@ const TreeRowBody = memo(function TreeRowBody({ id, kind, name, depth, open, cou
     : kind === "tool" ? <ToolsIcon size={15} className="tree-icon" />
     : null;
   return (
-    <div className={`tree-row ${kind} ${active ? "active" : ""} ${menuOpen ? "menu-open" : ""}`} data-node-id={id} style={indent(depth, folds)} onContextMenu={(e) => act.menu(id, e)}>
+    <div className={`tree-row ${kind} ${active ? "active" : ""} ${menuOpen ? "menu-open" : ""} ${beside ? "beside" : ""}`} data-node-id={id} style={indent(depth, folds || beside)} onContextMenu={(e) => act.menu(id, e)}>
       {kind === "request" && (
         <button className={`tree-toggle ${open === undefined ? "invisible" : ""}`} onClick={() => act.toggle(id)} aria-label={`Examples of ${name}`} aria-expanded={open} tabIndex={-1}>
           <Chevron open={!!open} />
         </button>
       )}
-      {(kind === "suite" || kind === "flow" || kind === "tool") && <span className="tree-toggle" aria-hidden />}
+      {(kind === "suite" || kind === "flow" || kind === "tool") && !beside && <span className="tree-toggle" aria-hidden />}
       {renaming ? (
         <span className="tree-main">
           {folds && <Chevron open={!!open} />}
@@ -366,7 +368,7 @@ function MethodTag({ method }: { method: string }) {
   );
 }
 
-/** A row that folds starts with its arrow, every other row leaves room for one, so it needs a step less. */
+/** A row that folds starts with its arrow, and an item beside a collection with its icon in the same place. Every other row leaves room for one, so it needs a step less. */
 function indent(depth: number, folds = false): React.CSSProperties {
   return { paddingLeft: Math.max(0, folds ? depth : depth - 1) * 12 };
 }

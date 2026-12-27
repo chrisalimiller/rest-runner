@@ -31,6 +31,13 @@ describe("the tree of the library", () => {
     expect(outline(tree(library(), { renamingId: "one" }))[0]).toEqual(["People", ["one", "Smoke"]]);
   });
 
+  it("says which items stand beside collections", () => {
+    const beside = (l: LibraryState, query = "") => tree(l, { query }).flatMap((p) => p.children!).filter((r) => r.beside).map((r) => r.name);
+    expect(beside(library())).toEqual(["Nightly", "Find"]);
+    expect(beside(library({ collections: [] }))).toEqual([]);
+    expect(beside(library(), "night")).toEqual([]);
+  });
+
   it("shows no rows under what is closed", () => {
     expect(outline(tree(library(), { closed: new Set(["p"]), expanded: new Set(["two"]) }))).toEqual(["People", ["Orders", [["two", ["pay"]], "three", "Nightly", "Find"]]]);
   });
