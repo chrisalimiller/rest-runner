@@ -54,9 +54,9 @@ const start = async (app: App, tool: Tool, mode: "use" | "build", environment: "
   await app.page.setViewportSize({ width: 1280, height: 850 });
   await app.open({ section: "tools", theme: "light", environment, tools: [tool, ...others], more: { "tool-open": tool.id, "tools-mode": mode } });
 };
-const sample = (app: App) => app.root.getByRole("button", { name: /^Run with sample/ });
+const sample = (app: App) => app.root.getByRole("button", { name: /^Look up/ });
 const questions = (app: App) => app.page.getByRole("dialog", { name: /\bon Production\?$/ });
-const yes = (app: App) => questions(app).getByRole("button", { name: "Run with sample on Production" }).click();
+const yes = (app: App) => questions(app).getByRole("button", { name: "Look up on Production" }).click();
 /** Gives a request that should not be sent time to be sent. */
 const settle = (app: App) => app.page.waitForTimeout(400);
 const listPeople = (api: Api, environment: string) => {
@@ -144,7 +144,7 @@ test("answers from Local are not retried on Production without a yes", async ({ 
   const sent = [...api.calls];
   await expect(questions(app)).toHaveCount(0);
   await app.command("Environment: Production");
-  await expect(app.root.getByRole("button", { name: "Run with sample on Production" })).toBeVisible();
+  await expect(app.root.getByRole("button", { name: "Look up on Production" })).toBeVisible();
   for (const retry of await app.root.getByRole("button", { name: "Retry", exact: true }).all()) await retry.click();
   await settle(app);
   await expect(questions(app)).toHaveCount(0);
@@ -189,7 +189,7 @@ test("opening another tool while the question is open sends nothing by itself", 
   expect(api.calls).toEqual(sent);
   // Dropping the question here is fine too. One that stays must still name the tool it was asked about.
   if ((await questions(app).count()) === 0) return;
-  await expect(app.page.getByRole("dialog", { name: "Run with sample “Find a person” on Production?" })).toBeVisible();
+  await expect(app.page.getByRole("dialog", { name: "Look up “Find a person” on Production?" })).toBeVisible();
   await yes(app);
   await expect.poll(() => api.calls).toEqual([...sent, "GET /production/people/7"]);
 });
@@ -214,7 +214,8 @@ test("a draft changed while the question is open sends nothing by itself", async
 
 test("an Action asks once, and a switch of environment drops its question", async ({ app, api }) => {
   api.on("POST /production/people", { status: 201, json: { id: "3" } });
-  await start(app, action, "build", "production");
+  // Action blocks are inert while editing, so this tests the Use page where Action buttons send.
+  await start(app, action, "use", "production");
   const add = app.root.getByRole("button", { name: "Add person", exact: true });
   const question = app.page.getByRole("dialog");
   await add.click();

@@ -25,21 +25,21 @@ for (const theme of ["light", "dark"] as const) {
     await app.page.setViewportSize({ width: 900, height: 600 });
     api.on("GET /production/people/7", { json: { name: "Ada Example" } });
     await app.open({ section: "tools", environment: "production", theme, tools: [tool], more: { ...build, "confirm-production": true } });
-    const run = app.root.getByRole("button", { name: /^Run with sample/ });
-    const dialog = app.page.getByRole("dialog", { name: /^Run with sample.*Production/ });
+    const run = app.root.getByRole("button", { name: /^Look up/ });
+    const dialog = app.page.getByRole("dialog", { name: /^Look up.*Production/ });
     await app.shot(theme === "light" ? "U02" : "U02-dark");
     await run.click();
     await expect.poll(async () => (await dialog.isVisible()) || api.calls.length > 0).toBe(true);
     expect(api.calls).toEqual([]);
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(run).toHaveClass(/guarded/);
-    await expect(run).toHaveText("Run with sample on Production");
+    await expect(run).toHaveText("Look up on Production");
     await expect(run).toHaveAttribute("style", /--guard: var\(--danger\)/);
     await expect(run).toHaveCSS("border-top-color", await run.evaluate((el) => getComputedStyle(el).color));
     expect(api.calls).toEqual([]);
     await run.click();
     await app.shot(theme === "light" ? "U02-confirm" : "U02-confirm-dark");
-    await dialog.getByRole("button", { name: "Run with sample on Production" }).click();
+    await dialog.getByRole("button", { name: "Look up on Production" }).click();
     await expect.poll(() => api.calls).toEqual(["GET /production/people/7"]);
   });
 }
@@ -47,7 +47,7 @@ for (const theme of ["light", "dark"] as const) {
 test("the production setting can turn the sample question off", async ({ app, api }) => {
   api.on("GET /production/people/7", { json: { name: "Ada Example" } });
   await app.open({ section: "tools", environment: "production", tools: [tool], more: { ...build, "confirm-production": false } });
-  const run = app.root.getByRole("button", { name: "Run with sample on Production" });
+  const run = app.root.getByRole("button", { name: "Look up on Production" });
   await expect(run).toHaveClass(/guarded/);
   await run.click();
   await expect.poll(() => api.calls).toEqual(["GET /production/people/7"]);
@@ -58,17 +58,18 @@ test("Connect asks before keyboard activation sends a sample to the locked envir
   await app.page.setViewportSize({ width: 1280, height: 850 });
   api.on("GET /production/people/7", { json: { name: "Ada Example" } });
   await app.open({ section: "tools", environment: "local", tools: [locked], more: build });
-  await app.root.getByRole("button", { name: "Connect Person", exact: true }).click();
+  await app.root.locator('[data-block-id="person-card"]').click();
+  await app.page.getByRole("region", { name: "Person settings" }).getByRole("button", { name: "More", exact: true }).click();
   const connect = app.page.getByRole("dialog", { name: "Connect fields block" });
   await connect.getByRole("button", { name: /Fields$/ }).click();
   const run = connect.getByRole("button", { name: /^Run with sample/ });
   await run.press("Enter");
-  const confirm = app.page.getByRole("dialog", { name: /^Run with sample.*Production/ });
+  const confirm = app.page.getByRole("dialog", { name: /^Look up.*Production/ });
   await expect.poll(async () => (await confirm.isVisible()) || api.calls.length > 0).toBe(true);
   expect(api.calls).toEqual([]);
   await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
   await app.page.keyboard.press("Tab");
-  await expect(confirm.getByRole("button", { name: "Run with sample on Production" })).toBeFocused();
+  await expect(confirm.getByRole("button", { name: "Look up on Production" })).toBeFocused();
   await app.page.keyboard.press("Enter");
   await expect.poll(() => api.calls).toEqual(["GET /production/people/7"]);
   await expect(connect).toBeVisible();
@@ -142,35 +143,31 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("Calls names the environment source once", async ({ app }) => {
+test("Call settings names the environment source clearly", async ({ app }) => {
   await openTools(app, build);
+  await app.root.locator(".answers-call-name", { hasText: "Person" }).click();
+  const dialog = app.page.getByRole("dialog", { name: "Call settings: Person" });
+  await expect(dialog).toBeVisible();
   await app.shot("R23-U20");
-  await expect(app.root.locator(".call-chip").filter({ hasText: "baseUrl" })).toHaveText(/^baseUrl\s+environment$/);
-  await expect(app.root.locator(".call-chip").filter({ hasText: "baseUrl" }).getByRole("img", { name: "←" })).toBeVisible();
+  await expect(dialog.getByText("baseUrl")).toBeVisible();
+  await expect(dialog.getByText(/environment variable is used/i)).toBeVisible();
 });
 
-test("Connect stays quiet until needed and can be reached by keyboard", async ({ app }) => {
+test("Block settings stay quiet until selected and More can be reached by keyboard", async ({ app }) => {
   await openTools(app, build);
-  const connected = app.root.getByRole("button", { name: "Connect Person", exact: true });
-  const unconnected = app.root.getByRole("button", { name: "Connect Unconnected", exact: true });
-  await expect(connected).toBeAttached();
+  const inspector = app.page.getByRole("region", { name: "Person settings" });
+  await expect(inspector).toHaveCount(0);
   await app.shot("U30");
-  await expect(connected).toHaveCSS("opacity", "0");
-  await expect(unconnected).toHaveCSS("opacity", "1");
   const block = app.root.locator('[data-block-id="person-card"]');
-  await block.hover();
-  await expect(connected).toHaveCSS("opacity", "1");
-  await app.page.mouse.move(0, 0);
   await block.focus();
-  await app.page.keyboard.press("Tab");
-  await app.page.keyboard.press("Tab");
-  await expect(connected).toBeFocused();
-  await expect(connected).toHaveCSS("opacity", "1");
-  await connected.press("Enter");
+  await block.press("Enter");
+  await expect(inspector).toBeVisible();
+  const more = inspector.getByRole("button", { name: "More", exact: true });
+  await more.focus();
+  await more.press("Enter");
   await expect(app.page.getByRole("dialog", { name: /^Connect/ })).toBeVisible();
   await app.page.keyboard.press("Escape");
-  await app.root.getByRole("heading", { name: tool.name, exact: true }).click();
-  await expect(connected).toHaveCSS("opacity", "1");
+  await expect(inspector).toBeVisible();
 });
 
 test("the sidebar opens another tool at 900 by 600, and the tool has the whole window", async ({ app }) => {
@@ -218,7 +215,7 @@ test("Open request truncates inside a narrow Build error card", async ({ app, ap
   api.on("GET /local/people/7", { status: 404, json: { error: "Person not found" } });
   await openTools(app, build, tool);
   await app.page.getByRole("button", { name: "Variables", exact: true }).click();
-  await app.root.getByRole("button", { name: "Run with sample", exact: true }).click();
+  await app.root.getByRole("button", { name: "Look up", exact: true }).click();
   const card = app.root.locator(".tool-block[data-block=fields]").first();
   const openBtn = card.getByRole("button", { name: "Open request", exact: true });
   await expect(openBtn).toBeVisible();
@@ -252,10 +249,10 @@ test("Retry on a failed Build card asks before sending to production", async ({ 
   api.on("GET /production/people/7", { status: 404, json: { error: "Person not found" } });
   await app.page.setViewportSize({ width: 1280, height: 850 });
   await app.open({ section: "tools", environment: "production", theme: "light", tools: [tool], more: { ...build, "confirm-production": true } });
-  await app.root.getByRole("button", { name: /^Run with sample/ }).click();
-  const dialog = app.page.getByRole("dialog", { name: /^Run with sample.*Production/ });
+  await app.root.getByRole("button", { name: /^Look up/ }).click();
+  const dialog = app.page.getByRole("dialog", { name: /^Look up.*Production/ });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Run with sample on Production" }).click();
+  await dialog.getByRole("button", { name: "Look up on Production" }).click();
   const retryBtn = app.root.locator(".tool-block[data-block=fields]").first().getByRole("button", { name: "Retry", exact: true });
   await expect(retryBtn).toBeVisible();
   expect(api.calls).toEqual(["GET /production/people/7"]);
@@ -266,7 +263,7 @@ test("Retry on a failed Build card asks before sending to production", async ({ 
   expect(api.calls).toEqual(["GET /production/people/7"]);
   await retryBtn.click();
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Run with sample on Production" }).click();
+  await dialog.getByRole("button", { name: "Look up on Production" }).click();
   await expect.poll(() => api.calls).toEqual(["GET /production/people/7", "GET /production/people/7"]);
 });
 
@@ -315,10 +312,10 @@ test("Retry on one failed item in a Build table cell asks before sending to prod
   api.on("GET /production/people/2", { status: 500, json: { error: "down" } });
   await app.page.setViewportSize({ width: 1280, height: 850 });
   await app.open({ section: "tools", environment: "production", theme: "light", tools: [perItemTool], more: { "tool-open": perItemTool.id, "tools-mode": "build", "confirm-production": true } });
-  await app.root.getByRole("button", { name: /^Run with sample/ }).click();
-  const dialog = app.page.getByRole("dialog", { name: /^Run with sample.*Production/ });
+  await app.root.getByRole("button", { name: /^Look up/ }).click();
+  const dialog = app.page.getByRole("dialog", { name: /^Look up.*Production/ });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Run with sample on Production" }).click();
+  await dialog.getByRole("button", { name: "Look up on Production" }).click();
   const retryBtn = app.root.locator(".tool-item-failed").getByRole("button", { name: "Retry", exact: true });
   await expect(retryBtn).toBeVisible();
   await expect.poll(() => api.calls.length).toBe(3);
@@ -330,6 +327,6 @@ test("Retry on one failed item in a Build table cell asks before sending to prod
   expect(api.calls).toEqual(initialCalls);
   await retryBtn.click();
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Run with sample on Production" }).click();
+  await dialog.getByRole("button", { name: "Look up on Production" }).click();
   await expect.poll(() => api.calls).toEqual([...initialCalls, "GET /production/people/2"]);
 });

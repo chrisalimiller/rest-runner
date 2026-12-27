@@ -13,13 +13,13 @@ const tool: Tool = {
   settings: { environment: { kind: "follow" }, runOnOpen: false, keepHistory: true },
 };
 const seed = (mode: "use" | "build", extra: Seed = {}): Seed => ({ section: "tools", theme: "light", tools: [tool], more: { "tool-open": tool.id, "tools-mode": mode }, ...extra });
-const question = /^Run with sample.*Production/;
+const question = /^Look up.*Production/;
 
 for (const from of ["the input", "the button"] as const) {
   test(`holding Enter on ${from} leaves the sample question open and sends nothing`, async ({ app, api }) => {
     await app.page.setViewportSize({ width: 1000, height: 700 });
     await app.open(seed("build", { environment: "production" }));
-    const target = from === "the input" ? app.root.getByLabel("Person ID", { exact: true }) : app.root.getByRole("button", { name: /^Run with sample/ });
+    const target = from === "the input" ? app.root.getByLabel("Person ID", { exact: true }) : app.root.getByRole("button", { name: /^Look up/ });
     await target.focus();
     const keys = await app.page.context().newCDPSession(app.page);
     const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
@@ -36,7 +36,8 @@ for (const from of ["the input", "the button"] as const) {
 test("leaving the page drops the sample question and keeps the work in Connect", async ({ app, api }) => {
   await app.page.setViewportSize({ width: 1280, height: 850 });
   await app.open(seed("build", { environment: "production" }));
-  await app.root.getByRole("button", { name: "Connect Card one", exact: true }).press("Enter");
+  await app.root.locator('[data-block-id="one"]').press("Enter");
+  await app.page.getByRole("region", { name: "Card one settings" }).getByRole("button", { name: "More", exact: true }).click();
   const connect = app.page.getByRole("dialog", { name: "Connect fields block" });
   await connect.getByRole("button", { name: /Fields$/ }).click();
   const path = connect.getByPlaceholder(/type a path/);
