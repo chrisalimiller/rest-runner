@@ -100,11 +100,12 @@ test("tab shortcuts (Ctrl+Tab, Ctrl+W) do not switch or close tabs while a modal
   await app.open(baseSeed());
   await openRow(app, "List people");
   await openRow(app, /^Tool Alpha/);
-  await app.root.getByRole("radio", { name: "Build" }).click();
+  await app.root.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(tabs(app)).toHaveCount(2);
 
-  // Open Connect dialog in Tool Build and edit a field inside it.
-  await app.root.getByRole("button", { name: "Connect Person", exact: true }).click();
+  // Open the Connect dialog of a block while editing, and edit a field inside it.
+  await app.root.locator(".build-block").first().click();
+  await app.page.getByRole("button", { name: "More", exact: true }).click();
   const connect = app.page.getByRole("dialog", { name: "Connect fields block" });
   await expect(connect).toBeVisible();
   await connect.getByRole("button", { name: /Fields$/ }).click();
@@ -141,15 +142,15 @@ test("tab shortcuts (Ctrl+Tab, Ctrl+W) do not switch or close tabs while a modal
 
 // ---- Check 3a: Interruptions while something runs ----
 
-test("interruptions while running: rename, move, close+Undo keep runs going and delete is blocked for running Build sample and Try case", async ({ app, api }) => {
+test("interruptions while running: rename, move, close+Undo keep runs going and delete is blocked for a running editing lookup and Try case", async ({ app, api }) => {
   api.on("GET /local/people", { json: [{ name: "Ada" }], delayMs: 1800 });
   api.on("GET /local/people/7", { json: { name: "Ada" }, delayMs: 1800 });
   await app.open(baseSeed());
 
-  // 1. Tool Build sample running: delete must be blocked ("Stop the lookup first").
+  // 1. Lookup of the editing page running: delete must be blocked ("Stop the lookup first").
   await openRow(app, /^Tool Alpha/);
-  await app.root.getByRole("radio", { name: "Build" }).click();
-  await app.root.getByRole("button", { name: "Run with sample" }).click();
+  await app.root.getByRole("button", { name: "Edit", exact: true }).click();
+  await app.root.getByRole("button", { name: "Look up", exact: true }).click();
   await expect(app.root.getByRole("button", { name: "Stop" })).toBeVisible();
   await app.sidebar.getByRole("treeitem", { name: /^Tool Alpha/ }).first().locator(".tree-row").first().click({ button: "right" });
   await expect(app.page.getByRole("menuitem", { name: "Delete" })).toBeDisabled();
@@ -215,11 +216,11 @@ test("unsaved edits across request, suite, flow and tool survive rename, move to
   await tabs(app).filter({ hasText: "Get person" }).click();
   await expect(url).toHaveValue("{{baseUrl}}/people/{{id}}");
 
-  // 2. Tool: edit Build draft, rename in sidebar, move to Project Two, delete + Undo -> draft preserved and Tool Beta untouched.
+  // 2. Tool: edit the draft, rename in sidebar, move to Project Two, delete + Undo -> draft preserved and Tool Beta untouched.
   await openRow(app, /^Tool Alpha/);
   await openRow(app, /^Tool Beta/);
   await tabs(app).filter({ hasText: "Tool Alpha" }).click();
-  await app.root.getByRole("radio", { name: "Build" }).click();
+  await app.root.getByRole("button", { name: "Edit", exact: true }).click();
   await app.root.getByRole("button", { name: "Settings", exact: true }).click();
   await app.page.getByRole("dialog").getByLabel("Description").fill("Draft for Alpha only");
   await app.page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).last().click();
@@ -239,7 +240,7 @@ test("unsaved edits across request, suite, flow and tool survive rename, move to
   await app.page.keyboard.press("Escape");
   // Tool Beta must still have its own saved description.
   await tabs(app).filter({ hasText: "Tool Beta" }).click();
-  await app.root.getByRole("radio", { name: "Build" }).click();
+  await app.root.getByRole("button", { name: "Edit", exact: true }).click();
   await app.root.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(app.page.getByRole("dialog").getByLabel("Description")).toHaveValue("Saved tool B");
   await app.page.keyboard.press("Escape");
@@ -364,13 +365,13 @@ test("Suite, Flow and Tool production questions drop on tab switch, reject doubl
   await flowYes.click();
   await expect.poll(() => api.calls).toEqual(["GET /production/people"]);
 
-  // 3. Tool Build sample + Tool Action (ConfirmActionDialog)
+  // 3. Lookup of the editing page + Tool Action (ConfirmActionDialog)
   api.calls.length = 0;
   await openRow(app, /^Tool Beta/);
   await openRow(app, /^Tool Alpha/);
-  await app.root.getByRole("radio", { name: "Build" }).click();
-  await app.root.getByRole("button", { name: "Run with sample on Production" }).click();
-  const sampleDlg = app.page.getByRole("dialog", { name: /Run with sample.*Tool Alpha.*Production/ });
+  await app.root.getByRole("button", { name: "Edit", exact: true }).click();
+  await app.root.getByRole("button", { name: "Look up on Production" }).click();
+  const sampleDlg = app.page.getByRole("dialog", { name: /Look up.*Tool Alpha.*Production/ });
   await expect(sampleDlg).toBeVisible();
   await app.page.keyboard.press("Control+k");
   await app.page.getByRole("combobox", { name: "Search" }).fill("Tool Beta");
@@ -380,6 +381,8 @@ test("Suite, Flow and Tool production questions drop on tab switch, reject doubl
 
   // Tool Action confirm: switch tab drops it, double-click (detail: 2) rejected, single click sends once.
   await tabs(app).filter({ hasText: "Tool Alpha" }).click();
+  // Actions do not run while editing.
+  await app.root.getByRole("button", { name: "Save and finish" }).click();
   await app.root.getByRole("button", { name: "Add person", exact: true }).click();
   const actDlg = app.page.getByRole("dialog", { name: "Confirm action" });
   await expect(actDlg).toBeVisible();
