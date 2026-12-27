@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { matchesShortcut } from "../../lib/shortcuts";
 
 export interface Editing {
   text: string;
@@ -23,6 +24,8 @@ export function CellEditor({ editing, label, onDone }: Props) {
   const [text, setText] = useState(editing.text);
   const field = useRef<HTMLTextAreaElement>(null);
   const done = useRef(false);
+  const dirty = useRef(false);
+  dirty.current = editing.typed || text !== editing.text;
   const finish = (value: string | null, leave: Leave) => {
     if (done.current) return;
     done.current = true;
@@ -31,6 +34,11 @@ export function CellEditor({ editing, label, onDone }: Props) {
   useLayoutEffect(() => {
     field.current?.focus({ preventScroll: true });
     field.current?.setSelectionRange(text.length, text.length);
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!done.current && dirty.current) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -45,6 +53,10 @@ export function CellEditor({ editing, label, onDone }: Props) {
       onChange={(e) => setText(e.target.value)}
       onBlur={() => finish(text, "away")}
       onKeyDown={(e) => {
+        if (matchesShortcut("close-tab", e.nativeEvent)) {
+          finish(text, "away");
+          return;
+        }
         if (e.nativeEvent.isComposing) return;
         const ctrl = e.ctrlKey || e.metaKey;
         if (e.key === "Enter" && ctrl) {

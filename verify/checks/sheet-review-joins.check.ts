@@ -1,5 +1,5 @@
 import { collections, environments, expect, request, saved, test, type App, type Seed } from "../check";
-import { addRows, csvFile, grid } from "../sheet";
+import { addRows, at, csvFile, grid } from "../sheet";
 
 async function open(app: App, seed: Partial<Seed> = {}, config: Parameters<typeof request>[2] = {}) {
   const item = saved(request("get-thing", "{{baseUrl}}/things?value={{item}}", { name: "Get thing", ...config }));
@@ -25,4 +25,21 @@ test("deleting a column removes its invisible override from your own sends", asy
   await app.page.keyboard.press("Control+Enter");
   await expect.poll(() => api.calls.length).toBe(2);
   expect(api.calls[1]).toBe("GET /local/things?value=default");
+});
+
+test("an uncommitted cell edit survives closing and reopening its tab", async ({ app }) => {
+  await open(app);
+  await (await at(app, 1, "item")).click();
+  await app.page.keyboard.type("last edit");
+  await expect(app.page.locator(".rs-editor")).toBeFocused();
+  const warned = await app.page.evaluate(() => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(warned, "The window warns before losing the text in its cell editor").toBe(true);
+  await app.page.keyboard.press("Control+w");
+  await expect(grid(app)).toHaveCount(0);
+  await app.openItem("Get thing");
+  await expect(await at(app, 1, "item")).toHaveText("last edit");
 });
