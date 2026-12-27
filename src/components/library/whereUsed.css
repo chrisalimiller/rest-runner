@@ -1,0 +1,490 @@
+/* Where this request is used, "+ Use this request in..." popover, and Save bar "Used by ..." list.
+   Colors, font sizes and radii come from tokens in styles.css. */
+
+/* ---------- Where this request is used (docked under the inspector) ---------- */
+
+.where-used {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.where-used-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: calc(36px * var(--ui-scale));
+  padding: 4px 16px;
+}
+
+.where-used-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: calc(26px * var(--ui-scale));
+  padding: 2px 6px 2px 2px;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.where-used-toggle:hover {
+  background: var(--bg-hover);
+}
+
+.where-used-chevron {
+  display: inline-flex;
+  color: var(--muted);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.where-used-chevron.open {
+  transform: rotate(90deg);
+}
+
+.where-used-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--bg-soft);
+  box-shadow: inset 0 0 0 1px var(--border-muted);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-feature-settings: "tnum" 1;
+}
+
+.where-used-hint {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.where-used-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: min(230px, 34vh);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 16px 12px;
+}
+
+@media (max-height: 650px) {
+  .where-used-body {
+    max-height: min(168px, 32vh);
+  }
+}
+
+.where-used-empty {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  background: var(--bg-soft);
+  box-shadow: inset 0 0 0 1px var(--border-muted);
+}
+
+.where-used-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.where-used-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: calc(36px * var(--ui-scale));
+  padding: 6px 12px;
+  border-radius: var(--r-md);
+  background: var(--bg-soft);
+  box-shadow: inset 0 0 0 1px var(--border-muted);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.where-used-row:hover {
+  background: var(--bg-hover);
+}
+
+.where-used-who {
+  flex: 0 1 230px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.where-used-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.where-used-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.where-used-project {
+  flex: 0 1 auto;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border-muted);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.where-used-detail {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.where-used-detail .ph {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+}
+
+.where-used-result {
+  font-weight: 600;
+}
+
+.where-used-result.tone-running {
+  color: var(--accent-fg);
+}
+
+.where-used-open {
+  flex: none;
+  min-height: 24px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+@container requests-main (max-width: 720px) {
+  .where-used-row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .where-used-who {
+    flex: 1 1 auto;
+  }
+
+  .where-used-detail {
+    order: 3;
+    flex: 1 0 100%;
+  }
+}
+
+/* ---------- "+ Use this request in..." button and popover ---------- */
+
+.use-in-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: calc(26px * var(--ui-scale));
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.use-in-popover {
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(400px, calc(100vh - 72px));
+  z-index: 150;
+}
+
+.use-in-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: calc(28px * var(--ui-scale));
+  padding: 0 8px;
+  margin-bottom: 4px;
+  border-radius: var(--r-sm);
+  background: var(--bg-inset);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--muted);
+}
+
+.use-in-search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.use-in-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.use-in-search input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.use-in-list {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.use-in-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.use-in-group + .use-in-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.use-in-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.use-in-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(28px * var(--ui-scale));
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.use-in-item:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.use-in-item-new {
+  color: var(--accent-fg);
+  font-weight: 500;
+}
+
+.use-in-item-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.use-in-item-meta {
+  flex: 0 1 auto;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.use-in-subhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 4px 6px;
+  border-bottom: 1px solid var(--border-muted);
+  margin-bottom: 4px;
+}
+
+.use-in-subhead-title {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.use-in-empty {
+  margin: 0;
+  padding: 8px;
+}
+
+/* ---------- Save bar "Used by ..." trigger and popover ---------- */
+
+.used-by-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  height: calc(26px * var(--ui-scale));
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-align: left;
+}
+
+.used-by-trigger:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.used-by-trigger-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-feature-settings: "tnum" 1;
+}
+
+.used-by-popover {
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(320px, calc(100vh - 96px));
+  z-index: 150;
+}
+
+.used-by-popover-head {
+  margin: 0;
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid var(--border-muted);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.used-by-popover-list {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 2px;
+}
+
+.used-by-popover-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(28px * var(--ui-scale));
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.used-by-popover-row:hover {
+  background: var(--bg-hover);
+}
+
+.used-by-popover-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.used-by-popover-detail {
+  flex: 0 1 auto;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+/* ---------- Delete-used dialog list ---------- */
+
+.delete-used-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.delete-used-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border-muted);
+  font-size: var(--fs-sm);
+}
+
+.delete-used-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .where-used-chevron,
+  .where-used-row {
+    transition: none;
+  }
+}

@@ -1,0 +1,428 @@
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { locate } from "../../lib/collections";
+import type { Environment } from "../../lib/environments";
+import { editFlow } from "../../lib/flows/flowView";
+import type { Flow } from "../../lib/flows/types";
+import { libraryStore, updateList } from "../../lib/library/libraryStore";
+import { navigate } from "../../lib/library/navigate";
+import { rowKey } from "../../lib/library/libraryTree";
+import { expand } from "../../lib/library/treeView";
+import {
+  addRequestToFlow,
+  addRequestToSuite,
+  addRequestToTool,
+  createFlowWithRequest,
+  createSuiteWithRequest,
+  createToolWithRequest,
+  readableFlowSteps,
+  removeAddedCall,
+  removeAddedCase,
+  removeAddedFlowStep,
+  type FlowStepChoice,
+} from "../../lib/library/useIn";
+import { requestFinder, resolveSuites } from "../../lib/testing/caseRequest";
+import { changeTools, forgetTool, patchTool, toolViews } from "../../lib/tools/toolView";
+import type { RequestDef } from "../../lib/types";
+import { ExitDiv } from "../ExitDiv";
+import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, FlowsIcon, SearchIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
+import { useToast } from "../shell/Toast";
+import { useEscape } from "../useEscape";
+import "./whereUsed.css";
+
+interface Props {
+  /** Id of the saved request or example. */
+  requestId: string;
+  /** Whether this id is an example (for navigating back on Undo). */
+  isExample: boolean;
+  /** Project where the saved request lives, used for new items. */
+  projectId?: string;
+  activeEnv: Environment | null;
+}
+
+function savedRequestDef(requestId: string): RequestDef | null {
+  const found = locate(libraryStore.get().collections, requestId);
+  if (found?.kind === "request") return found.node.request;
+  if (found?.kind === "example") return found.example.request;
+  return null;
+}
+
+/**
+ * "+ Use this request in..." button and popover: adds the saved request to a new or existing suite
+ * (as a linked case), flow (at the end or after a chosen step when readable as steps), or tool (as a call),
+ * opens the destination, and offers Undo in a toast.
+ */
+export const UseIn = memo(function UseIn({ requestId, isExample, projectId, activeEnv }: Props) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [pickFlow, setPickFlow] = useState<{ flow: Flow; steps: FlowStepChoice[] } | null>(null);
+  const [pos, setPos] = useState<React.CSSProperties | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const library = useSyncExternalStore(libraryStore.subscribe, libraryStore.get);
+  const toast = useToast();
+
+  const close = (restoreFocus = false) => {
+    setOpen(false);
+    setQuery("");
+    setPickFlow(null);
+    if (restoreFocus) window.setTimeout(() => triggerRef.current?.focus(), 0);
+  };
+
+  useEscape(() => {
+    if (pickFlow) setPickFlow(null);
+    else close(true);
+  }, open);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const trigger = triggerRef.current?.getBoundingClientRect();
+      const panel = panelRef.current;
+      if (!trigger || !panel) return;
+      const width = panel.offsetWidth || 320;
+      const height = panel.offsetHeight || 260;
+      const left = Math.max(8, Math.min(trigger.right - width, window.innerWidth - width - 8));
+      const top = Math.max(8, Math.min(trigger.bottom + 4, window.innerHeight - height - 8));
+      setPos({ top, left });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open, pickFlow, query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!panelRef.current?.contains(e.target as Node) && !triggerRef.current?.contains(e.target as Node)) close(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  // Move focus to the first button (or search input) when opening or changing view.
+  useEffect(() => {
+    if (!open) return;
+    const target = pickFlow
+      ? panelRef.current?.querySelector<HTMLElement>(".use-in-list button")
+      : panelRef.current?.querySelector<HTMLElement>("input, .use-in-list button");
+    target?.focus();
+  }, [open, pickFlow]);
+
+  const projectNames = useMemo(() => new Map(library.projects.map((p) => [p.id, p.name])), [library.projects]);
+  const showProjects = library.projects.length > 1;
+  const q = query.trim().toLowerCase();
+  const matches = (name: string, proj?: string) => !q || name.toLowerCase().includes(q) || (proj ? proj.toLowerCase().includes(q) : false);
+
+  const suites = useMemo(
+    () => library.suites.filter((s) => matches(s.name, s.projectId ? projectNames.get(s.projectId) : undefined)),
+    [library.suites, projectNames, q],
+  );
+  const flows = useMemo(
+    () => library.flows.filter((f) => matches(f.name, f.projectId ? projectNames.get(f.projectId) : undefined)),
+    [library.flows, projectNames, q],
+  );
+  const tools = useMemo(
+    () => library.tools.filter((t) => matches(t.name, t.projectId ? projectNames.get(t.projectId) : undefined)),
+    [library.tools, projectNames, q],
+  );
+  const showSearch = library.suites.length + library.flows.length + library.tools.length >= 4;
+
+  const backTarget = () => navigate({ kind: isExample ? "example" : "request", id: requestId });
+
+  const addToNewSuite = () => {
+    const def = savedRequestDef(requestId);
+    if (!def) return;
+    const now = libraryStore.get();
+    const { suite, testCase } = createSuiteWithRequest(def, requestId, now.suites.map((s) => s.name), projectId);
+    const { stored } = libraryStore.update((cur) => ({ ...cur, suites: [...cur.suites, suite] }), { onlyIfStored: true });
+    close(false);
+    if (!stored) return toast.show({ message: "Could not create the suite: local storage is full." });
+    if (suite.projectId) expand(rowKey("project", suite.projectId));
+    navigate({ kind: "suite", id: suite.id, caseId: testCase.id });
+    toast.show({
+      message: `Added "${def.name || "Untitled request"}" to new suite "${suite.name}"`,
+      onUndo: () => {
+        updateList("suites", (list) => list.filter((s) => s.id !== suite.id));
+        backTarget();
+      },
+    });
+  };
+
+  const addToExistingSuite = (suiteId: string) => {
+    const def = savedRequestDef(requestId);
+    const target = libraryStore.get().suites.find((s) => s.id === suiteId);
+    if (!def || !target) return;
+    const { suite, testCase } = addRequestToSuite(target, def, requestId);
+    const { stored } = libraryStore.update(
+      (cur) => ({ ...cur, suites: cur.suites.map((s) => (s.id === suiteId ? suite : s)) }),
+      { onlyIfStored: true },
+    );
+    close(false);
+    if (!stored) return toast.show({ message: `Could not add to "${target.name}": local storage is full.` });
+    navigate({ kind: "suite", id: suiteId, caseId: testCase.id });
+    toast.show({
+      message: `Added "${def.name || "Untitled request"}" to suite "${target.name}"`,
+      onUndo: () => {
+        updateList("suites", (list) => list.map((s) => (s.id === suiteId ? removeAddedCase(s, testCase.id) : s)));
+      },
+    });
+  };
+
+  const addToNewFlow = () => {
+    const def = savedRequestDef(requestId);
+    if (!def) return;
+    const now = libraryStore.get();
+    const { flow, node } = createFlowWithRequest(def, requestId, now.flows.map((f) => f.name), projectId);
+    const { stored } = libraryStore.update((cur) => ({ ...cur, flows: [...cur.flows, flow] }), { onlyIfStored: true });
+    close(false);
+    if (!stored) return toast.show({ message: "Could not create the flow: local storage is full." });
+    if (flow.projectId) expand(rowKey("project", flow.projectId));
+    navigate({ kind: "flow", id: flow.id, nodeId: node.id });
+    toast.show({
+      message: `Added "${def.name || "Untitled request"}" to new flow "${flow.name}"`,
+      onUndo: () => {
+        updateList("flows", (list) => list.filter((f) => f.id !== flow.id));
+        backTarget();
+      },
+    });
+  };
+
+  const commitToFlow = (flowId: string, afterNodeId?: string | null) => {
+    const def = savedRequestDef(requestId);
+    const before = libraryStore.get().flows.find((f) => f.id === flowId);
+    if (!def || !before) return;
+    const { flow: next, node } = addRequestToFlow(before, requestId, afterNodeId);
+    editFlow(next);
+    close(false);
+    navigate({ kind: "flow", id: flowId, nodeId: node.id });
+    toast.show({
+      message: `Added "${def.name || "Untitled request"}" to flow "${before.name || "(unnamed)"}"`,
+      onUndo: () => {
+        const cur = libraryStore.get().flows.find((f) => f.id === flowId);
+        if (!cur) return;
+        const undone = cur === next ? before : removeAddedFlowStep(cur, node.id);
+        editFlow(undone);
+      },
+    });
+  };
+
+  const chooseFlow = (flow: Flow) => {
+    const now = libraryStore.get();
+    const resolved = resolveSuites(now.suites, now.collections);
+    const find = requestFinder(now.collections);
+    const plan = readableFlowSteps(flow, resolved, find);
+    if (plan.readable && plan.steps.length > 0) {
+      setPickFlow({ flow, steps: plan.steps });
+    } else {
+      commitToFlow(flow.id, null);
+    }
+  };
+
+  const addToNewTool = () => {
+    const def = savedRequestDef(requestId);
+    if (!def) return;
+    const now = libraryStore.get();
+    const { tool, runsAtOnce } = createToolWithRequest(def, requestId, activeEnv, now.tools.map((t) => t.name), projectId);
+    const stored = changeTools((cur) => ({ ...cur, tools: [...cur.tools, tool] }), { onlyIfStored: true });
+    close(false);
+    if (!stored) return toast.show({ message: "Could not create the tool: local storage is full." });
+    toolViews.set(tool.id, { sampleWaits: runsAtOnce });
+    if (tool.projectId) expand(rowKey("project", tool.projectId));
+    navigate({ kind: "tool", id: tool.id, editing: true });
+    toast.show({
+      message: `Added "${def.name || "Untitled request"}" to new tool "${tool.name}"`,
+      onUndo: () => {
+        changeTools((cur) => ({ ...cur, tools: cur.tools.filter((t) => t.id !== tool.id) }));
+        forgetTool(tool.id)(false);
+        backTarget();
+      },
+    });
+  };
+
+  const addToExistingTool = (toolId: string) => {
+    const def = savedRequestDef(requestId);
+    const target = libraryStore.get().tools.find((t) => t.id === toolId);
+    if (!def || !target) return;
+    const { call } = addRequestToTool(target, def, requestId);
+    patchTool(toolId, (t) => ({ ...t, calls: [...t.calls, call] }));
+    close(false);
+    navigate({ kind: "tool", id: toolId, editing: true });
+    toast.show({
+      message: `Added "${def.name || "Untitled request"}" to tool "${target.name || "(unnamed)"}"`,
+      onUndo: () => {
+        patchTool(toolId, (t) => removeAddedCall(t, call.id));
+      },
+    });
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Tab") {
+      close(false);
+      return;
+    }
+    const buttons = [...(panelRef.current?.querySelectorAll<HTMLButtonElement>(".use-in-list button:not(:disabled)") ?? [])];
+    if (buttons.length === 0) return;
+    const active = document.activeElement as HTMLElement | null;
+    if (active?.tagName === "INPUT") {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        buttons[0]?.focus();
+      }
+      return;
+    }
+    const i = buttons.indexOf(active as HTMLButtonElement);
+    let to = -1;
+    if (e.key === "ArrowDown") to = (i + 1) % buttons.length;
+    else if (e.key === "ArrowUp") to = (i - 1 + buttons.length) % buttons.length;
+    else if (e.key === "Home") to = 0;
+    else if (e.key === "End") to = buttons.length - 1;
+    if (to >= 0) {
+      e.preventDefault();
+      buttons[to]?.focus();
+    }
+  };
+
+  const hasMatches = !q || suites.length > 0 || flows.length > 0 || tools.length > 0;
+
+  return (
+    <span className="popover-host">
+      <button
+        ref={triggerRef}
+        type="button"
+        className="secondary use-in-btn"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => (open ? close(false) : setOpen(true))}
+        title="Add this saved request to a suite, flow or tool"
+      >
+        + Use this request in…
+        <ChevronDownIcon size={11} />
+      </button>
+      {open && (
+        <ExitDiv
+          ref={panelRef}
+          className="popover-panel use-in-popover rr-pop rr-pop-tr"
+          role="dialog"
+          aria-label="Use this request in"
+          style={pos ?? { visibility: "hidden" }}
+          onKeyDown={onKeyDown}
+        >
+          {pickFlow ? (
+            <>
+              <div className="use-in-subhead">
+                <button type="button" className="link-btn small icon-label" onClick={() => setPickFlow(null)}>
+                  <ArrowLeftIcon size={12} /> Back
+                </button>
+                <span className="use-in-subhead-title" title={pickFlow.flow.name}>
+                  {pickFlow.flow.name || "(unnamed flow)"}
+                </span>
+              </div>
+              <div className="use-in-list">
+                <button type="button" className="use-in-item use-in-item-new" onClick={() => commitToFlow(pickFlow.flow.id, null)}>
+                  <span className="use-in-item-name">At the end</span>
+                </button>
+                {pickFlow.steps.map((s) => (
+                  <button key={s.nodeId} type="button" className="use-in-item" onClick={() => commitToFlow(pickFlow.flow.id, s.nodeId)}>
+                    <span className="use-in-item-name" title={`After step ${s.stepNumber}: ${s.label}`}>
+                      After step {s.stepNumber}: {s.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              {showSearch && (
+                <label className="use-in-search">
+                  <SearchIcon size={13} />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Filter suites, flows and tools"
+                    aria-label="Filter suites, flows and tools"
+                    spellCheck={false}
+                  />
+                </label>
+              )}
+              <div className="use-in-list">
+                {!hasMatches ? (
+                  <p className="use-in-empty muted small">Nothing matches.</p>
+                ) : (
+                  <>
+                    <div className="use-in-group">
+                      <div className="use-in-group-head">
+                        <TestingIcon size={13} /> Suites
+                      </div>
+                      {!q && (
+                        <button type="button" className="use-in-item use-in-item-new" onClick={addToNewSuite}>
+                          <span className="use-in-item-name">+ New suite</span>
+                        </button>
+                      )}
+                      {suites.map((s) => {
+                        const proj = showProjects && s.projectId ? projectNames.get(s.projectId) : undefined;
+                        return (
+                          <button key={s.id} type="button" className="use-in-item" onClick={() => addToExistingSuite(s.id)}>
+                            <span className="use-in-item-name" title={s.name}>
+                              {s.name || "(unnamed suite)"}
+                            </span>
+                            {proj && <span className="use-in-item-meta" title={proj}>{proj}</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="use-in-group">
+                      <div className="use-in-group-head">
+                        <FlowsIcon size={13} /> Flows
+                      </div>
+                      {!q && (
+                        <button type="button" className="use-in-item use-in-item-new" onClick={addToNewFlow}>
+                          <span className="use-in-item-name">+ New flow</span>
+                        </button>
+                      )}
+                      {flows.map((f) => {
+                        const proj = showProjects && f.projectId ? projectNames.get(f.projectId) : undefined;
+                        const hasSteps = f.nodes.some((n) => n.type !== "start" && n.type !== "schedule" && n.type !== "note");
+                        return (
+                          <button key={f.id} type="button" className="use-in-item" onClick={() => chooseFlow(f)}>
+                            <span className="use-in-item-name" title={f.name}>
+                              {f.name || "(unnamed flow)"}
+                            </span>
+                            {proj && <span className="use-in-item-meta" title={proj}>{proj}</span>}
+                            {hasSteps && <ChevronRightIcon size={11} />}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="use-in-group">
+                      <div className="use-in-group-head">
+                        <ToolsIcon size={13} /> Tools
+                      </div>
+                      {!q && (
+                        <button type="button" className="use-in-item use-in-item-new" onClick={addToNewTool}>
+                          <span className="use-in-item-name">+ New tool</span>
+                        </button>
+                      )}
+                      {tools.map((t) => {
+                        const proj = showProjects && t.projectId ? projectNames.get(t.projectId) : undefined;
+                        return (
+                          <button key={t.id} type="button" className="use-in-item" onClick={() => addToExistingTool(t.id)}>
+                            <span className="use-in-item-name" title={t.name}>
+                              {t.name || "(unnamed tool)"}
+                            </span>
+                            {proj && <span className="use-in-item-meta" title={proj}>{proj}</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </ExitDiv>
+      )}
+    </span>
+  );
+});
