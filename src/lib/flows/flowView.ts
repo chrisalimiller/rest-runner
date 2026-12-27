@@ -1,0 +1,45 @@
+import { createItemState } from "../itemState";
+import { libraryStore, updateList } from "../library/libraryStore";
+import { createUndoStack, pushUndo, redo, undo, type UndoStack } from "../undoStack";
+import type { Flow, FlowRun } from "./types";
+
+export interface FlowView {
+  selectedId: string | null;
+  /** Changes when the canvas must drop its own selection. */
+  deselectNonce: number;
+  /** The step the canvas moves to next. */
+  focusNodeId: string | null;
+  /** A saved run shown on the canvas: its flow as it was, read-only. */
+  viewed: FlowRun | null;
+  /** The saved run whose report is shown instead of the flow. */
+  reportId: string | null;
+  notice: string | null;
+  /** Undo and redo of edits: snapshots of the whole flow. */
+  stack: UndoStack<Flow> | null;
+}
+
+/** What the editor of each flow remembers while the app is open. */
+export const flowViews = createItemState<FlowView>({ selectedId: null, deselectNonce: 0, focusNodeId: null, viewed: null, reportId: null, notice: null, stack: null });
+
+export const findFlow = (id: string) => libraryStore.get().flows.find((f) => f.id === id);
+
+export const closeStep = (id: string) => flowViews.set(id, (v) => ({ selectedId: null, deselectNonce: v.deselectNonce + 1 }));
+
+/** Shows the flow itself, on one step when given. */
+export const showFlow = (id: string, nodeId?: string) => flowViews.set(id, { viewed: null, reportId: null, selectedId: nodeId ?? null, ...(nodeId ? { focusNodeId: nodeId } : {}) });
+
+/** An edit made by the person: saved, and recorded so it can be undone. `group` merges a burst of typing into one step. */
+export function editFlow(next: Flow, group?: string): void {
+  const before = findFlow(next.id) ?? next;
+  updateList("flows", (list) => list.map((f) => (f.id === next.id ? next : f)));
+  flowViews.set(next.id, ({ stack }) => ({ stack: pushUndo(stack ?? createUndoStack(before), next, { group }) }));
+}
+
+export function stepHistory(id: string, direction: "undo" | "redo"): void {
+  const { stack, selectedId } = flowViews.get(id);
+  const next = stack && (direction === "undo" ? undo(stack) : redo(stack));
+  if (!next || next === stack) return;
+  flowViews.set(id, { stack: next });
+  updateList("flows", (list) => list.map((f) => (f.id === id ? next.present : f)));
+  if (selectedId && !next.present.nodes.some((n) => n.id === selectedId)) closeStep(id);
+}

@@ -45,7 +45,7 @@
 }
 
 /* Flows: NodeSettings overlays the reserved right column without changing its width on selection. */
-.flows-layout > .flow-panel.rr-overlay-panel {
+.flow-pane > .flow-panel.rr-overlay-panel {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -57,7 +57,7 @@
   box-shadow: -12px 0 32px var(--shadow-pop);
 }
 
-.flows-layout > .flows-panel-splitter {
+.flow-pane > .flows-panel-splitter {
   z-index: 36;
 }
 

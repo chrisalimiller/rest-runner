@@ -1,3 +1,4 @@
+import { exportSuites } from "../../lib/library/exports";
 import { requireStoredWrites } from "../../lib/pendingWrites";
 import { onRunSaved } from "../../lib/runs/registry";
 import { useRuns } from "../useRuns";
@@ -10,7 +11,6 @@ import { useEnvironments } from "../useEnvironments";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
 import { suitePlaceholders } from "../../lib/usedVariables";
 
-import { saveTextFile } from "../../lib/saveFile";
 import { isString, load, save } from "../../lib/storage";
 import { libraryStore, maskAnswers, updateList, useLibrary } from "../../lib/library/libraryStore";
 import { requestFinder, resolveSuite } from "../../lib/testing/caseRequest";
@@ -18,7 +18,7 @@ import { newSuite, takeRestoredCases } from "../../lib/testing/suites";
 import type { TestRunSummary } from "../../lib/testing/testRun";
 import { resolveOpenTarget } from "../../lib/testing/openTarget";
 import { deleteTestRun, listTestRuns } from "../../lib/testing/testRunStore";
-import { describeSuitesImport, importSuitesFile, toSuitesFile } from "../../lib/testing/suiteFile";
+import { describeSuitesImport, importSuitesFile } from "../../lib/testing/suiteFile";
 import type { SavedSuite } from "../../lib/testing/types";
 import type { QuickItem } from "../../lib/quickOpen";
 import type { ShellCommand, ShellProps } from "../../Root";
@@ -102,14 +102,7 @@ export function TestingApp({ active, shell, command }: Props) {
   const suite = useMemo(() => savedSuite && resolveSuite(savedSuite, findRequest), [savedSuite, findRequest]);
   const nav = useNavWidth("rest-runner.testing-nav-width", layoutRef, 240, suite !== null && openRunId === null ? lastRunColumnWidth : 0);
   const usedNames = useMemo(() => (suite ? suitePlaceholders(suite) : []), [suite]);
-  const exportSuites = async () => {
-    try {
-      const result = await saveTextFile("rest-runner-test-suites.json", toSuitesFile(suites, collections), "REST Runner test suites", "json");
-      if (result.saved) setNotice(result.path ? `Exported to ${result.path}` : "Export downloaded.");
-    } catch (e) {
-      setNotice(`Could not export: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  };
+  const exportAll = () => void exportSuites(suites).then((text) => text && setNotice(text));
 
   const importSuites = async (file: File) => {
     try {
@@ -189,7 +182,7 @@ export function TestingApp({ active, shell, command }: Props) {
               }}
               onNew={createSuite}
               onImport={(f) => void importSuites(f)}
-              onExport={() => void exportSuites()}
+              onExport={exportAll}
             />
           ) : undefined
         }
@@ -210,7 +203,7 @@ export function TestingApp({ active, shell, command }: Props) {
             setOpenRunId(null);
           }}
           onNewSuite={createSuite}
-          onExport={() => void exportSuites()}
+          onExport={exportAll}
           onImport={(f) => void importSuites(f)}
           runs={runs.filter((r) => !runDelete.hidden.has(r.id))}
           activeRunId={openRunId}

@@ -4,15 +4,20 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--nav-w, 240px) minmax(0, 1fr) var(--panel-w);
-}
-
-/* The drag handle sits on the panel's left edge, over the panel's own border. */
-.flows-layout {
+  grid-template-columns: var(--nav-w, 240px) minmax(0, 1fr);
   position: relative;
 }
 
-.flows-layout > .flows-panel-splitter {
+.flow-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--panel-w);
+}
+
+/* The drag handle sits on the panel's left edge, over the panel's own border. */
+.flow-pane > .flows-panel-splitter {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -27,10 +32,6 @@
   display: flex;
   flex-direction: column;
   background: var(--bg);
-}
-
-.flows-empty {
-  grid-column: span 2;
 }
 
 .flows-empty > div {
@@ -807,11 +808,6 @@ button.flow-problem:hover:not(:disabled) {
   color: var(--muted);
 }
 
-/* The full-width report of a saved flow run has no settings panel. */
-.flows-layout.with-report {
-  grid-template-columns: var(--nav-w, 240px) minmax(0, 1fr);
-}
-
 .flow-nav-item .flow-nav-note {
   margin: -2px 0 4px;
   padding: 0 12px 0 22px;
@@ -852,10 +848,6 @@ button.flow-problem:hover:not(:disabled) {
 
 @media (max-width: 1000px) {
   .flows-layout {
-    grid-template-columns: minmax(0, 1fr) var(--panel-w);
-  }
-
-  .flows-layout.with-report {
     grid-template-columns: minmax(0, 1fr);
   }
 
