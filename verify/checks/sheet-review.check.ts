@@ -96,3 +96,28 @@ test("a value from an unsaved column stays masked when echoed in the live answer
   await expect(answer).toContainText("response complete");
   expect(await answer.innerText()).not.toContain(withheld);
 });
+
+test("leaving the window warns about a refused sheet edit", async ({ app }) => {
+  await open(app);
+  await addRows(app, csvFile("item\noriginal"));
+  await app.page.waitForTimeout(250);
+  await app.page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (this.transaction.db.name === "rest-runner-sheets") throw new DOMException("full", "QuotaExceededError");
+      return put.call(this, value, key);
+    };
+  });
+  await (await at(app, 1, "item")).click();
+  await app.page.keyboard.type("unsaved");
+  await app.page.keyboard.press("Enter");
+  await expect(app.page.getByRole("alert")).toContainText("only on screen");
+  const warned = await app.page.evaluate(() => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  await app.start();
+  await expect(await at(app, 1, "item")).toHaveText("original");
+  expect(warned, "A refused sheet edit needs a quit warning").toBe(true);
+});
