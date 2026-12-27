@@ -3,12 +3,12 @@ import { setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/active
 import { libraryStore } from "../../lib/library/libraryStore";
 import { runSubjectSubtitle } from "../../lib/runs/cause";
 import { verdictOf, type RunKind, type StoredRun } from "../../lib/runs/record";
+import { readLastPassed } from "../../lib/runs/lastPassed";
 import { onRunSaved, runs as getLiveRuns, stop as stopLiveRun, subscribe as subscribeLiveRuns, unsettled as unsettledLiveRuns, type LiveRun } from "../../lib/runs/registry";
 import type { RerunAction, RerunPlan } from "../../lib/runs/rerun";
 import {
   countPinnedRuns,
   deferDeleteRuns,
-  findLastPassedRun,
   getStoredRun,
   hasSuiteListings,
   listPinnedRuns,
@@ -415,7 +415,7 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
     const delayMs = selectionSource.current === "keyboard" ? 120 : 0;
 
     const load = () => {
-      Promise.all([readRun(id), findLastPassedRun(summary).then((prev) => (prev ? readRun(prev.id) : undefined))])
+      Promise.all([readRun(id), readLastPassed(summary)])
         .then(([saved, prev]) => {
           if (!live || gen !== detailGen.current) return;
           setDetail(saved ?? null);

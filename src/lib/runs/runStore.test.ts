@@ -18,6 +18,7 @@ import { getLookup, saveLookup } from "../tools/lookupStore";
 import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import type { HistoryEntry, RequestDef } from "../types";
 import { flowRecord, itemKey, listing, OWN_STEP, suiteRecord, verdictOf, type KeyedItem, type RunCounts, type RunItems, type StoredRun } from "./record";
+import { readLastPassed } from "./lastPassed";
 import { addRunColumn, appendPieces, clearRuns, closeRunsForTests, deferDeleteRuns, deleteRuns, findLastPassedRun, hasSuiteListings, listListings, listPinnedRuns, listRunPage, listRunPageByKind, listRunsForItem, onRunsRemoved, PENDING_DELETES_KEY, readRun, RunWriter, runUsage, scrubRuns, setPinned, trimRuns } from "./runStore";
 import { ALL_STORES, overLimits, PIECES, removable, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB } from "./trim";
 
@@ -770,4 +771,16 @@ describe("the last pass of a send that was never saved as a request", () => {
     expect((await findLastPassedRun(failed.summary))?.id).toBe("passed");
     expect((await listRunsForItem(failed.summary)).map((r) => r.id)).toEqual(["failed", "passed"]);
   }, 60_000);
+});
+
+describe("the last pass of a suite that a flow ran", () => {
+  it("is the baseline, and a newer pass of its own wins", async () => {
+    await saveFlowRun(flowRun("flow", ago(2), [{ suiteId: "s1", startedAt: ago(2) }]));
+    await saveTestRun(suiteRun("failed", ago(0), [caseResult("c1", { passed: false })]));
+    const failed = (await listRunPage(undefined, 1))[0];
+    const inFlow = await readLastPassed(failed.summary);
+    expect([inFlow?.head.kind, inFlow?.run.summary.startedAt.slice(0, 16)]).toEqual(["suite", ago(2).slice(0, 16)]);
+    await saveTestRun(suiteRun("own", ago(1)));
+    expect((await readLastPassed(failed.summary))?.run.id).toBe("own");
+  });
 });
