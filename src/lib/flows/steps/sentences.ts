@@ -1,6 +1,6 @@
 import { OP_LABELS, SOURCE_LABELS, opNeedsValue } from "../../testing/assertions";
 import type { Vars } from "../../template";
-import { formatMs, nodeLabel } from "../flows";
+import { formatMs } from "../flows";
 import type { FlowItems } from "../items";
 import { describeSchedule } from "../schedule";
 import type { Flow, FlowNode, FlowOutput, RunRequestNode } from "../types";
@@ -31,7 +31,6 @@ const line = (...parts: StepPart[]): SentenceLine => ({ parts });
 
 export function describeStep(node: FlowNode, items: FlowItems, number?: number): StepSentence {
   const details: SentenceLine[] = [];
-  const label = nodeLabel(node, items.suites, items.findRequest);
   let main: SentenceLine;
   switch (node.type) {
     case "start":
@@ -42,9 +41,18 @@ export function describeStep(node: FlowNode, items: FlowItems, number?: number):
       break;
     case "run-request": {
       const request = items.findRequest(node.requestId);
-      main = line(words("Send "), chip("requestId", request?.name ?? "Pick a saved request", node.requestId, request?.method));
-      for (const [index, take] of (node.takes ?? []).entries()) {
-        if (take.name) main.parts.push(words(index === 0 ? " with " : ", "), words(take.name), words(" set to "), value(take.value, take.name));
+      const requestText = request
+        ? (request.name.trim() || "Untitled request")
+        : node.requestId
+          ? "Deleted request"
+          : "Pick a saved request";
+      main = line(words("Send "), chip("requestId", requestText, node.requestId, request?.method));
+      let takeCount = 0;
+      for (const take of node.takes ?? []) {
+        const takeName = take.name.trim();
+        if (!takeName) continue;
+        main.parts.push(words(takeCount === 0 ? " with " : ", "), words(takeName), words(" set to "), value(take.value, takeName));
+        takeCount += 1;
       }
       for (const keep of node.keeps ?? []) {
         const path = displayKeepPath(keep.path);
@@ -53,24 +61,49 @@ export function describeStep(node: FlowNode, items: FlowItems, number?: number):
         details.push({ label, parts: path && name ? [words("Keep "), value(path), words(" as "), value(`{{${name}}}`, name)] : [words(label)] });
       }
       for (const check of node.assertions ?? []) {
-        const subject = check.source === "json" || check.source === "header" ? check.property : SOURCE_LABELS[check.source];
+        const subject = check.source === "json"
+          ? (check.property.trim() || "a JSON path")
+          : check.source === "header"
+            ? (check.property.trim() || "a header")
+            : SOURCE_LABELS[check.source];
         const parts = [words("Check "), chip("assertion", subject, check.id), words(` ${OP_LABELS[check.op]}`)];
         if (opNeedsValue(check.op)) parts.push(words(" "), value(check.expected));
         details.push({ enabled: check.enabled, parts });
       }
       break;
     }
-    case "run-case":
-      main = line(words("Run case "), chip("caseId", label, node.caseId));
+    case "run-case": {
+      const suite = items.suites.find((s) => s.id === node.suiteId);
+      const tc = suite?.cases.find((c) => c.id === node.caseId);
+      const caseText = node.label?.trim() || (
+        tc
+          ? `${suite!.name.trim() || "Untitled suite"} › ${tc.name.trim() || "Untitled case"}`
+          : node.suiteId || node.caseId
+            ? "Deleted case"
+            : "Pick a case"
+      );
+      main = line(words("Run case "), chip("caseId", caseText, node.caseId));
       break;
-    case "run-suite":
-      main = line(words("Run suite "), chip("suiteId", label, node.suiteId));
+    }
+    case "run-suite": {
+      const suite = items.suites.find((s) => s.id === node.suiteId);
+      const suiteText = node.label?.trim() || (
+        suite
+          ? (suite.name.trim() || "Untitled suite")
+          : node.suiteId
+            ? "Deleted suite"
+            : "Pick a suite"
+      );
+      main = line(words("Run suite "), chip("suiteId", suiteText, node.suiteId));
       break;
+    }
     case "if": {
       const { condition } = node;
       const subject = condition.source === "last-result" ? "the last Run step" :
-        condition.source === "variable" ? condition.property :
-          condition.source === "json" || condition.source === "header" ? condition.property : SOURCE_LABELS[condition.source];
+        condition.source === "variable" ? (condition.property.trim() || "a variable") :
+          condition.source === "json" ? (condition.property.trim() || "a JSON path") :
+            condition.source === "header" ? (condition.property.trim() || "a header") :
+              SOURCE_LABELS[condition.source];
       if (condition.source === "last-result" && condition.op === "eq") {
         main = line(words("If "), chip("condition", subject), words(" "), value(condition.expected));
       } else {
@@ -83,10 +116,10 @@ export function describeStep(node: FlowNode, items: FlowItems, number?: number):
       main = line(words("Wait "), chip("ms", formatMs(node.ms)));
       break;
     case "set-var":
-      main = line(words("Set "), chip("name", node.name || "variable"), words(" to "), value(node.value));
+      main = line(words("Set "), chip("name", node.name.trim() || "variable"), words(" to "), value(node.value));
       break;
     case "loop":
-      main = line(words("Repeat for each row of "), chip("data", node.data?.name ?? "a CSV"));
+      main = line(words("Repeat for each row of "), chip("data", node.data ? (node.data.name.trim() || "Untitled CSV") : "a CSV"));
       break;
     case "parallel":
       main = line(words("Run these branches in parallel"));

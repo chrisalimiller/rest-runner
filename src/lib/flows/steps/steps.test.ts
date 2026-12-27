@@ -438,6 +438,27 @@ it("describes chips and values, and supplies the existing name and value hints",
   expect(stepTakeSuggestions(flow, nodeB, library, { env: "x" })).toEqual({ names: ["city"], values: ["{{city}}", "{{env}}"] });
 });
 
+it("reads as plain English for deleted targets, unnamed items, empty paths, and blank takes", () => {
+  const textOf = (parts: { text: string }[]) => parts.map((part) => part.text).join("");
+  const sparse: FlowItems = {
+    suites: [{ ...newSuite(""), id: "blank-suite", cases: [{ ...newTestCase(), id: "blank-case", name: "" }] }],
+    requests: [],
+    findRequest: (id) => (id === "unnamed" ? request("unnamed", { name: "" }) : null),
+  };
+  expect(textOf(describeStep(node("r1", "run-request", { requestId: "missing" }), sparse).main.parts)).toBe("Send Deleted request");
+  expect(textOf(describeStep(node("r2", "run-request", { requestId: "unnamed" }), sparse).main.parts)).toBe("Send Untitled request");
+  expect(textOf(describeStep(node("s1", "run-suite", { suiteId: "missing" }), sparse).main.parts)).toBe("Run suite Deleted suite");
+  expect(textOf(describeStep(node("c1", "run-case", { suiteId: "missing", caseId: "missing" }), sparse).main.parts)).toBe("Run case Deleted case");
+  expect(textOf(describeStep(node("i1", "if", { condition: { source: "json", property: "", op: "eq", expected: "200" } }), sparse).main.parts)).toBe("If a JSON path equals 200");
+  const checkStep = describeStep(node("r3", "run-request", {
+    requestId: "unnamed",
+    assertions: [{ id: "a1", enabled: true, source: "json", property: "", op: "eq", expected: "ok" }],
+    takes: [{ name: "", value: "" }, { name: "city", value: "{{city}}" }],
+  }), sparse);
+  expect(textOf(checkStep.main.parts)).toBe("Send Untitled request with city set to {{city}}");
+  expect(textOf(checkStep.details[0].parts)).toBe("Check a JSON path equals ok");
+});
+
 it("suggests fixed commands, saved items and prefilled variable templates within 20 ms", () => {
   const flow = basic();
   const context = { flow, afterNodeId: "a", envVars: { city: "Birch" } };
