@@ -17,7 +17,7 @@ const expectedCalls = (list: Sent[]) => list.map((r) => [r.method + " " + r.url.
 const happened = (api: Api, from = 0) => api.calls.slice(from).map((c, i) => [c, api.bodies[from + i]]);
 
 const waitAnimations = (app: App) =>
-  app.page.evaluate(() => Promise.all(document.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))));
+  app.page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
 
 const baseCollections = (): Collection[] => [
   {
