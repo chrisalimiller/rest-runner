@@ -92,7 +92,7 @@ test("write calls are never sent while editing, saved lookup sends nothing on Ed
   // 1. Run a lookup first so there is a saved lookup.
   await app.root.getByRole("button", { name: "Look up", exact: true }).click();
   await expect(app.root.getByText("Demo Subscriber")).toBeVisible();
-  expect(api.calls).toEqual([
+  await expect.poll(() => api.calls).toEqual([
     "GET /local/subscribers/100234",
     "GET /local/accounts/A-77",
     "GET /local/accounts/A-77/invoices",
@@ -171,7 +171,7 @@ test("without a saved lookup, Edit asks for input first and sends only reads; no
   await app.root.getByLabel("Subscriber ID", { exact: true }).fill("100234");
   await app.root.getByRole("button", { name: "Look up", exact: true }).click();
   await expect(app.root.getByText("Demo Subscriber")).toBeVisible();
-  expect(api.calls).toEqual([
+  await expect.poll(() => api.calls).toEqual([
     "GET /local/subscribers/100234",
     "GET /local/accounts/A-77",
     "GET /local/accounts/A-77/invoices",
