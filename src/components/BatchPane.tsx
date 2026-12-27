@@ -48,6 +48,8 @@ interface Props {
   onColumnsChange?: (columns: readonly string[]) => void;
   /** True while a run is going or its results are on screen: the request column gives way to them. */
   onWideChange?: (wide: boolean) => void;
+  /** False while another page (such as Runs) is on screen. */
+  onScreen?: boolean;
   onOpenRun: (id: string) => void;
 }
 
@@ -69,7 +71,7 @@ function formatElapsed(ms: number): string {
 const NO_VARS: Vars = {};
 const NO_RESULTS: BatchItemResult[] = [];
 
-export function BatchPane({ tabId, def, envVars, scriptVars = NO_VARS, environment, onColumnsChange, onWideChange, onOpenRun }: Props) {
+export function BatchPane({ tabId, def, envVars, scriptVars = NO_VARS, environment, onColumnsChange, onWideChange, onScreen = true, onOpenRun }: Props) {
   useState(() => openBatchView(tabId, def.id));
   const view = useItemState(batchViews, tabId);
   const { shownRunId, run, file, selected, fileChanged, fileError, setupCollapsed, showPreview, showExport, filter, selectedCall, limit } = view;
@@ -200,16 +202,16 @@ export function BatchPane({ tabId, def, envVars, scriptVars = NO_VARS, environme
   };
 
   const [busyNotice, setBusyNotice] = useState(false);
-  const [prodAsk, setProdAsk] = useState<{ envId: string | null; envName: string; what: string; note?: string; run: () => void } | null>(null);
-  const currentEnvId = environment?.id ?? null;
+  const [prodAsk, setProdAsk] = useState<{ env: Environment | null; def: RequestDef; targetName: string; envName: string; what: string; note?: string; run: () => void } | null>(null);
+  const sameProdTarget = prodAsk && onScreen && prodAsk.env === environment && prodAsk.def === def;
   useEffect(() => {
-    setProdAsk((ask) => (ask && ask.envId !== currentEnvId ? null : ask));
-  }, [currentEnvId]);
+    if (prodAsk && !sameProdTarget) setProdAsk(null);
+  }, [prodAsk, sameProdTarget]);
   /** Runs now, or after the production confirmation when the active environment is flagged. */
   const startCsv = (plan: CsvPlan, what: string, note?: string) => {
     setBusyNotice(false);
     startRun(csvJob(plan, environment, scriptVars), {
-      ask: { env: environment, what, show: (q) => setProdAsk(q && { envId: currentEnvId, envName: q.envName, what, note, run: q.confirm }) },
+      ask: { env: environment, what, show: (q) => setProdAsk(q && { env: environment, def, targetName: plan.def.name.trim() || "Untitled request", envName: q.envName, what, note, run: q.confirm }) },
       onStarted: (id) => {
         show({ shownRunId: id, run: (watch(csvItem(plan.def.id)) as LiveRun<"csv"> | undefined)?.view ?? null, selectedCall: null, limit: BATCH_PAGE, showPreview: false, showExport: false });
       },
@@ -722,14 +724,15 @@ export function BatchPane({ tabId, def, envVars, scriptVars = NO_VARS, environme
           </span>
         </button>
       </div>
-      {prodAsk && prodAsk.envId === currentEnvId && (
+      {sameProdTarget && (
         <ConfirmProductionDialog
           envName={prodAsk.envName}
           what={prodAsk.what}
+          targetName={prodAsk.targetName}
           note={prodAsk.note}
           onCancel={() => setProdAsk(null)}
           onConfirm={() => {
-            if (prodAsk.envId !== currentEnvId) {
+            if (!sameProdTarget) {
               setProdAsk(null);
               return;
             }

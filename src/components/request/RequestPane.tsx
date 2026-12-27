@@ -64,6 +64,7 @@ function TabBatch({
   envVars,
   scriptVars,
   environment,
+  onScreen,
   patchRuntime,
   onOpenRun,
 }: {
@@ -71,13 +72,14 @@ function TabBatch({
   envVars: Vars;
   scriptVars: Vars;
   environment: Environment | null;
+  onScreen: boolean;
   patchRuntime: (id: string, p: Partial<TabRuntime>) => void;
   onOpenRun: (id: string) => void;
 }) {
   const id = tab.id;
   const onColumnsChange = useCallback((batchColumns: readonly string[]) => patchRuntime(id, { batchColumns }), [id, patchRuntime]);
   const onWideChange = useCallback((batchWide: boolean) => patchRuntime(id, { batchWide }), [id, patchRuntime]);
-  return <BatchPane tabId={id} onColumnsChange={onColumnsChange} def={tab.def} envVars={envVars} scriptVars={scriptVars} environment={environment} onWideChange={onWideChange} onOpenRun={onOpenRun} />;
+  return <BatchPane tabId={id} onColumnsChange={onColumnsChange} def={tab.def} envVars={envVars} scriptVars={scriptVars} environment={environment} onScreen={onScreen} onWideChange={onWideChange} onOpenRun={onOpenRun} />;
 }
 
 interface Props {
@@ -167,7 +169,7 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
 
   const onKeyRef = useRef((_e: KeyboardEvent): void => {});
   onKeyRef.current = (e) => {
-    if (!active || openRun !== null) return;
+    if (!active || openRun !== null || document.querySelector('[aria-modal="true"]')) return;
     if (matchesShortcut("send", e)) {
       e.preventDefault();
       requestSend();
@@ -508,7 +510,7 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
           </div>
           {(rt.batchVisited || batchRunning) && (
             <div className="batch-main" hidden={pane !== "batch"}>
-              <TabBatch tab={tab} envVars={envVars} scriptVars={scriptVars} environment={activeEnv} patchRuntime={patchRuntime} onOpenRun={setOpenRun} />
+              <TabBatch tab={tab} envVars={envVars} scriptVars={scriptVars} environment={activeEnv} onScreen={onScreen} patchRuntime={patchRuntime} onOpenRun={setOpenRun} />
             </div>
           )}
         </section>

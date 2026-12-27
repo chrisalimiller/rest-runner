@@ -5,6 +5,7 @@ import type { FlowView } from "./jobs/flow";
 import type { LookupView } from "./jobs/lookup";
 import type { SendView } from "./jobs/send";
 import type { SuiteView } from "./jobs/suite";
+import { onRunsRemoved } from "./runStore";
 
 /**
  * Every run that is going on, whoever started it. A run belongs to the app: a page only watches it, so closing the page
@@ -182,3 +183,17 @@ export function resetRunsForTests(): void {
   entries.clear();
   changed();
 }
+
+// Only ended runs that were permanently removed leave the in-memory cache; unsaved runs stay.
+onRunsRemoved((removed) => {
+  if (!removed?.length) return;
+  const gone = new Set(removed);
+  let dropped = false;
+  for (const [item, entry] of entries) {
+    if (!entry.run.running && !pending.has(entry) && !entry.run.view.saveError && gone.has(entry.run.id)) {
+      entries.delete(item);
+      dropped = true;
+    }
+  }
+  if (dropped) changed();
+});
