@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { checkCsvFile, parseCsv } from "../../../lib/csv";
 import { newNode } from "../../../lib/flows/flows";
 import { EMPTY_STEPS_DRAFT, findFlow, flowViews, setPromptFieldsSilent, type StepsInlineDraft } from "../../../lib/flows/flowView";
@@ -53,6 +53,9 @@ interface Props {
   onNotice: (text: string | null) => void;
   onOpenSettings: (nodeId: string) => void;
   onSwitchToMap: () => void;
+  /** A step chosen elsewhere, such as in a warning: it is brought into view. */
+  focusNodeId: string | null;
+  onFocused: () => void;
 }
 
 function placeKey(place: StepPlace): string {
@@ -83,6 +86,8 @@ export function StepsView({
   onNotice,
   onOpenSettings,
   onSwitchToMap,
+  focusNodeId,
+  onFocused,
 }: Props) {
   const viewRef = useRef<HTMLElement>(null);
   const wrapFileRef = useRef<HTMLInputElement>(null);
@@ -120,6 +125,11 @@ export function StepsView({
     pendingFocus.current = { nodeId };
     askFocus();
   }, []);
+  useEffect(() => {
+    if (!focusNodeId) return;
+    if (orderById.has(focusNodeId)) focusStepRow(focusNodeId);
+    onFocused();
+  }, [focusNodeId, orderById, focusStepRow, onFocused]);
   useLayoutEffect(() => {
     const wanted = pendingFocus.current;
     const root = viewRef.current;

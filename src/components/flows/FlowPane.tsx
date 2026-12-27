@@ -482,6 +482,8 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
             onNotice={setNotice}
             onOpenSettings={(nodeId) => flowViews.set(flowId, { selectedId: nodeId, settingsOpen: true })}
             onSwitchToMap={() => switchView("map")}
+            focusNodeId={focusNodeId}
+            onFocused={clearFocusNode}
           />
         ) : (
           <FlowCanvas

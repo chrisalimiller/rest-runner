@@ -292,3 +292,14 @@ test("the value of a secret typed into a step is masked in the list and in its n
   await expect(step(app, 2)).toContainText("••••••");
   expect(await app.root.locator(".steps-view").evaluate((el) => el.outerHTML)).not.toContain(secret);
 });
+
+test("a click on a warning brings its step into view", async ({ app }) => {
+  const long = waits(...Array.from({ length: 60 }, () => 1000));
+  long.nodes[46] = { ...run("w45", "plain", { assertions: [{ id: "x", enabled: true, source: "json", property: "", op: "eq", expected: "1" }] }), position: long.nodes[46].position };
+  long.edges[46].sourceHandle = "passed";
+  await open(app, [long]);
+  await expect(step(app, 46)).not.toBeInViewport();
+  await app.root.locator(".flow-problem").first().click();
+  await expect(step(app, 46)).toBeInViewport();
+  await expect(step(app, 46)).toBeFocused();
+});
