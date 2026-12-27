@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { writeClipboard } from "../../lib/copyFormats";
 import { formatMs } from "../../lib/earlierSends";
 import { guardFor, type Environment } from "../../lib/environments";
@@ -9,6 +9,7 @@ import { changesSinceLastPassed, liveItemNote } from "../../lib/runs/changes";
 import { buildRunExports, type RunExportOption } from "../../lib/runs/export";
 import { verdictOf, type StoredRun } from "../../lib/runs/record";
 import type { LiveRun } from "../../lib/runs/registry";
+import { scriptValues } from "../../lib/scriptValues";
 import { planRerun, type RerunAction, type RerunPlan } from "../../lib/runs/rerun";
 import type { SavedRun } from "../../lib/runs/runStore";
 import { saveTextFile } from "../../lib/saveFile";
@@ -169,9 +170,11 @@ export function RunDetailPanel({
     return () => document.removeEventListener("mousedown", onDown);
   }, [exportOpen]);
 
+  // The plan reads them: a script or a hand edit can give a name its value while this is open.
+  const scriptVars = useSyncExternalStore(scriptValues.subscribe, scriptValues.get);
   const rerunPlan = useMemo(
     () => (detail ? planRerun(detail, library, environments, activeEnvId) : null),
-    [detail, library, environments, activeEnvId],
+    [detail, library, environments, activeEnvId, scriptVars],
   );
 
   const exportOptions = useMemo(

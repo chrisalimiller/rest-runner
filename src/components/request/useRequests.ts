@@ -85,8 +85,8 @@ type SnapshotKey, updateTabDef, type TabsState
 import { exampleChoice, followSample, restoredSends, runtimesAfterRestore, staleSample, undoLoad, type ExampleChoice } from "../../lib/requestWiring";
 import { PendingSaves, recordSave, saveFailureMessage, type SaveAttempt, type SaveFailures, type SaveStore, type SaveTarget } from "../../lib/saveStatus";
 import { planInsert, planRemoveSample, planSave, planSetSample, removeSampleKey, sampleKey, saveKey, storedVersion, holds } from "../../lib/requestSaves";
-import { applySendChanges, changeByHand, initScriptVars, startSend, undoByHand, type ManualChange, type ScriptVarsState } from "../../lib/scriptVars";
-import { isStringRecord, load, save } from "../../lib/storage";
+import { SCRIPT_VARS_KEY, scriptValues } from "../../lib/scriptValues";
+import { load, save } from "../../lib/storage";
 import type { ProductionAsk } from "../../lib/productionGuard";
 import "../panelsSidebarMotion.css";
 import type { HistoryEntry, RequestDef, SendOutcome } from "../../lib/types";
@@ -121,7 +121,6 @@ const TABS_KEY = "rest-runner.tabs";
 /** Single working copy kept before tabs existed; read once to migrate into the first tab, never written. */
 const LEGACY_DRAFT_KEY = "rest-runner.draft";
 /** Variables set by request scripts (rr.vars.set), kept between sends. */
-const SCRIPT_VARS_KEY = "rest-runner.script-vars";
 
 type LowerPane = "response" | "batch";
 type CompactPane = "request" | "response";
@@ -258,23 +257,8 @@ export function useRequests({ active }: { /** False while keys belong to somethi
   runtimeRef.current = runtime;
   /** Sends that are not in the store yet, by id, and whether saving one failed. */
   const unsavedSends = useRef(new Map<string, { entry: HistoryEntry; context?: SendAnswer["context"]; failed?: true }>());
-  const [scriptState, setScriptState] = useState(() => initScriptVars(load<Vars>(SCRIPT_VARS_KEY, {}, isStringRecord)));
-  const scriptRef = useRef(scriptState);
-  const scriptVars = scriptState.vars;
-  /** Every write starts from the latest state, so overlapping sends and hand edits keep each other. */
-  const commitScriptVars = useCallback((next: ScriptVarsState) => {
-    scriptRef.current = next;
-    setScriptState(next);
-  }, []);
-  /** A change made by hand. Returns its undo. */
-  const changeScriptVar = useCallback(
-    (change: ManualChange) => {
-      const made = changeByHand(scriptRef.current, change);
-      commitScriptVars(made.state);
-      return () => commitScriptVars(undoByHand(scriptRef.current, made.undo));
-    },
-    [commitScriptVars],
-  );
+  const scriptVars = useSyncExternalStore(scriptValues.subscribe, scriptValues.get);
+  const changeScriptVar = scriptValues.change;
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const collections = useLibrary("collections");
   const [saveFailures, setSaveFailures] = useState<SaveFailures>([]);
@@ -805,14 +789,11 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     // Everything below belongs to the tab the send started in, even if the user switches tabs meanwhile.
     if (watch(sendItem(tabId))?.running) return;
     const environment = captureRunEnvironment(activeEnv);
-    let start = startSend(scriptRef.current);
+    const scriptsOf = scriptValues.forSend();
     const job = sendJob(tabId, def, activeEnv, {
-      vars: () => {
-        start = startSend(scriptRef.current);
-        return scriptRef.current.vars;
-      },
+      vars: scriptsOf.vars,
       onAnswer: ({ outcome, entry, context, vars, changes }: SendAnswer) => {
-        if (changes) commitScriptVars(applySendChanges(scriptRef.current, start, changes));
+        scriptsOf.keep(changes);
         const scripts = entry.preScript || entry.postScript ? { pre: entry.preScript, post: entry.postScript } : null;
         const { tabs, closed } = tabsRef.current;
         if ([...tabs, ...closed].some((t) => t.id === tabId))

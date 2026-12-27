@@ -150,8 +150,7 @@ test("comparing two CSV runs in Requests keeps the place in a long table", async
   await again.click();
   await expect(again).toBeVisible({ timeout: 20_000 });
   await app.page.waitForTimeout(500);
-  await app.page.keyboard.press("Control+k");
-  await app.page.getByRole("option", { name: /Get person.*p\.csv/ }).first().click();
+  await app.root.getByRole("button", { name: "Open in run explorer" }).click();
   await app.root.getByRole("button", { name: /Compare with/ }).click();
   const table = app.root.locator(".compare-body .results-scroll");
   await expect(table.locator("tbody tr.selected")).toContainText("1");
@@ -170,9 +169,8 @@ test("comparing two CSV runs in Requests keeps the place in a long table", async
 
 test("Send again is off when a variable has no value here, instead of sending its name", async ({ app, api }) => {
   api.on("GET /local/token", { status: 200, json: {} });
-  api.on("GET /local/people/from-script", { status: 404, json: {} });
   const item = (id: string, name: string, url: string, postScript?: string) => ({ kind: "request", id, name, request: { id, name, method: "GET", url, params: [], headers: [], bodyType: "none", body: "", formBody: [], auth: { type: "none" }, postScript }, examples: [] });
-  await app.open({ collections: [{ id: "c", name: "People", items: [item("a", "Get token", "{{baseUrl}}/token", "rr.vars.set('tok', 'from-script')"), item("b", "Use token", "{{baseUrl}}/people/{{tok}}")] }] as never });
+  await app.open({ collections: [{ id: "c", name: "People", items: [item("a", "Get token", "{{baseUrl}}/token", "rr.vars.set('other', 'from-script')"), item("b", "Use token", "{{baseUrl}}/people/{{tok}}")] }] as never });
   for (const name of ["Get token", "Use token"]) {
     await app.page.getByText(name, { exact: true }).first().click();
     await app.root.getByRole("button", { name: /^Send/ }).click();
