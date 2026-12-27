@@ -63,7 +63,7 @@ export function sendJob(tabId: string, source: RequestDef, env: Environment | nu
         sentAt: new Date().toISOString(),
       };
       const entry = historyEntry(id, def, outcome, environment, { pre: scripted?.preScript, post: scripted?.postScript });
-      const context = { environment: values, credentials: sentCredentials(outcome.request) };
+      const context = { environment: values, credentials: sentCredentials([def, outcome.request]) };
       onAnswer({ outcome, entry, context, vars: scripted?.vars, changes: scripted?.changes });
       end(view);
       const ok = await saveSend(entry, context).then(() => true, () => false);

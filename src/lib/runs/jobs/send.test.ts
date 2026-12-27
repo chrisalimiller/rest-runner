@@ -78,6 +78,17 @@ it("keeps Basic auth placeholders and masks the resolved header in the answer", 
   expect(saved!.response!.body.includes(echo)).toBe(false);
 });
 
+it("keeps query API key placeholders and masks a custom query param echoed in the answer", async () => {
+  const value = crypto.randomUUID();
+  server.body = JSON.stringify({ echoed: value });
+  const auth = { type: "apikey" as const, key: "app_id", value: "{{key}}", addTo: "query" as const };
+  expect(await send("t1", def({ auth }), { key: value })).toBe(true);
+  const saved = await getSend(answers[0].entry.id);
+  expect(saved!.def.auth).toEqual(auth);
+  expect(saved!.url.includes(value)).toBe(false);
+  expect(saved!.response!.body.includes(value)).toBe(false);
+});
+
 it("sends once for each tab at a time, and Cancel ends only that one", async () => {
   server.hold = true;
   const first = send("t1", def({ url: "https://api.test/one" }));
