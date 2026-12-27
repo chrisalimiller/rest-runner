@@ -1,6 +1,8 @@
 import { resolveInputs } from "./inputs";
 import { mappingsIn } from "./lists";
 import { hash53 } from "./metrics";
+import { cleanPaginate } from "./paginate";
+import { expressionNames } from "./transforms";
 import type { PlaceholderMapping, Tool, ToolCall, ToolList } from "./types";
 
 /**
@@ -41,7 +43,21 @@ function usedLists(tool: Pick<Tool, "calls">, call: ToolCall): ToolList[] {
   return lists.filter((l) => used.has(l.id));
 }
 
-/** The calls Look up sends and the inputs as they are defined. An Action's call is left out: it gives no answer on the page. */
+/** The inputs and derived values the lookup's calls read, directly or through a derived value. What only an Action reads, or nothing yet, changes no answer. */
+function readNames(tool: Pick<Tool, "calls" | "inputs" | "derived">): Set<string> {
+  const names = new Set<string>();
+  const queue = tool.calls.filter((c) => !c.write).flatMap(mappingsOf).flatMap((m) => m.input ?? []);
+  for (const ref of queue) {
+    // A date range is read as `dates.from` and `dates.to`.
+    const name = tool.inputs.some((i) => i.name === ref) ? ref : ref.replace(/\.(from|to)$/, "");
+    if (names.has(name)) continue;
+    names.add(name);
+    queue.push(...(tool.derived ?? []).filter((d) => d.name === name).flatMap((d) => expressionNames(d.expr) ?? []));
+  }
+  return names;
+}
+
+/** The calls Look up sends and the inputs they read, as they are defined. An Action's call is left out: it gives no answer on the page. */
 export function callsSetup(tool: Pick<Tool, "calls" | "inputs" | "derived">): string {
   const calls = tool.calls
     .filter((c) => !c.write)
@@ -52,26 +68,23 @@ export function callsSetup(tool: Pick<Tool, "calls" | "inputs" | "derived">): st
       mappings: c.mappings,
       pickRow: c.pickRow?.listPath,
       lists: usedLists(tool, c).map(({ name: _name, labelPath: _label, ...rest }) => rest),
-      paginate: c.paginate,
+      paginate: cleanPaginate(c.paginate),
     }));
-  const inputs = tool.inputs.map((i) => ({
+  const read = readNames(tool);
+  const byName = (a: { name: string }, b: { name: string }) => (a.name < b.name ? -1 : 1);
+  const inputs = tool.inputs.filter((i) => read.has(i.name)).sort(byName).map((i) => ({
     name: i.name,
     kind: i.kind,
     ...(i.kind === "toggle" ? { onText: i.onText, offText: i.offText } : {}),
     ...(i.kind === "select-from-call" ? { callId: i.source.callId, listPath: i.source.listPath, valuePath: i.source.valuePath } : {}),
   }));
-  return hash53(stable({ calls, inputs, derived: (tool.derived ?? []).map(({ name, expr }) => ({ name, expr })) }));
+  return hash53(stable({ calls, inputs, derived: (tool.derived ?? []).filter((d) => read.has(d.name)).sort(byName).map(({ name, expr }) => ({ name, expr })) }));
 }
 
-/** The values the lookup runs with. An input only an Action's call reads is left out: typing it changes no answer. */
+/** The values the lookup runs with. An input it does not read is left out: typing it changes no answer. */
 export function valuesSetup(tool: Pick<Tool, "calls" | "inputs" | "derived">, typed: Record<string, string>): string {
-  const names = (write: boolean) => new Set(tool.calls.filter((c) => c.write === write).flatMap(mappingsOf).flatMap((m) => (m.input === undefined ? [] : [m.input.split(".")[0]])));
-  const reads = names(false);
-  const writes = names(true);
-  const derived = (tool.derived ?? []).map((d) => d.expr).join("\n");
-  const actionOnly = (name: string) => writes.has(name) && !reads.has(name) && !new RegExp(`(^|[^\\w])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\w])`).test(derived);
-  const values = Object.entries(resolveInputs(tool as Tool, typed)).filter(([name, value]) => value !== "" && !actionOnly(name.split(".")[0]));
-  return hash53(stable(Object.fromEntries(values)));
+  const read = readNames(tool);
+  return hash53(stable(Object.fromEntries(Object.entries(resolveInputs(tool, typed)).filter(([name, value]) => value !== "" && read.has(name)))));
 }
 
 export function answerSetup(tool: Pick<Tool, "calls" | "inputs" | "derived">, typed: Record<string, string>, env: string | null): AnswerSetup {

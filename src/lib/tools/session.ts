@@ -95,6 +95,8 @@ export interface SessionState {
   answersFrom: AnswersFrom | null;
   /** What the answers on screen were looked up with. Null when there are none, or it is not known. */
   setup?: AnswerSetup | null;
+  /** What was in the input boxes when `setup` was made. Typing goes on in `inputs`. */
+  typed?: Record<string, string>;
   /** The answers were cleared because the tool no longer matches them: Look up gets new ones. */
   changed?: boolean;
   lateAction: string | null;
@@ -300,7 +302,7 @@ export class ToolSession {
   seed(from: SessionState) {
     if (this.state.running) return;
     this.replacePage();
-    this.shownInputs = { ...from.inputs };
+    this.shownInputs = { ...(from.typed ?? from.inputs) };
     this.set({
       inputs: { ...from.inputs },
       results: { ...from.results },
@@ -313,6 +315,7 @@ export class ToolSession {
       stamps: { ...from.stamps },
       answersFrom: from.answersFrom,
       setup: from.setup,
+      typed: from.typed,
       changed: false,
       lateAction: null,
       viewing: from.viewing,
@@ -375,7 +378,7 @@ export class ToolSession {
     // A lookup saved before its setup was kept is taken to be the tool's own.
     const calls = record.setup ?? (tool && callsSetup(tool));
     const setup = tool && calls ? { calls, values: valuesSetup(tool, record.inputs), env: answersFrom.id === undefined ? "unknown" : answersFrom.id } : null;
-    this.set({ setup, changed: false, inputs: { ...record.inputs }, results, sending: [], writes: {}, refreshing: false, startedAt: record.startedAt, stamps: Object.fromEntries(record.results.map((r) => [r.callId, stamp])), viewing: record, recordId: record.id, answersFrom, lateAction: null, pending: [], error: null, stopped: record.stopped, ranAt: null, refreshFailed: [], releasedFrom: null, answersLost: false });
+    this.set({ setup, typed: { ...record.inputs }, changed: false, inputs: { ...record.inputs }, results, sending: [], writes: {}, refreshing: false, startedAt: record.startedAt, stamps: Object.fromEntries(record.results.map((r) => [r.callId, stamp])), viewing: record, recordId: record.id, answersFrom, lateAction: null, pending: [], error: null, stopped: record.stopped, ranAt: null, refreshFailed: [], releasedFrom: null, answersLost: false });
   }
 
   /**
@@ -668,7 +671,7 @@ export class ToolSession {
       const stamps = { ...this.state.stamps, ...Object.fromEntries(run.results.filter((r) => merged.results[r.callId] === r).map((r) => [r.callId, stamp])) };
       // A call that failed kept an answer of the earlier values.
       const setup = answerSetup(tool, before.inputs, deps.environmentId ?? null);
-      this.set({ setup: merged.failed.length > 0 && !sameSetup(before.setup ?? null, setup) ? { ...setup, values: "mixed" } : setup });
+      this.set({ setup: merged.failed.length > 0 && !sameSetup(before.setup ?? null, setup) ? { ...setup, values: "mixed" } : setup, typed: before.inputs });
       this.set({ results: merged.results, refreshing: false, ranAt: Date.now(), startedAt: run.startedAt, stamps, recordId: null, refreshFailed: merged.failed });
       // The new answers only: an old answer kept for a call that failed this time is not a reading of now.
       await this.record(tool, Object.fromEntries(run.results.map((r) => [r.callId, r])), stamp, deps);
@@ -756,7 +759,7 @@ export class ToolSession {
     this.picks.clear();
     const startedAt = new Date().toISOString();
     const setup = answerSetup(tool, rawInputs, deps.environmentId ?? null);
-    this.set({ setup, changed: false, results: {}, sending: [], writes: {}, running: true, startedAt, stamps: {}, answersFrom: { id: deps.environmentId ?? null, name: deps.environmentName }, lateAction: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, refreshing: false, refreshFailed: [], releasedFrom: null, answersLost: false });
+    this.set({ setup, typed: { ...rawInputs }, changed: false, results: {}, sending: [], writes: {}, running: true, startedAt, stamps: {}, answersFrom: { id: deps.environmentId ?? null, name: deps.environmentName }, lateAction: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, refreshing: false, refreshFailed: [], releasedFrom: null, answersLost: false });
     try {
       const run = await runLookup(tool, rawInputs, {
         findRequest: deps.findRequest,

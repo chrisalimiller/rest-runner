@@ -285,6 +285,27 @@ describe("SessionRegistry", () => {
 describe("ToolSession.runAction and retryCall", () => {
   const env = (color: "red" | "none") => ({ id: "e", name: "Prod", vars: [], color }) as never;
 
+  it("reads a lookup saved without its setup, as 0.3.10 did, and refuses one of other calls or typed values", async () => {
+    const s = server();
+    const plain = sampleTool();
+    const tool = { ...plain, calls: plain.calls.map((c) => (c.id === "c-suspend" ? { ...c, mappings: { subscriberId: { call: { callId: "c-subscriber", path: "$.account.id" } } } } : c)) };
+    const { setup, ...old } = (await new ToolSession("t").lookup(tool, depsOf(s.send), { subscriberId: "100234" }))!;
+    expect(setup).toBeTruthy();
+    const deps = { ...depsOf(s.send), environment: env("none"), confirm: async () => true };
+    const act = async (record: LookupRecord, typed?: string) => {
+      const session = new ToolSession("t");
+      session.show(record, [], null, tool);
+      if (typed) session.setInput("subscriberId", typed);
+      return (await session.runAction(tool, "c-suspend", deps))?.state;
+    };
+    const sent = s.sent.length;
+    expect(await act({ ...old, setup: "other" })).toBe("skipped");
+    expect(await act(old, "5")).toBe("skipped");
+    expect(s.sent).toHaveLength(sent);
+    expect(await act(old)).toBe("done");
+    expect(s.sent).toHaveLength(sent + 1);
+  });
+
   it("sends a write call after a lookup, keeps the result, and clears it when the next lookup starts", async () => {
     const s = server();
     const session = new ToolSession("t");

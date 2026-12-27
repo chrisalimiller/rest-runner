@@ -52,7 +52,7 @@ import { getLookup } from "../../lib/tools/lookupStore";
 import { seriesFor } from "../../lib/tools/metricsStore";
 import { refreshBlocker, runInFlight, withRefresh } from "../../lib/tools/refresh";
 import { answersElsewhere, buildSessions, toolSessions, type AnswersFrom, type SessionState, type ToolSession } from "../../lib/tools/session";
-import { answerSetup, callsSetup, sameSetup } from "../../lib/tools/setup";
+import { callsSetup, valuesSetup } from "../../lib/tools/setup";
 import { snapshotFileName, toToolSnapshot } from "../../lib/tools/snapshot";
 import { inputProblems } from "../../lib/tools/inputs";
 import { validateTool } from "../../lib/tools/tools";
@@ -621,20 +621,21 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
   };
 
   /**
-   * Puts the answers looked up while editing on the finished page, when the saved tool still has the calls, inputs and
-   * environment they were looked up with. Answers of another setup, old or new, are cleared.
+   * Puts the answers looked up while editing on the finished page, when the saved tool still sends and reads what they were
+   * looked up with. The page's own answers are cleared only when the edits changed that. Typing another value or using
+   * another environment is no edit: the page then keeps its answers and names their environment, as it does without editing.
    */
   const carryAnswers = (saved: Tool) => {
-    const resolved = resolveToolEnvironment(saved, environments, appEnvironmentId);
-    const envId = resolved.usable ? (resolved.environment?.id ?? null) : resolved.environmentId;
     const has = (s: SessionState) => Object.keys(s.results).length > 0 || s.releasedFrom !== null;
-    const fits = (s: SessionState) => !s.setup || sameSetup(s.setup, answerSetup(saved, s.inputs, envId));
+    const values = (t: Tool, s: SessionState) => valuesSetup(t, s.typed ?? s.inputs);
+    const fits = (s: SessionState) => !s.setup || (s.setup.calls === callsSetup(saved) && s.setup.values === values(saved, s));
     if (has(buildState) && !buildState.running && fits(buildState)) {
       session.seed(buildState);
       return;
     }
     const used = session.getState();
-    if (has(used) || used.running ? !fits(used) : has(buildState) && !fits(buildState)) session.outdate({ ...used.inputs, ...buildState.inputs });
+    const edited = callsSetup(saved) !== callsSetup(tool) || values(saved, used) !== values(tool, used);
+    if (has(used) || used.running ? edited && !fits(used) : has(buildState) && !fits(buildState)) session.outdate({ ...used.inputs, ...buildState.inputs });
   };
 
   const handleSaveAndFinish = () => {

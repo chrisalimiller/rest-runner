@@ -386,12 +386,12 @@ A tool's page uses a single **12-column grid** with optional **sections** and **
 Press **Edit** and the same page gets handles. There is no separate builder. Edits are kept in a draft until you finish.
 
 - **Save and finish** saves the tool and goes back to using it. It is off while something must be fixed, and a line says what.
-- The answers go with you to the finished page only while the saved tool still sends and reads the same: the requests, values, **Write call**, lists and picks, the typed inputs and the environment. Otherwise the page is cleared and says to press **Look up**, and an Action button does not send values from answers of another setup. A new name, label, layout or colour rule keeps the answers.
+- The answers go with you to the finished page only while the saved tool still sends and reads the same: the requests, values, **Write call**, lists, picks and the inputs a lookup reads. Otherwise the page is cleared and says to press **Look up**. A new name, label, layout or colour rule keeps the answers, and so does an input that only an Action button uses. Typing another value or switching the environment also keeps them, but an Action button then does not send values from those answers until you look up again.
 - **Discard** drops the edits. A notice offers **Undo**, which brings them back.
 - Switching to another tool or section keeps your edits. Closing the tool's tab asks whether to save, discard or keep editing.
 - **Settings** is at the top right (see [Tool settings](#tool-settings)).
 
-The page starts from the latest saved lookup, so nothing is sent when you press **Edit**. With no saved lookup (or with **Keep recent lookups** off), type the inputs and press **Look up**. Looking up here sends only read calls. Write calls are never sent while editing, and Action buttons do nothing. Nothing looked up here is saved to history. On a coloured environment the button names the environment, and a production environment asks first.
+The page starts from the answers on screen, or else the latest saved lookup, so nothing is sent when you press **Edit**. With no saved lookup (or with **Keep recent lookups** off), type the inputs and press **Look up**. Looking up here sends only read calls. Write calls are never sent while editing, and Action buttons do nothing. Nothing looked up here is saved to history. On a coloured environment the button names the environment, and a production environment asks first.
 
 ### Answers you can add
 
@@ -400,7 +400,7 @@ The list on the left shows each call with the fields of its answer.
 - **Add a field:** click it, press Enter on it, or drag it onto the page. A plain value joins the selected block when it fits. Otherwise it becomes a new block.
 - **Add a list or an object:** a list becomes a **Table**, an object becomes a **Fields** block.
 - A field already on the page says **on page**. **Filter fields** narrows the list, and **Show more** brings in the rest of a long one.
-- A name that holds a known secret is shown masked, is not found by typing the secret and cannot be added, also not inside an object or a table added whole. **Filter fields** searches the whole answer; after 100 matches, **Show more matches** brings in the next.
+- A name that holds a known secret is shown masked, is not found by typing the secret and cannot be added, also not inside an object or a table added whole. A secret shorter than 8 characters, such as `test`, only counts when it is the whole name, so `latest` and `testId` stay usable. **Filter fields** searches the whole answer; after 100 matches, **Show more matches** brings in the next.
 - Each call's ⋯ menu has **Call settings…**, **Pick from JSON**, **Move up**, **Move down**, **Suggest views…**, **Open request** and **Remove call**. A call whose request was deleted offers **Choose another request** instead of **Open request**.
 - **Add another request** adds a call from your saved requests and examples. The panel stays open so you can add more. You can also drag a request from it into the list.
 - **Edit inputs** opens the tool's inputs.
