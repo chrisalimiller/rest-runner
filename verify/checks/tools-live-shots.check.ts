@@ -135,7 +135,7 @@ for (const theme of ["light", "dark"] as const) {
       const isOld = (await oldBuildRadio.count()) > 0;
       if (isOld) {
         await oldBuildRadio.click();
-        await app.root.getByRole("button", { name: "Run with sample", exact: true }).click();
+        await app.root.getByRole("button", { name: "Look up", exact: true }).click();
         if (size.height === 600) await app.root.getByRole("tab", { name: "Page" }).click();
         await expect(app.root.getByText("Ada Lovelace")).toBeVisible();
         await settleAnimations(app.page);
@@ -184,7 +184,7 @@ for (const theme of ["light", "dark"] as const) {
       await settleAnimations(app.page);
       await app.shot(`no-lookup-${suffix}`);
 
-      const runBtn = app.root.getByRole("button", { name: /^(Look up|Run with sample)$/ }).first();
+      const runBtn = app.root.getByRole("button", { name: /^Look up$/ }).first();
       await runBtn.click();
       const pageTab = app.root.getByRole("tab", { name: "Page" });
       if ((await pageTab.count()) > 0 && (await pageTab.isVisible())) await pageTab.click();

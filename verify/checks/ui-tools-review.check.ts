@@ -42,7 +42,7 @@ test("leaving the page drops the sample question and keeps the work in Connect",
   await connect.getByRole("button", { name: /Fields$/ }).click();
   const path = connect.getByPlaceholder(/type a path/);
   await path.fill("$.unfinished");
-  const run = connect.getByRole("button", { name: "Run with sample on Production" });
+  const run = connect.getByRole("button", { name: "Look up on Production" });
   await run.press("Enter");
   await expect(app.page.getByRole("dialog", { name: question })).toBeVisible();
   await app.page.keyboard.press("Escape");

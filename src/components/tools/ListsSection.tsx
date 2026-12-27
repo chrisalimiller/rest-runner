@@ -29,7 +29,7 @@ export function ListsSection({ tool, call, result, onChange }: Props) {
     <div className="call-lists" role="group" aria-label={`Lists in ${call.name}`}>
       <h5>Lists</h5>
       {outline.nodes.length === 0 && outline.suggestions.length === 0 && (
-        <p className="small muted">{hasSample ? "The sample response has no lists." : "Run with sample to find the lists in the response."}</p>
+        <p className="small muted">{hasSample ? "The answer has no lists." : "Look up to find the lists in the answer."}</p>
       )}
       {outline.nodes.length > 0 && (
         <ul className="list-tree">
@@ -40,7 +40,7 @@ export function ListsSection({ tool, call, result, onChange }: Props) {
       )}
       {outline.suggestions.length > 0 && (
         <div className="list-found">
-          <span className="muted small">Found in the sample:</span>
+          <span className="muted small">Found in the answer:</span>
           {outline.suggestions.map((f) => (
             <button key={f.path} type="button" className="link-btn small" onClick={() => add(f)} title={`Add the list at ${f.path}`}>
               + {f.name} ({f.size})
@@ -76,8 +76,8 @@ function ListItem({ tool, call, node, onChange, onAdd }: { tool: Tool; call: Too
     <li className="list-card">
       <div className="list-head">
         <input className="list-name" type="text" value={list.name} aria-label="List name" onChange={(e) => patch({ name: e.target.value })} spellCheck={false} />
-        <span className="muted small list-size" title={found ? `Read from ${list.path || "$"}` : "This path is not a list in the sample response"}>
-          {found ? `${found.size} ${found.size === 1 ? "item" : "items"}` : "not in sample"}
+        <span className="muted small list-size" title={found ? `Read from ${list.path || "$"}` : "This path is not a list in the answer"}>
+          {found ? `${found.size} ${found.size === 1 ? "item" : "items"}` : "not in the answer"}
         </span>
         <button type="button" className="icon-btn" aria-label={`Remove list ${list.name}`} title="Remove this list. Values that read it show as missing." onClick={() => onChange(removeList(tool, call.id, list.id))}>
           <TrashIcon />

@@ -62,7 +62,7 @@ test("Connect asks before keyboard activation sends a sample to the locked envir
   await app.page.getByRole("region", { name: "Person settings" }).getByRole("button", { name: "More", exact: true }).click();
   const connect = app.page.getByRole("dialog", { name: "Connect fields block" });
   await connect.getByRole("button", { name: /Fields$/ }).click();
-  const run = connect.getByRole("button", { name: /^Run with sample/ });
+  const run = connect.getByRole("button", { name: /^Look up/ });
   await run.press("Enter");
   const confirm = app.page.getByRole("dialog", { name: /^Look up.*Production/ });
   await expect.poll(async () => (await confirm.isVisible()) || api.calls.length > 0).toBe(true);

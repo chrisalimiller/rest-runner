@@ -77,8 +77,8 @@ describe("the Transform section", () => {
     expect(html).toContain("3 → 2");
   });
 
-  it("says to run with sample when there are no sample items", () => {
-    expect(render([failed], [])).toContain("Run with sample");
+  it("says to look up when there are no items", () => {
+    expect(render([failed], [])).toContain("Look up to see how many items are left.");
   });
 });
 

@@ -846,7 +846,7 @@ export class SessionRegistry {
 
 /** Use mode's sessions. They belong to the app, so a lookup goes on whatever page is open. */
 export const toolSessions = new SessionRegistry();
-/** Build mode has its own (sample inputs and Run with sample answers), so they never mix with Use mode's. */
+/** Editing has its own (its inputs and the answers it looks up), so they never mix with the ones of using the tool. */
 export const buildSessions = new SessionRegistry();
 
 /** The rows a pending pick-a-row call (or, with `listId`, one list of a call) is offering, if any. */

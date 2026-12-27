@@ -141,7 +141,7 @@ describe("Connect dialog with lists", () => {
   const customer = { devices: [{ model: "Pixel 9", imei: "3501" }, { model: "iPad", imei: "3502" }] };
   const readsList = () => pickMappingPath(sampleTool(), "c-account", "accountId", "c-devices", customer, "$.devices[0].imei");
 
-  it("asks which item a value reads, with the breadcrumb and what the sample gives", () => {
+  it("asks which item a value reads, with the breadcrumb and what the answer gives", () => {
     const t = readsList();
     const listId = t.calls.find((c) => c.id === "c-devices")!.lists![0].id;
     const state = stateOf([done("c-devices", customer)]);
@@ -151,7 +151,7 @@ describe("Connect dialog with lists", () => {
     expect(html).toContain("Same as the list (row you pick)");
     for (const label of ["The row I pick", "First", "Last", "Row number", "First where…", "All, joined", "How many"]) expect(html).toContain(label);
     expect(html.replace(/<[^>]+>/g, "")).toContain("Devices › Devices › row you pick › imei");
-    expect(html.replace(/<[^>]+>/g, "")).toContain("Sample: 3502");
+    expect(html.replace(/<[^>]+>/g, "")).toContain("From the answer: 3502");
   });
 
   it("explains why a value cannot be read yet", () => {

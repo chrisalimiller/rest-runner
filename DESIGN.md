@@ -181,7 +181,7 @@ Cool grey ground, one blue, one green, and a status rainbow that always carries 
 
 ### Primary
 - **Focus Blue** (dark `#2f81f7` fill, `#4493f8` as text/ring; light `#1f5fd0` fill, `#1a53b8` as text/ring): selection, focus ring, URL bar focus, links, the active-row inset stripe. `--accent-fg` is the readable text/ring form. Dark `#4493f8` is 6.1:1 on the canvas; light `#1a53b8` is 6.01:1 on the canvas and 5.47:1 on inset. The dialog segmented control fills its selected segment with a neutral, not accent.
-- **Send Green** (dark `#238636`, hover `#2ea043`; light `#1a7f37`, hover `#166b2e`): actions that send requests now, and only those: Send, Look up, Run with sample and Run, with white text (4.63:1 dark, 5.08:1 light). Everything else (Save, New tool, Done and Close, dialog confirms) is secondary. The Cancel state turns it to Danger Fill.
+- **Send Green** (dark `#238636`, hover `#2ea043`; light `#1a7f37`, hover `#166b2e`): actions that send requests now, and only those: Send, Look up and Run, with white text (4.63:1 dark, 5.08:1 light). Everything else (Save, New tool, Done and Close, dialog confirms) is secondary. The Cancel state turns it to Danger Fill.
 
 ### Secondary (brand)
 - **Brand Purple** (dark `#bc8cff`; light `#6f3fc9`): the mark's braces, the hyphen in `rest-runner`, the pinned-tab active ring, and the Start/Schedule flow nodes. 7.5:1 dark, 5.5:1 light on canvas.
@@ -356,7 +356,7 @@ Quiet and compact. Every interactive element has a hover, a keyboard focus ring 
 - **Do** play exits for overlays with `useExitTransition` (a closing `data-state` on an inert copy) and use `Collapse` for small always-mounted content.
 - **Do** keep the brand mark at least 20px tall and the runner `--text` coloured.
 - **Do** use mono for data and tabular numerals for counts.
-- **Do** keep Send Green for actions that send requests now (Send, Look up, Run with sample, Run). Everything else uses secondary.
+- **Do** keep Send Green for actions that send requests now (Send, Look up, Run). Everything else uses secondary.
 
 ### Don't:
 - **Don't** use `--brand` for HTTP PATCH, or `--patch` for brand elements.
