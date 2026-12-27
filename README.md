@@ -20,13 +20,15 @@ The window has two pages, switched at the top or with `Ctrl/Cmd + 1` and `2`. Th
 ### Requests
 Build a request with params, auth, headers, a body and optional scripts (one row of tabs under the URL), with `{{placeholders}}`, and read the response next to it, including the exact request that was sent. The response is Pretty or Raw, with a Beautify button for Raw. A Save bar appears when a request has unsaved changes. Keep requests in collections and folders, open several as tabs, import a cURL command, or collections and environments from Postman, Insomnia, Bruno or a .env file.
 
+See where a saved request is used and open its suite case, flow step or tool call from there. Use **Use this request in…** to add another link.
+
 ### Batch runs from a CSV
 Write the request once with `{{column}}` placeholders, pick a CSV, choose how many run at once and how long to pause, and results stream in as they arrive. Export an HTML or CSV report, or a Python/Bash script to run it without the app.
 
 <p align="center"><img src="docs/images/batch.png" alt="A batch run: five CSV rows sent, all passed, with the selected row's values shown on the right" width="760"></p>
 
 ### Test suites
-Ordered test cases with no-code assertions (status, time, headers, JSON paths) and optional JavaScript scripts using the `rr` API. A suite can run once per CSV row. See [docs/testing.md](docs/testing.md).
+Ordered test cases with no-code assertions (status, time, headers, JSON paths) and optional JavaScript scripts using the `rr` API. A case can have its own request or link to a saved one and override individual parts. A suite can run once per CSV row. See [docs/testing.md](docs/testing.md).
 
 <p align="center"><img src="docs/images/testing.png" alt="A suite with assertions and the results of its last run" width="760"></p>
 
@@ -36,7 +38,7 @@ Chain cases, suites and saved requests with branches, loops, retries and schedul
 <p align="center"><img src="docs/images/flows.png" alt="A flow on the Map that ran a suite and then a request, with each step's result" width="760"></p>
 
 ### Tools
-Turn saved requests into small lookup pages: type an ID, press Look up, and see the answers of several requests side by side. Start from a single saved request, or build a page from blocks:
+Turn saved requests into small lookup pages. Type an ID, press **Look up**, and see the answers of several requests side by side. Press **Edit** to add blocks and fields using live answers on the same page.
 
 - **Response views.** Tables (sortable, filterable, with expandable rows), fields, numbers, status badges, line, bar and area charts, text and images. CSV and XML responses read as data, and a call can follow API pagination.
 - **Dashboard layout.** Size blocks on a 12-column grid and group them into collapsible sections or tabs.
