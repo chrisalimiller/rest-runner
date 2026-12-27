@@ -465,6 +465,30 @@ it("a running run masks a secret that is new since its start, and the old one it
   expect(all).not.toContain(second);
 });
 
+it("masks a new query credential in earlier pieces even with non-Latin letters and JSON escapes", async () => {
+  const token = '確認"試験\n東京-שיר';
+  const first = suiteRecord(suite("quoted", { caseId: "a", notes: [token, JSON.stringify(token), encodeURIComponent(token)] }));
+  await appendPieces({ ...first, state: { at: "running" }, listings: () => [] });
+  const request = { method: "GET" as const, url: "https://api.test?api_key=" + encodeURIComponent(token), headers: [] };
+  const next = suiteRecord(suite("quoted", { caseId: "b", outcome: { request, sentAt: date(), ok: false, error: "closed", durationMs: 1 } }));
+  await appendPieces({ ...next, listings: () => [] });
+  const items = (await readRun("quoted"))!.items as CaseResult[];
+  expect(items[0].notes).toEqual([SECRET_MASK, JSON.stringify(SECRET_MASK), SECRET_MASK]);
+});
+
+it("flushes a megabyte of multibyte results before the two second timer", async () => {
+  const { head, items } = suiteRecord(suite("wide", { notes: ["界".repeat(360_000)] }));
+  const counts = { unit: "case runs" as const, passed: 1, failed: 0, planned: 1 };
+  const writer = new RunWriter(head, counts, { listings: () => [] });
+  try {
+    await vi.waitFor(async () => expect((await readRun("wide"))?.items).toHaveLength(0));
+    writer.add(items[0], counts);
+    await vi.waitFor(async () => expect((await readRun("wide"))?.items.length).toBe(1), { timeout: 1200 });
+  } finally {
+    await writer.discard();
+  }
+});
+
 it("a new token is looked for in every earlier piece, and only those that hold it are written again", async () => {
   const { head } = suiteRecord(suite("tokens"));
   const add = (caseId: string, token: string, note: string) => {

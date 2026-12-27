@@ -60,7 +60,6 @@ interface Entry {
   controller: AbortController;
   pending: (() => LiveRun["view"]) | null;
   timer: ReturnType<typeof setTimeout> | undefined;
-  settled: boolean;
 }
 
 const VIEW_MS = 150;
@@ -68,6 +67,7 @@ const VIEW_MS = 150;
 const KEEP_ENDED = 10;
 
 const entries = new Map<string, Entry>();
+const pending = new Set<Entry>();
 const listeners = new Set<() => void>();
 let snapshot: readonly LiveRun[] = [];
 
@@ -95,7 +95,8 @@ export function start<K extends RunKind>(job: RunJob<K>): string | null {
   if (entries.get(job.item)?.run.running) return null;
   const id = newId();
   const controller = new AbortController();
-  const entry: Entry = { run: { id, kind: job.kind, item: job.item, name: job.name, running: true, view: job.view } as LiveRun, controller, pending: null, timer: undefined, settled: false };
+  const entry: Entry = { run: { id, kind: job.kind, item: job.item, name: job.name, running: true, view: job.view } as LiveRun, controller, pending: null, timer: undefined };
+  pending.add(entry);
   entries.delete(job.item);
   entries.set(job.item, entry);
   const scripts = createWorkerScriptRunner();
@@ -122,10 +123,10 @@ export function start<K extends RunKind>(job: RunJob<K>): string | null {
   const settle = () => {
     flush(entry);
     scripts.dispose();
-    entry.settled = true;
+    pending.delete(entry);
     if (job.brief && entries.get(job.item) === entry) entries.delete(job.item);
     // One that could not be saved exists only here.
-    const ended = [...entries].filter(([, e]) => e.settled && !e.run.view.saveError);
+    const ended = [...entries].filter(([, e]) => !pending.has(e) && !e.run.view.saveError);
     for (const [item] of ended.slice(0, Math.max(0, ended.length - KEEP_ENDED))) entries.delete(item);
     entry.run = { ...entry.run, running: false } as LiveRun;
     changed();
@@ -156,7 +157,7 @@ export function running(): LiveRun[] {
 
 /** Runs that a restart would cut off: also those that are only being saved. */
 export function unsettled(): LiveRun[] {
-  return [...entries.values()].filter((e) => !e.settled).map((e) => e.run);
+  return [...pending].map((e) => e.run);
 }
 
 export function subscribe(listener: () => void): () => void {
@@ -176,7 +177,8 @@ export function runSaved(kind: RunKind): void {
 }
 
 export function resetRunsForTests(): void {
-  for (const e of entries.values()) e.controller.abort();
+  for (const e of pending) e.controller.abort();
+  pending.clear();
   entries.clear();
   changed();
 }

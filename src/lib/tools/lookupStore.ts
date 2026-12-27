@@ -1,4 +1,4 @@
-import { listing, lookupRecord, OWN_STEP, type RunHead, type RunItems, type StoredListing } from "../runs/record";
+import { listing, lookupRecord, OWN_STEP, type RunHead, type RunItems, type RunValues, type StoredListing } from "../runs/record";
 import { appendPieces, deleteRuns, listListings, readRun, runIdsOf } from "../runs/runStore";
 import { base64ToBytes, lossyText, textOnly } from "../responseBody";
 import type { ResponseResult } from "../types";
@@ -109,11 +109,12 @@ export function lookupListings(head: RunHead): StoredListing[] {
 }
 
 /** With `keepHistory` false (the tool's keep-nothing switch) nothing is written. Returns whether it was saved. */
-export async function saveLookup(live: LookupRecord, keepHistory = true): Promise<boolean> {
+export async function saveLookup(live: LookupRecord, keepHistory = true, environment?: RunValues): Promise<boolean> {
   if (!keepHistory) return false;
   const record = trimLookup(live);
   await appendPieces({
     ...lookupRecord(record),
+    environment,
     whole: true,
     listings: lookupListings,
     // A sample can be older than runs are kept. Its days begin with the import.

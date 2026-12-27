@@ -74,7 +74,7 @@ import { sendItem, sendJob, type SendAnswer } from "./lib/runs/jobs/send";
 import { onRunSaved, runSaved, stop, watch } from "./lib/runs/registry";
 import { onRunsRemoved } from "./lib/runs/runStore";
 import { startRun } from "./lib/runs/startRun";
-import { clearSends, getSend, listSends, listSendsOf, MAX_HISTORY, moveHistory, saveSend } from "./lib/sendStore";
+import { clearSends, EARLIER_SENDS_PAGE, getSend, listSends, listSendsOf, MAX_HISTORY, moveHistory, saveSend } from "./lib/sendStore";
 import { csvPlaceholderMarkers } from "./lib/batchContext";
 import { maskSentUrl, requestTarget, resolvedUrl, type RequestTarget } from "./lib/requestSummary";
 import { certificatesForExport } from "./lib/certificatesFile";
@@ -323,8 +323,9 @@ export default function App({ active = true, shell, command }: Props) {
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
   /** Sends that are not in the store yet, by id, and whether saving one failed. */
-  const unsavedSends = useRef(new Map<string, { entry: HistoryEntry; failed?: true }>());
-  const [sendsOf, setSendsOf] = useState<{ requestId: string; list: HistoryEntry[] }>({ requestId: "", list: [] });
+  const unsavedSends = useRef(new Map<string, { entry: HistoryEntry; context?: SendAnswer["context"]; failed?: true }>());
+  const [sendsOf, setSendsOf] = useState<{ requestId: string; list: HistoryEntry[]; hasMore: boolean }>({ requestId: "", list: [], hasMore: false });
+  const [sendsLimit, setSendsLimit] = useState(EARLIER_SENDS_PAGE);
   const [scriptState, setScriptState] = useState(() => initScriptVars(load<Vars>(SCRIPT_VARS_KEY, {}, isStringRecord)));
   const scriptRef = useRef(scriptState);
   const scriptVars = scriptState.vars;
@@ -481,11 +482,15 @@ export default function App({ active = true, shell, command }: Props) {
   const sendVars = useMemo(() => ({ ...envVars, ...scriptVars }), [envVars, scriptVars]);
   const located = useMemo(() => locate(collections, def.id), [collections, def.id]);
   const savedVersion = savedVersionOf(def, collections);
+  useEffect(() => setSendsLimit(EARLIER_SENDS_PAGE), [def.id]);
   useEffect(() => {
     let live = true;
-    listSendsOf(def.id).then((list) => live && setSendsOf({ requestId: def.id, list }), () => {});
+    listSendsOf(def.id, sendsLimit + 1).then(
+      (list) => live && setSendsOf({ requestId: def.id, list: list.slice(0, sendsLimit), hasMore: list.length > sendsLimit }),
+      () => {},
+    );
     return () => void (live = false);
-  }, [def.id, history]);
+  }, [def.id, history, sendsLimit]);
   const isDirty = !savedVersion || JSON.stringify(savedVersion) !== JSON.stringify(def);
   const crumbs =
     located?.kind === "request" || located?.kind === "example"
@@ -499,12 +504,12 @@ export default function App({ active = true, shell, command }: Props) {
     // Cleared while it was being saved.
     if (!unsavedSends.current.has(entry.id)) return;
     if (ok) unsavedSends.current.delete(entry.id);
-    else unsavedSends.current.set(entry.id, { entry, failed: true });
+    else unsavedSends.current.set(entry.id, { entry, context: unsavedSends.current.get(entry.id)?.context, failed: true });
     recordStore("history", ![...unsavedSends.current.values()].some((w) => w.failed));
   };
-  const keepSend = (entry: HistoryEntry) => {
-    unsavedSends.current.set(entry.id, { entry });
-    void saveSend(entry).then(() => true, () => false).then((ok) => {
+  const keepSend = (entry: HistoryEntry, context?: SendAnswer["context"]) => {
+    unsavedSends.current.set(entry.id, { entry, context });
+    void saveSend(entry, context).then(() => true, () => false).then((ok) => {
       sendSaved(entry, ok);
       if (ok) runSaved("send");
     });
@@ -515,7 +520,7 @@ export default function App({ active = true, shell, command }: Props) {
     tabs: () => fitTabs(tabsRef.current, (value) => save(TABS_KEY, value)),
     // Saving takes a moment. When it worked, the notice goes away then.
     history: () => {
-      for (const { entry } of unsavedSends.current.values()) keepSend(entry);
+      for (const { entry, context } of unsavedSends.current.values()) keepSend(entry, context);
       return unsavedSends.current.size === 0;
     },
     scriptVars: () => save(SCRIPT_VARS_KEY, scriptVars),
@@ -574,7 +579,10 @@ export default function App({ active = true, shell, command }: Props) {
     const goesOn = isBatchRunning(t);
     const dirty = isUnsaved(t);
     applyTabs((s) => closeTab(s, id, displayOrder(s.tabs, collections), isUnsaved));
-    if (dirty) toast.show({ message: `Closed ${tabName(t)} with unsaved changes`, onUndo: () => applyTabs((s) => reopenClosed(s, id, t.def)) });
+    if (dirty) toast.show({
+      message: `Closed ${tabName(t)} with unsaved changes${goesOn ? ". The CSV run goes on." : ""}`,
+      onUndo: () => applyTabs((s) => reopenClosed(s, id, t.def)),
+    });
     else if (goesOn) toast.show({ message: `The CSV run of ${tabName(t)} goes on`, action: { label: "Show", onAction: () => applyTabs((s) => reopenClosed(s, id)) } });
   };
   /** Applies a bulk close and returns the ids it removed with the way to put them back. */
@@ -855,7 +863,10 @@ export default function App({ active = true, shell, command }: Props) {
   useEffect(() => {
     void (async () => {
       // Those of an earlier version are on screen already, and stay there if they can not be moved.
-      await moveHistory().catch(() => history.forEach((entry) => unsavedSends.current.set(entry.id, { entry })));
+      await moveHistory().catch(() => {
+        history.forEach((entry) => unsavedSends.current.set(entry.id, { entry }));
+        notify("Could not move history to saved runs. The app will try again next time it opens.");
+      });
       const stored = await refreshSends();
       for (const [tabId, row] of Object.entries(restoredSends(tabsRef.current.tabs, stored))) {
         const h = await getSend(row.id);
@@ -926,13 +937,13 @@ export default function App({ active = true, shell, command }: Props) {
         start = startSend(scriptRef.current);
         return scriptRef.current.vars;
       },
-      onAnswer: ({ outcome, entry, vars, changes }: SendAnswer) => {
+      onAnswer: ({ outcome, entry, context, vars, changes }: SendAnswer) => {
         if (changes) commitScriptVars(applySendChanges(scriptRef.current, start, changes));
         const scripts = entry.preScript || entry.postScript ? { pre: entry.preScript, post: entry.postScript } : null;
         const { tabs, closed } = tabsRef.current;
         if ([...tabs, ...closed].some((t) => t.id === tabId))
           patchRuntime(tabId, { runEnvironment: environment, scriptRun: scripts, scriptVarsAfter: scripts ? vars : undefined, outcome, outcomeIsSample: false, sampleLabel: undefined, sentDef: entry.def, shownHistoryId: entry.id });
-        unsavedSends.current.set(entry.id, { entry });
+        unsavedSends.current.set(entry.id, { entry, context });
         setHistory((h) => [entry, ...h].slice(0, MAX_HISTORY));
       },
       onSaved: sendSaved,
@@ -1088,17 +1099,21 @@ export default function App({ active = true, shell, command }: Props) {
     unsavedSends.current.clear();
     setHistory([]);
     try {
-      const { count, undo } = await clearSends();
-      const total = count + waiting.filter(([, w]) => w.failed).length;
+      const cleared = await clearSends();
+      const total = cleared.count + waiting.filter(([, w]) => w.failed).length;
       if (total === 0) return notify("History is already empty.");
       toast.show({
         message: `Cleared ${total} ${total === 1 ? "send" : "sends"} from history`,
         onUndo: () => {
-          for (const [, w] of waiting) if (w.failed) keepSend(w.entry);
-          void undo().then(() => runSaved("send"), () => notify("Could not bring back the history."));
+          for (const [, w] of waiting) if (w.failed) keepSend(w.entry, w.context);
+          cleared.undo();
+          runSaved("send");
         },
+        onExpire: () => void cleared.commit().catch(() => notify("Could not clear all sends from history. The rest are back in the list.")),
       });
     } catch {
+      for (const [id, send] of waiting) unsavedSends.current.set(id, send);
+      setHistory((now) => [...now, ...history.filter((h) => !now.some((other) => other.id === h.id))].slice(0, MAX_HISTORY));
       notify("Could not clear the history.");
       void refreshSends().catch(() => {});
     }
@@ -1511,7 +1526,9 @@ export default function App({ active = true, shell, command }: Props) {
     ) : undefined;
   // The store's are complete for this request. One of this session may not be in it yet.
   const olderSends = sendsOf.requestId === def.id ? sendsOf.list : [];
-  const requestSends = [...history.filter((h) => !olderSends.some((o) => o.id === h.id)), ...olderSends];
+  const olderIds = new Set(olderSends.map((o) => o.id));
+  const requestSends = [...history.filter((h) => !olderIds.has(h.id)), ...olderSends];
+  const moreSends = sendsOf.requestId === def.id && sendsOf.hasMore;
   const sends = earlierSends(requestSends, runs.filter((r) => !runDelete.hidden.has(r.id)), def);
   const openBatch = () => {
     // A batch belongs to its tab, so the tab must not be replaced as a preview.
@@ -1846,6 +1863,8 @@ export default function App({ active = true, shell, command }: Props) {
                     currentId={shownHistoryId}
                     envName={activeEnv?.name}
                     history={requestSends}
+                    hasMore={moreSends}
+                    onShowMore={() => setSendsLimit((n) => n + EARLIER_SENDS_PAGE)}
                     onOpen={(item) => (item.kind === "send" ? void openSend(item.entry) : setOpenRun(item.run.id))}
                   />
                 ) : undefined

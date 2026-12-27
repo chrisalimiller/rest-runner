@@ -67,6 +67,28 @@ it("keeps the request as typed, the answer cut to 32 KB, and lists it without th
   await vi.waitFor(() => expect(watch(sendItem("t1"))).toBeUndefined());
 });
 
+it("keeps Basic auth placeholders and masks the resolved header in the answer", async () => {
+  const value = crypto.randomUUID();
+  const echo = btoa("sample:" + value);
+  server.body = "Basic " + echo;
+  const auth = { type: "basic" as const, username: "sample", password: "{{pass}}" };
+  expect(await send("t1", def({ auth }), { pass: value })).toBe(true);
+  const saved = await getSend(answers[0].entry.id);
+  expect(saved!.def.auth).toEqual(auth);
+  expect(saved!.response!.body.includes(echo)).toBe(false);
+});
+
+it("keeps query API key placeholders and masks a custom query param echoed in the answer", async () => {
+  const value = crypto.randomUUID();
+  server.body = JSON.stringify({ echoed: value });
+  const auth = { type: "apikey" as const, key: "app_id", value: "{{key}}", addTo: "query" as const };
+  expect(await send("t1", def({ auth }), { key: value })).toBe(true);
+  const saved = await getSend(answers[0].entry.id);
+  expect(saved!.def.auth).toEqual(auth);
+  expect(saved!.url.includes(value)).toBe(false);
+  expect(saved!.response!.body.includes(value)).toBe(false);
+});
+
 it("sends once for each tab at a time, and Cancel ends only that one", async () => {
   server.hold = true;
   const first = send("t1", def({ url: "https://api.test/one" }));
@@ -91,15 +113,32 @@ it("moves the old history over, and its 30 days begin then", async () => {
   expect((await listSends()).map((h) => h.id)).toEqual(["new", "old"]);
 });
 
-it("clears every send, and Undo brings them back", async () => {
+it("moves later sends even if an old duration is invalid", async () => {
+  stored.set("rest-runner.history", JSON.stringify([{ ...old("new", 1), durationMs: "bad" }, old("old", 2)]));
+  await moveHistory();
+  expect((await listSends()).map((h) => h.id)).toEqual(["new", "old"]);
+  expect((await getSend("new"))?.durationMs).toBeUndefined();
+});
+
+it("keeps the order of three sends with the same timestamp", async () => {
+  const first = old("a", 1);
+  stored.set("rest-runner.history", JSON.stringify([first, { ...first, id: "b" }, { ...first, id: "c" }]));
+  await moveHistory();
+  expect((await listSends()).map((h) => h.id)).toEqual(["a", "b", "c"]);
+});
+
+it("hides cleared sends until commit, and Undo brings them back without rewriting", async () => {
   stored.set("rest-runner.history", JSON.stringify([old("old", 40)]));
   await moveHistory();
   await send("t1", def());
   const before = await listSends();
-  const { count, undo } = await clearSends();
-  expect(count).toBe(2);
+  const cleared = await clearSends();
+  expect(cleared.count).toBe(2);
   expect(await listRunPage()).toEqual([]);
-  await undo();
+  cleared.undo();
   await trimRuns();
   expect(await listSends()).toEqual(before);
+  const again = await clearSends();
+  await again.commit();
+  expect(await listRunPage()).toEqual([]);
 });

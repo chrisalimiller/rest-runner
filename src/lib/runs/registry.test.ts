@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resetRunsForTests, running, start, stop, subscribe, watch, type RunHandle, type RunJob } from "./registry";
+import { resetRunsForTests, running, start, stop, subscribe, unsettled, watch, type RunHandle, type RunJob } from "./registry";
 import { startRun } from "./startRun";
 import type { SuiteView } from "./jobs/suite";
 import type { ProductionAsk } from "../productionGuard";
@@ -109,4 +109,17 @@ describe("startRun", () => {
     startRun(job("suite:b").job, { ask: false });
     expect(running()).toHaveLength(2);
   });
+});
+
+it("still warns when a new run finishes saving before the previous one", async () => {
+  const a = job();
+  const b = job();
+  const first = start(a.job);
+  a.handle().end(view({ running: false }));
+  start(b.job);
+  b.handle().end(view({ running: false }));
+  b.settle();
+  await vi.waitFor(() => expect(unsettled().map((r) => r.id)).toEqual([first]));
+  a.settle();
+  await vi.waitFor(() => expect(unsettled()).toEqual([]));
 });

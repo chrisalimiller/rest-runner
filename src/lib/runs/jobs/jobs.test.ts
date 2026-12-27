@@ -236,7 +236,7 @@ describe("a flow run", () => {
       ["run-request", "cancelled", undefined],
     ]);
     expect(run.stepList[1].rowOutcomes).toMatchObject([{ row: 0, result: "passed" }]);
-    expect(await listFlowRuns()).toMatchObject([{ id, broken: CLOSED, passedSteps: 1 }]);
+    expect(await listFlowRuns()).toMatchObject([{ id, broken: CLOSED, steps: run.stepList.length, passedSteps: 1 }]);
   });
 
   it("cut off inside a suite step keeps the cases that were done", async () => {
