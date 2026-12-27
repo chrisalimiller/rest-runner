@@ -23,7 +23,6 @@ import type {
   BlockField,
   CallResult,
   FormatRule,
-  RuleOp,
   Tool,
   ToolBlock,
   ToolCall,
@@ -697,12 +696,14 @@ export function dropSlotAtEnd(tool: Tool, sectionId?: string): DropTarget {
 
 // ---- "Turn red" quick rule helper -------------------------------------------
 
-export type TurnRedOp = "" | "lt" | "gt" | "eq" | "ne" | "contains" | "empty";
+export type TurnRedOp = "" | "lt" | "lte" | "gt" | "gte" | "eq" | "ne" | "contains" | "empty";
 
 export const TURN_RED_OPS: readonly { op: TurnRedOp; label: string; needsValue: boolean }[] = [
   { op: "", label: "Never", needsValue: false },
   { op: "lt", label: "below", needsValue: true },
+  { op: "lte", label: "at most", needsValue: true },
   { op: "gt", label: "above", needsValue: true },
+  { op: "gte", label: "at least", needsValue: true },
   { op: "eq", label: "equals", needsValue: true },
   { op: "ne", label: "not equal to", needsValue: true },
   { op: "contains", label: "contains", needsValue: true },
@@ -710,7 +711,8 @@ export const TURN_RED_OPS: readonly { op: TurnRedOp; label: string; needsValue: 
 ];
 
 export interface TurnRedState {
-  op: TurnRedOp;
+  /** "other" is a rule this control has no words for. It is edited under More and left as it is here. */
+  op: TurnRedOp | "other";
   value: string;
 }
 
@@ -718,19 +720,15 @@ export interface TurnRedState {
 export function turnRedRule(rules: readonly FormatRule[] | undefined): TurnRedState {
   const hit = rules?.find((r) => r.tone === "critical");
   if (!hit) return { op: "", value: "" };
-  const supported = TURN_RED_OPS.some((o) => o.op === hit.when.op);
-  if (!supported) {
-    if (hit.when.op === "lte") return { op: "lt", value: hit.when.value ?? "" };
-    if (hit.when.op === "gte") return { op: "gt", value: hit.when.value ?? "" };
-    return { op: "", value: "" };
-  }
-  return { op: hit.when.op as TurnRedOp, value: hit.when.value ?? "" };
+  const known = TURN_RED_OPS.find((o) => o.op === hit.when.op);
+  return { op: known ? known.op : "other", value: hit.when.value ?? "" };
 }
 
-/** Updates or removes the first critical colour rule while keeping any non-critical rules intact. */
+/** Updates or removes the first critical colour rule. Every other rule, a second critical one too, stays as it is. */
 export function setTurnRedRule(rules: readonly FormatRule[] | undefined, next: TurnRedState): FormatRule[] {
   const list = [...(rules ?? [])];
   const idx = list.findIndex((r) => r.tone === "critical");
+  if (next.op === "other") return list;
   if (next.op === "") {
     if (idx >= 0) list.splice(idx, 1);
     return list;
@@ -738,7 +736,7 @@ export function setTurnRedRule(rules: readonly FormatRule[] | undefined, next: T
   const meta = TURN_RED_OPS.find((o) => o.op === next.op);
   const rule: FormatRule = {
     tone: "critical",
-    when: meta?.needsValue ? { op: next.op as RuleOp, value: next.value } : { op: next.op as RuleOp },
+    when: meta?.needsValue ? { op: next.op, value: next.value } : { op: next.op },
   };
   if (idx >= 0) list[idx] = rule;
   else list.unshift(rule);

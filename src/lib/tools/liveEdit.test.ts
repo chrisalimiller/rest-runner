@@ -15,7 +15,7 @@ import {
   type AnswerRow,
 } from "./liveEdit";
 import { sampleTool } from "./sample";
-import type { CallResult, FormatRule, ToolCall } from "./types";
+import { RULE_OPS, type CallResult, type FormatRule, type RuleOp, type ToolCall } from "./types";
 
 function doneResult(callId: string, body: unknown, status = 200, contentType = "application/json"): CallResult {
   const text = typeof body === "string" ? body : JSON.stringify(body);
@@ -254,5 +254,47 @@ describe("Turn red quick rule helper", () => {
 
     const cleared = setTurnRedRule(updated, { op: "", value: "" });
     expect(cleared).toEqual([warn]);
+  });
+});
+
+describe("Turn red shows a rule as it is", () => {
+  const red = (op: RuleOp, value?: string): FormatRule => ({ tone: "critical", when: value === undefined ? { op } : { op, value } });
+  const short: FormatRule[] = [
+    red("lt", "5"),
+    red("lte", "5"),
+    red("gt", "5"),
+    red("gte", "5"),
+    red("eq", "paid"),
+    red("ne", "paid"),
+    red("contains", "fail"),
+    red("empty"),
+  ];
+
+  it.each(short)("$when.op is read and written back unchanged", (rule) => {
+    const state = turnRedRule([rule]);
+    expect(state.op).toBe(rule.when.op);
+    expect(setTurnRedRule([rule], state)).toEqual([rule]);
+  });
+
+  it.each(short.filter((r) => r.when.value !== undefined))("$when.op keeps its op when only the value changes", (rule) => {
+    const next = setTurnRedRule([rule], { ...turnRedRule([rule]), value: "9" });
+    expect(next).toEqual([red(rule.when.op, "9")]);
+  });
+
+  it("leaves a rule it has no words for alone", () => {
+    const rule = red("not-empty");
+    expect(turnRedRule([rule])).toEqual({ op: "other", value: "" });
+    expect(setTurnRedRule([rule], turnRedRule([rule]))).toEqual([rule]);
+  });
+
+  it("has words or says so for every op", () => {
+    for (const op of RULE_OPS) expect(turnRedRule([red(op, "1")]).op).toBe(op === "not-empty" ? "other" : op);
+  });
+
+  it("changes the first red rule only and keeps the second", () => {
+    const warn: FormatRule = { tone: "warning", when: { op: "lt", value: "10" } };
+    const rules = [warn, red("lte", "0"), red("gte", "100")];
+    expect(setTurnRedRule(rules, { op: "lte", value: "1" })).toEqual([warn, red("lte", "1"), red("gte", "100")]);
+    expect(setTurnRedRule(rules, { op: "", value: "" })).toEqual([warn, red("gte", "100")]);
   });
 });

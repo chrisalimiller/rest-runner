@@ -12,7 +12,7 @@ import {
   updateField,
 } from "../../lib/tools/builder";
 import { blockTakesRules } from "../../lib/tools/formatRules";
-import { missingFieldRefs, setTurnRedRule, TURN_RED_OPS, turnRedRule } from "../../lib/tools/liveEdit";
+import { missingFieldRefs, setTurnRedRule, TURN_RED_OPS, turnRedRule, type TurnRedOp, type TurnRedState } from "../../lib/tools/liveEdit";
 import type { SessionState } from "../../lib/tools/session";
 import { FIELD_FORMATS, type CallResult, type FieldFormat, type Tool, type ToolBlock } from "../../lib/tools/types";
 import { BADGE_COLOURS, FORMAT_LABELS } from "../../lib/tools/view";
@@ -36,6 +36,41 @@ interface Props {
   onMore: () => void;
   onRemove: () => void;
   onClose: (returnFocus: boolean) => void;
+}
+
+/** The two cells of the panel's grid for "Turn red": the rule as it is, or where to find one this list has no words for. */
+function TurnRed({ id, red, disabled, onChange }: { id: string; red: TurnRedState; disabled?: boolean; onChange: (patch: Partial<TurnRedState>) => void }) {
+  if (red.op === "other") {
+    return (
+      <>
+        <span className="bi-label">Turn red</span>
+        <p className="small muted bi-red-other">This rule has no short form. More has the full rule.</p>
+      </>
+    );
+  }
+  return (
+    <>
+      <label className="bi-label" htmlFor={id}>Turn red</label>
+      <div className="bi-red-row">
+        <select id={id} aria-label="Turn red when" value={red.op} disabled={disabled} onChange={(e) => onChange({ op: e.target.value as TurnRedOp })}>
+          {TURN_RED_OPS.map((o) => (
+            <option key={o.op || "none"} value={o.op}>{o.label}</option>
+          ))}
+        </select>
+        {TURN_RED_OPS.find((o) => o.op === red.op)?.needsValue && (
+          <input
+            type="text"
+            className="mono bi-red-val"
+            aria-label="Turn red value"
+            value={red.value}
+            placeholder="0"
+            spellCheck={false}
+            onChange={(e) => onChange({ value: e.target.value })}
+          />
+        )}
+      </div>
+    </>
+  );
 }
 
 /**
@@ -116,7 +151,6 @@ export function BlockInspector({
   const safeIdx = Math.min(fieldIdx, Math.max(0, block.fields.length - 1));
   const field = block.fields[safeIdx];
   const red = field ? turnRedRule(field.rules) : { op: "" as const, value: "" };
-  const redOpMeta = TURN_RED_OPS.find((o) => o.op === red.op);
   const fieldMissing = field ? missing.some((m) => m.fieldIndex === safeIdx) : false;
 
   const setFieldPath = (idx: number, raw: string) => {
@@ -129,7 +163,7 @@ export function BlockInspector({
     }
   };
 
-  const setRed = (patch: Partial<typeof red>) => {
+  const setRed = (patch: Partial<TurnRedState>) => {
     if (!field) return;
     const next = { ...red, ...patch };
     onBlock(setFieldRules(block, safeIdx, setTurnRedRule(field.rules, next)));
@@ -194,31 +228,7 @@ export function BlockInspector({
                 <option key={fm} value={fm}>{FORMAT_LABELS[fm]}</option>
               ))}
             </select>
-            <label className="bi-label" htmlFor={`bi-red-${block.id}`}>Turn red</label>
-            <div className="bi-red-row">
-              <select
-                id={`bi-red-${block.id}`}
-                aria-label="Turn red when"
-                value={red.op}
-                disabled={!field}
-                onChange={(e) => setRed({ op: e.target.value as typeof red.op })}
-              >
-                {TURN_RED_OPS.map((o) => (
-                  <option key={o.op || "none"} value={o.op}>{o.label}</option>
-                ))}
-              </select>
-              {redOpMeta?.needsValue && (
-                <input
-                  type="text"
-                  className="mono bi-red-val"
-                  aria-label="Turn red value"
-                  value={red.value}
-                  placeholder="0"
-                  spellCheck={false}
-                  onChange={(e) => setRed({ value: e.target.value })}
-                />
-              )}
-            </div>
+            <TurnRed id={`bi-red-${block.id}`} red={red} disabled={!field} onChange={setRed} />
             <label className="bi-label" htmlFor={`bi-unit-${block.id}`}>Unit</label>
             <input
               id={`bi-unit-${block.id}`}
@@ -274,34 +284,7 @@ export function BlockInspector({
                         <option key={fm} value={fm}>{FORMAT_LABELS[fm]}</option>
                       ))}
                     </select>
-                    {blockTakesRules(block.type) && (
-                      <>
-                        <label className="bi-label" htmlFor={`bi-red-${block.id}`}>Turn red</label>
-                        <div className="bi-red-row">
-                          <select
-                            id={`bi-red-${block.id}`}
-                            aria-label="Turn red when"
-                            value={red.op}
-                            onChange={(e) => setRed({ op: e.target.value as typeof red.op })}
-                          >
-                            {TURN_RED_OPS.map((o) => (
-                              <option key={o.op || "none"} value={o.op}>{o.label}</option>
-                            ))}
-                          </select>
-                          {redOpMeta?.needsValue && (
-                            <input
-                              type="text"
-                              className="mono bi-red-val"
-                              aria-label="Turn red value"
-                              value={red.value}
-                              placeholder="0"
-                              spellCheck={false}
-                              onChange={(e) => setRed({ value: e.target.value })}
-                            />
-                          )}
-                        </div>
-                      </>
-                    )}
+                    {blockTakesRules(block.type) && <TurnRed id={`bi-red-${block.id}`} red={red} onChange={setRed} />}
                     <span className="bi-label" />
                     <button
                       type="button"

@@ -574,6 +574,10 @@
   font-size: var(--fs-sm);
 }
 
+.bi-red-other {
+  margin: 0;
+}
+
 .bi-red-row {
   display: flex;
   align-items: center;
