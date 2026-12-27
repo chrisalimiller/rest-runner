@@ -96,3 +96,17 @@ test("Send just this step leaves a value to the script that sets it before the s
   await sendStep(app, 1);
   await expect.poll(() => api.calls).toEqual(["GET /local/scripted?id=7"]);
 });
+
+const editor = (app: App) => app.root.locator(".step-inline-editor");
+const stored = async (app: App) => (await app.stored<Flow[]>("flows"))[0];
+const csv = (name: string, text: string) => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
+
+test("a new CSV runs all its rows, not the rows chosen in the old one", async ({ app, api }) => {
+  api.on("GET /local/city", { json: { ok: true } });
+  await open(app, [inLoop({ rows: [[1, 1]] })]);
+  await step(app, 1).getByRole("button", { name: "cities.csv" }).click();
+  await editor(app).locator("input[type=file]").setInputFiles(csv("new.csv", "name\nLeeds\nYork\nBath"));
+  await expect(step(app, 1)).toContainText("new.csv");
+  await runAll(app);
+  expect(api.calls).toEqual(["GET /local/city?name=Leeds", "GET /local/city?name=York", "GET /local/city?name=Bath"]);
+});

@@ -777,7 +777,9 @@ function buildUpdatedNode(
       const problem = checkCsvFile(name, text);
       if (problem) return { ok: false, why: problem };
       if (parseCsv(text).headers.length === 0) return { ok: false, why: `${name} has no header row.` };
-      return { ok: true, node: { ...node, data: { ...(node.data ?? {}), name, text } } };
+      const { rows, ...settings } = node.data ?? {};
+      // The chosen rows belong to the CSV they were chosen in.
+      return { ok: true, node: { ...node, data: { ...settings, name, text, ...(rows && text === node.data?.text ? { rows } : {}) } } };
     }
     case "schedule": {
       const enabled = fields.enabled === "true";
