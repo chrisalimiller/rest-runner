@@ -7,8 +7,9 @@ import { libraryStore, type LibraryState } from "../library/libraryStore";
 import { requestPlaceholders, unresolvedPlaceholders } from "../request";
 import type { RunEntry } from "../run";
 import { captureRunEnvironment } from "../runEnvironment";
+import { requestTarget, type RequestTarget } from "../requestSummary";
 import { scriptValues } from "../scriptValues";
-import { SECRET_MASK } from "../secrets";
+import { SECRET_MASK, storedSecrets } from "../secrets";
 import type { Vars } from "../template";
 import { requestFinder, resolveSuite } from "../testing/caseRequest";
 import { resolveToolEnvironment } from "../tools/environment";
@@ -43,6 +44,8 @@ export interface RerunPlan {
   canRun: boolean;
   disabledReason?: string;
   note?: string;
+  /** Where a single send goes, for the question about production. */
+  target?: RequestTarget;
   buildJob?: () => RunJob<RunKind>;
   secondary?: RerunAction;
 }
@@ -99,6 +102,11 @@ function resolveRunEnvironment(
 
 const noValueReason = (names: string[]) =>
   `${names.map((name) => `{{${name}}}`).join(", ")} ${names.length === 1 ? "has" : "have"} no value in this environment.`;
+
+const lostInputs = (names: string[]) =>
+  names.length === 1
+    ? `The value of ${names[0]} in your own row was not kept (it was a secret, or its column is not saved). Type it again in the sheet and send it there.`
+    : `The values of ${names.join(", ")} in your own row were not kept (they were secrets, or their columns are not saved). Type them again in the sheet and send them there.`;
 
 function disabledPlan(label: string, askWhat: string, targetName: string, env: Environment | null, disabledReason: string): RerunPlan {
   return { label, askWhat, targetName, env, canRun: false, disabledReason };
@@ -256,7 +264,12 @@ export function planRerun(
       }
       // Without a value the name itself would be sent. A pre-request script may still set it.
       const now = sendValues(envVars, masked);
-      const unset = unresolvedPlaceholders(def, now.values).filter((name) => now.masked.has(name) || !def.preScript?.trim());
+      // What was typed in your own row won over the environment then, so its value never comes from there now.
+      const { inputs = {}, withheld = [] } = head.entry;
+      const lost = [...new Set([...withheld, ...Object.entries(inputs).filter((pair) => containsMask(pair)).map(([name]) => name)])];
+      if (lost.length) return disabledPlan("Send again", "Send", targetName, env, lostInputs(lost));
+      const values: Vars = { ...now.values, ...inputs };
+      const unset = unresolvedPlaceholders(def, values).filter((name) => (now.masked.has(name) && !Object.hasOwn(inputs, name)) || !def.preScript?.trim());
       if (unset.length) return disabledPlan("Send again", "Send", targetName, env, noValueReason(unset));
       const note = reqId && !liveReq ? "Using saved copy (request was deleted)." : undefined;
       return {
@@ -266,10 +279,12 @@ export function planRerun(
         env,
         canRun: true,
         note,
+        target: requestTarget(def, values, storedSecrets()),
         buildJob: () => {
           const scripts = scriptValues.forSend();
           return sendJob(`rerun-${run.id}`, def, jobEnv, {
             vars: () => withoutMasks(scripts.vars()),
+            row: inputs,
             onAnswer: ({ changes }) => scripts.keep(changes),
             onSaved: () => {},
           });

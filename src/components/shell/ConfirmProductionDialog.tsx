@@ -55,19 +55,20 @@ export function ConfirmProductionDialog({ envName, what, targetName, note, reque
  * use the `env` passed here. Leaving the page or the tab (`active` false) drops an unanswered question, so nothing runs.
  */
 export function useProductionConfirm(active: boolean) {
-  const [ask, setAsk] = useState<(ProductionAsk & { targetName: string }) | null>(null);
+  const [ask, setAsk] = useState<(ProductionAsk & { targetName: string; requestTarget?: RequestTarget }) | null>(null);
   useEffect(() => {
     if (!active) setAsk(null);
   }, [active]);
-  const show = (targetName: string) => (question: ProductionAsk | null) => setAsk(question && { ...question, targetName: targetName.trim() || "(unnamed)" });
+  const show = (targetName: string, requestTarget?: RequestTarget) => (question: ProductionAsk | null) => setAsk(question && { ...question, targetName: targetName.trim() || "(unnamed)", requestTarget });
   const startOrAsk = (env: Environment | null, what: string, targetName: string, start: () => void) =>
     show(targetName)(askBeforeProduction(env, what, loadConfirmProduction(), start));
-  const askFor = (env: Environment | null, what: string, targetName: string): AskFirst => ({ env, what, show: show(targetName) });
+  const askFor = (env: Environment | null, what: string, targetName: string, requestTarget?: RequestTarget): AskFirst => ({ env, what, show: show(targetName, requestTarget) });
   const dialog = ask && (
     <ConfirmProductionDialog
       envName={ask.envName}
       what={ask.what}
       targetName={ask.targetName}
+      requestTarget={ask.requestTarget}
       onCancel={() => setAsk(null)}
       onConfirm={() => {
         setAsk(null);

@@ -253,6 +253,10 @@ function maskItem(kind: RunKind, item: RunItem, needles: Needles): RunItem {
 function maskHead(head: RunHead, needles: Needles): { head: RunHead; definitionMasked: boolean } {
   const secrets = needles.all;
   // The request stays as typed, as in the history.
+  if (head.kind === "send" && head.entry.inputs) {
+    const { values, withheld } = withhold(head.entry.inputs, secrets, head.entry.withheld);
+    head = { kind: "send", entry: { ...head.entry, inputs: values, ...(withheld.length ? { withheld } : {}) } };
+  }
   if (head.kind === "send") return { head: { kind: "send", entry: { ...redactRunForStorage({ ...head.entry, def: null }, secrets), def: head.entry.def } }, definitionMasked: false };
   if (head.kind === "lookup") {
     const { values, withheld } = withhold(head.run.inputs, secrets, head.run.withheld);

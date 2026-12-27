@@ -198,3 +198,16 @@ it("keeps an answer masked when it is masked again later, and leaves short crede
   forgetSecretsForTests();
   vi.stubGlobal("window", undefined);
 });
+
+it("keeps what was typed in your own row, and nothing of a column that is not saved", async () => {
+  server.body = '{"note":"ab","q":"/?n=ab","about":"about"}';
+  const row = { path: "typed", note: "ab", blank: "" };
+  const job = (onSaved: () => void) => sendJob("own", def({ url: "https://api.test/{{path}}?note={{note}}" }), null, { vars: () => ({ path: "from a script" }), row, unsaved: ["note", "blank"], onAnswer: (a) => answers.push(a), onSaved });
+  await new Promise<void>((resolve) => startRun(job(resolve), { ask: false }));
+  expect(server.calls).toEqual(["https://api.test/typed?note=ab"]);
+  const kept = (await getSend(answers[0].entry.id))!;
+  expect(kept).toMatchObject({ url: "https://api.test/typed?note=••••••", inputs: { path: "typed", blank: "" }, withheld: ["note"] });
+  expect(kept.response!.body).toBe('{"note":"••••••","q":"/?n=••••••","about":"about"}');
+  const [listed] = await listSendsOf("r");
+  expect(listed.inputs).toBeUndefined();
+});

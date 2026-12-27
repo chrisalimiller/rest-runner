@@ -421,6 +421,22 @@ describe("rerun.ts", () => {
     expect(plan(tok("environment")).canRun).toBe(true);
   });
 
+  it("sends your own row again with what was typed in it, never with the environment's value", () => {
+    const lib = emptyLib();
+    lib.collections[0].items = [{ kind: "request", id: "r1", request: reqDef("r1", "https://api.test/people?t={{tok}}"), examples: [] }];
+    const withTok = { ...sampleEnv, vars: [...sampleEnv.vars, { id: "t", key: "tok", value: "default", enabled: true }] };
+    const plan = (extra: Partial<HistoryEntry> = {}, environment: Environment = withTok) => planRerun(makeSend("s1", 200, T1, env, extra), lib, [environment], sampleEnv.id);
+    expect(plan({ inputs: { tok: "typed" } })).toMatchObject({ canRun: true, target: { url: "https://api.test/people?t=typed" } });
+    expect(plan({ inputs: { tok: "" } })).toMatchObject({ canRun: true, target: { url: "https://api.test/people?t=" } });
+    expect(plan({ inputs: { tok: "typed" } }, sampleEnv).canRun).toBe(true);
+    // Older sends say nothing about it, and read as before.
+    expect(plan()).toMatchObject({ canRun: true, target: { url: "https://api.test/people?t=default" } });
+    expect(plan({}, sampleEnv).disabledReason).toContain("{{tok}} has no value");
+    const lost = plan({ inputs: {}, withheld: ["tok"] });
+    expect(lost).toMatchObject({ canRun: false, disabledReason: expect.stringContaining("The value of tok in your own row was not kept") });
+    expect(plan({ inputs: { tok: SECRET_MASK, note: SECRET_MASK } }).disabledReason).toContain("The values of tok, note in your own row were not kept");
+  });
+
   it("keeps the production environment on the plan so startRun asks first", () => {
     const prodSummaryEnv = { environmentId: "env-prod", environmentName: "Production", values: {} };
     // With no item in the collection the saved copy is sent, which has no variable without a value.
@@ -564,6 +580,15 @@ describe("re-running a saved CSV run", () => {
 });
 
 describe("exporting a send as cURL", () => {
+  it("has what was typed in your own row, and a placeholder for what was not kept", async () => {
+    const def = reqDef("r1", "https://api.test/{{id}}?t={{tok}}");
+    const entry = { id: "s", method: "GET", url: def.url, def, status: 200, sentAt: T1, inputs: { id: "typed" }, withheld: ["tok"] } as HistoryEntry;
+    const saved = storedOf({ kind: "send", entry }, [], { environment: { environmentId: "e", environmentName: "E", values: { id: "default", tok: "default" } } });
+    const { content } = await buildRunExports(saved, emptyLib(), []).find((o) => o.id === "send-curl-bash")!.run();
+    expect(content).toContain("/typed?");
+    expect(content).not.toContain("default");
+  });
+
   it("does not carry a secret password inside the Basic header", async () => {
     const secret = "made up secret 9";
     const def = { ...newRequest(), url: "https://api.test/a", auth: { type: "basic", username: "u", password: secret } } as RequestDef;

@@ -799,7 +799,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
   }, []);
 
   /** Send, after asking first when the active environment is flagged production (and the setting is on). */
-  const send = (tabId: string, ask: (question: ProductionAsk | null) => void, row?: Vars) => {
+  const send = (tabId: string, ask: (question: ProductionAsk | null) => void, own?: { row: Vars; unsaved: string[] }) => {
     const def = requestTab(tabId)?.def;
     if (!def || def.url.trim() === "") return;
     // Everything below belongs to the tab the send started in, even if the user switches tabs meanwhile.
@@ -808,7 +808,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     const scriptsOf = scriptValues.forSend();
     const job = sendJob(tabId, def, activeEnv, {
       vars: scriptsOf.vars,
-      row,
+      ...own,
       onAnswer: ({ outcome, entry, context, vars, changes }: SendAnswer) => {
         scriptsOf.keep(changes);
         const scripts = entry.preScript || entry.postScript ? { pre: entry.preScript, post: entry.postScript } : null;
@@ -832,7 +832,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
       onStarted: () => {
         applyTabs((s) => promote(s, tabId));
         // Your own row of a sheet shows its answer in the sheet.
-        if (!row) patchRuntime(tabId, { pane: "response" });
+        if (!own) patchRuntime(tabId, { pane: "response" });
       },
     });
   };

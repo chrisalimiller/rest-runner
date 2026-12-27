@@ -2,7 +2,7 @@ import { withoutColumns } from "../../batch";
 import { environmentVars, type Environment } from "../../environments";
 import { historyEntry } from "../../history";
 import { sendRequest } from "../../http";
-import { sentCredentials } from "../../redactStorage";
+import { sentCredentials, withhold } from "../../redactStorage";
 import { prepareRequest } from "../../request";
 import { sendWithScripts } from "../../requestScripts";
 import { captureRunEnvironment, captureRunValues, type RunEnvironment } from "../../runEnvironment";
@@ -10,6 +10,7 @@ import { saveSend, type SendContext } from "../../sendStore";
 import type { Vars } from "../../template";
 import type { VarChange } from "../../testing/types";
 import type { HistoryEntry, RequestDef, SendOutcome } from "../../types";
+import { unsavedHider } from "../../unsavedValues";
 import { runSaved, type RunJob } from "../registry";
 
 export interface SendView {
@@ -33,6 +34,8 @@ export const sendItem = (tabId: string) => `send:${tabId}`;
 interface SendHooks {
   /** Values of the row that is sent. They win over the environment, as the columns of a CSV do. */
   row?: Vars;
+  /** Names in `row` whose values are never stored. */
+  unsaved?: readonly string[];
   /** The script variables. Read when the send starts. */
   vars: () => Vars;
   /** The answer is in, whether or not the tab is still open. */
@@ -41,7 +44,7 @@ interface SendHooks {
   onSaved: (entry: HistoryEntry, ok: boolean) => void;
 }
 
-export function sendJob(tabId: string, source: RequestDef, env: Environment | null, { vars, row = {}, onAnswer, onSaved }: SendHooks): RunJob<"send"> {
+export function sendJob(tabId: string, source: RequestDef, env: Environment | null, { vars, row = {}, unsaved = [], onAnswer, onSaved }: SendHooks): RunJob<"send"> {
   const def = structuredClone(source);
   const environment = captureRunEnvironment(env);
   const view: SendView = { environment };
@@ -56,7 +59,7 @@ export function sendJob(tabId: string, source: RequestDef, env: Environment | nu
       const envVars = environmentVars(env);
       const values = captureRunValues(env);
       const scripted = await sendWithScripts({ def, env: envVars, data: row, vars: start, iteration: 0, send: sendRequest, scripts, signal });
-      const outcome: SendOutcome = scripted?.outcome ?? {
+      const sent: SendOutcome = scripted?.outcome ?? {
         ok: false,
         request: prepareRequest(def, { ...envVars, ...start, ...row }),
         error: "Request cancelled",
@@ -64,8 +67,14 @@ export function sendJob(tabId: string, source: RequestDef, env: Environment | nu
         durationMs: 0,
         sentAt: new Date().toISOString(),
       };
-      const entry = historyEntry(id, def, outcome, environment, { pre: scripted?.preScript, post: scripted?.postScript });
-      const context = { environment: values, credentials: sentCredentials([def, outcome.request]) };
+      const hide = unsavedHider(unsaved.map((name) => row[name])) ?? (<T,>(data: T) => data);
+      const outcome = hide(sent);
+      const entry = historyEntry(id, def, outcome, environment, hide({ pre: scripted?.preScript, post: scripted?.postScript }));
+      if (Object.keys(row).length) {
+        const { values: inputs, withheld } = withhold(row, [], [], (name) => unsaved.includes(name) && row[name] !== "");
+        Object.assign(entry, { inputs, ...(withheld.length ? { withheld } : {}) } satisfies Partial<HistoryEntry>);
+      }
+      const context = { environment: values, credentials: sentCredentials([def, sent.request]) };
       onAnswer({ outcome, entry, context, vars: scripted?.vars, changes: scripted?.changes, used: { ...envVars, ...row, ...(scripted?.preScript?.vars ?? start) } });
       end(view);
       const ok = await saveSend(entry, context).then(() => true, () => false);
