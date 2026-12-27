@@ -37,16 +37,18 @@ test("Undo of Clear history with 2,000 sends is immediate and survives reload", 
     db.close();
   });
   await app.start();
-  await app.root.getByRole("tab", { name: "History", exact: true }).click();
-  await expect(app.root.locator(".hist-row")).toHaveCount(50);
-  await app.page.keyboard.press("Control+k");
+  await expect(await app.history()).toHaveCount(6);
   await app.page.getByRole("button", { name: "Clear history" }).click();
   await app.page.keyboard.press("Escape");
   const undo = app.page.getByRole("button", { name: "Undo", exact: true });
   await expect(undo).toBeVisible();
-  await expect(app.root.locator(".hist-row")).toHaveCount(0);
+  await app.goTo("Runs");
+  await expect(app.root.getByRole("heading", { name: "No runs yet" })).toBeVisible();
+  await expect(await app.history()).toHaveCount(0);
+  await app.page.keyboard.press("Escape");
   await undo.click();
-  await expect(app.root.locator(".hist-row")).toHaveCount(50);
+  await expect(app.root.locator(".runs-row").nth(10)).toBeVisible();
+  await expect(await app.history()).toHaveCount(6);
   // Reload immediately after Undo: nothing was deleted or left half-written.
   await app.start();
   expect(await total()).toBe(2000);

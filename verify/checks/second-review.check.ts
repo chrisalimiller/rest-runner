@@ -7,17 +7,18 @@ const entry = (id: string, path: string, name = id) => ({ id, method: "GET", url
 test("a masked secret in a history path reads as dots", async ({ app }) => {
   const secret = { id: "local-s", key: "token", value: "made-up-secret-9", enabled: true, secret: true };
   await app.open({ environments: environments.map((e) => (e.id === "local" ? { ...e, vars: [...e.vars, secret] } : e)), more: { history: [entry("a", "/local/a?token=made-up-secret-9&page=2")] } });
-  await app.root.getByRole("tab", { name: "History", exact: true }).click();
+  const row = await app.history();
   await app.shot("history-mask");
-  await expect(app.root.locator(".hist-path")).toHaveText("/local/a?token=••••••&page=2");
+  await expect(row.locator(".quick-open-detail")).toHaveText(/\/local\/a\?token=••••••&page=2$/);
 });
 
 test("history rows for the same order number of two customers look different", async ({ app }) => {
   const paths = ["/api/customers/41/orders/1", "/api/customers/41/orders/2", "/api/customers/57/orders/1", "/api/customers/57/orders/2"];
   await app.open({ more: { history: paths.map((path, i) => entry(`h${i}`, path, "Get order")) } });
-  await app.root.getByRole("tab", { name: "History", exact: true }).click();
+  const rows = await app.history();
+  await expect(rows).toHaveCount(4);
   await app.shot("history-nested-paths");
-  const shown = await app.root.locator(".hist-path").allInnerTexts();
+  const shown = await rows.locator(".quick-open-detail").allInnerTexts();
   expect(new Set(shown).size, shown.join("  ")).toBe(4);
 });
 

@@ -81,10 +81,10 @@ for (const how of ["fitted", "panned"]) {
         expect.soft(await settled(app.root), `${section} for ${pause} ms`).toBe(chosen);
       }
     }
-    await settings(app.root).getByRole("button", { name: "Open in Requests" }).click();
+    await settings(app.root).getByRole("button", { name: "Open the request" }).click();
     await expect(app.root.locator(".url-input").first()).toBeVisible();
     await app.section("Flows");
-    expect.soft(await settled(app.root), "Open in Requests").toBe(chosen);
+    expect.soft(await settled(app.root), "Open the request").toBe(chosen);
     await expect(settings(app.root), "the step is still open").toBeVisible();
   });
 }

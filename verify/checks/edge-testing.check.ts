@@ -46,9 +46,9 @@ test("a window made small in the middle of a run still shows the run and can sto
   expect.soft((await lastRun(app.root).boundingBox())!.height, "one line").toBeLessThanOrEqual(48);
   await expect.soft(lastRun(app.root)).toContainText("24 planned");
   await expect.soft(app.root.getByRole("button", { name: "Stop" })).toBeInViewport({ ratio: 1 });
-  await app.page.locator('footer .sb-tab[aria-label^="Flows"]').click();
+  await app.section("Flows");
   await size(app.page, 1000, 700);
-  await app.page.locator('footer .sb-tab[aria-label^="Testing"]').click();
+  await app.section("Testing");
   await app.root.getByRole("button", { name: "Stop" }).click();
   await expect(lastRun(app.root)).toContainText("Stopped before the end.");
   await app.shot("stopped-1000");
@@ -92,12 +92,14 @@ test("very full data: 40 suites, 30 cases, 40 rows and long names", async ({ app
   await app.root.getByRole("button", { name: "Run suite" }).click();
   await expect(app.root.getByRole("complementary", { name: "Last run" }).getByRole("button", { name: "Open report" })).toBeVisible({ timeout: 20_000 });
   await app.shot("full-900");
+  await app.root.getByRole("button", { name: "Earlier runs" }).click();
   const row = app.root.locator(".run-row").first();
-  await row.scrollIntoViewIfNeeded();
+  await expect(row).toBeVisible();
   await app.shot("full-900-run-list");
   expect.soft(await row.evaluate((e) => e.scrollWidth <= e.clientWidth), "the run row's counts fit").toBe(true);
   await expect(row).toContainText("30 passed");
   await expect(row).toContainText("1170 failed");
+  await app.page.keyboard.press("Escape");
   for (const [w, h] of [[1000, 700], [1280, 850], [1920, 1080]]) {
     await size(app.page, w, h);
     await app.page.waitForTimeout(200);
@@ -107,29 +109,14 @@ test("very full data: 40 suites, 30 cases, 40 rows and long names", async ({ app
   }
 });
 
-test("the empty screens are centred at every size", async ({ app }) => {
-  for (const suites of [[], [echo]]) {
-    await app.open({ section: "testing", suites });
-    for (const [w, h] of [[800, 600], [900, 600], [1000, 700], [1280, 850], [1920, 1080]]) {
-      await size(app.page, w, h);
-      await app.page.waitForTimeout(150);
-      await app.shot(`empty-${suites.length}-${w}`);
-      const main = (await app.root.locator("main").boundingBox())!;
-      const text = (await app.root.locator("main > div").boundingBox())!;
-      expect.soft(Math.abs(main.x + main.width - w), `the main area reaches the right edge at ${w}`).toBeLessThan(2);
-      expect.soft(Math.abs(text.x + text.width / 2 - (main.x + main.width / 2)), `centred at ${w}`).toBeLessThan(2);
-    }
-  }
-});
-
 test("a deleted open suite, and one opened again, keep the layout", async ({ app, api }) => {
   api.on("GET /local/people", { json: { args: { name: "Person 0" } } });
   await app.open({ ...seed, suites: [echo, { ...suite("second", "Second suite", cases(1)) }] });
   await run(app.root);
   await app.root.getByRole("button", { name: "Suite actions" }).click();
   await app.page.getByRole("menuitem", { name: /Delete suite/ }).click();
-  await expect(app.root.getByRole("heading", { name: "Select a suite" })).toBeVisible();
-  await app.root.getByRole("navigation", { name: "Suites and test runs" }).getByRole("button", { name: /Second suite/ }).click();
+  await expect(app.root.getByRole("textbox", { name: "Suite name" })).toHaveCount(0);
+  await app.openItem("Second suite");
   await expect(lastRun(app.root)).toBeVisible();
   const [aside, main] = [(await lastRun(app.root).boundingBox())!, (await app.root.locator("main").boundingBox())!];
   expect(aside.x, "Last run is back in its own column").toBeGreaterThanOrEqual(main.x + main.width - 1);
@@ -164,7 +151,7 @@ test("hit areas in Testing do not take clicks from their neighbours", async ({ a
     await size(app.page, w, h);
     await app.page.waitForTimeout(150);
     const stolen = await app.root.evaluate((root) => {
-      const controls = [...root.querySelectorAll<HTMLElement>("nav button, nav label.link-btn, .runbook-nav-compact *, .assertion-table input, .assertion-table select, .assertion-table button")].filter((e) => e.offsetParent !== null);
+      const controls = [...root.querySelectorAll<HTMLElement>(".library-sidebar button, .library-sidebar input, .assertion-table input, .assertion-table select, .assertion-table button")].filter((e) => e.offsetParent !== null);
       return controls.flatMap((el) => {
         const b = el.getBoundingClientRect();
         const points = [[b.left + 1, b.top + b.height / 2], [b.right - 1, b.top + b.height / 2], [b.left + b.width / 2, b.top + 1], [b.left + b.width / 2, b.bottom - 1]];

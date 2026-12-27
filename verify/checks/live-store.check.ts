@@ -65,18 +65,20 @@ for (const section of ["requests", "testing", "flows", "tools"] as const)
     await app.shot(section);
   });
 
-/** Counts how often React renders each section, through the hook React gives its developer tools. It works in production builds. */
-async function countRenders(page: Page) {
-  await page.addInitScript(() => {
+/** Counts how often React renders the components that put `selectors` on the page, through the hook React gives its developer tools. It works in production builds. */
+async function countRenders(page: Page, selectors: string[]) {
+  await page.addInitScript((selectors) => {
     interface Fiber {
       stateNode: unknown;
       flags: number;
+      type: unknown;
+      return: Fiber | null;
       child: Fiber | null;
       sibling: Fiber | null;
     }
     const PERFORMED_WORK = 1;
     const last: (Fiber | null)[] = [];
-    const counts: number[] = [];
+    const counts = selectors.map(() => 0);
     const find = (fiber: Fiber | null, el: Element): Fiber | null => {
       for (let f = fiber; f; f = f.sibling) {
         if (f.stateNode === el) return f;
@@ -94,17 +96,20 @@ async function countRenders(page: Page) {
         onCommitFiberUnmount() {},
         onPostCommitFiberRoot() {},
         onCommitFiberRoot(_id: number, root: { current: Fiber }) {
-          document.querySelectorAll(".root-section").forEach((el, i) => {
-            if (counts[i] === undefined) counts[i] = 0;
-            const section = find(root.current, el)?.child ?? null;
-            // A section that was skipped is the same object as before, or a copy without this flag.
-            if (section && section !== last[i] && section.flags & PERFORMED_WORK) counts[i]++;
-            last[i] = section;
+          selectors.forEach((selector, i) => {
+            const el = document.querySelector(selector);
+            if (!el) return;
+            // The component that puts it on the page.
+            let owner = find(root.current, el)?.return ?? null;
+            while (owner && (typeof owner.type === "string" || owner.type === null)) owner = owner.return;
+            // One that was skipped is the same object as before, or a copy without this flag.
+            if (owner && owner !== last[i] && owner.flags & PERFORMED_WORK) counts[i]++;
+            last[i] = owner;
           });
         },
       },
     });
-  });
+  }, selectors);
   return async (act: () => Promise<void>) => {
     await page.waitForTimeout(500);
     await page.evaluate(() => (window as unknown as { __renders: number[] }).__renders.fill(0));
@@ -114,22 +119,29 @@ async function countRenders(page: Page) {
   };
 }
 
-test("typing in one section renders no other", async ({ app }) => {
-  const during = await countRenders(app.page);
+test("typing in an editor renders neither the other page nor the bars, and the sidebar only for a name it lists", async ({ app }) => {
+  const [RUNS, TOP, STATUS, SIDEBAR, FIELD] = [0, 1, 2, 3, 4];
+  const during = await countRenders(app.page, [".runs-layout", ".topbar", ".status-bar", ".library-sidebar", "[data-typed]"]);
   const fields = {
     requests: async () => app.root.getByRole("textbox", { name: "URL" }),
     testing: async () => app.root.getByRole("textbox", { name: "Suite name" }),
     flows: async () => app.root.getByRole("textbox", { name: "Flow name" }),
     tools: () => openSettings(app),
   };
-  for (const [i, section] of (["requests", "testing", "flows", "tools"] as const).entries()) {
+  for (const section of ["requests", "testing", "flows", "tools"] as const) {
     await app.open(seed(section, { "tools-mode": "build" }));
+    await app.goTo("Runs");
+    await app.goTo("Library");
     const field = await fields[section]();
+    await field.evaluate((el) => (el.dataset.typed = ""));
     await field.focus();
     const renders = await during(() => app.page.keyboard.type("abcde"));
     await expect(field).toHaveValue(/abcde/);
-    expect(renders[i], `${section} itself`).toBeGreaterThanOrEqual(5);
-    expect(renders.filter((_, j) => j !== i), `the others while typing in ${section}`).toEqual(Array(renders.length - 1).fill(0));
+    expect(renders[FIELD], `${section} itself`).toBeGreaterThanOrEqual(5);
+    expect([renders[RUNS], renders[TOP], renders[STATUS]], `the rest while typing in ${section}`).toEqual([0, 0, 0]);
+    const listed = section === "testing" || section === "flows";
+    if (listed) expect(renders[SIDEBAR], `the sidebar follows the name in ${section}`).toBeGreaterThanOrEqual(1);
+    else expect(renders[SIDEBAR], `the sidebar while typing in ${section}`).toBe(0);
   }
 });
 

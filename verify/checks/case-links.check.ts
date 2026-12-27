@@ -74,8 +74,8 @@ test("a case sends its saved request as it is now, and what it sent once that is
   await app.command("Environment: Test");
 
   await app.section("Requests");
-  await app.root.getByPlaceholder("Filter requests").fill("List orders");
-  await app.root.locator(".requests-sidebar").getByText("List orders", { exact: true }).click();
+  await app.root.getByPlaceholder("Filter the library").fill("List orders");
+  await app.root.locator(".library-sidebar").getByText("List orders", { exact: true }).click();
   const url = app.root.getByRole("textbox", { name: "URL" });
   await expect(url).toHaveValue("{{baseUrl}}/orders");
   await url.fill("{{baseUrl}}/orders/new");
@@ -91,7 +91,7 @@ test("a case sends its saved request as it is now, and what it sent once that is
   await app.shot("followed");
 
   await app.section("Requests");
-  await app.root.locator(".requests-sidebar").getByText("List orders", { exact: true }).hover();
+  await app.root.locator(".library-sidebar").getByText("List orders", { exact: true }).hover();
   await app.page.getByRole("button", { name: "Actions for List orders" }).click();
   await app.page.getByRole("menuitem", { name: /^Delete/ }).click();
   const question = app.page.getByRole("dialog").getByRole("button", { name: /^Delete/ });

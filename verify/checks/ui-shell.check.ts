@@ -180,7 +180,7 @@ const smallTargets = (page: Page) =>
 
 /** Deletes a saved request, which leaves a notice with Undo. */
 async function deleteRequest(page: Page, name: string) {
-  await page.locator(".requests-sidebar").getByText(name, { exact: true }).hover();
+  await page.locator(".library-sidebar").getByText(name, { exact: true }).hover();
   await page.getByRole("button", { name: `Actions for ${name}` }).click();
   await page.getByRole("menuitem", { name: /^Delete/ }).click();
   await expect(page.locator(".toast")).toBeVisible();
@@ -215,7 +215,7 @@ for (const size of SIZES) {
     await page.setViewportSize(size);
     await app.open();
     const showSidebar = async () => {
-      if (!(await page.locator(".side-foot").isVisible())) await page.getByRole("button", { name: "Collections sidebar" }).click();
+      if (!(await page.locator(".side-foot").isVisible())) await page.getByRole("button", { name: "Library sidebar" }).click();
       await expect(page.locator(".side-foot")).toBeVisible();
     };
     await showSidebar();
@@ -225,7 +225,8 @@ for (const size of SIZES) {
     await app.shot(`R10-sidebar-${size.width}`);
     await expect.soft.poll(async () => Math.round((await toast.boundingBox())!.x)).toBe(16);
     await expect.soft.poll(() => coveredByToast(page)).toEqual([]);
-    await page.getByRole("button", { name: "From cURL…" }).click();
+    await app.sidebar.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByRole("menuitem", { name: "From cURL…" }).click();
     await expect(page.locator(".curl-modal")).toBeVisible();
     await page.waitForTimeout(400);
     await app.shot(`R10-dialog-${size.width}`);
@@ -264,10 +265,10 @@ test("R17 the macOS menu commands do what the keys do", async ({ app }) => {
   await app.open();
   const emit = (id: string) => page.evaluate((id) => (window as any).__emit("menu-shortcut", id), id);
   await expect.poll(async () => {
-    await emit("section-testing");
-    return app.stored("section");
-  }).toBe("testing");
-  await emit("section-requests");
+    await emit("page-runs");
+    return app.stored("page");
+  }).toBe("runs");
+  await emit("page-library");
   await emit("quick-open");
   await expect(page.getByRole("dialog", { name: "Quick open" })).toBeVisible();
   await emit("quick-open");
@@ -280,17 +281,17 @@ test("R17 the macOS menu commands do what the keys do", async ({ app }) => {
   await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
 });
 
-test("R20 the sidebar toggle does not look like a second open section", async ({ app }) => {
+test("R20 the sidebar toggle does not look like an open page", async ({ app }) => {
   await app.open({ theme: "light" });
   await app.shot("R20-light");
   await app.open();
   const footer = app.page.locator("footer");
-  const toggle = footer.getByRole("button", { name: "Collections sidebar" });
+  const toggle = footer.getByRole("button", { name: "Library sidebar" });
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await app.shot("R20");
   const look = (e: Element) => ({ line: getComputedStyle(e, "::before").content, fill: getComputedStyle(e).backgroundColor });
   const pressed = await toggle.evaluate(look);
-  const tab = await footer.getByRole("button", { name: /^Requests/ }).evaluate(look);
+  const tab = await app.root.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: "Library" }).evaluate(look);
   expect(pressed.line).toBe("none");
   expect(pressed.fill).not.toBe("rgba(0, 0, 0, 0)");
   expect(pressed.fill).not.toBe(tab.fill);
@@ -398,7 +399,7 @@ const clipped = (page: Page) =>
   page.evaluate(() => {
     const out: string[] = [];
     const name = (e: Element) => `${e.tagName.toLowerCase()}.${[...e.classList].join(".")} "${(e.textContent ?? "").trim().slice(0, 30)}"`;
-    for (const e of document.querySelectorAll<HTMLElement>(".root-section:not([hidden]) *, .status-bar *")) {
+    for (const e of document.querySelectorAll<HTMLElement>(".topbar *, .root-section:not([hidden]) *, .status-bar *")) {
       const r = e.getBoundingClientRect();
       if (!r.width || !r.height || e.closest(".cm-editor, .sr-only, svg, .react-flow, [aria-hidden='true']")) continue;
       const s = getComputedStyle(e);
@@ -411,7 +412,7 @@ const clipped = (page: Page) =>
       if (cutX || cutY) out.push(`cut: ${name(e)}`);
     }
     if (document.documentElement.scrollWidth > innerWidth) out.push("the page scrolls sideways");
-    const bar = document.querySelector<HTMLElement>(".root-section:not([hidden]) header.topbar")!;
+    const bar = document.querySelector<HTMLElement>("header.topbar")!;
     if (bar.scrollWidth > bar.clientWidth + 1) out.push("the top bar overflows");
     const foot = document.querySelector<HTMLElement>(".status-bar")!;
     if (foot.scrollWidth > foot.clientWidth + 1) out.push("the status bar overflows");
@@ -455,8 +456,8 @@ test("R34 nothing clips at 900x600 with the largest text", async ({ app }) => {
     await page.waitForTimeout(300);
     await app.shot(`R34-${section.toLowerCase()}-900`);
     expect(await clipped(page), section).toEqual([]);
-    // A short suite, flow or tool name in the top bar is shown whole: the search gives way first.
-    for (const title of await app.root.locator(".topbar-title").all()) expect(await title.evaluate((e) => e.scrollWidth - e.clientWidth), `${section} title`).toBeLessThanOrEqual(1);
+    // The names of the pages are shown whole: the search gives way first.
+    for (const title of await app.root.locator(".page-tab").all()) expect(await title.evaluate((e) => e.scrollWidth - e.clientWidth), `${section}, a page name`).toBeLessThanOrEqual(1);
     // Without this the whole loop would also pass at the Default size.
     await expect(page.locator("html")).toHaveAttribute("data-density", "larger");
   }
@@ -482,5 +483,5 @@ test("R34 a locked tool with recent lookups still fits the title bar at 900x600"
   await expect(app.root.getByRole("button", { name: "Recent (1)" })).toBeVisible();
   await app.shot("R34-tools-locked-900");
   await expect.poll(() => clipped(page)).toEqual([]);
-  expect(await app.root.locator(".topbar-title").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+  for (const title of await app.root.locator(".page-tab").all()) expect(await title.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
 });

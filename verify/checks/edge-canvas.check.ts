@@ -65,7 +65,7 @@ test("the canvas is right after the window changed while another section was on 
   expect.soft(await outside(app.root), "first look at Flows").toEqual([]);
   await app.section("Testing");
   await size(app.page, 900, 600);
-  await app.page.locator("footer").getByRole("button", { name: /Flows/ }).click();
+  await app.section("Flows");
   expect.soft(await outside(app.root), "after a resize elsewhere").toEqual([]);
   await size(app.page, 1920, 1080);
   expect.soft(await outside(app.root), "at 1920x1080").toEqual([]);
@@ -78,10 +78,13 @@ test("every flow opens fitted, whatever was done to the one before", async ({ ap
   await app.page.mouse.move(spot.x, spot.y);
   await app.page.mouse.wheel(0, -600);
   await app.page.waitForTimeout(300);
-  const nav = app.root.getByRole("navigation", { name: "Flows and flow runs" });
-  await nav.getByRole("button", { name: /Other steps/ }).click();
+  await app.openItem("Other steps");
   expect.soft(await outside(app.root), "the next flow").toEqual([]);
-  await nav.getByRole("button", { name: /Three steps/ }).click();
+  // Its tab is still open and keeps the view the person chose. Opened again, the flow is fitted.
+  await app.root.getByRole("tab", { name: /Three steps/ }).click();
+  expect.soft(await outside(app.root), "the view that was left").not.toEqual([]);
+  await app.page.keyboard.press("Control+w");
+  await app.openItem("Three steps");
   expect.soft(await outside(app.root), "back to the first").toEqual([]);
 });
 

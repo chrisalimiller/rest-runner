@@ -33,7 +33,7 @@ for (const from of ["the input", "the button"] as const) {
   });
 }
 
-test("leaving the section drops the sample question and keeps the work in Connect", async ({ app, api }) => {
+test("leaving the page drops the sample question and keeps the work in Connect", async ({ app, api }) => {
   await app.page.setViewportSize({ width: 1280, height: 850 });
   await app.open(seed("build", { environment: "production" }));
   await app.root.getByRole("button", { name: "Connect Card one", exact: true }).press("Enter");
@@ -48,8 +48,9 @@ test("leaving the section drops the sample question and keeps the work in Connec
   await expect(run).toBeFocused();
   await run.press("Enter");
   await expect(app.page.getByRole("dialog", { name: question })).toBeVisible();
+  await app.page.keyboard.press("Control+2");
+  await expect(app.root.getByRole("toolbar", { name: "Filter runs" })).toBeVisible();
   await app.page.keyboard.press("Control+1");
-  await app.page.keyboard.press("Control+4");
   await expect(connect).toBeVisible();
   await expect(app.page.getByRole("dialog", { name: question })).toHaveCount(0);
   await expect(path).toHaveValue("$.unfinished");

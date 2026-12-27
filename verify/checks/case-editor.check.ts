@@ -90,7 +90,7 @@ test("the line names the request and what the case changes, and the name opens i
   await expect(app.page.getByText(/copied/i)).toHaveCount(0);
   await line(app).getByRole("button", { name: LONG }).click();
   await expect(app.root.getByRole("textbox", { name: "URL" })).toHaveValue("{{baseUrl}}/people/search");
-  await expect(app.page.locator("footer").getByRole("button", { name: /^Requests/ })).toHaveAttribute("aria-current", /.+/);
+  await expect(app.root.getByRole("tab", { name: new RegExp(LONG), selected: true })).toBeVisible();
 
   await start(app, cases.same.name);
   expect(await text(app)).toBe("From Echo a GET Same as the saved request");
@@ -237,7 +237,8 @@ test("a case from a saved request or an example follows it", async ({ app }) => 
 });
 
 test("the notice of a delete counts the cases that keep their own copy, and Undo links them again", async ({ app }) => {
-  await start(app, cases.two.name);
+  // With a second collection each has a row of its own.
+  await app.open({ ...seed(), collections: [...collections, { id: "more", name: "More", items: [] }] });
   const before = await app.stored<SavedSuite[]>("test-suites");
   await removeInTree(app, "Echo a GET");
   await expect(toast(app, "1 test case keeps its own copy")).toBeVisible();
@@ -277,7 +278,7 @@ test("Undo of a deleted case puts it back in its own suite, also when another su
   await expect.poll(async () => (await app.stored<SavedSuite[]>("test-suites")).map((x) => x.cases.map((c) => c.id))).toEqual([["two", "same", "own", "gone"], []]);
 });
 
-test("the import inside Flows says which request stays as it is", async ({ app }) => {
+test("the import of a flow says which request stays as it is", async ({ app }) => {
   const flow = {
     id: "nightly", name: "Nightly", description: "",
     nodes: [{ id: "start", type: "start", position: { x: 80, y: 160 } }, { id: "step", type: "run-suite", suiteId: "theirs", position: { x: 340, y: 160 }, retry: { times: 0, delayMs: 0 } }],
@@ -288,8 +289,7 @@ test("the import inside Flows says which request stays as it is", async ({ app }
     requests: [{ collectionName: "People", folderPath: [], node: saved({ ...echo, url: "{{baseUrl}}/people/old" }) }],
   };
   await app.open({ ...seed(), section: "flows" });
-  await app.root.locator("input[type=file]").first().setInputFiles({ name: "nightly.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
-  const said = app.page.locator(".toast-text").filter({ hasText: "Left 1 request here as it is. The test cases keep what is different." });
+  const said = (await app.importFile("nightly.json", file)).getByText(/^Left 1 request here as it is.*The test cases keep what is different\.$/);
   await expect(said).toBeVisible();
   expect(await said.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
 });

@@ -8,13 +8,13 @@ type App = Parameters<Parameters<typeof test>[2]>[0]["app"];
 
 async function showSidebar(app: App) {
   const foot = app.page.locator(".side-foot:not([inert] *)");
-  await expect(app.page.locator(".requests-sidebar[inert], [inert] .requests-sidebar")).toHaveCount(0);
+  await expect(app.page.locator(".library-sidebar[inert], [inert] .library-sidebar")).toHaveCount(0);
   if (!(await foot.isVisible())) await app.page.locator(".sb-sidebar").click();
   await expect(foot).toBeVisible();
 }
 async function treeMenu(app: App, name: string, item: RegExp) {
   await showSidebar(app);
-  await app.page.locator(".requests-sidebar").getByText(name, { exact: true }).hover();
+  await app.page.locator(".library-sidebar").getByText(name, { exact: true }).hover();
   await app.page.getByRole("button", { name: `Actions for ${name}` }).click();
   // By key: at the Larger density the notice lies on the end of a menu that opens low in the sidebar.
   await app.page.getByRole("menuitem", { name: item }).press("Enter");

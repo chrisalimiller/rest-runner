@@ -171,7 +171,7 @@ test("R23: the Run request settings call the checkbox a checkbox", async ({ app 
   await expect(panel).not.toContainText("switch");
 });
 
-test("R32: a small window has one flow switcher, with flow runs in it", async ({ app, api }) => {
+test("R32: a small window reaches another flow from the sidebar, and the runs of a flow in the flow", async ({ app, api }) => {
   api.on("GET /local/people", { json: [] });
   await size(app.page, 900, 600);
   const other = chain("other", "Second flow", [start]);
@@ -184,10 +184,19 @@ test("R32: a small window has one flow switcher, with flow runs in it", async ({
   await app.root.getByRole("button", { name: "Run", exact: true }).click();
   await expect(app.root.getByRole("button", { name: "Open report" })).toBeVisible();
   await app.shot("R32-U17");
-  await expect.soft(app.root.getByRole("combobox", { name: "Flow or flow run" })).toBeHidden();
 
-  const switcher = app.root.getByTitle("Switch flows");
-  const list = app.root.getByRole("dialog", { name: "Flows" });
+  await app.page.keyboard.press("Control+b");
+  await expect(app.sidebar).toBeInViewport({ ratio: 1 });
+  await app.openItem("Second flow");
+  await expect(app.root.getByRole("textbox", { name: "Flow name" })).toHaveValue("Second flow");
+  await expect(app.sidebar, "it makes room for the flow").toBeHidden();
+  await app.openItem("First flow");
+  await app.root.getByRole("button", { name: "Earlier runs" }).click();
+  await app.root.getByRole("dialog", { name: "Earlier runs" }).getByRole("button").click();
+  await expect(app.root.getByRole("heading", { name: "First flow" })).toBeVisible();
+  await app.openItem("Second flow");
+  await expect(app.root.getByRole("textbox", { name: "Flow name" })).toHaveValue("Second flow");
+});
   await switcher.click();
   await expect(list).toBeInViewport({ ratio: 1 });
   await list.getByRole("button", { name: /Second flow/ }).click();

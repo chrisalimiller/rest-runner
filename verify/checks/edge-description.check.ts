@@ -135,7 +135,7 @@ test("Undo in another suite does not bring back the first suite's text", async (
   const field = description(app.root);
   await app.paste(field, "one\ntwo ", 5);
   await shows(app, "Runs one two once for each row of the CSV.", "pasted");
-  await app.root.getByRole("navigation", { name: "Suites and test runs" }).getByRole("button", { name: /Second suite/ }).click();
+  await app.openItem("Second suite");
   await expect(field).toHaveValue("The other one.");
   await field.focus();
   await app.page.keyboard.press("Control+z");

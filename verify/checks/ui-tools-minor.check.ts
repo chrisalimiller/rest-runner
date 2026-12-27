@@ -28,15 +28,14 @@ test("a quarter-width error card in Build shows the whole Run lookup again label
   expect(box.shown).toBeGreaterThanOrEqual(box.needed);
 });
 
-test("the tool switcher does not scroll sideways for a locked tool with a long name", async ({ app }) => {
+test("the sidebar does not scroll sideways for a locked tool with a long name", async ({ app }) => {
   const locked: Tool = { ...tool, id: "long", name: "Customer account lookup with billing history and devices", settings: { ...tool.settings, environment: { kind: "locked", environmentId: "production" } } };
   await app.page.setViewportSize({ width: 900, height: 600 });
   await app.open({ section: "tools", theme: "light", tools: [tool, locked], more: { "tool-open": tool.id, "tools-mode": "use" } });
-  await app.root.getByTitle("Switch tools").click();
-  const list = app.page.getByRole("dialog", { name: "Tools", exact: true });
-  await expect(list.getByRole("button", { name: /locked: Production/ })).toBeVisible();
+  await app.showSidebar();
+  await expect(app.sidebar.getByRole("treeitem", { name: /Customer account lookup.*Production/ })).toBeVisible();
   await app.shot("long-locked-name");
-  expect(await list.locator(".tree-scroll").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await app.sidebar.locator(".side-body").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test("the keyboard is never behind an open production question", async ({ app }) => {

@@ -75,7 +75,7 @@ test("43,000 summaries: first list < 500 ms, filter < 100 ms, search < 100 ms, s
       await app.page.evaluate(() => localStorage.setItem("rest-runner.section", JSON.stringify("testing")));
       await app.start();
     },
-    run: () => app.page.locator("footer").getByRole("button", { name: /^Runs/ }).click(),
+    run: () => app.page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: /^Runs/ }).click(),
     done: () => document.querySelectorAll(".runs-row").length > 5,
     count: ".runs-row",
     limits: { ms: 500, elements: 100 },

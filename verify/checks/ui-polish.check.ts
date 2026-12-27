@@ -24,9 +24,11 @@ for (const { locale, timezoneId, steps, next, full } of [
       const history = [{ id: "h", method: "GET", url: "http://api.example.test/local/people", def: request("r", "{{baseUrl}}/people"), status: 200, durationMs: 5, sentAt: "2026-12-24T15:59:40Z" }];
       const seed = openFlow(TIMES.map((time, i) => daily(`s${i}`, 100 + i * 160, time)));
       await app.open({ ...seed, section: "requests", more: { ...seed.more, history } });
-      await app.root.getByRole("tab", { name: "History", exact: true }).click();
-      await expect(app.root.locator(".hist-when")).toHaveText("Yesterday");
-      await expect(app.root.locator(".hist-when")).toHaveAttribute("title", full);
+      await expect((await app.history()).locator(".quick-open-detail")).toContainText("Yesterday");
+      await app.page.keyboard.press("Escape");
+      await app.goTo("Runs");
+      await expect(app.root.locator(".runs-day-heading")).toHaveText("Yesterday");
+      await expect(app.root.locator(".runs-when-cell")).toHaveAttribute("title", full);
 
       await app.section("Flows");
       await expect(app.root.locator(".flow-node-label")).toHaveText(steps.map((time) => `Daily at ${time}`));

@@ -9,7 +9,7 @@ import type { Tool } from "../../src/lib/tools/types";
 import { API, assertion, collections, environments, expect, request, saved, suite, test, testCase, type App } from "../check";
 
 const openRuns = async (app: App) => {
-  await app.page.locator("footer").getByRole("button", { name: /^Runs/ }).click();
+  await app.goTo("Runs");
   await expect(app.root.getByRole("toolbar", { name: "Filter runs" })).toBeVisible();
 };
 
@@ -540,7 +540,7 @@ for (const theme of ["light", "dark"] as const) {
         more: { "test-open-suite": "smoke-suite", "flow-open": "nightly-flow", "tool-open": "person-lookup", "tools-mode": "use" },
       });
       await app.page.setViewportSize({ width: 1280, height: 820 });
-      const hasRuns = (await app.page.locator("footer").getByRole("button", { name: /^Runs/ }).count()) > 0;
+      const hasRuns = (await app.page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: /^Runs/ }).count()) > 0;
 
       if (width === 1280) {
         if (hasRuns) {

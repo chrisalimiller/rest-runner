@@ -213,8 +213,7 @@ test("a tab closed while its script runs before the send still sends once, and t
   await expect.poll(() => api.calls).toEqual(["GET /local/people"]);
   await expect.poll(async () => (await storedRuns(app.page, "send")).length).toBe(1);
   await app.start();
-  await app.root.getByRole("tab", { name: "History", exact: true }).click();
-  await app.root.locator(".hist-row").first().click();
+  await (await app.history()).first().click();
   await expect(app.root.getByText("Ada Example").first()).toBeVisible();
   expect(api.calls).toHaveLength(1);
 });

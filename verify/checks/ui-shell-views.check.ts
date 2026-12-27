@@ -11,7 +11,7 @@ const long = (text: string) => `${text} for the regional customer onboarding ser
 const bar = (page: Page) =>
   page.evaluate(() => {
     const out: string[] = [];
-    const header = document.querySelector<HTMLElement>(".root-section:not([hidden]) .topbar")!;
+    const header = document.querySelector<HTMLElement>(".topbar")!;
     const name = (e: Element) => (e.getAttribute("aria-label") ?? e.textContent ?? "").trim().slice(0, 24) || String(e.className);
     if (header.scrollWidth > header.clientWidth + 1) out.push(`runs over by ${header.scrollWidth - header.clientWidth}px`);
     const kids = [...header.children].filter((e) => !e.classList.contains("topbar-gap") && e.getBoundingClientRect().width > 0);
@@ -24,8 +24,7 @@ const bar = (page: Page) =>
       const at = r.width && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
       if (at && at.closest("button") !== b) out.push(`${name(b)} is covered`);
     }
-    const title = header.querySelector<HTMLElement>(".topbar-title");
-    if (title && title.clientWidth < 60) out.push(`the name has ${title.clientWidth}px`);
+    for (const page of header.querySelectorAll<HTMLElement>(".page-tab")) if (page.scrollWidth > page.clientWidth + 1) out.push(`the page name ${name(page)} is cut`);
     return out;
   });
 
@@ -44,7 +43,7 @@ for (const density of ["compact", "default", "comfortable", "larger"])
         for (const problem of await bar(page)) found.push(`${section} ${width}: ${problem}`);
         // It settles, and stays there.
         const moves = await page.evaluate(async () => {
-          const header = document.querySelector(".root-section:not([hidden]) .topbar")!;
+          const header = document.querySelector(".topbar")!;
           const seen = new Set<string>();
           for (let i = 0; i < 12; i++) {
             await new Promise(requestAnimationFrame);
@@ -88,7 +87,7 @@ for (const motion of ["reduce", "no-preference"] as const)
       await page.setViewportSize({ width, height });
       await app.open(everySection());
       if (!(await page.locator(".side-foot").isVisible())) await page.locator(".sb-sidebar").click();
-      const sidebar = page.locator(".requests-sidebar:not([inert] *)");
+      const sidebar = page.locator(".library-sidebar:not([inert] *)");
       await sidebar.getByText("Spare request", { exact: true }).hover();
       await page.getByRole("button", { name: "Actions for Spare request" }).click();
       await page.getByRole("menuitem", { name: /^Delete/ }).click();
@@ -101,17 +100,20 @@ for (const motion of ["reduce", "no-preference"] as const)
         await app.shot(`notice-${view}-${width}-${motion}`);
       };
       await look("sidebar");
-      for (const [i, section] of [[2, "testing"], [3, "flows"], [4, "tools"], [1, "requests"]] as const) {
-        await page.keyboard.press(`Control+${i}`);
-        await look(`to-${section}`);
+      for (const section of ["Testing", "Flows", "Tools", "Requests"] as const) {
+        await app.section(section);
+        await look(`to-${section.toLowerCase()}`);
       }
-      await page.keyboard.press("Control+3");
+      await page.keyboard.press("Control+2");
+      await look("to-runs");
+      await page.keyboard.press("Control+1");
+      await app.section("Flows");
       await app.root.locator(".react-flow__node").last().click();
       await look("flow-step");
-      await page.keyboard.press("Control+4");
+      await app.section("Tools");
       await app.root.getByRole("radio", { name: "Build" }).click();
       await look("tools-build");
-      await page.keyboard.press("Control+1");
+      await app.section("Requests");
       await app.command("Run with CSV");
       await look("batch");
       expect(seen.filter((s) => s.includes("FOOTER"))).toEqual([]);

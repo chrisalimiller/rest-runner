@@ -1,4 +1,4 @@
-// Flows with nothing saved, and the lists in the top bar.
+// Import into a library with nothing in it, and long names in the sidebar.
 import type { Page } from "@playwright/test";
 import type { Flow } from "../../src/lib/flows/types";
 import { expect, suite, test, type Seed } from "../check";
@@ -13,48 +13,53 @@ const flow: Flow = {
 };
 const file = { name: "sent.flow.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ app: "rest-runner", kind: "flows", version: 1, exportedAt: "2026-12-25T00:00:00.000Z", flows: [flow], suites: [], requests: [] })) };
 const size = (page: Page, width: number, height: number) => page.setViewportSize({ width, height });
-const none: Seed = { section: "flows", flows: [] };
+const none: Seed = { collections: [], flows: [] };
 
 for (const [w, h] of [[1920, 1080], [1280, 850], [1000, 700], [900, 600]] as const)
-  test(`every Import on screen with no flows takes a file, by keyboard too, at ${w}x${h}`, async ({ app }) => {
+  test(`the Import of an empty library takes a file, by keyboard too, at ${w}x${h}`, async ({ app }) => {
     await size(app.page, w, h);
-    await app.open(none);
-    await app.shot(`none-${w}`);
-    const main = app.root.locator("main").getByRole("button", { name: "Import", exact: true });
-    const other = w > 1000 ? app.root.getByRole("navigation", { name: "Flows and flow runs" }).getByText("Import", { exact: true }) : app.root.getByRole("dialog", { name: "Flows" }).getByText("Import", { exact: true });
-    const pick = async (act: () => Promise<void>) => {
-      const [chooser] = await Promise.all([app.page.waitForEvent("filechooser"), act()]);
+    const finish = async () => {
+      const dialog = app.page.getByRole("dialog", { name: "Import" });
+      const [chooser] = await Promise.all([app.page.waitForEvent("filechooser"), dialog.getByRole("button", { name: "Choose files…" }).press("Enter")]);
       await chooser.setFiles(file);
+      await dialog.getByRole("button", { name: "Review" }).press("Enter");
+      await dialog.getByRole("button", { name: /^Import \d/ }).press("Enter");
+      await expect(dialog.getByText('Added flow "Sent by a colleague"'), "says what came in").toBeVisible();
+      await app.shot(`imported-${w}`);
       await expect.poll(async () => (await app.stored<Flow[]>("flows")).map((f) => f.name)).toEqual([flow.name]);
+      await dialog.getByRole("button", { name: "Done" }).press("Enter");
+      await expect(app.sidebar.or(app.root).getByText(flow.name).first()).toBeAttached();
     };
-    await pick(async () => {
-      await app.root.getByRole("button", { name: "Create a flow" }).focus();
-      await app.page.keyboard.press("Tab");
-      await expect(main).toBeFocused();
-      await app.page.keyboard.press("Enter");
-    });
-    await expect(app.page.locator(".toast-text").filter({ hasText: "Imported sent.flow.json: flows: 1 added" }), "says what came in").toBeVisible();
-    await app.shot(`imported-${w}`);
+    const button = app.sidebar.getByRole("button", { name: "Import", exact: true });
     await app.open(none);
-    if (w <= 1000) await app.root.getByTitle("Switch flows").click();
-    await app.shot(`list-${w}`);
-    await pick(() => other.click());
+    if (!(await app.sidebar.isVisible())) await app.page.keyboard.press("Control+b");
+    await app.shot(`none-${w}`);
+    await app.sidebar.getByRole("button", { name: "New", exact: true }).focus();
+    await app.page.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+    await app.page.keyboard.press("Enter");
+    await finish();
+    await app.open(none);
+    await app.showSidebar();
+    await button.click();
+    await finish();
   });
 
-test("the rows of every list in the top bar fill it and stay inside", async ({ app }) => {
-  const seed = { suites: [suite("one", LONG, []), suite("two", "Two", [])], flows: [{ ...flow, name: LONG }, { ...flow, id: "two", name: "Two" }], more: { "test-open-suite": "one", "flow-open": "sent" } };
-  for (const [section, noun] of [["testing", "Suites"], ["flows", "Flows"]] as const) {
-    for (const [w, h] of [[1280, 850], [900, 600]] as const) {
-      await size(app.page, w, h);
-      await app.open({ ...seed, section });
-      await app.root.getByTitle(`Switch ${noun.toLowerCase()}`).click();
-      const list = app.root.getByRole("dialog", { name: noun });
-      await expect(list.locator(".nav-row")).toHaveCount(2);
-      await app.page.waitForTimeout(200);
-      await app.shot(`rows-${section}-${w}`);
-      const fit = await list.locator(".tree-scroll").evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, gaps: [...e.querySelectorAll(".nav-row")].map((r) => e.clientWidth - r.getBoundingClientRect().width) }));
-      expect.soft(fit.over, `${section} at ${w} does not scroll sideways`).toBeLessThanOrEqual(0);
-      for (const gap of fit.gaps) expect.soft(gap, `${section} at ${w}: a row is as wide as the list`).toBeLessThanOrEqual(20);
+test("the rows of the sidebar fill it and stay inside, also with long names", async ({ app }) => {
+  const suites = [suite("one", LONG, []), suite("two", "Two", [])];
+  const flows = [{ ...flow, name: LONG }, { ...flow, id: "two", name: "Two" }];
+  for (const [w, h] of [[1280, 850], [900, 600]] as const) {
+    await size(app.page, w, h);
+    await app.open({ suites, flows });
+    await app.showSidebar();
+    await expect(app.sidebar.locator('[data-kind="suite"], [data-kind="flow"]')).toHaveCount(4);
+    await app.page.waitForTimeout(300);
+    await app.shot(`rows-${w}`);
+    const fit = await app.sidebar.locator(".side-body").evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, gaps: [...e.querySelectorAll(".tree-row")].map((r) => e.getBoundingClientRect().right - r.getBoundingClientRect().right) }));
+    expect.soft(fit.over, `at ${w} it does not scroll sideways`).toBeLessThanOrEqual(0);
+    for (const gap of fit.gaps) {
+      expect.soft(gap, `at ${w}: a row is as wide as the sidebar`).toBeLessThanOrEqual(20);
+      expect.soft(gap, `at ${w}: a row stays inside`).toBeGreaterThanOrEqual(0);
     }
   }
 });

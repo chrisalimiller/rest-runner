@@ -81,10 +81,41 @@ export class App {
     if ((await tabs.count()) > 0 && (await tab.count()) > 0) await tab.click();
     else if (kind === "request") await this.page.keyboard.press("Control+t");
     else {
-      if (!(await this.sidebar.isVisible())) await this.page.keyboard.press("Control+b");
-      await this.sidebar.locator(`[data-kind="${kind}"] .tree-main`).first().click();
+      await this.showSidebar();
+      const row = this.sidebar.locator(`[data-kind="${kind}"] .tree-main`).first();
+      // Nothing of this kind is saved. Checks that only want to leave the editor get the other page.
+      if ((await row.count()) === 0) return this.goTo("Runs");
+      await row.click();
     }
     await expect(editor.first()).toBeVisible();
+  }
+  async showSidebar() {
+    await this.goTo("Library");
+    if (!(await this.sidebar.isVisible())) await this.page.keyboard.press("Control+b");
+    await expect(this.sidebar).toBeVisible();
+  }
+  /** Opens a saved item with a click on its row in the sidebar. */
+  async openItem(name: string | RegExp) {
+    await this.showSidebar();
+    await this.sidebar.locator(".tree-main").filter({ hasText: name }).first().click();
+  }
+  /** Imports a file with the button of the sidebar and what the dialog suggests. Returns the dialog, which shows the summary. */
+  async importFile(name: string, content: object) {
+    await this.showSidebar();
+    await this.sidebar.getByRole("button", { name: "Import", exact: true }).click();
+    const dialog = this.page.getByRole("dialog", { name: "Import" });
+    await dialog.locator("input[type=file]").setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(content)) });
+    await dialog.getByRole("button", { name: "Review" }).click();
+    await dialog.getByRole("button", { name: /^Import \d/ }).click();
+    await expect(dialog.getByRole("heading", { name: "Import finished" })).toBeVisible();
+    return dialog;
+  }
+  /** The sent requests in Quick open: the newest six, or the best six for `query`. Esc closes it. */
+  async history(query = "") {
+    const search = this.page.getByRole("dialog", { name: "Quick open" }).getByRole("combobox", { name: "Search" });
+    if (!(await search.isVisible())) await this.page.keyboard.press("Control+k");
+    await search.fill(query);
+    return this.page.getByRole("group", { name: "History" }).getByRole("option");
   }
   /** Runs a command from Quick open. */
   async command(name: string) {

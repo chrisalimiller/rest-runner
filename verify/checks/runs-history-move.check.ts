@@ -37,8 +37,8 @@ async function refuseThird(app: App) {
   });
   await app.open({ more: { history } });
   await expect.poll(() => app.page.evaluate(() => sessionStorage.refused)).toBe("yes");
-  await app.root.getByRole("tab", { name: "History", exact: true }).click();
-  await expect(app.root.locator(".hist-row")).toHaveCount(5);
+  await expect(await app.history()).toHaveCount(5);
+  await app.page.keyboard.press("Escape");
   expect(await ids(app)).toEqual(["h0", "h1"]);
 }
 
@@ -60,9 +60,11 @@ test("Clear and Undo after a refused move restore the whole history", async ({ a
   await app.page.keyboard.press("Escape");
   const undo = app.page.getByRole("button", { name: "Undo", exact: true });
   await expect(undo).toBeVisible();
-  await expect(app.root.locator(".hist-row")).toHaveCount(0);
+  await expect(await app.history()).toHaveCount(0);
+  await app.page.keyboard.press("Escape");
   await undo.click();
-  await expect(app.root.locator(".hist-row")).toHaveCount(5);
+  await expect(await app.history()).toHaveCount(5);
+  await app.page.keyboard.press("Escape");
   await expect.poll(() => ids(app)).toEqual(history.map((h) => h.id));
   await app.start();
   expect(await ids(app)).toEqual(history.map((h) => h.id));

@@ -16,11 +16,10 @@ async function openSidebar(page: Page) {
 test("history rows that differ at the end of a long path look different", async ({ app }) => {
   const base = `${API}/local/organisations/northern-region/customers/orders`;
   await app.open({ more: { history: [entry("first", `${base}/1001`), entry("second", `${base}/1002`)] } });
-  await openSidebar(app.page);
-  await app.root.getByRole("tab", { name: "History", exact: true }).click();
+  const rows = await app.history();
   await app.shot("history-long-paths");
   for (const [index, id] of ["1001", "1002"].entries()) {
-    const path = app.root.locator(".hist-path").nth(index);
+    const path = rows.locator(".quick-open-detail").nth(index);
     await expect(path).toContainText(id);
     // The end is inside the row, not behind the ellipsis.
     expect(await path.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -31,13 +30,11 @@ const apiKey = { auth: { type: "apikey", key: "api_key", value: "made-up-key-123
 
 test("history masks an API key typed into Auth", async ({ app }) => {
   await app.open({ more: { history: [entry("keyed", `${API}/local/a?api_key=made-up-key-123`, apiKey)] } });
-  await openSidebar(app.page);
-  await app.root.getByRole("tab", { name: "History", exact: true }).click();
+  const row = await app.history();
   await app.shot("history-api-key");
-  const row = app.root.locator(".hist-row");
   await expect(row).toContainText("api_key=");
   await expect(row).not.toContainText("made-up-key");
-  await expect(row).not.toHaveAttribute("title", /made-up-key/);
+  expect(await row.evaluate((el) => el.outerHTML)).not.toContain("made-up-key");
 });
 
 test("the bar above batch results masks an API key typed into Auth", async ({ app, api }) => {
@@ -146,7 +143,7 @@ test("each tab keeps its pane, also when its response arrives in the background"
   await app.open();
   const tree = async (name: string) => {
     await openSidebar(app.page);
-    await app.root.locator(".requests-sidebar .tree-main").filter({ hasText: name }).dblclick();
+    await app.root.locator(".library-sidebar .tree-main").filter({ hasText: name }).dblclick();
     await expect(app.page.locator(".side-scrim")).toHaveCount(0);
   };
   const panes = app.root.getByRole("tablist", { name: "Request and results" });

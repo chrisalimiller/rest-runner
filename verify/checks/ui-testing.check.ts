@@ -94,7 +94,8 @@ test("R21: a run in the list says what its counts are", async ({ app, api }) => 
   answers(api);
   await app.open(seed);
   await run(app.root);
-  const row = app.root.getByRole("navigation", { name: "Suites and test runs" }).locator(".run-row");
+  await app.root.getByRole("button", { name: "Earlier runs" }).click();
+  const row = app.root.locator(".run-row");
   await app.shot("R21");
   await expect(row).toContainText("4 passed");
   await expect(row).toContainText("2 failed");
@@ -102,23 +103,13 @@ test("R21: a run in the list says what its counts are", async ({ app, api }) => 
 });
 
 for (const theme of ["dark", "light"] as const) {
-  test(`R26-R24-U37: with a suite there, the empty screen says to select one (${theme})`, async ({ app }) => {
-    await app.open({ section: "testing", suites: [echo], theme });
-    await app.shot(`R26-R24-U37-${theme}`);
-    const heading = app.root.getByRole("heading", { name: "Select a suite" });
-    await expect(heading).toBeVisible();
-    await expect(app.root.locator("main").getByRole("button", { name: "New suite" })).toHaveClass("secondary");
-    const box = (await heading.boundingBox())!;
-    const nav = (await app.root.getByRole("navigation", { name: "Suites and test runs" }).boundingBox())!;
-    expect(Math.abs(box.x + box.width / 2 - (nav.x + nav.width + 1280) / 2)).toBeLessThan(2);
-  });
-
-  test(`R25-U21: Create a test suite is not the colour of sending (${theme})`, async ({ app }) => {
-    await app.open({ section: "testing", theme });
+  test(`R25-U21: New is not the colour of sending, and makes a suite (${theme})`, async ({ app }) => {
+    await app.open({ theme });
     await app.shot(`R25-U21-${theme}`);
-    const create = app.root.getByRole("button", { name: "Create a test suite" });
-    await expect(create).toHaveClass("secondary");
+    const create = app.sidebar.getByRole("button", { name: "New", exact: true });
+    await expect(create).toHaveClass(/^secondary/);
     await create.click();
+    await app.page.getByRole("menuitem", { name: "Suite", exact: true }).click();
     await expect(app.root.getByRole("textbox", { name: "Suite name" })).toBeVisible();
   });
 }
