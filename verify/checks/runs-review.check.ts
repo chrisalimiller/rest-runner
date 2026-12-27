@@ -25,7 +25,7 @@ test("a running CSV run is in the list once, and Re-run under Failed keeps its S
   await csv(app, 12);
   await app.page.waitForTimeout(5000); // past the first save of the running run
   await openRuns(app);
-  await expect.soft(app.root.locator(".runs-row"), "one row for one run").toHaveCount(1);
+  expect.soft(await app.root.locator(".runs-row").count(), "one row for one run").toBe(1);
   await expect(app.root.locator(".runs-row-stop")).toHaveCount(0, { timeout: 30_000 });
   await app.page.waitForTimeout(1000);
   await filter(app, "Failed").click();
@@ -34,6 +34,10 @@ test("a running CSV run is in the list once, and Re-run under Failed keeps its S
   await app.page.waitForTimeout(1500);
   await expect.soft(app.root.locator(".runs-panel").getByRole("button", { name: "Stop run" }), "the re-run can be stopped").toBeVisible();
   await app.shot("rerun-under-failed");
+  // It passes this time, so Failed does not list it: the panel must not wait for it forever.
+  for (let i = 1; i <= 12; i++) api.on(`GET /local/people/${i}`, { status: 200, json: {} });
+  await expect(app.root.locator(".runs-row-stop")).toHaveCount(0, { timeout: 30_000 });
+  await expect.soft(app.root.locator(".runs-panel"), "not stuck").not.toContainText("Finishing run");
 });
 
 test("a value made secret after the run is masked in the list, the panel and search", async ({ app, api }) => {
@@ -96,7 +100,7 @@ test("Undo keeps the older pages, and Delete and Stop leave the keyboard somewhe
 
 test("more than 500 pinned runs are all reachable, and Stop in the list keeps the focus", async ({ app, api }) => {
   api.on("GET /local/people", { status: 200, json: [1] });
-  for (let i = 1; i <= 8; i++) api.on(`GET /local/people/${i}`, { status: 200, json: { i }, delayMs: 900 });
+  for (let i = 1; i <= 20; i++) api.on(`GET /local/people/${i}`, { status: 200, json: { i }, delayMs: 900 });
   await app.open();
   await app.page.getByText("List people", { exact: true }).first().click();
   await app.root.getByRole("button", { name: /^Send/ }).click();
@@ -121,10 +125,11 @@ test("more than 500 pinned runs are all reachable, and Stop in the list keeps th
   await app.page.waitForTimeout(800);
   expect.soft(await app.root.locator(".runs-list-scroll").evaluate((el) => el.scrollHeight), "701 rows of 40 px").toBeGreaterThan(701 * 40);
   await app.section("Requests");
-  await csv(app, 8);
+  await csv(app, 20);
   await openRuns(app);
   await filter(app, "All").click();
   const stop = app.root.locator(".runs-row-stop");
+  await app.page.waitForTimeout(2000); // some rows are done, so the stopped run is saved
   await stop.focus();
   await app.page.keyboard.press("Enter");
   await expect(stop).toHaveCount(0, { timeout: 10_000 });
@@ -134,7 +139,7 @@ test("more than 500 pinned runs are all reachable, and Stop in the list keeps th
 
 test("nothing is called changed when nothing changed, for each kind", async ({ app, api }) => {
   api.on("GET /local/people", { status: 200, json: [1] });
-  await app.open({ environments, suites: [suite("s1", "Smoke", [testCase("c1", "List", "{{baseUrl}}/people")])], more: { "test-open-suite": "s1" } });
+  await app.open({ environments, suites: [suite("s1", "Smoke", [testCase("c1", "List", "{{baseUrl}}/people", [])])], more: { "test-open-suite": "s1" } });
   await app.page.getByText("List people", { exact: true }).first().click();
   await app.root.getByRole("button", { name: /^Send/ }).click();
   await app.page.waitForTimeout(400);
