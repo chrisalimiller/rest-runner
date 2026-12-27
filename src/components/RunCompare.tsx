@@ -420,7 +420,6 @@ export function RunCompare({ run, onClose }: { run: Run; onClose: () => void }) 
       comparison
         ? filterChanges(comparison.changes, filter).map((c): RowChange & CompareRow => ({
             ...c,
-            key: String(c.index),
             label: String(c.index + 1),
           }))
         : [],
@@ -433,7 +432,7 @@ export function RunCompare({ run, onClose }: { run: Run; onClose: () => void }) 
 
   // Kept while the runs are the same ones: the table goes back to the top when this changes.
   const shownComparison = useMemo(
-    () => comparison && { ...comparison, changes: comparison.changes.map((c) => ({ ...c, key: String(c.index), label: String(c.index + 1) })) },
+    () => comparison && { ...comparison, changes: comparison.changes.map((c) => ({ ...c, label: String(c.index + 1) })) },
     [comparison],
   );
 

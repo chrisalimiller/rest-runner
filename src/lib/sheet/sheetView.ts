@@ -1,8 +1,11 @@
 import { requestPlaceholders } from "../request";
+import type { CaptureRule } from "../capture";
 import { createItemState } from "../itemState";
+import { listRuns } from "../runStore";
+import { readRun } from "../runs/runStore";
 import { NO_FILTERS, type RowFilters } from "../rowSelection";
 import type { RequestDef } from "../types";
-import type { RowResult } from "./results";
+import { resultsOf, showSavedRun, type RowResult } from "./results";
 import type { RowId } from "./sheet";
 import type { RowSort } from "./view";
 
@@ -20,6 +23,10 @@ export interface SheetView {
   /** Values typed in your own row. Those that are not typed come from the environment and the scripts. */
   own: Readonly<Record<string, string>>;
   ownOpen: boolean;
+  /** Columns taken off the sheet. One that is picked again gets the values it had. */
+  removed: readonly CaptureRule[];
+  /** Counts up to filter and sort once more. */
+  again: number;
   /** How long the last run took. */
   tookMs: number | null;
   scroll: { top: number; left: number };
@@ -34,6 +41,8 @@ export const sheetViews = createItemState<SheetView>({
   seenRun: null,
   own: {},
   ownOpen: false,
+  removed: [],
+  again: 0,
   tookMs: null,
   scroll: { top: 0, left: 0 },
 });
@@ -69,4 +78,39 @@ export function optionsText({ concurrency, delayMs, stopOnFailure, httpErrorsFai
     stopOnFailure ? "stop at the first failure" : "keep going after a failure",
     ...(httpErrorsFail ? [] : ["4xx and 5xx count as passed"]),
   ].join(" · ");
+}
+
+interface LastRun {
+  runId: string;
+  tookMs: number;
+}
+
+const LOOK_BACK = 5;
+const looked = new Map<string, Promise<LastRun | null>>();
+
+/**
+ * After a restart: the last results of the rows, from the newest saved runs until every row has one. It is done once for each request.
+ * Resolves with the newest run that has rows of this sheet.
+ */
+export function loadLastResults(requestId: string, rows: number): Promise<LastRun | null> {
+  const known = looked.get(requestId) ?? readLastResults(requestId, rows);
+  looked.set(requestId, known);
+  return known;
+}
+
+async function readLastResults(requestId: string, rows: number): Promise<LastRun | null> {
+  let newest: LastRun | null = null;
+  try {
+    const mine = (await listRuns()).filter((r) => r.requestId === requestId).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+    for (const { id, startedAt, finishedAt } of mine.slice(0, LOOK_BACK)) {
+      if (resultsOf(requestId).size >= rows) break;
+      const saved = await readRun(id);
+      if (!saved || !saved.items.some((i) => "rowId" in i)) continue;
+      showSavedRun(requestId, saved);
+      newest ??= { runId: id, tookMs: Date.parse(finishedAt) - Date.parse(startedAt) };
+    }
+  } catch {
+    // The rows are there without them.
+  }
+  return newest;
 }

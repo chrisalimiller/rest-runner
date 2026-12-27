@@ -6,7 +6,7 @@ import { libraryStore } from "../library/libraryStore";
 import { knownSecrets, rememberSecrets, TABS_KEY } from "../redactStorage";
 import { hydrationEpoch, isHydrated, keychainAnswered, secretChanges, subscribe as onSecrets } from "../secretStore";
 import { isPlainObject, load, readText, save } from "../storage";
-import { emptySheet, hasRows, MAX_ROWS, tooManyRows, type Sheet, type SheetHead } from "./sheet";
+import { emptySheet, hasRows, MAX_ROWS, tooManyRows, type Sheet, type SheetColumn, type SheetHead } from "./sheet";
 import { cleanOptions, deleteSheets, openSheets, readHeads, readSheet, saveSheet, withholdStored } from "./sheetDb";
 
 /**
@@ -108,6 +108,12 @@ export function sheetState(requestId: string): SheetState {
 export function isSheet(requestId: string): boolean {
   const head = opened.get(requestId)?.sheet ?? heads.get(requestId);
   return !!head && hasRows(head);
+}
+
+/** The columns of its rows, also while those are not read yet. The same list until a column changes. */
+export function columnsOf(requestId: string): readonly SheetColumn[] | undefined {
+  const head = opened.get(requestId)?.sheet ?? heads.get(requestId);
+  return head && hasRows(head) ? head.columns : undefined;
 }
 
 export function subscribeSheets(listener: () => void): () => void {
@@ -235,6 +241,8 @@ export function editSheet(requestId: string, change: (now: Sheet) => Sheet): str
 export function setSheetSettings(requestId: string, settings: { captures?: readonly CaptureRule[]; options?: BatchOptions }): string | null {
   const o = forEdit(requestId);
   if (typeof o === "string") return o;
+  // The first rows of the next request start with these.
+  if (settings.options) save(OPTIONS_KEY, settings.options);
   put(requestId, o, { sheet: { ...o.sheet, ...settings } });
   return null;
 }

@@ -1,0 +1,41 @@
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { currentMasker, storedSecrets } from "../../lib/secrets";
+import { resultsOf, subscribeResults } from "../../lib/sheet/results";
+import { columnsOf, sheetState, subscribeSheets, type SheetState } from "../../lib/sheet/sheetStore";
+
+export const useSheetState = (requestId: string): SheetState => useSyncExternalStore(subscribeSheets, () => sheetState(requestId));
+export const useResults = (requestId: string) => useSyncExternalStore(subscribeResults, () => resultsOf(requestId));
+
+/** How many rows a request has, or null when it is no sheet. It does not change with every edit. */
+export function useRowCount(requestId: string): number | null {
+  return useSyncExternalStore(subscribeSheets, () => {
+    const state = sheetState(requestId);
+    return state.at === "none" ? null : state.at === "failed" ? 0 : state.at === "open" ? state.sheet.order.length : state.rows;
+  });
+}
+
+export function useRowColumns(requestId: string): readonly string[] | undefined {
+  const columns = useSyncExternalStore(subscribeSheets, () => columnsOf(requestId));
+  return useMemo(() => columns?.map((c) => c.name), [columns]);
+}
+
+/** The same function until a secret changes. */
+export function useMask(): (text: string) => string {
+  const secrets = JSON.stringify(storedSecrets());
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => currentMasker(), [secrets]);
+}
+
+const ROW_PX = 30;
+const readScale = () => Number(getComputedStyle(document.documentElement).getPropertyValue("--ui-scale")) || 1;
+
+/** The height of a row in this display density. The drawn rows and the sums of `layout.ts` both use it. */
+export function useRowHeight(): number {
+  const [scale, setScale] = useState(readScale);
+  useEffect(() => {
+    const seen = new MutationObserver(() => setScale(readScale()));
+    seen.observe(document.documentElement, { attributes: true, attributeFilter: ["data-density"] });
+    return () => seen.disconnect();
+  }, []);
+  return Math.round(ROW_PX * scale);
+}

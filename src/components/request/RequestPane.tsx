@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BatchPane } from "../BatchPane";
+import { SheetPane } from "../sheet/SheetPane";
+import { useRowColumns, useRowCount } from "../sheet/useSheet";
+import { useRowFile } from "../sheet/useRowFile";
 import { CurlBanner } from "./CurlBanner";
 import { RequestEditor } from "./RequestEditor";
 import { SendButton } from "./SendButton";
@@ -14,7 +16,7 @@ locate
 } from "../../lib/collections";
 import { earlierSends } from "../../lib/earlierSends";
 import { graphqlToJsonRequest } from "../../lib/graphql";
-import { guardFor, guardStyle, type Environment } from "../../lib/environments";
+import { guardFor, guardStyle } from "../../lib/environments";
 import { matchCertificate } from "../../lib/certificates";
 import { convertLiteralToVariable, isAuthSecretPath } from "../../lib/literalToVariable";
 import { setRequestStatus } from "../../lib/requestStatus";
@@ -23,11 +25,10 @@ import { sendItem } from "../../lib/runs/jobs/send";
 import { stop } from "../../lib/runs/registry";
 import { EARLIER_SENDS_PAGE, listSendsOf } from "../../lib/sendStore";
 import { csvPlaceholderMarkers } from "../../lib/batchContext";
-import { maskSentUrl, requestTarget, resolvedUrl } from "../../lib/requestSummary";
+import { requestTarget, resolvedUrl } from "../../lib/requestSummary";
 import { unresolvedPlaceholders } from "../../lib/request";
 import { storedSecrets } from "../../lib/secrets";
-import type { Vars } from "../../lib/template";
-import { readableUrl } from "../../lib/quickOpen";
+import { sheetViews } from "../../lib/sheet/sheetView";
 import { useLibrary } from "../../lib/library/libraryStore";
 import {
 savedVersionOf, updateTabDef,
@@ -40,6 +41,7 @@ import { ConfirmProductionDialog } from "../shell/ConfirmProductionDialog";
 import type { HistoryEntry, RequestDef } from "../../lib/types";
 import { nextResponseHidden, tabRowNeededWidth, unfoldedRequestWidth } from "../../lib/responseFold";
 import { DotIcon } from "../shell/Icons";
+import { Modal } from "../shell/Modal";
 
 import type { Requests } from "./useRequests";
 import { rowKey, rowsAbove } from "../../lib/library/libraryTree";
@@ -48,35 +50,12 @@ import { INITIAL_RUNTIME, sentSample, type TabRuntime } from "./useRequests";
 import { useRun } from "../useRuns";
 
 /** What quick open can ask of the request on screen. */
-export const requestActions: { current: { send: () => void; openBatch: () => void } | null } = { current: null };
+export const requestActions: { current: { send: () => void; openRows: () => void } | null } = { current: null };
 
 const DETAILS_KEY = "rest-runner.request-details";
 const SPLIT_KEY = "rest-runner.split";
 const MIN_COLUMN = 380;
-
-/** One tab's BatchPane. Its callbacks stay the same between renders, which BatchPane's effects rely on. */
-function TabBatch({
-  tab,
-  envVars,
-  scriptVars,
-  environment,
-  onScreen,
-  patchRuntime,
-  onOpenRun,
-}: {
-  tab: RequestTab;
-  envVars: Vars;
-  scriptVars: Vars;
-  environment: Environment | null;
-  onScreen: boolean;
-  patchRuntime: (id: string, p: Partial<TabRuntime>) => void;
-  onOpenRun: (id: string) => void;
-}) {
-  const id = tab.id;
-  const onColumnsChange = useCallback((batchColumns: readonly string[]) => patchRuntime(id, { batchColumns }), [id, patchRuntime]);
-  const onWideChange = useCallback((batchWide: boolean) => patchRuntime(id, { batchWide }), [id, patchRuntime]);
-  return <BatchPane tabId={id} onColumnsChange={onColumnsChange} def={tab.def} envVars={envVars} scriptVars={scriptVars} environment={environment} onScreen={onScreen} onWideChange={onWideChange} onOpenRun={onOpenRun} />;
-}
+const NO_ROWS = "An example has no rows of its own. Add them to its request.";
 
 interface Props {
   requests: Requests;
@@ -88,17 +67,20 @@ interface Props {
   onOpenVariables: (show?: string) => void;
 }
 
-/** One open request: its editor, and its response or CSV run. */
+/** One open request: its editor, and its response, or its rows. */
 export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }: Props) {
   const { applyTabs, patchRuntime, showRequest, activeEnv, envVars, sendVars, scriptVars, setEnvironments, dirtyIds, history, runs, notify, toast, openSend, importCurl, openCurlDialog, curlBanners, dropCurlBanner, undoCurl, certificateList } = requests;
   const collections = useLibrary("collections");
   const tabId = tab.id;
   const { def } = tab;
   const rt = requests.runtime[tabId] ?? INITIAL_RUNTIME;
-  const { outcome, scriptRun, scriptVarsAfter, outcomeIsSample, sampleLabel, shownHistoryId, pane, compactPane, batchWide, openRun } = rt;
+  const { outcome, scriptRun, scriptVarsAfter, outcomeIsSample, sampleLabel, shownHistoryId, pane, compactPane, openRun } = rt;
   const run = useRun("send", sendItem(tabId));
   const sending = run?.running ? run : null;
-  const batchRunning = !!useRun("csv", csvItem(def.id))?.running;
+  const rowsRunning = !!useRun("csv", csvItem(def.id))?.running;
+  const rowCount = useRowCount(def.id);
+  const rowColumns = useRowColumns(def.id);
+  const rowsShown = pane === "rows" || (pane === "auto" && rowCount !== null);
   const setPane = (p: TabRuntime["pane"]) => patchRuntime(tabId, { pane: p });
   const setOpenRun = (id: string) => requests.openRun(tabId, id);
   const [sendsOf, setSendsOf] = useState<{ requestId: string; list: HistoryEntry[]; hasMore: boolean }>({ requestId: "", list: [], hasMore: false });
@@ -111,6 +93,7 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
   const splitRef = useRef(split);
   splitRef.current = split;
   const inspectorRef = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
 
   const located = useMemo(() => locate(collections, def.id), [collections, def.id]);
   const savedVersion = savedVersionOf(def, collections);
@@ -123,6 +106,8 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
     );
     return () => void (live = false);
   }, [def.id, history, sendsLimit]);
+  const example = located?.kind === "example" ? located.node.request : null;
+  const file = useRowFile({ requestId: def.id, drop: root, active: onScreen && openRun === null, refused: example && NO_ROWS, onRows: () => requests.openRows(tabId) });
   const isDirty = !savedVersion || JSON.stringify(savedVersion) !== JSON.stringify(def);
   const crumbs =
     located?.kind === "request" || located?.kind === "example"
@@ -149,15 +134,17 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
     if (prodConfirm && !sameTarget) patchRuntime(tabId, { productionAsk: undefined });
   }, [prodConfirm, sameTarget, patchRuntime, tabId]);
   /** Send, after asking first when the active environment is flagged production (and the setting is on). */
-  const requestSend = () =>
+  const requestSend = () => {
+    const ownRow = rowsShown ? sheetViews.get(def.id).own : undefined;
     requests.send(tabId, (question) => patchRuntime(tabId, {
-      productionAsk: question ? { ...question, environment: activeEnv, def, target: requestTarget(def, sendVars, storedSecrets()) } : undefined,
-    }));
+      productionAsk: question ? { ...question, environment: activeEnv, def, target: requestTarget(def, { ...sendVars, ...ownRow }, storedSecrets()) } : undefined,
+    }), ownRow);
+  };
   /** Cancels the send in the tab on screen; other tabs keep going. */
   const cancel = () => sending && stop(sending.id);
 
   const saveCurrent = () => requests.saveOrAsk(tabId);
-  const openBatch = () => requests.openBatch(tabId);
+  const openRows = () => requests.openRows(tabId);
   const sent = sentSample(rt);
 
   const onKeyRef = useRef((_e: KeyboardEvent): void => {});
@@ -165,7 +152,7 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
     if (!active || openRun !== null || document.querySelector('[aria-modal="true"]')) return;
     if (matchesShortcut("send", e)) {
       e.preventDefault();
-      requestSend();
+      if (!e.repeat) requestSend();
     }
     if (matchesShortcut("save", e)) {
       e.preventDefault();
@@ -173,7 +160,7 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
     }
     if (matchesShortcut("rename", e)) {
       e.preventDefault();
-      showRequest(tabId);
+      if (!rowsShown) showRequest(tabId);
       setRenamingName(true);
     }
   };
@@ -184,7 +171,7 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
   }, []);
   // Quick open's commands act on the open request.
   useEffect(() => {
-    const actions = { send: () => (def.url.trim() === "" ? notify("Enter a URL to send.") : requestSend()), openBatch };
+    const actions = { send: () => (def.url.trim() === "" ? notify("Enter a URL to send.") : requestSend()), openRows };
     requestActions.current = actions;
     return () => {
       if (requestActions.current === actions) requestActions.current = null;
@@ -219,8 +206,7 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
     setSplit((s) => Math.min(1 - min, Math.max(min, s + (e.key === "ArrowLeft" ? -0.02 : 0.02))));
   };
 
-  const batchColumns = pane === "batch" ? rt.batchColumns : undefined;
-  const placeholderVars = useMemo(() => csvPlaceholderMarkers(sendVars, batchColumns), [sendVars, batchColumns]);
+  const placeholderVars = useMemo(() => csvPlaceholderMarkers(sendVars, rowColumns), [sendVars, rowColumns]);
   const unfilled = unresolvedPlaceholders(def, sendVars);
 
   // The status bar shows this request's unfilled count and certificate state. Debounced like the URL bar's dot.
@@ -243,7 +229,6 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
     }, 150);
     return () => window.clearTimeout(t);
   }, [unfilledCount, finalUrl, skippedCertificate, certificateList, skipCertificate]);
-  const foldRequest = pane === "batch" && batchWide && openRun === null;
 
   // The request column's tab row must never overlap itself: when the column is too narrow for it, the response column is hidden.
   const [responseHidden, setResponseHidden] = useState(false);
@@ -267,8 +252,6 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
     ro.observe(el);
     return () => ro.disconnect();
   }, [measureFold]);
-  const summaryTarget = foldRequest ? requestTarget(def, sendVars, storedSecrets()) : null;
-  const summaryUrl = !summaryTarget ? "" : "url" in summaryTarget ? summaryTarget.url : maskSentUrl(def.url, def, storedSecrets());
   const guard = guardFor(activeEnv);
   const curlBanner = curlBanners[tabId];
   const curlBannerView =
@@ -301,18 +284,17 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
   const sends = earlierSends(requestSends, runs, def);
   const paneTabs = (showSelection: boolean) => (
     <>
-      <button role="tab" aria-selected={showSelection && pane === "response"} className={showSelection && pane === "response" ? "on" : ""} onClick={() => setPane("response")}>
+      <button role="tab" aria-selected={showSelection} className={showSelection ? "on" : ""} onClick={() => setPane("response")}>
         Response
       </button>
-      <button role="tab" aria-selected={showSelection && pane === "batch"} className={showSelection && pane === "batch" ? "on" : ""} onClick={openBatch}>
-        {batchRunning && <span className="pulse-dot" aria-label="Running" />}
-        Batch run
+      <button role="tab" aria-selected={false} onClick={openRows} title="Send this request once for each row">
+        {rowsRunning && <span className="pulse-dot" aria-label="Running" />}
+        Rows{rowCount ? ` ${rowCount.toLocaleString("en-US")}` : ""}
       </button>
     </>
   );
-  const compactShowingRequest = compactPane === "request" && !foldRequest;
-  const singlePane = foldRequest || responseHidden;
-  const inspectorLayout = singlePane ? (compactShowingRequest ? "response-hidden" : "request-folded") : "";
+  const compactShowingRequest = compactPane === "request";
+  const inspectorLayout = responseHidden ? (compactShowingRequest ? "response-hidden" : "request-folded") : "";
 
   /**
    * Show the open request in the sidebar, opening the sidebar if it is closed. `crumb` is the index of a breadcrumb
@@ -327,8 +309,20 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
     } else notify("This request is not saved in a collection yet.");
   };
 
+  const crumb = (
+    <RequestCrumb
+      crumbs={crumbs}
+      name={def.name}
+      status={dirtyIds.has(tabId) ? null : savedVersion ? "Saved" : "Not saved"}
+      onReveal={(i) => revealActive(i)}
+      renaming={renamingName}
+      onRenamingChange={setRenamingName}
+      onRename={(name) => requests.renameTab(tabId, name)}
+    />
+  );
+
   return (
-    <>
+    <div className="request-root" ref={root}>
       {openRun !== null && (
         <main className="workspace full-view">
           <RunExplorer
@@ -344,21 +338,24 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
         </main>
       )}
 
-      {foldRequest && (
-        <div className="request-summary-bar" aria-label="Request">
-          <span className={`method m-${def.method.toLowerCase()}`}>{def.method}</span>
-          <strong className="request-summary-name" title={def.name}>
-            {def.name || "Untitled request"}
-          </strong>
-          <span className="request-summary-url mono" title={summaryUrl}>
-            {readableUrl(summaryUrl)}
-          </span>
-          <button className="secondary" onClick={() => showRequest(tabId)} title="Show the request again. The batch results stay where they are.">
-            Edit request
-          </button>
-        </div>
+      {rowsShown && openRun === null && (
+        <SheetPane
+          def={def}
+          environment={activeEnv}
+          envVars={envVars}
+          scriptVars={scriptVars}
+          onScreen={onScreen}
+          refused={example && { reason: NO_ROWS, label: `Open “${example.name || "Untitled request"}”`, go: () => requests.openDef(example, true) }}
+          crumb={crumb}
+          file={file}
+          own={{ outcome: outcomeIsSample ? null : outcome, sending: !!sending, send: () => void requestSend() }}
+          onEditRequest={() => showRequest(tabId, true)}
+          onShowResponse={() => setPane("response")}
+          onOpenRun={setOpenRun}
+          notify={notify}
+        />
       )}
-      {!foldRequest && openRun === null && (
+      {!rowsShown && openRun === null && (
         <div className={`compact-pane-switch ${responseHidden ? "can-reveal" : ""}`}>
           <div className="segmented" role="tablist" aria-label="Request and results">
             <button role="tab" aria-selected={compactShowingRequest} className={compactShowingRequest ? "on" : ""} onClick={() => showRequest(tabId)}>
@@ -369,22 +366,14 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
         </div>
       )}
       <div
-        className={`inspector ${inspectorLayout} ${foldRequest ? "" : `compact-${compactPane}`}`}
-        hidden={openRun !== null}
+        className={`inspector ${inspectorLayout} compact-${compactPane}`}
+        hidden={openRun !== null || rowsShown}
         ref={inspectorRef}
         // Percent-sized factors: with factors below 1, a column held at its minimum width would leave the rest unused.
         style={{ "--split-a": `${split * 100}fr`, "--split-b": `${(1 - split) * 100}fr` } as React.CSSProperties}
       >
         <section className="request-col" id="request-panel" role="tabpanel" aria-label="Request" tabIndex={-1}>
-          <RequestCrumb
-            crumbs={crumbs}
-            name={def.name}
-            status={dirtyIds.has(tabId) ? null : savedVersion ? "Saved" : "Not saved"}
-            onReveal={(i) => revealActive(i)}
-            renaming={renamingName}
-            onRenamingChange={setRenamingName}
-            onRename={(name) => requests.renameTab(tabId, name)}
-          />
+          {!rowsShown && crumb}
           <RequestEditor
             key={tabId}
             def={def}
@@ -420,10 +409,10 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
                 ? [{ label: "Save as example", title: "Keep the current payload as a named example of this request", onSelect: () => requests.startExample(located.node.id) }]
                 : []),
               ...(located?.kind === "example" && sent ? [{ label: "Set sample response", title: "Keep the last response as this example's sample response", onSelect: () => requests.setSample(def, sent) }] : []),
-              { label: "Run with CSV…", title: "Send this request once per CSV row", onSelect: openBatch },
+              { label: "Add rows or a CSV…", title: "Send this request once for each row", onSelect: openRows },
             ]}
           />
-          {onScreen && !foldRequest && openRun === null && (
+          {onScreen && !rowsShown && openRun === null && (
             <UnsavedBar
               key={`unsaved-${tabId}`}
               kind={dirtyIds.has(tabId) ? (savedVersion ? "changed" : "new") : null}
@@ -450,11 +439,11 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
 
         <section className="response-col" id="response-panel" aria-label="Response">
           <div className="pane-switch">
-            <div className="segmented" role="tablist" aria-label="Response or batch run">
+            <div className="segmented" role="tablist" aria-label="Response or rows">
               {paneTabs(true)}
             </div>
           </div>
-          <div className="response-main" hidden={pane !== "response"}>
+          <div className="response-main">
             <ResponsePane
               key={tabId}
               outcome={outcome}
@@ -491,11 +480,6 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
               }
             />
           </div>
-          {(rt.batchVisited || batchRunning) && (
-            <div className="batch-main" hidden={pane !== "batch"}>
-              <TabBatch tab={tab} envVars={envVars} scriptVars={scriptVars} environment={activeEnv} onScreen={onScreen} patchRuntime={patchRuntime} onOpenRun={setOpenRun} />
-            </div>
-          )}
         </section>
       </div>
       {onScreen && prodConfirm && sameTarget && (
@@ -510,6 +494,8 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
           }}
         />
       )}
-    </>
+      {!rowsShown && file.view}
+      {!rowsShown && file.notes.length > 0 && <Modal label="Rows" onClose={file.clearNotes} className="small-modal"><div className="dialog-body"><p>{file.notes.map((n) => n.text).join(" ")}</p><div className="dialog-actions"><button className="secondary" autoFocus onClick={file.clearNotes}>Close</button></div></div></Modal>}
+    </div>
   );
 }

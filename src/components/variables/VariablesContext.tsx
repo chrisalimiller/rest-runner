@@ -7,6 +7,7 @@ import type { ManualChange } from "../../lib/scriptVars";
 import type { Vars } from "../../lib/template";
 import { addEnvVar, resolveVariable, setEnvVarValue, type ResolvedVariable, type VariableLayer } from "../../lib/variables";
 import { useToast } from "../shell/Toast";
+import { useRowColumns } from "../sheet/useSheet";
 import { VariableHoverCard, type HoverTarget } from "./VariableHoverCard";
 
 /** How long the pointer rests on a placeholder before the card opens, and how long it lingers after the pointer leaves. */
@@ -57,7 +58,8 @@ interface ProviderProps {
   changeScriptVar: ChangeScriptVar;
   onShowInSidebar: (name?: string) => void;
   /** Columns of the CSV loaded in the batch pane on screen. */
-  batchColumns?: readonly string[];
+  /** The request on screen. A column of its rows wins over a variable. */
+  rowsOf?: string;
   children: React.ReactNode;
 }
 
@@ -124,8 +126,9 @@ export function useVariablesCore({ environments, activeEnvId, scriptVars, setEnv
   );
 }
 
-export function VariablesProvider({ environments, activeEnvId, scriptVars, setEnvironments, setActiveEnvId, changeScriptVar, onShowInSidebar, batchColumns, children }: ProviderProps) {
+export function VariablesProvider({ environments, activeEnvId, scriptVars, setEnvironments, setActiveEnvId, changeScriptVar, onShowInSidebar, rowsOf = "", children }: ProviderProps) {
   const core = useVariablesCore({ environments, activeEnvId, scriptVars, setEnvironments, setActiveEnvId, changeScriptVar, onShowInSidebar });
+  const rowColumns = useRowColumns(rowsOf);
   const [card, setCard] = useState<HoverTarget | null>(null);
   const cardRef = useRef<HoverTarget | null>(null);
   cardRef.current = card;
@@ -186,7 +189,7 @@ export function VariablesProvider({ environments, activeEnvId, scriptVars, setEn
           <VariableHoverCard
             api={api}
             target={card}
-            batchColumns={batchColumns}
+            rowColumns={rowColumns}
             onEnter={() => window.clearTimeout(closeTimer.current)}
             onLeave={api.hoverLeave}
             onPin={pin}

@@ -428,7 +428,13 @@ export async function addRunColumn(id: string, rule: CaptureRule, outcomes: Read
     const needles = needlesFor(used.size <= MAX_SHARED_CREDENTIALS ? used : typed, keyNames);
     const widen = (entries: RunEntry[]) => withCaptureColumn({ ...head.run, entries }, rule, outcomes, (outcome) => secretsIn(outcome, needles));
     const { capture } = widen([]);
-    if (capture === head.run.capture) return;
+    if (capture === head.run.capture) {
+      // It has this column, perhaps from before it was taken off the screen.
+      const at = capture?.columns.findIndex((c) => c.ruleId === rule.id) ?? -1;
+      for (let seq = 1; at >= 0 && seq < run.nextSeq; seq++)
+        for (const { item } of decode<{ item: RunEntry }[]>(await result(pieces.get([id, seq]) as IDBRequest<StoredPiece>))) if (item.captures?.[at]) cells.set(item.index, item.captures[at]);
+      return;
+    }
 
     // The rest of a piece keeps its older mask, so its version stays too.
     const put = (piece: StoredPiece, value: unknown) => {
