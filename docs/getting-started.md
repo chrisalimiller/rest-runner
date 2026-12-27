@@ -36,42 +36,53 @@ Notes:
 
 ## A tour of the window
 
-The app is one window with a bar along the top and a status bar along the bottom (the [status bar](#the-status-bar)).
+The app is one window with two pages, **Library** and **Runs**, a bar along the top and a status bar along the bottom.
 
 | Part of the top bar | What it does |
 | --- | --- |
 | **Brand** | The rest-runner mark. |
-| **Request path** (Requests mode, above the URL bar) | Shows where the open request is saved and whether it has unsaved changes. Click a collection or folder to open the sidebar there. Double-click the name, or press `F2`, to rename it. |
-| **Suite name** (Testing mode), **Flow name** (Flows mode) | The open suite or flow. Click it to switch to another one without opening the list on the left. |
+| **Library**, **Runs** | The two pages (`Mod + 1` and `Mod + 2`). A red number on Runs counts the runs that failed since you last opened that page. |
 | **Quick open** (centered) | A search box that opens with Ctrl/Cmd + K. See [Quick open](shortcuts.md). |
-| **Environment switch** | A drop-down that shows the colour of the selected environment, with a search box, **None** and your environments. The pencil opens the environment editor (Requests mode only). |
+| **Environment switch** | A drop-down that shows the colour of the selected environment, with a search box, **None** and your environments. The pencil opens the environment editor. |
+
+### The Library
+
+The Library holds everything you save. The sidebar on the left lists it by [project](collections.md#projects): collections with their requests, then suites, flows and tools. A suite, a flow and a tool show how their last run ended, and a flow with a schedule shows when it runs next.
+
+- **Filter the library** at the top narrows every kind at once, by name, method and URL.
+- **+ New** at the bottom makes a request, a suite, a flow, a tool, a collection or a project. **Import** reads files from other apps and from REST Runner.
+- Right-click a row, or use its **⋯** button, for its actions.
+- Hide the sidebar with the button at the left of the status bar or `Mod + B`, and drag its edge to change its width. Both are remembered.
+
+What you open gets a tab above the editor, whatever its kind, and one item has one tab. A single click opens a preview tab (its name is in italics) that the next one replaces; a double-click, or editing it, keeps it. Tabs come back when you start the app again. Closing a tab does not stop what runs in it. See [Tabs](requests.md#tabs).
+
+- **A request** has the URL row with **Send** and a ⋯ menu, a row of tabs for Params, Auth, Headers, Body and Scripts, and the response at the right. Save as example, Run with CSV and cURL are in the ⋯ menu next to Send, and a bar with **Save** appears over the bottom of the column whenever the request has unsaved changes. The request and response are flat panes divided by a 1px line: drag it to resize (your split is remembered; double-click it to reset; arrow keys move it when it has focus). Below 1000 px of room the panes stack and share the height.
+- **A suite** has its cases, and the latest run at the right. See [Testing](testing.md).
+- **A flow** has its canvas, and the settings of the selected step or the latest run at the right. See [Flows](flows.md).
+- **A tool** has its page, in Use or Build mode, and its recent lookups. See [Tools](tools.md).
+
+Below 1100 px of window width the sidebar floats over the editor instead of pushing it.
+
+### Runs
+
+Runs lists every send, CSV run, suite run, flow run and lookup of the last 30 days, with the running ones on top. Pick one to see why it failed and what changed since it last passed, then run it again, compare it, export it, pin it or delete it. A send can be opened as it was sent, in a request tab.
 
 ### The status bar
 
-The bar along the bottom holds the four sections, a slot for what is running or has just failed in another section, and two tools. Hover a button for its name, shortcut and status.
+The bar along the bottom is the same on both pages. Hover a button for its name, shortcut and status.
 
 | Button | What it does |
 | --- | --- |
-| **Requests**, **Testing**, **Flows**, **Tools** | Switch section. The open one has a purple icon and a purple line on its top edge. Press `Mod + 1` to `Mod + 4`; with focus in this group the arrow keys move between them. Below 1000 px wide only the open section keeps its name. Testing shows `N✕` after a run with failed cases until you open Testing, and a blue dot while a suite runs. Flows shows a green dot while a flow runs, and `✕` after a failed run until you open Flows. Tools shows an accent dot while a lookup runs, and `✕` when a lookup that finished while you were elsewhere had calls with an error until you open Tools. |
-| **Activity** (middle of the bar) | Says "Testing running" (or Flows, Tools, or two of them) while work continues in a section you are not looking at, or "✕ Testing: 3 failed" after a run that failed until you open that section. Click what is running to open it, also when its tab was closed. Otherwise it says "Nothing running". |
-| **{x}** Variables (Requests only) | Opens the [Variables sidebar](requests.md#placeholders-and-variables). The badge counts placeholders in the open request that have no value. |
-| **Lock** Certificates | Opens the Certificates panel: the certificate this request uses (with **Send without a certificate**), and every imported certificate. A green dot means the open request uses a certificate; amber means one expires within 30 days. **Manage…** opens the full dialog. |
+| **Sidebar** (Library only) | Shows or hides the library sidebar. |
+| **Activity** (middle of the bar) | Names the CSV run, suite, flow or lookup that is running, or says how many are. Click it to open what is running, also when its tab was closed; with more than one it opens Runs. Otherwise it says "Nothing running". |
+| **{x}** Variables | Opens the [Variables sidebar](requests.md#the-variables-sidebar). The badge counts placeholders in the open request that have no value. |
+| **Lock** Certificates | Opens the Certificates panel: the certificate the open request uses (with **Send without a certificate**), and every imported certificate. A green dot means the open request uses a certificate; amber means one expires within 30 days. **Manage…** opens the full dialog. |
 
-Both panels open the same way: beside the content (over its right edge in windows under 1100 px wide and in Flows), with a ✕ button and Escape to close and the status bar button to toggle. Only one is open at a time, and each is remembered for the next start.
-
-**Requests mode** has three parts. On the left is the collections sidebar (collections, requests and history; hide it with the **Collections** button at the left of the status bar or `Mod + B`). In the middle is the request: the URL row with **Send** and a ⋯ menu, a row of tabs for Params, Auth, Headers, Body and Scripts, and the open tab below; Save as example, Run with CSV and cURL are in the ⋯ menu next to Send, and a bar with **Save** appears over the bottom of the column whenever the request has unsaved changes. On the right is the response, with a status band that lines up with the URL row, and tabs for Body, Headers, Sent request and Scripts. The request and response are flat panes divided by a 1px line: drag it to resize (your split is remembered; double-click it to reset; arrow keys move it when it has focus). Below 1000 px of room the panes stack and share the height, and below 1100 px of window width the sidebar floats over them instead of pushing them. The top bar always stays on one row: when space runs short it drops the request's folder path, then turns Quick open into a search icon with its shortcut hint, then narrows the environment switch. The status bar never moves.
-
-In Testing and Flows the list on the left (suites and runs, flows and runs) can be hidden with the **«** button to give the middle more room; whether it is hidden is remembered. The suite or flow name in the top bar switches between items either way.
-
-**Testing mode** has suites and test runs on the left, the open suite in the middle, and the latest run on the right. See [Testing](testing.md).
-
-**Flows mode** has flows and flow runs on the left, the flow's canvas in the middle, and the selected step's settings (or the latest run) on the right. See [Flows](flows.md).
-
-**Tools mode** has your tools and a tool's recent lookups on the left and the tool's page in the middle, in Use or Build mode. A tool's page can be laid out as a dashboard of sections and tabs. See [Tools](tools.md) and its [Layout](tools.md#layout).
+Both panels open the same way: beside the content (over its right edge in windows under 1100 px wide and beside a flow), with a ✕ button and Escape to close and the status bar button to toggle. Only one is open at a time, and each is remembered for the next start.
 
 ## Your first request
 
-1. In Requests mode, type a URL such as `https://httpbin.org/get`. A URL with no `http://` or `https://` gets `http://` added.
+1. In the Library, press **+ New** and **Request** (or `Mod + T`) and type a URL such as `https://httpbin.org/get`. A URL with no `http://` or `https://` gets `http://` added.
 2. Pick a method from the drop-down on the left of the URL bar.
 3. Press **Send**, or press Enter in the URL box, or Ctrl/Cmd + Enter anywhere.
 4. The response appears on the right with its status, time, size and body. If the request fails, the pane shows why. The default time limit is 5 minutes once the request leaves the queue. See [the response viewer](requests.md#the-response-viewer).
@@ -83,7 +94,7 @@ The request you are editing is remembered between launches, even if you never sa
 
 The **info button** in the top bar opens Settings, a dialog with a list on the left:
 
-- **General:** **Appearance** (System, Light or Dark), **Display density** (Compact, Default, Comfortable or Larger: how large text and rows are; it applies to every section and dialog and is remembered. When the system asks for more contrast, the app also strengthens secondary text and outlines), **Confirm production requests** (asks before you send a request, run a batch, suite or test case, start a flow, or press an Action in Tools on an environment marked as production; scheduled runs never ask), **Rainbow brackets** (on by default; see [Rainbow brackets](requests.md#rainbow-brackets)), **Response size limit (bytes)** (see [Response size limits](requests.md#response-size-limits)), **Request time limit (seconds)** (5 minutes by default, or 0 to turn it off; see [Request time limit](requests.md#request-time-limit)) and a note on where secrets are stored.
+- **General:** **Appearance** (System, Light or Dark), **Display density** (Compact, Default, Comfortable or Larger: how large text and rows are; it applies to every page and dialog and is remembered. When the system asks for more contrast, the app also strengthens secondary text and outlines), **Confirm production requests** (asks before you send a request, run a batch, suite or test case, start a flow, or press an Action in a tool on an environment marked as production; scheduled runs never ask), **Rainbow brackets** (on by default; see [Rainbow brackets](requests.md#rainbow-brackets)), **Response size limit (bytes)** (see [Response size limits](requests.md#response-size-limits)), **Request time limit (seconds)** (5 minutes by default, or 0 to turn it off; see [Request time limit](requests.md#request-time-limit)) and a note on where secrets are stored.
 - **Keyboard shortcuts:** the list from [Quick open and keyboard shortcuts](shortcuts.md).
 - **About & updates:** the installed version.
 

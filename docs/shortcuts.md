@@ -2,40 +2,40 @@
 
 ## Quick open
 
-Press **Ctrl + K** (Windows) or **⌘ K** (Mac), or click the search box in the top bar, to jump to anything you have saved. Press the shortcut again, or Esc, to close it. It works in every mode.
+Press **Ctrl + K** (Windows) or **⌘ K** (Mac), or click the search box in the top bar, to jump to anything you have saved. Press the shortcut again, or Esc, to close it. It works on both pages and whatever is open.
 
 It searches these groups in one list:
 
 | Group | Opens |
 | --- | --- |
-| **Requests** | The request in the Requests editor |
+| **Requests** | The request, in a tab |
 | **Examples** | The example (and its sample response) |
-| **History** | An earlier send, with its response, as a sample. A **Clear history** button sits at the bottom of Quick open while the group is listed |
-| **Batch runs** | The run in the [run explorer](batch-runs.md#the-run-explorer) |
-| **Suites** | The suite in Testing |
+| **History** | A sent request, with its response, as a sample. A **Clear history** button sits at the bottom of Quick open while the group is listed |
+| **Suites** | The suite, in a tab |
 | **Test cases** | The case, inside its suite |
-| **Test runs** | The report in Testing |
 | **Flows** | The flow on its canvas |
-| **Flow runs** | The [flow run report](flows.md#reports) |
 | **Tools** | The tool, in Use mode ([Tools](tools.md)) |
+| **Runs** | One of the newest 500 CSV runs, suite runs, flow runs and lookups, on the [Runs](getting-started.md#runs) page |
 
-The group for the mode you are in comes first. A **Commands** group comes last, or first when no request, run or other item has your text in its title. Pasting a whole curl command into the box opens Import from cURL with it filled in. See [Paste a cURL command](curl-import.md).
+A **Commands** group comes last, or first when no request, run or other item has your text in its title. Pasting a whole curl command into the box opens Import from cURL with it filled in. See [Paste a cURL command](curl-import.md).
 
 ## Commands
 
-Quick open is also a command palette. Type `>` first (as in VS Code) to see only commands; `>` alone lists all of them, `>dark` narrows them to commands whose name or keywords contain what you typed (`>send` finds Send request and nothing unrelated; best matches first). Without the `>`, commands show up when your text is in a command's name or starts one of its keywords (two letters or more), and with nothing typed the first few are listed under the requests. The key for a command, where it has one, is shown at the right of its row. Commands that do not apply (Send request while you are in Testing, Go to the section you are already in) are hidden.
+Quick open is also a command palette. Type `>` first (as in VS Code) to see only commands; `>` alone lists all of them, `>dark` narrows them to commands whose name or keywords contain what you typed (`>send` finds Send request and nothing unrelated; best matches first). Without the `>`, commands show up when your text is in a command's name or starts one of its keywords (two letters or more), and with nothing typed the first few are listed under the requests. The key for a command, where it has one, is shown at the right of its row. Commands that do not apply (Send request while a suite is on screen, Go to the page you are already on) are hidden.
 
 | Command | What it does |
 | --- | --- |
-| **Go to Requests / Testing / Flows / Tools** | Switch section |
-| **New tool** | Switch to Tools and add a tool (opens in Build mode) |
-| **Send request** | Send the open request (Requests only; says so if the URL is empty) |
+| **Go to Library / Runs** | Change the page |
+| **Send request** | Send the open request (when a request is open; says so if the URL is empty) |
 | **Run with CSV…** | Open the batch pane of the open request, where you pick the file |
-| **New request** | Open a new Untitled tab (Requests only) |
-| **New collection** | Add a collection and start renaming it |
+| **New request** | Open a new Untitled tab |
+| **New collection / suite / flow / tool** | Add one to the open project, and open it or start renaming it |
+| **New project** | Add a [project](collections.md#projects) and start renaming it |
 | **Import…** | Open the Import dialog (Postman, Insomnia, Bruno, .env, REST Runner files) |
 | **Import from cURL…** | Open the cURL import dialog |
-| **Export workspace…** | Export collections, environments, suites, flows and tools to one file |
+| **Export workspace…** | Export projects, collections, environments, suites, flows and tools to one file |
+| **Clear history** | Remove the sent requests, with Undo |
+| **Edit environments…** | Open the environment editor |
 | **Switch environment…** | Types `>Environment: ` so the choices (None and each environment) are listed; Enter on one makes it active. **Current** marks the active one. You can also type `>env staging` |
 | **Toggle Variables panel** | Open or close the Variables side panel |
 | **Open Certificates** | Open the Certificates side panel |
@@ -57,18 +57,20 @@ Quick open is also a command palette. Type `>` first (as in VS Code) to see only
 | `Mod + K` | Open or close Quick open and the command palette |
 | `?` | Show the keyboard shortcuts (when no text field or editor has focus and no dialog is open) |
 | `Mod + ,` | Open Settings (when no dialog is open) |
-| `Mod + 1` / `2` / `3` / `4` | Switch to Requests, Testing, Flows or Tools, the four section tabs at the left of the status bar (works from inside text fields and editors too) |
-| `Mod + Enter` | Send the request (Requests mode; also works from inside the body and script editors) |
+| `Mod + 1` / `Mod + 2` | Go to the Library or to Runs (works from inside text fields and editors too) |
+| `Mod + Enter` | Send the request (also works from inside the body and script editors) |
 | `Enter` in the URL box | Send the request |
-| `Up` / `Down` in Collections | Move to the previous or next visible row |
-| `Left` / `Right` in Collections | Collapse or expand a row, or move to its parent or first child |
-| `Shift + F10` in Collections | Open the focused row's actions |
+| `↑` / `↓`, `Home`, `End` in the library | Move to another visible row |
+| `←` / `→` in the library | Collapse or expand a row, or move to its parent or first child |
+| `Enter` in the library | Open the row |
+| `↓` in the filter | Go to the first row |
+| `Shift + F10` in the library | Open the focused row's actions |
 | `Mod + S` | Save the open request or example |
 | `F2` | Rename the open request |
-| `Mod + B` | Show or hide the collections sidebar (Requests) |
+| `Mod + B` | Show or hide the library sidebar |
 | `Shift + Alt + F` | Format the JSON body, or the GraphQL query and variables (in the body editor). On a Mac it is Option + Shift + F |
-| `Alt + Arrow` | Move the focused block in Tools Build mode (also in the block's ⋯ menu) |
-| `Mod + Z` | Undo, including undoing the automatic format after pasting JSON. In Flows, outside text fields, it undoes the last canvas edit; `Mod + Shift + Z` redoes it |
+| `Alt + Arrow` | Move the focused block while you build a tool (also in the block's ⋯ menu) |
+| `Mod + Z` | Undo, including undoing the automatic format after pasting JSON. In a flow, outside text fields, it undoes the last canvas edit; `Mod + Shift + Z` redoes it |
 | `Tab` | Indent in the JSON and script editors |
 | `Space`, `↑ / ↓`, `Space` on a case's numbered circle | Pick up, move and drop a test case ([reordering](testing.md#reordering-cases)); `Esc` cancels |
 | `Ctrl + Space` | Show autocomplete in a script editor (it also appears when you type `rr.`) |
@@ -76,11 +78,11 @@ Quick open is also a command palette. Type `>` first (as in VS Code) to see only
 | `←` `→` `↑` `↓`, `Home`, `End` on the environment switch | Choose another environment |
 | `↑` / `↓` in the run explorer | Previous or next call |
 | `Esc` | Close Quick open, menus and dialogs. Focus goes back to what you were on, or to the URL box if that is gone |
-| `Tab` (first stop in Requests) | **Skip to the URL box**: press Enter to jump past the top bar and sidebar. In Quick open, `↑` `↓` move through the results and `Tab` leaves the list |
+| `Tab` (first stop with a request open) | **Skip to the URL box**: press Enter to jump past the top bar and sidebar. In Quick open, `↑` `↓` move through the results and `Tab` leaves the list |
 
 ### Tabs
 
-These work in Requests mode only, also from inside text fields and editors. They use the physical key, so they work on any keyboard layout.
+These work for every tab in the Library, whatever its kind, also from inside text fields and editors. They use the physical key, so they work on any keyboard layout.
 
 | Shortcut | What it does |
 | --- | --- |
@@ -103,8 +105,8 @@ The menu bar lists the app's commands with their shortcuts. Each does what its k
 | --- | --- |
 | **REST Runner** | Settings… (`⌘ ,`) |
 | **File** | New Tab, Reopen Closed Tab, Save, Close Tab |
-| **View** | Quick Open…, Collections Sidebar, Requests, Testing, Flows, Tools |
+| **View** | Quick Open…, Library Sidebar, Library, Runs |
 | **Request** | Send |
 | **Help** | Keyboard Shortcuts |
 
-The Requests shortcuts (`Mod + Enter`, `Mod + S`, `F2`) are switched off while Testing is on screen, while Quick open, the environment editor or a dialog is open, and while a run is open in the run explorer.
+`Mod + Enter`, `Mod + S` and `F2` belong to the request on screen. They are switched off while a suite, a flow, a tool or Runs is on screen, while Quick open, the environment editor or a dialog is open, and while a run is open in the run explorer.

@@ -144,9 +144,9 @@ components:
   status-bar:
     backgroundColor: "{colors.surface-inset}"
     height: "40px"
-  requests-sidebar:
+  library-sidebar:
     backgroundColor: "{colors.surface-inset}"
-    width: "260px"
+    width: "264px"
   flow-node:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
@@ -166,7 +166,7 @@ A workbench you sit at for hours: tools laid out within reach, nothing shouting.
 
 Density is high and consistent. Body text is 13px, controls are 26 to 40px tall, rows are 28 to 32px. The request and response are flat panes on the canvas, divided by a single 1px line, and each opens with the same 60px band and 36px tab row so the lines between them run straight across the window. The darker inset ground marks the chrome around them (top bar, sidebar, status bar) and fields. Motion is short and functional: overlays fade or slide in 100 to 160ms with an exponential ease-out, and reduced-motion users get plain fades.
 
-The brand purple appears in a few small, deliberate places (the mark, the active section on the status bar, pinned-tab ring, script/start/schedule markers) and is kept apart from the PATCH method purple.
+The brand purple appears in a few small, deliberate places (the mark, pinned-tab ring, script/start/schedule markers) and is kept apart from the PATCH method purple.
 
 **Key Characteristics:**
 - Tonal layering plus 1px rings; shadows only on things that float over other content.
@@ -184,13 +184,13 @@ Cool grey ground, one blue, one green, and a status rainbow that always carries 
 - **Send Green** (dark `#238636`, hover `#2ea043`; light `#1a7f37`, hover `#166b2e`): actions that send requests now, and only those: Send, Look up, Run with sample and Run, with white text (4.63:1 dark, 5.08:1 light). Everything else (Save, New tool, Done and Close, dialog confirms) is secondary. The Cancel state turns it to Danger Fill.
 
 ### Secondary (brand)
-- **Brand Purple** (dark `#bc8cff`; light `#6f3fc9`): the mark's braces, the hyphen in `rest-runner`, the active section indicator on the status bar, the pinned-tab active ring, and the Start/Schedule flow nodes. 7.5:1 dark, 5.5:1 light on canvas.
+- **Brand Purple** (dark `#bc8cff`; light `#6f3fc9`): the mark's braces, the hyphen in `rest-runner`, the pinned-tab active ring, and the Start/Schedule flow nodes. 7.5:1 dark, 5.5:1 light on canvas.
 - **Brand Strong** (dark `#8957e5`; light `#5b2fb0`): solid fills and the script source-chip border.
 
 ### Neutral
 - **Canvas** (dark `#0d1117`, light `#e9edf2`): body, panels, modals' base.
 - **Surface** (dark `#161b22`, light `#f2f5f8`): sidebars, popovers, inputs, flow nodes, active tab; also `--bg-overlay`.
-- **Inset** (dark `#010409`, light `#dde3ea`): the top bar, status bar, collections sidebar, URL bar and the response status field.
+- **Inset** (dark `#010409`, light `#dde3ea`): the top bar, status bar, library sidebar, URL bar and the response status field.
 - **Hover** (dark `#1c2128`, light `#e0e6ed`): row hover and active row background.
 - **Border / Muted border / Strong border** (dark `#30363d` / `#21262d` / `#484f58`; light `#c8d0da` / `#d7dde5` / `#a9b3c0`): control outlines, hairline dividers, hover outlines.
 - **Ink** (dark `#e6edf3`, light `#18212b`): primary text, 16.0:1 and 13.8:1 on canvas. **Ink soft** (`#c9d1d9` / `#2e3a47`): secondary text in flows and summaries.
@@ -248,13 +248,13 @@ Cool grey ground, one blue, one green, and a status rainbow that always carries 
 
 ## Layout
 
-A fixed app shell: top bar (52px), request-tab bar (44px) under it, the active section filling the rest, a status bar (40px) along the bottom with the section tabs, an activity slot and the Variables and Certificates buttons, and an optional side panel slot at the right below the top bar (Variables, Certificates). Requests has a collapsible collections sidebar (260px, on the inset ground) at the left; Testing and Flows have their own nav columns (240px, `--nav-w`, collapsing to 40px). The inspector splits request and response at 55fr / 45fr with a 1px splitter line (7px hit area); each side has a 380px minimum. Both panes open with a 60px band (10px padding around a 40px field: the URL bar, or the response status field) and a 36px tab row with a 1px rule under it. When the Requests area is narrower than 1000px (a container query, so a side panel counts), the panes stack in two equal rows and the splitter becomes a horizontal line. Below a 1100px window the sidebar floats over the panes with a scrim. The Testing runbook is three columns (nav, steps, a 280px last-run column), dropping to two at 1200px and one at 800px of its own width (container queries, so a docked side panel counts). Flows is nav, canvas (with a 148px palette) and a 320px node-settings column.
+A fixed app shell: top bar (52px) with the two pages Library and Runs, the page filling the rest, a status bar (40px) along the bottom with the sidebar button, an activity slot and the Variables and Certificates buttons, and an optional side panel slot at the right below the top bar (Variables, Certificates). The Library has one collapsible, resizable sidebar (264px, on the inset ground) at the left; beside it one tab strip (44px) for every kind, and the open request, suite, flow or tool under it. The strip is hidden while there is one unpinned tab. The inspector splits request and response at 55fr / 45fr with a 1px splitter line (7px hit area); each side has a 380px minimum. Both panes open with a 60px band (10px padding around a 40px field: the URL bar, or the response status field) and a 36px tab row with a 1px rule under it. When the request area is narrower than 1000px (a container query, so a side panel counts), the panes stack in two equal rows and the splitter becomes a horizontal line. Below a 1100px window the sidebar floats over the editor with a scrim. A suite is two columns (steps and a 280px last-run column), dropping to one at 960px of its own width (container queries, so a docked side panel counts). A flow is the canvas (with a 148px palette) and a 320px settings column.
 
 Spacing is a 4px-based rhythm with common steps of 4, 6, 8, 10, 12, 16, 22 and 24px; the request and response bands use 10px 12px padding; the top bar uses 16px gaps. There is no spacing token set, so these are conventions, not variables.
 
 Density: controls are 40px (Send, URL bar), 36px (action footer), 32px (top-bar fields, quick-open rows), 28px (tabs, tree rows, summary pills), 26px (segmented buttons, small pills), 22px (small segmented). Small controls get their hit area enlarged with `::after` pseudo-elements to at least 24 by 24 px (WCAG 2.5.8) without changing their visible size (tree toggle and menu, switcher pencil, small segmented, swatches, sidebar icon buttons).
 
-The top bar degrades by priority, not by squeezing: first the request breadcrumb hides, then the wordmark, then the search, which keeps at least 240px until then, shrinks to a magnifier, and only then is the request, suite, flow or tool name ellipsized (`useTopBarFit`). No window width shrinks the search by itself. On macOS the top bar reserves 90px on the left for the traffic lights (20px in full screen).
+The top bar degrades by priority, not by squeezing: first the Runs badge keeps only its number, then the search, which keeps at least 240px until then, shrinks to a magnifier, and only then does the wordmark hide and the environment name shorten (`useTopBarFit`). No window width shrinks the search by itself. On macOS the top bar reserves 90px on the left for the traffic lights (20px in full screen).
 
 ## Elevation & Depth
 
@@ -289,23 +289,23 @@ Segmented controls are 8px-radius with 6px buttons in the global style, and beco
 Quiet and compact. Every interactive element has a hover, a keyboard focus ring and a disabled state (50% opacity, `cursor: default`).
 
 ### Top bar
-- **Style:** 52px, inset background, 1px muted bottom border. Left to right: brand lockup (mark at least 20px tall, `rest-runner` in 13px mono with a purple hyphen), quick-open field (32px, at least 240px wide while there is room, canvas background, shortcut `kbd`; centered in the bar where there is no switcher), environment switch, Settings (gear). Shell buttons are at least 24 by 24px at every density. On Windows the top bar is the window's title bar: the native one is turned off and minimize, maximize and close sit at its right edge (30px rounded buttons; close tints red on hover; in Windows contrast themes hover takes the system highlight). Dialogs, sheets, Quick open and first run start below the title bar and draw the same buttons above their scrim, so the window can always be minimized, maximized, closed or dragged. The open request's path and name sit in a 36px strip above the URL bar.
+- **Style:** 52px, inset background, 1px muted bottom border. Left to right: brand lockup (mark at least 20px tall, `rest-runner` in 13px mono with a purple hyphen), the pages Library and Runs, quick-open field (32px, at least 240px wide while there is room, canvas background, shortcut `kbd`), environment switch, Settings (gear). The open page has the hover ground and 600 ink; Runs carries a red pill that counts the runs that failed since the page was last opened. Shell buttons are at least 24 by 24px at every density. On Windows the top bar is the window's title bar: the native one is turned off and minimize, maximize and close sit at its right edge (30px rounded buttons; close tints red on hover; in Windows contrast themes hover takes the system highlight). Dialogs, sheets, Quick open and first run start below the title bar and draw the same buttons above their scrim, so the window can always be minimized, maximized, closed or dragged. The open request's path and name sit in a 36px strip above the URL bar.
 - **Behavior:** fit levels collapse parts in a fixed order (see Layout).
 
 ### Status bar
-- **Style:** 40px high, inset background, 1px top border. The section tabs (icon 17px, label 13px) are muted until hovered (soft) or open (canvas ground, 600 ink, brand icon, a 3px brand line on the top edge). The Requests sidebar toggle at the left is a pressed button, not a section: a hover-ground fill, with no brand line or brand icon. Between the tabs and the right-hand tools sit a 1px separator and the activity slot (accent text with a pulsing dot while work runs elsewhere, red after a failed run, faint "Nothing running" otherwise). Badges are 16px pills (mono 11px bold, 20% tint of the tone); dots are 7px. Below 1000px only the open tab keeps its label.
+- **Style:** 40px high, inset background, 1px top border. The sidebar button at the left is a pressed button (a hover-ground fill). After a 1px separator comes the activity slot (accent text with a moving runner while work runs, faint "Nothing running" otherwise), then Variables and Certificates at the right, once for the whole app. Dots are 7px.
 
-### Requests sidebar
-- **Style:** 260px on the inset ground with a 1px right border. A 44px header (Collections / History small segmented control, ⋯ menu), a 30px filter field (canvas ground, 1px ring, accent ring on focus), the tree or history list, and a footer with + New request and From cURL…. Below a 1100px window it floats over the panes (shadow, 45% scrim).
+### Library sidebar
+- **Style:** 264px (it can be dragged wider) on the inset ground with a 1px right border. A filter field over all kinds (canvas ground, 1px ring, accent ring on focus) with a ⋯ menu for exports, the tree, and a footer with + New and Import. The tree has a heading per project, then its collections, suites, flows and tools; the level of the collection is left out when a project has only one. Suites, flows and tools show their last result at the right, with its colour and a word for screen readers, and a flow its next scheduled run. Below a 1100px window it floats over the editor (shadow, 45% scrim).
 
 ### Response status band
 - **Style:** a 60px band holding a 40px field built like the URL bar (inset ground, 1px ring, 12px radius, 5px padding). The status sits in a 30px pill tinted by the status where the URL bar has the method pill, followed by time, size and sent time in mono. The earlier-sends picker is a 30px pill at the right end (Latest ▾) that opens a listbox like the method list. Viewing an earlier send rings the field in amber and adds a tag.
 
-### Collection tree
+### Library tree
 - **Style:** 28px rows, 6px radius, hover and active on `--bg-hover`, active also gets the 2px blue inset stripe. Method labels are 40px wide; folders have a muted chevron that rotates 90 degrees (100ms); counts are a muted pill; the row menu button (22px) appears on hover, focus or while open. Example rows are indented and muted until hovered or active.
 
-### Request tabs
-- **Style:** a 44px bar on the inset ground. Each tab is 28px high, 8px radius, 180px max, muted until hovered (surface) or active (surface, 1px ring, 600 ink). The close slot shows an amber dot when dirty and turns into × on hover or focus. Pinned tabs are 36 by 28 mono monograms with a muted ring, brand ring when active. Groups are labelled by a tinted pill and divided by a 1px rule; the strip scrolls with 24px edge fades.
+### Tabs
+- **Style:** a 44px bar on the inset ground, one for requests, suites, flows and tools. A request tab starts with its method, the others with the icon of their kind. Each tab is 28px high, 8px radius, 180px max, muted until hovered (surface) or active (surface, 1px ring, 600 ink). The close slot shows an amber dot when dirty and turns into × on hover or focus. Pinned tabs are 36 by 28 mono monograms with a muted ring, brand ring when active. Groups are labelled by a tinted pill and divided by a 1px rule; the strip scrolls with 24px edge fades.
 
 ### URL field and Send
 - **Style:** a 40px inset bar with a 12px radius and 1px ring (blue on focus-within). Inside it, a method pill (92 by 30, 8px radius, 14% tint of the method colour) and a mono URL input. Send is 108 by 40, always the same width, 12px radius, Send Green with white text. While sending it turns to a transparent Danger-outlined Cancel. A guarded send (production environment) keeps the width and changes only its label.
@@ -329,8 +329,8 @@ Quiet and compact. Every interactive element has a hover, a keyboard focus ring 
 ### Modals, sheets, popovers, toasts
 - **Modal:** surface background, 1px ring plus the dialog shadow, 12px radius, up to 860 by 560, header with a Display 15px title and a muted bottom border, over `--scrim`.
 - **Large modal:** up to 920 by 660, for multi-step dialogs only (Connect). Every other dialog, Tool settings included, uses the standard 860 by 560.
-- **Guarded button:** a button that sends to a production-marked environment (`.send.guarded`, `.secondary.guarded`) is transparent with a 1px outline and text in the environment colour (`--guard`); hover adds a 14% wash. In Requests the Send keeps its filled environment colour. Look up (`.tool-lookup`) is 40px tall like Send with a fixed 152px minimum width, so "Look up on Prod" does not widen it.
-- **Mode switch (Tools):** the Use / Build segmented control in the top bar (`.tools-mode`, a `radiogroup`). Pill shape, inset ground, 26px segments; the selected segment takes the surface ground and `--text`, the other is muted. Leaving Build with unsaved edits asks first.
+- **Guarded button:** a button that sends to a production-marked environment (`.send.guarded`, `.secondary.guarded`) is transparent with a 1px outline and text in the environment colour (`--guard`); hover adds a 14% wash. On a request the Send keeps its filled environment colour. Look up (`.tool-lookup`) is 40px tall like Send with a fixed 152px minimum width, so "Look up on Prod" does not widen it.
+- **Mode switch (tools):** the Use / Build segmented control in the header of a tool (`.tools-mode`, a `radiogroup`). Pill shape, inset ground, 26px segments; the selected segment takes the surface ground and `--text`, the other is muted. Leaving Build, or closing the tab, with unsaved edits asks first.
 - **Side sheet:** up to 420px, right-aligned, left border and a leftward shadow, over `--scrim-soft`.
 - **Popovers and menus:** surface, 8px radius (6px for `.menu`), 4px padding, items 6px radius.
 - **Toasts:** bottom-left, 16px from the left, above the status bar, 8px radius, undo link in blue. A docked footer (sidebar, panel, save bar, dialog) under that spot lifts them above it (`lib/toastPlacement.ts`).
