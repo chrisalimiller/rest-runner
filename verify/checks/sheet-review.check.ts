@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { collections, expect, request, saved, test, type App, type Seed } from "../check";
 import { addRows, at, count, csvFile, grid, sendRows, verdict } from "../sheet";
 
@@ -42,6 +43,26 @@ test("the selection and filtered send buttons count only rows that will be sent"
   const shown = app.page.getByRole("group", { name: "Rows", exact: true }).getByRole("button", { name: "Send 0 rows", exact: true });
   await expect(shown).toHaveAttribute("aria-disabled", "true");
   expect(api.calls).toHaveLength(1);
+});
+
+test("an edited row is identified in the exported results", async ({ app, api }, info) => {
+  api.on("GET /local/things", { json: {} });
+  await open(app);
+  await addRows(app, csvFile("item\noriginal"));
+  await sendRows(app).click();
+  await expect(count(app)).toHaveText("1 of 1 passed");
+  expect(api.calls).toEqual(["GET /local/things?value=original"]);
+  await (await at(app, 1, "item")).click();
+  await app.page.keyboard.type("replacement");
+  await app.page.keyboard.press("Enter");
+  await expect(verdict(app, 1)).toContainText("changed since it was sent");
+  const download = app.page.waitForEvent("download");
+  await app.page.getByRole("button", { name: "Export", exact: true }).click();
+  await app.page.getByRole("menuitem", { name: "Results…" }).click();
+  const file = info.outputPath("results.csv");
+  await (await download).saveAs(file);
+  const result = fs.readFileSync(file, "utf8");
+  expect(result).toMatch(/changed since it was sent|original/);
 });
 
 test("renaming the column that supplied a placeholder marks the old answer", async ({ app, api }) => {

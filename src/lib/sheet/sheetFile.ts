@@ -4,7 +4,7 @@ import { currentMasker } from "../secrets";
 import { isPlainObject } from "../storage";
 import { cellOf, hasRows, MAX_ROWS, replaceRows, rowOf, rowsOf, setColumnSaved, sizeNote, textOf, WITHHELD, type RowId, type Sheet, type SheetHead, type SheetRow } from "./sheet";
 import { cleanColumns, cleanOptions } from "./sheetDb";
-import { verdictOf, type RowResult } from "./results";
+import { isEdited, verdictOf, type RowResult } from "./results";
 import { withholder } from "./sheetSecrets";
 import { openSheet } from "./sheetStore";
 
@@ -102,13 +102,14 @@ export function toCsv(sheet: Sheet, ids: readonly RowId[] = sheet.order, answers
   const rows = hide.rows(kept, sheet.columns);
   const names = hide.head(sheet).columns.map((c) => c.name);
   const mask = currentMasker();
-  const answered = (id: RowId): string[] => {
-    const result = answers?.results.get(id);
+  const answered = (row: SheetRow): string[] => {
+    const result = answers?.results.get(row.id);
     if (!answers) return [];
     if (!result) return ["", "", ...answers.columns.map(() => ""), "Not sent yet"];
-    return [result.status, String(result.ms), ...answers.columns.map((c) => (result.cells[c.ruleId] ? cellDisplay(result.cells[c.ruleId]).text : "")), verdictOf(result)].map(mask);
+    const verdict = isEdited(result, sheet, row) ? `${verdictOf(result)} · changed since it was sent` : verdictOf(result);
+    return [result.status, String(result.ms), ...answers.columns.map((c) => (result.cells[c.ruleId] ? cellDisplay(result.cells[c.ruleId]).text : "")), verdict].map(mask);
   };
   const head = answers ? [...names, "status", "ms", ...answers.columns.map((c) => c.label), "result"] : names;
-  const text = writeRecords([head, ...rows.map((row, i) => [...names.map((_, c) => textOf(cellOf(row, c))), ...answered(kept[i].id)])], ",");
+  const text = writeRecords([head, ...rows.map((row, i) => [...names.map((_, c) => textOf(cellOf(row, c))), ...answered(kept[i])])], ",");
   return { text, leftOut: names.filter((_, i) => rows.some((row) => typeof cellOf(row, i) !== "string")) };
 }
