@@ -57,7 +57,12 @@ test("a refused linked delete rolls back the collection write and leaves the oth
     };
   });
   await deleteReading(app);
-  await expect(app.page.locator(".toast").filter({ hasText: /Could not delete.*local storage has no room/ })).toBeVisible();
+  const refusedNotice = app.page.locator(".toast").filter({ hasText: /Could not delete.*local storage has no room/ });
+  await expect(refusedNotice).toBeVisible();
+  await expect.poll(async () => {
+    const [saved, refused] = await Promise.all([savedNotice.boundingBox(), refusedNotice.boundingBox()]);
+    return !!saved && !!refused && (saved.y + saved.height <= refused.y || refused.y + refused.height <= saved.y);
+  }).toBe(true);
   expect(await stored()).toEqual(before);
   await app.goTo("Runs");
   await savedNotice.getByRole("button", { name: "Undo" }).press("Enter");

@@ -284,6 +284,12 @@ for (const entry of ["stored data", "workspace import"] as const) {
     const savedSuites = await app.stored<{ cases: { id: string }[] }[]>("test-suites");
     expect(savedSuites.map((suite) => suite.cases.map((item) => item.id))).toEqual(suites.map((suite) => suite.cases.map((item) => item.id)));
     await replay(app, api, JSON.parse(await readFile(path.join(fixtureDir, "calls.json"), "utf8")) as Trace);
+    await app.goTo("Runs");
+    await app.root.getByRole("toolbar", { name: "Filter runs" }).getByRole("button", { name: "Lookups", exact: true }).click();
+    const lookups = app.root.locator(".runs-row");
+    await expect(lookups).toHaveCount(1);
+    await expect(lookups.first()).toContainText("Order lookup");
+    await expect(lookups.first()).not.toContainText("Private order lookup");
   });
 }
 
@@ -423,8 +429,16 @@ for (const input of ["mouse", "keyboard"] as const) {
     await expect(app.page.getByRole("dialog", { name: "Send to Live?" })).toBeHidden();
     expect(api.calls).toHaveLength(26);
 
-    const definitions = async () => Promise.all(["collections", "test-suites", "flows", "tools"].map((name) => app.stored(name)));
+    const definitions = async () => Promise.all(["collections", "test-suites", "flows", "tools", "environments"]
+      .map((name) => app.stored<({ projectId?: string } & Record<string, unknown>)[]>(name)));
+    const portableDefinitions = async () => {
+      const projects = await app.stored<{ id: string; name: string }[]>("projects");
+      const names = new Map(projects.map(({ id, name }) => [id, name]));
+      return (await definitions()).map((items) => items.map(({ projectId, ...item }) =>
+        projectId ? { ...item, projectName: names.get(projectId) } : item));
+    };
     const before = await definitions();
+    const beforeExport = await portableDefinitions();
     await app.start();
     expect(await definitions()).toEqual(before);
     const roundTripFile = info.outputPath("workspace.json");
@@ -435,7 +449,7 @@ for (const input of ["mouse", "keyboard"] as const) {
     await context.setStorageState({ cookies: await context.cookies(), origins: [] });
     await app.open({ environment: null, collections: [], environments: [] });
     await app.importFile("workspace.json", contents);
-    expect(await definitions()).toEqual(before);
+    expect(await portableDefinitions()).toEqual(beforeExport);
     expect(api.calls).toHaveLength(26);
   });
 }
