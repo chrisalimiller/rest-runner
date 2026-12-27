@@ -187,3 +187,20 @@ test("Undo changes nothing in Steps while the flow runs: button, keys and notice
   await app.page.locator(".toast").getByRole("button", { name: "Undo" }).click();
   expect(await waitsOf(app)).toEqual([3000, 2000]);
 });
+
+test("Undo in the notice of a delete takes back that delete or nothing", async ({ app }) => {
+  await open(app, [waits(1000, 2000, 3000)]);
+  const undo = app.page.locator(".toast").last().getByRole("button", { name: "Undo" });
+  await step(app, 2).focus();
+  await app.page.keyboard.press("Delete");
+  await undo.click();
+  await expect.poll(() => waitsOf(app)).toEqual([1000, 2000, 3000]);
+
+  await step(app, 2).focus();
+  await app.page.keyboard.press("Delete");
+  await add(app, "wait 9 s");
+  await expect.poll(async () => (await waitsOf(app)).length).toBe(3);
+  await undo.click();
+  await expect(head(app)).toContainText("The flow has changed since. Use Undo at the top.");
+  expect((await waitsOf(app)).sort()).toEqual([1000, 3000, 9000]);
+});

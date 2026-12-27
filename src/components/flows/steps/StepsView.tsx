@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { checkCsvFile, parseCsv } from "../../../lib/csv";
 import { newNode } from "../../../lib/flows/flows";
-import { EMPTY_STEPS_DRAFT, flowViews, setPromptFieldsSilent, type StepsInlineDraft } from "../../../lib/flows/flowView";
+import { EMPTY_STEPS_DRAFT, findFlow, flowViews, setPromptFieldsSilent, type StepsInlineDraft } from "../../../lib/flows/flowView";
 import type { FlowItems } from "../../../lib/flows/items";
 import {
   adjacentMovePlace,
@@ -144,10 +144,15 @@ export function StepsView({
       onCommitFlow(result.flow);
       setDraft({ openComposer: null, prompt: null });
 
+      // Undo takes back the newest edit. After another one, that is no longer what this notice is about.
+      const undoThis = () => {
+        if (findFlow(flowId) === result.flow) onUndo();
+        else onNotice("The flow has changed since. Use Undo at the top.");
+      };
       if (result.dropped.length > 0) {
-        toast.show({ message: result.dropped.join(" "), onUndo });
+        toast.show({ message: result.dropped.join(" "), onUndo: undoThis });
       } else if (edit.kind === "delete") {
-        toast.show({ message: "Deleted step.", onUndo });
+        toast.show({ message: "Deleted step.", onUndo: undoThis });
       }
 
       if (result.focus && result.flow.nodes.some((n) => n.id === result.focus && n.type !== "start" && n.type !== "schedule")) {
@@ -159,7 +164,7 @@ export function StepsView({
       }
       return true;
     },
-    [effectiveLocked, flow, items, onNotice, onCommitFlow, setDraft, toast, onUndo, onSelect, focusStepRow, selectedId],
+    [effectiveLocked, flowId, flow, items, onNotice, onCommitFlow, setDraft, toast, onUndo, onSelect, focusStepRow, selectedId],
   );
 
   const handleOpenEditor = useCallback(
