@@ -241,12 +241,26 @@ describe("Compare", () => {
     expect(any.warnings).toEqual(c.warnings);
   });
 
-  it("goes by row number for an older run, and when the rows were replaced", async () => {
+  it("goes by row number for an older run, and never pairs different sheet rows when ids do not overlap", async () => {
     const a = (await getRun(await run(people())))!;
     const old: Run = { ...a, entries: a.entries.map(({ rowId: _id, ...e }): RunEntry => e) };
     const replaced: Run = { ...a, csvId: "other", entries: a.entries.map((e) => ({ ...e, rowId: e.rowId! + 100 })) };
     expect(compareRuns(old, a)).toMatchObject({ compared: 4, changes: [], warnings: [] });
-    expect(compareRuns(a, replaced)).toMatchObject({ compared: 4, changes: [], warnings: [expect.stringContaining("matched by row number")] });
+    const cmpReplaced = compareRuns(a, replaced);
+    expect(cmpReplaced.compared).toBe(0);
+    expect(cmpReplaced.changes.filter((c) => c.kind === "missing")).toHaveLength(4);
+    expect(cmpReplaced.changes.filter((c) => c.kind === "new")).toHaveLength(4);
+
+    // Deleting row 1 moves row 2 to index 0; comparing a run of row 1 with a run of row 2 must not pair them.
+    server.status = () => 500;
+    const runOne = await run(people(), [id(1)]);
+    server.status = () => 200;
+    const runTwo = await run(deleteRows(people(), [id(1)]), [id(2)]);
+    const singleCmp = compareRuns((await getRun(runOne))!, (await getRun(runTwo))!);
+    expect(singleCmp.compared).toBe(0);
+    expect(singleCmp.changes.map((c) => [c.key, c.kind])).toEqual([["1", "missing"], ["2", "new"]]);
+    const singleAny = compareAnyRuns((await readRun(runOne))!, (await readRun(runTwo))!);
+    expect(singleAny.changes.map((c) => [c.key, c.kind]).sort()).toEqual([["1", "missing"], ["2", "new"]]);
   });
 });
 

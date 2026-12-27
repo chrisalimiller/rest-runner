@@ -157,13 +157,11 @@ interface RowPair {
 }
 
 /**
- * Pairs the rows of two runs. Rows of the same sheet go by their id, also when they were moved. Without ids, or when the
- * runs share none (the rows were replaced by another file), they go by their number.
+ * Pairs the rows of two runs. Rows of the same sheet go by their id, also when they were moved, deleted or replaced,
+ * so a comparison never lands on another row. Runs without ids, or of different requests, go by row number.
  */
 function pairRows(base: { requestId?: string; entries: readonly RunEntry[] }, current: { requestId?: string; entries: readonly RunEntry[] }): { byId: boolean; pairs: RowPair[]; edited: number } {
-  const haveIds = base.requestId === current.requestId && [...base.entries, ...current.entries].every((e) => e.rowId !== undefined);
-  const ids = haveIds ? new Set(base.entries.map((e) => e.rowId)) : null;
-  const byId = !!ids && current.entries.some((e) => ids.has(e.rowId));
+  const byId = !!base.requestId && base.requestId === current.requestId && [...base.entries, ...current.entries].every((e) => e.rowId !== undefined);
   const pairs = new Map<string, RowPair>();
   const at = (e: RunEntry) => {
     const key = String(byId ? e.rowId : e.index);
