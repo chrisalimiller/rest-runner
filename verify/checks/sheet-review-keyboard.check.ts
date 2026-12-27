@@ -3,7 +3,6 @@ import { addRows, at, count, csvFile, grid, sendRows } from "../sheet";
 
 async function open(app: App, file: ReturnType<typeof csvFile>) {
   const item = saved(request("replay", "{{baseUrl}}/things?value={{item}}", { name: "Get thing" }));
-  const env = environments[0];
   await app.open({
     collections: [{ ...collections[0], items: [item] }],
   });
@@ -36,7 +35,7 @@ test("the column menu's Rename action opens the editor", async ({ app }) => {
   await expect(grid(app)).toBeFocused();
 });
 
-test("sorting and closing a row leave an active cell in the grid", async ({ app }) => {
+test("sorting by keyboard keeps focus in the grid and announces the column order", async ({ app }) => {
   await open(app, csvFile("item,other\na,x\nb,y"));
   await (await at(app, 1, "item")).click();
   await app.page.keyboard.press("Control+ArrowUp");
