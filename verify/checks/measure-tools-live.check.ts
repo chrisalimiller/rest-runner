@@ -60,4 +60,17 @@ test("a 1 MB answer opens in Edit in under 300 ms, and folds and filters cleanly
   // Filter finds a nested field inside the 1 MB answer.
   await app.root.getByLabel("Filter answer fields", { exact: true }).fill("region");
   await expect(app.root.locator('[data-answer-path="$.meta.region"]')).toBeVisible();
+
+  // The match sits half way down the list, and the whole answer is searched.
+  const filter = app.root.getByLabel("Filter answer fields", { exact: true });
+  await measure("type in the filter of a 1 MB answer", {
+    reset: async () => {
+      await filter.fill("");
+      await expect(app.root.locator('[data-answer-path="$.items"]')).toBeVisible();
+    },
+    run: () => filter.fill("Target Highland"),
+    done: () => document.querySelector('[data-answer-path="$.items[2500].region"]') !== null,
+    count: ".answers-field-li",
+    limits: { ms: 50, longTaskMs: 50, elements: 100 },
+  });
 });

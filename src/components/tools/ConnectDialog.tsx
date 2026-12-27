@@ -439,6 +439,7 @@ function StepFill({
           <span>Ask me to pick a row</span>
         </label>
       </div>
+      {def && !call.write && defaultIsWrite(def.method) && <p className="muted small">Look up sends this call, also while you edit.</p>}
       {call.pickRow && (
         <div className="call-pick">
           <label className="field small">

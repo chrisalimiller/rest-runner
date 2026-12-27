@@ -875,8 +875,8 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
                 <div className="tool-title">
                   <div className="tool-title-row">
                     <h2>{activeTool.name || "(unnamed)"}</h2>
-                    <span className={`tool-editing-chip${dirty ? " dirty" : ""}`} role="status">
-                      Editing
+                    <span className={`tool-editing-chip${dirty ? " dirty" : ""}`} role="status" title={dirty ? "Editing, not saved yet" : undefined}>
+                      Editing{dirty && <span className="visually-hidden">, not saved yet</span>}
                     </span>
                   </div>
                   {activeTool.description && <p className="muted small">{activeTool.description}</p>}
