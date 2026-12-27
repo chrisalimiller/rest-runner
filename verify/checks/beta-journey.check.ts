@@ -90,6 +90,10 @@ const environments = original.environments.map((env) => env.id === "e-test" ? {
 
 type WireCall = { method: string; url: string; headers: Record<string, string>; body: string | null };
 type Trace = Record<string, WireCall[]>;
+type StoredIdb = { name: string; stores: { name: string; records: { key?: unknown; value?: unknown }[] }[] };
+type StoredOrigin = { origin: string; localStorage: { name: string; value: string }[]; indexedDB?: StoredIdb[] };
+type StoredState = { cookies: unknown[]; origins: StoredOrigin[] };
+type MetricPoint = { at: number; metricKey: string; toolId: string; value: number };
 const capture = (calls: WireCall[]) => (req: Request) => {
   if (new URL(req.url()).origin !== API) return;
   const headers = req.headers();
@@ -150,16 +154,16 @@ async function importOld(app: App, theme: "light" | "dark" = "dark") {
   await app.command("Environment: Test / 東京 & QA");
 }
 
-async function restoreOld(app: App, theme: "light" | "dark" = "dark") {
+async function restoreOld(app: App, theme: "light" | "dark" = "dark"): Promise<StoredIdb[]> {
   const context = app.page.context();
   const origin = `http://127.0.0.1:${process.env.RR_VERIFY_PORT ?? 47631}`;
-  const snapshot = JSON.parse(await readFile(path.join(fixtureDir, "stored.json"), "utf8")) as Parameters<typeof context.setStorageState>[0];
-  if (typeof snapshot === "string" || !snapshot.origins) throw new Error("No saved 0.3.10 browser state.");
+  const snapshot = JSON.parse(await readFile(path.join(fixtureDir, "stored.json"), "utf8")) as StoredState;
+  if (!snapshot?.origins) throw new Error("No saved 0.3.10 browser state.");
   const origins = snapshot.origins.map((entry) => ({
     ...entry, origin,
     localStorage: entry.localStorage.map((item) => item.name === "rest-runner.theme" ? { ...item, value: JSON.stringify(theme) } : item),
   }));
-  await context.setStorageState({ cookies: await context.cookies(), origins });
+  await context.setStorageState({ cookies: await context.cookies(), origins } as Parameters<typeof context.setStorageState>[0]);
   await app.start();
   return origins.flatMap((entry) => entry.indexedDB ?? []);
 }
@@ -260,12 +264,12 @@ for (const entry of ["stored data", "workspace import"] as const) {
         await app.root.getByRole("toolbar", { name: "Filter runs" }).getByRole("button", { name: filter, exact: true }).click();
         await expect(app.root.locator(".runs-row"), filter).toHaveCount(count);
       }
-      const { origins } = await app.page.context().storageState({ indexedDB: true });
+      const { origins } = (await app.page.context().storageState({ indexedDB: true })) as StoredState;
       const oldReports = new Set(["rest-runner", "rest-runner-tests"]);
       const current = origins.flatMap((origin) => origin.indexedDB ?? []);
       expect(current.filter((db) => oldReports.has(db.name))).toEqual(oldDatabases.filter((db) => oldReports.has(db.name)));
-      const metrics = (databases: typeof current) => databases.find((db) => db.name === "rest-runner-tool-metrics")?.stores[0].records.map((record) =>
-        record.value as { at: number; metricKey: string; toolId: string; value: number });
+      const metrics = (databases: StoredIdb[]): MetricPoint[] | undefined => databases.find((db) => db.name === "rest-runner-tool-metrics")?.stores[0].records.map((record) =>
+        record.value as MetricPoint);
       const readings = metrics(oldDatabases);
       expect(readings).toHaveLength(2);
       expect(metrics(current)).toEqual(readings?.map((point) => ({
