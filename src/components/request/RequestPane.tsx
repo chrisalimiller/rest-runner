@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { SheetPane } from "../sheet/SheetPane";
-import { useRowColumns, useRowCount } from "../sheet/useSheet";
+import { Notice, SheetPane } from "../sheet/SheetPane";
+import { useRowColumns, useRowCount, useRowsUnknown } from "../sheet/useSheet";
 import { useRowFile } from "../sheet/useRowFile";
 import { CurlBanner } from "./CurlBanner";
 import { RequestEditor } from "./RequestEditor";
@@ -28,6 +28,7 @@ import { csvPlaceholderMarkers } from "../../lib/batchContext";
 import { requestTarget, resolvedUrl } from "../../lib/requestSummary";
 import { unresolvedPlaceholders } from "../../lib/request";
 import { storedSecrets } from "../../lib/secrets";
+import { startSheets } from "../../lib/sheet/sheetStore";
 import { sheetViews } from "../../lib/sheet/sheetView";
 import { useLibrary } from "../../lib/library/libraryStore";
 import {
@@ -79,6 +80,7 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
   const sending = run?.running ? run : null;
   const rowsRunning = !!useRun("csv", csvItem(def.id))?.running;
   const rowCount = useRowCount(def.id);
+  const rowsUnknown = useRowsUnknown();
   const rowColumns = useRowColumns(def.id);
   const rowsShown = pane === "rows" || (pane === "auto" && rowCount !== null);
   const setPane = (p: TabRuntime["pane"]) => patchRuntime(tabId, { pane: p });
@@ -354,6 +356,11 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
           onOpenRun={setOpenRun}
           notify={notify}
         />
+      )}
+      {rowsUnknown && !example && !rowsShown && openRun === null && (
+        <Notice alert action={{ label: "Try again", go: () => void startSheets() }}>
+          {rowsUnknown} Send sends this request alone.
+        </Notice>
       )}
       {!rowsShown && openRun === null && (
         <div className={`compact-pane-switch ${responseHidden ? "can-reveal" : ""}`}>

@@ -109,7 +109,7 @@ export function rowResult(runId: string, entry: RunEntry, cells: RowResult["cell
 /** What a run of rows reports to. */
 export interface RowSink {
   /** `outcome` as it came: the one in `entry` is what the run stores. */
-  add(runId: string, entry: RunEntry, cells: RowResult["cells"], outcome: SendOutcome): void;
+  add(runId: string, entry: RunEntry, cells: RowResult["cells"], outcome?: SendOutcome): void;
   /** The run stored these items, so their answers can go. */
   stored(runId: string, keys: readonly string[]): void;
   /** Values of a column that was added to the stored run. */
@@ -125,7 +125,7 @@ export function sinkFor(requestId: string): RowSink {
     timer ??= setTimeout(show, SHOW_MS);
   };
   return {
-    add(runId, entry, cells, outcome) {
+    add(runId, entry, cells, outcome = entry.outcome) {
       keepWhole(runId, entry, outcome);
       if (!answers.has(runId)) answers.set(runId, new Map());
       answers.get(runId)!.set(itemKey.row(entry.index), entry);
@@ -179,6 +179,12 @@ export function showSavedRun(requestId: string, { run, head, items }: SavedRun):
 
 export const cellsById = (rules: readonly CaptureRule[], cells: readonly CaptureCell[] = []): RowResult["cells"] =>
   Object.fromEntries(captureColumns(compileCaptureRules(rules)).flatMap((c, i) => (cells[i] ? [[c.ruleId, cells[i]]] : [])));
+
+/** Drops the live results of a request whose sheet was removed, so a later sheet with the same id cannot inherit them. */
+export function clearResults(requestId: string): void {
+  const had = [shown.delete(requestId), coming.delete(requestId)].includes(true);
+  if (had) for (const listener of [...listeners]) listener();
+}
 
 export function resetResultsForTests(): void {
   clearTimeout(timer);

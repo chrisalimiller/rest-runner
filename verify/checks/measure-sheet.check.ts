@@ -12,6 +12,7 @@ const src = fileURLToPath(new URL("../../src/lib/", import.meta.url)).replaceAll
 const harness = `
 import { DEFAULT_BATCH_OPTIONS } from "${src}batch";
 import { newRequest } from "${src}defaults";
+import { configureSecretStore, createFakeBackend, initSecretStore, setBackend, setSecrets } from "${src}secretStore";
 import { startRun } from "${src}runs/startRun";
 import { watch } from "${src}runs/registry";
 import { readRows } from "${src}sheet/readRows";
@@ -99,6 +100,10 @@ const settle = async () => {
 window.rr = {
   plant: 0,
   async fill(rows) {
+    configureSecretStore({ timeoutMs: 20, retryDelaysMs: [] });
+    setBackend(createFakeBackend());
+    await initSecretStore();
+    setSecrets("env", Object.fromEntries(Array.from({ length: 20 }, (_, i) => ["s" + i, "made-up-secret-" + String(i).padStart(2, "0") + "-val"])));
     await startSheets();
     editSheet("r", (s) => replaceRows({ ...s, options: DEFAULT_BATCH_OPTIONS }, { columns: COLUMNS, rows: cellsOf(rows), source: null }));
     await settle();

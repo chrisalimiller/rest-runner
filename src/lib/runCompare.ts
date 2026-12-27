@@ -157,13 +157,18 @@ interface RowPair {
 }
 
 /**
- * Pairs the rows of two runs. Rows of the same sheet go by their id, also when they were moved. Without ids, or when the
- * runs share none (the rows were replaced by another file), they go by their number.
+ * Pairs the rows of two runs. Rows of the same sheet go by their id, also when they were moved, deleted or replaced,
+ * so a comparison never lands on another row. Runs without ids, or of different requests, go by row number, and so does the
+ * same file that was loaded again: then no id is shared, but the data is the same.
  */
-function pairRows(base: { requestId?: string; entries: readonly RunEntry[] }, current: { requestId?: string; entries: readonly RunEntry[] }): { byId: boolean; pairs: RowPair[]; edited: number } {
-  const haveIds = base.requestId === current.requestId && [...base.entries, ...current.entries].every((e) => e.rowId !== undefined);
-  const ids = haveIds ? new Set(base.entries.map((e) => e.rowId)) : null;
-  const byId = !!ids && current.entries.some((e) => ids.has(e.rowId));
+function pairRows(base: { requestId?: string; csvId?: string; entries: readonly RunEntry[] }, current: { requestId?: string; csvId?: string; entries: readonly RunEntry[] }): { byId: boolean; pairs: RowPair[]; edited: number; replaced: boolean } {
+  const haveIds = !!base.requestId && base.requestId === current.requestId && [...base.entries, ...current.entries].every((e) => e.rowId !== undefined);
+  const ids = new Set(base.entries.map((e) => e.rowId));
+  const places = new Set(base.entries.map((e) => e.index));
+  const share = current.entries.some((e) => ids.has(e.rowId));
+  const byId = haveIds && (share || !base.csvId || base.csvId !== current.csvId);
+  // Two runs of other rows of the same sheet share no place either.
+  const replaced = byId && !share && current.entries.some((e) => places.has(e.index));
   const pairs = new Map<string, RowPair>();
   const at = (e: RunEntry) => {
     const key = String(byId ? e.rowId : e.index);
@@ -174,7 +179,7 @@ function pairRows(base: { requestId?: string; entries: readonly RunEntry[] }, cu
   for (const e of current.entries) at(e).current = e;
   const place = (p: RowPair) => (p.current ?? p.base)!.index;
   const sorted = [...pairs.values()].sort((a, b) => place(a) - place(b));
-  return { byId, pairs: sorted, edited: byId ? sorted.filter((p) => p.base && p.current && !sameValues(p.base.vars, p.current.vars)).length : 0 };
+  return { byId, replaced, pairs: sorted, edited: byId ? sorted.filter((p) => p.base && p.current && !sameValues(p.base.vars, p.current.vars)).length : 0 };
 }
 
 const sameValues = (a: RunEntry["vars"], b: RunEntry["vars"]) => {
@@ -182,11 +187,12 @@ const sameValues = (a: RunEntry["vars"], b: RunEntry["vars"]) => {
   return names.length === Object.keys(b).length && names.every((n) => a[n] === b[n]);
 };
 
+const REPLACED = "The rows were replaced between these runs, so they are not matched.";
 const editedWarning = (count: number) => `${count} ${count === 1 ? "row has" : "rows have"} other values than in the earlier run, so differences may come from those.`;
 
 /** Compares two saved runs row by row. `base` is the reference run. */
 export function compareRuns(base: Run, current: Run): Comparison {
-  const { byId, pairs, edited } = pairRows(base, current);
+  const { byId, pairs, edited, replaced } = pairRows(base, current);
   const changes: RowChange[] = [];
   let compared = 0;
   for (const { key, base: b, current: c } of pairs) {
@@ -214,6 +220,7 @@ export function compareRuns(base: Run, current: Run): Comparison {
   const names = base.csvName === current.csvName ? "" : ` (${base.csvName} and ${current.csvName})`;
   const byRow = "Rows are matched by row number, so they may not be the same inputs.";
   if (byId) {
+    if (replaced) warnings.push(REPLACED);
     if (edited) warnings.push(editedWarning(edited));
   } else if (!base.csvId || !current.csvId) {
     warnings.push(`It is not known whether the runs used the same CSV data${names}, because a run was saved before this was recorded. ${byRow}`);
@@ -596,6 +603,7 @@ export function compareAnyRuns(base: SavedRun, current: SavedRun): GenericCompar
     const names = bRun.csvName === cRun.csvName ? "" : ` (${bRun.csvName} and ${cRun.csvName})`;
     const byRow = "Rows are matched by row number, so they may not be the same inputs.";
     if (rows?.byId) {
+      if (rows.replaced) warnings.push(REPLACED);
       if (rows.edited) warnings.push(editedWarning(rows.edited));
     } else if (!bRun.csvId || !cRun.csvId) {
       warnings.push(`It is not known whether the runs used the same CSV data${names}, because a run was saved before this was recorded. ${byRow}`);

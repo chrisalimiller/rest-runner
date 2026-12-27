@@ -110,7 +110,7 @@ export function SheetPane(props: Props) {
             </button>
           </>
         ) : (
-          <p className="muted">Reading {many(state.rows)}…</p>
+          <p className="muted">Reading {state.rows ? many(state.rows) : "the rows"}…</p>
         )}
         <button className="link-btn" onClick={props.onEditRequest}>
           Edit request
@@ -755,7 +755,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
 
 const Notices = ({ children }: { children: ReactNode }) => <div className="rs-notices">{children}</div>;
 
-function Notice({ children, alert, action, onClose }: { children: ReactNode; alert?: boolean; action?: { label: string; go: () => void }; onClose?: () => void }) {
+export function Notice({ children, alert, action, onClose }: { children: ReactNode; alert?: boolean; action?: { label: string; go: () => void }; onClose?: () => void }) {
   return (
     <div className={`rs-notice${alert ? " bad" : ""}`} role={alert ? "alert" : undefined}>
       <AlertIcon size={13} />

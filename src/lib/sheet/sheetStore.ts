@@ -6,6 +6,7 @@ import { libraryStore } from "../library/libraryStore";
 import { knownSecrets, rememberSecrets, TABS_KEY } from "../redactStorage";
 import { hydrationEpoch, isHydrated, keychainAnswered, secretChanges, subscribe as onSecrets } from "../secretStore";
 import { isPlainObject, load, readText, save } from "../storage";
+import { clearResults } from "./results";
 import { emptySheet, hasRows, MAX_ROWS, tooManyRows, type Sheet, type SheetColumn, type SheetHead } from "./sheet";
 import { cleanOptions, deleteSheets, openSheets, readHeads, readSheet, saveSheet, withholdStored } from "./sheetDb";
 
@@ -20,7 +21,7 @@ import { cleanOptions, deleteSheets, openSheets, readHeads, readSheet, saveSheet
 export type SheetState =
   /** The request has no rows. */
   | { at: "none" }
-  /** It opens as a sheet. `open` reads the rows. */
+  /** It opens as a sheet. `open` reads the rows. While nobody knows how many there are, `rows` is 0. */
   | { at: "stored"; rows: number }
   | { at: "reading"; rows: number }
   | { at: "failed"; reason: string }
@@ -41,6 +42,8 @@ interface Opened {
 /** How many edits Undo goes back. */
 const UNDO_STEPS = 100;
 const SECRETS_SETTLE_MS = 10_000;
+/** Bound startup before first render, matching the keychain timeout. */
+const START_TIMEOUT_MS = 3_000;
 /** Set while stored rows may hold a secret that was added since they were written. */
 export const TO_WITHHOLD_KEY = "rest-runner.sheets-to-withhold";
 /** Since when the request of stored rows is missing. */
@@ -48,6 +51,7 @@ const GONE_KEY = "rest-runner.sheets-gone";
 const KEEP_GONE_MS = 30 * 24 * 60 * 60_000;
 const OPTIONS_KEY = "rest-runner.batch-options";
 
+const TOO_SLOW = "they did not open in time. If another REST Runner window is open, close it. They appear here as soon as they are read.";
 const NOT_READ = "The saved rows are still being read. Try again in a moment.";
 const NONE: SheetState = { at: "none" };
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -55,10 +59,16 @@ const saveProblem = (e: unknown) => `The last changes to these rows are only on 
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 let starting: Promise<void> | null = null;
+let startGen = 0;
+let secretsAtStart: number | null = null;
 /** The heads were read, so a request that is not among them has no rows. */
 let ready = false;
+/** The app is on screen without them: until they are here nobody can tell which requests have rows. */
+let late = false;
 let startProblem = "";
 const heads = new Map<string, SheetHead>();
+/** Rows whose request was missing at the start. They wait here in case it comes back. */
+const away = new Map<string, SheetHead>();
 const opened = new Map<string, Opened>();
 const reading = new Map<string, Promise<Sheet | null>>();
 const failed = new Map<string, string>();
@@ -87,9 +97,24 @@ function changed(requestId: string): void {
   for (const listener of [...listeners]) listener();
 }
 
+/** A request that came back takes its rows with it. */
+function claim(id: string): void {
+  const head = away.get(id);
+  if (!head) return;
+  away.delete(id);
+  heads.set(id, head);
+}
+
+/** Why it is not known which requests have rows, or null when it is. */
+export const rowsUnknown = (): string | null => (!ready && startProblem ? `The saved rows could not be read: ${startProblem}` : null);
+
 function stateOf(id: string): SheetState {
+  claim(id);
   const o = opened.get(id);
   if (o) return hasRows(o.sheet) || o.past.length || o.future.length ? { at: "open", sheet: o.sheet, canUndo: o.past.length > 0, canRedo: o.future.length > 0, ...(o.saveError ? { saveError: o.saveError } : {}) } : NONE;
+  const unknown = rowsUnknown();
+  if (unknown && reading.has(id)) return { at: "reading", rows: 0 };
+  if (unknown) return { at: "failed", reason: unknown };
   const head = heads.get(id);
   if (!head || !hasRows(head)) return NONE;
   if (reading.has(id)) return { at: "reading", rows: head.order.length };
@@ -174,6 +199,7 @@ export function openSheet(requestId: string): Promise<Sheet | null> {
   if (o) return Promise.resolve(o.sheet);
   const going = reading.get(requestId);
   if (going) return going;
+  claim(requestId);
   if (ready && !heads.has(requestId)) return Promise.resolve(null);
   return track(requestId, async () => {
     if (!ready) await startSheets();
@@ -209,8 +235,14 @@ const firstSheet = (id: string): Sheet => emptySheet(id, cleanOptions(load(OPTIO
 function forEdit(id: string): Opened | string {
   const o = opened.get(id);
   if (o) return o;
-  if (!ready) return startProblem ? `The saved rows could not be read: ${startProblem}` : NOT_READ;
-  if (heads.has(id)) return NOT_READ;
+  if (!ready) return rowsUnknown() ?? NOT_READ;
+  claim(id);
+  const head = heads.get(id);
+  if (head) {
+    if (hasRows(head)) return NOT_READ;
+    const sheet: Sheet = { ...head, chunks: new Map() };
+    return { sheet, stored: sheet, past: [], future: [], writing: null };
+  }
   if (locate(libraryStore.get().collections, id)?.kind === "example") return "An example has no rows of its own. Add them to its request.";
   return { sheet: firstSheet(id), stored: null, past: [], future: [], writing: null };
 }
@@ -271,6 +303,7 @@ export function copySheet(from: string, to: string): void {
   const copy = (sheet: Sheet): Sheet => ({ ...sheet, requestId: to });
   const o = opened.get(from);
   if (o) return put(to, { sheet: o.sheet, stored: null, past: [], future: [], writing: null }, { sheet: copy(o.sheet) });
+  claim(from);
   const head = heads.get(from);
   if (!head) return;
   heads.set(to, { ...head, requestId: to });
@@ -286,23 +319,36 @@ export function copySheet(from: string, to: string): void {
 }
 
 export interface LandedSheets {
+  /** The requests that had rows and have none now, or null when that is not known: then any rows are still there. */
+  emptied: string[] | null;
   /** False when storage refused some of them. They are on screen all the same. */
   stored: Promise<boolean>;
   /** Takes them out again. A request that had rows gets those back. One the import brought keeps its rows while `exists` says it is still there. */
   undo(exists: (requestId: string) => boolean): void;
 }
 
-/** Puts rows from a file with their requests, in place of any they had. Rejects, and changes nothing, when those could not be read. */
-export async function landSheets(files: ReadonlyMap<string, (now: Sheet) => Sheet>): Promise<LandedSheets> {
+/**
+ * Puts rows from a file with their requests, in place of any they had. The requests in `emptied` lose the rows they have. Rejects,
+ * and changes nothing, when those could not be read.
+ */
+export async function landSheets(files: ReadonlyMap<string, (now: Sheet) => Sheet>, emptied: Iterable<string> = []): Promise<LandedSheets> {
+  const changes = new Map(files);
+  await startSheets();
+  if (!ready && files.size) throw new Error(startProblem);
+  for (const id of ready ? emptied : []) {
+    const now = files.has(id) ? null : await openSheet(id);
+    if (now && hasRows(now)) changes.set(id, (sheet) => ({ ...sheet, source: null, columns: [], order: [], chunks: new Map() }));
+  }
   const before = new Map<string, Sheet | null>();
-  for (const id of files.keys()) before.set(id, await openSheet(id));
+  for (const id of changes.keys()) before.set(id, await openSheet(id));
   const place = (id: string, change: (now: Sheet) => Sheet) => {
     const o = opened.get(id) ?? { sheet: firstSheet(id), stored: null, past: [], future: [], writing: null };
     put(id, o, { sheet: change(o.sheet), past: [], future: [] });
   };
-  for (const [id, change] of files) place(id, change);
+  for (const [id, change] of changes) place(id, change);
   return {
-    stored: sheetsSaved(files.keys()),
+    emptied: ready ? [...changes.keys()].filter((id) => !files.has(id)) : null,
+    stored: sheetsSaved(changes.keys()),
     undo(exists) {
       for (const [id, was] of before) {
         if (was) place(id, (now) => ({ ...was, nextId: Math.max(was.nextId, now.nextId) }));
@@ -316,6 +362,7 @@ async function removeSheet(id: string): Promise<void> {
   const writing = opened.get(id)?.writing;
   opened.delete(id);
   heads.delete(id);
+  clearResults(id);
   changed(id);
   await writing;
   // It came back in the meantime, and writes all of itself.
@@ -323,12 +370,12 @@ async function removeSheet(id: string): Promise<void> {
 }
 
 /**
- * The rows whose request has been in neither the library nor a tab for 30 days. The stored texts are searched as they are, so a
- * part that is damaged, or in a form this version does not know, still counts. When a text is missing nothing is deleted.
+ * The rows whose request is in neither the library nor a tab: `away`, and `gone` after 30 days. The stored texts are searched as
+ * they are, so a part that is damaged, or in a form this version does not know, still counts. When a text is missing none is.
  */
-function longGone(ids: readonly string[]): string[] {
+function missing(ids: readonly string[]): { gone: string[]; away: string[] } {
   const texts = [readText(COLLECTIONS_KEY), readText(TABS_KEY)];
-  if (!texts.every((t): t is string => !!t)) return [];
+  if (!texts.every((t): t is string => !!t)) return { gone: [], away: [] };
   const before = load<Record<string, unknown>>(GONE_KEY, {}, isPlainObject);
   const now = Date.now();
   const since: Record<string, number> = {};
@@ -340,13 +387,13 @@ function longGone(ids: readonly string[]): string[] {
   const gone = Object.keys(since).filter((id) => now - since[id] > KEEP_GONE_MS);
   for (const id of gone) delete since[id];
   save(GONE_KEY, since);
-  return gone;
+  return { gone, away: Object.keys(since) };
 }
 
 /** A duplicate gets a copy of the rows. */
 function followLibrary(): () => void {
   let seen: unknown;
-  return libraryStore.subscribe(() => {
+  const follow = () => {
     const { collections } = libraryStore.get();
     if (collections === seen) return;
     seen = collections;
@@ -354,7 +401,10 @@ function followLibrary(): () => void {
       const from = takeCopySource(request);
       if (from !== undefined && !isSheet(request.id)) copySheet(from, request.id);
     }
-  });
+  };
+  // Copies that were made while the rows were still being read. The library may not be used before the first render.
+  if (late) follow();
+  return libraryStore.subscribe(follow);
 }
 
 let withholding: Promise<void> = Promise.resolve();
@@ -406,43 +456,76 @@ function followSecrets(): () => void {
   };
 }
 
-async function start(): Promise<void> {
+async function start(gen: number, changes: number): Promise<void> {
   const db = await database();
   const all = await readHeads(db);
-  const gone = longGone(all.map((h) => h.requestId));
-  for (const head of all) if (!gone.includes(head.requestId)) heads.set(head.requestId, head);
+  // Another attempt was first, or the app is closed.
+  const over = () => ready || gen !== startGen;
+  if (over()) return;
+  const { gone, away: left } = missing(all.map((h) => h.requestId));
+  // Before anything can be written for them. The next start tries again.
+  await deleteSheets(db, gone).catch(() => {});
+  if (over()) return;
+  for (const head of all) if (!gone.includes(head.requestId)) (left.includes(head.requestId) ? away : heads).set(head.requestId, head);
   ready = true;
+  startProblem = "";
+  failed.clear();
   toWithhold = load<boolean>(TO_WITHHOLD_KEY, false);
+  // A secret that was added while nobody followed them.
+  if (late && changes !== secretChanges()) markToWithhold();
   stops = [followLibrary(), followSecrets()];
-  // The next start tries again.
-  void deleteSheets(db, gone).catch(() => {});
   void withholdSecrets();
 }
 
-/** Reads which requests are sheets. Await it before the first render. Never rejects. */
-export function startSheets(): Promise<void> {
+const allChanged = () => {
+  states.clear();
+  for (const listener of [...listeners]) listener();
+};
+
+/**
+ * Reads which requests are sheets. Await it before the first render: it never rejects, and waits no longer than `timeoutMs`. An
+ * answer that comes later still counts. A call after that tries again, beside the attempts that go on.
+ */
+export function startSheets(timeoutMs = START_TIMEOUT_MS): Promise<void> {
   if (ready) return Promise.resolve();
-  starting ??= start()
-    .then(
-      () => (startProblem = ""),
-      (e) => (startProblem = messageOf(e)),
-    )
-    .then(() => {
-      starting = null;
-      for (const id of [...states.keys()]) changed(id);
-    });
-  return starting;
+  if (starting) return starting;
+  const gen = startGen;
+  secretsAtStart ??= secretChanges();
+  const waiting = new Promise<void>((resolve) => {
+    const done = (problem: string) => {
+      clearTimeout(timer);
+      if (gen === startGen) {
+        if (!ready) {
+          startProblem = problem;
+          late = true;
+        }
+        if (starting === waiting) starting = null;
+        allChanged();
+      }
+      resolve();
+    };
+    const timer = setTimeout(() => done(TOO_SLOW), timeoutMs);
+    start(gen, secretsAtStart!).then(
+      () => done(startProblem),
+      (e) => done(messageOf(e)),
+    );
+  });
+  starting = waiting;
+  return waiting;
 }
 
 /** For tests: forgets everything in memory, as a closed app does. What is being written goes on by itself. */
 export async function closeSheetsForTests(): Promise<void> {
+  startGen++;
   for (const stop of stops) stop();
   stops = [];
   const db = dbPromise;
-  for (const map of [heads, opened, reading, failed, states]) map.clear();
+  for (const map of [heads, away, opened, reading, failed, states]) map.clear();
   dbPromise = null;
   starting = null;
   ready = false;
+  late = false;
+  secretsAtStart = null;
   toWithhold = false;
   startProblem = "";
   withholding = Promise.resolve();

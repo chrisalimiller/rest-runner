@@ -2,11 +2,11 @@ import { cellDisplay, cleanCaptureRules, type CaptureColumn } from "../capture";
 import { writeRecords } from "../csv";
 import { currentMasker } from "../secrets";
 import { isPlainObject } from "../storage";
-import { cellOf, MAX_ROWS, replaceRows, rowOf, rowsOf, setColumnSaved, sizeNote, textOf, WITHHELD, type RowId, type Sheet, type SheetHead, type SheetRow } from "./sheet";
+import { cellOf, hasRows, MAX_ROWS, replaceRows, rowOf, rowsOf, setColumnSaved, sizeNote, textOf, WITHHELD, type RowId, type Sheet, type SheetHead, type SheetRow } from "./sheet";
 import { cleanColumns, cleanOptions } from "./sheetDb";
 import { verdictOf, type RowResult } from "./results";
 import { withholder } from "./sheetSecrets";
-import { isSheet, openSheet } from "./sheetStore";
+import { openSheet } from "./sheetStore";
 
 /** Rows in files: with their request in a workspace file, and as a CSV. What may not be stored is left out of both. */
 
@@ -32,8 +32,8 @@ export async function sheetsForFile(requestIds: Iterable<string>): Promise<FileS
   const hide = withholder();
   const out: FileSheet[] = [];
   for (const id of requestIds) {
-    const sheet = isSheet(id) ? await openSheet(id) : null;
-    if (sheet) out.push(toFileSheet(sheet, hide));
+    const sheet = await openSheet(id);
+    if (sheet && hasRows(sheet)) out.push(toFileSheet(sheet, hide));
   }
   return out;
 }

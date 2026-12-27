@@ -4,10 +4,11 @@ import { newRequest } from "../defaults";
 import { forgetSecretsForTests } from "../redactStorage";
 import { libraryStore } from "../library/libraryStore";
 import { configureSecretStore, createFakeBackend, initSecretStore, resetSecretStoreForTests, setBackend, setSecrets } from "../secretStore";
+import { SECRET_MASK } from "../secrets";
 import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import { addColumn, addRows, clearSheet, replaceRows, rowsOf, setCell, setColumnSaved, type RowId, type Sheet } from "./sheet";
 import { CHUNKS, HEADS, SHEETS_DB } from "./sheetDb";
-import { closeSheetsForTests, copySheet, editSheet, isSheet, landSheets, openSheet, redoSheet, saveAgain, setSheetSettings, sheetsSaved, sheetState, startSheets, subscribeSheets, undoSheet, withholdSecrets } from "./sheetStore";
+import { closeSheetsForTests, copySheet, editSheet, isSheet, landSheets, openSheet, redoSheet, rowsUnknown, saveAgain, setSheetSettings, sheetState, sheetsSaved, startSheets, subscribeSheets, undoSheet, withholdSecrets } from "./sheetStore";
 
 const data = new Map<string, string>();
 const id = (n: number) => n as RowId;
@@ -122,8 +123,7 @@ describe("a request with rows", () => {
     await sheetsSaved();
     await restart();
     expect(sheetState("r").at).toBe("none");
-    await openSheet("r");
-    editSheet("r", filled(1));
+    expect(editSheet("r", filled(1))).toBeNull();
     expect(open().sheet.order).toEqual([4]);
   });
 
@@ -185,6 +185,8 @@ describe("the request goes, and comes back", () => {
   const stored = async () => (JSON.parse(await everyByte())[0] as { requestId: string }[]).map((h) => h.requestId);
 
   it("its rows go 30 days after it, and it finds them before that", async () => {
+    // A request on screen asks for its rows by its id.
+    const found = (id: string) => sheetState(id).at !== "none";
     editSheet("r", filled(2));
     editSheet("other", filled(1));
     await sheetsSaved();
@@ -192,14 +194,14 @@ describe("the request goes, and comes back", () => {
     libraryStore.update((now) => ({ ...now, collections: remove(now.collections, "r") }));
     libraryStore.update((now) => ({ ...now, collections: taken.restore(now.collections) }));
     await restart();
-    expect(isSheet("r")).toBe(true);
+    expect(found("r")).toBe(true);
     libraryStore.update((now) => ({ ...now, collections: remove(now.collections, "r") }));
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.now();
     await restart();
     vi.setSystemTime(start + 29 * DAY);
     await restart();
-    expect(isSheet("r")).toBe(true);
+    expect(found("r")).toBe(true);
     // It came back in between, which starts the count again.
     libraryStore.update((now) => ({ ...now, collections: taken.restore(now.collections) }));
     await restart();
@@ -207,10 +209,10 @@ describe("the request goes, and comes back", () => {
     await restart();
     vi.setSystemTime(start + 31 * DAY);
     await restart();
-    expect(isSheet("r")).toBe(true);
+    expect(found("r")).toBe(true);
     vi.setSystemTime(start + 60 * DAY);
     await restart();
-    expect(isSheet("r")).toBe(false);
+    expect(found("r")).toBe(false);
     await vi.waitFor(async () => expect(await stored()).toEqual(["other"]));
     expect(await everyByte()).not.toContain('"requestId":"r"');
   });
@@ -233,6 +235,49 @@ describe("the request goes, and comes back", () => {
     expect(await later({ collections, tabs: null })).toHaveLength(4);
     expect(await later({ collections: null, tabs })).toHaveLength(4);
     expect(await later({ collections, tabs })).toEqual(["draft", "closed", "damaged"]);
+  });
+
+  it("keeps rows when collections have a dropped entry, when tabs are of an unknown version, or when a legacy draft holds them", async () => {
+    editSheet("r", filled(2));
+    editSheet("draft-v3", filled(1));
+    editSheet("legacy", filled(1));
+    await sheetsSaved();
+
+    // Malformed request in collections that cleanCollections drops: delete nothing.
+    const raw = JSON.parse(data.get("rest-runner.collections")!);
+    raw[0].items[0].request.method = "QUERY";
+    data.set("rest-runner.collections", JSON.stringify(raw));
+    await restart();
+    expect(isSheet("r")).toBe(true);
+
+    // Restore valid collections, store an unrecognized tab version (v3 nested shape): delete nothing.
+    library("r", "other");
+    data.set("rest-runner.tabs", JSON.stringify({ v: 3, activeId: "t1", tabs: [{ kind: "request", tab: { id: "t1", def: { id: "draft-v3" } } }] }));
+    await restart();
+    expect(isSheet("draft-v3")).toBe(true);
+
+    // Beta-library v2 tabs keep request tabs and ignore suite/flow/tool item tabs.
+    data.set(
+      "rest-runner.tabs",
+      JSON.stringify({
+        v: 2,
+        activeId: "t1",
+        tabs: [
+          { id: "t1", def: { id: "draft-v3" } },
+          { id: "suite:s1", kind: "suite", itemId: "s1" },
+        ],
+      }),
+    );
+    await restart();
+    expect([isSheet("draft-v3"), isSheet("legacy")]).toEqual([true, false]);
+
+    // Legacy single draft key is kept when rest-runner.tabs is absent.
+    editSheet("legacy", filled(1));
+    await sheetsSaved();
+    data.delete("rest-runner.tabs");
+    data.set("rest-runner.draft", JSON.stringify({ ...newRequest(), id: "legacy" }));
+    await restart();
+    expect(isSheet("legacy")).toBe(true);
   });
 
   it("a duplicate gets a copy of its own, also of rows that are not read yet, and in a folder", async () => {
@@ -324,6 +369,39 @@ describe("secrets", () => {
     await withholdSecrets();
     expect(await everyByte()).not.toContain("fine");
   });
+
+  it("keeps normal cells and column names that only happen to contain a short known secret, while withholding exact matches", async () => {
+    setSecrets("env", { pin: "1234", code: "test" });
+    editSheet("r", (s) =>
+      replaceRows(s, {
+        columns: ["test_id", "address", "url", "pin", "auth"],
+        rows: [["row-1", "12345 Main St", "https://api.test/users", "1234", "Bearer test"]],
+        source: null,
+      }),
+    );
+    await sheetsSaved();
+    await restart();
+    const sheet = (await openSheet("r"))!;
+    expect(sheet.columns.map((c) => c.name)).toEqual(["test_id", "address", "url", "pin", "auth"]);
+    expect(cells(sheet)).toEqual([["row-1", "12345 Main St", "https://api.test/users", { withheld: true }, { withheld: true }]]);
+  });
+
+  it("never loads a stored mask string as a sendable cell", async () => {
+    editSheet("r", filled(1));
+    await sheetsSaved();
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const req = indexedDB.open(SHEETS_DB);
+      req.onsuccess = () => resolve(req.result);
+    });
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(CHUNKS, "readwrite");
+      tx.objectStore(CHUNKS).put({ requestId: "r", chunk: 0, rows: [{ id: 1, cells: [SECRET_MASK, "Oslo"] }] });
+      tx.oncomplete = () => resolve();
+    });
+    db.close();
+    await restart();
+    expect(cells(await openSheet("r"))).toEqual([[{ withheld: true }, "Oslo"]]);
+  });
 });
 
 it("rows that cannot be read are never written over, and can be tried again", async () => {
@@ -334,10 +412,50 @@ it("rows that cannot be read are never written over, and can be tried again", as
     throw new Error("made-up fault");
   });
   await startSheets();
+  expect(sheetState("r")).toEqual({ at: "failed", reason: "The saved rows could not be read: made-up fault" });
   expect(editSheet("r", filled(1))).toBe("The saved rows could not be read: made-up fault");
   await expect(openSheet("r")).rejects.toThrow("made-up fault");
   opening.mockRestore();
   expect(cells(await openSheet("r"))).toHaveLength(2);
   copySheet("r", "copy");
   expect(isSheet("copy")).toBe(true);
+});
+
+it("does not hang before first render when reading heads stalls, and surfaces the failure", async () => {
+  await closeSheetsForTests();
+  const getAll = vi.spyOn(IDBObjectStore.prototype, "getAll").mockImplementation(() => ({}) as IDBRequest);
+  await startSheets(40);
+  expect(sheetState("r")).toEqual({ at: "failed", reason: expect.stringContaining("did not open in time") });
+  getAll.mockRestore();
+});
+
+it("takes the rows that come after the wait was over, and writes nothing for them until then", async () => {
+  editSheet("r", filled(2));
+  await sheetsSaved();
+  await closeSheetsForTests();
+  const real = IDBObjectStore.prototype.getAll;
+  let go = () => {};
+  const held = new Promise<void>((resolve) => (go = resolve));
+  const getAll = vi.spyOn(IDBObjectStore.prototype, "getAll").mockImplementation(function (this: IDBObjectStore, ...args) {
+    const { transaction, name } = this;
+    const request = {} as { onsuccess?: () => void; result?: unknown };
+    void held.then(() => {
+      const late = real.apply(transaction.db.transaction(name).objectStore(name), args as []);
+      late.onsuccess = () => ((request.result = late.result), request.onsuccess?.());
+    });
+    return request as unknown as IDBRequest;
+  });
+  await startSheets(30);
+  expect(rowsUnknown()).toContain("did not open in time");
+  expect(editSheet("r", filled(1))).toContain("could not be read");
+  await expect(landSheets(new Map([["r", filled(1)]]))).rejects.toThrow("in time");
+  const heard = vi.fn();
+  const stop = subscribeSheets(heard);
+  getAll.mockRestore();
+  go();
+  await vi.waitFor(() => expect(sheetState("r")).toEqual({ at: "stored", rows: 2 }));
+  stop();
+  expect(rowsUnknown()).toBeNull();
+  expect(heard).toHaveBeenCalled();
+  expect((await openSheet("r"))!.order).toHaveLength(2);
 });

@@ -11,6 +11,8 @@ import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import { importWorkspace, readRestRunnerFile, toWorkspaceFile } from "../workspace";
 import { readWorkspace, writeWorkspace } from "../workspaceStore";
 import { clearSheet, replaceRows, rowsOf, setCell, type RowId } from "./sheet";
+import { resetResultsForTests, resultsOf, sinkFor } from "./results";
+import type { RunEntry } from "../run";
 import { SHEETS_DB } from "./sheetDb";
 import { rowsWarning, sheetsForFile, toCsv } from "./sheetFile";
 import { closeSheetsForTests, editSheet, isSheet, openSheet, sheetsSaved, startSheets } from "./sheetStore";
@@ -45,6 +47,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await sheetsSaved();
   await closeSheetsForTests();
+  resetResultsForTests();
   resetSecretStoreForTests();
   forgetSecretsForTests();
   await new Promise((resolve) => (indexedDB.deleteDatabase(SHEETS_DB).onsuccess = resolve));
@@ -105,6 +108,36 @@ describe("an import", () => {
     editSheet("r", (s) => setCell(s, first as RowId, 0, "later"));
     expect(done.undo()).toBe(true);
     expect(await cells("r")).toEqual([["Di", "k2", "mine"]]);
+  });
+
+  it("that replaces a collection with one that has no rows takes them away, and Undo brings them back. Merge keeps them", async () => {
+    const text = toWorkspaceFile(libraryStore.get().collections, []);
+    fill("r", [["Di", "k2", "mine"]]);
+    await commitImport(choicesFor(text, "merge"));
+    expect(await cells("r")).toEqual([["Di", "k2", "mine"]]);
+    const done = await commitImport(choicesFor(text, "replace"));
+    expect(isSheet("r")).toBe(false);
+    expect(done.outcome.lines).toContain('Removed the rows of "Request r". The file has none for it.');
+    expect(done.undo()).toBe(true);
+    expect(await cells("r")).toEqual([["Di", "k2", "mine"]]);
+  });
+
+  it("over an existing request that had no rows removes the imported rows on Undo", async () => {
+    const text = await exported();
+    await closeSheetsForTests();
+    await new Promise((resolve) => (indexedDB.deleteDatabase(SHEETS_DB).onsuccess = resolve));
+    await startSheets();
+    expect(isSheet("r")).toBe(false);
+    const done = await commitImport(choicesFor(text, "merge"));
+    expect(isSheet("r")).toBe(true);
+    // Simulate a live result on the imported rows before Undo.
+    const sink = sinkFor("r");
+    sink.add("run1", { index: 0, rowId: 1, vars: { name: "Ann" }, failed: true, notes: [], outcome: { ok: false, request: {}, error: "x", durationMs: 1, sentAt: "" } } as unknown as RunEntry, {});
+    sink.over();
+    expect(resultsOf("r").size).toBe(1);
+    expect(done.undo()).toBe(true);
+    expect(isSheet("r")).toBe(false);
+    expect(resultsOf("r").size).toBe(0);
   });
 
   it("that storage has no room for changes nothing", async () => {

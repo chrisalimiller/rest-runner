@@ -10,6 +10,7 @@ import { reinsert } from "./listUndo";
 import { requireStoredWrites } from "./pendingWrites";
 import { holdSecrets, readKeychain } from "./secretStore";
 import type { LandedSheets } from "./sheet/sheetStore";
+import { requestFinder } from "./testing/caseRequest";
 import { deleteLookups, saveLookup } from "./tools/lookupStore";
 import { changeTools, dirtyTools, saveDraft, savedTool, setDraft, toolViews, type Say } from "./tools/toolView";
 import { landFileSheets, readWorkspace, replaceEnvironments, writeWorkspace } from "./workspaceStore";
@@ -144,16 +145,18 @@ async function writeImport(choices: readonly ImportChoice[]): Promise<CommittedI
     };
     if (!libraryStore.update(revert, { also }).stored) return false;
     environments?.release();
-    rows?.undo((id) => locate(libraryStore.get().collections, id) !== null);
+    rows?.undo((id) => locate(collectionsBefore, id) === null && locate(libraryStore.get().collections, id) !== null);
     saveCertificates(certificatesBefore);
     if (sampleIds.length > 0) void deleteLookups(sampleIds).catch(() => {});
     return true;
   };
   let certificates: string | null = null;
   try {
-    if (outcome.sheets.size > 0) {
-      rows = await landFileSheets(outcome.sheets);
+    if (outcome.sheets.size > 0 || outcome.emptied.length > 0) {
+      rows = await landFileSheets(outcome.sheets, outcome.emptied);
       if (!(await rows.stored)) throw new Error("there is no room for its rows on this computer");
+      if (!rows.emptied) outcome.warnings.push("The saved rows could not be read, so requests that were replaced keep any rows they had.");
+      for (const id of rows.emptied ?? []) outcome.lines.push(`Removed the rows of "${requestFinder(landed.collections)(id)?.name ?? ""}". The file has none for it.`);
     }
     // Sample answers of an imported tool become its saved lookup, so its blocks show something before the first real one.
     for (const record of outcome.samples) await saveLookup(record);

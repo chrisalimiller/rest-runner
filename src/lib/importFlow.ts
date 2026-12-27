@@ -313,6 +313,8 @@ export interface ImportOutcome {
   settled: Settled[];
   /** Rows that came along, by the request they belong to now. */
   sheets: Map<string, FileSheet>;
+  /** Requests that were here, in a collection that is replaced, and for which the file has no rows. Any rows they have go. */
+  emptied: string[];
 }
 
 function mergeEnvironment(existing: Environment, incoming: Environment): Environment {
@@ -443,6 +445,7 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
   };
   const projectLines: string[] = [];
   const homes = new Map<string, string>();
+  const replacedCollections = new Set<string>();
   let intoOpen = 0;
   /** The new item in its project. Without one the library store puts it into the open one. */
   const housed = <T extends { projectId?: string }>(x: T, { project, fileKey, file }: ImportItem): T => {
@@ -531,6 +534,7 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
         lines.push(`Merged requests into collection "${finalName}".`);
       } else if (mode === "replace") {
         ws = { ...ws, collections: ws.collections.map((c) => (c === old ? { ...c, items: landNodes(col.items, used, ids) } : c)) };
+        replacedCollections.add(old!.id);
         counts.replaced += 1;
         lines.push(`Replaced ${label}.`);
       } else {
@@ -649,7 +653,9 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
   const rows = describeLanded([...sheets].map(([id, s]) => [requestFinder(ws.collections)(id)!.name, s]));
   lines.push(...rows.lines);
   rows.warnings.forEach(warn);
-  return { workspace: ws, importedEnvironments, unlocked, clashes, unresolved, lines, warnings, counts, samples, settled: linked.settled, sheets };
+  const wasHere = new Set(listRequests(current.collections).map((r) => r.request.id));
+  const emptied = listRequests(ws.collections.filter((c) => replacedCollections.has(c.id))).flatMap(({ request: { id } }) => (wasHere.has(id) && !sheets.has(id) ? [id] : []));
+  return { workspace: ws, importedEnvironments, unlocked, clashes, unresolved, lines, warnings, counts, samples, settled: linked.settled, sheets, emptied };
 }
 
 /** Rows go with their request, wherever its collection landed. */

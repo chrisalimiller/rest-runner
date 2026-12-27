@@ -99,6 +99,12 @@ Values are read from each answer before it is cut for saving, so a value past th
 
 The run explorer shows one column per capture, and both reports carry them (see Reports).
 
+## When the rows cannot be read
+
+The app waits up to 3 seconds for the saved rows when it starts. After that it opens without them, says so above each request, and shows them when they are there. **Try again** reads them again. Until then nothing is written or deleted for them, and **Send** sends the request alone.
+
+An import that replaces a collection also replaces the rows of its requests, or removes them when the file has none. **Undo import** brings them back. **Merge** keeps the rows that the file has nothing for.
+
 ## Where Batch run went
 
 | Batch run | Now |
@@ -204,6 +210,7 @@ Runs are [kept for 30 days](data-and-storage.md#what-is-saved-and-where), and th
    - **Regression**: passed before and fails now, or the status class got worse (for example 4xx to 5xx).
    - **Fix**: failed before and passes now, or the status class got better.
    - **Slower**: at least 50% and at least 100 ms longer than the baseline. Both conditions must hold, so a 10 ms call becoming 90 ms is not flagged.
+   - Rows are matched by the row of the sheet, also after it was moved or edited. When the same file was loaded again they are matched by row number. When other rows took their place they are not matched, and the page says so.
    - Status classes are compared, not exact codes, so 200 to 201 is not a change.
 5. Click a row (or use the up and down arrow keys) to see the two calls side by side, with a field-by-field table of changed JSON response fields above them. The field table is skipped when a body is not JSON or when either saved response was cut short (the 1 MB limit); the full bodies are still in each side's Response tab.
 

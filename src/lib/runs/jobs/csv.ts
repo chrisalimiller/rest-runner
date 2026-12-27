@@ -4,7 +4,7 @@ import { compileCaptureRules, evaluateCaptures, type CaptureRule } from "../../c
 import type { CsvData } from "../../csv";
 import { environmentVars, type Environment } from "../../environments";
 import { sendRequest } from "../../http";
-import { usableSecrets } from "../../redactStorage";
+import { redactRunForStorage, usableSecrets, withEncodedForms, withhold } from "../../redactStorage";
 import { textOnly } from "../../responseBody";
 import { buildRun, savedEntry, type RunInput } from "../../run";
 import { captureRunEnvironment, captureRunValues, type RunEnvironment } from "../../runEnvironment";
@@ -55,6 +55,8 @@ export interface CsvPlan {
   indices?: number[];
   /** The id of each row, when they are rows of a sheet. */
   rowIds?: readonly number[];
+  /** Sheet columns marked unsaved: never written to saved runs either. */
+  unsavedColumns?: readonly string[];
   /** Gets each result as it comes. The run then keeps no answers itself: they leave memory once they are stored. */
   sink?: RowSink;
   rerunOf?: string;
@@ -154,6 +156,7 @@ export function csvJob(plan: CsvPlan, env: Environment | null, scriptVars: Vars)
       const counts: RunCounts = { unit: "rows", passed: 0, failed: 0, planned: plan.rows.length };
       const writer = new RunWriter(csvRecord(buildRun(input("cancelled"))).head, counts, { listings: csvListings, environment: captureRunValues(env) }, (keys) => plan.sink?.stored(id, keys));
       const idOf = new Map(plan.rowIds?.map((rowId, i) => [plan.indices?.[i] ?? i, rowId]));
+      const unsaved = new Set(plan.unsavedColumns ?? []);
       const { end: how, error } = await settleBatch(
         (s, onResult) => runBatch(def, plan.rows, options, sendRequest, onResult, s, envVars, { runner: scripts, vars }, plan.indices),
         { signal, abort },
@@ -163,10 +166,18 @@ export function csvJob(plan: CsvPlan, env: Environment | null, scriptVars: Vars)
           results.push(plan.sink ? withoutAnswer(r) : r);
           if (r.failed) counts.failed++;
           else counts.passed++;
-          const entry = savedEntry(r, options, def, compiled, secretsNow());
+          const rowUnsaved = unsaved.size ? [...unsaved].map((name) => r.vars[name]).filter((v): v is string => typeof v === "string" && v !== "") : [];
+          const rowNeedles = rowUnsaved.length ? withEncodedForms(usableSecrets(rowUnsaved)) : [];
+          const rowSecrets = rowNeedles.length ? usableSecrets([...secretsNow(), ...rowNeedles]) : secretsNow();
+          let entry = savedEntry(r, options, def, compiled, rowSecrets);
+          if (unsaved.size) {
+            const { values, withheld } = withhold(entry.vars, [], entry.withheld, (name) => unsaved.has(name) && entry.vars[name] !== "");
+            if (withheld.length) entry = { ...entry, vars: values, withheld };
+            if (rowNeedles.length) entry = redactRunForStorage(entry, rowNeedles, []);
+          }
           if (plan.sink) {
             const picked = waiting ?? [];
-            const late = evaluateCaptures(compileCaptureRules(picked), r.outcome.ok ? r.outcome.response : null, live.secrets);
+            const late = evaluateCaptures(compileCaptureRules(picked), r.outcome.ok ? r.outcome.response : null, rowSecrets);
             plan.sink.add(id, entry, { ...cellsById(plan.rules, entry.captures), ...cellsById(picked, late) }, r.outcome);
           }
           writer.add({ key: itemKey.row(r.index), item: entry }, { ...counts });

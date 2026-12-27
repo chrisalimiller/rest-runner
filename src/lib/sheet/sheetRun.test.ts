@@ -17,7 +17,7 @@ import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import type { PreparedRequest, RequestDef, SendOutcome } from "../types";
 import { readRows } from "./readRows";
 import { pickFromResults, resetResultsForTests, resultsOf, rowAnswer, showSavedRun, verdictOf } from "./results";
-import { addRows, deleteRows, emptySheet, moveRows, replaceRows, setCell, WITHHELD, type RowId, type Sheet } from "./sheet";
+import { addRows, deleteRows, emptySheet, moveRows, replaceRows, setCell, setColumnSaved, WITHHELD, type RowId, type Sheet } from "./sheet";
 import { blockedText, rowsToSend, sheetRun, type Which } from "./sheetRun";
 import { filterIds, sortIds } from "./view";
 
@@ -202,6 +202,20 @@ describe("a run", () => {
     showSavedRun("r", (await readRun(runId))!);
     expect(resultsOf("r")).toEqual(live);
   });
+
+  it("withholds unsaved sheet columns (by name or toggled off) from saved runs", async () => {
+    const ROW_KEY = "row-only-key-9876";
+    const SSN = "999-88-7777";
+    const sheet = setColumnSaved(sheetOf(["name", "apiKey", "ssn"], [["ann", ROW_KEY, SSN]]), 2, false);
+    const bodyDef: RequestDef = { ...def, method: "POST", url: "https://api.test/{{name}}", bodyMode: "json", body: '{"k":"{{apiKey}}","s":"{{ssn}}"}' };
+    const runId = await run(sheet, "all", ctx({ def: bodyDef }));
+    const saved = (await getRun(runId))!;
+    const serialized = JSON.stringify(saved);
+    expect(serialized).not.toContain(ROW_KEY);
+    expect(serialized).not.toContain(SSN);
+    expect(saved.entries[0].withheld).toEqual(expect.arrayContaining(["apiKey", "ssn"]));
+    expect((server.calls[0] as PreparedRequest).body).toBe(`{"k":"${ROW_KEY}","s":"${SSN}"}`);
+  });
 });
 
 it("an answer that is cut when it is saved stays whole until the app closes, and then says so instead of a wrong value", async () => {
@@ -234,13 +248,42 @@ describe("Compare", () => {
     expect(any.warnings).toEqual(c.warnings);
   });
 
-  it("goes by row number for an older run, and when the rows were replaced", async () => {
+  it("goes by row number for an older run, and never pairs different sheet rows when ids do not overlap", async () => {
     const a = (await getRun(await run(people())))!;
     const old: Run = { ...a, entries: a.entries.map(({ rowId: _id, ...e }): RunEntry => e) };
     const replaced: Run = { ...a, csvId: "other", entries: a.entries.map((e) => ({ ...e, rowId: e.rowId! + 100 })) };
     expect(compareRuns(old, a)).toMatchObject({ compared: 4, changes: [], warnings: [] });
-    expect(compareRuns(a, replaced)).toMatchObject({ compared: 4, changes: [], warnings: [expect.stringContaining("matched by row number")] });
+    const cmpReplaced = compareRuns(a, replaced);
+    expect(cmpReplaced.compared).toBe(0);
+    expect(cmpReplaced.changes.filter((c) => c.kind === "missing")).toHaveLength(4);
+    expect(cmpReplaced.changes.filter((c) => c.kind === "new")).toHaveLength(4);
+
+    // Deleting row 1 moves row 2 to index 0; comparing a run of row 1 with a run of row 2 must not pair them.
+    server.status = () => 500;
+    const runOne = await run(people(), [id(1)]);
+    server.status = () => 200;
+    const runTwo = await run(deleteRows(people(), [id(1)]), [id(2)]);
+    const singleCmp = compareRuns((await getRun(runOne))!, (await getRun(runTwo))!);
+    expect(singleCmp.compared).toBe(0);
+    expect(singleCmp.changes.map((c) => [c.key, c.kind])).toEqual([["1", "missing"], ["2", "new"]]);
+    const singleAny = compareAnyRuns((await readRun(runOne))!, (await readRun(runTwo))!);
+    expect(singleAny.changes.map((c) => [c.key, c.kind]).sort()).toEqual([["1", "missing"], ["2", "new"]]);
   });
+});
+
+it("Compare goes by row number when the same file was loaded again, and says when the rows were replaced by others", async () => {
+  const a = (await getRun(await run(people())))!;
+  const again: Run = { ...a, entries: a.entries.map((e) => ({ ...e, rowId: e.rowId! + 100 })) };
+  const other: Run = { ...again, csvId: "other" };
+  expect(compareRuns(a, again)).toMatchObject({ compared: 4, changes: [], warnings: [] });
+  const text = "The rows were replaced between these runs, so they are not matched.";
+  expect(compareRuns(a, other)).toMatchObject({ compared: 0, warnings: [text] });
+  const saved = (await readRun(a.id))!;
+  const savedOther = { ...saved, head: { kind: "csv", run: other }, items: other.entries } as unknown as typeof saved;
+  expect(compareAnyRuns(saved, savedOther).warnings).toEqual([text]);
+  // Two runs of other rows of one sheet: nothing was replaced.
+  const [one, rest] = [{ ...a, entries: a.entries.slice(0, 1) }, { ...a, csvId: "edited", entries: a.entries.slice(1) }];
+  expect(compareRuns(one, rest).warnings.join()).not.toContain("replaced");
 });
 
 describe("the rows shown", () => {

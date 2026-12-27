@@ -113,8 +113,8 @@ describe("a pasted block", () => {
   });
 });
 
-it("a CSV that is added goes to the columns with the same name", () => {
-  const s = appendTable(people(), table(["zip", "name"], [["0150", "Di"]]));
-  expect(s.columns.map((c) => c.name)).toEqual(["name", "city", "zip"]);
-  expect(cells(s)[3]).toEqual(["Di", "", "0150"]);
+it("a CSV that is added goes to the columns with the same name, and keeps duplicate new columns", () => {
+  const s = appendTable(people(), table(["zip", "name", "zip"], [["0150", "Di", "0151"]]));
+  expect(s.columns.map((c) => c.name)).toEqual(["name", "city", "zip", "zip_2"]);
+  expect(cells(s)[3]).toEqual(["Di", "", "0150", "0151"]);
 });

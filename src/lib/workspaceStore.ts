@@ -42,8 +42,8 @@ function requireReadKeychain(now: Environment[], next: Environment[]): void {
   if (writes || removes) throw new Error("this import changes secret values, and the system keychain could not be read. Unlock it or allow access to it, then import again");
 }
 
-/** Rows from a file by request, for `landSheets`. */
-export const landFileSheets = (sheets: ReadonlyMap<string, FileSheet>) => landSheets(new Map([...sheets].map(([id, file]) => [id, fromFileSheet(file)])));
+/** Rows from a file by request, for `landSheets`. Those in `emptied` lose theirs. */
+export const landFileSheets = (sheets: ReadonlyMap<string, FileSheet>, emptied?: Iterable<string>) => landSheets(new Map([...sheets].map(([id, file]) => [id, fromFileSheet(file)])), emptied);
 
 /**
  * Saves every part, or none when storage refuses one of them. Throws when it changes secrets and the keychain has not been read.

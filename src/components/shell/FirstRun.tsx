@@ -9,7 +9,8 @@ import { setActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { importWorkspace } from "../../lib/workspace";
 import { requireStoredWrites } from "../../lib/pendingWrites";
 import { readKeychain } from "../../lib/secretStore";
-import { markOnboarded, readWorkspace, writeWorkspace } from "../../lib/workspaceStore";
+import type { LandedSheets } from "../../lib/sheet/sheetStore";
+import { landFileSheets, markOnboarded, readWorkspace, writeWorkspace } from "../../lib/workspaceStore";
 
 interface Props {
   /** Called after something was imported (so every mode reads environments again) or the screen was dismissed. */
@@ -36,8 +37,21 @@ export function FirstRun({ onDone }: Props) {
     try {
       await readKeychain();
       requireStoredWrites();
-      const result = importWorkspace(text, readWorkspace());
+      const before = readWorkspace();
+      const { sheets, ...result } = importWorkspace(text, before);
       if (!writeWorkspace(result)) throw new Error("local storage is full");
+      if (sheets?.size) {
+        let rows: LandedSheets | undefined;
+        try {
+          rows = await landFileSheets(sheets);
+          if (!(await rows.stored)) throw new Error("there is no room for its rows on this computer");
+        } catch (e) {
+          // All of the file or nothing, as with an import later on.
+          writeWorkspace(before);
+          rows?.undo(() => false);
+          throw e;
+        }
+      }
       markOnboarded();
       if (selectEnv) setActiveEnvironmentId(selectEnv);
       onDone(true);
