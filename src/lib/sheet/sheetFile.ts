@@ -1,4 +1,4 @@
-import { cellDisplay, cleanCaptureRules, type CaptureColumn } from "../capture";
+import { cellDisplay, cleanCaptureRules, displayLabels, type CaptureColumn } from "../capture";
 import { writeRecords } from "../csv";
 import { currentMasker } from "../secrets";
 import { isPlainObject } from "../storage";
@@ -109,7 +109,7 @@ export function toCsv(sheet: Sheet, ids: readonly RowId[] = sheet.order, answers
     const verdict = isEdited(result, sheet, row) ? `${verdictOf(result)} · changed since it was sent` : verdictOf(result);
     return [result.status, String(result.ms), ...answers.columns.map((c) => (result.cells[c.ruleId] ? cellDisplay(result.cells[c.ruleId]).text : "")), verdict].map(mask);
   };
-  const head = answers ? [...names, "status", "ms", ...shownNames(answers.columns.map((c) => c.label), hide), "result"] : names;
+  const head = answers ? [...names, "status", "ms", ...shownNames(displayLabels(answers.columns), hide), "result"] : names;
   const text = writeRecords([head, ...rows.map((row, i) => [...names.map((_, c) => textOf(cellOf(row, c))), ...answered(kept[i])])], ",");
   return { text, leftOut: names.filter((_, i) => rows.some((row) => typeof cellOf(row, i) !== "string")) };
 }
