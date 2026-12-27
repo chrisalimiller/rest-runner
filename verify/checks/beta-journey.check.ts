@@ -475,8 +475,10 @@ for (const theme of ["light", "dark"] as const) {
       await expect(app.root.getByRole("textbox", { name: "URL" })).toHaveValue("{{baseUrl}}/orders");
       await app.page.setViewportSize({ width, height });
       if (legacy) {
-        if (width < 1100) await app.page.keyboard.press("Control+b");
-        await expect(app.page.getByRole("complementary", { name: "Collections and history" })).toBeVisible();
+        const legacySide = app.page.getByRole("complementary", { name: "Collections and history" });
+        if (width < 1100) await expect(legacySide).toBeHidden();
+        if (!(await legacySide.isVisible())) await app.page.keyboard.press("Control+b");
+        await expect(legacySide).toBeVisible();
       } else {
         await app.showSidebar();
       }
