@@ -1,55 +1,37 @@
-import { requireStoredWrites, UNSAVED_ENVIRONMENTS } from "../../lib/pendingWrites";
-import { suiteJob } from "../../lib/runs/jobs/suite";
-import { onRunSaved, stop } from "../../lib/runs/registry";
-import { startRun } from "../../lib/runs/startRun";
+import { requireStoredWrites } from "../../lib/pendingWrites";
+import { onRunSaved } from "../../lib/runs/registry";
 import { useRuns } from "../useRuns";
-import { reinsert, removeById } from "../../lib/listUndo";
 import { useToast } from "../shell/Toast";
 import { useDeferredDelete } from "../shell/useDeferredDelete";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { parseCsv } from "../../lib/csv";
-import { environmentVars, guardFor, type Environment } from "../../lib/environments";
-import { preventRepeatedButtonActivation, useProductionConfirm } from "../shell/ConfirmProductionDialog";
-import { getActiveEnvironmentId, setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
+import { preventRepeatedButtonActivation } from "../shell/ConfirmProductionDialog";
+import { setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { useEnvironments } from "../useEnvironments";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
 import { suitePlaceholders } from "../../lib/usedVariables";
 
-import { sendRequest } from "../../lib/http";
-import { newId } from "../../lib/ids";
 import { saveTextFile } from "../../lib/saveFile";
 import { isString, load, save } from "../../lib/storage";
 import { libraryStore, maskAnswers, updateList, useLibrary } from "../../lib/library/libraryStore";
-import { holdDeleted } from "../../lib/library/deleted";
-import { editSuite, requestFinder, resolveSuite } from "../../lib/testing/caseRequest";
-import { planIterations, runCase, runUpTo } from "../../lib/testing/runner";
-import { useScriptRunner } from "../../lib/testing/useScriptRunner";
+import { requestFinder, resolveSuite } from "../../lib/testing/caseRequest";
 import { newSuite, takeRestoredCases } from "../../lib/testing/suites";
 import type { TestRunSummary } from "../../lib/testing/testRun";
-import { flowsUsingSuiteOrItsCases, usedByLabel } from "../../lib/flows/usedBy";
 import { resolveOpenTarget } from "../../lib/testing/openTarget";
-import { ensureScheduleFlow, scheduleEnvironmentId } from "../../lib/flows/suiteSchedule";
-import { deleteTestRun, lastTestRunOf, listTestRuns } from "../../lib/testing/testRunStore";
+import { deleteTestRun, listTestRuns } from "../../lib/testing/testRunStore";
 import { describeSuitesImport, importSuitesFile, toSuitesFile } from "../../lib/testing/suiteFile";
-import type { SavedSuite, TestCase, TestSuite } from "../../lib/testing/types";
+import type { SavedSuite } from "../../lib/testing/types";
 import type { QuickItem } from "../../lib/quickOpen";
-import type { TestRun } from "../../lib/testing/testRun";
 import type { ShellCommand, ShellProps } from "../../Root";
 import { TopBar } from "../shell/TopBar";
-import { captureRunEnvironment, type RunEnvironment } from "../../lib/runEnvironment";
-import type { TryResult } from "../../lib/testing/caseStatus";
-import { LastRunPanel } from "./LastRunPanel";
-import { SuiteEditor } from "./SuiteEditor";
-import { SuiteSettings } from "./SuiteSettings";
+import { suiteViews, type OpenReport } from "../../lib/testing/suiteView";
+import { SuitePane } from "./SuitePane";
 import { TestingSidebar } from "./TestingSidebar";
-import { Modal } from "../shell/Modal";
 import { TitleSwitcher } from "../shell/TitleSwitcher";
 import { useCollapsed } from "../shell/useCollapsed";
 import { navHandleProps, useNavWidth } from "../useNavWidth";
 import { lastRunColumnWidth } from "../../lib/columnWidth";
 import { TestRunExplorer } from "./TestRunExplorer";
 import "../panelsSidebarMotion.css";
-import { CloseIcon } from "../shell/Icons";
 
 const OPEN_SUITE_KEY = "rest-runner.test-open-suite";
 
@@ -60,14 +42,6 @@ interface Props {
   active: boolean;
   shell: ShellProps;
   command: ShellCommand | null;
-}
-
-/** A saved test run to show full width, optionally filtered to one case. */
-interface OpenReport {
-  id: string;
-  caseId?: string;
-  index?: number;
-  check?: string;
 }
 
 function restoredCasesNotice(names: string[]): string {
@@ -84,10 +58,6 @@ export function TestingApp({ active, shell, command }: Props) {
   const collections = useLibrary("collections");
   const findRequest = useMemo(() => requestFinder(collections), [collections]);
   const [openSuiteId, setOpenSuiteId] = useState<string | null>(() => load<string | null>(OPEN_SUITE_KEY, null, isString));
-  /** The open case of each suite; null means all collapsed. Missing means the first case. */
-  const [openCases, setOpenCases] = useState<Record<string, string | null>>({});
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [latestRun, setLatestRun] = useState<TestRun | null>(null);
   const { environments, readEnvironments, storeEnvironments, prepareRunEnvironments } = useEnvironments();
   const envId = useActiveEnvironmentId();
   const [runs, setRuns] = useState<TestRunSummary[]>([]);
@@ -96,17 +66,7 @@ export function TestingApp({ active, shell, command }: Props) {
   const setOpenRunId = (id: string | null) => setReport(id ? { id } : null);
   const suiteRuns = useRuns("suite");
   const going = suiteRuns.find((r) => r.running);
-  const [tryingCaseId, setTryingCaseId] = useState<string | null>(null);
-  const tryingCase = useRef(false);
-  const [tryingEnvironment, setTryingEnvironment] = useState<RunEnvironment>();
-  const [tryResults, setTryResults] = useState<Record<string, TryResult>>({});
   const [notice, setNotice] = useState<string | null>(null);
-  const scripts = useScriptRunner();
-  const confirmRun = useProductionConfirm(active);
-
-  useEffect(() => {
-    if (!libraryStore.store("suites")) setNotice("Could not save suites: local storage is full. Try removing large CSV files from suites.");
-  }, [suites]);
   useEffect(() => {
     save(OPEN_SUITE_KEY, openSuiteId);
   }, [openSuiteId]);
@@ -137,113 +97,11 @@ export function TestingApp({ active, shell, command }: Props) {
     if (names.length > 0) toast.show({ message: restoredCasesNotice(names), ms: 30_000 });
   }, []);
 
-  /** The environment to run on, or null when it could not be saved first. */
-  const runTarget = (): { env: Environment | null } | null => {
-    const fresh = prepareRunEnvironments();
-    if (!fresh) {
-      setNotice(UNSAVED_ENVIRONMENTS);
-      return null;
-    }
-    setNotice((n) => (n === UNSAVED_ENVIRONMENTS ? null : n));
-    const envId = getActiveEnvironmentId();
-    return { env: fresh.find((e) => e.id === envId) ?? null };
-  };
-
   const env = environments.find((e) => e.id === envId) ?? null;
-  const envVars = useMemo(() => environmentVars(env), [env]);
-  const flows = useLibrary("flows", active);
   const savedSuite = suites.find((s) => s.id === openSuiteId) ?? null;
   const suite = useMemo(() => savedSuite && resolveSuite(savedSuite, findRequest), [savedSuite, findRequest]);
   const nav = useNavWidth("rest-runner.testing-nav-width", layoutRef, 240, suite !== null && openRunId === null ? lastRunColumnWidth : 0);
   const usedNames = useMemo(() => (suite ? suitePlaceholders(suite) : []), [suite]);
-  const openCaseId = suite ? (suite.id in openCases ? openCases[suite.id] : (suite.cases[0]?.id ?? null)) : null;
-  // Load the latest saved run of the open suite directly from `suite:<id>`, not the newest 500 of all suites.
-  useEffect(() => {
-    let live = true;
-    if (!suite) {
-      setLatestRun(null);
-      return;
-    }
-    lastTestRunOf(suite.id, runDelete.hidden)
-      .then((r) => live && setLatestRun(r ?? null))
-      .catch(() => live && setLatestRun(null));
-    return () => {
-      live = false;
-    };
-  }, [suite?.id, runs, runDelete.hidden]);
-
-  const updateSuite = (next: TestSuite) => setSuites((list) => list.map((s) => (s.id === next.id ? editSuite(s, next, findRequest) : s)));
-
-  const rowsFor = (s: TestSuite) => {
-    if (!s.data) return { rows: null, columns: [] as string[] };
-    const csv = parseCsv(s.data.text);
-    return { rows: csv.rows, columns: csv.headers };
-  };
-
-  const run = (s: TestSuite) => {
-    const target = runTarget();
-    if (!target) return;
-    startRun(suiteJob(s, target.env), {
-      ask: confirmRun.askFor(target.env, "Run suite", s.name),
-      onStarted: () => {
-        setTryResults((t) => Object.fromEntries(Object.entries(t).filter(([id]) => !s.cases.some((c) => c.id === id))));
-      },
-      onBusy: () => setNotice("This suite is already running."),
-    });
-  };
-
-  const tryByHand = (what: string, tc: TestCase, start: (env: Environment | null) => Promise<void>) => {
-    const caseIsRunning = () => {
-      if (!tryingCase.current) return false;
-      setNotice("Another case is already running.");
-      return true;
-    };
-    if (caseIsRunning()) return;
-    const target = runTarget();
-    if (!target) return;
-    const { env } = target;
-    confirmRun.startOrAsk(env, what, tc.name, async () => {
-      if (caseIsRunning()) return;
-      tryingCase.current = true;
-      setTryingCaseId(tc.id);
-      setTryingEnvironment(captureRunEnvironment(env));
-      try {
-        await start(env);
-      } finally {
-        tryingCase.current = false;
-        setTryingCaseId(null);
-        setTryingEnvironment(undefined);
-      }
-    });
-  };
-
-  const tryCase = async (s: TestSuite, tc: TestCase, env: Environment | null) => {
-    const { rows } = rowsFor(s);
-    const iter = planIterations(rows, 1)[0];
-    const controller = new AbortController();
-    const result = await runCase(
-      { testCase: tc, caseIndex: s.cases.indexOf(tc), iter, runVars: {} },
-      s.options,
-      { envVars: environmentVars(env), send: sendRequest, scripts: scripts.run, signal: controller.signal },
-    );
-    if (result) setTryResults((t) => ({ ...t, [tc.id]: { ...result, ...captureRunEnvironment(env) } }));
-  };
-
-  const tryUpTo = async (s: TestSuite, tc: TestCase, env: Environment | null) => {
-    const { rows } = rowsFor(s);
-    const runEnvironment = captureRunEnvironment(env);
-    const results = await runUpTo(s, s.cases.indexOf(tc), {
-      rows,
-      envVars: environmentVars(env),
-      send: sendRequest,
-      scripts: scripts.run,
-      signal: new AbortController().signal,
-      onResult: (r) => setTryResults((t) => ({ ...t, [r.caseId]: { ...r, ...runEnvironment } })),
-    });
-    const failed = results.find((r) => !r.passed);
-    setNotice(failed ? `Try up to here stopped at "${failed.caseName}", which failed.` : `Tried ${results.length} case${results.length === 1 ? "" : "s"} up to "${tc.name}".`);
-  };
-
   const exportSuites = async () => {
     try {
       const result = await saveTextFile("rest-runner-test-suites.json", toSuitesFile(suites, collections), "REST Runner test suites", "json");
@@ -287,7 +145,7 @@ export function TestingApp({ active, shell, command }: Props) {
       }
       setOpenSuiteId(suiteId);
       setOpenRunId(null);
-      if (item.kind === "case") setOpenCases((o) => ({ ...o, [suiteId]: item.id }));
+      if (item.kind === "case") suiteViews.set(suiteId, { openCaseId: item.id });
     } else if (item.kind === "test-run") {
       setOpenRunId(item.id);
     }
@@ -306,26 +164,11 @@ export function TestingApp({ active, shell, command }: Props) {
       } else {
         setOpenSuiteId(target.suiteId);
         setOpenRunId(null);
-        if (target.caseId) setOpenCases((o) => ({ ...o, [target.suiteId]: target.caseId }));
-        if (target.notice) setNotice(target.notice);
+        if (target.caseId) suiteViews.set(target.suiteId, { openCaseId: target.caseId });
+        if (target.notice) suiteViews.set(target.suiteId, { notice: target.notice });
       }
     }
   }, [command]);
-
-  /** Suite ⋯ › Schedule…: open the suite's schedule flow in Flows, making a switched-off one first when there is none. */
-  const scheduleSuite = (s: TestSuite) => {
-    const made = ensureScheduleFlow(libraryStore.get().flows, s, scheduleEnvironmentId());
-    if (made.created) {
-      if (!libraryStore.update((now) => ({ ...now, flows: [...now.flows, made.flow] }), { onlyIfStored: true }).stored) {
-        setNotice("Could not save the schedule: local storage is full.");
-        return;
-      }
-      toast.show({ message: `Made the flow "${made.flow.name}". It is switched off until you turn it on.` });
-    }
-    shell.onOpenFlow(made.flow.id, made.scheduleNodeId);
-  };
-
-  const suiteLive = suiteRuns.find((r) => r.view.suiteId === suite?.id)?.view ?? null;
 
   return (
     <div className="mode testing-mode" onKeyDownCapture={preventRepeatedButtonActivation}>
@@ -390,77 +233,19 @@ export function TestingApp({ active, shell, command }: Props) {
               }}
             />
           </main>
-        ) : suite && savedSuite ? (
-          <>
-            <SuiteEditor
-              suite={suite}
-              saved={savedSuite}
-              onChange={updateSuite}
-              onOpenRequest={shell.onOpenRequest}
-              onSchedule={() => scheduleSuite(suite)}
-              onDelete={() => {
-                const taken = removeById(suites, suite.id);
-                if (!taken) return;
-                const held = holdDeleted(taken.item);
-                setSuites((list) => list.filter((s) => s.id !== suite.id));
-                setOpenSuiteId(null);
-                const uses = flowsUsingSuiteOrItsCases(flows, suite.id);
-                toast.show({
-                  message: `Deleted the suite "${suite.name}"${uses.length ? `. ${usedByLabel(uses)}` : ""}`,
-                  onUndo: () => {
-                    held.putBack((list, back) => reinsert(list, back, taken.index));
-                    setOpenSuiteId(taken.item.id);
-                  },
-                  onExpire: held.end,
-                });
-              }}
-              onDuplicate={() => {
-                const copy = { ...structuredClone(savedSuite), id: newId(), name: `${suite.name} copy` };
-                setSuites((list) => [...list, copy]);
-                setOpenSuiteId(copy.id);
-              }}
-              openCaseId={openCaseId}
-              onOpenCase={(id) => setOpenCases((o) => ({ ...o, [suite.id]: id }))}
-              onOpenSettings={() => setSettingsOpen(true)}
-              running={!!suiteLive?.running}
-              live={suiteLive?.running ? { results: suiteLive.results, iterations: suiteLive.iterations, planned: suiteLive.planned } : null}
-              anyRunning={!!going}
-              onRun={() => run(suite)}
-              onStop={() => going && stop(going.id)}
-              onTryCase={(tc) => tryByHand("Try case", tc, (env) => tryCase(suite, tc, env))}
-              onTryUpTo={(tc) => tryByHand("Try up to here", tc, (env) => tryUpTo(suite, tc, env))}
-              tryingCaseId={tryingCaseId}
-              tryingEnvironment={tryingEnvironment}
-              tryResults={tryResults}
-              latestRun={latestRun && latestRun.suiteId === suite.id ? latestRun : null}
-              envVars={envVars}
-              envName={env?.name}
-              currentEnvironment={env}
-              guard={guardFor(env)}
-              notice={notice}
-              flows={flows}
-              onOpenFlow={shell.onOpenFlow}
-            />
-            <LastRunPanel
-              live={suiteLive}
-              currentEnvironment={env}
-              run={latestRun && latestRun.suiteId === suite.id ? latestRun : null}
-              onOpenReport={(id, caseId, index, check) => setReport({ id, caseId, index, check })}
-            />
-            {settingsOpen && (
-              <Modal sheet label="Run settings and data" onClose={() => setSettingsOpen(false)}>
-                <div className="modal-head">
-                  <h3>Run settings &amp; data</h3>
-                  <button className="icon-btn" onClick={() => setSettingsOpen(false)} aria-label="Close">
-                    <CloseIcon />
-                  </button>
-                </div>
-                <div className="sheet-body">
-                  <SuiteSettings suite={suite} onChange={updateSuite} envVarNames={Object.keys(envVars)} />
-                </div>
-              </Modal>
-            )}
-          </>
+        ) : suite ? (
+          <SuitePane
+            key={suite.id}
+            suiteId={suite.id}
+            active={active}
+            environments={environments}
+            prepareRunEnvironments={prepareRunEnvironments}
+            onOpenReport={setReport}
+            onOpenRequest={shell.onOpenRequest}
+            onOpenFlow={shell.onOpenFlow}
+            onOpenSuite={setOpenSuiteId}
+            onDeleted={() => setOpenSuiteId(null)}
+          />
         ) : (
           <main className="suite-doc testing-empty">
             <div>
@@ -488,7 +273,6 @@ export function TestingApp({ active, shell, command }: Props) {
           onEditEnvironments={shell.onEditEnvironments}
         />
       )}
-      {confirmRun.dialog}
     </div>
   );
 }
