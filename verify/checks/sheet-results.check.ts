@@ -26,7 +26,7 @@ for (const [width, height] of [[900, 600], [1280, 850]])
     await sendRows(app).click();
     await ended(app);
     await expect(sendRows(app)).toBeInViewport({ ratio: 1 });
-    expect((await grid(app).boundingBox())!.height, "most of the window").toBeGreaterThan(height * 0.55);
+    expect((await grid(app).boundingBox())!.height, "most of the window, beside one line for where the request is used").toBeGreaterThan(height * 0.5);
     // Row 10 failed and opened. The rows on screen did not move for it.
     await expect(row(app, 1)).toBeInViewport({ ratio: 1 });
     await grid(app).focus();

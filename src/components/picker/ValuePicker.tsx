@@ -50,7 +50,8 @@ const cells = (text: string) => text.length + (text.match(/[\u1100-\uffff]/g)?.l
 function reveal(el: HTMLElement) {
   for (let pane = el.parentElement; pane; pane = pane.parentElement) {
     if (pane.scrollHeight <= pane.clientHeight || !/auto|scroll/.test(getComputedStyle(pane).overflowY)) continue;
-    const over = el.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom;
+    // Not to its outer edge: a scrollbar at the bottom would cover the element.
+    const over = el.getBoundingClientRect().bottom - (pane.getBoundingClientRect().top + pane.clientTop + pane.clientHeight);
     if (over > 0) pane.scrollTop += over;
   }
 }
