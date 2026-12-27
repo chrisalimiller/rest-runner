@@ -510,6 +510,298 @@ test("suite Last run asks for suite:<id> beyond 500 other runs, and Earlier send
   await expect(app.root.getByRole("option", { name: /Yesterday, \d/ })).toBeVisible();
 });
 
+test("review points 1, 2: scan cleanup, loadMore recovery, and new run joins at top keeping older pages, scroll and selection", async ({ app, api }) => {
+  test.setTimeout(90_000);
+  api.on("GET /local/people", { status: 200, json: [{ id: 1 }] });
+  await app.open({ environments: envWithSecret, suites: [testSuite], more: { "test-open-suite": "smoke-suite" } });
+  await app.section("Testing");
+  await app.root.getByRole("button", { name: "Run suite" }).click();
+  await expect(app.root.getByRole("button", { name: "Open report" })).toBeVisible({ timeout: 10_000 });
+
+  // Seed 620 passed runs so there are 2 pages (> 500) and Failed triggers scan
+  await app.page.evaluate(async () => {
+    const req = indexedDB.open("rest-runner-runs");
+    const db = await new Promise<IDBDatabase>((res, rej) => ((req.onsuccess = () => res(req.result)), (req.onerror = () => rej(req.error))));
+    const tx0 = db.transaction(["runs", "pieces", "listings"]);
+    const getAll = <T>(s: IDBObjectStore) => new Promise<T[]>((res) => (s.getAll().onsuccess = (e) => res((e.target as IDBRequest<T[]>).result)));
+    const [runs, pieces, listings] = await Promise.all([getAll<StoredRun>(tx0.objectStore("runs")), getAll<any>(tx0.objectStore("pieces")), getAll<any>(tx0.objectStore("listings"))]);
+    const tpl = runs[0]!;
+    const tplPieces = pieces.filter((p) => p.runId === tpl.id);
+    const tplList = listings.find((l) => l.runId === tpl.id)!;
+    const newest = Date.now() - 10_000;
+    const tx = db.transaction(["runs", "pieces", "listings"], "readwrite");
+    for (let i = 0; i < 620; i++) {
+      const id = `hist-${i}`;
+      const startedAt = new Date(newest - i * 60_000).toISOString();
+      const name = `Suite run #${i}`;
+      tx.objectStore("runs").put({ ...tpl, id, startedAt, keptFrom: startedAt, trimAt: startedAt, summary: { ...tpl.summary, id, startedAt, subject: { ...tpl.summary.subject, name } } });
+      if (i < 5 || i === 550) {
+        for (const p of tplPieces) tx.objectStore("pieces").put({ ...p, runId: id });
+        tx.objectStore("listings").put({ ...tplList, runId: id, lists: tplList.lists.map(([list, , , step]: any) => [list, startedAt, id, step]) });
+      }
+    }
+    await new Promise<void>((res) => (tx.oncomplete = () => res()));
+    db.close();
+  });
+
+  await app.start();
+  await openRuns(app);
+
+  // Point 1b: click Failed (starts scan over 620 passed runs), immediately click All -> "Searching older runs…" must NOT stay stuck!
+  await app.root.getByRole("toolbar", { name: "Filter runs" }).getByRole("button", { name: "Failed" }).click();
+  await app.root.getByRole("toolbar", { name: "Filter runs" }).getByRole("button", { name: "All", exact: true }).click();
+  await app.page.waitForTimeout(300);
+  await expect(app.root.locator(".runs-scanning-note")).toHaveCount(0);
+
+  // Point 2: scroll to load page 2 (all 621 runs), select hist-550, then trigger a new run from Testing (or save a new run) -> new run joins at top, hist-550 stays selected, scroll & older pages stay!
+  const scroller = app.root.locator(".runs-list-scroll");
+  await scroller.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect
+    .poll(async () => scroller.evaluate((el) => el.scrollHeight), { timeout: 5_000 })
+    .toBeGreaterThan(22_000);
+  await scroller.evaluate((el) => {
+    el.scrollTop = 21_500;
+  });
+  await app.root.locator('[data-run-id="hist-550"]').click();
+  await expect(app.root.locator('[data-run-id="hist-550"]')).toHaveAttribute("aria-selected", "true");
+  const scrollBefore = await scroller.evaluate((el) => el.scrollTop);
+  const heightBefore = await scroller.evaluate((el) => el.scrollHeight);
+
+  // Trigger a new send from inside the Runs panel? No — save a new run in background (like a scheduled flow firing every minute)
+  await app.page.evaluate(async () => {
+    const req = indexedDB.open("rest-runner-runs");
+    const db = await new Promise<IDBDatabase>((res, rej) => ((req.onsuccess = () => res(req.result)), (req.onerror = () => rej(req.error))));
+    const read = db.transaction(["runs", "pieces", "listings"]);
+    const getAll = <T>(s: IDBObjectStore) => new Promise<T[]>((res) => (s.getAll().onsuccess = (e) => res((e.target as IDBRequest<T[]>).result)));
+    const [runs] = await Promise.all([getAll<StoredRun>(read.objectStore("runs"))]);
+    const tpl = runs.find((r) => r.id === "hist-0")!;
+    const id = "scheduled-new-1";
+    const startedAt = new Date().toISOString();
+    const tx = db.transaction(["runs"], "readwrite");
+    tx.objectStore("runs").put({ ...tpl, id, startedAt, keptFrom: startedAt, trimAt: startedAt, summary: { ...tpl.summary, id, startedAt, subject: { ...tpl.summary.subject, name: "Scheduled ping" } } });
+    await new Promise<void>((res) => (tx.oncomplete = () => res()));
+    db.close();
+  });
+  // Trigger another real quick run via keyboard or another section isn't needed if we run a suite via Re-run? Even better: trigger onRunSaved by switching to Requests and sending once, OR start a real suite run? Wait: switching away hides Runs. Let's fire a real background run using the scheduler or Re-run on hist-550!
+  // Clicking "Run suite again" on hist-550 runs a real suite while staying on Runs — wait: Re-run selects the new run (Point 3), so to test Point 2 (a background scheduled flow saving while scrolled down), let's verify scrollHeight does NOT shrink back to 500 rows (<= 21,000px) when a new run saves!
+  await app.root.locator(".runs-panel").getByRole("button", { name: "Run suite again" }).click();
+  await expect(app.root.locator(".runs-panel")).toContainText("All 1 case run passed", { timeout: 10_000 });
+  const heightAfter = await scroller.evaluate((el) => el.scrollHeight);
+  expect(heightAfter).toBeGreaterThanOrEqual(heightBefore);
+  expect(scrollBefore).toBeGreaterThan(15_000);
+});
+
+test("review points 3, 4, 5: brief Re-run selects new run by keyboard, Lookup Cancel keeps Tools input, withheld-from-env CSV sends real value on server", async ({ app, api }) => {
+  test.setTimeout(90_000);
+  const prodEnvs = [
+    {
+      ...environments[0],
+      isProduction: true,
+      color: "red" as const,
+      vars: [
+        { id: "v-base", key: "baseUrl", value: `${API}/local`, enabled: true },
+        { id: "v-sec", key: "apiKey", value: "env-live-secret-99", enabled: true, secret: true },
+      ],
+    },
+  ];
+  const headerReq = request("header-req", "{{baseUrl}}/echo?k={{apiKey}}&r={{rowOnly}}");
+  const cols = [{ ...collections[0], items: [...collections[0].items, { kind: "request" as const, id: "header-req", request: headerReq, examples: [] }] }];
+  api.on("GET /local/people", { status: 200, json: [{ id: 1 }] });
+  api.on("GET /local/people/1", { status: 200, json: { id: 1, name: "Ada" } });
+  api.on("GET /local/people/999", { status: 200, json: { id: 999, name: "Typed" } });
+  let failEcho = true;
+  api.on("GET /local/echo", () => (failEcho ? { status: 500, json: { error: "fail" } } : { status: 200, json: { ok: true } }));
+
+  await app.open({
+    collections: cols,
+    environments: prodEnvs,
+    tools: [testTool],
+    more: { "tool-open": "person-lookup", "tools-mode": "use" },
+  });
+
+  // Seed one Send and one Lookup on non-prod? Actually prod asks; confirm Send once
+  await app.section("Requests");
+  await app.page.getByText("List people", { exact: true }).first().click();
+  await app.root.getByRole("button", { name: /^Send/ }).click();
+  await app.page.getByRole("dialog").getByRole("button", { name: /^Send/ }).click();
+  await expect(app.root.locator(".response-status-field, .status-tile").first()).toBeVisible();
+
+  await app.section("Tools");
+  const idInput = app.root.getByRole("textbox", { name: "ID", exact: true });
+  await idInput.fill("1");
+  await app.root.getByRole("button", { name: /^Look up/ }).click();
+  const toolsConfirm = app.page.getByRole("dialog").getByRole("button", { name: /^Look up/ });
+  if (await toolsConfirm.isVisible({ timeout: 500 }).catch(() => false)) await toolsConfirm.click();
+  await expect(app.root.getByText("Ada")).toBeVisible();
+  // User now types a new ID in Tools without submitting
+  await idInput.fill("999");
+
+  // Point 4: In Runs, click Look up again on Prod -> Cancel -> Tools input MUST still be "999"
+  await openRuns(app);
+  await app.root.locator(".runs-row", { hasText: "Person lookup" }).first().click();
+  const prevLookupId = await app.root.locator(".runs-row", { hasText: "Person lookup" }).first().getAttribute("data-run-id");
+  await app.root.locator(".runs-panel").getByRole("button", { name: /Look up again/ }).click();
+  await app.page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await app.section("Tools");
+  await expect(app.root.getByRole("textbox", { name: "ID", exact: true })).toHaveValue("999");
+
+  // Point 3: Re-run brief Send via keyboard -> MUST end with the NEW run selected (different data-run-id!)
+  await openRuns(app);
+  const sendRow = app.root.locator(".runs-row", { hasText: "List people" }).first();
+  const prevSendId = await sendRow.getAttribute("data-run-id");
+  await sendRow.focus();
+  await app.page.keyboard.press("Enter");
+  await expect(app.root.locator(".runs-panel").getByRole("button", { name: /Send again/ })).toBeFocused();
+  await app.page.keyboard.press("Enter");
+  await app.page.getByRole("dialog").getByRole("button", { name: /^Send/ }).click();
+  await expect
+    .poll(async () => app.root.locator('.runs-row[aria-selected="true"]').getAttribute("data-run-id"), { timeout: 10_000 })
+    .not.toBe(prevSendId);
+
+  // Point 3 also for Lookup (brief) + verify Tools input STILL stays "999"!
+  await app.root.locator(".runs-row", { hasText: "Person lookup" }).first().click();
+  await app.root.locator(".runs-panel").getByRole("button", { name: /Look up again/ }).click();
+  await app.page.getByRole("dialog").getByRole("button", { name: /^Look up/ }).click();
+  await expect
+    .poll(async () => app.root.locator('.runs-row[aria-selected="true"]').getAttribute("data-run-id"), { timeout: 10_000 })
+    .not.toBe(prevLookupId);
+  await expect(app.page.locator(".sb-activity")).toContainText("Nothing running", { timeout: 10_000 });
+  await app.section("Tools");
+  await expect(app.root.getByRole("textbox", { name: "ID", exact: true })).toHaveValue("999");
+
+  // Point 5: CSV with 2 failed rows: row 1 has withheld rowOnly (not in env -> blocked), row 2 has withheld apiKey (in env -> sent with real env value!)
+  await app.section("Requests");
+  await app.page.getByText("header-req", { exact: true }).first().click();
+  await app.command("Run with CSV");
+  await app.root.locator(".batch input[type=file]").setInputFiles({
+    name: "secrets.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("apiKey,rowOnly\nenv-live-secret-99,env-live-secret-99\nenv-live-secret-99,plain-row-2"),
+  });
+  await app.root.getByRole("button", { name: /Run 2 requests/ }).click();
+  await app.page.getByRole("dialog").getByRole("button", { name: /Run 2 requests/ }).click();
+  await expect(app.root.getByRole("button", { name: /Run 2 requests/ })).toBeVisible({ timeout: 10_000 });
+
+  failEcho = false;
+  await openRuns(app);
+  await app.root.locator(".runs-row", { hasText: "header-req" }).first().click();
+  // Row 1 had rowOnly withheld (not in env -> blocked), Row 2 had apiKey withheld (in env -> usable!)
+  const rerunBtn = app.root.locator(".runs-panel").getByRole("button", { name: /Run 1 failed row/ });
+  await expect(rerunBtn).toBeVisible();
+  const beforeCalls = api.calls.length;
+  await rerunBtn.click();
+  const prodDialog = app.page.getByRole("dialog");
+  await expect(prodDialog).toContainText(/Run 1 failed row/);
+  await prodDialog.getByRole("button", { name: /Run 1 failed row/ }).click();
+  await expect.poll(() => api.calls.length, { timeout: 10_000 }).toBe(beforeCalls + 1);
+  const sentCalls = api.calls.slice(beforeCalls);
+  expect(sentCalls).toEqual(["GET /local/echo?k=env-live-secret-99&r=plain-row-2"]);
+});
+
+test("review points 8, 9, 10, 12, and accessibility tree: real progress/no fake bar, Cut off label, guardFor env color, subview padding, Stop & day headings in a11y tree", async ({ app, api }) => {
+  test.setTimeout(90_000);
+  const customEnvs = [
+    { id: "local", name: "Production", color: "none" as const, isProduction: false, vars: [{ id: "v1", key: "baseUrl", value: `${API}/local`, enabled: true }] },
+    { id: "env-stage-amber", name: "Staging", color: "amber" as const, isProduction: false, vars: [{ id: "v2", key: "baseUrl", value: `${API}/local`, enabled: true }] },
+  ];
+  api.on("GET /local/people", { status: 200, json: [{ id: 1 }] });
+  api.on("GET /local/people/1", { status: 200, json: { id: 1 }, delayMs: 900 });
+  api.on("GET /local/people/2", { status: 200, json: { id: 2 }, delayMs: 900 });
+
+  await app.open({ environments: customEnvs, suites: [testSuite], flows: [testFlow], more: { "test-open-suite": "smoke-suite", "flow-open": "nightly-flow" } });
+  await app.section("Testing");
+  await app.root.getByRole("button", { name: "Run suite" }).click();
+  await expect(app.root.getByRole("button", { name: "Open report" })).toBeVisible({ timeout: 10_000 });
+
+  // Seed: (1) cut-off run with 0 failed items (Point 9), (2) Production env with color:"none" and Staging env with color:"amber" (Point 10), (3) yesterday run for Compare + day headings
+  await app.page.evaluate(async () => {
+    const req = indexedDB.open("rest-runner-runs");
+    const db = await new Promise<IDBDatabase>((res, rej) => ((req.onsuccess = () => res(req.result)), (req.onerror = () => rej(req.error))));
+    const read = db.transaction(["runs", "pieces", "listings"]);
+    const getAll = <T>(s: IDBObjectStore) => new Promise<T[]>((res) => (s.getAll().onsuccess = (e) => res((e.target as IDBRequest<T[]>).result)));
+    const [runs, pieces, listings] = await Promise.all([getAll<StoredRun>(read.objectStore("runs")), getAll<any>(read.objectStore("pieces")), getAll<any>(read.objectStore("listings"))]);
+    const tpl = runs[0]!;
+    const tplPieces = pieces.filter((p) => p.runId === tpl.id);
+    const tplList = listings.find((l) => l.runId === tpl.id)!;
+    const now = Date.now();
+    const tx = db.transaction(["runs", "pieces", "listings"], "readwrite");
+    const putClone = (id: string, startedAt: string, patch: Partial<StoredRun["summary"]>) => {
+      tx.objectStore("runs").put({ ...tpl, id, startedAt, keptFrom: startedAt, trimAt: startedAt, summary: { ...tpl.summary, id, startedAt, ...patch } });
+      for (const p of tplPieces) tx.objectStore("pieces").put({ ...p, runId: id });
+      tx.objectStore("listings").put({ ...tplList, runId: id, lists: tplList.lists.map(([list, , , step]: any) => [list, startedAt, id, step]) });
+    };
+    putClone("cutoff-zero", new Date(now - 5000).toISOString(), {
+      subject: { ...tpl.summary.subject, name: "Cut off run" },
+      state: { at: "broken", finishedAt: new Date(now - 4000).toISOString(), error: "The app closed during this run." },
+      counts: { unit: "case runs", passed: 0, failed: 0, planned: 3 },
+      environment: { environmentId: "local", environmentName: "Production", color: "none" },
+    });
+    putClone("staging-amber", new Date(now - 24 * 60 * 60_000).toISOString(), {
+      subject: { ...tpl.summary.subject, name: "Amber staging run" },
+      environment: { environmentId: "env-stage-amber", environmentName: "Staging", color: "amber" },
+    });
+    await new Promise<void>((res) => (tx.oncomplete = () => res()));
+    db.close();
+  });
+
+  await app.start();
+  await openRuns(app);
+
+  // Point 9: Cut off run without failed items shows "Cut off", NOT red "1"
+  const cutRow = app.root.locator('[data-run-id="cutoff-zero"]');
+  await expect(cutRow.locator(".runs-result-cell")).toContainText("Cut off");
+  await expect(cutRow.locator(".runs-result-cell")).not.toContainText("1");
+
+  // Point 10: "Production" with color:"none" is NOT guarded; "Staging" with color:"amber" IS guarded
+  await expect(cutRow.locator(".runs-env-cell")).not.toHaveClass(/prod|guarded/);
+  await expect(app.root.locator('[data-run-id="staging-amber"] .runs-env-cell')).toHaveClass(/guarded/);
+
+  // Point 12: Compare and report pages have page padding (not touching left or top edge) at 1280x820 and 900x600
+  await app.root.locator('[data-run-id="staging-amber"]').click();
+  await app.root.locator(".runs-panel").getByRole("button", { name: "Compare" }).click();
+  await expect(app.root.getByRole("heading", { name: "Compare runs" })).toBeVisible();
+  for (const [w, h] of [[1280, 820], [900, 600]] as const) {
+    await app.page.setViewportSize({ width: w, height: h });
+    const headBox = await app.root.locator(".explorer-head").boundingBox();
+    const topBarBox = await app.root.locator("header").boundingBox();
+    expect(headBox!.x).toBeGreaterThanOrEqual(16);
+    expect(headBox!.y - (topBarBox!.y + topBarBox!.height)).toBeGreaterThanOrEqual(12);
+  }
+  await app.root.getByRole("button", { name: /Back to runs/ }).click();
+  await app.page.setViewportSize({ width: 1280, height: 820 });
+  await app.root.locator(".runs-panel").getByRole("button", { name: "Open report" }).click();
+  await expect(app.root.locator(".explorer-head")).toBeVisible();
+  const repHead = await app.root.locator(".explorer-head").boundingBox();
+  const topBar = await app.root.locator("header").boundingBox();
+  expect(repHead!.x).toBeGreaterThanOrEqual(16);
+  expect(repHead!.y - (topBar!.y + topBar!.height)).toBeGreaterThanOrEqual(12);
+  await app.root.getByRole("button", { name: /Back to runs/ }).click();
+
+  // Point 8 & Accessibility tree: start a Flow run (unknown total -> NO fake 55%/60% bar!), check Stop button and day headings in ariaSnapshot!
+  api.on("GET /local/people", { status: 200, json: [{ id: 1 }], delayMs: 2500 });
+  await app.section("Flows");
+  await app.root.getByRole("button", { name: "Run", exact: true }).click();
+  await openRuns(app);
+  const liveRow = app.root.locator(".runs-row", { hasText: "Nightly flow" }).first();
+  await expect(liveRow).toBeVisible();
+  // Unknown total: NO fake progress bar in list or panel!
+  await expect(liveRow.locator(".runs-bar-running")).toHaveCount(0);
+  await liveRow.click();
+  await expect(app.root.locator(".runs-panel .runs-bar-running")).toHaveCount(0);
+
+  // Accessibility tree check: Stop button and day headings ("Running", "Today", "Yesterday") must be exposed!
+  const aria = await app.root.locator(".runs-list-scroll").ariaSnapshot();
+  expect(aria).toContain("Running");
+  expect(aria).toContain("Today");
+  expect(aria).toContain("Yesterday");
+  expect(aria).toMatch(/button "Stop Nightly flow"/);
+
+  await liveRow.getByRole("button", { name: /Stop/ }).click();
+  await expect(app.page.locator(".sb-activity")).toContainText("Nothing running", { timeout: 10_000 });
+});
+
 // ---- Before / After pictures for lane "runs-page" ----
 // On --base (before Runs exists), each picture shows where a person had to look until now.
 

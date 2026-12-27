@@ -45,7 +45,6 @@ function historyEntryToRunEntry(entry: HistoryEntry): RunEntry {
   };
 }
 
-/** Opens the full detail of a saved run using the existing report views. */
 export function RunFullReport({ saved, currentEnvironment, onBack, onDelete, onOpenFlowCanvas, onOpenOtherRun }: Props) {
   const backRef = useRef<HTMLButtonElement>(null);
   const mask = currentMasker();

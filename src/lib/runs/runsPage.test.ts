@@ -5,6 +5,7 @@ import type { Environment } from "../environments";
 import type { Flow, FlowRun, FlowStep } from "../flows/types";
 import type { LibraryState } from "../library/libraryStore";
 import { buildRun } from "../run";
+import type { RunEntry } from "../run";
 import { compareAnyRuns, extractCompareItems } from "../runCompare";
 import { SECRET_MASK } from "../secrets";
 import { toolSessions } from "../tools/session";
@@ -487,17 +488,16 @@ describe("runCompare.ts generalized compareAnyRuns", () => {
     const cur = makeSuiteRun("s-cur", false, T1, env);
     const bItem = (base.items as CaseResult[])[0];
     const cItem = (cur.items as CaseResult[])[0];
-    // Insert a new case at index 0 in current run so existing c1 shifts from caseIndex 0 -> 1, plus same caseId in setup/teardown.
     base.items = [
-      { ...bItem, caseId: "setup-1", caseName: "Setup", caseIndex: 0, phase: "setup", iteration: 0 },
-      { ...bItem, caseId: "c1", caseName: "Check 1", caseIndex: 0, phase: "each", iteration: 0 },
-      { ...bItem, caseId: "setup-1", caseName: "Teardown", caseIndex: 0, phase: "teardown", iteration: 0 },
+      { ...bItem, caseId: "setup-1", caseName: "Setup", caseIndex: 0, phase: "before", iteration: 0 },
+      { ...bItem, caseId: "c1", caseName: "Check 1", caseIndex: 0, phase: undefined, iteration: 0 },
+      { ...bItem, caseId: "setup-1", caseName: "Teardown", caseIndex: 0, phase: "after", iteration: 0 },
     ];
     cur.items = [
-      { ...cItem, caseId: "setup-1", caseName: "Setup", caseIndex: 0, phase: "setup", iteration: 0 },
-      { ...cItem, caseId: "c-new", caseName: "Inserted", caseIndex: 0, phase: "each", iteration: 0 },
-      { ...cItem, caseId: "c1", caseName: "Check 1", caseIndex: 1, phase: "each", iteration: 0 },
-      { ...cItem, caseId: "setup-1", caseName: "Teardown", caseIndex: 0, phase: "teardown", iteration: 0 },
+      { ...cItem, caseId: "setup-1", caseName: "Setup", caseIndex: 0, phase: "before", iteration: 0 },
+      { ...cItem, caseId: "c-new", caseName: "Inserted", caseIndex: 0, phase: undefined, iteration: 0 },
+      { ...cItem, caseId: "c1", caseName: "Check 1", caseIndex: 1, phase: undefined, iteration: 0 },
+      { ...cItem, caseId: "setup-1", caseName: "Teardown", caseIndex: 0, phase: "after", iteration: 0 },
     ];
     const diff = compareAnyRuns(base, cur);
     expect(diff.changes.map((c) => ({ key: c.key, kind: c.kind }))).toEqual([{ key: "each:c-new:0", kind: "new" }]);

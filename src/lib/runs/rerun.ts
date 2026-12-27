@@ -121,7 +121,6 @@ export function planRerun(
     const env = resolvedEnv.environment;
     const envVars = environmentVars(env);
 
-    // Check withheld inputs (correction 26: never send a mask).
     const inputs: Record<string, string> = {};
     const withheld = new Set(record.withheld ?? []);
     const missingInputs: string[] = [];
@@ -378,7 +377,6 @@ export function planRerun(
           buildJob: () => suiteJob(resolved, env),
         };
       }
-      // Deleted suite: correction 27 — use saved copy only if everything it reaches still exists and nothing was masked.
       if (summary.definitionMasked || containsMask(head.run.suite)) {
         return disabledPlan(
           "Run suite again",

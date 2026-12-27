@@ -6,6 +6,7 @@ import type { CaseResult } from "../testing/types";
 import type { CallResult, EachResult } from "../tools/types";
 import type { SendOutcome } from "../types";
 import { verdictOf, type RunSummary } from "./record";
+import type { LiveRun } from "./registry";
 import type { SavedRun } from "./runStore";
 
 export interface ValuePair {
@@ -52,7 +53,49 @@ function unitWord(unit: RunSummary["counts"]["unit"], count: number): string {
   return unit;
 }
 
-/** One plain sentence describing how a run went. */
+export interface LiveProgress {
+  sub: string;
+  pct: number | null;
+  envName: string;
+}
+
+export function liveProgress(run: LiveRun): LiveProgress {
+  const { view } = run;
+  if ("results" in view && "total" in view) {
+    const done = view.results.length;
+    const total = view.total;
+    return {
+      sub: `${done} of ${total} rows`,
+      pct: total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null,
+      envName: view.environment.environmentName ?? "",
+    };
+  }
+  if ("planned" in view && "results" in view) {
+    const done = view.results.length;
+    return {
+      sub: `${done} of ${view.planned} case runs`,
+      pct: view.planned > 0 ? Math.min(100, Math.round((done / view.planned) * 100)) : null,
+      envName: view.environmentName ?? "",
+    };
+  }
+  if ("steps" in view) {
+    const n = view.steps.length;
+    return {
+      sub: n > 0 ? `${n} ${n === 1 ? "step" : "steps"} done` : "Running steps…",
+      pct: null,
+      envName: view.environmentName ?? "",
+    };
+  }
+  if ("toolId" in view) {
+    return { sub: "Looking up…", pct: null, envName: "" };
+  }
+  return {
+    sub: "Sending…",
+    pct: null,
+    envName: "environment" in view ? (view.environment.environmentName ?? "") : "",
+  };
+}
+
 export function runResultSentence(summary: RunSummary): string {
   const { subject, state, counts } = summary;
   const done = counts.passed + counts.failed;
@@ -105,7 +148,6 @@ export function runDurationMs(summary: RunSummary): number | null {
   return Math.max(0, end - start);
 }
 
-/** Short detail beside the item name in the Runs list, matching the mockup. */
 export function runSubjectSubtitle(summary: RunSummary): string {
   const { subject } = summary;
   switch (subject.kind) {
@@ -213,7 +255,6 @@ function failureFromCase(r: CaseResult, mask: (s: string) => string, prefix = ""
   };
 }
 
-/** Extracts the first failure card for any run kind. Null when the run passed with no failure to explain. */
 export function extractFailure(saved: SavedRun, mask: (text: string) => string = (s) => s): FailureDetail | null {
   const { run, head, items } = saved;
   const { summary } = run;
@@ -342,7 +383,6 @@ export function extractFailure(saved: SavedRun, mask: (text: string) => string =
   }
 }
 
-/** Concise preview for a passed send or run, shown in the panel when there is no failure card. */
 export function extractPassedPreview(saved: SavedRun, mask: (text: string) => string = (s) => s): RunCallPreview | null {
   const { head } = saved;
   if (head.kind === "send") {
