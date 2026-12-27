@@ -320,21 +320,23 @@ export function nodeCanRepeat(flow: Flow, nodeId: string): boolean {
   }
   const seen = new Set<string>();
   const queue: string[] = [];
+  const next = new Map<string, string[]>();
   for (const e of flow.edges) {
-    if (e.source === nodeId && !seen.has(e.target)) {
-      seen.add(e.target);
-      queue.push(e.target);
-    }
+    const list = next.get(e.source);
+    if (list) list.push(e.target);
+    else next.set(e.source, [e.target]);
   }
-  while (queue.length) {
-    const id = queue.shift()!;
-    if (id === nodeId) return true;
-    for (const e of flow.edges) {
-      if (e.source === id && !seen.has(e.target)) {
-        seen.add(e.target);
-        queue.push(e.target);
-      }
+  const visit = (id: string) => {
+    for (const target of next.get(id) ?? []) {
+      if (seen.has(target)) continue;
+      seen.add(target);
+      queue.push(target);
     }
+  };
+  visit(nodeId);
+  for (let i = 0; i < queue.length; i++) {
+    if (queue[i] === nodeId) return true;
+    visit(queue[i]);
   }
   return false;
 }

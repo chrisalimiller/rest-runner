@@ -122,7 +122,9 @@ export function validateFlow(flow: Flow, suites: TestSuite[], findRequest: Reque
       }
       const seenKeeps = new Set<string>();
       const dupKeeps = new Set<string>();
-      const repeatSelf = readsByNode ? nodeCanRepeat(flow, node.id) : false;
+      // Asked only when nothing else reads a name: it walks the wires.
+      let repeats: boolean | undefined;
+      const repeatSelf = () => (repeats ??= nodeCanRepeat(flow, node.id));
       for (const k of node.keeps ?? []) {
         const name = k.name.trim();
         const nameProblem = checkValueName(k.name);
@@ -140,8 +142,7 @@ export function validateFlow(flow: Flow, suites: TestSuite[], findRequest: Reque
             if (readsByNode) {
               let used = false;
               for (const [otherId, reads] of readsByNode) {
-                if (otherId === node.id && !repeatSelf) continue;
-                if (reads.dynamic || reads.names.has(name)) {
+                if ((reads.dynamic || reads.names.has(name)) && (otherId !== node.id || repeatSelf())) {
                   used = true;
                   break;
                 }
