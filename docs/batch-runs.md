@@ -110,7 +110,7 @@ The run explorer shows one column per capture, and both reports carry them (see 
 | Preview of the first three rows | Open any row: it shows what will be sent |
 | Options | One line under the rows, with **Change** |
 | Tiles with done, passed, failed and time | Above the rows. The average time is in the run report |
-| Re-run failed, with the request of that run | **Send failed rows again** sends the request and values as they are now. **Run 3 failed rows** in Runs sends what that run sent |
+| Re-run failed, with the request of that run | **Send failed rows again** sends the request and values as they are now. **Run 3 failed rows** in Runs sends the values and options of that run |
 | Capture response values | Click a value, or **Change** |
 | Export script | **Export › Script…** |
 | Open in run explorer | **Export › Run report…** |
