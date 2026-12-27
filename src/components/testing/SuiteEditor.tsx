@@ -175,8 +175,8 @@ export function SuiteEditor(props: Props) {
   const docRef = useRef<HTMLElement>(null);
   const stepsScrollRef = useRef<HTMLDivElement>(null);
   // In a short window the whole suite scrolls, in a tall one only its cases.
-  useKeptScroll(`suite ${suite.id}`, docRef);
-  useKeptScroll(`cases ${suite.id}`, stepsScrollRef);
+  useKeptScroll(suite.id, "page", docRef);
+  useKeptScroll(suite.id, "cases", stepsScrollRef);
   const stepsRef = useRef<HTMLDivElement>(null);
   // FLIP: rows' positions just before a reorder, played back from in the layout effect below.
   const rectsRef = useRef<Rects>(new Map());

@@ -144,8 +144,13 @@ const EDGE_CLASS: Record<FlowOutput, string> = {
   done: "e-next",
 };
 
-/** Where each canvas was left, while the app is open: another tab takes the editor off the page. `held`: a person chose the view. */
-const leftAt = new Map<string, { view: Viewport; held: boolean; width: number; height: number }>();
+/**
+ * Where each canvas was left, while its tab is open: another tab takes the editor off the page.
+ * `held`: a person chose the view. `owed`: the open step had yet to come into view.
+ */
+const leftAt = new Map<string, { view: Viewport; held: boolean; owed: boolean; width: number; height: number }>();
+/** Opened again, the flow is fitted. */
+export const forgetCanvas = (flowId: string) => void leftAt.delete(flowId);
 
 function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSelect, focusNodeId, onFocused, readOnly, deselectNonce, environmentId }: Props) {
   const colorMode = useResolvedColorMode();
@@ -250,6 +255,20 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     },
     [rf],
   );
+  /** After React Flow has taken a new size. */
+  const owed = useRef(0);
+  const revealOpenStep = useCallback(
+    (first?: () => void) => {
+      cancelAnimationFrame(owed.current);
+      owed.current = requestAnimationFrame(() => {
+        owed.current = 0;
+        first?.();
+        const selected = rfNodesRef.current.filter((n) => n.selected);
+        if (selected.length === 1 && !readOnly) reveal(selected[0].id);
+      });
+    },
+    [readOnly, reveal],
+  );
   const measured = useNodesInitialized();
   const opened = useRef(false);
   /** The size the view was last fitted to. Null: take the next one as it is, the view was put back for it. */
@@ -258,11 +277,13 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     if (!measured || opened.current) return;
     opened.current = true;
     const now = wrapRef.current?.getBoundingClientRect();
-    if (left && (left.held || (left.width === now?.width && left.height === now?.height))) {
+    const asLeft = left?.width === now?.width && left?.height === now?.height;
+    if (left && (left.held || asLeft)) {
       void rf.setViewport(left.view);
       fittedSize.current = null;
     } else showDefaultView();
-  }, [measured, showDefaultView, left, rf]);
+    if (left && (left.owed || !asLeft)) revealOpenStep();
+  }, [measured, showDefaultView, revealOpenStep, left, rf]);
 
   // Before the canvas is off the page and has no size any more.
   useLayoutEffect(() => {
@@ -270,7 +291,8 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     const { id } = flowRef.current;
     return () => {
       const { width, height } = el?.getBoundingClientRect() ?? { width: 0, height: 0 };
-      if (opened.current && width > 0) leftAt.set(id, { view: heading.current ?? rf.getViewport(), held: held.current, width, height });
+      if (opened.current && width > 0) leftAt.set(id, { view: heading.current ?? rf.getViewport(), held: held.current, owed: owed.current !== 0, width, height });
+      cancelAnimationFrame(owed.current);
     };
   }, [rf]);
 
@@ -290,14 +312,10 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     const asLeft = fittedSize.current === null && left?.width === size.width && left.height === size.height;
     fittedSize.current = size;
     if (asLeft) return;
-    // After React Flow has taken the new size.
-    const frame = requestAnimationFrame(() => {
+    revealOpenStep(() => {
       if (!held.current) showDefaultView();
-      const selected = rfNodesRef.current.filter((n) => n.selected);
-      if (selected.length === 1 && !readOnly) reveal(selected[0].id);
     });
-    return () => cancelAnimationFrame(frame);
-  }, [size, readOnly, showDefaultView, reveal, left]);
+  }, [size, showDefaultView, revealOpenStep, left]);
 
   /** Arranges the steps left to right. One undo step puts them back. */
   const tidy = useCallback(() => {

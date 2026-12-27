@@ -61,7 +61,7 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
   const boardActions: BoardActions = { ...actions, onRunKey: onLookup };
   const formRef = useRef<HTMLFormElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  useKeptScroll(`tool ${tool.id}`, scrollRef);
+  useKeptScroll(tool.id, "page", scrollRef);
 
   // Once per open (a new tool, or coming back to its tab): the first input, else Look up.
   useEffect(() => {

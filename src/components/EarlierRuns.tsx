@@ -20,8 +20,6 @@ interface Row {
   from?: string;
 }
 
-const LISTED = 50;
-
 const suiteRow = (r: TestRunSummary): Row => ({
   id: r.id,
   startedAt: r.startedAt,
@@ -53,7 +51,7 @@ export function EarlierRuns({ kind, itemId, hidden, onOpen }: Props) {
     if (!open) return;
     let live = true;
     const read = () =>
-      void listListings(`${kind}:${itemId}`, LISTED)
+      void listListings(`${kind}:${itemId}`)
         .then((list) => {
           const summaries = list.map((l) => l.row as (TestRunSummary | FlowRunSummary) & { running?: boolean }).filter((r) => r && !r.running);
           if (live) setRows(kind === "suite" ? (summaries as TestRunSummary[]).map(suiteRow) : (summaries as FlowRunSummary[]).map(flowRow));

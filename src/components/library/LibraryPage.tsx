@@ -30,6 +30,7 @@ import { resolveToolEnvironment } from "../../lib/tools/environment";
 import { idsRemovedBy, toolsUsingRequests } from "../../lib/tools/usage";
 import type { HistoryEntry } from "../../lib/types";
 import { ExitDiv } from "../ExitDiv";
+import { forgetCanvas } from "../flows/FlowCanvas";
 import { FlowPane } from "../flows/FlowPane";
 import { requestActions, RequestPane } from "../request/RequestPane";
 import { RequestDialogs } from "../request/RequestDialogs";
@@ -43,6 +44,7 @@ import { ToolPane } from "../tools/ToolPane";
 import { RequestPicker } from "../testing/RequestPicker";
 import { useEnvironments } from "../useEnvironments";
 import { useItemState } from "../useItemState";
+import { forgetScroll } from "../useKeptScroll";
 import { navHandleProps, useNavWidth } from "../useNavWidth";
 import { useViewportWidth } from "../useViewportWidth";
 import { useWorkspaceExport } from "../useWorkspaceExport";
@@ -138,6 +140,17 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
     publishLibrarySidebar({ open: sideOpen, docked: !sideOverlay, toggle: () => toggleSidebarRef.current() });
   }, [sideOpen, sideOverlay]);
   useEffect(() => () => publishLibrarySidebar(null), []);
+  // An item keeps its place on screen for as long as its tab is open.
+  const openItems = useRef<readonly string[]>([]);
+  useEffect(() => {
+    const now = tabs.tabs.flatMap((t) => (isRequestTab(t) ? [] : [t.itemId]));
+    for (const id of openItems.current) {
+      if (now.includes(id)) continue;
+      forgetCanvas(id);
+      forgetScroll(id);
+    }
+    openItems.current = now;
+  }, [tabs.tabs]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!keys || document.querySelector('[aria-modal="true"]') || !matchesShortcut("toggle-sidebar", e)) return;
