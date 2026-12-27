@@ -2,7 +2,7 @@
 import type { Locator } from "@playwright/test";
 import type { Flow, FlowNode } from "../../src/lib/flows/types";
 import type { Tool } from "../../src/lib/tools/types";
-import { API, assertion, expect, request, suite, test, testCase, type App, type Seed } from "../check";
+import { API, assertion, expect, request, suite, test, testCase } from "../check";
 import { copyRun } from "../runs";
 
 const smoke = suite("smoke", "Smoke checks", [

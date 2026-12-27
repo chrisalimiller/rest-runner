@@ -721,7 +721,7 @@ it("Undo of a deleted pinned suite should reopen it pinned", async () => {
   }
 });
 
-it.fails("Undo of a deleted tool should restore unsaved Build text", () => inSession((session) => {
+it("Undo of a deleted tool should restore unsaved Build text", () => inSession((session) => {
   const tool = libraryStore.get().tools[0];
   const typed = "typed Build description";
   setDraft(tool.id, { ...tool, description: typed });

@@ -2,7 +2,7 @@
 // and production confirmation questions for batch, suite, flow and tool across tab and page switches.
 import type { Flow, FlowNode } from "../../src/lib/flows/types";
 import type { Tool } from "../../src/lib/tools/types";
-import { assertion, collections, expect, request, saved, suite, test, testCase, type App, type Seed } from "../check";
+import { assertion, collections, expect, suite, test, testCase, type App, type Seed } from "../check";
 
 const startNode: FlowNode = { id: "start", type: "start", position: { x: 80, y: 160 } };
 const reqStep = (id: string, requestId = "list-people"): FlowNode => ({
@@ -158,12 +158,12 @@ test("interruptions while running: rename, move, close+Undo keep runs going and 
 
   // 2. Suite Try case running: delete must be blocked while Try is in flight.
   await openRow(app, /^Suite Alpha/);
-  await app.root.getByRole("button", { name: "Try", exact: true }).first().click();
-  await expect(app.root.getByText(/Trying/).first()).toBeVisible();
+  await app.root.getByRole("button", { name: "Try case", exact: true }).first().click();
+  await expect(app.root.getByRole("button", { name: "Running…", exact: true }).first()).toBeVisible();
   await app.sidebar.getByRole("treeitem", { name: /^Suite Alpha/ }).first().locator(".tree-row").first().click({ button: "right" });
   await expect(app.page.getByRole("menuitem", { name: "Delete" })).toBeDisabled();
   await app.page.keyboard.press("Escape");
-  await expect(app.root.getByText(/Trying/)).toHaveCount(0, { timeout: 10_000 });
+  await expect(app.root.getByRole("button", { name: "Try case", exact: true }).first()).toBeVisible({ timeout: 10_000 });
 
   // 3. Flow running: rename, move to Project Two, close tab and reopen -> flow finishes and saves with updated name/project.
   await openRow(app, /^Flow Alpha/);
@@ -216,7 +216,7 @@ test("unsaved edits across request, suite, flow and tool survive rename, move to
   await openRow(app, /^Tool Beta/);
   await tabs(app).filter({ hasText: "Tool Alpha" }).click();
   await app.root.getByRole("radio", { name: "Build" }).click();
-  await app.root.getByRole("button", { name: "Tool settings" }).click();
+  await app.root.getByRole("button", { name: "Settings", exact: true }).click();
   await app.page.getByRole("dialog").getByLabel("Description").fill("Draft for Alpha only");
   await app.page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
   await rowMenu(app, /^Tool Alpha/, "Rename");
@@ -228,13 +228,13 @@ test("unsaved edits across request, suite, flow and tool survive rename, move to
   await rowMenu(app, /^Tool Alpha Renamed/, "Delete");
   await app.page.getByRole("button", { name: "Undo", exact: true }).last().click();
   await tabs(app).filter({ hasText: "Tool Alpha Renamed" }).click();
-  await app.root.getByRole("button", { name: "Tool settings" }).click();
+  await app.root.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(app.page.getByRole("dialog").getByLabel("Description")).toHaveValue("Draft for Alpha only");
   await app.page.keyboard.press("Escape");
   // Tool Beta must still have its own saved description.
   await tabs(app).filter({ hasText: "Tool Beta" }).click();
   await app.root.getByRole("radio", { name: "Build" }).click();
-  await app.root.getByRole("button", { name: "Tool settings" }).click();
+  await app.root.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(app.page.getByRole("dialog").getByLabel("Description")).toHaveValue("Saved tool B");
   await app.page.keyboard.press("Escape");
 

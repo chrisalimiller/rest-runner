@@ -66,14 +66,16 @@ test("if rest-runner.page fails while rest-runner.tabs succeeds, rest-runner.sec
   await expect.poll(() => app.stored("section")).toBeNull();
 });
 
-for (const [label, refused] of [
+const CASES: readonly (readonly [string, readonly string[]])[] = [
   ["tabs refused while page and projects succeed", ["rest-runner.tabs"]],
   ["schedule marker refused while flows and tabs succeed", ["rest-runner.schedule-environments-saved"]],
   ["flows refused while tabs and projects succeed", ["rest-runner.flows"]],
   ["suites backup refused while tabs and collections succeed", ["rest-runner.test-suites.before-links"]],
   ["suites write refused while backup and tabs succeed", ["rest-runner.test-suites"]],
   ["projects refused while suites and tabs succeed", ["rest-runner.projects"]],
-] as const) {
+];
+
+for (const [label, refused] of CASES) {
   test(`partial first-start failure (${label}) keeps unmigrated legacy data and finishes cleanly on retry`, async ({ app }) => {
     await installRefusal(app);
     await app.open(legacySeed("flows", [...refused]));
