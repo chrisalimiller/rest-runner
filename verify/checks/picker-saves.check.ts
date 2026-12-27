@@ -73,6 +73,12 @@ test("a pick does not bring a deleted run back", async ({ app, api }) => {
   await expect(shown(app)).toHaveText(["City"]);
   await app.page.waitForTimeout(500);
   expect(await runs(app)).toEqual([]);
+  // The tab that showed it keeps it. One opened again starts without the deleted run.
+  await app.page.keyboard.press("Control+w");
+  await app.openItem("Get person");
+  await app.command("Run with CSV");
+  await expect(app.root.locator(".batch")).toBeVisible();
+  await expect(app.root.locator(".batch-results tbody tr")).toHaveCount(0);
 });
 
 test("a run deleted between the read and the write of a pick stays deleted", async ({ app, api }) => {

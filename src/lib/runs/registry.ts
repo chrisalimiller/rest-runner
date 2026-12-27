@@ -30,6 +30,8 @@ export interface LiveRun<K extends RunKind = RunKind> {
   name: string;
   running: boolean;
   view: RunViews[K];
+  /** A CSV run that was deleted for good while a tab may still show its results. A tab opened now starts without it. */
+  removed?: true;
 }
 
 export interface RunHandle<K extends RunKind> {
@@ -184,14 +186,16 @@ export function resetRunsForTests(): void {
   changed();
 }
 
-// Only ended runs that were permanently removed leave the in-memory cache; unsaved runs stay.
+// Only ended runs that were permanently removed leave; unsaved runs stay.
 onRunsRemoved((removed) => {
   if (!removed?.length) return;
   const gone = new Set(removed);
   let dropped = false;
   for (const [item, entry] of entries) {
     if (!entry.run.running && !pending.has(entry) && !entry.run.view.saveError && gone.has(entry.run.id)) {
-      entries.delete(item);
+      // The Batch tab keeps the results on screen and can still pick columns from them.
+      if (entry.run.kind === "csv") entry.run = { ...entry.run, removed: true };
+      else entries.delete(item);
       dropped = true;
     }
   }
