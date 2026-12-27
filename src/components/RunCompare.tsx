@@ -430,6 +430,12 @@ export function RunCompare({ run, onClose }: { run: Run; onClose: () => void }) 
     setSelectedKey(rows[0]?.key ?? null);
   }, [comparison, filter]);
 
+  // Kept while the runs are the same ones: the table goes back to the top when this changes.
+  const shownComparison = useMemo(
+    () => comparison && { ...comparison, changes: comparison.changes.map((c) => ({ ...c, key: String(c.index), label: String(c.index + 1) })) },
+    [comparison],
+  );
+
   const sameChoices = choices.filter((c) => c.sameRequest);
   const csvChoices = choices.filter((c) => !c.sameRequest);
 
@@ -479,14 +485,7 @@ export function RunCompare({ run, onClose }: { run: Run; onClose: () => void }) 
           {base === null && <p className="muted">That run could not be loaded. It may have been removed.</p>}
         </>
       }
-      comparison={
-        comparison
-          ? {
-              ...comparison,
-              changes: comparison.changes.map((c) => ({ ...c, key: String(c.index), label: String(c.index + 1) })),
-            }
-          : null
-      }
+      comparison={shownComparison}
       shown={rows}
       filter={filter}
       filterName="compare-filter"
