@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newCollection, requestNode, addExample } from "./collections";
 import { newRequest } from "./defaults";
-import { initialTabs, newTab, updateActiveDef } from "./requestTabs";
+import { initialTabs, newTab, updateActiveDef } from "./library/tabs";
 import { exampleChoice, followSample, restoredSends, runtimesAfterRestore, staleSample, undoLoad } from "./requestWiring";
 import type { HistoryEntry, RequestDef, ResponseResult } from "./types";
 
@@ -53,7 +53,7 @@ describe("undoLoad", () => {
     const s = state();
     const r = undoLoad(s, { tabId: s.activeId, def: kept, loaded }, false);
     expect(r.tabId).toBe(s.activeId);
-    expect(r.state.tabs.map((t) => t.def.url)).toEqual(["http://h/a"]);
+    expect(r.state.tabs.map((t) => t.def?.url)).toEqual(["http://h/a"]);
   });
 
   it.each([
@@ -63,7 +63,7 @@ describe("undoLoad", () => {
     const s = updateActiveDef(state(), () => now);
     const r = undoLoad(s, { tabId: s.activeId, def: kept, loaded }, busy);
     expect(r.tabId).not.toBe(s.activeId);
-    expect(r.state.tabs.map((t) => t.def.url)).toEqual([now.url, "http://h/a"]);
+    expect(r.state.tabs.map((t) => t.def?.url)).toEqual([now.url, "http://h/a"]);
   });
 
   it("opens a new tab when the loaded one was closed", () => {

@@ -1,4 +1,8 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
+import { openEnvironments } from "../../lib/environmentsDialog";
+import { PAGE_LABELS, PAGES, type Page } from "../../lib/pages";
+import { failedRuns, subscribeFailedRuns } from "../../lib/runs/failedRuns";
 import { type Environment } from "../../lib/environments";
 import { BrandLockup } from "../BrandMark";
 import { customWindowControls, overlayTitleBar } from "../../lib/windowChrome";
@@ -8,28 +12,18 @@ import { GearIcon, PencilIcon, SearchIcon } from "./Icons";
 import { useTopBarFit } from "./useTopBarFit";
 import { EnvPicker } from "./EnvPicker";
 import { WindowControls } from "./WindowControls";
+import { useEnvironments } from "../useEnvironments";
 import "./envUnused.css";
 
-export type Mode = "requests" | "testing" | "flows" | "tools" | "runs";
-
 interface Props {
-  mode: Mode;
+  page: Page;
+  onPage: (page: Page) => void;
   onQuickOpen: () => void;
-  searchPlaceholder: string;
-  /** Right after the brand, before the switcher: the Requests sidebar toggle. */
-  leading?: React.ReactNode;
-  /** The request switcher (Requests) or the suite name (Testing). */
-  switcher?: React.ReactNode;
-  environments: Environment[];
-  activeEnvId: string | null;
-  onEnvChange: (id: string | null) => void;
-  /** Shows the pencil that opens the environment editor. */
-  onEditEnvironments?: () => void;
-  envTitle?: string;
+  /** The open tool runs in an environment of its own. */
   envUnused?: boolean;
 }
 
-export const MODE_LABELS: Record<Mode, string> = { requests: "Requests", testing: "Testing", flows: "Flows", tools: "Tools", runs: "Runs" };
+const SEARCH_WORDS = "Jump to anything, or type > for a command";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 export const MOD_KEY = isMac ? "⌘" : "Ctrl";
@@ -38,12 +32,12 @@ export const MOD_KEY = isMac ? "⌘" : "Ctrl";
  * Whether a centred search box has room to sit in the middle of the bar. It does when the parts on each side
  * end before it starts; otherwise it falls back to the normal flow, so it never overlaps the brand or the environment box.
  */
-function useCenterFits(ref: RefObject<HTMLElement | null>, enabled: boolean): boolean {
+function useCenterFits(ref: RefObject<HTMLElement | null>): boolean {
   const [fits, setFits] = useState(true);
   const fitsRef = useRef(true);
   const measure = () => {
     const header = ref.current;
-    if (!header || !enabled || header.clientWidth === 0) return;
+    if (!header || header.clientWidth === 0) return;
     const style = getComputedStyle(header);
     const gap = parseFloat(style.columnGap) || 0;
     const kids = Array.from(header.children).filter((c) => !c.classList.contains("topbar-gap")) as HTMLElement[];
@@ -67,49 +61,81 @@ function useCenterFits(ref: RefObject<HTMLElement | null>, enabled: boolean): bo
     ro.observe(header);
     return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled]);
+  }, []);
   return fits;
 }
 
-/** The one bar at the top of each section: brand, switcher, quick open, environment. Sections and tools live in the status bar. */
-export function TopBar(props: Props) {
+/** Failed runs since Runs was last open, beside its name. */
+function RunsBadge({ failed, short }: { failed: number; short: boolean }) {
+  if (failed === 0) return null;
+  const count = failed > 99 ? "99+" : String(failed);
+  return (
+    <span className="page-badge" aria-hidden="true">
+      {short ? count : `${count} failed`}
+    </span>
+  );
+}
+
+/** The one bar at the top of the window: brand, the two pages, quick open, environment, Settings. */
+export function TopBar({ page, onPage, onQuickOpen, envUnused = false }: Props) {
+  const { environments } = useEnvironments();
+  const activeEnvId = useActiveEnvironmentId();
+  const failed = useSyncExternalStore(subscribeFailedRuns, failedRuns);
   const headerRef = useRef<HTMLElement>(null);
-  const fit = useTopBarFit(headerRef, `${props.mode}|${props.environments.length}|${!!props.envUnused}`);
-  const centered = useCenterFits(headerRef, !props.switcher);
+  const fit = useTopBarFit(headerRef, `${environments.length}|${envUnused}|${failed}`);
+  const centered = useCenterFits(headerRef);
   // The search keeps its full field for as long as the bar has room for it; only the measured level shrinks it.
   const compactSearch = fit >= 2;
   return (
     // With the macOS overlay title bar, empty parts of the top bar drag the window; buttons and fields still click.
     <header
-      className={`topbar ${props.switcher ? "" : centered ? "centered-search" : "centered-search center-flow"}`}
+      className={`topbar centered-search ${centered ? "" : "center-flow"}`}
       ref={headerRef}
-      data-fit-crumbs={fit >= 1 ? "off" : undefined}
       data-fit-max={fit >= 3 ? "" : undefined}
       data-tauri-drag-region={overlayTitleBar || customWindowControls ? "deep" : undefined}
     >
       <BrandLockup />
-      {props.leading}
-      {props.switcher}
+      <nav className="pages" aria-label="Pages">
+        {PAGES.map((p, i) => {
+          const label = PAGE_LABELS[p];
+          const note = p === "runs" && failed > 0 ? `${failed} failed` : "";
+          return (
+            <button
+              key={p}
+              type="button"
+              className="page-tab"
+              aria-current={page === p ? "page" : undefined}
+              aria-label={note ? `${label}, ${note}` : label}
+              aria-keyshortcuts={`Control+${i + 1} Meta+${i + 1}`}
+              title={`${label} (${MOD_KEY} ${i + 1})${note ? ` · ${note} since you last looked` : ""}`}
+              onClick={() => onPage(p)}
+            >
+              {label}
+              {p === "runs" && <RunsBadge failed={failed} short={fit >= 1} />}
+            </button>
+          );
+        })}
+      </nav>
       <button
         className={`quick-open-field ${compactSearch ? "compact" : ""}`}
-        onClick={props.onQuickOpen}
-        aria-label={nameFromVisible(props.searchPlaceholder, "Quick open")}
-        title={compactSearch ? `${props.searchPlaceholder} (${MOD_KEY} K)` : undefined}
+        onClick={onQuickOpen}
+        aria-label={nameFromVisible(SEARCH_WORDS, "Quick open")}
+        title={compactSearch ? `${SEARCH_WORDS} (${MOD_KEY} K)` : undefined}
         aria-keyshortcuts="Control+K Meta+K"
       >
         <SearchIcon />
-        <span className="quick-open-placeholder">{props.searchPlaceholder}</span>
+        <span className="quick-open-placeholder">{SEARCH_WORDS}</span>
         <kbd>{MOD_KEY} K</kbd>
       </button>
       <span className="topbar-gap" />
-      <div className={props.envUnused ? "env-unused" : "env-used"}>
-        {props.envUnused && <span className="env-unused-note">Not used by this tool</span>}
+      <div className={envUnused ? "env-unused" : "env-used"}>
+        {envUnused && <span className="env-unused-note">Not used by this tool</span>}
         <EnvSwitch
-          environments={props.environments}
-          activeId={props.activeEnvId}
-          onChange={props.onEnvChange}
-          onEdit={props.onEditEnvironments}
-          title={props.envTitle}
+          environments={environments}
+          activeId={activeEnvId}
+          onChange={setActiveEnvironmentId}
+          onEdit={() => openEnvironments()}
+          title={envUnused ? "This tool always runs in its own environment" : "The environment for requests, suites, flows and tools"}
         />
       </div>
       <button className="icon-btn topbar-about" onClick={openUpdateDialog} aria-label="Settings and about" title={`Settings and about (${MOD_KEY} ,)`} aria-keyshortcuts="Control+, Meta+,">

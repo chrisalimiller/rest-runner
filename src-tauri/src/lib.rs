@@ -162,14 +162,12 @@ const FILE_CURRENT: [MenuCommand; 2] = [command("save", "Save", "CmdOrCtrl+S"), 
 #[cfg(any(target_os = "macos", test))]
 const VIEW_PANES: [MenuCommand; 2] = [
     command("quick-open", "Quick Open…", "CmdOrCtrl+K"),
-    command("toggle-sidebar", "Collections Sidebar", "CmdOrCtrl+B"),
+    command("toggle-sidebar", "Library Sidebar", "CmdOrCtrl+B"),
 ];
 #[cfg(any(target_os = "macos", test))]
-const VIEW_SECTIONS: [MenuCommand; 4] = [
-    command("section-requests", "Requests", "CmdOrCtrl+1"),
-    command("section-testing", "Testing", "CmdOrCtrl+2"),
-    command("section-flows", "Flows", "CmdOrCtrl+3"),
-    command("section-tools", "Tools", "CmdOrCtrl+4"),
+const VIEW_PAGES: [MenuCommand; 2] = [
+    command("page-library", "Library", "CmdOrCtrl+1"),
+    command("page-runs", "Runs", "CmdOrCtrl+2"),
 ];
 #[cfg(any(target_os = "macos", test))]
 const REQUEST: [MenuCommand; 1] = [command("send", "Send", "CmdOrCtrl+Enter")];
@@ -233,7 +231,7 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri
             &PredefinedMenuItem::select_all(app, None)?,
         ],
     )?;
-    let view_menu = submenu("View", &[&VIEW_PANES, &VIEW_SECTIONS])?;
+    let view_menu = submenu("View", &[&VIEW_PANES, &VIEW_PAGES])?;
     let tail: [&dyn IsMenuItem<R>; 2] = [&PredefinedMenuItem::separator(app)?, &PredefinedMenuItem::fullscreen(app, None)?];
     view_menu.append_items(&tail)?;
     let request_menu = submenu("Request", &[&REQUEST])?;
@@ -378,7 +376,7 @@ mod menu_tests {
             .chain(&FILE_TABS)
             .chain(&FILE_CURRENT)
             .chain(&VIEW_PANES)
-            .chain(&VIEW_SECTIONS)
+            .chain(&VIEW_PAGES)
             .chain(&REQUEST)
             .chain(&HELP)
             .collect()

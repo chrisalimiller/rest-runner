@@ -1,19 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Collection } from "../../lib/collections";
-import { groupTabs, pinMonograms, type RequestTab } from "../../lib/requestTabs";
-import { ChevronDownIcon, CloseIcon } from "../shell/Icons";
+import { groupTabs, isRequestTab, pinMonograms, type GroupHomes, type ItemKind, type OpenTab } from "../../lib/library/tabs";
+import { tabName } from "../../lib/library/openTabs";
+import { ChevronDownIcon, CloseIcon, FlowsIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
 import { MOD_KEY } from "../shell/TopBar";
 import { useEscape } from "../useEscape";
 import { ExitDiv } from "../ExitDiv";
-import "./requestTabs.css";
+import "./tabStrip.css";
 
 interface Props {
-  tabs: RequestTab[];
+  tabs: OpenTab[];
   activeId: string;
-  collections: Collection[];
+  /** Where the items are saved, which groups the tabs. */
+  homes: GroupHomes;
   /** Tabs with unsaved changes. */
   dirtyIds: ReadonlySet<string>;
-  /** Tabs with a send or a batch in flight. */
+  /** Tabs whose item runs, or whose request is being sent. */
   busyIds: ReadonlySet<string>;
   canReopen: boolean;
   onActivate: (id: string) => void;
@@ -21,6 +22,7 @@ interface Props {
   onNew: () => void;
   /** Opens Import from cURL (the + button's right-click menu). */
   onNewFromCurl: () => void;
+  onNewItem: (kind: ItemKind) => void;
   onPin: (id: string) => void;
   onUnpin: (id: string) => void;
   onDuplicate: (id: string) => void;
@@ -30,26 +32,41 @@ interface Props {
   onReopen: () => void;
 }
 
-/** The bar shows with two or more tabs, or any pinned tab. */
-export function showTabBar(tabs: RequestTab[]): boolean {
+/** The strip shows with two or more tabs, or any pinned tab. */
+export function showTabStrip(tabs: OpenTab[]): boolean {
   return tabs.length >= 2 || tabs.some((t) => t.pinned);
 }
 
-function Spinner() {
-  return <span className="rtab-spinner" role="img" aria-label="Sending" />;
+const ICONS = { suite: TestingIcon, flow: FlowsIcon, tool: ToolsIcon } as const;
+const KIND_WORDS: Record<ItemKind, string> = { suite: "Suite", flow: "Flow", tool: "Tool" };
+const kindWord = (t: OpenTab) => (isRequestTab(t) ? t.def.method : KIND_WORDS[t.kind]);
+
+/** The method of a request, or the icon of another kind. */
+function KindMark({ tab }: { tab: OpenTab }) {
+  if (isRequestTab(tab)) return <span className={`rtab-method m-${tab.def.method.toLowerCase()}`}>{tab.def.method}</span>;
+  const Icon = ICONS[tab.kind];
+  return (
+    <span className="rtab-kind" aria-hidden>
+      <Icon size={14} />
+    </span>
+  );
 }
 
-/** Open requests as tabs: pinned ones as monograms, the rest grouped by where they are saved. */
-export function RequestTabBar(props: Props) {
-  const { tabs, activeId, collections, dirtyIds, busyIds } = props;
-  const { pinned, groups } = useMemo(() => groupTabs(tabs, collections), [tabs, collections]);
+function Spinner({ tab }: { tab: OpenTab }) {
+  return <span className="rtab-spinner" role="img" aria-label={isRequestTab(tab) ? "Sending" : "Running"} />;
+}
+
+/** What is open, as tabs: pinned ones as monograms, requests grouped by where they are saved, and the other kinds by kind. */
+export function TabStrip(props: Props) {
+  const { tabs, activeId, homes, dirtyIds, busyIds } = props;
+  const { pinned, groups } = useMemo(() => groupTabs(tabs, homes), [tabs, homes]);
   /** Every tab's group name, pinned ones included, for its accessible name. */
   const groupOf = useMemo(() => {
     const map = new Map<string, string>();
-    for (const g of groupTabs(tabs.map((t) => ({ ...t, pinned: false })), collections).groups) for (const t of g.tabs) map.set(t.id, g.label);
+    for (const g of groupTabs(tabs.map((t) => ({ ...t, pinned: false })), homes).groups) for (const t of g.tabs) map.set(t.id, g.label);
     return map;
-  }, [tabs, collections]);
-  const monograms = useMemo(() => pinMonograms(pinned.map((t) => ({ id: t.id, name: t.def.name, method: t.def.method }))), [pinned]);
+  }, [tabs, homes]);
+  const monograms = useMemo(() => pinMonograms(pinned.map((t) => ({ id: t.id, name: tabName(t), method: kindWord(t) }))), [pinned]);
   const order = useMemo(() => [...pinned, ...groups.flatMap((g) => g.tabs)], [pinned, groups]);
 
   const listRef = useRef<HTMLDivElement>(null);
@@ -123,20 +140,22 @@ export function RequestTabBar(props: Props) {
     }
   };
 
-  const tabLabel = (t: RequestTab) =>
-    [`${t.def.method} ${t.def.name || "Untitled request"}`, groupOf.get(t.id), t.pinned ? "pinned" : null, dirtyIds.has(t.id) ? "unsaved changes" : null, busyIds.has(t.id) ? "sending" : null]
+  /** What a sighted person sees on the tab, in words. The group of another kind is the kind itself. */
+  const stateWords = (t: OpenTab) => [dirtyIds.has(t.id) ? "unsaved changes" : null, busyIds.has(t.id) ? (isRequestTab(t) ? "sending" : "running") : null];
+  const tabLabel = (t: OpenTab) =>
+    [`${kindWord(t)} ${tabName(t)}`, isRequestTab(t) && groupOf.get(t.id), t.pinned ? "pinned" : null, ...stateWords(t)]
       .filter(Boolean)
       .join(", ");
 
-  const renderTab = (t: RequestTab) => {
+  const renderTab = (t: OpenTab) => {
     const active = t.id === activeId;
     const dirty = dirtyIds.has(t.id);
     const busy = busyIds.has(t.id);
-    const name = t.def.name || "Untitled request";
+    const name = tabName(t);
     const common = {
       role: "tab" as const,
       "aria-selected": active,
-      "aria-controls": "request-panel",
+      "aria-controls": active ? (isRequestTab(t) ? "request-panel" : "item-panel") : undefined,
       "aria-label": tabLabel(t),
       "data-tab-id": t.id,
       tabIndex: active ? 0 : -1,
@@ -159,17 +178,17 @@ export function RequestTabBar(props: Props) {
     if (t.pinned) {
       return (
         <div key={t.id} className={`rtab-wrap pinned ${active ? "on" : ""}`} role="presentation" {...wrapProps}>
-          <button {...common} className={`rtab-pin m-${t.def.method.toLowerCase()}`} aria-label={`${name} (${t.def.method}, pinned)`} title={`${name} (${t.def.method}, pinned)`}>
+          <button {...common} className={`rtab-pin ${isRequestTab(t) ? `m-${t.def.method.toLowerCase()}` : ""}`} aria-label={`${name} (${[kindWord(t), "pinned", ...stateWords(t)].filter(Boolean).join(", ")})`} title={`${name} (${kindWord(t)}, pinned)`}>
             {monograms.get(t.id)}
           </button>
-          {busy ? <span className="rtab-pin-badge"><Spinner /></span> : dirty ? <span className="rtab-dot rtab-pin-badge" aria-hidden /> : null}
+          {busy ? <span className="rtab-pin-badge"><Spinner tab={t} /></span> : dirty ? <span className="rtab-dot rtab-pin-badge" aria-hidden /> : null}
         </div>
       );
     }
     return (
       <div key={t.id} className={`rtab-wrap ${active ? "on" : ""} ${dirty ? "dirty" : ""}`} role="presentation" {...wrapProps}>
-        <button {...common} className="rtab" title={`${name}\n${t.def.method} ${t.def.url || ""}`.trim()}>
-          {busy ? <Spinner /> : <span className={`rtab-method m-${t.def.method.toLowerCase()}`}>{t.def.method}</span>}
+        <button {...common} className="rtab" title={`${name}\n${kindWord(t)} ${isRequestTab(t) ? t.def.url : ""}`.trim()}>
+          {busy ? <Spinner tab={t} /> : <KindMark tab={t} />}
           <span className={`rtab-name ${t.preview ? "preview" : ""}`}>{name}</span>
         </button>
         <span className="rtab-slot">
@@ -184,7 +203,7 @@ export function RequestTabBar(props: Props) {
 
   return (
     <div className="rtab-bar">
-      <div className="rtab-list" role="tablist" aria-label="Open requests" ref={listRef} onKeyDown={onKeyDown}>
+      <div className="rtab-list" role="tablist" aria-label="Open tabs" ref={listRef} onKeyDown={onKeyDown}>
         {pinned.length > 0 && (
           <>
             <div className="rtab-pins">{pinned.map(renderTab)}</div>
@@ -220,13 +239,16 @@ export function RequestTabBar(props: Props) {
       <AllTabs {...props} groups={groups} pinned={pinned} />
       {addMenu && (
         <PopoverMenu
-          label="New request"
+          label="New"
           x={addMenu.x}
           y={addMenu.y}
           onDone={() => setAddMenu(null)}
           items={[
             { label: "New request", run: props.onNew },
             { label: "New from cURL…", run: props.onNewFromCurl },
+            { label: "New suite", run: () => props.onNewItem("suite"), separated: true },
+            { label: "New flow", run: () => props.onNewItem("flow") },
+            { label: "New tool", run: () => props.onNewItem("tool") },
           ]}
         />
       )}
@@ -283,22 +305,22 @@ function PopoverMenu({ items, label, x, y, onDone }: { items: { label: string; r
   );
 }
 
-function TabMenu(props: Props & { tab: RequestTab | undefined; x: number; y: number; onDone: () => void }) {
+function TabMenu(props: Props & { tab: OpenTab | undefined; x: number; y: number; onDone: () => void }) {
   const { tab, onDone } = props;
   if (!tab) return null;
   const items: { label: string; run: () => void; separated?: boolean }[] = [
     tab.pinned ? { label: "Unpin", run: () => props.onUnpin(tab.id) } : { label: "Pin", run: () => props.onPin(tab.id) },
-    { label: "Duplicate", run: () => props.onDuplicate(tab.id) },
-    { label: "Reveal in collections", run: () => props.onReveal(tab.id) },
+    ...(isRequestTab(tab) ? [{ label: "Duplicate", run: () => props.onDuplicate(tab.id) }] : []),
+    { label: "Show in the library", run: () => props.onReveal(tab.id) },
     { label: "Close", run: () => props.onClose(tab.id), separated: true },
     { label: "Close others", run: () => props.onCloseOthers(tab.id) },
     { label: "Close saved tabs", run: props.onCloseSaved },
   ];
-  return <PopoverMenu items={items} label={`Actions for ${tab.def.name}`} x={props.x} y={props.y} onDone={onDone} />;
+  return <PopoverMenu items={items} label={`Actions for ${tabName(tab)}`} x={props.x} y={props.y} onDone={onDone} />;
 }
 
 /** The ▾ button: every open tab, grouped like the bar, with a filter. */
-function AllTabs(props: Props & { groups: ReturnType<typeof groupTabs>["groups"]; pinned: RequestTab[] }) {
+function AllTabs(props: Props & { groups: ReturnType<typeof groupTabs>["groups"]; pinned: OpenTab[] }) {
   const { groups, pinned, activeId, dirtyIds } = props;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -328,7 +350,7 @@ function AllTabs(props: Props & { groups: ReturnType<typeof groupTabs>["groups"]
   }, [open]);
 
   const q = query.trim().toLowerCase();
-  const matches = (t: RequestTab, group: string) => q === "" || `${t.def.method} ${t.def.name} ${group}`.toLowerCase().includes(q);
+  const matches = (t: OpenTab, group: string) => q === "" || `${kindWord(t)} ${tabName(t)} ${group}`.toLowerCase().includes(q);
   const sections = [
     ...(pinned.length ? [{ key: "pinned", label: "Pinned", tabs: pinned }] : []),
     ...groups.map((g) => ({ key: g.key, label: g.label, tabs: g.tabs })),
@@ -338,7 +360,7 @@ function AllTabs(props: Props & { groups: ReturnType<typeof groupTabs>["groups"]
   const flat = sections.flatMap((s) => s.tabs);
   const at = Math.min(cursor, Math.max(0, flat.length - 1));
 
-  const choose = (t: RequestTab) => {
+  const choose = (t: OpenTab) => {
     setOpen(false);
     props.onActivate(t.id);
   };
@@ -382,7 +404,7 @@ function AllTabs(props: Props & { groups: ReturnType<typeof groupTabs>["groups"]
               setCursor(0);
             }}
           />
-          <div className="rtab-all-list" id="rtab-all-list" role="listbox" aria-label="Open tabs">
+          <div className="rtab-all-list" id="rtab-all-list" role="listbox" aria-label="All open tabs">
             {sections.length === 0 && <p className="muted small rtab-none">No open tab matches.</p>}
             {sections.map((s) => (
               <div key={s.key} role="group" aria-label={s.label}>
@@ -398,8 +420,8 @@ function AllTabs(props: Props & { groups: ReturnType<typeof groupTabs>["groups"]
                     onMouseEnter={() => setCursor(flat.indexOf(t))}
                     onClick={() => choose(t)}
                   >
-                    <span className={`rtab-method m-${t.def.method.toLowerCase()}`}>{t.def.method}</span>
-                    <span className="rtab-opt-name">{t.def.name || "Untitled request"}</span>
+                    <KindMark tab={t} />
+                    <span className="rtab-opt-name">{tabName(t)}</span>
                     {dirtyIds.has(t.id) && <span className="rtab-dot" role="img" aria-label="Unsaved changes" />}
                     {t.pinned && <span className="rtab-pinned-tag">Pinned</span>}
                   </button>

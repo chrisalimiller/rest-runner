@@ -17,7 +17,7 @@ import { SECRET_MASK } from "./secrets";
 import { resetSecretStoreForTests, setSecrets } from "./secretStore";
 import { cleanHistory } from "./history";
 import { load, save } from "./storage";
-import { loadTabs, serializeTabs, initialTabs } from "./requestTabs";
+import { loadTabs, serializeTabs, initialTabs } from "./library/tabs";
 
 function fakeStorage(): Storage {
   const m = new Map<string, string>();

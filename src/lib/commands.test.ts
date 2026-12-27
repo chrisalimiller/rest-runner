@@ -4,10 +4,10 @@ import { formatKeys, shortcutKeys, SHORTCUTS } from "./shortcuts";
 
 function makeCtx(over: Partial<CommandCtx> = {}) {
   const actions: CommandActions = {
-    setSection: vi.fn(),
-    requests: vi.fn(),
+    setPage: vi.fn(),
+    library: vi.fn(),
     setEnvironment: vi.fn(),
-    newTool: vi.fn(),
+    editEnvironments: vi.fn(),
     toggleVariables: vi.fn(),
     openCertificates: vi.fn(),
     openAbout: vi.fn(),
@@ -16,7 +16,7 @@ function makeCtx(over: Partial<CommandCtx> = {}) {
     setTheme: vi.fn(),
     setDensity: vi.fn(),
   };
-  const ctx: CommandCtx = { section: "requests", environments: [{ id: "e1", name: "Staging" }, { id: "e2", name: "" }], activeEnvId: "e1", theme: "dark", density: "default", actions, ...over };
+  const ctx: CommandCtx = { page: "library", showsRequest: true, environments: [{ id: "e1", name: "Staging" }, { id: "e2", name: "" }], activeEnvId: "e1", theme: "dark", density: "default", actions, ...over };
   return { ctx, actions, commands: buildCommands(ctx) };
 }
 
@@ -28,15 +28,17 @@ describe("command registry", () => {
     for (const c of commands) if (c.shortcut) expect(known.has(c.shortcut)).toBe(true);
   });
 
-  it("hides the section you are in and Requests-only commands elsewhere", () => {
+  it("hides the page you are on, and the commands of a request unless one is on screen", () => {
     const req = makeCtx();
     const ids = (m: ReturnType<typeof makeCtx>) => commandItems(m.commands, m.ctx).map((i) => i.id);
-    expect(ids(req)).not.toContain("go-requests");
+    expect(ids(req)).not.toContain("go-library");
     expect(ids(req)).toContain("send");
-    const testing = makeCtx({ section: "testing" });
-    expect(ids(testing)).toContain("go-requests");
-    expect(ids(testing)).not.toContain("send");
-    expect(ids(testing)).not.toContain("run-csv");
+    for (const elsewhere of [makeCtx({ page: "runs" }), makeCtx({ showsRequest: false })]) {
+      expect(ids(elsewhere)).not.toContain("send");
+      expect(ids(elsewhere)).not.toContain("run-csv");
+      for (const what of ["request", "collection", "suite", "flow", "tool", "project"]) expect(ids(elsewhere)).toContain(`new-${what}`);
+    }
+    expect(ids(makeCtx({ page: "runs" }))).toContain("go-library");
   });
 
   it("lists None and each environment, marks the current one, and has no submenu without environments", () => {
@@ -63,8 +65,10 @@ describe("command registry", () => {
     expect(actions.setTheme).toHaveBeenCalledWith("light");
     by("density:compact").run(ctx);
     expect(actions.setDensity).toHaveBeenCalledWith("compact");
-    by("go-flows").run(ctx);
-    expect(actions.setSection).toHaveBeenCalledWith("flows");
+    by("go-runs").run(ctx);
+    expect(actions.setPage).toHaveBeenCalledWith("runs");
+    by("new-flow").run(ctx);
+    expect(actions.library).toHaveBeenCalledWith({ type: "new", what: "flow" });
     by("toggle-variables").run(ctx);
     expect(actions.toggleVariables).toHaveBeenCalled();
     by("keyboard-shortcuts").run(ctx);

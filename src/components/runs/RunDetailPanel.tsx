@@ -29,7 +29,7 @@ interface Props {
   onRerun: (plan: RerunPlan, action?: RerunAction) => void;
   onOpenReport: (saved: SavedRun) => void;
   onOpenCompare: (saved: SavedRun) => void;
-  onOpenItem?: (target: { kind: "request" | "suite" | "flow" | "tool"; id: string }) => void;
+  onOpenItem?: (target: { kind: "request" | "suite" | "flow" | "tool" | "send"; id: string }) => void;
   onTogglePin: (stored: StoredRun) => void;
   onDelete: (stored: StoredRun) => void;
   onBackToList: () => void;
@@ -488,6 +488,12 @@ export function RunDetailPanel({
                 onClick={() => onOpenItem(openInfo.target)}
               >
                 {openInfo.label}
+              </button>
+            )}
+
+            {onOpenItem && summary.subject.kind === "send" && (
+              <button type="button" className="secondary runs-action-btn" title="Open the request as it was sent, with its answer" onClick={() => onOpenItem({ kind: "send", id: selectedStored.id })}>
+                Open as sent
               </button>
             )}
 

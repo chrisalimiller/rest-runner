@@ -72,9 +72,10 @@ describe("side panel placement", () => {
     for (const [selector, rule] of rules) if (selector.endsWith(".side-panel-slot")) expect(rule).not.toMatch(/(^|;)\s*height:/);
   });
 
-  it("makes room under the top bar from 1100px, and leaves Flows floating", () => {
+  it("makes room under the top bar from 1100px, and leaves a flow floating", () => {
     expect(docked).toContain(".mode:not(:has(.flows-layout))");
     expect(docked).toContain("padding-right: 320px;");
-    expect(docked).toContain("margin-right: -320px;");
+    // The bar is not inside the page, so nothing has to pull it back out.
+    expect(docked).not.toContain(".topbar");
   });
 });

@@ -8,11 +8,15 @@ import { caseRunsLabel } from "../../lib/testing/plan";
 import { iterationsLabel, sourceLabel, testRunTimes, type TestRun } from "../../lib/testing/testRun";
 import { LiveRun, type LiveRunState } from "./LiveRun";
 import type { Environment } from "../../lib/environments";
+import { EarlierRuns } from "../EarlierRuns";
 import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
 import { Marked } from "../shell/Icons";
 import { formatDateTime } from "../../lib/format";
 
 interface Props {
+  suiteId: string;
+  /** Runs whose delete can still be undone. */
+  hidden: ReadonlySet<string>;
   currentEnvironment: Environment | null;
   /** The run in progress or just finished for this suite, if any. */
   live: LiveRunState | null;
@@ -33,10 +37,12 @@ function groupSummary(g: FailureGroup, total: number, csv: boolean): string {
 }
 
 /** The right-hand panel: live progress while running, otherwise a summary of the latest run. */
-export function LastRunPanel({ live, run, currentEnvironment, onOpenReport }: Props) {
+export function LastRunPanel({ suiteId, hidden, live, run, currentEnvironment, onOpenReport }: Props) {
   const [message, setMessage] = useState<string | null>(null);
   const times = useMemo(() => (run ? testRunTimes(run) : null), [run]);
   const groups = useMemo(() => (run ? groupFailures(run.results, run.suite.cases) : []), [run]);
+
+  const earlier = <EarlierRuns kind="suite" itemId={suiteId} hidden={hidden} onOpen={(id) => onOpenReport(id)} />;
 
   // While a run is going, or when it finished but could not be saved, show its live progress.
   if (live && (live.running || !live.runId || !run || run.id !== live.runId)) {
@@ -45,6 +51,7 @@ export function LastRunPanel({ live, run, currentEnvironment, onOpenReport }: Pr
         <div className="last-run-head">
           <span className="section-title">{live.running ? "Running" : "Last run"}</span>
           <RunEnvironmentLabel run={live} current={currentEnvironment} />
+          {earlier}
         </div>
         <LiveRun live={live} onOpenReport={(id) => onOpenReport(id)} compact />
       </aside>
@@ -84,12 +91,13 @@ export function LastRunPanel({ live, run, currentEnvironment, onOpenReport }: Pr
           Open report
         </button>
       </div>
-      {(sourceLabel(run.source) || run.environmentName !== undefined) && (
-        <p className="muted small last-run-source">
+      <div className="last-run-head">
+        <span className="muted small last-run-source">
           <Marked text={sourceLabel(run.source)} />{sourceLabel(run.source) && run.environmentName !== undefined && " · "}
           <RunEnvironmentLabel run={run} current={currentEnvironment} />
-        </p>
-      )}
+        </span>
+        {earlier}
+      </div>
       <div className="last-run-big">
         <span className={`mono big-num ${run.failed ? "tone-bad" : "tone-ok"}`}>{run.passed}</span>
         <span className="muted">

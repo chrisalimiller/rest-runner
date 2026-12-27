@@ -1,35 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  batchRunItems,
   collectionItems,
   CURL_COMMAND_ID,
   flowItems,
-  flowRunItems,
   historyItems,
   KIND_ORDER,
+  runItems,
   searchQuickOpen,
   suiteItems,
-  testRunItems,
   toolItems,
   type QuickItem,
 } from "../../lib/quickOpen";
 import { commandItems, type Command, type CommandCtx } from "../../lib/commands";
 import { formatKeys, isMacPlatform } from "../../lib/shortcuts";
 import { looksLikeCurl } from "../../lib/curlImport";
-import { listRuns } from "../../lib/runStore";
+import { listRunPage } from "../../lib/runs/runStore";
 import { listSends } from "../../lib/sendStore";
 import { resolveSuites } from "../../lib/testing/caseRequest";
 import { libraryStore } from "../../lib/library/libraryStore";
-import { listTestRuns } from "../../lib/testing/testRunStore";
-import { listFlowRuns } from "../../lib/flows/flowRunStore";
 import { useEscape } from "../useEscape";
 import { useFocusTrap } from "../useFocusTrap";
 import { DialogTitleBar } from "./WindowControls";
 import { SearchIcon } from "./Icons";
-import type { Mode } from "./TopBar";
+
+/** How many of the latest runs can be found here. All of them are in Runs. */
+const RECENT_RUNS = 500;
 
 interface Props {
-  mode: Mode;
   onClose: () => void;
   /** `permanent` (Ctrl/Cmd + Enter) opens a request in a tab of its own instead of the preview tab. */
   onPick: (item: QuickItem, permanent?: boolean) => void;
@@ -49,8 +46,8 @@ function readStoredItems(): QuickItem[] {
   ];
 }
 
-/** Ctrl/Cmd + K: fuzzy search over requests, examples, history, batch runs, suites, cases, test runs, flows, flow runs and tools. */
-export function QuickOpen({ mode, onClose, onPick, onClearHistory, commands, ctx }: Props) {
+/** Ctrl/Cmd + K: fuzzy search over everything saved, the runs, the sent requests and the commands. */
+export function QuickOpen({ onClose, onPick, onClearHistory, commands, ctx }: Props) {
   const [query, setQuery] = useState("");
   const [stored, setItems] = useState<QuickItem[]>(readStoredItems);
   const items = useMemo(() => [...commandItems(commands, ctx), ...stored], [commands, ctx, stored]);
@@ -60,22 +57,15 @@ export function QuickOpen({ mode, onClose, onPick, onClearHistory, commands, ctx
 
   useEffect(() => {
     let live = true;
-    Promise.all([listRuns().catch(() => []), listTestRuns().catch(() => []), listFlowRuns().catch(() => []), listSends().catch(() => [])]).then(([runs, testRuns, flowRuns, sends]) => {
-      if (live)
-        setItems((list) => [
-          ...list.filter((i) => i.kind !== "batch-run" && i.kind !== "test-run" && i.kind !== "flow-run" && i.kind !== "history"),
-          ...batchRunItems(runs),
-          ...testRunItems(testRuns),
-          ...flowRunItems(flowRuns),
-          ...historyItems(sends),
-        ]);
+    Promise.all([listRunPage(undefined, RECENT_RUNS).catch(() => []), listSends().catch(() => [])]).then(([runs, sends]) => {
+      if (live) setItems((list) => [...list.filter((i) => i.kind !== "run" && i.kind !== "history"), ...runItems(runs), ...historyItems(sends)]);
     });
     return () => {
       live = false;
     };
   }, []);
 
-  const groups = useMemo(() => searchQuickOpen(items, query, KIND_ORDER[mode === "runs" ? "requests" : mode]), [items, query, mode]);
+  const groups = useMemo(() => searchQuickOpen(items, query, KIND_ORDER), [items, query]);
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   useEffect(() => setActive(0), [query]);
   useEffect(() => {
@@ -103,7 +93,7 @@ export function QuickOpen({ mode, onClose, onPick, onClearHistory, commands, ctx
     } else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
       // A focused button (Clear history) keeps its own Enter.
       e.preventDefault();
-      // Picking closes Quick open, which turns the Requests shortcuts back on before this key
+      // Picking closes Quick open, which turns the shortcuts of the Library back on before this key
       // reaches the window: without this, Ctrl/Cmd + Enter would also send the request.
       e.stopPropagation();
       const item = flat[active];
@@ -129,9 +119,7 @@ export function QuickOpen({ mode, onClose, onPick, onClearHistory, commands, ctx
                 onPick({ kind: "command", id: CURL_COMMAND_ID, title: "Import from cURL…", detail: "", payload: text });
               }
             }}
-            placeholder={
-              (mode === "testing" ? "Jump to a suite, case or test run" : mode === "flows" ? "Jump to a flow, flow run, suite or case" : mode === "tools" ? "Jump to a tool, request, example or run" : mode === "runs" ? "Jump to a request, suite, flow, tool or run" : "Jump to a request, example, run or history") + " · type > for commands"
-            }
+            placeholder="Jump to anything, or type > for a command"
             role="combobox"
             aria-expanded="true"
             aria-autocomplete="list"

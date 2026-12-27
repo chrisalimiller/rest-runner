@@ -21,17 +21,15 @@ import { activeEdgeIds } from "../../lib/flows/progress";
 import { deleteFlowRun, getFlowRun, listFlowRuns } from "../../lib/flows/flowRunStore";
 import { nodeLabel, shownSteps } from "../../lib/flows/flows";
 import { readFlowItems } from "../../lib/flows/items";
-import { updateList, useLibrary } from "../../lib/library/libraryStore";
+import { useLibrary } from "../../lib/library/libraryStore";
 import type { Flow, FlowNode, FlowRun, FlowRunSummary } from "../../lib/flows/types";
 import { hasErrors, validateFlow } from "../../lib/flows/validate";
-import { newId } from "../../lib/ids";
 import type { CaseResult } from "../../lib/testing/types";
 import { CopyIcon, TrashIcon, AlertIcon, ClockIcon, UndoIcon, RedoIcon, ExportIcon } from "../shell/Icons";
 import { OverflowMenu } from "../shell/OverflowMenu";
-import { useToast } from "../shell/Toast";
 import { MOD_KEY } from "../shell/TopBar";
+import { EarlierRuns } from "../EarlierRuns";
 import { useDeferredDelete } from "../shell/useDeferredDelete";
-import { reinsert, removeById } from "../../lib/listUndo";
 import { canRedo, canUndo } from "../../lib/undoStack";
 import { RunningLine } from "./RunningLine";
 import { FlowCanvas, type NodeRunState } from "./FlowCanvas";
@@ -85,14 +83,14 @@ interface Props {
   prepareRunEnvironments: () => Environment[] | null;
   onOpenSuite: (suiteId: string, caseId?: string) => void;
   onOpenRequest: (id: string) => void;
-  /** Shows another flow, such as the copy, or this one again after Undo of its delete. */
-  onOpenFlow: (id: string) => void;
-  /** Nothing of this flow is left to show: it was deleted, or the last thing shown was a run of a deleted flow. */
+  onDuplicate: () => void;
+  onDelete: () => void;
+  /** The last thing shown was a run of a flow that is deleted. */
   onGone: () => void;
 }
 
 /** The editor of one flow: canvas, step settings and run panel, or the report of one of its runs. What must outlive it is in flowView.ts. */
-export function FlowPane({ flowId, active, environments, prepareRunEnvironments, onOpenSuite, onOpenRequest, onOpenFlow, onGone }: Props) {
+export function FlowPane({ flowId, active, environments, prepareRunEnvironments, onOpenSuite, onOpenRequest, onDuplicate, onDelete, onGone }: Props) {
   const layoutRef = useRef<HTMLDivElement>(null);
   const flows = useLibrary("flows");
   const suites = useLibrary("suites", active);
@@ -112,7 +110,6 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
   const [latest, setLatest] = useState<FlowRun | null>(null);
   const schedules = useSchedules();
   const confirmRun = useProductionConfirm(active);
-  const toast = useToast();
 
   const refreshRuns = useCallback(() => {
     listFlowRuns()
@@ -200,30 +197,6 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
   };
   const runButton = useRef<HTMLButtonElement>(null);
 
-  const duplicateFlow = (source: Flow) => {
-    const copy = { ...structuredClone(source), id: newId(), name: `${source.name} copy` };
-    // Schedule steps get new ids so the copy keeps its own schedule state.
-    const ids = new Map(copy.nodes.map((n) => [n.id, n.type === "schedule" ? newId() : n.id]));
-    copy.nodes = copy.nodes.map((n) => ({ ...n, id: ids.get(n.id)! }));
-    copy.edges = copy.edges.map((e) => ({ ...e, source: ids.get(e.source)!, target: ids.get(e.target)! }));
-    updateList("flows", (list) => [...list, copy]);
-    onOpenFlow(copy.id);
-  };
-
-  const deleteFlow = (target: Flow) => {
-    const taken = removeById(flows, target.id);
-    if (!taken) return;
-    updateList("flows", (list) => list.filter((f) => f.id !== target.id));
-    onGone();
-    toast.show({
-      message: `Deleted the flow "${target.name || "(unnamed)"}"`,
-      onUndo: () => {
-        updateList("flows", (list) => reinsert(list, taken.item, taken.index));
-        onOpenFlow(taken.item.id);
-      },
-    });
-  };
-
   const openReport = (id: string) => set({ viewed: null, selectedId: null, reportId: id });
 
   /** Runs the flow again from Start with one Loop limited to the rows that failed. Uses the flow as it is now. */
@@ -291,7 +264,7 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
           notice={notice}
           onBack={closeReport}
           onDelete={(run) => {
-            runDelete.request(run.id, run.stepList.some((s) => s.child) ? "Deleted the flow run and its suite results in Testing" : "Deleted the flow run");
+            runDelete.request(run.id, run.stepList.some((s) => s.child) ? "Deleted the flow run and its suite results" : "Deleted the flow run");
             closeReport();
           }}
           onShowCanvas={(run) => set({ reportId: null, selectedId: null, viewed: run })}
@@ -376,8 +349,8 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
                 label="Flow actions"
                 items={[
                   { label: "Export", icon: <ExportIcon />, onSelect: () => void exportFlows([flow]).then((text) => text && setNotice(text)), title: "Save this flow, with the suites and saved requests it runs, to a file" },
-                  { label: "Duplicate", icon: <CopyIcon />, onSelect: () => duplicateFlow(flow) },
-                  { label: "Delete flow", icon: <TrashIcon />, onSelect: () => deleteFlow(flow), danger: true, separated: true, disabled: flowRunning, title: flowRunning ? "Stop the run first" : "Its saved runs are kept" },
+                  { label: "Duplicate", icon: <CopyIcon />, onSelect: onDuplicate },
+                  { label: "Delete flow", icon: <TrashIcon />, onSelect: onDelete, danger: true, separated: true, disabled: flowRunning, title: flowRunning ? "Stop the run first" : "Its saved runs are kept" },
                 ]}
               />
               {flowRunning && live && <RunningLine flow={flow} run={live} />}
@@ -455,6 +428,7 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
         onFocusNode={focusStep}
         onOpenReport={shownRun?.runId ? () => openReport(shownRun.runId!) : undefined}
         onRerunFailed={flow && !readOnly ? (loopId, rows) => rerunFailed(flow.id, loopId, rows) : undefined}
+        earlier={<EarlierRuns kind="flow" itemId={flowId} hidden={runDelete.hidden} onOpen={openReport} />}
         inert={Boolean(selected && !readOnly)}
       />
       {confirmRun.dialog}

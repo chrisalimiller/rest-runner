@@ -121,9 +121,5 @@
 }
 
 .tool-head .env-bar {
-  margin: 8px -56px 0 -20px;
-}
-
-.tool-pane > .env-bar > :first-child {
-  padding-right: 64px;
+  margin: 8px -20px 0;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newRequest } from "./defaults";
-import { fitTabs, saveOverDrafts, type StoredTabs, type TabsState } from "./requestTabs";
+import { fitTabs, saveOverDrafts, type StoredTabs, type TabsState } from "./library/tabs";
 
 const tab = (id: string, size: number) => ({ id, def: { ...newRequest(), id, name: id, url: "/" + id, body: "x".repeat(size) }, pinned: false, preview: false });
 const withClosed = (...sizes: [string, number][]): TabsState => ({ tabs: [tab("open", 10)], activeId: "open", closed: sizes.map(([id, size]) => ({ ...tab(id, size), unsaved: true })) });

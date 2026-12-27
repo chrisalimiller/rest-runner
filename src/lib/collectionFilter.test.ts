@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allNodeIds, filterCollections } from "./collectionFilter";
+import { filterCollections } from "./collectionFilter";
 import { newCollection, newFolder, requestNode, type Collection } from "./collections";
 import { newRequest } from "./defaults";
 
@@ -61,17 +61,5 @@ describe("filterCollections", () => {
     const before = JSON.stringify(cols);
     filterCollections(cols, "order");
     expect(JSON.stringify(cols)).toBe(before);
-  });
-});
-
-describe("allNodeIds", () => {
-  it("lists collections, folders and requests", () => {
-    const cols = tree();
-    const ids = allNodeIds(cols);
-    expect(ids.has(cols[0].id)).toBe(true);
-    expect(ids.has(cols[1].id)).toBe(true);
-    const folder = cols[0].items[0];
-    expect(ids.has(folder.id)).toBe(true);
-    expect(ids.size).toBe(2 + 2 + 5);
   });
 });

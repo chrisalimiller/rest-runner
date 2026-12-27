@@ -2,7 +2,6 @@ import { parseCsv } from "../../csv";
 import { environmentVars, type Environment } from "../../environments";
 import { sendRequest } from "../../http";
 import { captureRunEnvironment, captureRunValues, type RunEnvironment } from "../../runEnvironment";
-import { setSectionStatus } from "../../sectionStatus";
 import { plannedCases } from "../../testing/plan";
 import { planIterations, runSuite } from "../../testing/runner";
 import { buildTestRun, savedResult, type TestRunInput } from "../../testing/testRun";
@@ -74,7 +73,6 @@ export function suiteJob(source: TestSuite, env: Environment | null): RunJob<"su
       });
       live = { ...live, running: false, end: how, finishedAt: Date.now(), results };
       end(live);
-      setSectionStatus("testing", { failed: counts.failed, unseen: true });
       try {
         await writer.finish(suiteRecord(buildTestRun(input(how))).head);
         show(() => ({ ...live, runId: id }));

@@ -1,5 +1,5 @@
 /* The Variables sidebar: docked beside the content, in the slot beside the content. */
-.requests-body {
+.library-body {
   flex: 1;
   min-height: 0;
   display: flex;

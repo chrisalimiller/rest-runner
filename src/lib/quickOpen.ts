@@ -1,17 +1,17 @@
 import type { Collection, TreeNode } from "./collections";
-import type { RunSummary } from "./run";
-import type { TestRunSummary } from "./testing/testRun";
 import type { TestSuite } from "./testing/types";
 import type { HistoryEntry } from "./types";
-import type { Flow, FlowRunSummary } from "./flows/types";
+import type { Flow } from "./flows/types";
 import type { Tool } from "./tools/types";
 import { whenLabel } from "./earlierSends";
+import { runResultSentence } from "./runs/cause";
+import type { RunKind, StoredRun } from "./runs/record";
 import { maskSentUrl } from "./requestSummary";
 import { storedSecrets } from "./secrets";
 
 /** Quick open (Ctrl/Cmd + K): one search over everything you can jump to. */
 
-export type QuickKind = "command" | "request" | "example" | "history" | "batch-run" | "suite" | "case" | "test-run" | "flow" | "flow-run" | "tool";
+export type QuickKind = "command" | "request" | "example" | "suite" | "case" | "flow" | "tool" | "run" | "history";
 
 export interface QuickItem {
   kind: QuickKind;
@@ -37,23 +37,16 @@ export const KIND_LABELS: Record<QuickKind, string> = {
   command: "Commands",
   request: "Requests",
   example: "Examples",
-  history: "History",
-  "batch-run": "Batch runs",
   suite: "Suites",
   case: "Test cases",
-  "test-run": "Test runs",
   flow: "Flows",
-  "flow-run": "Flow runs",
   tool: "Tools",
+  run: "Runs",
+  history: "History",
 };
 
-/** Group order, per mode: the mode you are in comes first. */
-export const KIND_ORDER: Record<"requests" | "testing" | "flows" | "tools", QuickKind[]> = {
-  requests: ["command", "request", "example", "history", "batch-run", "suite", "case", "test-run", "flow", "flow-run", "tool"],
-  testing: ["command", "suite", "case", "test-run", "flow", "flow-run", "request", "example", "history", "batch-run", "tool"],
-  tools: ["command", "tool", "request", "example", "history", "batch-run", "suite", "case", "test-run", "flow", "flow-run"],
-  flows: ["command", "flow", "flow-run", "suite", "case", "test-run", "request", "example", "history", "batch-run", "tool"],
-};
+/** The groups, in this order wherever quick open is asked for. */
+export const KIND_ORDER: readonly QuickKind[] = ["command", "request", "example", "suite", "case", "flow", "tool", "run", "history"];
 
 export const CURL_COMMAND_ID = "import-curl";
 export const UPDATES_COMMAND_ID = "check-for-updates";
@@ -75,7 +68,7 @@ export function commandOnlyQuery(query: string): string | null {
 /**
  * Commands-only mode: all of them with nothing typed, else the ones whose title or keywords contain what was typed, best first.
  * A title match beats a keyword match, and a title that starts with it beats one that only contains it. Scattered letters
- * (">send" inside "Settings and about") do not count; only a short query (3 letters or fewer) may match as the initials of the title ("gt" for Go to Testing).
+ * (">send" inside "Settings and about") do not count; only a short query (3 letters or fewer) may match as the initials of the title ("gtr" for Go to Runs).
  */
 function filterCommands(commands: QuickItem[], query: string): QuickItem[] {
   if (query === "") return commands;
@@ -152,17 +145,6 @@ export function historyItems(history: HistoryEntry[]): QuickItem[] {
   }));
 }
 
-export function batchRunItems(runs: RunSummary[]): QuickItem[] {
-  return runs.map((r) => ({
-    kind: "batch-run",
-    id: r.id,
-    title: r.requestName,
-    detail: `${r.csvName} · ${r.passed}/${r.totalRows} passed`,
-    method: r.method,
-    at: r.startedAt,
-  }));
-}
-
 export function suiteItems(suites: TestSuite[]): QuickItem[] {
   const out: QuickItem[] = [];
   for (const s of suites) {
@@ -170,16 +152,6 @@ export function suiteItems(suites: TestSuite[]): QuickItem[] {
     for (const c of s.cases) out.push({ kind: "case", id: c.id, parentId: s.id, title: c.name, detail: s.name, method: c.request.method });
   }
   return out;
-}
-
-export function testRunItems(runs: TestRunSummary[]): QuickItem[] {
-  return runs.map((r) => ({
-    kind: "test-run",
-    id: r.id,
-    title: r.suiteName,
-    detail: `${r.passed} passed${r.failed ? `, ${r.failed} failed` : ""}${r.csvName ? ` · ${r.csvName}` : ""}`,
-    at: r.startedAt,
-  }));
 }
 
 export function flowItems(flows: Flow[]): QuickItem[] {
@@ -193,16 +165,14 @@ export function toolItems(tools: Tool[]): QuickItem[] {
   return tools.map((t) => ({ kind: "tool", id: t.id, title: t.name || "(unnamed)", detail: t.description || `${t.calls.length} call${t.calls.length === 1 ? "" : "s"}` }));
 }
 
-const FLOW_END: Record<FlowRunSummary["end"], string> = { passed: "passed", "passed-handled": "passed with handled failures", failed: "failed", cancelled: "stopped" };
+const RUN_WORDS: Record<Exclude<RunKind, "send">, string> = { csv: "CSV run", suite: "Suite run", flow: "Flow run", lookup: "Lookup" };
 
-export function flowRunItems(runs: FlowRunSummary[]): QuickItem[] {
-  return runs.map((r) => ({
-    kind: "flow-run",
-    id: r.id,
-    title: r.flowName,
-    detail: `${r.broken ? "the app closed" : FLOW_END[r.end]} · ${r.passedSteps} passed${r.failedSteps ? `, ${r.failedSteps} failed` : ""}${r.trigger !== "manual" ? " · scheduled" : ""}`,
-    at: r.startedAt,
-  }));
+/** Saved runs of all kinds but single sends, which are listed as sent requests. */
+export function runItems(runs: readonly StoredRun[]): QuickItem[] {
+  return runs.flatMap(({ id, startedAt, summary }) => {
+    const { kind, name } = summary.subject;
+    return kind === "send" ? [] : [{ kind: "run" as const, id, title: name || "(unnamed)", detail: [RUN_WORDS[kind], runResultSentence(summary), whenLabel(startedAt)].join(" · "), at: startedAt }];
+  });
 }
 
 const isWordStart = (text: string, i: number) => i === 0 || /[\s/›._\-:?&=]/.test(text[i - 1]) || (/[a-z]/.test(text[i - 1]) && /[A-Z]/.test(text[i]));
@@ -252,7 +222,7 @@ function itemScore(query: string, item: QuickItem): number | null {
  * Commands come after the other groups, unless the query names no request, example, run and so on
  * (no title contains it), then they come first. A query starting with ">" shows only commands, all of them.
  */
-export function searchQuickOpen(items: QuickItem[], query: string, order: QuickKind[], perGroup = 6): QuickGroup[] {
+export function searchQuickOpen(items: QuickItem[], query: string, order: readonly QuickKind[], perGroup = 6): QuickGroup[] {
   const commands = items.filter((i) => i.kind === "command");
   const onlyCommands = commandOnlyQuery(query);
   if (onlyCommands !== null) {

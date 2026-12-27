@@ -2,7 +2,7 @@ import { useRef, useSyncExternalStore } from "react";
 import { COLLECTIONS_KEY, loadCollections, type Collection } from "../collections";
 import { finishSchedulePin, FLOWS_KEY, loadFlows, saveFlows } from "../flows/flows";
 import { redactCollectionsForStorage, TABS_KEY } from "../redactStorage";
-import { saveOverDrafts, type StoredTabs } from "../requestTabs";
+import { saveOverDrafts, type StoredTabs } from "./tabs";
 import { load, putBackText, readText, save } from "../storage";
 import { requestFinder } from "../testing/caseRequest";
 import { loadSuites, saveSuites, storeLinks, SUITES_KEY } from "../testing/suites";

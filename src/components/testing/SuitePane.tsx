@@ -2,17 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { getActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { environmentVars, guardFor, type Environment } from "../../lib/environments";
 import { ensureScheduleFlow, scheduleEnvironmentId } from "../../lib/flows/suiteSchedule";
-import { flowsUsingSuiteOrItsCases, usedByLabel } from "../../lib/flows/usedBy";
-import { newId } from "../../lib/ids";
-import { holdDeleted } from "../../lib/library/deleted";
 import { libraryStore, updateList, useLibrary } from "../../lib/library/libraryStore";
-import { reinsert, removeById } from "../../lib/listUndo";
 import { UNSAVED_ENVIRONMENTS } from "../../lib/pendingWrites";
 import { suiteJob } from "../../lib/runs/jobs/suite";
 import { onRunSaved, stop } from "../../lib/runs/registry";
 import { startRun } from "../../lib/runs/startRun";
 import { editSuite, requestFinder, resolveSuite } from "../../lib/testing/caseRequest";
-import { forgetTries, isTrying, suiteViews, tryCase, tryUpTo, type OpenReport } from "../../lib/testing/suiteView";
+import { forgetTries, isTrying, suiteViews, tryCase, tryUpTo } from "../../lib/testing/suiteView";
 import type { TestRun } from "../../lib/testing/testRun";
 import { deleteTestRun, lastTestRunOf } from "../../lib/testing/testRunStore";
 import type { TestCase, TestSuite } from "../../lib/testing/types";
@@ -33,16 +29,14 @@ interface Props {
   active: boolean;
   environments: Environment[];
   prepareRunEnvironments: () => Environment[] | null;
-  onOpenReport: (report: OpenReport) => void;
   onOpenRequest: (id: string) => void;
   onOpenFlow: (flowId: string, nodeId?: string) => void;
-  /** Shows another suite, such as the copy, or this one again after Undo of its delete. */
-  onOpenSuite: (id: string) => void;
-  onDeleted: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
 }
 
 /** The editor of one suite with its last run. It keeps no list of its own; what must outlive it is in suiteView.ts. */
-export function SuitePane({ suiteId, active, environments, prepareRunEnvironments, onOpenReport, onOpenRequest, onOpenFlow, onOpenSuite, onDeleted }: Props) {
+export function SuitePane({ suiteId, active, environments, prepareRunEnvironments, onOpenRequest, onOpenFlow, onDuplicate, onDelete }: Props) {
   const suites = useLibrary("suites");
   const collections = useLibrary("collections");
   const flows = useLibrary("flows", active);
@@ -117,29 +111,6 @@ export function SuitePane({ suiteId, active, environments, prepareRunEnvironment
     });
   };
 
-  const deleteSuite = () => {
-    const taken = removeById(suites, suite.id);
-    if (!taken) return;
-    const held = holdDeleted(taken.item);
-    updateList("suites", (list) => list.filter((s) => s.id !== suite.id));
-    onDeleted();
-    const uses = flowsUsingSuiteOrItsCases(flows, suite.id);
-    toast.show({
-      message: `Deleted the suite "${suite.name}"${uses.length ? `. ${usedByLabel(uses)}` : ""}`,
-      onUndo: () => {
-        held.putBack((list, back) => reinsert(list, back, taken.index));
-        onOpenSuite(taken.item.id);
-      },
-      onExpire: held.end,
-    });
-  };
-
-  const duplicateSuite = () => {
-    const copy = { ...structuredClone(savedSuite), id: newId(), name: `${suite.name} copy` };
-    updateList("suites", (list) => [...list, copy]);
-    onOpenSuite(copy.id);
-  };
-
   /** Suite ⋯ › Schedule…: open the suite's schedule flow, making a switched-off one first when there is none. */
   const scheduleSuite = () => {
     const made = ensureScheduleFlow(libraryStore.get().flows, suite, scheduleEnvironmentId());
@@ -164,8 +135,8 @@ export function SuitePane({ suiteId, active, environments, prepareRunEnvironment
         onChange={updateSuite}
         onOpenRequest={onOpenRequest}
         onSchedule={scheduleSuite}
-        onDelete={deleteSuite}
-        onDuplicate={duplicateSuite}
+        onDelete={onDelete}
+        onDuplicate={onDuplicate}
         openCaseId={view.openCaseId === undefined ? (suite.cases[0]?.id ?? null) : view.openCaseId}
         onOpenCase={(id) => suiteViews.set(suite.id, { openCaseId: id })}
         onOpenSettings={() => suiteViews.set(suite.id, { settingsOpen: true })}
@@ -188,7 +159,7 @@ export function SuitePane({ suiteId, active, environments, prepareRunEnvironment
         flows={flows}
         onOpenFlow={onOpenFlow}
       />
-      <LastRunPanel live={live} currentEnvironment={env} run={latest} onOpenReport={(id, caseId, index, check) => onOpenReport({ id, caseId, index, check })} />
+      <LastRunPanel suiteId={suite.id} hidden={hidden} live={live} currentEnvironment={env} run={latest} onOpenReport={(id, caseId, index, check) => suiteViews.set(suite.id, { report: { id, caseId, index, check } })} />
       {view.settingsOpen && (
         <Modal sheet label="Run settings and data" onClose={() => suiteViews.set(suite.id, { settingsOpen: false })}>
           <div className="modal-head">

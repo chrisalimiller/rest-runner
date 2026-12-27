@@ -1,7 +1,7 @@
-import type { Mode } from "../components/shell/TopBar";
 import { DENSITY_PREFS, type DensityPref } from "./density";
 import type { ThemePref } from "./theme";
 import { CURL_COMMAND_ID, IMPORT_COMMAND_ID, UPDATES_COMMAND_ID, type QuickItem } from "./quickOpen";
+import { PAGE_LABELS, type Page } from "./pages";
 import { shortcutKeys } from "./shortcuts";
 
 /**
@@ -13,16 +13,15 @@ import { shortcutKeys } from "./shortcuts";
  * exists, and add that key to shortcuts.ts first.
  */
 
-export type CommandGroup = "Go to" | "Request" | "Environment" | "View" | "App";
+export type CommandGroup = "Go to" | "Library" | "Environment" | "View" | "App";
 
 /** Things a command asks the app to do. Root implements these; tests pass fakes. */
 export interface CommandActions {
-  setSection: (mode: Mode) => void;
-  /** Requests-section work. */
-  requests: (action: RequestsAction) => void;
+  setPage: (page: Page) => void;
+  /** Work of the Library page. */
+  library: (action: LibraryAction) => void;
   setEnvironment: (id: string | null) => void;
-  /** Switches to Tools and starts a new tool. */
-  newTool: () => void;
+  editEnvironments: () => void;
   toggleVariables: () => void;
   openCertificates: () => void;
   openAbout: () => void;
@@ -32,17 +31,18 @@ export interface CommandActions {
   setDensity: (pref: DensityPref) => void;
 }
 
-export type RequestsAction =
+export type LibraryAction =
   | { type: "send" }
   | { type: "open-batch" }
-  | { type: "new-request" }
-  | { type: "new-collection" }
+  | { type: "new"; what: "request" | "collection" | "suite" | "flow" | "tool" | "project" }
   | { type: "export-workspace" }
   | { type: "clear-history" }
   | { type: "import-curl" };
 
 export interface CommandCtx {
-  section: Mode;
+  page: Page;
+  /** A request is on screen in the Library. */
+  showsRequest: boolean;
   environments: { id: string; name: string }[];
   activeEnvId: string | null;
   theme: ThemePref;
@@ -73,21 +73,30 @@ export const SHORTCUTS_COMMAND_ID = "keyboard-shortcuts";
 export const ENV_MENU_QUERY = ">Environment: ";
 
 const always = () => true;
-const inRequests = (ctx: CommandCtx) => ctx.section === "requests";
+const onRequest = (ctx: CommandCtx) => ctx.page === "library" && ctx.showsRequest;
 
 const THEME_LABELS: Record<ThemePref, string> = { system: "System", light: "Light", dark: "Dark" };
 
 const DENSITY_LABELS: Record<DensityPref, string> = { compact: "Compact", default: "Default", comfortable: "Comfortable", larger: "Larger" };
 
 export function buildCommands(ctx: Pick<CommandCtx, "environments" | "activeEnvId" | "theme" | "density">): Command[] {
-  const section = (id: string, mode: Mode, title: string): Command => ({
-    id,
-    title,
-    keywords: `switch go section mode ${mode}`,
-    shortcut: shortcutKeys(`section-${mode}`),
+  const goTo = (page: Page): Command => ({
+    id: `go-${page}`,
+    title: `Go to ${PAGE_LABELS[page]}`,
+    keywords: page === "library" ? "switch go page requests suites testing flows tools collections" : "switch go page runs history results reports",
+    shortcut: shortcutKeys(`page-${page}`),
     group: "Go to",
-    enabled: (c) => c.section !== mode,
-    run: (c) => c.actions.setSection(mode),
+    enabled: (c) => c.page !== page,
+    run: (c) => c.actions.setPage(page),
+  });
+  const make = (what: Extract<LibraryAction, { type: "new" }>["what"], keywords: string, shortcut?: string): Command => ({
+    id: `new-${what}`,
+    title: `New ${what}`,
+    keywords: `new create ${keywords}`,
+    shortcut,
+    group: "Library",
+    enabled: always,
+    run: (c) => c.actions.library({ type: "new", what }),
   });
 
   const activeKnown = ctx.environments.some((e) => e.id === ctx.activeEnvId);
@@ -96,20 +105,21 @@ export function buildCommands(ctx: Pick<CommandCtx, "environments" | "activeEnvI
     : [];
 
   return [
-    section("go-requests", "requests", "Go to Requests"),
-    section("go-testing", "testing", "Go to Testing"),
-    section("go-flows", "flows", "Go to Flows"),
-    section("go-tools", "tools", "Go to Tools"),
-    section("go-runs", "runs", "Go to Runs"),
-    { id: "send", title: "Send request", keywords: "run request send", shortcut: shortcutKeys("send"), group: "Request", enabled: inRequests, run: (c) => c.actions.requests({ type: "send" }) },
-    { id: "run-csv", title: "Run with CSV…", keywords: "batch csv rows data run", group: "Request", enabled: inRequests, run: (c) => c.actions.requests({ type: "open-batch" }) },
-    { id: "new-request", title: "New request", keywords: "new tab untitled create request", shortcut: shortcutKeys("new-request"), group: "Request", enabled: inRequests, run: (c) => c.actions.requests({ type: "new-request" }) },
-    { id: "new-collection", title: "New collection", keywords: "new create collection folder", group: "Request", enabled: always, run: (c) => c.actions.requests({ type: "new-collection" }) },
-    { id: IMPORT_COMMAND_ID, title: "Import…", keywords: "import postman insomnia bruno env dotenv file collection environment open drop", group: "Request", enabled: always, run: (c) => c.actions.openImport() },
-    { id: "new-tool", title: "New tool", keywords: "new create tool lookup page", group: "Request", enabled: always, run: (c) => c.actions.newTool() },
-    { id: CURL_COMMAND_ID, title: "Import from cURL…", keywords: "curl paste import command", group: "Request", enabled: always, run: (c) => c.actions.requests({ type: "import-curl" }) },
-    { id: "export-workspace", title: "Export workspace…", keywords: "export save backup download file", group: "Request", enabled: always, run: (c) => c.actions.requests({ type: "export-workspace" }) },
-    { id: "clear-history", title: "Clear history", keywords: "clear history delete remove sent", group: "Request", enabled: inRequests, run: (c) => c.actions.requests({ type: "clear-history" }) },
+    goTo("library"),
+    goTo("runs"),
+    { id: "send", title: "Send request", keywords: "run request send", shortcut: shortcutKeys("send"), group: "Library", enabled: onRequest, run: (c) => c.actions.library({ type: "send" }) },
+    { id: "run-csv", title: "Run with CSV…", keywords: "batch csv rows data run", group: "Library", enabled: onRequest, run: (c) => c.actions.library({ type: "open-batch" }) },
+    make("request", "tab untitled", shortcutKeys("new-request")),
+    make("collection", "folder"),
+    make("suite", "test tests testing"),
+    make("flow", "chain canvas steps"),
+    make("tool", "lookup page"),
+    make("project", "group"),
+    { id: IMPORT_COMMAND_ID, title: "Import…", keywords: "import postman insomnia bruno env dotenv file collection environment open drop", group: "Library", enabled: always, run: (c) => c.actions.openImport() },
+    { id: CURL_COMMAND_ID, title: "Import from cURL…", keywords: "curl paste import command", group: "Library", enabled: always, run: (c) => c.actions.library({ type: "import-curl" }) },
+    { id: "export-workspace", title: "Export workspace…", keywords: "export save backup download file", group: "Library", enabled: always, run: (c) => c.actions.library({ type: "export-workspace" }) },
+    { id: "clear-history", title: "Clear history", keywords: "clear history delete remove sent", group: "Library", enabled: always, run: (c) => c.actions.library({ type: "clear-history" }) },
+    { id: "edit-environments", title: "Edit environments…", keywords: "env environment variables add new manage", group: "Environment", enabled: always, run: (c) => c.actions.editEnvironments() },
     ...(envs.length > 0
       ? [{ id: "switch-environment", title: "Switch environment…", keywords: "env environment change pick", group: "Environment", enabled: always, run: () => ({ query: ENV_MENU_QUERY }) } satisfies Command]
       : []),

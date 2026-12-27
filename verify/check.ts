@@ -45,9 +45,13 @@ export class App {
     private readonly shots: string,
   ) {}
 
-  /** The section on screen. The others stay mounted but hidden, so look for controls in here. */
+  /** The top bar and the page on screen, without the side panels, the status bar and the dialogs of the window. */
   get root() {
-    return this.page.locator(".root-section:not([hidden])");
+    return this.page.locator(".root-sections");
+  }
+  /** The tree of saved items at the left of the Library. */
+  get sidebar() {
+    return this.page.getByRole("complementary", { name: "Library" });
   }
   /** Replaces what is stored, then starts the app. */
   async open(seed: Seed = {}) {
@@ -63,8 +67,24 @@ export class App {
     await this.page.goto(`${APP}/`);
     await expect(this.root).toBeVisible();
   }
+  async goTo(name: "Library" | "Runs") {
+    await this.page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  }
+  /** The tab of a request, a suite, a flow or a tool in the Library: the one on screen, else one that is open, else the first saved one. */
   async section(name: "Requests" | "Testing" | "Flows" | "Tools") {
-    await this.page.locator("footer").getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    await this.goTo("Library");
+    const kind = { Requests: "request", Testing: "suite", Flows: "flow", Tools: "tool" }[name];
+    const editor = this.page.locator({ request: "#request-panel, .full-view", suite: ".testing-mode", flow: ".flows-layout", tool: ".tools-layout" }[kind]!);
+    if (await editor.first().isVisible()) return;
+    const tabs = this.page.getByRole("tablist", { name: "Open tabs" });
+    const tab = tabs.locator(kind === "request" ? '[data-tab-id]:not([data-tab-id*=":"])' : `[data-tab-id^="${kind}:"]`).first();
+    if ((await tabs.count()) > 0 && (await tab.count()) > 0) await tab.click();
+    else if (kind === "request") await this.page.keyboard.press("Control+t");
+    else {
+      if (!(await this.sidebar.isVisible())) await this.page.keyboard.press("Control+b");
+      await this.sidebar.locator(`[data-kind="${kind}"] .tree-main`).first().click();
+    }
+    await expect(editor.first()).toBeVisible();
   }
   /** Runs a command from Quick open. */
   async command(name: string) {

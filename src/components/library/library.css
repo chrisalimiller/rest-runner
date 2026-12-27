@@ -1,0 +1,248 @@
+/* The Library: the sidebar with its tree at the left, the open tabs and one editor. Colors come from the tokens in styles.css. */
+
+/* ---------- Page ---------- */
+.library-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.item-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* It only takes the focus when nothing else on the page can. */
+.item-panel:focus-visible,
+#request-panel:focus-visible {
+  outline: 2px solid var(--accent-fg);
+  outline-offset: -2px;
+}
+
+/* ---------- Sidebar ---------- */
+.library-sidebar {
+  flex: none;
+  width: var(--side-w, 264px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-inset);
+  border-right: 1px solid var(--border-muted);
+}
+
+/* Narrow windows: it floats over the editors with a scrim instead of squeezing them. */
+.library-sidebar.overlay {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  border-right-color: var(--border);
+  box-shadow: 16px 0 32px var(--shadow-pop);
+}
+
+.library-side-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px 8px 12px;
+}
+
+.side-search {
+  flex: 1;
+  min-width: 0;
+  height: calc(32px * var(--ui-scale));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: var(--r-md);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--muted);
+}
+
+.side-search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.side-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.side-search input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.library-sidebar .side-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 8px 12px;
+}
+
+.side-note {
+  margin: 0;
+  padding: 8px 10px;
+}
+
+.library-sidebar .side-foot {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.library-sidebar .side-foot button {
+  white-space: nowrap;
+}
+
+.library-sidebar .side-foot .overflow-menu {
+  flex: 1;
+  display: flex;
+}
+
+.library-new {
+  flex: 1;
+}
+
+/* ---------- Tree ---------- */
+.library-tree .tree-row.project .tree-label {
+  font-weight: 600;
+}
+
+/* Space between projects, not above the first. */
+.library-tree .tree.root > li[data-kind="project"] + li[data-kind="project"] {
+  margin-top: 12px;
+}
+
+.library-tree .tree-row.active {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-weight: 500;
+}
+
+/* Every kind has its mark in the column of the methods, so all names start on one line. */
+.library-tree .tree-row:is(.suite, .flow, .tool) .tree-icon {
+  margin-right: 25px;
+}
+
+.tree-result,
+.tree-next,
+.tree-lock {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.tree-lock {
+  color: var(--lock);
+}
+
+.tree-result.tone-ok {
+  color: var(--ok);
+}
+
+.tree-result.tone-bad {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.tree-row.menu-open .tree-result,
+.tree-row:hover .tree-result {
+  margin-right: 2px;
+}
+
+.tree-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: -2px 0 4px 24px;
+  color: var(--warn);
+  line-height: 1.3;
+}
+
+.menu button.separated {
+  margin-top: 5px;
+  position: relative;
+}
+
+.menu button.separated::before {
+  content: "";
+  position: absolute;
+  inset: -3px -4px auto;
+  border-top: 1px solid var(--border-muted);
+}
+
+.menu button:disabled:not(.menu-note) {
+  color: var(--faint);
+  background: transparent;
+  cursor: default;
+}
+
+/* ---------- Earlier runs and recent lookups, from a button in an editor ---------- */
+.popover-host {
+  position: relative;
+  display: inline-flex;
+}
+
+.popover-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 50;
+  width: min(340px, calc(100vw - 32px));
+  max-height: min(60vh, 420px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: var(--bg-overlay);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: 0 8px 24px var(--shadow-md);
+  text-align: left;
+}
+
+.popover-rows {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.popover-rows .nav-row {
+  flex: none;
+  width: 100%;
+}
+
+.popover-foot {
+  flex: none;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.popover-foot > .link-btn {
+  margin: 0 8px 4px;
+}

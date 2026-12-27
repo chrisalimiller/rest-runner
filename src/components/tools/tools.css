@@ -4,15 +4,11 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--nav-w, 240px) minmax(0, 1fr);
-}
-
-.tools-layout.nav-collapsed {
-  --nav-w: 40px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .tools-mode {
-  margin-left: 12px;
   flex: none;
 }
 
@@ -27,17 +23,15 @@
   container-name: tool-pane;
 }
 
-.tool-tab-actions {
-  position: absolute;
-  top: 12px;
-  right: 16px;
-  z-index: 2;
+.tool-bar {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
+  padding: 8px 20px 0;
 }
 
-.tool-tab-actions .notice {
+.tool-bar .notice {
   color: var(--muted);
   max-width: 280px;
   overflow: hidden;
@@ -54,7 +48,7 @@
 }
 
 .tool-head {
-  padding: 16px 56px 0 20px;
+  padding: 16px 20px 0;
 }
 
 .tool-title h2 {
@@ -937,24 +931,6 @@
   }
 }
 
-/* Sidebar */
-.tools-layout .nav-group-head .sidebar-actions :is(.link-btn, .icon-btn),
-.tools-compact-actions > .link-btn,
-.tools-compact-actions .recent-toggle,
-.tools-layout > .runbook-nav.collapsed .icon-btn {
-  position: relative;
-}
-
-.tools-layout .nav-group-head .sidebar-actions :is(.link-btn, .icon-btn)::after,
-.tools-compact-actions > .link-btn::after,
-.tools-compact-actions .recent-toggle::after,
-.tools-layout > .runbook-nav.collapsed .icon-btn::after {
-  content: "";
-  position: absolute;
-  inset-block: min(0px, calc((100% - 25px) / 2));
-  inset-inline: min(0px, calc((100% - 25px) / 2));
-}
-
 .tool-keep {
   display: flex;
   align-items: center;
@@ -967,73 +943,10 @@
   padding: 0 8px 6px 32px;
 }
 
-.tools-recent-menu {
-  position: relative;
-}
-
-.tools-compact-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.tools-compact-actions > .link-btn,
-.tools-compact-actions .recent-toggle {
-  padding-inline: 0;
-}
-
-.tools-recent-panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 150;
-  width: min(320px, calc(100vw - 32px));
-  max-height: min(60vh, 420px);
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px;
-  background: var(--bg-overlay);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  box-shadow: 0 8px 24px var(--shadow-md);
-}
-
-.tools-recent-panel > * {
-  flex-shrink: 0;
-}
-
-.tools-recent-clear {
-  align-self: flex-start;
-  min-height: 24px;
-  margin-top: 6px;
-}
-
-.tools-dev {
-  margin-top: 16px;
-}
-
 .tool-build-placeholder {
   align-items: center;
   justify-content: center;
   text-align: center;
-}
-
-/* Matches the app's sidebar-overlay breakpoint (SIDEBAR_OVERLAY_BELOW in App.tsx). */
-@media (max-width: 1099px) {
-  .tools-mode-root .topbar > .switcher {
-    min-width: 94px;
-  }
-
-  .tools-mode-root .title-switcher-btn > svg {
-    flex: none;
-  }
-
-  .tools-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-  }
 }
 
 /* Under 720px of tool width, every block stacks to full width in source order; nothing scrolls sideways. */
@@ -1185,36 +1098,4 @@
 
 .tool-input [aria-invalid="true"] {
   border-color: var(--bad, currentColor);
-}
-
-.tool-row-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  text-align: left;
-}
-
-.tool-row-env {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.tool-row-env.locked {
-  color: var(--lock);
-}
-
-.tool-row-env > span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tools-layout .nav-row.tool-row {
-  flex: none;
-  height: auto;
-  padding-block: 4px;
 }

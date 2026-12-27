@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { newCollection, newFolder, requestNode, type Collection } from "./collections";
 import { newRequest } from "./defaults";
 import { newFlow, newNode } from "./flows/flows";
-import type { FlowRunSummary } from "./flows/types";
-import { collectionItems, flowItems, flowRunItems, fuzzyScore, historyItems, KIND_ORDER, readableUrl, searchQuickOpen, suiteItems, toolItems, type QuickItem } from "./quickOpen";
+import type { StoredRun } from "./runs/record";
+import { collectionItems, flowItems, fuzzyScore, historyItems, KIND_ORDER, readableUrl, runItems, searchQuickOpen, suiteItems, toolItems, type QuickItem } from "./quickOpen";
 import { buildCommands, commandItems, type CommandCtx } from "./commands";
 import { newSuite, newTestCase } from "./testing/suites";
 import { newCall, newTool } from "./tools/tools";
@@ -55,68 +55,67 @@ describe("searchQuickOpen", () => {
   ];
 
   it("groups by type in the given order, best match first", () => {
-    const groups = searchQuickOpen(items, "ticket", KIND_ORDER.requests);
-    expect(groups.map((g) => g.kind)).toEqual(["request", "example", "history", "suite", "case"]);
+    const groups = searchQuickOpen(items, "ticket", KIND_ORDER);
+    expect(groups.map((g) => g.kind)).toEqual(["request", "example", "suite", "case", "history"]);
     expect(groups[0].items.map((i) => i.title).sort()).toEqual(["Create ticket", "Get ticket"]);
-    expect(searchQuickOpen(items, "create", KIND_ORDER.requests)[0].items[0].title).toBe("Create ticket");
-    expect(searchQuickOpen(items, "ticket", KIND_ORDER.testing)[0].kind).toBe("suite");
+    expect(searchQuickOpen(items, "create", KIND_ORDER)[0].items[0].title).toBe("Create ticket");
   });
 
   it("drops groups with no match", () => {
-    expect(searchQuickOpen(items, "health", KIND_ORDER.requests).map((g) => g.kind)).toEqual(["request", "history"]);
-    expect(searchQuickOpen(items, "zzzz", KIND_ORDER.requests)).toEqual([]);
+    expect(searchQuickOpen(items, "health", KIND_ORDER).map((g) => g.kind)).toEqual(["request", "history"]);
+    expect(searchQuickOpen(items, "zzzz", KIND_ORDER)).toEqual([]);
   });
 
   it("shows recent items first with no query", () => {
-    const history = searchQuickOpen(items, "", KIND_ORDER.requests).find((g) => g.kind === "history");
+    const history = searchQuickOpen(items, "", KIND_ORDER).find((g) => g.kind === "history");
     expect(history?.items.map((i) => i.id)).toEqual(["h2", "h1"]);
   });
 
   it("caps each group", () => {
-    expect(searchQuickOpen(items, "", KIND_ORDER.requests, 1).every((g) => g.items.length === 1)).toBe(true);
+    expect(searchQuickOpen(items, "", KIND_ORDER, 1).every((g) => g.items.length === 1)).toBe(true);
   });
 });
 
 describe("tool items", () => {
-  it("lists tools, finds them from any section and the New tool command runs", () => {
+  it("lists tools, finds them and the New tool command runs", () => {
     const t = { ...newTool("Subscriber 360"), calls: [newCall("r", "A"), newCall("r", "B")] };
     expect(toolItems([t])).toEqual([{ kind: "tool", id: t.id, title: "Subscriber 360", detail: "2 calls" }]);
-    for (const mode of ["requests", "testing", "flows", "tools"] as const) {
-      const groups = searchQuickOpen(toolItems([t]), "subscr", KIND_ORDER[mode]);
-      expect(groups.map((g) => g.label)).toEqual(["Tools"]);
-    }
-    expect(KIND_ORDER.tools[1]).toBe("tool");
+    expect(searchQuickOpen(toolItems([t]), "subscr", KIND_ORDER).map((g) => g.label)).toEqual(["Tools"]);
     const newToolSpy = vi.fn();
-    const ctx: CommandCtx = { section: "requests", environments: [], activeEnvId: null, theme: "dark", density: "default", actions: { newTool: newToolSpy } as never };
+    const ctx: CommandCtx = { page: "runs", showsRequest: false, environments: [], activeEnvId: null, theme: "dark", density: "default", actions: { library: newToolSpy } as never };
     const cmd = buildCommands(ctx).find((c) => c.id === "new-tool");
     expect(cmd?.title).toBe("New tool");
     cmd?.run(ctx);
-    expect(newToolSpy).toHaveBeenCalledOnce();
-    expect(searchQuickOpen(commandItems(buildCommands(ctx), ctx), ">new t", KIND_ORDER.tools)[0].items[0].id).toBe("new-tool");
+    expect(newToolSpy).toHaveBeenCalledWith({ type: "new", what: "tool" });
+    expect(searchQuickOpen(commandItems(buildCommands(ctx), ctx), ">new t", KIND_ORDER)[0].items[0].id).toBe("new-tool");
   });
 });
 
 describe("flow items", () => {
-  it("lists flows with their step count and flow runs with their result", () => {
+  it("lists flows with their step count", () => {
     const f = newFlow("Nightly smoke");
     f.nodes.push(newNode("schedule"), newNode("run-suite"), newNode("note"));
     expect(flowItems([f])).toEqual([{ kind: "flow", id: f.id, title: "Nightly smoke", detail: "1 step" }]);
-    const run: FlowRunSummary = {
-      id: "r1",
-      kind: "flow",
-      flowId: f.id,
-      flowName: "Nightly smoke",
-      startedAt: "2026-10-25T09:00:00.000Z",
-      finishedAt: "2026-10-25T09:00:05.000Z",
-      trigger: "node-1",
-      end: "failed",
-      steps: 3,
-      passedSteps: 1,
-      failedSteps: 1,
-    };
-    expect(flowRunItems([run])[0]).toMatchObject({ kind: "flow-run", title: "Nightly smoke", detail: "failed · 1 passed, 1 failed · scheduled" });
-    const groups = searchQuickOpen([...flowItems([f]), ...flowRunItems([run])], "night", KIND_ORDER.flows);
-    expect(groups.map((g) => g.kind)).toEqual(["flow", "flow-run"]);
+  });
+});
+
+describe("run items", () => {
+  const run = (id: string, startedAt: string, subject: StoredRun["summary"]["subject"], failed: number): StoredRun =>
+    ({ id, startedAt, summary: { subject, state: { at: "ended", how: "completed", finishedAt: startedAt }, counts: { unit: "steps", planned: 3, passed: 3 - failed, failed } } }) as unknown as StoredRun;
+
+  it("lists the runs of every kind in one group, the latest first, and leaves single sends to History", () => {
+    const flow = newFlow("Nightly smoke");
+    const items = runItems([
+      run("r1", "2026-10-25T09:00:00.000Z", { kind: "flow", flowId: flow.id, name: "Nightly smoke" } as never, 1),
+      run("r2", "2026-10-26T09:00:00.000Z", { kind: "suite", suiteId: "s", name: "Nightly checks" } as never, 0),
+      run("r3", "2026-10-27T09:00:00.000Z", { kind: "send", name: "Nightly ping" } as never, 0),
+    ]);
+    expect(items.map((i) => [i.kind, i.id, i.title])).toEqual([["run", "r1", "Nightly smoke"], ["run", "r2", "Nightly checks"]]);
+    expect(items[0].detail).toMatch(/^Flow run · Completed 3 steps \(handled 1 failure\) · /);
+    expect(items[1].detail).toMatch(/^Suite run · All 3 steps passed · /);
+    const groups = searchQuickOpen([...flowItems([flow]), ...items], "", KIND_ORDER);
+    expect(groups.map((g) => [g.label, g.items.length])).toEqual([["Flows", 1], ["Runs", 2]]);
+    expect(groups[1].items[0].id).toBe("r2");
   });
 });
 
@@ -138,7 +137,7 @@ describe("history items", () => {
 
   it("still find history by URL", () => {
     const items = historyItems([{ id: "h3", method: "GET", url: "https://api.x/tickets/42", status: 200, sentAt: "2026-10-22T10:00:00Z", def: { ...newRequest(), name: "Get ticket" } }]);
-    expect(searchQuickOpen(items, "tickets/42", KIND_ORDER.requests)[0].items[0].id).toBe("h3");
+    expect(searchQuickOpen(items, "tickets/42", KIND_ORDER)[0].items[0].id).toBe("h3");
   });
 });
 
@@ -150,7 +149,8 @@ describe("readableUrl", () => {
 });
 
 const ctx: CommandCtx = {
-  section: "requests",
+  page: "library",
+  showsRequest: true,
   environments: [{ id: "e1", name: "Staging" }],
   activeEnvId: null,
   theme: "system",
@@ -160,11 +160,11 @@ const ctx: CommandCtx = {
 
 describe("command items", () => {
   const items = [...commandItems(buildCommands(ctx), ctx), ...collectionItems(sampleCollections())];
-  const kinds = (q: string) => searchQuickOpen(items, q, KIND_ORDER.requests).map((g) => g.kind);
+  const kinds = (q: string) => searchQuickOpen(items, q, KIND_ORDER).map((g) => g.kind);
 
   it("are found by curl, paste or import, and come first when no request is named that", () => {
     for (const q of ["curl", "cu", "paste", "Import from"]) {
-      const groups = searchQuickOpen(items, q, KIND_ORDER.requests);
+      const groups = searchQuickOpen(items, q, KIND_ORDER);
       expect(groups[0]).toMatchObject({ kind: "command", label: "Commands" });
       expect(groups[0].items[0].title).toBe("Import from cURL…");
     }
@@ -172,18 +172,18 @@ describe("command items", () => {
 
   it("finds the unified Import command by import or postman", () => {
     for (const q of ["import", "postman", "insomnia", "env"]) {
-      const groups = searchQuickOpen(items, q, KIND_ORDER.requests);
+      const groups = searchQuickOpen(items, q, KIND_ORDER);
       expect(groups[0].kind).toBe("command");
       expect(groups[0].items.map((i) => i.title)).toContain("Import…");
     }
-    expect(searchQuickOpen(items, "import", KIND_ORDER.requests)[0].items[0].title).toBe("Import…");
+    expect(searchQuickOpen(items, "import", KIND_ORDER)[0].items[0].title).toBe("Import…");
   });
 
   it("come after the other groups with no query, and after a request whose title contains the query", () => {
     expect(kinds("").at(-1)).toBe("command");
     expect(kinds("ticket")).not.toContain("command");
     const withName = [...items, { kind: "request" as const, id: "x", title: "Send invoice", detail: "" }];
-    const groups = searchQuickOpen(withName, "send", KIND_ORDER.requests);
+    const groups = searchQuickOpen(withName, "send", KIND_ORDER);
     expect(groups[0].kind).toBe("request");
     expect(groups.at(-1)?.kind).toBe("command");
   });
@@ -193,17 +193,17 @@ describe("command items", () => {
   });
 
   it("with a leading > show only commands, all of them when nothing follows", () => {
-    const all = searchQuickOpen(items, ">", KIND_ORDER.requests);
+    const all = searchQuickOpen(items, ">", KIND_ORDER);
     expect(all).toHaveLength(1);
     expect(all[0].items.length).toBe(items.filter((i) => i.kind === "command").length);
-    const dark = searchQuickOpen(items, "> dark", KIND_ORDER.requests);
+    const dark = searchQuickOpen(items, "> dark", KIND_ORDER);
     expect(dark).toHaveLength(1);
     expect(dark[0].items[0].title).toBe("Appearance: Dark");
-    expect(searchQuickOpen(items, ">zzzz", KIND_ORDER.requests)).toEqual([]);
+    expect(searchQuickOpen(items, ">zzzz", KIND_ORDER)).toEqual([]);
   });
 
   it("find environments by name after the Environment: prefix", () => {
-    const titles = searchQuickOpen(items, ">Environment: ", KIND_ORDER.requests)[0].items.map((i) => i.title);
+    const titles = searchQuickOpen(items, ">Environment: ", KIND_ORDER)[0].items.map((i) => i.title);
     expect(titles).toEqual(["Environment: None", "Environment: Staging"]);
   });
 });
@@ -214,7 +214,7 @@ describe("command palette matching", () => {
       ["Settings and about…", "settings preferences about update upgrade"],
       ["Import from cURL…", "curl paste import command"],
       ["Send request", "run request send"],
-      ["Go to Testing", "switch go section mode testing"],
+      ["Go to Runs", "switch go page runs"],
       ["Export workspace…", "export save backup download file"],
       ["Clear history", "clear history delete remove sent"],
       ["Environment: Staging", "env environment switch"],
@@ -222,7 +222,7 @@ describe("command palette matching", () => {
       ["Display density: Comfortable", "display density compact comfortable spacing size text rows"],
     ] as const
   ).map(([title, keywords], i) => ({ kind: "command", id: `c${i}`, title, detail: "", keywords }));
-  const titles = (q: string) => searchQuickOpen(items, q, KIND_ORDER.requests).flatMap((g) => g.items.map((i) => i.title));
+  const titles = (q: string) => searchQuickOpen(items, q, KIND_ORDER).flatMap((g) => g.items.map((i) => i.title));
 
   it(">send lists Send request and nothing unrelated", () => {
     expect(titles(">send")).toEqual(["Send request"]);
@@ -231,7 +231,7 @@ describe("command palette matching", () => {
     expect(titles(">import")[0]).toBe("Import from cURL…");
   });
   it("still allows a short abbreviation of a title", () => {
-    expect(titles(">gt")).toEqual(["Go to Testing"]);
+    expect(titles(">gtr")).toEqual(["Go to Runs"]);
   });
   it("matches several words one by one", () => {
     expect(titles(">env staging")).toEqual(["Environment: Staging"]);

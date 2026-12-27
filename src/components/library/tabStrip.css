@@ -1,4 +1,4 @@
-/* Open-request tabs, directly under the top bar. */
+/* The tabs of everything that is open, above the editor. */
 .rtab-bar {
   flex: none;
   height: calc(44px * var(--ui-scale));
@@ -148,6 +148,16 @@
 
 .rtab-method {
   flex: none;
+}
+
+.rtab-kind {
+  flex: none;
+  display: inline-flex;
+  color: var(--muted);
+}
+
+.rtab-wrap.on .rtab-kind {
+  color: var(--text);
 }
 
 .rtab-name {

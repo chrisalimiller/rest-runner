@@ -40,19 +40,3 @@ export function filterCollections(collections: Collection[], query: string): Col
   }
   return out;
 }
-
-/** Every collection, folder and request id in the tree, so a filtered tree can be shown fully open. */
-export function allNodeIds(collections: Collection[]): Set<string> {
-  const ids = new Set<string>();
-  const walk = (list: TreeNode[]) => {
-    for (const node of list) {
-      ids.add(node.id);
-      if (node.kind === "folder") walk(node.items);
-    }
-  };
-  for (const collection of collections) {
-    ids.add(collection.id);
-    walk(collection.items);
-  }
-  return ids;
-}

@@ -8,7 +8,6 @@ import { sendRequest } from "../../http";
 import { usableSecrets } from "../../redactStorage";
 import { captureRunEnvironment, captureRunValues, type RunEnvironment } from "../../runEnvironment";
 import { storedSecrets } from "../../secrets";
-import { setSectionStatus } from "../../sectionStatus";
 import { savedResult } from "../../testing/testRun";
 import { flowRecord, itemKey, type KeyedItem, type RunCounts, type RunHead } from "../record";
 import { runSaved, type RunJob } from "../registry";
@@ -116,7 +115,6 @@ export function flowJob(flow: Flow, env: Environment | null, { entryNodeId, only
         const { end: how, endReason, passedSteps, failedSteps } = run;
         Object.assign(live, { running: false, runningNodeIds: [], finishedAt: Date.parse(run.finishedAt), end: how, endReason, passedSteps, failedSteps } satisfies Partial<FlowView>);
         end(now());
-        setSectionStatus("flows", { failed: how === "failed" ? Math.max(1, failedSteps) : 0, unseen: true });
         try {
           await writer!.finish(flowRecord(run).head);
           live.runId = id;
@@ -129,7 +127,6 @@ export function flowJob(flow: Flow, env: Environment | null, { entryNodeId, only
         const error = e instanceof FlowNotRunnableError ? `The flow can't start: ${e.message}` : `The flow stopped with an error: ${messageOf(e)}`;
         Object.assign(live, { running: false, runningNodeIds: [], error } satisfies Partial<FlowView>);
         end(now());
-        setSectionStatus("flows", { failed: 1, unseen: true });
         const cut = writer as RunWriter | null;
         await cut?.finish(flowRecord(head).head, { at: "broken", finishedAt: new Date().toISOString(), error }).then(() => runSaved("flow"), () => {});
       }

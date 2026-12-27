@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { draggedColumnWidth, fittedColumnWidth, flowPanelWidth, LAST_RUN_STACKS_AT, lastRunColumnWidth } from "./columnWidth";
+import { draggedColumnWidth, fittedColumnWidth, flowPanelWidth } from "./columnWidth";
 
 it("commits a drag only when the fitted width differs from the starting width", () => {
   expect(draggedColumnWidth(352, 352)).toBeUndefined();
@@ -27,16 +27,10 @@ describe("fitted column widths", () => {
   });
 });
 
-describe("Testing's Last run column", () => {
-  it("is reserved only while the section has room for it beside the suite", () => {
-    expect(lastRunColumnWidth(960)).toBe(0);
-    expect(lastRunColumnWidth(LAST_RUN_STACKS_AT)).toBe(0);
-    expect(lastRunColumnWidth(LAST_RUN_STACKS_AT + 1)).toBe(280);
-  });
-
-  it("stacks in CSS at the same section width, not the window's", () => {
+describe("the Last run column of a suite", () => {
+  it("stacks by the width of the editor, not of the window", () => {
     const css = readFileSync("src/layout.css", "utf8");
-    expect(css).toContain(`@container testing (max-width: ${LAST_RUN_STACKS_AT}px)`);
+    expect(css).toMatch(/@container testing \(max-width: \d+px\) \{\s*\.runbook \{/);
     expect(css).not.toMatch(/@media[^{]*\{\s*\.(runbook|last-run)\b/);
   });
 });

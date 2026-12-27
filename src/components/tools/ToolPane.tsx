@@ -1,4 +1,4 @@
-import { changeTools, forgetTool, lookUp, patchTool, readRecents, recordMetrics, runToolSample, saveDraft, sendingTo, setDraft, shareFor, toolFromPick, toolViews, type ToolView } from "../../lib/tools/toolView";
+import { lookUp, patchTool, readRecents, recordMetrics, removeLookupsWithUndo, runToolSample, saveDraft, saveTool, sendingTo, setDraft, shareFor, toolFromPick, toolViews, type ToolView } from "../../lib/tools/toolView";
 import { exportTools } from "../../lib/library/exports";
 import { useItemState, useNoticeTimer } from "../useItemState";
 import type { Environment } from "../../lib/environments";
@@ -7,12 +7,11 @@ import { getActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/active
 import { guardFor, loadEnvironments } from "../../lib/environments";
 import { resolveToolEnvironment, type EnvironmentDeps } from "../../lib/tools/environment";
 import type { RequestLookup } from "../../lib/flows/flows";
-import { libraryStore, useLibrary } from "../../lib/library/libraryStore";
+import { useLibrary } from "../../lib/library/libraryStore";
 import { sendRequest } from "../../lib/http";
 import { requestScriptRunner } from "../../lib/requestScripts";
 import { saveTextFile } from "../../lib/saveFile";
 import { storedSecrets } from "../../lib/secrets";
-import { reinsert, removeById } from "../../lib/listUndo";
 import { requestLookup, type PickableRequest } from "../../lib/testing/requestSources";
 import { connectSuggestion, isDirty } from "../../lib/tools/builder";
 import { canRetryAlone, writeCallGuard, type WriteGuard } from "../../lib/tools/engine";
@@ -34,6 +33,7 @@ import { useToast } from "../shell/Toast";
 import { useProductionConfirm } from "../shell/ConfirmProductionDialog";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { EnvironmentBar, environmentLabel } from "./EnvironmentBar";
+import { RecentLookups } from "./RecentLookups";
 import { ToolBuild, type StarterHints } from "./ToolBuild";
 import { ToolUse } from "./ToolUse";
 import { useAutoRefresh, useDocumentVisible, useToolSession } from "./useToolSession";
@@ -46,19 +46,18 @@ interface Props {
   active: boolean;
   /** Build mode, which edits the tool; Use mode runs it. */
   building: boolean;
-  onBuilding: (building: boolean) => void;
+  /** Leaving Build asks about changes first; `then` runs once it was left. */
+  onBuilding: (building: boolean, then?: () => void) => void;
   environments: Environment[];
   onOpenRequest: (id: string) => void;
-  /** Shows the tool again after Undo of its delete. */
-  onOpenTool: (id: string) => void;
-  onDeleted: () => void;
+  onDelete: () => void;
 }
 
 /**
  * One tool: a small lookup page. Use mode runs it and shows its blocks; Build mode edits it. The tool follows the app's environment or is
  * locked to one (see resolveToolEnvironment). Its lookup session and its unsaved edits live outside the page, so both go on while another tab is open.
  */
-export function ToolPane({ tool, active, building, onBuilding, environments, onOpenRequest, onOpenTool, onDeleted }: Props) {
+export function ToolPane({ tool, active, building, onBuilding, environments, onOpenRequest, onDelete }: Props) {
   const collections = useLibrary("collections", active);
   const findRequest = useMemo(() => requestLookup(collections), [collections]);
   const view = useItemState(toolViews, tool.id);
@@ -293,23 +292,6 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
     runSample(draft ?? tool);
   }, [building, view.sampleWaits]);
 
-  const deleteTool = () => {
-    const taken = removeById(libraryStore.get().tools, tool.id);
-    if (!taken) return;
-    changeTools((now) => ({ ...now, tools: now.tools.filter((t) => t.id !== tool.id) }));
-    const end = forgetTool(tool.id);
-    onDeleted();
-    toast.show({
-      message: `Deleted the tool "${tool.name || "(unnamed)"}"`,
-      onUndo: () => {
-        end(true);
-        changeTools((now) => ({ ...now, tools: reinsert(now.tools, taken.item, taken.index) }));
-        onOpenTool(taken.item.id);
-      },
-      onExpire: () => end(false),
-    });
-  };
-
   const changeLock = (environment: ToolEnvironment) => patchTool(tool.id, (t) => ({ ...t, settings: { ...t.settings, environment } }));
   /** The Refresh choice in the Use header. */
   const changeRefresh = (refresh: ToolRefresh | undefined) => patchTool(tool.id, (t) => withRefresh(t, refresh));
@@ -393,18 +375,41 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
 
   return (
     <div className="tool-pane">
-      <div className="tool-tab-actions">
+      <div className="tool-bar">
+        <div className="segmented tools-mode" role="radiogroup" aria-label="Tool mode">
+          {(["use", "build"] as const).map((m) => {
+            const on = building === (m === "build");
+            return (
+              <button key={m} role="radio" aria-checked={on} className={on ? "on" : ""} onClick={() => {
+                  if (on) return;
+                  set({ buildSelect: null });
+                  onBuilding(m === "build");
+                }}>
+                {m === "use" ? "Use" : "Build"}
+              </button>
+            );
+          })}
+        </div>
+        <span className="flex-gap" />
         {notice && (
           <span className="small notice" role="status" title={notice}>
             {notice}
           </span>
         )}
+        <RecentLookups
+          recents={view.recents}
+          activeId={state.recordId}
+          onOpen={(record) => onBuilding(false, () => session.show(record, environments, on.usable ? (environment?.id ?? null) : undefined))}
+          onClear={() => removeLookupsWithUndo(tool.id, false, toast.show)}
+          keeps={tool.settings.keepHistory}
+          onKeep={(keepHistory) => saveTool({ ...tool, settings: { ...tool.settings, keepHistory } }, toast.show)}
+        />
         <OverflowMenu
           label="Tool actions"
           items={[
             { label: "Export tool", icon: <ExportIcon />, onSelect: () => exportThis(), title: "Save this tool, with the saved requests it uses and the names (never the values) of the environment variables it needs, to a file. Unsaved Build edits are not included." },
             { label: "Export with sample answers", icon: <ExportIcon />, onSelect: () => exportThis(true), title: "Also include the last successful answer of each call, with secrets masked, so the blocks have something to show on import." },
-            { label: "Delete tool", icon: <TrashIcon />, onSelect: deleteTool, danger: true, disabled: state.running || state.recording, title: state.running || state.recording ? "Stop the lookup first" : "Its recent lookups are removed too" },
+            { label: "Delete tool", icon: <TrashIcon />, onSelect: onDelete, danger: true, disabled: state.running || state.recording, title: state.running || state.recording ? "Stop the lookup first" : "Its recent lookups are removed too" },
           ]}
         />
       </div>

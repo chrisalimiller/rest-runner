@@ -9,7 +9,7 @@ import { deleteWarning } from "../../lib/tools/usage";
 import { Modal } from "../shell/Modal";
 import {
 updateTabDef
-} from "../../lib/requestTabs";
+} from "../../lib/library/tabs";
 import { planExample, planInsert, resolveDest } from "../../lib/requestSaves";
 import "../panelsSidebarMotion.css";
 

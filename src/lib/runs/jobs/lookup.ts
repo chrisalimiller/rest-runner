@@ -1,6 +1,5 @@
 import { sendRequest } from "../../http";
 import { captureRunValues } from "../../runEnvironment";
-import { setSectionStatus } from "../../sectionStatus";
 import type { EnvironmentDeps } from "../../tools/environment";
 import { resolveInputs } from "../../tools/inputs";
 import { lookupListings, saveLookup, trimLookup } from "../../tools/lookupStore";
@@ -64,8 +63,6 @@ export function lookupJob(tool: Tool, { environment: env, ...environment }: Envi
           save: async (record, keepHistory) => {
             // The answers are in, so the tool is free again while they are being saved.
             end(view);
-            const problems = failed(record);
-            setSectionStatus("tools", { failed: problems, unseen: problems > 0 });
             // The whole lookup takes the place of its parts: only now is it known which bodies are too much.
             await writer?.discard();
             if (await saveLookup(record, keepHistory, values)) runSaved("lookup");

@@ -30,13 +30,15 @@ interface Props {
   trigger?: React.ReactNode;
   triggerClass?: string;
   triggerTitle?: string;
+  /** Opens upwards from the button's left edge, for a button at the bottom of the window. */
+  up?: boolean;
 }
 
 /** A ⋯ button that opens a menu. Closes with Escape or a click elsewhere; arrow keys, Home and End move between items. */
-export function OverflowMenu({ items, label = "More actions", disabled, ariaDisabled, trigger, triggerClass, triggerTitle }: Props) {
+export function OverflowMenu({ items, label = "More actions", disabled, ariaDisabled, trigger, triggerClass, triggerTitle, up }: Props) {
   const hasIcons = items.some((item) => item.icon != null);
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const [pos, setPos] = useState<React.CSSProperties | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   useEscape(() => setOpen(false), open);
@@ -44,7 +46,7 @@ export function OverflowMenu({ items, label = "More actions", disabled, ariaDisa
   useEffect(() => {
     if (!open) return;
     const r = button.current?.getBoundingClientRect();
-    if (r) setPos({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) });
+    if (r) setPos(up ? { bottom: window.innerHeight - r.top + 4, left: r.left } : { top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) });
     menu.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
     const onDown = (e: MouseEvent) => {
       if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
@@ -85,7 +87,7 @@ export function OverflowMenu({ items, label = "More actions", disabled, ariaDisa
         {trigger ?? <MoreIcon />}
       </button>
       {open && !ariaDisabled && (
-        <ExitDiv className="overflow-popover rr-pop rr-pop-tr" role="menu" aria-label={label} ref={menu} onKeyDown={onKeyDown} style={pos ? { top: pos.top, right: pos.right } : { visibility: "hidden" }}>
+        <ExitDiv className={`overflow-popover rr-pop ${up ? "rr-pop-bl" : "rr-pop-tr"}`} role="menu" aria-label={label} ref={menu} onKeyDown={onKeyDown} style={pos ?? { visibility: "hidden" }}>
           {items.map((item) => (
             <button
               key={item.label}

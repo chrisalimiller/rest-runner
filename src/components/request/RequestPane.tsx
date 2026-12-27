@@ -17,7 +17,7 @@ import { graphqlToJsonRequest } from "../../lib/graphql";
 import { guardFor, guardStyle, type Environment } from "../../lib/environments";
 import { matchCertificate } from "../../lib/certificates";
 import { convertLiteralToVariable, isAuthSecretPath } from "../../lib/literalToVariable";
-import { setRequestStatus } from "../../lib/sectionStatus";
+import { setRequestStatus } from "../../lib/requestStatus";
 import { csvItem } from "../../lib/runs/jobs/csv";
 import { sendItem } from "../../lib/runs/jobs/send";
 import { stop } from "../../lib/runs/registry";
@@ -32,7 +32,7 @@ import { useLibrary } from "../../lib/library/libraryStore";
 import {
 savedVersionOf, updateTabDef,
 type RequestTab
-} from "../../lib/requestTabs";
+} from "../../lib/library/tabs";
 import { load, save } from "../../lib/storage";
 import type { ProductionAsk } from "../../lib/productionGuard";
 import { matchesShortcut } from "../../lib/shortcuts";
@@ -371,7 +371,7 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
         // Percent-sized factors: with factors below 1, a column held at its minimum width would leave the rest unused.
         style={{ "--split-a": `${split * 100}fr`, "--split-b": `${(1 - split) * 100}fr` } as React.CSSProperties}
       >
-        <section className="request-col" id="request-panel" role="tabpanel" aria-label="Request">
+        <section className="request-col" id="request-panel" role="tabpanel" aria-label="Request" tabIndex={-1}>
           <RequestCrumb
             crumbs={crumbs}
             name={def.name}

@@ -22,11 +22,16 @@ export interface SuiteView {
   tryResults: Record<string, TryResult>;
   trying: { caseId: string; environment: RunEnvironment } | null;
   settingsOpen: boolean;
+  /** The saved run whose report is shown instead of the suite. */
+  report: OpenReport | null;
   notice: string | null;
 }
 
 /** What the editor of each suite remembers while the app is open. */
-export const suiteViews = createItemState<SuiteView>({ tryResults: {}, trying: null, settingsOpen: false, notice: null });
+export const suiteViews = createItemState<SuiteView>({ tryResults: {}, trying: null, settingsOpen: false, report: null, notice: null });
+
+/** Shows the suite itself, on one case when given. */
+export const showSuite = (id: string, caseId?: string) => suiteViews.set(id, { report: null, ...(caseId ? { openCaseId: caseId } : {}) });
 
 let trying = false;
 /** One case is tried at a time, in whatever suite. */
