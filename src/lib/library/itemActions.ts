@@ -6,7 +6,7 @@ import { reinsert, removeById } from "../listUndo";
 import { watch } from "../runs/registry";
 import { newSuite } from "../testing/suites";
 import { toolSessions } from "../tools/session";
-import { changeTools, forgetTool, patchTool, savedTool } from "../tools/toolView";
+import { changeTools, forgetTool, patchTool, savedTool, setDraft, toolViews } from "../tools/toolView";
 import { newTool } from "../tools/tools";
 import { holdDeleted } from "./deleted";
 import { libraryStore, updateList } from "./libraryStore";
@@ -99,13 +99,16 @@ export function deleteItem(kind: ItemKind, id: string): Deleted | null {
   }
   const taken = savedTool(id) && removeById(now.tools, id);
   if (!taken) return null;
+  const { draft } = toolViews.get(id);
   changeTools((s) => ({ ...s, tools: s.tools.filter((t) => t.id !== id) }));
   const end = forgetTool(id);
   return {
     message: `Deleted the tool "${taken.item.name || "(unnamed)"}"`,
     onUndo: () => {
       end(true);
+      if (savedTool(id)) return;
       changeTools((s) => ({ ...s, tools: reinsert(s.tools, taken.item, taken.index) }));
+      if (draft) setDraft(id, draft);
     },
     onExpire: () => end(false),
   };

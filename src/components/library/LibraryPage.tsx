@@ -14,7 +14,7 @@ import { changeProjectName, createProject, deleteProject, moveToProject, splitIn
 import { rowMenu } from "../../lib/library/rowMenu";
 import type { HomedList } from "../../lib/library/projects";
 import { duplicateTab, isRequestTab, itemTabId, pin, unpin, type ItemKind, type ItemTab } from "../../lib/library/tabs";
-import { expand, setRenaming, toggle, toggleProject, useTreeView } from "../../lib/library/treeView";
+import { expand, setQuery, setRenaming, toggle, toggleProject, useTreeView } from "../../lib/library/treeView";
 import { publishLibrarySidebar } from "../../lib/librarySidebar";
 import { csvItem } from "../../lib/runs/jobs/csv";
 import { watch } from "../../lib/runs/registry";
@@ -196,7 +196,7 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
   }, [projectId]);
 
   // An editor that goes takes the focus along. The strip has it then.
-  useKeepFocus(tab.id);
+  useKeepFocus(`${tab.id}:${tabs.tabs.length}`);
 
   const say = (said: Said | null) => said && toast.show(said);
   const show = () => {
@@ -392,7 +392,13 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
         row,
         {
           open: () => openRow(row, true),
-          rename: setRenaming,
+          rename: (id) => {
+            if (row.only?.id === id) {
+              expand(row.id);
+              setQuery("");
+            }
+            setRenaming(id);
+          },
           newRequest: (dest) => onTreeAction({ type: "new-request", dest }),
           newFolder: (dest) => onTreeAction({ type: "new-folder", dest }),
           newInProject: (what) => newInProject(what, id),
