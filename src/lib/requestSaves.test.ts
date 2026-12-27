@@ -137,3 +137,52 @@ describe("5: Retry never puts an older copy over a newer one", () => {
     expect([s.pending.hasPending, s.lost]).toEqual([false, ["/older"]]);
   });
 });
+
+describe("6: Undo of a save", () => {
+  it("restores the previous request and example, keeping a rename made since", () => {
+    const before = def("a", "/v1");
+    const after = def("a", "/v2");
+    let cols = collectionWith([after]);
+    cols = rename(cols, "a", "Renamed");
+    const plan = saves.planUndoSave(cols, before, after);
+    expect("next" in plan).toBe(true);
+    if ("next" in plan) {
+      expect(urlOf(plan.next, "a")).toBe("/v1");
+      const found = locate(plan.next, "a");
+      expect(found?.kind === "request" && found.node.request.name).toBe("Renamed");
+    }
+
+    const withEx = addExample(collectionWith([before]), "a", "Ex", before);
+    const exBefore = withEx.example.request;
+    const exAfter = { ...exBefore, url: "/ex-v2" };
+    const exSaved = saves.planSave(withEx.collections, withEx.collections, exAfter);
+    expect("next" in exSaved).toBe(true);
+    if ("next" in exSaved) {
+      const exUndo = saves.planUndoSave(exSaved.next, exBefore, exAfter);
+      expect("next" in exUndo).toBe(true);
+      if ("next" in exUndo) {
+        const exFound = locate(exUndo.next, exBefore.id);
+        expect(exFound?.kind === "example" && exFound.example.request.url).toBe("/v1");
+      }
+    }
+  });
+
+  it("refuses to overwrite a newer save or resurrect a deleted request", () => {
+    const before = def("a", "/v1");
+    const after = def("a", "/v2");
+    const newer = def("a", "/v3");
+    expect(saves.planUndoSave(collectionWith([newer]), before, after)).toEqual({
+      gone: "it was saved again since, and the newer version is kept",
+    });
+    expect(saves.planUndoSave([], before, after)).toEqual({ gone: "it was deleted" });
+  });
+
+  it("reverts an untouched tab and preserves edits made since", () => {
+    const before = def("a", "/v1");
+    const after = def("a", "/v2");
+    const edited = def("a", "/v3");
+    expect(saves.tabAfterUndoSave(after, after, before).url).toBe("/v1");
+    expect(saves.tabAfterUndoSave({ ...after, name: "Renamed" }, after, before)).toMatchObject({ url: "/v1", name: "Renamed" });
+    expect(saves.tabAfterUndoSave(edited, after, before)).toBe(edited);
+  });
+});

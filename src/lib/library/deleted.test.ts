@@ -133,6 +133,7 @@ it("a case has no place when its suite is gone, and can come back after that", (
 it("the notice of a delete counts the cases that keep a copy", () => {
   expect(deletedNotice('"R"', 0, 0)).toBe('Deleted "R"');
   expect(deletedNotice('"R"', 1, 0)).toBe('Deleted "R". 1 test case keeps its own copy');
+  expect(deletedNotice('"R"', 1, 0, "Used by 1 suite")).toBe('Deleted "R". Used by 1 suite. 1 test case keeps its own copy');
   expect(deletedNotice('"R"', 3, 2)).toBe('Deleted "R". 3 test cases keep their own copy. 2 open tabs stay as unsaved requests');
   expect(notDeletedNotice('"R"', 0)).toBe('Could not delete "R": local storage is full.');
   expect(notDeletedNotice('"R"', 2)).toContain("2 test cases would keep their own copy, and local storage has no room for that.");

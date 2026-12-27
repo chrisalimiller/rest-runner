@@ -138,16 +138,29 @@ export const closeStep = (id: string) => flowViews.set(id, (v) => ({ selectedId:
 export const showFlow = (id: string, nodeId?: string) => flowViews.set(id, { viewed: null, reportId: null, selectedId: nodeId ?? null, ...(nodeId ? { focusNodeId: nodeId } : {}) });
 
 /** An edit made by the person: saved, and recorded so it can be undone. `group` merges a burst of typing into one step. */
-export function editFlow(next: Flow, group?: string): void {
+export function editFlow(next: Flow, group?: string, options?: { onlyIfStored?: boolean }): boolean {
   const before = findFlow(next.id) ?? next;
-  updateList("flows", (list) => list.map((f) => (f.id === next.id ? next : f)));
-  flowViews.set(next.id, ({ stack }) => ({ stack: pushUndo(stack ?? createUndoStack(before), next, { group }) }));
+  const { stored } = libraryStore.update((now) => ({ ...now, flows: now.flows.map((f) => (f.id === next.id ? next : f)) }), options);
+  if (stored || !options?.onlyIfStored) {
+    flowViews.set(next.id, ({ stack }) => ({ stack: pushUndo(stack ?? createUndoStack(before), next, { group }) }));
+  }
+  return stored;
 }
 
 /** Takes back the edits of an editor that was left with Escape: no Undo step stays for them. */
 export function revertTo(flow: Flow, stack: UndoStack<Flow> | null): void {
   updateList("flows", (list) => list.map((f) => (f.id === flow.id ? flow : f)));
   flowViews.set(flow.id, { stack: stack && { ...stack, lastGroup: null } });
+}
+
+/** Closes what is open in Steps at a step that is gone, so no half-typed form waits for it. */
+export function forgetStepForms(flowId: string, nodeId: string): void {
+  const draft = flowViews.get(flowId).stepsDraft;
+  const editor = draft.editor?.nodeId === nodeId ? null : draft.editor;
+  const prompt = draft.prompt?.nodeId === nodeId || (draft.prompt?.place && "nodeId" in draft.prompt.place && draft.prompt.place.nodeId === nodeId) ? null : draft.prompt;
+  const openComposer = draft.openComposer && "nodeId" in draft.openComposer.place && draft.openComposer.place.nodeId === nodeId ? null : draft.openComposer;
+  if (editor !== draft.editor || prompt !== draft.prompt || openComposer !== draft.openComposer) flowViews.set(flowId, { stepsDraft: { ...draft, editor, prompt, openComposer } });
+  if (flowViews.get(flowId).selectedId === nodeId) closeStep(flowId);
 }
 
 /** For what arrives later, such as a file that was read: changes one step of the flow as it is by then. Nothing when it is gone. */

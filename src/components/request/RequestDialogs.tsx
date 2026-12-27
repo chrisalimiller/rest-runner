@@ -5,7 +5,8 @@ canMove, exampleContent, move, requestNode, type Destination
 } from "../../lib/collections";
 import { redactForStorage } from "../../lib/redactStorage";
 import { useLibrary } from "../../lib/library/libraryStore";
-import { deleteWarning } from "../../lib/tools/usage";
+import { distinctUsedItems, formatDeleteUsedWarning } from "../../lib/library/usedBy";
+import { FlowsIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
 import { Modal } from "../shell/Modal";
 import {
 updateTabDef
@@ -91,15 +92,27 @@ export function RequestDialogs({ requests }: { requests: Requests }) {
         </Modal>
       )}
       {dialog?.type === "delete-used" && (
-        <Modal label="Delete request used by tools" onClose={() => setDialog(null)} className="small-modal">
+        <Modal label="Delete used request" onClose={() => setDialog(null)} className="small-modal">
           <div className="modal-head">
             <h3>Delete {dialog.action.label}?</h3>
           </div>
           <div className="dialog-body">
-            <p>{deleteWarning("It", dialog.tools.map((name) => ({ name })))}</p>
-            <ul>
-              {dialog.tools.map((name) => (
-                <li key={name}>{name}</li>
+            <p>{formatDeleteUsedWarning(dialog.uses)}</p>
+            <ul className="delete-used-list">
+              {distinctUsedItems(dialog.uses).map((item) => (
+                <li key={`${item.kind}:${item.id}`}>
+                  {item.kind === "suite" ? (
+                    <TestingIcon size={13} className="where-used-icon" />
+                  ) : item.kind === "flow" ? (
+                    <FlowsIcon size={13} className="where-used-icon" />
+                  ) : (
+                    <ToolsIcon size={13} className="where-used-icon" />
+                  )}
+                  <span className="delete-used-name" title={item.name}>
+                    {item.name}
+                  </span>
+                  {item.projectName && <span className="where-used-project">{item.projectName}</span>}
+                </li>
               ))}
             </ul>
           </div>

@@ -185,6 +185,23 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
     }
   }, [building, view.buildSelect]);
 
+  // A call added from a request's page: shown in the Answers list, which is a tab of its own in a narrow pane.
+  useEffect(() => {
+    const id = view.revealCall;
+    if (!building || !active || !id) return;
+    setSelected(null);
+    setEditTab("answers");
+    // After the draw, and after a narrow pane has found that it is narrow.
+    const frame = requestAnimationFrame(() => {
+      const call = paneRef.current?.querySelector<HTMLElement>(`[data-call-id="${CSS.escape(id)}"]`);
+      // Not at the bottom edge: the notice that it was added lies there.
+      call?.scrollIntoView({ block: "center" });
+      call?.querySelector<HTMLElement>(".answers-call-name")?.focus();
+      set({ revealCall: null });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [building, active, view.revealCall]);
+
   // Clear local editing UI state when switching tools or leaving editing.
   useEffect(() => {
     if (!building) {
@@ -211,14 +228,19 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
 
     const currentView = toolViews.get(tool.id);
     if (currentView.sampleWaits) return;
-
-    if (!tool.settings.keepHistory) {
-      buildSession.clear(true);
+    // A call added from a request's page takes the focus itself.
+    const focusForm = () => {
+      if (currentView.revealCall) return;
       requestAnimationFrame(() => {
         const form = editFormRef.current;
         const target = form?.querySelector<HTMLElement>("input:not(:disabled), select:not(:disabled)") ?? form?.querySelector<HTMLElement>("button[type=submit]");
         target?.focus();
       });
+    };
+
+    if (!tool.settings.keepHistory) {
+      buildSession.clear(true);
+      focusForm();
       return;
     }
 
@@ -251,11 +273,7 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
 
     // No saved lookup yet: focus the first input or Look up so the user can enter an input first.
     buildSession.clear(true);
-    requestAnimationFrame(() => {
-      const form = editFormRef.current;
-      const target = form?.querySelector<HTMLElement>("input:not(:disabled), select:not(:disabled)") ?? form?.querySelector<HTMLElement>("button[type=submit]");
-      target?.focus();
-    });
+    focusForm();
   }, [building, tool.id, tool.settings.keepHistory, session, buildSession]);
 
   // Answers looked up with other calls than the tool has are never drawn under it. A lookup picked from Recent is history, and says so.

@@ -8,9 +8,11 @@ interface Props {
   onDiscard: () => void;
   /** Shortcut shown on the Save button, e.g. "Ctrl S". */
   shortcut: string;
+  /** Shown instead of "Unsaved changes" when a saved request is used elsewhere. */
+  usedBy?: React.ReactNode;
 }
 
-export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
+export function UnsavedBar({ kind, onSave, onDiscard, shortcut, usedBy }: Props) {
   const [lastKind, setLastKind] = useState(kind);
   const [settled, setSettled] = useState(kind !== null);
   const closing = kind === null;
@@ -37,7 +39,7 @@ export function UnsavedBar({ kind, onSave, onDiscard, shortcut }: Props) {
     >
       <span className="unsaved-bar-label">
         <span className="unsaved-bar-dot" aria-hidden />
-        {visibleKind === "new" ? "Not saved" : "Unsaved changes"}
+        {visibleKind === "changed" && usedBy ? usedBy : visibleKind === "new" ? "Not saved" : "Unsaved changes"}
       </span>
       {visibleKind === "changed" && (
         <button className="secondary" disabled={closing} aria-label="Discard changes" onClick={onDiscard}>

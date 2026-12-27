@@ -7,6 +7,8 @@ interface Props {
   name: string;
   /** The storage status when it is not already shown in the save bar. */
   status: "Saved" | "Not saved" | null;
+  /** Optional control at the right end of the strip (e.g. "+ Use this request in..."). */
+  end?: React.ReactNode;
   /** Open the collections sidebar at a segment: the index into `crumbs`. */
   onReveal: (index: number) => void;
   renaming: boolean;
@@ -19,7 +21,7 @@ interface Props {
  * Every segment opens the sidebar at that collection or folder; the name renames in place (double-click, the pencil, or F2).
  * Saved requests show their status at the right end.
  */
-export function RequestCrumb({ crumbs, name, status, onReveal, renaming, onRenamingChange, onRename }: Props) {
+export function RequestCrumb({ crumbs, name, status, end, onReveal, renaming, onRenamingChange, onRename }: Props) {
   const title = name || "Untitled request";
   return (
     <nav className="request-crumb" aria-label="Where this request is saved">
@@ -60,6 +62,7 @@ export function RequestCrumb({ crumbs, name, status, onReveal, renaming, onRenam
         )}
       </ol>
       {status && <span className={`crumb-status ${status === "Not saved" ? "warn" : ""}`}>{status}</span>}
+      {end}
     </nav>
   );
 }

@@ -38,7 +38,9 @@ export interface RowCommands {
 }
 
 interface About {
-  /** Names of the tools that use the request or its examples. */
+  /** Summary label for a request's uses, e.g. "Used by 2 suites, 1 flow". */
+  usedByLabel?: string;
+  /** Names of the suites, flows and tools that use the request or its examples. */
   usedBy: readonly string[];
   projectCount: number;
   /** Why a project, suite, flow or tool cannot be deleted now. */
@@ -103,9 +105,10 @@ export function rowMenu(row: LibraryRow, c: RowCommands, about: About): RowMenuI
         remove(`the folder "${name}" and everything in it`),
       ];
     }
-    case "request":
+    case "request": {
+      const usedNote = about.usedByLabel ?? (about.usedBy.length > 0 ? usedByLabel(about.usedBy.length) : "");
       return [
-        ...(about.usedBy.length > 0 ? [{ label: usedByLabel(about.usedBy.length), note: about.usedBy.join(", "), run: () => {} }] : []),
+        ...(usedNote ? [{ label: usedNote, note: about.usedBy.join(", "), run: () => {} }] : []),
         { label: "Open in new tab", run: c.open },
         { label: "Make a tool from this request", run: c.makeTool },
         { label: "Add example", run: c.addExample },
@@ -114,6 +117,7 @@ export function rowMenu(row: LibraryRow, c: RowCommands, about: About): RowMenuI
         { label: "Move to…", run: c.move },
         remove(`the request "${name}"${row.count ? " and its examples" : ""}`),
       ];
+    }
     case "example":
       return [{ label: "Open in new tab", run: c.open }, rename, { label: "Duplicate", run: c.duplicate }, remove(`the example "${name}"`)];
     default:

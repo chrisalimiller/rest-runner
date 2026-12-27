@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BatchPane } from "../BatchPane";
 import { CurlBanner } from "./CurlBanner";
 import { RequestEditor } from "./RequestEditor";
 import { SendButton } from "./SendButton";
 import { RequestCrumb } from "./RequestCrumb";
 import { UnsavedBar } from "./UnsavedBar";
+import { UseIn } from "../library/UseIn";
+import { UsedByBar } from "../library/UsedByBar";
+import { WhereUsed } from "../library/WhereUsed";
 import { ResponsePane } from "../ResponsePane";
 import { EarlierSendsSelect } from "./EarlierSendsSelect";
 import { RunExplorer } from "../RunExplorer";
@@ -28,9 +31,10 @@ import { unresolvedPlaceholders } from "../../lib/request";
 import { storedSecrets } from "../../lib/secrets";
 import type { Vars } from "../../lib/template";
 import { readableUrl } from "../../lib/quickOpen";
-import { useLibrary } from "../../lib/library/libraryStore";
+import { libraryStore } from "../../lib/library/libraryStore";
+import { usedBy } from "../../lib/library/usedBy";
 import {
-savedVersionOf, updateTabDef,
+updateTabDef,
 type RequestTab
 } from "../../lib/library/tabs";
 import { load, save } from "../../lib/storage";
@@ -91,7 +95,8 @@ interface Props {
 /** One open request: its editor, and its response or CSV run. */
 export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }: Props) {
   const { applyTabs, patchRuntime, showRequest, activeEnv, envVars, sendVars, scriptVars, setEnvironments, dirtyIds, history, runs, notify, toast, openSend, importCurl, openCurlDialog, curlBanners, dropCurlBanner, undoCurl, certificateList } = requests;
-  const collections = useLibrary("collections");
+  const library = useSyncExternalStore(libraryStore.subscribe, libraryStore.get);
+  const { collections } = library;
   const tabId = tab.id;
   const { def } = tab;
   const rt = requests.runtime[tabId] ?? INITIAL_RUNTIME;
@@ -113,7 +118,9 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
   const inspectorRef = useRef<HTMLDivElement>(null);
 
   const located = useMemo(() => locate(collections, def.id), [collections, def.id]);
-  const savedVersion = savedVersionOf(def, collections);
+  const savedVersion = located?.kind === "request" ? located.node.request : located?.kind === "example" ? located.example.request : null;
+  const savedId = savedVersion ? def.id : "";
+  const directUses = useMemo(() => (savedId ? usedBy(library, savedId) : null), [library, savedId]);
   useEffect(() => setSendsLimit(EARLIER_SENDS_PAGE), [def.id]);
   useEffect(() => {
     let live = true;
@@ -380,6 +387,11 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
             crumbs={crumbs}
             name={def.name}
             status={dirtyIds.has(tabId) ? null : savedVersion ? "Saved" : "Not saved"}
+            end={
+              savedVersion && located && (located.kind === "request" || located.kind === "example") ? (
+                <UseIn requestId={def.id} isExample={located.kind === "example"} projectId={located.collection.projectId} activeEnv={activeEnv} />
+              ) : undefined
+            }
             onReveal={(i) => revealActive(i)}
             renaming={renamingName}
             onRenamingChange={setRenamingName}
@@ -430,6 +442,11 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
               shortcut={`${MOD_KEY} S`}
               onSave={saveCurrent}
               onDiscard={() => requests.discardChanges(tabId)}
+              usedBy={
+                directUses?.hasLiveUses ? (
+                  <UsedByBar uses={directUses} projectCount={library.projects.length} disabled={!dirtyIds.has(tabId)} />
+                ) : undefined
+              }
             />
           )}
         </section>
@@ -498,6 +515,9 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
           )}
         </section>
       </div>
+      {!foldRequest && openRun === null && savedVersion && (
+        <WhereUsed requestId={def.id} csvRuns={runs} />
+      )}
       {onScreen && prodConfirm && sameTarget && (
         <ConfirmProductionDialog
           envName={prodConfirm.envName}

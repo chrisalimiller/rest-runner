@@ -49,6 +49,35 @@ export function planSave(latest: Collection[], submitted: Collection[], copy: Re
 }
 
 /**
+ * Undoes a save of a request or example: puts `before` back in storage so every suite, flow and tool
+ * that links to it follows the old version again. Keeps a rename made since, and refuses to overwrite
+ * a newer save made since `after`.
+ */
+export function planUndoSave(
+  latest: Collection[],
+  before: RequestDef,
+  after: RequestDef,
+): { next: Collection[]; restored: RequestDef } | { gone: string } {
+  const found = locate(latest, before.id);
+  if (found?.kind !== "request" && found?.kind !== "example") return { gone: "it was deleted" };
+  const current = found.kind === "request" ? found.node.request : found.example.request;
+  if (versionOf(current) !== versionOf(after)) return { gone: "it was saved again since, and the newer version is kept" };
+  const restored = { ...structuredClone(before), name: current.name };
+  return {
+    next: found.kind === "request" ? updateRequest(latest, restored) : updateExample(latest, restored),
+    restored,
+  };
+}
+
+/**
+ * What an open tab holds after Undo of a save: reverts to `restored` when untouched since `after`,
+ * or keeps `current` so an edit made since is not lost.
+ */
+export function tabAfterUndoSave(current: RequestDef, after: RequestDef, restored: RequestDef): RequestDef {
+  return versionOf(current) === versionOf(after) ? { ...structuredClone(restored), name: current.name } : current;
+}
+
+/**
  * Stores the response, with the request that got it when that differs. `seen` is the version when this was asked
  * for: an example saved since keeps its newer request and takes only the response.
  */

@@ -47,9 +47,10 @@ export function holdDeleted(suite: SavedSuite): HeldDelete {
 const cases = (n: number) => `${n} test case${n === 1 ? "" : "s"}`;
 
 /** `label` is like: the request "List people". `kept` counts the test cases that used it. */
-export function deletedNotice(label: string, kept: number, openTabs: number): string {
+export function deletedNotice(label: string, kept: number, openTabs: number, usedBy = ""): string {
   return [
     `Deleted ${label}`,
+    ...(usedBy ? [usedBy] : []),
     ...(kept > 0 ? [`${cases(kept)} ${kept === 1 ? "keeps its" : "keep their"} own copy`] : []),
     ...(openTabs > 0 ? [openTabs === 1 ? "Its open tab stays as unsaved request" : `${openTabs} open tabs stay as unsaved requests`] : []),
   ].join(". ");

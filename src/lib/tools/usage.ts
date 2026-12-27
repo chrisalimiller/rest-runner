@@ -1,42 +1,15 @@
-import { locate, type Collection, type TreeNode } from "../collections";
+import { idsRemovedBy, requestIdsIn } from "../library/usedBy";
 import type { Tool } from "./types";
 
-/** Which tools use a saved request (or example): for "Used by 2 tools" in the menu of a request and the warning before deleting one. */
+/** Which tools use a saved request (or example): thin helpers over `library/usedBy`. */
+
+export { idsRemovedBy, requestIdsIn };
 
 /** The tools that have at least one call to any of these request or example ids, in the order the tools are listed. */
 export function toolsUsingRequests(tools: readonly Tool[], requestIds: Iterable<string>): Tool[] {
   const ids = new Set(requestIds);
   if (ids.size === 0) return [];
   return tools.filter((t) => t.calls.some((c) => ids.has(c.requestId)));
-}
-
-/** The ids of every request and example inside these tree nodes (a request, a folder, or a whole collection's items). */
-export function requestIdsIn(nodes: readonly TreeNode[]): string[] {
-  const out: string[] = [];
-  const walk = (items: readonly TreeNode[]) => {
-    for (const n of items) {
-      if (n.kind === "folder") walk(n.items);
-      else out.push(n.id, ...n.examples.map((e) => e.id));
-    }
-  };
-  walk(nodes);
-  return out;
-}
-
-/** The request and example ids that go away when this tree item (collection, folder, request or example) is deleted. */
-export function idsRemovedBy(collections: readonly Collection[], id: string): string[] {
-  const found = locate(collections as Collection[], id);
-  if (!found) return [];
-  switch (found.kind) {
-    case "collection":
-      return requestIdsIn(found.collection.items);
-    case "folder":
-      return requestIdsIn(found.folder.items);
-    case "request":
-      return [found.node.id, ...found.node.examples.map((e) => e.id)];
-    case "example":
-      return [found.example.id];
-  }
 }
 
 /** "Used by 1 tool" / "Used by 3 tools". Empty when none. */

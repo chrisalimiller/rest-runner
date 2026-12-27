@@ -46,7 +46,7 @@ import { deleteRun, listRuns } from "../../lib/runStore";
 import { deletedNotice, notDeletedNotice, savedAgainNotice } from "../../lib/library/deleted";
 import { settleLinks, undoOfDelete } from "../../lib/library/links";
 import { libraryStore, openProjectOf, updateList, useLibrary } from "../../lib/library/libraryStore";
-import { idsRemovedBy, toolsUsingRequests } from "../../lib/tools/usage";
+import { formatUsedBySummary, idsRemovedBy, usedBy, usedByAny, type RequestUses } from "../../lib/library/usedBy";
 import {
 activate,
 applyCurl,
@@ -86,7 +86,7 @@ type SnapshotKey, updateTabDef, type TabsState
 } from "../../lib/library/tabs";
 import { exampleChoice, followSample, restoredSends, runtimesAfterRestore, staleSample, undoLoad, type ExampleChoice } from "../../lib/requestWiring";
 import { PendingSaves, recordSave, saveFailureMessage, type SaveAttempt, type SaveFailures, type SaveStore, type SaveTarget } from "../../lib/saveStatus";
-import { planInsert, planRemoveSample, planSave, planSetSample, removeSampleKey, sampleKey, saveKey, storedVersion, holds } from "../../lib/requestSaves";
+import { planInsert, planRemoveSample, planSave, planSetSample, planUndoSave, removeSampleKey, sampleKey, saveKey, storedVersion, holds, tabAfterUndoSave } from "../../lib/requestSaves";
 import { SCRIPT_VARS_KEY, scriptValues } from "../../lib/scriptValues";
 import { load, save } from "../../lib/storage";
 import type { ProductionAsk } from "../../lib/productionGuard";
@@ -225,8 +225,8 @@ export type TreeAction =
 export type RequestDialog =
   | { type: "save"; tabId: string; def: RequestDef; dest: Destination | null }
   | { type: "move"; id: string; name: string }
-  /** Deleting something tools use: asks first, naming the tools. */
-  | { type: "delete-used"; action: Extract<TreeAction, { type: "delete" }>; tools: string[] }
+  /** Deleting something flows or tools use: asks first, in the same words as the save bar. */
+  | { type: "delete-used"; action: Extract<TreeAction, { type: "delete" }>; uses: RequestUses }
   | { type: "delete-many"; action: Extract<TreeAction, { type: "delete" }>; kind: "folder" | "collection"; count: number }
   | { type: "example"; requestId: string; requestName: string; exampleName: string; base: RequestDef; choice: ExampleChoice };
 
@@ -762,6 +762,8 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     return onRunSaved((kind) => kind === "csv" && refreshRuns());
   }, [refreshRuns]);
   const runDelete = useDeferredDelete(deleteRun, refreshRuns);
+  /** The same list between renders, so Where this request is used does not index it at each key press. */
+  const shownRuns = useMemo(() => runs.filter((r) => !runDelete.hidden.has(r.id)), [runs, runDelete.hidden]);
 
   useEffect(() => {
     write("tabs");
@@ -857,7 +859,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     return "saved";
   });
 
-  /** Saves a tab's request or example where it already lives. */
+  /** Saves a tab's request or example where it already lives, with Undo that restores it for everything that uses it. */
   const saveTab = (tabId: string) => {
     const tab = requestTab(tabId);
     if (!tab) return;
@@ -869,12 +871,47 @@ export function useRequests({ active }: { /** False while keys belong to somethi
         if (plan.gone) notSaved(copy.name, plan.gone);
         return "gone";
       }
+      const beforeFound = locate(latest, copy.id);
+      const before = beforeFound?.kind === "request" ? structuredClone(beforeFound.node.request) : beforeFound?.kind === "example" ? structuredClone(beforeFound.example.request) : null;
+      const afterFound = locate(plan.next, copy.id);
+      const after = afterFound?.kind === "request" ? structuredClone(afterFound.node.request) : afterFound?.kind === "example" ? structuredClone(afterFound.example.request) : copy;
+      const usedSummary = formatUsedBySummary(usedBy(libraryStore.get(), copy.id).counts);
       const stale = staleSample(latest, copy);
       if (!commitCollections(plan.next)) return "refused";
-      const message = locate(latest, copy.id)?.kind === "request" ? `Saved "${copy.name}".` : `Saved example "${copy.name}".`;
+      const baseMessage = beforeFound?.kind === "request" ? `Saved "${copy.name}".` : `Saved example "${copy.name}".`;
+      const message = usedSummary ? `${baseMessage} ${usedSummary}.` : baseMessage;
+      const onUndo = before
+        ? () => {
+            const undoPlan = planUndoSave(latestCollections(), before, after);
+            if ("gone" in undoPlan) {
+              notify(`Undo did nothing: "${before.name || "Untitled request"}" ${undoPlan.gone}.`);
+              return;
+            }
+            if (!commitCollections(undoPlan.next)) {
+              notify(`Could not undo saving "${before.name || "Untitled request"}": local storage is full.`);
+              return false;
+            }
+            applyTabs((s) => {
+              const open = requestTabs(s).reduce(
+                (acc, t) => (t.def.id === before.id && !t.loaded ? updateTabDef(acc, t.id, (cur) => tabAfterUndoSave(cur, after, undoPlan.restored)) : acc),
+                s,
+              );
+              const closed = s.closed.map((t) => {
+                if (!isRequestTab(t) || t.unsaved || t.loaded || t.def.id !== before.id) return t;
+                const def = tabAfterUndoSave(t.def, after, undoPlan.restored);
+                return def === t.def ? t : { ...t, def };
+              });
+              return closed.some((tab, i) => tab !== s.closed[i]) ? { ...open, closed } : open;
+            });
+          }
+        : undefined;
       if (stale) {
-        toast.show({ message: `${message} Its sample response is from an earlier version of the request.`, action: { label: "Remove sample", onAction: () => removeSample(copy.id, stale) } });
-      } else notify(message);
+        toast.show({
+          message: `${message} Its sample response is from an earlier version of the request.`,
+          action: { label: "Remove sample", onAction: () => removeSample(copy.id, stale) },
+          onUndo,
+        });
+      } else toast.show({ message, onUndo });
       return "saved";
     }, { ...saveTarget(copy.id, copy.name), covered: () => holds(latestCollections(), copy) });
   };
@@ -1149,9 +1186,9 @@ export function useRequests({ active }: { /** False while keys belong to somethi
         return;
       }
     }
-    const used = toolsUsingRequests(libraryStore.get().tools, idsRemovedBy(collections, a.id));
-    if (used.length > 0) {
-      setDialog({ type: "delete-used", action: a, tools: used.map((t) => t.name || "(unnamed)") });
+    const uses = usedByAny(libraryStore.get(), idsRemovedBy(collections, a.id));
+    if (uses.counts.flows > 0 || uses.counts.tools > 0) {
+      setDialog({ type: "delete-used", action: a, uses });
       return;
     }
     deleteNow(a);
@@ -1173,6 +1210,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     if (orphaned) applyTabs((s) => ({ ...s, tabs: s.tabs.map((t) => isOrphaned(t) ? { ...t, loaded: undefined } : t) }));
     const links = undoOfDelete(settled);
     const deletedIds = idsRemovedBy(before.collections, a.id);
+    const usedSummary = formatUsedBySummary(usedByAny(before, deletedIds).counts);
     const undo = () => {
       const again = deletedIds.filter((id) => locate(latestCollections(), id));
       libraryStore.update((now) => {
@@ -1183,7 +1221,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
       if (!locate(latestCollections(), a.id)) setCollections((c) => taken.restore(c));
       if (again.length > 0) notify(savedAgainNotice(a.label, again.includes(a.id), again.length));
     };
-    toast.show({ message: deletedNotice(a.label, settled.length, orphaned), onUndo: undo, onExpire: links.end });
+    toast.show({ message: deletedNotice(a.label, settled.length, orphaned, usedSummary), onUndo: undo, onExpire: links.end });
   };
 
   /** Without a name it is asked for in the tree. Without a project it goes into the open one. */
@@ -1247,7 +1285,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
 
   return {
     tabs, applyTabs, runtime, patchRuntime, showRequest, leaveRun, openRun, deleteRunWithUndo,
-    history, runs: runs.filter((r) => !runDelete.hidden.has(r.id)), clearHistory, openSend,
+    history, runs: shownRuns, clearHistory, openSend,
     environments, setEnvironments, activeEnvId, activeEnv, envVars, sendVars, scriptVars, changeScriptVar,
     openItem, bringBack, patchPlace, guardTool, leavingTool, setLeavingTool,
     dirtyIds, busyIds, dropTab, activeTabId: () => tabsRef.current.activeId, activateTab, openNewTab, closeTabById, closeOtherTabs, closeSavedTabs, reopenLast, revealTab,

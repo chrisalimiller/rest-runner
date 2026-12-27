@@ -123,7 +123,7 @@ export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFo
         </section>
       )}
 
-      {!run && <p className="muted small">{inList ? "Press Run to start the flow. Each step's result shows here and in the list." : "Press Run to start the flow at its Start node. Each step's result shows here and on the canvas."}</p>}
+      {!run && <p className="muted small">{inList ? "Press Run to start the flow. Each step's result shows here and in the list." : "Press Run to start the flow at its Start node. Each step's result shows here and on the Map."}</p>}
       {earlier && <div className="flow-earlier">{earlier}</div>}
 
       {run?.error && <p className="small flow-problem error">{run.error}</p>}
