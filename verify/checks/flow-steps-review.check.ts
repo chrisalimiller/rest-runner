@@ -78,3 +78,14 @@ test("a value that was masked in the saved run never goes into a URL", async ({ 
   await sendStep(app, 2);
   await expect.poll(() => api.calls.slice(1)).toEqual([`GET /local/city?name=${secret}`, `GET /local/city?name=${secret}`]);
 });
+
+const loop = (data: object): FlowNode => ({ id: "loop", type: "loop", position: at, data: { name: "cities.csv", text: "name\nLondon\nBristol", ...data } });
+const inLoop = (data: object = {}) => flowOf([loop(data), run("city", "city")], [["start", "next", "loop"], ["loop", "row", "city"], ["city", "passed", "loop"]]);
+
+test("Send just this step works inside a loop, with the row the step last ran with", async ({ app, api }) => {
+  api.on("GET /local/city", { json: { ok: true } });
+  await open(app, [inLoop()]);
+  await runAll(app);
+  await sendStep(app, 2);
+  await expect.poll(() => api.calls).toEqual(["GET /local/city?name=London", "GET /local/city?name=Bristol", "GET /local/city?name=Bristol"]);
+});
