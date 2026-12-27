@@ -22,6 +22,7 @@ for (const [w, h] of [[1920, 1080], [1280, 850], [1000, 700], [900, 600]] as con
       const dialog = app.page.getByRole("dialog", { name: "Import" });
       const [chooser] = await Promise.all([app.page.waitForEvent("filechooser"), dialog.getByRole("button", { name: "Choose files…" }).press("Enter")]);
       await chooser.setFiles(file);
+      await expect(dialog.getByRole("button", { name: "Review" })).toBeEnabled();
       await dialog.getByRole("button", { name: "Review" }).press("Enter");
       await dialog.getByRole("button", { name: /^Import \d/ }).press("Enter");
       await expect(dialog.getByText('Added flow "Sent by a colleague"'), "says what came in").toBeVisible();

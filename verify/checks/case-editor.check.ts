@@ -289,7 +289,7 @@ test("the import of a flow says which request stays as it is", async ({ app }) =
     requests: [{ collectionName: "People", folderPath: [], node: saved({ ...echo, url: "{{baseUrl}}/people/old" }) }],
   };
   await app.open({ ...seed(), section: "flows" });
-  const said = (await app.importFile("nightly.json", file)).getByText(/^Left 1 request here as it is.*The test cases keep what is different\.$/);
+  const said = (await app.importFile("nightly.json", file)).getByText(/^Left 1 request here as it is.*The test cases from .* keep what is different\.$/);
   await expect(said).toBeVisible();
   expect(await said.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
 });

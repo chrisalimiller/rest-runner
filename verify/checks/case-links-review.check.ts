@@ -103,7 +103,7 @@ test("an import of suites says which requests stay as they are, and which were a
 test("the import in a small window says the same, in full", async ({ app }) => {
   await app.page.setViewportSize({ width: 900, height: 600 });
   await app.open({ ...edited, section: "testing" });
-  const text = (await app.importFile("again.json", suitesFile("again"))).getByText(/^Left 1 request here as it is.*The test cases keep what is different\.$/);
+  const text = (await app.importFile("again.json", suitesFile("again"))).getByText(/^Left 1 request here as it is.*The test cases from .* keep what is different\.$/);
   await shotOfDialog(app, "kept-notice-900");
   await expect(text).toBeVisible();
   expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), "nothing is cut off").toBe(true);

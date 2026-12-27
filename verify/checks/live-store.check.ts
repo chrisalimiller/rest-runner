@@ -138,7 +138,9 @@ test("typing in an editor renders neither the other page nor the bars, and the s
     const renders = await during(() => app.page.keyboard.type("abcde"));
     await expect(field).toHaveValue(/abcde/);
     expect(renders[FIELD], `${section} itself`).toBeGreaterThanOrEqual(5);
-    expect([renders[RUNS], renders[TOP], renders[STATUS]], `the rest while typing in ${section}`).toEqual([0, 0, 0]);
+    expect([renders[RUNS], renders[TOP]], `the rest while typing in ${section}`).toEqual([0, 0]);
+    // The status bar names the certificate of the address, once the typing rests.
+    expect(renders[STATUS], `the status bar while typing in ${section}`).toBeLessThanOrEqual(section === "requests" ? 1 : 0);
     const listed = section === "testing" || section === "flows";
     if (listed) expect(renders[SIDEBAR], `the sidebar follows the name in ${section}`).toBeGreaterThanOrEqual(1);
     else expect(renders[SIDEBAR], `the sidebar while typing in ${section}`).toBe(0);

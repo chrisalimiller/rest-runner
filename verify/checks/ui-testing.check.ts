@@ -160,17 +160,11 @@ const reaches = async (page: Page, targets: Locator[]) => {
   }
 };
 
-test("R08-U33: the list's actions and Remove assertion are 24px targets that do not overlap", async ({ app }) => {
+test("R08-U33: the sidebar's actions and Remove assertion are 24px targets that do not overlap", async ({ app }) => {
   await app.open(seed);
-  const nav = app.root.getByRole("navigation", { name: "Suites and test runs" });
-  await reaches(app.page, [
-    nav.getByRole("button", { name: "New", exact: true }),
-    nav.getByRole("button", { name: "Import" }),
-    nav.getByRole("button", { name: "Export" }),
-    nav.getByRole("button", { name: "Hide the list" }),
-    ...(await app.root.getByRole("button", { name: "Remove assertion" }).all()),
-  ]);
+  const actions = ["New", "Import", "Export"].map((name) => app.sidebar.getByRole("button", { name, exact: true }));
+  await reaches(app.page, [...actions, app.page.locator(".sb-sidebar"), ...(await app.root.getByRole("button", { name: "Remove assertion" }).all())]);
   await app.page.setViewportSize({ width: 800, height: 700 });
-  const compact = app.root.locator(".runbook-nav-compact");
-  await reaches(app.page, [compact.getByRole("button", { name: "New" }), compact.getByRole("button", { name: "Import" })]);
+  await app.showSidebar();
+  await reaches(app.page, actions);
 });

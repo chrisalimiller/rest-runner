@@ -16,7 +16,7 @@ test("one Tab stop, and the arrows, Home and End reach every row", async ({ app 
   await app.open({ collections: nested });
   const item = (name: string) => app.root.getByRole("treeitem", { name, exact: true });
   const press = (key: string) => app.page.keyboard.press(key);
-  await app.root.getByRole("textbox", { name: "Filter requests" }).focus();
+  await app.root.getByRole("textbox", { name: "Filter the library" }).focus();
   await press("Tab");
   await expect(item("People")).toBeFocused();
   for (const name of ["Outer folder", "Inner folder", "Deep request"]) {

@@ -93,10 +93,10 @@ async function everyView(app: App, visit: (name: string) => Promise<void>) {
   await expect(root.getByText("is down")).toBeVisible();
   await visit("requests-script-results");
   await menu("requests-actions-menu", "More actions");
-  await root.getByRole("tab", { name: "History", exact: true }).click();
+  await expect(await app.history()).not.toHaveCount(0);
   await visit("requests-history");
-  await root.getByRole("tab", { name: /^Collections/ }).click();
-  await root.getByText("List people", { exact: true }).first().click();
+  await page.keyboard.press("Escape");
+  await app.sidebar.getByText("List people", { exact: true }).first().click();
   await app.command("Run with CSV");
   await root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2") });
   await root.getByRole("button", { name: "Run 2 requests" }).click();
@@ -314,14 +314,15 @@ for (const size of [
     expect(found).toEqual([]);
   });
 
-  test(`R25 empty sections have no green button, at ${size.width}x${size.height}`, async ({ app }) => {
+  test(`R25 an empty Library and empty Runs have no green button but Send, at ${size.width}x${size.height}`, async ({ app }) => {
     await app.page.setViewportSize(size);
     await app.open({ collections: [] });
-    for (const section of ["Testing", "Flows", "Tools"] as const) {
-      await app.section(section);
-      await app.shot(`empty-${section}-${size.width}`);
-      expect(await greenButtons(app), section).toEqual([]);
-    }
+    await app.showSidebar();
+    await app.shot(`empty-Library-${size.width}`);
+    expect(await greenButtons(app), "Library").toEqual(["Send"]);
+    await app.goTo("Runs");
+    await app.shot(`empty-Runs-${size.width}`);
+    expect(await greenButtons(app), "Runs").toEqual([]);
   });
 }
 
@@ -452,10 +453,8 @@ test("U24 U25 U28 hold in history rows, batch results, Undo notices, the empty F
   await root.getByRole("button", { name: "Run 2 requests" }).click();
   await expect(root.getByRole("button", { name: /Open in run explorer/ })).toBeVisible();
   await visit("batch-results");
-  await root.getByRole("tab", { name: "History", exact: true }).click();
-  await expect(root.locator(".hist-row")).toHaveCount(3);
+  await expect(await app.history()).toHaveCount(3);
   await visit("history");
-  await page.keyboard.press("Control+k");
   await page.getByRole("button", { name: "Clear history" }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
@@ -464,9 +463,9 @@ test("U24 U25 U28 hold in history rows, batch results, Undo notices, the empty F
   await app.section("Flows");
   await root.getByRole("button", { name: "Flow actions" }).first().click();
   await page.getByRole("menuitem", { name: "Delete flow" }).click();
-  await expect(root.getByRole("button", { name: "Create a flow" })).toBeVisible();
+  await expect(app.sidebar.locator('[data-kind="flow"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Undo", exact: true }).last()).toBeVisible();
-  await visit("flows-empty");
+  await visit("flow-deleted");
 
   api.on("GET /production/people/1", { status: 500, json: { error: "down" } });
   await app.open(seed({ section: "tools", environment: "production", more: { "tools-mode": "build" } }));

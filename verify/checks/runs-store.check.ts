@@ -5,7 +5,10 @@ import { copyRun, everyStoredByte } from "../runs";
 
 const smoke = suite("smoke", "Smoke", [testCase("people", "People answer", "{{baseUrl}}/people", [assertion("ok", "status", "", "eq", "200")])]);
 const seed: Seed = { section: "testing", suites: [smoke], more: { "test-open-suite": "smoke" } };
-const rows = (app: App) => app.root.locator(".run-row");
+const listed = async (app: App, count: number) => {
+  await expect(await app.earlierRuns()).toHaveCount(count);
+  await app.page.keyboard.press("Escape");
+};
 const lastRun = (app: App) => app.root.getByRole("complementary", { name: "Last run" });
 
 async function runSuite(app: App) {
@@ -29,13 +32,14 @@ test("60 suite runs are saved, and all listed after a reload", async ({ app, api
     await expect(app.root.getByRole("button", { name: "Run suite" })).toBeEnabled();
   }
   await app.start();
-  await expect(rows(app).first()).toBeVisible();
+  await expect((await app.earlierRuns()).first()).toBeVisible();
   // Tall enough to see the whole list in one picture.
   await app.page.setViewportSize({ width: 1280, height: 2160 });
   await app.shot("run-list");
   await app.page.setViewportSize({ width: 1280, height: 800 });
-  await expect(rows(app)).toHaveCount(60);
-  await rows(app).last().click();
+  const runs = await app.earlierRuns();
+  await expect(runs).toHaveCount(60);
+  await runs.last().click();
   await expect(app.root.getByText("People answer").first()).toBeVisible();
 });
 
@@ -77,11 +81,11 @@ test("runs past 30 days go at the start, and Settings shows and clears the rest"
   await app.page.setViewportSize({ width: 900, height: 600 });
   await app.open(seed);
   await runSuite(app);
-  await expect(rows(app)).toHaveCount(1);
+  await listed(app, 1);
   await copyRun(app.page, { count: 25, daysAgo: 31, prefix: "old" });
   await copyRun(app.page, { count: 25, daysAgo: 2, bytes: 40_000 });
   await app.start();
-  await expect(rows(app)).toHaveCount(26);
+  await listed(app, 26);
 
   const block = await settings(app);
   const clear = block.getByRole("button", { name: "Clear saved runs" });
@@ -97,13 +101,13 @@ test("runs past 30 days go at the start, and Settings shows and clears the rest"
   await expect(block).toContainText("in 26 runs");
   await clear.click();
   await app.page.keyboard.press("Escape");
-  await expect(rows(app)).toHaveCount(0);
+  await listed(app, 0);
   // Gone for good once the notice is.
   await expect(app.page.getByText("Cleared 26 runs")).toHaveCount(0, { timeout: 15_000 });
   await app.start();
   await expect(app.root.getByRole("button", { name: "Run suite" })).toBeVisible();
   expect(await everyStoredByte(app.page)).not.toContain("copy-");
-  await expect(rows(app)).toHaveCount(0);
+  await listed(app, 0);
 });
 
 for (const theme of ["light", "dark"] as const) {

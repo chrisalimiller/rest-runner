@@ -6,7 +6,10 @@ import { copyRun } from "../runs";
 
 const smoke = suite("smoke", "Smoke", [testCase("people", "People answer", "{{baseUrl}}/people", [assertion("ok", "status", "", "eq", "200")])]);
 const seed: Seed = { section: "testing", suites: [smoke], more: { "test-open-suite": "smoke" } };
-const rows = (app: App) => app.root.locator(".run-row");
+const listed = async (app: App, count: number) => {
+  await expect(await app.earlierRuns()).toHaveCount(count);
+  await app.page.keyboard.press("Escape");
+};
 const openReport = (app: App) => app.root.getByRole("complementary", { name: "Last run" }).getByRole("button", { name: /Open report/ });
 async function runSuite(app: App) {
   await app.root.getByRole("button", { name: "Run suite" }).click();
@@ -24,12 +27,12 @@ test("a flow is saved and can run again while the keychain does not answer", asy
   const run = app.root.getByRole("button", { name: "Run", exact: true });
   for (const count of [1, 2]) {
     await run.click();
-    await expect(rows(app)).toHaveCount(count);
+    await listed(app, count);
   }
   await app.shot("flow-silent-keychain");
   await app.page.evaluate(() => (window as unknown as { __finishReads(): void }).__finishReads());
   await run.click();
-  await expect(rows(app)).toHaveCount(3);
+  await listed(app, 3);
 });
 
 test("a suite run outlives a restart when the keychain never answered", async ({ app }) => {
@@ -37,10 +40,10 @@ test("a suite run outlives a restart when the keychain never answered", async ({
   await app.open(everySection({ section: "testing" }));
   await runSuite(app);
   await app.start();
-  await expect(rows(app)).toHaveCount(1);
+  await listed(app, 1);
 });
 
-test("deleting a flow run says that its suite results in Testing go too, with Undo", async ({ app, api }) => {
+test("deleting a flow run says that its suite results go too, with Undo", async ({ app, api }) => {
   api.on("GET /local/people", { json: [] });
   const flow = (id: string, name: string, steps: object[]) => ({ id, name, description: "", nodes: [{ id: "start", type: "start", position: { x: 0, y: 0 } }, ...steps], edges: steps.length ? [{ id: "e", source: "start", sourceHandle: "next", target: "s" }] : [] });
   const flows = [flow("with", "With a suite", [{ id: "s", type: "run-suite", position: { x: 340, y: 160 }, suiteId: "smoke", retry: { times: 0, delayMs: 0 } }])];
@@ -53,7 +56,7 @@ test("deleting a flow run says that its suite results in Testing go too, with Un
     };
   }));
   await app.root.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(rows(app)).toHaveCount(1);
+  await listed(app, 1);
   expect(await lists()).toBe(2);
   const remove = async () => {
     await app.root.getByRole("button", { name: "Open report" }).first().click();
@@ -61,12 +64,12 @@ test("deleting a flow run says that its suite results in Testing go too, with Un
     await app.page.getByRole("menuitem", { name: "Delete run" }).click();
   };
   await remove();
-  const notice = app.page.getByText("Deleted the flow run and its suite results in Testing");
+  const notice = app.page.getByText("Deleted the flow run and its suite results");
   await expect(notice).toBeVisible();
-  await expect(rows(app)).toHaveCount(0);
+  await listed(app, 0);
   await app.shot("flow-run-deleted");
   await app.page.locator(".toast-undo").click();
-  await expect(rows(app)).toHaveCount(1);
+  await listed(app, 1);
   expect(await lists()).toBe(2);
 });
 
@@ -79,13 +82,13 @@ test("Undo of Clear brings every run back and keeps the one saved meanwhile", as
   const block = await settings(app);
   await block.getByRole("button", { name: "Clear saved runs" }).click();
   await app.page.keyboard.press("Escape");
-  await expect(rows(app)).toHaveCount(0);
+  await listed(app, 0);
   await runSuite(app);
-  await expect(rows(app)).toHaveCount(1);
+  await listed(app, 1);
   await app.page.getByRole("button", { name: "Undo" }).click();
-  await expect(rows(app)).toHaveCount(5);
+  await listed(app, 5);
   await app.start();
-  await expect(rows(app)).toHaveCount(5);
+  await listed(app, 5);
 });
 
 test("Clear and its Undo work by keyboard at 900x600, with a name for each value", async ({ app, api }) => {

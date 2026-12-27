@@ -40,8 +40,9 @@ async function run(app: App, api: Api, count: number) {
   return happened(api, from);
 }
 const openSuite = async (app: App, name: string) => {
-  await app.section("Testing");
-  await app.root.getByRole("button", { name: new RegExp(`^${name}`) }).first().click();
+  await app.showSidebar();
+  await app.sidebar.getByPlaceholder("Filter the library").fill("");
+  await app.sidebar.locator('[data-kind="suite"]').filter({ hasText: name }).first().locator(".tree-main").click();
   await expect(app.root.getByRole("textbox", { name: "Suite name" })).toHaveValue(name);
 };
 

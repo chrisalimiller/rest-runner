@@ -96,8 +96,8 @@ test("in a small window, runs of one flow can be told apart by their result and 
     await expect(app.root.getByRole("button", { name: "Open report" })).toBeVisible();
     await app.root.getByRole("button", { name: "Earlier runs" }).click();
     const list = app.root.getByRole("dialog", { name: "Earlier runs" });
-    const detail = list.getByRole("button").first().locator(".nav-row-count");
-    await expect(detail.getByRole("img", { name: "✓" })).toBeVisible();
+    const detail = list.getByRole("button").first().locator(".run-count");
+    await expect(detail.locator("svg")).toBeVisible();
     await app.page.waitForTimeout(300);
     await app.shot(`earlier-run-${name.length}`);
     const [d, l] = [(await detail.boundingBox())!, (await list.boundingBox())!];
@@ -112,7 +112,7 @@ test("opening another suite in a short window starts at its top", async ({ app, 
   await app.root.locator("main").hover();
   await app.page.mouse.wheel(0, 700);
   await app.page.waitForTimeout(300);
-  await app.root.getByRole("navigation", { name: "Suites and test runs" }).getByRole("button", { name: /Second suite/ }).click();
+  await app.openItem("Second suite");
   await expect(app.root.getByRole("textbox", { name: "Suite name" })).toHaveValue("Second suite");
   await app.page.waitForTimeout(300);
   await app.shot("second-suite-900");

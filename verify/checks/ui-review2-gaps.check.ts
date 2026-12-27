@@ -59,6 +59,9 @@ const outside = (root: Locator) =>
 test("looking at another section with a step open leaves the canvas where it was", async ({ app }) => {
   await size(app.page, 1280, 800);
   await app.open(seed(three));
+  // The second tab brings the strip of tabs, which takes some height: here before the view is chosen.
+  await app.section("Requests");
+  await app.section("Flows");
   await settled(app.root);
   await openStep(app.root, "b");
   const before = await view(app.root);

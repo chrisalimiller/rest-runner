@@ -76,7 +76,7 @@ function everyDialog(app: App): Record<"shell" | "requests" | "sections", { name
     { name: "move", open: async () => (await requests(), await treeMenu(app, "Get person", /^Move to/)) },
     { name: "example", open: () => treeMenu(app, "Get person", /^Add example/) },
     { name: "delete-used", open: () => treeMenu(app, "Get person", /^Delete/) },
-    { name: "delete-many", open: () => treeMenu(app, "People", /^Delete/) },
+    { name: "delete-many", open: () => treeMenu(app, "My project", /^Delete the collection/) },
     { name: "save", open: async () => (await app.command("New request"), await root.getByRole("textbox", { name: "URL" }).fill("http://api.example.test/new"), await page.keyboard.press("Control+s")) },
     { name: "production-send", open: async () => (await requests(), await production(app), await root.getByRole("button", { name: /^Send/ }).first().click()), after: () => local(app) },
     {
