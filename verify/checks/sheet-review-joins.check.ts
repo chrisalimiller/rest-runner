@@ -43,7 +43,11 @@ test("the production question uses the values typed in your own row", async ({ a
 test("a second start during request preparation keeps the first run and sends each row once", async ({ app, api }) => {
   api.on("GET /local/things", { json: {} });
   await open(app, {}, { preScript: "for (let i = 0; i < 2_000_000; i++) { Math.sqrt(i); }" });
-  await sendRows(app).evaluate((button) => { button.click(); button.click(); });
+  await sendRows(app).evaluate((button) => {
+    if (!(button instanceof HTMLButtonElement)) throw new Error("The send control is not a button.");
+    button.click();
+    button.click();
+  });
   await expect(count(app)).toHaveText("2 of 2 passed");
   expect([...api.calls].sort()).toEqual(["GET /local/things?value=a", "GET /local/things?value=b"]);
 });
