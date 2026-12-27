@@ -1,0 +1,80 @@
+// Faults found in the review of the Steps screen: each test failed on f31ff886.
+import type { Collection } from "../../src/lib/collections";
+import type { Environment } from "../../src/lib/environments";
+import type { Flow, FlowNode, FlowOutput } from "../../src/lib/flows/types";
+import { API, expect, request, saved, test, type App } from "../check";
+import { everyStoredByte } from "../runs";
+
+const at = { x: 0, y: 0 };
+const run = (id: string, requestId: string, extra: object = {}): FlowNode => ({ id, type: "run-request", position: at, requestId, retry: { times: 0, delayMs: 0 }, httpErrorsFail: true, ...extra });
+const flowOf = (nodes: FlowNode[], wires: [string, FlowOutput, string][], id = "flow", name = "Made up flow"): Flow => ({
+  id,
+  name,
+  description: "",
+  nodes: [{ id: "start", type: "start", position: at } satisfies FlowNode, ...nodes].map((n, i) => ({ ...n, position: { x: 80 + i * 260, y: 160 } })),
+  edges: wires.map(([source, sourceHandle, target], i) => ({ id: `e${i}`, source, sourceHandle, target })),
+});
+
+const collections: Collection[] = [
+  {
+    id: "made-up",
+    name: "Made up",
+    items: [
+      saved(request("login", "{{baseUrl}}/login", { name: "Log in", method: "POST" })),
+      saved(request("me", "{{baseUrl}}/me", { name: "Who am I", auth: { type: "bearer", token: "{{token}}" } })),
+      saved(request("city", "{{baseUrl}}/city?name={{name}}", { name: "City" })),
+      saved(request("scripted", "{{baseUrl}}/scripted?id={{made}}", { name: "Scripted", preScript: 'rr.vars.set("made", "7");' })),
+      saved(request("plain", "{{baseUrl}}/plain", { name: "Plain" })),
+    ],
+  },
+];
+
+const open = (app: App, flows: Flow[], environments?: Environment[]) => app.open({ section: "flows", collections, flows, environments, more: { "flow-open": flows[0].id, "flow-views": {} } });
+const step = (app: App, n: number) => app.root.locator(`[data-step-number="${n}"]`);
+const head = (app: App) => app.root.locator(".flow-head");
+const runAll = async (app: App) => {
+  await head(app).getByRole("button", { name: /^Run/ }).click();
+  await expect(app.root.getByRole("button", { name: "Open report" })).toBeVisible();
+};
+const sendStep = async (app: App, n: number) => {
+  await step(app, n).click({ position: { x: 4, y: 4 } });
+  const panel = app.root.getByRole("complementary", { name: "Step details" });
+  await panel.getByRole("button", { name: "Send just this step" }).click();
+  return panel;
+};
+
+test("Send just this step sends the token kept from a login, and never the mask of a saved run", async ({ app, api }) => {
+  const token = "tok-made-up-123456789";
+  const sent: (string | undefined)[] = [];
+  app.page.on("request", (r) => r.url().endsWith("/me") && r.method() === "GET" && sent.push(r.headers().authorization));
+  api.on("POST /local/login", { json: { token } });
+  api.on("GET /local/me", { json: { ok: true } });
+  await open(app, [flowOf([run("login", "login", { keeps: [{ id: "k", path: "$.token", name: "token" }] }), run("me", "me")], [["start", "next", "login"], ["login", "passed", "me"]])]);
+  await runAll(app);
+  await expect(step(app, 1)).toContainText("in the last run");
+  await sendStep(app, 2);
+  await expect.poll(() => sent).toEqual([`Bearer ${token}`, `Bearer ${token}`]);
+  await expect(app.root.getByRole("complementary", { name: "Step details" })).toContainText("just sent");
+  expect(await everyStoredByte(app.page)).not.toContain(token);
+
+  await app.start();
+  await expect(step(app, 1)).toContainText("in the last run");
+  const panel = await sendStep(app, 2);
+  await expect(panel).toContainText("{{token}} was hidden when the run was saved. Run the flow again first.");
+  expect(api.calls).toHaveLength(3);
+});
+
+test("a value that was masked in the saved run never goes into a URL", async ({ app, api }) => {
+  const secret = "sk-live-made-up-4242";
+  const row = (id: string, key: string, value: string, extra = {}) => ({ id, key, value, enabled: true, ...extra });
+  api.on("POST /local/login", { json: { token: secret } });
+  api.on("GET /local/city", { json: { ok: true } });
+  await open(
+    app,
+    [flowOf([run("login", "login", { keeps: [{ id: "k", path: "$.token", name: "name" }] }), run("city", "city")], [["start", "next", "login"], ["login", "passed", "city"]])],
+    [{ id: "local", name: "Local", color: "none", isProduction: false, vars: [row("a", "baseUrl", `${API}/local`), row("b", "apiSecret", secret, { secret: true })] }],
+  );
+  await runAll(app);
+  await sendStep(app, 2);
+  await expect.poll(() => api.calls.slice(1)).toEqual([`GET /local/city?name=${secret}`, `GET /local/city?name=${secret}`]);
+});

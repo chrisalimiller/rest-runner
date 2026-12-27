@@ -1,5 +1,6 @@
 import { requestPlaceholders } from "../../request";
 import { applyTemplate, findPlaceholders, type Vars } from "../../template";
+import { SECRET_MASK } from "../../secrets";
 import type { CaseResult } from "../../testing/types";
 import type { RequestDef, SendOutcome } from "../../types";
 import type { FlowItems } from "../items";
@@ -136,7 +137,10 @@ export function planSingleStepSend(
     const why = node.requestId ? "Its saved request was deleted. Pick another request first." : "Pick a saved request first.";
     return { ok: false, missing: [], why, inputs };
   }
-  const runVars = flowVarsFromRun(steps, node.id);
+  const recorded = flowVarsFromRun(steps, node.id);
+  // A saved run holds a mask in place of a secret. It must never be sent as if it was the value.
+  const hidden = Object.keys(recorded).filter((name) => recorded[name].includes(SECRET_MASK));
+  const runVars = Object.fromEntries(Object.entries(recorded).filter(([name]) => !hidden.includes(name)));
   const combined: Vars = { ...envVars, ...runVars };
   const missing: string[] = [];
   const addMissing = (name: string) => {
@@ -164,7 +168,10 @@ export function planSingleStepSend(
 
   if (missing.length > 0) {
     const list = missing.map((m) => `{{${m}}}`).join(", ");
-    const why = steps && steps.length > 0
+    const secret = missing.filter((m) => hidden.includes(m)).map((m) => `{{${m}}}`).join(", ");
+    const why = secret
+      ? `Cannot send this step: ${secret} was hidden when the run was saved. Run the flow again first.`
+      : steps && steps.length > 0
       ? `Cannot send this step: missing ${list}. Run the flow or set ${missing.length === 1 ? "it" : "them"} in the environment.`
       : `Cannot send this step: missing ${list}. Run the flow once first so earlier steps produce ${missing.length === 1 ? "it" : "them"}.`;
     return { ok: false, missing, why, inputs };

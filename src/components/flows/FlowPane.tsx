@@ -519,6 +519,7 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
           items={items}
           env={flowEnv}
           shownRun={shownRun}
+          liveSteps={live?.runId && live.runId === shownRun?.runId ? live.steps : undefined}
           numbers={stepNumbers}
           problems={problems}
           singleResult={singleResults[selected.id]}
