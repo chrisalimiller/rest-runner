@@ -2,7 +2,7 @@
 import type { Collection } from "../../src/lib/collections";
 import type { Tool } from "../../src/lib/tools/types";
 import { expect, test } from "../measure";
-import { request, saved } from "../data";
+import { environments, request, saved } from "../data";
 
 const collections: Collection[] = [
   {
@@ -31,13 +31,17 @@ const bigItems = Array.from({ length: 4200 }, (_, i) => ({
 }));
 const bigBody = { meta: { total: 4200, region: "EU West" }, items: bigItems };
 
+// Masking is the slow part. Every third secret is a short one.
+const secrets = Array.from({ length: 21 }, (_, i) => ({ id: `s${i}`, key: `secret${i}`, value: i % 3 ? `synthetic-secret-value-${i}` : `sec${i}`, enabled: true, secret: true }));
+const local = { ...environments[0], vars: [...environments[0].vars, ...secrets] };
+
 test("a 1 MB answer opens in Edit in under 300 ms, and folds and filters cleanly", async ({ app, api, measure }) => {
   test.setTimeout(90_000);
   expect(JSON.stringify(bigBody).length).toBeGreaterThan(1_000_000);
   api.on("GET /local/big", { json: bigBody });
 
   await app.page.setViewportSize({ width: 1280, height: 820 });
-  await app.open({ section: "tools", theme: "light", collections, tools: [bigTool], more: { "tool-open": "big-tool", "tools-mode": "use" } });
+  await app.open({ section: "tools", theme: "light", collections, environments: [local], tools: [bigTool], more: { "tool-open": "big-tool", "tools-mode": "use" } });
   await app.root.getByRole("button", { name: "Look up", exact: true }).click();
   await expect(app.root.getByText("EU West")).toBeVisible();
 

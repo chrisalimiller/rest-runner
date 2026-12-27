@@ -1,4 +1,5 @@
 import { MAX_CAPTURE_PARSE_CHARS } from "../capture";
+import { SECRET_MASK } from "../secrets";
 import { parsePath, readSteps } from "../testing/jsonPath";
 import type { HttpMethod } from "../types";
 import {
@@ -203,9 +204,10 @@ export function visibleAnswerRows(
   filter: string,
   mask: (s: string) => string = (s) => s,
   matchLimit = FILTER_MATCH_LIMIT,
+  maskName: (nameOrPath: string) => string = mask,
 ): { items: AnswerListItem[]; truncatedFilter: boolean } {
   const q = filter.trim().toLowerCase();
-  if (q !== "") return filterAnswerRows(value, usedPaths, q, mask, matchLimit);
+  if (q !== "") return filterAnswerRows(value, usedPaths, q, mask, matchLimit, maskName);
 
   const items: AnswerListItem[] = [];
   const rootKind = nodeKind(value);
@@ -241,12 +243,12 @@ export function visibleAnswerRows(
       used: usedPaths.has("$"),
       childCount: arr.length,
     });
-    if (open) pushChildren(arr, "$", 1, items, usedPaths, expanded, shownCounts, mask);
+    if (open) pushChildren(arr, "$", 1, items, usedPaths, expanded, shownCounts, mask, maskName);
     return { items, truncatedFilter: false };
   }
 
   // Root object: its top-level keys are directly shown at depth 0, matching the mockup.
-  pushChildren(value as Record<string, unknown>, "$", 0, items, usedPaths, expanded, shownCounts, mask);
+  pushChildren(value as Record<string, unknown>, "$", 0, items, usedPaths, expanded, shownCounts, mask, maskName);
   return { items, truncatedFilter: false };
 }
 
@@ -259,6 +261,7 @@ function pushChildren(
   expanded: ReadonlySet<string>,
   shownCounts: ReadonlyMap<string, number>,
   mask: (s: string) => string,
+  maskName: (nameOrPath: string) => string,
 ): void {
   const limit = shownCounts.get(parentPath) ?? DEFAULT_VISIBLE_CHILDREN;
   if (Array.isArray(container)) {
@@ -281,7 +284,7 @@ function pushChildren(
         used: usedPaths.has(path),
         childCount: count,
       });
-      if (open) pushChildren(val, path, depth + 1, items, usedPaths, expanded, shownCounts, mask);
+      if (open) pushChildren(val, path, depth + 1, items, usedPaths, expanded, shownCounts, mask, maskName);
     }
     if (container.length > shown) {
       items.push({ kind: "more", parentPath, depth, remaining: container.length - shown });
@@ -296,7 +299,7 @@ function pushChildren(
     const val = obj[k];
     // A name that holds a secret is shown masked and goes no further: not into the page, the tool or the DOM.
     const written = childPath(parentPath, k);
-    const secret = mask(k) !== k || mask(written) !== written;
+    const secret = maskName(k) !== k || maskName(written) !== written;
     const safe = !secret && keyIsPathSafe(k);
     const path = safe ? written : `${parentPath}.<${secret ? "secret" : "unsafe"}:${i}>`;
     const kind = nodeKind(val);
@@ -304,7 +307,7 @@ function pushChildren(
     const open = safe && kind !== "primitive" && expanded.has(path);
     items.push({
       path,
-      key: mask(k),
+      key: secret && maskName(k) === k ? SECRET_MASK : maskName(k),
       ...(secret ? { secret } : {}),
       depth,
       kind,
@@ -315,7 +318,7 @@ function pushChildren(
       used: safe && usedPaths.has(path),
       childCount: count,
     });
-    if (open) pushChildren(val, path, depth + 1, items, usedPaths, expanded, shownCounts, mask);
+    if (open) pushChildren(val, path, depth + 1, items, usedPaths, expanded, shownCounts, mask, maskName);
   }
   if (keys.length > shown) {
     items.push({ kind: "more", parentPath, depth, remaining: keys.length - shown });
@@ -325,8 +328,9 @@ function pushChildren(
 interface Visit {
   val: unknown;
   path: string;
-  /** The path as it is shown and searched. */
+  /** The path as it is shown and searched, with the names that hold a secret masked. */
   label: string;
+  secret: boolean;
   pickable: boolean;
   /** A name above this one matched, so everything under it does. */
   under: boolean;
@@ -342,6 +346,7 @@ function filterAnswerRows(
   q: string,
   mask: (s: string) => string,
   matchLimit: number,
+  maskName: (nameOrPath: string) => string,
 ): { items: AnswerListItem[]; truncatedFilter: boolean } {
   const items: AnswerListItem[] = [];
   const has = (text: string) => text.toLowerCase().includes(q);
@@ -352,31 +357,33 @@ function filterAnswerRows(
     const { val } = of;
     if (Array.isArray(val)) {
       for (let i = 0; i < val.length; i++) {
-        queue.push({ val: val[i], path: `${of.path}[${i}]`, label: `${of.label}[${i}]`, pickable: of.pickable, under: of.under });
+        queue.push({ val: val[i], path: `${of.path}[${i}]`, label: `${of.label}[${i}]`, secret: false, pickable: of.pickable, under: of.under });
       }
       return;
     }
     let i = 0;
     for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
       const safe = keyIsPathSafe(k);
-      queue.push({ val: v, path: safe ? childPath(of.path, k) : `${of.path}.<unsafe:${i}>`, label: of.label ? `${of.label}.${k}` : k, pickable: of.pickable && safe, under: of.under });
+      const name = maskName(k);
+      queue.push({ val: v, path: safe ? childPath(of.path, k) : `${of.path}.<unsafe:${i}>`, label: of.label ? `${of.label}.${name}` : name, secret: name !== k, pickable: of.pickable && safe, under: of.under });
       i++;
     }
   };
 
-  const root: Visit = { val: value, path: "$", label: "", pickable: true, under: false };
+  const root: Visit = { val: value, path: "$", label: "", secret: false, pickable: true, under: false };
   if (rootKind === "object") children(root);
   else queue.push({ ...root, label: rootKind === "array" ? "items" : "value" });
 
   for (let head = 0; head < queue.length; head++) {
     const cur = queue[head];
     const kind = nodeKind(cur.val);
-    let match = cur.under || has(cur.label) || (kind === "primitive" && has(String(cur.val)));
-    if (!match && kind === "primitive") continue;
-    const secret = mask(cur.label) !== cur.label;
-    const label = secret ? mask(cur.label) : cur.label;
-    // Matched again on the masked text, so no part of a secret narrows the list.
-    match = match && (cur.under || has(label) || (kind === "primitive" && has(mask(String(cur.val)))));
+    // A value is masked only when it matches as it is, and matched again then, so no part of a secret narrows the list.
+    const inValue = kind === "primitive" && has(String(cur.val)) && has(mask(String(cur.val)));
+    let match = cur.under || inValue || has(cur.label);
+    // A long secret can also run over several names, as "a.b" does.
+    const secret = cur.secret || ((match || kind !== "primitive") && maskName(cur.path) !== cur.path);
+    const label = secret ? maskName(cur.label) : cur.label;
+    match = cur.under || inValue || has(label);
     if (match) {
       if (items.length >= matchLimit) return { items, truncatedFilter: true };
       items.push({
@@ -394,7 +401,7 @@ function filterAnswerRows(
       });
     }
     // Nothing under a secret name can be added, and its path would hold the secret.
-    if (kind !== "primitive" && !secret) children(rootKind === "array" && cur.path === "$" ? { ...cur, label: "" } : { ...cur, under: cur.under || (cur.label !== "" && has(label)) });
+    if (kind !== "primitive" && !secret) children(rootKind === "array" && cur.path === "$" ? { ...cur, label: "" } : { ...cur, under: cur.under || (cur.label !== "" && has(cur.label)) });
   }
   return { items, truncatedFilter: false };
 }
@@ -507,7 +514,7 @@ export interface AddAnswerOptions {
   drop?: { kind: "block"; blockId: string } | { kind: "slot"; target: DropTarget } | null;
   /** Live/saved results so values, object children and table columns can be inspected. */
   results: Record<string, CallResult>;
-  /** Masks known secrets: a name it would change is never written into the tool. */
+  /** Masks known secrets in names and paths (nameMasker): a name it would change is never written into the tool. */
   mask?: (s: string) => string;
 }
 

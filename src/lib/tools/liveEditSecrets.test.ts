@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maskSecrets } from "../secrets";
+import { maskSecrets, nameMasker } from "../secrets";
 import { addAnswerField, type AnswerRow, visibleAnswerRows } from "./liveEdit";
 import type { CallResult, Tool } from "./types";
 
@@ -33,6 +33,33 @@ describe("a known secret as a name", () => {
       expect(JSON.stringify(made.tool)).not.toContain(token);
     }
     expect(add(`$.${token}`, "primitive").tool).toBe(tool);
+  });
+});
+
+describe("short secrets", () => {
+  const secrets = ["test", "name", "1234", token];
+  const maskName = nameMasker(secrets);
+  const value = { testId: 1, latest: 2, customer: { firstName: "A", contests: 1, test: "x" }, "1234": 5, list: [{ surname: "B" }] };
+  const seen = (filter: string) =>
+    visibleAnswerRows(value, new Set(), new Set(["$.customer"]), new Map(), filter, (s) => maskSecrets(s, secrets), 100, maskName).items.flatMap((r) => (r.kind !== "more" && r.secret ? [r.key] : []));
+
+  it("refuse only a name that is one, in the list and in the filter", () => {
+    expect(seen("")).toEqual(["••••••", "••••••"]);
+    expect(seen("customer")).toEqual(["customer.••••••"]);
+    expect(seen("contests")).toEqual([]);
+    expect(seen("1234")).toEqual([]);
+  });
+
+  it("find a short one in a path, and a long one also as a part or over two names", () => {
+    expect(["$.latest", "$.items[1234].testId", "$.a.name", '$["test"].id'].map((p) => maskName(p) !== p)).toEqual([false, false, true, true]);
+    expect(maskName(`x-${token}`)).toBe("x-••••••");
+    expect(nameMasker(["config.region"])("$.config.region")).toBe("$.••••••");
+  });
+
+  it("leave an ordinary object whole", () => {
+    const plain: Record<string, CallResult> = { c: { ...results.c, response: { ...results.c.response!, body: JSON.stringify(value) } } };
+    const made = addAnswerField(tool, { callId: "c", path: "$.customer", kind: "object" }, { results: plain, mask: maskName });
+    expect(made.tool.blocks[0].fields.map((f) => f.path)).toEqual(["$.customer.firstName", "$.customer.contests"]);
   });
 });
 

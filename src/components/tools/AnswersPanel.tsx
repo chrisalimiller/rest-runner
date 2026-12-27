@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import type { RequestLookup } from "../../lib/flows/flows";
-import { maskSecrets, storedSecrets } from "../../lib/secrets";
+import { maskSecrets, nameMasker, storedSecrets } from "../../lib/secrets";
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
 import { addCall, callGroups, removeCall } from "../../lib/tools/builder";
 import {
@@ -73,6 +73,7 @@ export function AnswersPanel({
 
   const secrets = useMemo(() => storedSecrets(), [state.results, state.startedAt]);
   const mask = useMemo(() => (text: string) => maskSecrets(text, secrets), [secrets]);
+  const maskName = useMemo(() => nameMasker(secrets), [secrets]);
   const usedByCall = useMemo(() => usedPathsByCall(tool), [tool]);
   const missingByCall = useMemo(() => {
     const map = new Map<string, MissingFieldRef[]>();
@@ -185,6 +186,7 @@ export function AnswersPanel({
             missingFields={missingByCall.get(call.id) ?? EMPTY_MISSING}
             inLoop={!groups.ok && groups.cycle.includes(call.id)}
             mask={mask}
+            maskName={maskName}
             onChange={onChange}
             onAddField={onAddField}
             onAddNonJson={onAddNonJson}
@@ -247,6 +249,7 @@ interface CallSectionProps {
   missingFields: MissingFieldRef[];
   inLoop: boolean;
   mask: (s: string) => string;
+  maskName: (s: string) => string;
   onChange: (tool: Tool) => void;
   onAddField: (pick: AnswerPick) => void;
   onAddNonJson: (callId: string, kind: "text" | "image" | "json") => void;
@@ -271,6 +274,7 @@ function CallAnswersSection({
   missingFields,
   inLoop,
   mask,
+  maskName,
   onChange,
   onAddField,
   onAddNonJson,
@@ -298,8 +302,8 @@ function CallAnswersSection({
 
   const visible = useMemo(() => {
     if (parsed.kind !== "json") return null;
-    return visibleAnswerRows(parsed.value, usedPaths, expanded, shownCounts, filter, mask, matchLimit);
-  }, [parsed, usedPaths, expanded, shownCounts, filter, mask, matchLimit]);
+    return visibleAnswerRows(parsed.value, usedPaths, expanded, shownCounts, filter, mask, matchLimit, maskName);
+  }, [parsed, usedPaths, expanded, shownCounts, filter, mask, matchLimit, maskName]);
 
   const toggleExpand = (path: string) => {
     setExpanded((cur) => {
@@ -476,7 +480,7 @@ function CallAnswersSection({
                   <ValuePicker
                     answer={result.response}
                     mask={mask}
-                    blocked={(path) => (mask(path) !== path ? SECRET_NAME_REASON : null)}
+                    blocked={(path) => (maskName(path) !== path ? SECRET_NAME_REASON : null)}
                     use={{
                       use: "page",
                       add: (picked) => onAddField({ callId: call.id, path: picked.path, kind: "primitive" }),
@@ -522,12 +526,12 @@ function CallAnswersSection({
             <div className="answers-missing-group" role="status">
               {missingFields.map((ref) => (
                 <div key={`${ref.blockId}:${ref.fieldIndex}`} className="answers-missing-row small">
-                  <code className="mono">{mask(ref.path.replace(/^\$\.?/, ""))}</code>
+                  <code className="mono">{maskName(ref.path) === ref.path ? ref.path.replace(/^\$\.?/, "") : maskName(ref.path)}</code>
                   <span className="tone-warn">not in this answer</span>
                   <button
                     type="button"
                     className="link-btn small"
-                    aria-label={`Remove missing field ${mask(ref.label)} from ${mask(ref.blockTitle)}`}
+                    aria-label={`Remove missing field ${maskName(ref.label)} from ${maskName(ref.blockTitle)}`}
                     onClick={() => onRemoveMissingField(ref)}
                   >
                     Remove

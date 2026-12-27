@@ -1,4 +1,4 @@
-import { maskSecrets, storedSecrets } from "../secrets";
+import { nameMasker, storedSecrets } from "../secrets";
 import type { ResponseResult } from "../types";
 import { childPath, guessFormat, humanize, keyIsPathSafe } from "./builder";
 import { parsedBody, responseImage, type ResponseKind } from "./responseValue";
@@ -289,7 +289,8 @@ export function suggestionsForCall(call: ToolCall, result: CallResult | undefine
   // A view saves the names it shows, so it is made from the answer without the names that hold a secret.
   const secrets = storedSecrets();
   const shape = shapeOf(result.response);
-  const all = run(secrets.length === 0 ? shape : { ...shape, value: withoutSecretNames(shape.value, (name) => maskSecrets(name, secrets) !== name) });
+  const maskName = nameMasker(secrets);
+  const all = run(secrets.length === 0 ? shape : { ...shape, value: withoutSecretNames(shape.value, (name) => maskName(name) !== name) });
   const first = prefer ? all.findIndex((s) => s.type === prefer) : -1;
   const ordered = first > 0 ? [all[first], ...all.slice(0, first), ...all.slice(first + 1)] : all;
   return ordered.slice(0, TOP_SUGGESTIONS);

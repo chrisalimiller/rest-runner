@@ -27,7 +27,7 @@ import { useLibrary } from "../../lib/library/libraryStore";
 import { sendRequest } from "../../lib/http";
 import { requestScriptRunner } from "../../lib/requestScripts";
 import { saveTextFile } from "../../lib/saveFile";
-import { currentMasker, storedSecrets } from "../../lib/secrets";
+import { nameMasker, storedSecrets } from "../../lib/secrets";
 import { requestLookup, type PickableRequest } from "../../lib/testing/requestSources";
 import { nextByArrow } from "../../lib/arrowKeys";
 import { captureDelete, isUndoShortcut, restoreDelete, type DeleteUndo } from "../../lib/tools/blockUndo";
@@ -576,7 +576,7 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
       selectedBlockId: selected,
       drop: drop ?? null,
       results: buildState.results,
-      mask: currentMasker(),
+      mask: nameMasker(storedSecrets()),
     });
     if (res.note) toast.show({ message: res.note });
     if (!res.blockId) {
