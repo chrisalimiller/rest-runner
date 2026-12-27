@@ -35,7 +35,7 @@ Ordered test cases with no-code assertions (status, time, headers, JSON paths) a
 ### Flows
 Chain cases, suites and saved requests with branches, loops, retries and schedules, as a list of steps or on the Map. See [docs/flows.md](docs/flows.md).
 
-<p align="center"><img src="docs/images/flows.png" alt="A flow on the Map that ran a suite and then a request, with each step's result" width="760"></p>
+<p align="center"><img src="docs/images/flows.png" alt="A flow in Steps showing one request passing a kept value to the next step, with the selected step's result on the right" width="760"></p>
 
 ### Tools
 Turn saved requests into small lookup pages. Type an ID, press **Look up**, and see the answers of several requests side by side. Press **Edit** to add blocks and fields using live answers on the same page.
