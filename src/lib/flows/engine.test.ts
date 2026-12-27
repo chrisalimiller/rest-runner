@@ -843,3 +843,18 @@ describe("which value fills a placeholder", () => {
     expect(server.urls()).toEqual(["https://api.test/x?a=take&b=var&c=csv&d=var-csv-api.test"]);
   });
 });
+
+describe("Stop during a try", () => {
+  it.each([undefined, [{ name: "x", value: "y" }]])("keeps what the pre-request script set, with takes %j", async (takes) => {
+    const stop = new AbortController();
+    const send: SendFn = async (req) => {
+      stop.abort();
+      return { ok: false, request: req, sentAt: new Date().toISOString(), error: "Request cancelled", durationMs: 1 };
+    };
+    const req = savedRequest("Get", "https://{{host}}/x", { preScript: 'rr.vars.set("made", "1")' });
+    const step = { ...runRequestNode(req), ...(takes ? { takes } : {}) } as FlowNode;
+    const run = await runFlow(flowOf([step], []), ctxOf(send, [], [req], { signal: stop.signal }));
+    expect(run.end).toBe("cancelled");
+    expect(run.vars).toEqual({ made: "1" });
+  });
+});

@@ -272,11 +272,10 @@ async function tryRunNode(e: Engine, lane: Lane, node: RunNode, step: number, at
     const own: Vars = { ...lane.vars, ...resolvedTakes };
     const changes: VarChange[] = [];
     res = await tryCase(e, lane, suite, tc, { runVars: own, onVarChanges: (c) => changes.push(...c) });
-    if (!res.cancelled) {
-      for (const ch of changes) {
-        if (ch.op === "set") lane.vars[ch.name] = ch.value;
-        else delete lane.vars[ch.name];
-      }
+    // Also after Stop: a step without takes keeps what its scripts did by then.
+    for (const ch of changes) {
+      if (ch.op === "set") lane.vars[ch.name] = ch.value;
+      else delete lane.vars[ch.name];
     }
   } else {
     res = await tryCase(e, lane, suite, tc);
