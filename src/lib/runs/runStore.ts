@@ -618,16 +618,29 @@ export async function countPinnedRuns(): Promise<number> {
   return Math.max(0, total - hiddenPinned);
 }
 
+/**
+ * Sends with this method and URL, newest first. A send of no saved request is on no list of its own, so this reads all
+ * sends, page by page, until `enough` of them are found or they are older than `since`.
+ */
+async function sendsOf({ method, url }: { method: string; url: string }, enough: number, since: string, accept: (run: StoredRun) => boolean, after?: Pick<StoredRun, "startedAt" | "id">): Promise<StoredRun[]> {
+  const found: StoredRun[] = [];
+  for (;;) {
+    const page = await listRunPageByKind("send", after);
+    for (const r of page) {
+      const { subject } = r.summary;
+      if (r.startedAt >= since && subject.kind === "send" && subject.method === method && subject.url === url && accept(r)) found.push(r);
+      if (found.length === enough) return found;
+    }
+    after = page.at(-1);
+    if (page.length < PAGE || after!.startedAt < since) return found;
+  }
+}
+
 /** Saved runs of the same item as `summary` (for Compare), newest first, without loading pieces. */
 export async function listRunsForItem(summary: Pick<RunSummary, "subject">, limit = 100): Promise<StoredRun[]> {
   const { subject } = summary;
   const list = itemListOf(subject);
-  if (!list) {
-    if (subject.kind !== "send") return [];
-    const { method, url } = subject;
-    const sends = await listRunPageByKind("send", undefined, limit);
-    return sends.filter((r) => r.summary.subject.kind === "send" && r.summary.subject.method === method && r.summary.subject.url === url);
-  }
+  if (!list) return subject.kind === "send" ? sendsOf(subject, limit, "", () => true) : [];
   const db = await openRuns();
   const range = IDBKeyRange.bound([list], [list, []]);
   return collectFromList(db, range, (r) => r.summary.subject.kind === subject.kind && r.summary.state.at !== "running", limit);
@@ -640,17 +653,8 @@ export async function findLastPassedRun(summary: RunSummary, now = Date.now()): 
   const list = itemListOf(subject);
   if (!list) {
     if (subject.kind !== "send") return undefined;
-    const { method, url } = subject;
-    const sends = await listRunPageByKind("send", { startedAt: summary.startedAt, id: summary.id }, 200);
-    return sends.find(
-      (r) =>
-        r.id !== summary.id &&
-        r.startedAt >= cutoff &&
-        r.summary.subject.kind === "send" &&
-        r.summary.subject.method === method &&
-        r.summary.subject.url === url &&
-        verdictOf(r.summary) === "passed",
-    );
+    const passed = await sendsOf(subject, 1, cutoff, (r) => verdictOf(r.summary) === "passed", { startedAt: summary.startedAt, id: summary.id });
+    return passed[0];
   }
   const db = await openRuns();
   const range = IDBKeyRange.bound([list, cutoff], [list, summary.startedAt, summary.id, OWN_STEP], false, true);

@@ -755,3 +755,19 @@ describe("closing the app during Clear", () => {
     expect(await left()).toEqual([]);
   }, 60_000);
 });
+
+describe("the last pass of a send that was never saved as a request", () => {
+  const send = (id: string, url: string, status: number, sentAt: string) => {
+    const def = { ...newRequest(), id: "", url };
+    return appendPieces({ head: { kind: "send", entry: { id, method: "GET", url, def, status, sentAt, durationMs: 1 } as HistoryEntry }, items: [], whole: true, listings: (_head, _items, s) => [listing(id, OWN_STEP, "send", "", s.startedAt, {})] });
+  };
+
+  it("is found behind more than 200 other sends, and Compare offers it", async () => {
+    await send("passed", "https://api.test/a", 200, ago(2));
+    for (let i = 0; i < 620; i++) await send(`other-${i}`, "https://api.test/b", 200, ago(1, i * 1000));
+    await send("failed", "https://api.test/a", 500, ago(0));
+    const failed = (await listRunPage(undefined, 1))[0];
+    expect((await findLastPassedRun(failed.summary))?.id).toBe("passed");
+    expect((await listRunsForItem(failed.summary)).map((r) => r.id)).toEqual(["failed", "passed"]);
+  }, 60_000);
+});
