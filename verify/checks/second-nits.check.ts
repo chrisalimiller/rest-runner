@@ -1,6 +1,7 @@
 // The two nits of the second review of the Requests and batch changes, and what its Cancel fix must not add.
 import { expect, test } from "../check";
 import { API, collections, request, saved } from "../data";
+import { addRows, openAnswer, sendRows } from "../sheet";
 
 for (const width of [1100, 1200, 1300, 1400]) {
   test(`row detail tabs with Scripts need no scrollbar at ${width} wide with Variables open`, async ({ app, api }) => {
@@ -9,15 +10,17 @@ for (const width of [1100, 1200, 1300, 1400]) {
     await app.page.setViewportSize({ width, height: 800 });
     await app.open({ collections: [{ ...collections[0], items: [scripted] }] });
     await app.root.locator(".tree-main").filter({ hasText: "Scripted person" }).click();
-    await app.command("Run with CSV");
-    await app.page.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1") });
-    await app.root.getByRole("button", { name: "Run 1 request" }).click();
-    await app.root.locator(".batch-results tbody tr").click();
-    const tabs = app.root.locator(".call-detail .tabs");
+    await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1") });
+    await sendRows(app).click();
+    const details = async () => (await openAnswer(app, 1)).getByRole("button", { name: "Details" }).click();
+    await details();
+    const tabs = app.page.locator(".call-detail .tabs");
     await expect(tabs.getByRole("button", { name: /Scripts|Tests/ })).toBeVisible();
     const overflow = () => tabs.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]);
     expect(await overflow(), "without Variables").toEqual([0, 0]);
+    await app.page.keyboard.press("Escape");
     await app.page.getByRole("button", { name: "Variables", exact: true }).click();
+    await details();
     await expect.poll(overflow, "with Variables").toEqual([0, 0]);
     await tabs.scrollIntoViewIfNeeded();
     await app.shot(`row-detail-tabs-${width}`);

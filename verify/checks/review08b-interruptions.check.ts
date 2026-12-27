@@ -3,6 +3,7 @@
 import type { Flow, FlowNode } from "../../src/lib/flows/types";
 import type { Tool } from "../../src/lib/tools/types";
 import { assertion, collections, expect, suite, test, testCase, type App, type Seed } from "../check";
+import { addRows, sendRows } from "../sheet";
 
 const startNode: FlowNode = { id: "start", type: "start", position: { x: 80, y: 160 } };
 const reqStep = (id: string, requestId = "list-people"): FlowNode => ({
@@ -266,23 +267,22 @@ test("unsaved edits across request, suite, flow and tool survive rename, move to
 
 // ---- Check 4: Production questions of batch, suite, flow and tool across tab/page switches ----
 
-test("Batch production question names the request, drops on Runs/tab switch, rejects double-click, and sends once", async ({ app, api }) => {
+test("The production question of the rows names the request, drops on Runs/tab switch, rejects double-click, and sends once", async ({ app, api }) => {
   api.on("GET /production/people/1", { json: { id: 1 } });
   api.on("GET /production/people/2", { json: { id: 2 } });
   await app.open(baseSeed({ environment: "production" }));
   await openRow(app, "List people");
   await openRow(app, "Get person");
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({
+  await addRows(app, {
     name: "people.csv",
     mimeType: "text/csv",
     buffer: Buffer.from("id\n1\n2"),
   });
-  await app.root.getByRole("button", { name: "Run 2 requests" }).click();
-  const dlg = app.page.getByRole("dialog", { name: /Run 2 requests.*Get person.*Production/ });
+  await sendRows(app).click();
+  const dlg = app.page.getByRole("dialog", { name: /Send 2 rows of .Get person. to Production/ });
   await expect(dlg).toBeVisible();
 
-  // Switch to Runs (Ctrl+2): Batch's production modal must NOT remain mounted or block Settings/Escape on Runs.
+  // Switch to Runs (Ctrl+2): the question about the rows must NOT remain mounted or block Settings/Escape on Runs.
   await app.page.keyboard.press("Control+2");
   await expect(app.root.getByRole("toolbar", { name: "Filter runs" })).toBeVisible();
   expect(await app.page.locator('[aria-modal="true"]').count()).toBe(0);
@@ -293,7 +293,7 @@ test("Batch production question names the request, drops on Runs/tab switch, rej
 
   // Back to Library, open question again, switch tab via Quick Open -> nothing sent, never confirms another tab.
   await app.page.keyboard.press("Control+1");
-  await app.root.getByRole("button", { name: "Run 2 requests" }).click();
+  await sendRows(app).click();
   await expect(dlg).toBeVisible();
   await app.page.keyboard.press("Control+k");
   await app.page.getByRole("combobox", { name: "Search" }).fill("List people");
@@ -304,9 +304,9 @@ test("Batch production question names the request, drops on Runs/tab switch, rej
 
   // Return to Get person, trigger again, reject detail=2 click, then confirm once -> sends each row once.
   await tabs(app).filter({ hasText: "Get person" }).click();
-  await app.root.getByRole("button", { name: "Run 2 requests" }).click();
+  await sendRows(app).click();
   await expect(dlg).toBeVisible();
-  const yes = dlg.getByRole("button", { name: "Run 2 requests on Production" });
+  const yes = dlg.getByRole("button", { name: "Send 2 rows to Production" });
   await yes.dispatchEvent("click", { detail: 2 });
   await expect(dlg).toBeVisible();
   expect(api.calls).toEqual([]);

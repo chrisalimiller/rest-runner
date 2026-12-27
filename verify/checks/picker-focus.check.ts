@@ -1,15 +1,14 @@
 import { expect, test } from "../check";
+import { addRows, openAnswer, sendRows } from "../sheet";
 
 test("opening a cut value keeps the focus in the answer, by keyboard and by mouse", async ({ app, api }) => {
   for (const id of [1, 2]) api.on(`GET /local/people/${id}`, { json: { first: "x".repeat(900), second: "y".repeat(520) } });
   await app.page.setViewportSize({ width: 1280, height: 820 });
   await app.open();
   await app.page.getByText("Get person", { exact: true }).click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
-  await app.root.getByRole("button", { name: "Run 2 requests" }).click();
-  await app.root.locator(".batch-results tbody tr").first().click();
-  await app.root.locator(".call-detail .tabs").getByRole("button", { name: "Response" }).click();
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
+  await sendRows(app).click();
+  await openAnswer(app, 1);
   const answer = app.root.getByRole("listbox", { name: "Answer" });
 
   await answer.focus();

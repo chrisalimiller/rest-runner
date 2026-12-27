@@ -3,6 +3,7 @@
 import type { Flow, FlowNode } from "../../src/lib/flows/types";
 import type { Tool } from "../../src/lib/tools/types";
 import { assertion, expect, request, saved, suite, test, testCase, type Seed } from "../check";
+import { addRows, ended, openReport, sendRows } from "../sheet";
 
 // ---- seed ----
 
@@ -97,12 +98,11 @@ async function everyView(app: App, visit: (name: string) => Promise<void>) {
   await visit("requests-history");
   await page.keyboard.press("Escape");
   await app.sidebar.getByText("List people", { exact: true }).first().click();
-  await app.command("Run with CSV");
-  await root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2") });
-  await root.getByRole("button", { name: "Run 2 requests" }).click();
-  await expect(root.getByText("Finished").first()).toBeVisible();
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2") });
+  await sendRows(app).click();
+  await ended(app);
   await visit("requests-batch");
-  await root.getByRole("button", { name: /Open in run explorer/ }).click();
+  await openReport(app);
   await expect(root.getByRole("button", { name: /Back to request/ })).toBeVisible();
   await visit("requests-run-explorer");
   await root.getByRole("button", { name: /Back to request/ }).click();
@@ -447,10 +447,9 @@ test("U24 U25 U28 hold in history rows, batch results, Undo notices, the empty F
   api.on("GET /local/people/2", { status: 500, json: { error: "down" } });
   await app.open(seed({ more: { history } }));
   await root.getByText("Get person", { exact: true }).first().click();
-  await app.command("Run with CSV");
-  await root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2") });
-  await root.getByRole("button", { name: "Run 2 requests" }).click();
-  await expect(root.getByRole("button", { name: /Open in run explorer/ })).toBeVisible();
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2") });
+  await sendRows(app).click();
+  await ended(app);
   await visit("batch-results");
   await expect(await app.history()).toHaveCount(3);
   await visit("history");

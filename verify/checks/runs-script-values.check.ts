@@ -1,6 +1,7 @@
 // Send again and the re-run of a CSV run fill in what scripts have set in this session, just as Send in the Library does.
 import type { Collection } from "../../src/lib/collections";
 import { API, environments, expect, request, saved, test, type App, type Seed } from "../check";
+import { addRows, ended, sendRows } from "../sheet";
 
 const token = saved(request("token", "{{baseUrl}}/token", { name: "Get token", postScript: "rr.vars.set('tok', rr.response.json().token); rr.vars.set('city', 'from a script');" }));
 const use = saved(
@@ -74,11 +75,10 @@ test("the failed rows of a CSV run go again with the bytes of the Library", asyn
   await send(app, "Get token");
   await expect.poll(() => sent.length).toBe(1);
   await app.openItem("One row");
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({ name: "p.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2") });
-  await app.root.getByRole("button", { name: "Run 2 requests" }).click();
+  await addRows(app, { name: "p.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2") });
+  await sendRows(app).click();
   await expect.poll(() => sent.length).toBe(3);
-  await expect(app.root.getByText("Finished").first()).toBeVisible();
+  await ended(app);
   expect(sent[2].url).toBe(`${API}/local/rows/2?token=first&city=from%20a%20script`);
   await again(app, "One row", "Run 1 failed row");
   await expect.poll(() => sent.length).toBe(4);

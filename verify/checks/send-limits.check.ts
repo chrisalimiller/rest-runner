@@ -1,4 +1,5 @@
 import { expect, request, saved, test } from "../check";
+import { addRows, count, ended, sendRows } from "../sheet";
 
 const people = (...items: Parameters<typeof request>[]) => [{ id: "c", name: "People", items: items.map((args) => saved(request(...args))) }];
 
@@ -59,12 +60,11 @@ test("waiting for a free slot does not use up a row's time limit", async ({ app,
   for (const id of ids) api.on(`GET /local/people/${id}`, { json: {}, delayMs: 1300 });
   await app.open({ more: { "request-timeout-seconds": 2, "batch-options": { concurrency: 8, delayMs: 0, stopOnFailure: false, httpErrorsFail: true } } });
   await app.page.getByText("Get person", { exact: true }).click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from(["id", ...ids].join("\n")) });
-  await app.root.getByRole("button", { name: "Run 8 requests" }).click();
-  await expect(app.root.getByText("Finished").first()).toBeVisible();
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from(["id", ...ids].join("\n")) });
+  await sendRows(app).click();
+  await ended(app);
   // Four go out at once, so the last four answer 2.6 s after Run.
-  await expect(app.root.locator(".batch-tile").filter({ hasText: "Passed" }).locator("strong")).toHaveText("8");
+  await expect(count(app)).toHaveText("8 of 8 passed");
 });
 
 test("a request that was never sent does not blame the server, now or from history", async ({ app, api }) => {

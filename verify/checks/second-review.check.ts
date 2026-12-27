@@ -1,6 +1,7 @@
 // Problems the second review of the Requests and batch changes proved. Each fails until its fix is in.
 import { expect, test } from "../check";
 import { API, environments, request } from "../data";
+import { addRows, sendRows } from "../sheet";
 
 const entry = (id: string, path: string, name = id) => ({ id, method: "GET", url: `${API}${path}`, def: request("same", `${API}${path}`, { name }), status: 200, sentAt: new Date().toISOString(), durationMs: 12 });
 
@@ -43,9 +44,8 @@ test("a running batch is still on screen after coming back to its request throug
   await app.open();
   const tree = (name: string) => app.root.locator(".tree-main").filter({ hasText: name });
   await tree("Get person").click();
-  await app.command("Run with CSV");
-  await app.page.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n3") });
-  await app.root.getByRole("button", { name: "Run 3 requests" }).click();
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n3") });
+  await sendRows(app).click();
   await expect(app.root.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await tree("List people").click();
   await tree("Get person").click();

@@ -7,6 +7,7 @@ import type { Flow, FlowNode } from "../../src/lib/flows/types";
 import type { StoredRun } from "../../src/lib/runs/record";
 import type { Tool } from "../../src/lib/tools/types";
 import { API, assertion, collections, environments, expect, request, saved, suite, test, testCase, type App } from "../check";
+import { addRows, ended, sendRows } from "../sheet";
 
 const openRuns = async (app: App) => {
   await app.goTo("Runs");
@@ -62,14 +63,13 @@ async function runAllFive(app: App, opts: { csvRows?: string; lookupId?: string 
 
   // 2. CSV run
   await app.page.getByText("Get person", { exact: true }).first().click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({
+  await addRows(app, {
     name: "people.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(opts.csvRows ?? "id\n1\n2"),
   });
-  await app.root.getByRole("button", { name: /^Run \d+ requests?$/ }).click();
-  await expect(app.root.getByRole("button", { name: /^Run \d+ requests?$/ })).toBeVisible({ timeout: 10_000 });
+  await sendRows(app).click();
+  await ended(app);
   await app.page.waitForTimeout(200);
 
   // 3. Suite
@@ -244,14 +244,13 @@ test("a withheld CSV value is never sent on Re-run, and names the row and column
     ],
   });
   await app.page.getByText("Secret call", { exact: true }).first().click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({
+  await addRows(app, {
     name: "tokens.csv",
     mimeType: "text/csv",
     buffer: Buffer.from("id,csvToken\n1,my-csv-secret-9999"),
   });
-  await app.root.getByRole("button", { name: "Run 1 request" }).click();
-  await expect(app.root.getByRole("button", { name: "Run 1 request" })).toBeVisible({ timeout: 10_000 });
+  await sendRows(app).click();
+  await ended(app);
   await app.page.waitForTimeout(250);
 
   api.calls.length = 0;
@@ -409,13 +408,12 @@ test("running run shows progress and Stop, empty list, no match, and full disk a
   for (let i = 2; i <= 20; i++) api.on(`GET /local/people/${i}`, { json: { id: i }, delayMs: 800 });
   await app.section("Requests");
   await app.page.getByText("Get person", { exact: true }).first().click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({
+  await addRows(app, {
     name: "slow.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(["id", ...Array.from({ length: 20 }, (_, i) => i + 1)].join("\n")),
   });
-  await app.root.getByRole("button", { name: "Run 20 requests" }).click();
+  await sendRows(app).click();
   await expect.poll(() => api.calls.length).toBeGreaterThan(1);
   await openRuns(app);
   await expect(app.root.getByText("Running", { exact: true }).first()).toBeVisible();
@@ -674,15 +672,14 @@ test("review points 3, 4, 5: brief Re-run selects new run by keyboard, Lookup Ca
   // Point 5: CSV with 2 failed rows: row 1 has withheld rowOnly (not in env -> blocked), row 2 has withheld apiKey (in env -> sent with real env value!)
   await app.section("Requests");
   await app.page.getByText("header-req", { exact: true }).first().click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({
+  await addRows(app, {
     name: "secrets.csv",
     mimeType: "text/csv",
     buffer: Buffer.from("apiKey,rowOnly\nenv-live-secret-99,env-live-secret-99\nenv-live-secret-99,plain-row-2"),
   });
-  await app.root.getByRole("button", { name: /Run 2 requests/ }).click();
-  await app.page.getByRole("dialog").getByRole("button", { name: /Run 2 requests/ }).click();
-  await expect(app.root.getByRole("button", { name: /Run 2 requests/ })).toBeVisible({ timeout: 10_000 });
+  await sendRows(app).click();
+  await app.page.getByRole("dialog").getByRole("button", { name: /Send 2 rows/ }).click();
+  await ended(app);
 
   failEcho = false;
   await openRuns(app);
@@ -937,13 +934,12 @@ for (const theme of ["light", "dark"] as const) {
       await app.page.setViewportSize({ width: 1280, height: 820 });
       await app.section("Requests");
       await app.page.getByText("Get person", { exact: true }).first().click();
-      await app.command("Run with CSV");
-      await app.root.locator(".batch input[type=file]").setInputFiles({
+      await addRows(app, {
         name: "live.csv",
         mimeType: "text/csv",
         buffer: Buffer.from(["id", ...Array.from({ length: 15 }, (_, i) => i + 1)].join("\n")),
       });
-      await app.root.getByRole("button", { name: "Run 15 requests" }).click();
+      await sendRows(app).click();
       await expect.poll(() => api.calls.length).toBeGreaterThan(2);
       await app.page.setViewportSize({ width, height });
       await openRuns(app);

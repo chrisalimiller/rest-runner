@@ -1,4 +1,5 @@
 import { expect, test, type App } from "../check";
+import { addRows, ended, openAnswer, sendRows } from "../sheet";
 
 const longName = "a_very_long_name_".repeat(14);
 const PLACES = ["city", "count", "active", "middle", "note"];
@@ -14,12 +15,10 @@ async function open(app: App, theme: "dark" | "light", density: string, size: { 
   const rules = Array.from({ length: columns }, (_, i) => ({ id: `r${i}`, label: i % 3 ? `Total, item ${i + 1}` : `A rather long column name ${i}`, path: `$.orders[${i}].total` }));
   await app.open({ theme, more: { density, ...(columns ? { "batch-captures": [["get-person", rules]] } : {}) } });
   await app.page.getByText("Get person", { exact: true }).click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
-  await app.root.getByRole("button", { name: "Run 2 requests" }).click();
-  await expect(app.root.getByRole("button", { name: /run explorer/ })).toBeVisible();
-  await app.root.locator(".batch-results tbody tr").first().click();
-  await app.root.locator(".call-detail .tabs").getByRole("button", { name: "Response" }).click();
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
+  await sendRows(app).click();
+  await ended(app);
+  await openAnswer(app, 1);
   await app.page.setViewportSize(size);
   await app.page.waitForTimeout(350);
 }

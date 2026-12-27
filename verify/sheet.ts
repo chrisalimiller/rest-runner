@@ -44,3 +44,28 @@ export async function dropFile(target: Locator, file: CsvFile): Promise<void> {
   await target.dispatchEvent("dragover", { dataTransfer: data });
   await target.dispatchEvent("drop", { dataTransfer: data });
 }
+
+/** The rows that are in the page. */
+export const rows = (app: App): Locator => grid(app).locator(".rs-body .rs-row");
+/** Adds the rows and sends each of them. */
+export async function sendCsv(app: App, file: CsvFile): Promise<void> {
+  await addRows(app, file);
+  await sendRows(app).click();
+}
+/** Everything was sent, and the results are saved. */
+export const ended = (app: App): Promise<void> => expect(count(app)).toHaveText(/ passed$/, { timeout: 20_000 });
+/** Opens the answer of a row. Failed rows open by themselves. */
+export async function openAnswer(app: App, n: number): Promise<Locator> {
+  if (!(await panel(app, n).isVisible())) await row(app, n).locator(".rs-status").click();
+  await expect(panel(app, n)).toBeVisible();
+  return panel(app, n);
+}
+/** The columns that were made from a value of an answer, and their cells. */
+export const picks = (app: App): Locator => grid(app).locator(".rs-head .rs-pick .rs-name");
+export const pickCells = (app: App, n: number): Locator => row(app, n).locator(".rs-pick");
+/** The full report of the last run, with its log and its exports. */
+export async function openReport(app: App): Promise<void> {
+  await app.page.locator(".rs-tools").getByRole("button", { name: "Export", exact: true }).click();
+  await app.page.getByRole("menuitem", { name: "Run report…" }).click();
+  await expect(app.root.getByRole("button", { name: /Back to request/ })).toBeVisible();
+}

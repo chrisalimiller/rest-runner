@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Locator } from "@playwright/test";
 import { API, expect, request, saved, test } from "../check";
+import { addRows, count, ended, openReport, row, sendRows, verdict } from "../sheet";
 
 const csv = (ids: string[]) => ({ name: "orders.csv", mimeType: "text/csv", buffer: Buffer.from(["id", ...ids].join("\n")) });
 const text = async (part: Locator) => (await part.innerText()).replace(/\s+/g, " ");
@@ -14,16 +15,17 @@ test("a stopped run with a row that could not be prepared counts only that row a
     more: { "batch-options": { concurrency: 3, delayMs: 0, stopOnFailure: false, httpErrorsFail: true } },
   });
   await app.page.getByText("Create order", { exact: true }).click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles(csv(["1", "oops", "3", "4", "5", "6", "7", "8"]));
-  await app.root.getByRole("button", { name: "Run 8 requests" }).click();
+  await addRows(app, csv(["1", "oops", "3", "4", "5", "6", "7", "8"]));
+  await sendRows(app).click();
   await expect.poll(() => api.calls.length).toBe(4);
-  await expect(app.root.locator(".results-scroll tbody tr")).toHaveCount(2);
-  await app.root.locator(".batch-send").click();
-  await expect(app.root.getByText("Stopped").first()).toBeVisible();
-  const pane = await text(app.root.locator(".batch"));
+  await expect(count(app)).toHaveText("2 of 8 rows sent");
+  await sendRows(app).click();
+  await ended(app);
+  await expect(verdict(app, 2)).toHaveText("Not sent: GraphQL variables are not valid JSON.");
+  await expect(row(app, 2).locator(".rs-status")).toHaveText("Not sent");
+  const pane = await text(app.root.locator(".rs-tools"));
 
-  await app.root.getByRole("button", { name: "Open in run explorer" }).click();
+  await openReport(app);
   await app.root.getByRole("button", { name: /Show run log/ }).click();
   await app.shot("stopped-with-unprepared-row");
   const card = await text(app.root.locator(".stat").first());
@@ -39,7 +41,7 @@ test("a stopped run with a row that could not be prepared counts only that row a
   }
   const [html, sheet] = files;
   const report = /<b>[^<]*<\/b><span>requests sent[^<]*/.exec(html)?.[0].replace(/<[^>]*>/g, " ").trim() ?? "";
-  console.log(`MIXED ${test.info().project.name} server got ${api.calls.length} of 8 | pane: ${pane.match(/Stopped.*?Average/)?.[0]} | explorer: ${card} | chips: ${chips} | report: ${report} | log: ${log.match(/Stopped by you.*/)?.[0]} | csv rows: ${sheet.trimEnd().split("\r\n").slice(1).map((l) => l.split(",").slice(0, 3).join(",")).join(" ; ")}`);
+  console.log(`MIXED ${test.info().project.name} server got ${api.calls.length} of 8 | pane: ${pane} | explorer: ${card} | chips: ${chips} | report: ${report} | log: ${log.match(/Stopped by you.*/)?.[0]} | csv rows: ${sheet.trimEnd().split("\r\n").slice(1).map((l) => l.split(",").slice(0, 3).join(",")).join(" ; ")}`);
 
   expect.soft(card).toBe("1 / 8 sent · 1 not sent");
   expect.soft(report).toBe("1 / 8  requests sent · 1 not sent");

@@ -3,6 +3,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../check";
 import { asWindows, everySection, holdNotices } from "../desktop";
+import { addRows, sendRows } from "../sheet";
 
 type App = Parameters<Parameters<typeof test>[2]>[0]["app"];
 
@@ -83,10 +84,9 @@ function everyDialog(app: App): Record<"shell" | "requests" | "sections", { name
       name: "production-batch",
       open: async () => {
         await requests();
-        await app.command("Run with CSV");
-        await root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2") });
+        await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2") });
         await production(app);
-        await root.getByRole("button", { name: "Run 2 requests" }).click();
+        await sendRows(app).click();
       },
     },
     ],

@@ -1,6 +1,7 @@
 // Runs page, found in review: what a running run, a filter, a secret added later and Undo do to the list and the panel.
 import { expect, test, type App } from "../check";
 import { copyRun } from "../runs";
+import { addRows, openReport, sendRows } from "../sheet";
 
 const openRuns = async (app: App) => {
   await app.goTo("Runs");
@@ -10,9 +11,8 @@ const filter = (app: App, name: string | RegExp) => app.root.getByRole("toolbar"
 
 async function csv(app: App, rows: number) {
   await app.page.getByText("Get person", { exact: true }).first().click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({ name: "p.csv", mimeType: "text/csv", buffer: Buffer.from(["id", ...Array.from({ length: rows }, (_, i) => i + 1)].join("\n")) });
-  await app.root.getByRole("button", { name: /^Run \d+ requests?$/ }).click();
+  await addRows(app, { name: "p.csv", mimeType: "text/csv", buffer: Buffer.from(["id", ...Array.from({ length: rows }, (_, i) => i + 1)].join("\n")) });
+  await sendRows(app).click();
 }
 
 test("a running CSV run is in the list once, and Re-run under Failed keeps its Stop", async ({ app, api }) => {
@@ -143,14 +143,14 @@ test("comparing two CSV runs in Requests keeps the place in a long table", async
   for (let i = 1; i <= 80; i++) api.on(`GET /local/people/${i}`, () => ({ status, json: { i } }));
   await app.open();
   await csv(app, 80);
-  const again = app.root.getByRole("button", { name: /^Run \d+ requests?$/ });
+  const again = sendRows(app);
   await expect(again).toBeVisible({ timeout: 20_000 });
   status = 500;
   await app.page.waitForTimeout(500);
   await again.click();
   await expect(again).toBeVisible({ timeout: 20_000 });
   await app.page.waitForTimeout(500);
-  await app.root.getByRole("button", { name: "Open in run explorer" }).click();
+  await openReport(app);
   await app.root.getByRole("button", { name: /Compare with/ }).click();
   const table = app.root.locator(".compare-body .results-scroll");
   await expect(table.locator("tbody tr.selected")).toContainText("1");
