@@ -88,12 +88,18 @@ describe("a person coming from the version with four sections", () => {
 
   it("opens nothing for an item that is gone, and forgets the old keys only when asked", async () => {
     put({ section: "runs", "test-open-suite": "gone", "flow-open": 7, "tools-nav-width": 300 });
-    const { adoptSections, forgetSections, initialTabs: fresh, oldPage } = await start();
+    const { adoptSections, forgetSectionPage, forgetSections, initialTabs: fresh, oldPage } = await start();
     const before = fresh();
     expect(adoptSections(before)).toBe(before);
     expect(oldPage()).toBe("runs");
     expect(data.has("rest-runner.section")).toBe(true);
+    // Without rest-runner.page stored yet, forgetSections keeps rest-runner.section.
     forgetSections();
-    for (const key of ["section", "test-open-suite", "flow-open", "tools-nav-width"]) expect(data.has(`rest-runner.${key}`), key).toBe(false);
+    for (const key of ["test-open-suite", "flow-open", "tools-nav-width"]) expect(data.has(`rest-runner.${key}`), key).toBe(false);
+    expect(data.has("rest-runner.section")).toBe(true);
+    // Once both page and v2 tabs are stored, rest-runner.section is removed too.
+    put({ page: "runs", tabs: { v: 2, activeId: before.activeId, tabs: before.tabs } });
+    forgetSectionPage();
+    expect(data.has("rest-runner.section")).toBe(false);
   });
 });
