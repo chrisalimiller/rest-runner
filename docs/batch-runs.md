@@ -18,7 +18,7 @@ A file that is dropped on a request with rows asks whether to **replace** the ro
 
 - File types are `.csv`, `.tsv` and `.txt`. The first line must be the column names.
 - Comma, semicolon, tab and pipe separators are detected automatically from the first line.
-- Quoted fields, `""` escapes, line breaks inside quotes, and a leading byte-order mark are handled. Blank lines are skipped.
+- Quoted fields, `""` escapes, line breaks inside quotes, and a leading byte-order mark are handled. Blank lines are skipped. In a file with one column, `""` on a line is a row with an empty value, and exports write it that way.
 - Blank header names become `column1`, `column2`, and so on. A repeated header gets a suffix (`name_2`) and a warning.
 - Rows with more or fewer values than the header produce a warning. Missing values are empty and extra values are ignored.
 - The sheet is made for 10,000 rows with about 20 columns. A larger file opens with a note that it can be slower.
@@ -54,12 +54,17 @@ Rows are saved on this computer as you type. If they cannot be saved, the sheet 
 
 Known secrets, and columns with a name such as `password` or `token`, are not written. After a restart their cells say **Type it again**, and the rows that need them are named and not sent until you do. **Do not save its values** and **Save its values** in the menu of a column change this for one column.
 
+The setting also counts for what is saved of a run. A value of such a column is masked in the saved request and its answer, and in columns picked from it. A value of 4 characters or more is masked wherever it appears. A shorter one is masked where it stands alone: a whole JSON value, a header, a query or form value, or a part of a path. Inside a longer text, such as a sentence or an HTML page, it stays readable, because masking every `7` would damage ordinary answers.
+
+A known secret that is used as the name of a column is masked on screen and in exported results. It still fills its placeholder.
+
 An export of the workspace has the rows in it, and says so first. **Export › Rows…** saves the edited rows as a CSV of their own.
 
 ## Sending
 
 - **Send 12 rows** sends all of them.
-- **Your own row** is the first line. It starts with the values of the environment, is sent alone with `Mod + Enter`, and is not part of the rows.
+- **Your own row** is the first line. It starts with the values of the environment, is sent alone with `Mod + Enter`, and is not part of the rows. A cell that you emptied says **empty** when the environment has a value: it is sent empty, and Delete brings that value back.
+- **Run again** in Runs sends your own row with the values you typed then. A secret, or a value of a column that is not saved, was not kept. Run again then names it and sends nothing.
 - **Send 1 failed row again** sends the rows that failed, with the request and values as they are **now**.
 - **Send row 3 again** in an open row sends that one.
 - Select rows, or filter them, to send only those.
@@ -125,8 +130,11 @@ The save bar and its **Used by** work here as well. **Undo** of a save brings ba
 | Re-run failed, with the request of that run | **Send failed rows again** uses the current request and row values. **Run 3 failed rows** in Runs uses the saved row values and options with the current request. Runs only uses the saved request if the original has been deleted |
 | Capture response values | Click a value, or **Change** |
 | Export script | **Export › Script…** |
+| Filled from CSV, from the environment, from scripts, and unused columns | The name of a column that the request uses is drawn as a placeholder, and any other column only comes along. Your own row shows the values of the environment and of scripts. A name without a value is above the rows |
+| The note that scripts run for every row | An open row that was not sent yet says so. See [Scripts and rows](#scripts-and-rows) |
+| The address of each row in the list | Open the row: **Sent** starts with it. For all rows at once, **Export › Run report…** |
 | Open in run explorer | **Export › Run report…** |
-| A CSV run of a saved example | Open the request of the example, and add rows there |
+| A CSV run of a saved example | An example has no rows of its own. Open its request, and add them there. Runs made from an example before are still in **Runs** |
 
 ## Scripts and rows
 
