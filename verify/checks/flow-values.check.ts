@@ -136,7 +136,7 @@ test("keeps a 3,000-character value, passes it to the next step via take, and se
   };
 
   await app.open({ section: "flows", collections: baseCollections(), flows: [flow], more: { "flow-open": "big-flow" } });
-  await app.root.getByRole("button", { name: "Run", exact: true }).click();
+  await app.root.locator(".flow-head").getByRole("button", { name: "Run", exact: true }).click();
   await expect.poll(() => api.calls.length).toBe(3);
   await expect(app.root.getByRole("button", { name: "Open report" })).toBeVisible();
   expect(api.calls[1]).toBe("POST /local/echo?name=London");
@@ -167,9 +167,9 @@ test("a 0.3.10 flow file sends what it sent before", async ({ app, api }) => {
   await dialog.getByRole("button", { name: "Done" }).click();
   await app.openItem("Order flow");
   const from = api.calls.length;
-  await app.root.getByRole("button", { name: "Run", exact: true }).click();
+  await app.root.locator(".flow-head").getByRole("button", { name: "Run", exact: true }).click();
   await expect.poll(() => happened(api, from)).toEqual(expectedCalls(sends0310.flows["Order flow"]));
-  await expect(app.root.getByRole("button", { name: "Run", exact: true })).toBeVisible();
+  await expect(app.root.locator(".flow-head").getByRole("button", { name: "Run", exact: true })).toBeVisible();
 });
 
 test("a missing kept value fails the step with its name, sends nothing after it, and a retry that finds it passes", async ({ app, api }) => {
@@ -199,7 +199,7 @@ test("a missing kept value fails the step with its name, sends nothing after it,
     flows: [cityFlow({ retryTimes: 2, keepPath: "$.json.city", keepName: "name" })],
     more: { "flow-open": "city-flow" },
   });
-  await app.root.getByRole("button", { name: "Run", exact: true }).click();
+  await app.root.locator(".flow-head").getByRole("button", { name: "Run", exact: true }).click();
   await expect(app.root.getByRole("button", { name: "Open report" })).toBeVisible();
   expect(api.calls).toEqual(["POST /local/post?country=UK", "POST /local/post?country=UK", "GET /local/get?name=London"]);
   await app.root.getByRole("button", { name: "Open report" }).click();
@@ -232,7 +232,7 @@ test("a kept secret is masked in the saved run and report while the next step se
     flows: [cityFlow()],
     more: { "flow-open": "city-flow" },
   });
-  await app.root.getByRole("button", { name: "Run", exact: true }).click();
+  await app.root.locator(".flow-head").getByRole("button", { name: "Run", exact: true }).click();
   await expect(app.root.getByRole("button", { name: "Open report" })).toBeVisible();
   expect(api.calls[1]).toBe(`GET /local/get?name=${secret}`);
   expect(await everyStoredByte(app.page)).not.toContain(secret);
@@ -297,7 +297,7 @@ test("adds, edits and removes keeps and takes by keyboard with screen reader nam
   await expect(addKeepBtn).toBeFocused();
 
   // Run once so a saved answer exists, then choose a value from the shared ValuePicker.
-  await app.root.getByRole("button", { name: "Run", exact: true }).click();
+  await app.root.locator(".flow-head").getByRole("button", { name: "Run", exact: true }).click();
   await expect(app.root.getByRole("button", { name: "Open report" })).toBeVisible();
   await openStepSettings(app, "Post city");
   const chooseBtn = panel.getByRole("button", { name: "Choose from answer" });
@@ -363,7 +363,7 @@ for (const theme of ["dark", "light"] as const) {
       // 2. Run once (pass) -> settings with keeps and takes, then choosing a value
       api.on("POST /local/post", { json: { json: { city: "London", country: "UK", region: "Greater London" } } });
       api.on("GET /local/get", { json: { args: { name: "London" } } });
-      await app.root.getByRole("button", { name: "Run", exact: true }).click();
+      await app.root.locator(".flow-head").getByRole("button", { name: "Run", exact: true }).click();
       await expect(app.root.getByRole("button", { name: "Open report" })).toBeVisible();
       await openStepSettings(app, "Post city");
       const keepHeading = app.root.locator("fieldset.flow-fieldset legend", { hasText: "Keep" });
@@ -394,7 +394,7 @@ for (const theme of ["dark", "light"] as const) {
       // 5. Report for a missing value
       api.on("POST /local/post", { json: { json: { country: "UK" } } });
       await app.root.getByRole("button", { name: "Back to flow" }).click();
-      await app.root.getByRole("button", { name: "Run", exact: true }).click();
+      await app.root.locator(".flow-head").getByRole("button", { name: "Run", exact: true }).click();
       await expect(app.root.getByRole("button", { name: "Open report" })).toBeVisible();
       await app.root.getByRole("button", { name: "Open report" }).click();
       await expect(app.root.locator("table.flow-report-steps")).toBeVisible();
