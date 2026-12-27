@@ -33,7 +33,9 @@ export function playExit(node: HTMLElement): HTMLElement | null {
   if (current.opacity && current.opacity !== "1") ghost.style.opacity = current.opacity;
   if (current.transform && current.transform !== "none") ghost.style.transform = current.transform;
   ghost.removeAttribute("id");
+  ghost.removeAttribute("aria-modal");
   for (const el of ghost.querySelectorAll<HTMLElement>("[id]")) el.removeAttribute("id");
+  for (const el of ghost.querySelectorAll<HTMLElement>("[aria-modal]")) el.removeAttribute("aria-modal");
   for (const el of ghost.querySelectorAll<HTMLElement>("a, button, input, select, textarea, [tabindex]")) el.tabIndex = -1;
   parent.insertBefore(ghost, node);
   const style = getComputedStyle(ghost);
