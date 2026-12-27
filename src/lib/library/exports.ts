@@ -28,7 +28,7 @@ async function write(name: string, content: () => Promise<{ text: string; note?:
 }
 
 export const exportSuites = (list: SavedSuite[]) =>
-  write(list.length === 1 ? `${fileNameOf(list[0].name, "suite")}.suite.json` : "rest-runner-test-suites.json", async () => ({ text: toSuitesFile(list, libraryStore.get().collections) }), "REST Runner test suites");
+  write("rest-runner-test-suites.json", async () => ({ text: toSuitesFile(list, libraryStore.get().collections) }), "REST Runner test suites");
 
 // Collections are read as stored: an answer there is masked with the secrets known when it was saved, also one that was replaced since.
 export const exportFlows = (list: Flow[]) =>
