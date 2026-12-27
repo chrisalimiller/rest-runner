@@ -5,7 +5,7 @@ import { SECRET_MASK } from "../secrets";
 import type { CaseResult } from "../testing/types";
 import type { CallResult, EachResult } from "../tools/types";
 import type { SendOutcome } from "../types";
-import { verdictOf, type RunSummary } from "./record";
+import { callFailed, verdictOf, type RunSummary } from "./record";
 import type { LiveRun } from "./registry";
 import type { SavedRun } from "./runStore";
 
@@ -197,9 +197,7 @@ function outcomeDetail(outcome: SendOutcome, mask: (s: string) => string): { sen
   return { sent, durationMs, answerLabel: "Error", answer: trimExcerpt(mask(outcome.error)) };
 }
 
-export function callFailed(call: Pick<CallResult, "status" | "graphqlErrors"> & { state: EachResult["state"] }): boolean {
-  return call.state === "network-error" || (call.state === "done" && ((call.status ?? 0) >= 400 || !!call.graphqlErrors?.length));
-}
+export { callFailed };
 
 export function callStatusText(call: Pick<CallResult, "status" | "graphqlErrors"> & { state: EachResult["state"] }): string {
   if (call.state === "network-error") return "Error";
