@@ -891,12 +891,18 @@ export function useRequests({ active }: { /** False while keys belong to somethi
               notify(`Could not undo saving "${before.name || "Untitled request"}": local storage is full.`);
               return false;
             }
-            applyTabs((s) =>
-              requestTabs(s).reduce(
+            applyTabs((s) => {
+              const open = requestTabs(s).reduce(
                 (acc, t) => (t.def.id === before.id && !t.loaded ? updateTabDef(acc, t.id, (cur) => tabAfterUndoSave(cur, after, undoPlan.restored)) : acc),
                 s,
-              ),
-            );
+              );
+              const closed = s.closed.map((t) => {
+                if (!isRequestTab(t) || t.unsaved || t.loaded || t.def.id !== before.id) return t;
+                const def = tabAfterUndoSave(t.def, after, undoPlan.restored);
+                return def === t.def ? t : { ...t, def };
+              });
+              return closed.some((tab, i) => tab !== s.closed[i]) ? { ...open, closed } : open;
+            });
           }
         : undefined;
       if (stale) {
