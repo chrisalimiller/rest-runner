@@ -106,3 +106,14 @@ it("stores nothing for a lookup that can not start, and frees the tool", async (
   expect(await listRunPage()).toEqual([]);
   expect(toolSessions.get(tool.id).getState().error).toMatch(/^Look up can't start/);
 });
+
+it("keeps the original environment values when the finished lookup replaces its pieces", async () => {
+  const tool = toolOf();
+  const environment = { id: "local", name: "Local", vars: [
+    { id: "v", key: "region", value: "east", enabled: true },
+    { id: "s", key: "private", value: "made-up", enabled: true, secret: true },
+  ] };
+  startRun(lookupJob(tool, { envVars: { region: "east" }, environment, environmentId: "local", environmentName: "Local" }, { findRequest: (id) => requests.get(id) ?? null }), { ask: false });
+  await vi.waitFor(async () => expect((await listRunPage())[0]?.summary.state.at).toBe("ended"));
+  expect((await listRunPage())[0].summary.environment).toMatchObject({ environmentId: "local", values: { region: "east" }, withheld: ["private"] });
+});
