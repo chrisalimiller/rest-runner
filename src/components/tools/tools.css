@@ -1,4 +1,4 @@
-/* The editor of a tool: Build, and the board of Use. Colors come from the tokens in styles.css (dark and Mist). */
+/* Tool page layout and live-editing board. Colors come from the tokens in styles.css (dark and Mist). */
 
 .tools-layout {
   flex: 1;
@@ -6,10 +6,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-}
-
-.tools-mode {
-  flex: none;
 }
 
 .tool-pane {

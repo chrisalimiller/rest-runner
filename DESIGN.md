@@ -181,7 +181,7 @@ Cool grey ground, one blue, one green, and a status rainbow that always carries 
 
 ### Primary
 - **Focus Blue** (dark `#2f81f7` fill, `#4493f8` as text/ring; light `#1f5fd0` fill, `#1a53b8` as text/ring): selection, focus ring, URL bar focus, links, the active-row inset stripe. `--accent-fg` is the readable text/ring form. Dark `#4493f8` is 6.1:1 on the canvas; light `#1a53b8` is 6.01:1 on the canvas and 5.47:1 on inset. The dialog segmented control fills its selected segment with a neutral, not accent.
-- **Send Green** (dark `#238636`, hover `#2ea043`; light `#1a7f37`, hover `#166b2e`): actions that send requests now, and only those: Send, Look up, Run with sample and Run, with white text (4.63:1 dark, 5.08:1 light). Everything else (Save, New tool, Done and Close, dialog confirms) is secondary. The Cancel state turns it to Danger Fill.
+- **Send Green** (dark `#238636`, hover `#2ea043`; light `#1a7f37`, hover `#166b2e`): actions that send requests now, and only those: Send, Look up and Run, with white text (4.63:1 dark, 5.08:1 light). Everything else (Save, New tool, Done and Close, dialog confirms) is secondary. The Cancel state turns it to Danger Fill.
 
 ### Secondary (brand)
 - **Brand Purple** (dark `#bc8cff`; light `#6f3fc9`): the mark's braces, the hyphen in `rest-runner`, the pinned-tab active ring, and the Start/Schedule flow nodes. 7.5:1 dark, 5.5:1 light on canvas.
@@ -330,7 +330,7 @@ Quiet and compact. Every interactive element has a hover, a keyboard focus ring 
 - **Modal:** surface background, 1px ring plus the dialog shadow, 12px radius, up to 860 by 560, header with a Display 15px title and a muted bottom border, over `--scrim`.
 - **Large modal:** up to 920 by 660, for multi-step dialogs only (Connect). Every other dialog, Tool settings included, uses the standard 860 by 560.
 - **Guarded button:** a button that sends to a production-marked environment (`.send.guarded`, `.secondary.guarded`) is transparent with a 1px outline and text in the environment colour (`--guard`); hover adds a 14% wash. On a request the Send keeps its filled environment colour. Look up (`.tool-lookup`) is 40px tall like Send with a fixed 152px minimum width, so "Look up on Prod" does not widen it.
-- **Mode switch (tools):** the Use / Build segmented control in the header of a tool (`.tools-mode`, a `radiogroup`). Pill shape, inset ground, 26px segments; the selected segment takes the surface ground and `--text`, the other is muted. Leaving Build, or closing the tab, with unsaved edits asks first.
+- **Live tool editing:** a tool opens on the page where it is used; **Edit** in the header enters live editing on the same page with an **Editing** badge, **Discard** (with Undo), and **Save and finish**. A 256px inset **Answers you can add** panel opens at the left (with call headings, filter, foldable values from the latest saved lookup, and **+ Add another request**; below 720px pane width it switches to **Answers / Page** tabs). Dragging or pressing Enter on a value drops it onto blocks or the dashed **Drop here** slot; selecting a block opens a floating settings popover beside it (within the page, above the status bar) with common controls and **More** for full settings. Write calls never run while editing, and Action blocks stay disabled with an explanation. Closing or leaving with unsaved edits asks first.
 - **Side sheet:** up to 420px, right-aligned, left border and a leftward shadow, over `--scrim-soft`.
 - **Popovers and menus:** surface, 8px radius (6px for `.menu`), 4px padding, items 6px radius.
 - **Toasts:** bottom-left, 16px from the left, above the status bar, 8px radius, undo link in blue. A docked footer (sidebar, panel, save bar, dialog) under that spot lifts them above it (`lib/toastPlacement.ts`).
@@ -356,7 +356,7 @@ Quiet and compact. Every interactive element has a hover, a keyboard focus ring 
 - **Do** play exits for overlays with `useExitTransition` (a closing `data-state` on an inert copy) and use `Collapse` for small always-mounted content.
 - **Do** keep the brand mark at least 20px tall and the runner `--text` coloured.
 - **Do** use mono for data and tabular numerals for counts.
-- **Do** keep Send Green for actions that send requests now (Send, Look up, Run with sample, Run). Everything else uses secondary.
+- **Do** keep Send Green for actions that send requests now (Send, Look up, Run). Everything else uses secondary.
 
 ### Don't:
 - **Don't** use `--brand` for HTTP PATCH, or `--patch` for brand elements.

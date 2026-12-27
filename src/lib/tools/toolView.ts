@@ -98,9 +98,14 @@ export function patchTool(id: string, patch: (tool: Tool) => Tool): void {
 export type Say = (toast: { message: string; onUndo?: () => void; onExpire?: () => void; ms?: number }) => void;
 
 /** Saves the tool. Turning "Keep recent lookups" off removes what was kept, after an Undo notice. */
-export function saveTool(next: Tool, say: Say): void {
-  if (savedTool(next.id)?.settings.keepHistory && !next.settings.keepHistory) removeLookupsWithUndo(next.id, true, say);
-  changeTools((now) => ({ ...now, tools: now.tools.map((t) => (t.id === next.id ? next : t)) }));
+export function saveTool(next: Tool, say: Say): boolean {
+  const keptHistory = savedTool(next.id)?.settings.keepHistory;
+  if (!changeTools((now) => ({ ...now, tools: now.tools.map((t) => (t.id === next.id ? next : t)) }), { onlyIfStored: true })) {
+    say({ message: "Could not save the tool. Free up local storage and try again." });
+    return false;
+  }
+  if (keptHistory && !next.settings.keepHistory) removeLookupsWithUndo(next.id, true, say);
+  return true;
 }
 
 /** Keeps the draft: prunes mappings no longer used, closes gaps between rows, and saves. False when it cannot be saved. */
@@ -109,8 +114,30 @@ export function saveDraft(id: string, say: Say): boolean {
   if (!draft) return true;
   const requests = requestLookup();
   if (saveBlockers(draft, requests).length > 0) return false;
-  saveTool(tidyTool(draft, requests), say);
+  if (!saveTool(tidyTool(draft, requests), say)) return false;
   setDraft(id, null);
+  return true;
+}
+
+/** Discards the draft, with an Undo toast that restores it (and calls `onUndo` to return to editing). */
+export function discardDraft(id: string, say: Say, onUndo?: () => void): boolean {
+  const saved = savedTool(id);
+  const { draft, starter } = toolViews.get(id);
+  const dirty = isDirty(saved, draft ?? undefined);
+  setDraft(id, null);
+  if (starter) toolViews.set(id, { starter: null });
+  if (!dirty || !draft) return false;
+  const snapshot = draft;
+  const savedBefore = saved ? JSON.stringify(saved) : null;
+  say({
+    message: "Discarded edits",
+    onUndo: () => {
+      const current = savedTool(id);
+      if (!current || toolViews.get(id).draft || (savedBefore !== null && JSON.stringify(current) !== savedBefore)) return;
+      setDraft(id, snapshot);
+      onUndo?.();
+    },
+  });
   return true;
 }
 
@@ -187,9 +214,8 @@ export function lookUp(t: Tool, fresh = false): void {
 }
 
 /** Build's sample: answers to Build's own session. Nothing is saved to history. */
-export function runToolSample(t: Tool): void {
-  const env = sendingTo(t);
-  if (env) void buildSessions.get(t.id).lookup(t, { ...env, findRequest: requestLookup(), send: sendRequest, scripts: requestScriptRunner(), save: async () => {} });
+export function runToolSample(t: Tool, env: EnvironmentDeps): void {
+  void buildSessions.get(t.id).lookup(t, { ...env, findRequest: requestLookup(), send: sendRequest, scripts: requestScriptRunner(), save: async () => {} });
 }
 
 /** Makes a tool from a saved request, or fills the blank one given. It stays a draft until Save; a new tool is in the library, still empty. */

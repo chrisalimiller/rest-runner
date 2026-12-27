@@ -526,6 +526,8 @@ export interface LookupRecord extends LookupRun {
   environmentId?: string | null;
   /** Came with an imported tools file ("Sample from the file"): answers someone else got, not a lookup made here. */
   sample?: true;
+  /** The calls and inputs it was looked up with (see setup.ts). Missing in lookups saved before this was kept. */
+  setup?: string;
   broken?: string;
 }
 

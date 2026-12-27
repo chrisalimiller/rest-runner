@@ -36,11 +36,11 @@ for (const [kind, tool] of [["a list item", byList], ["a row", byRow]] as const)
     answers(api);
     await app.page.setViewportSize({ width: 1280, height: 850 });
     await app.open(seed(tool, "build", "production"));
-    await app.root.getByRole("button", { name: /^Run with sample/ }).click();
+    await app.root.getByRole("button", { name: /^Look up/ }).click();
     const question = app.page.getByRole("dialog", { name: /on Production\?$/ });
     const rows = app.root.getByRole("radio", { name: /Ada|Grace/ });
     await expect.poll(async () => (await question.isVisible()) || (await rows.count()) > 0).toBe(true);
-    if (await question.isVisible()) await question.getByRole("button", { name: "Run with sample on Production" }).click();
+    if (await question.isVisible()) await question.getByRole("button", { name: "Look up on Production" }).click();
     await expect(app.root.getByText("Pick a row. The calls that need it are waiting.")).toBeVisible();
     expect(api.calls).toEqual(["GET /production/people"]);
     await rows.filter({ hasText: "Ada" }).click();
@@ -58,7 +58,7 @@ for (const [kind, tool] of [["a list item", byList], ["a row", byRow]] as const)
     answers(api);
     await app.page.setViewportSize({ width: 1280, height: 850 });
     await app.open(seed(tool, "build", "local"));
-    await app.root.getByRole("button", { name: /^Run with sample/ }).click();
+    await app.root.getByRole("button", { name: /^Look up/ }).click();
     await expect(app.root.getByText("Pick a row. The calls that need it are waiting.")).toBeVisible();
     await app.command("Environment: Production");
     await app.root.getByRole("radio", { name: /Ada/ }).click();

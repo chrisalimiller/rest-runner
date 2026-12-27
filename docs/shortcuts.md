@@ -14,7 +14,7 @@ It searches these groups in one list:
 | **Suites** | The suite, in a tab |
 | **Test cases** | The case, inside its suite |
 | **Flows** | The flow, as steps or on its canvas |
-| **Tools** | The tool, in Use mode ([Tools](tools.md)) |
+| **Tools** | The tool ([Tools](tools.md)) |
 | **Runs** | One of the newest 500 CSV runs, suite runs, flow runs and lookups, on the [Runs](getting-started.md#runs) page |
 
 A **Commands** group comes last, or first when no request, run or other item has your text in its title. Pasting a whole curl command into the box opens Import from cURL with it filled in. See [Paste a cURL command](curl-import.md).

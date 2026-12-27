@@ -29,7 +29,7 @@ export function ToolDraftQuestion({ toolId, onAnswer, ...text }: QuestionProps) 
   );
 }
 
-/** Asks before the tab of a tool closes or Build is left. */
+/** Asks before the tab of a tool closes or editing is left. */
 export function ToolLeaving({ toolId, onDone }: { toolId: string; /** `left` is false when the person goes on editing. */ onDone: (left: boolean) => void }) {
   const toast = useToast();
   return (

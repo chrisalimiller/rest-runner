@@ -70,7 +70,7 @@ export function ToolSettingsDialog({ tool, onChange, onClose, focus = "settings"
               ))}
             </select>
           </label>
-          <p className="small muted">Looks up again while the tool is open in Use mode, and keeps the answers on screen if a call fails. It never presses an Action button. It starts after the first Look up; turn on "Look up when the tool is opened" to start with the tool.</p>
+          <p className="small muted">Looks up again while the tool is open and you are not editing, and keeps the answers on screen if a call fails. It never presses an Action button. It starts after the first Look up; turn on "Look up when the tool is opened" to start with the tool.</p>
           <label className="check">
             <input type="checkbox" checked={tool.settings.keepHistory} onChange={(e) => onChange({ ...tool, settings: { ...tool.settings, keepHistory: e.target.checked } })} />
             <span>Keep recent lookups. Turning this off and saving removes the ones kept.</span>
@@ -85,11 +85,11 @@ export function ToolSettingsDialog({ tool, onChange, onClose, focus = "settings"
               disabled={(tool.layout?.sections.length ?? 0) === 0}
               onChange={(e) => onChange(setSectionsAsTabs(tool, e.target.checked))}
             />
-            <span>Show sections as tabs in Use mode</span>
+            <span>Show sections as tabs</span>
           </label>
           <p className="small muted">
             {(tool.layout?.sections.length ?? 0) === 0
-              ? "Add a section on the Build page to group blocks into collapsible sections or tabs."
+              ? "Press Edit, then Add section, to group blocks into collapsible sections or tabs."
               : "When off, each section stacks on the page and can be collapsed. Blocks outside any section stay pinned above."}
           </p>
         </section>

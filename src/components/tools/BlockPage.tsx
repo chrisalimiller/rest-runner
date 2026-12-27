@@ -2,7 +2,6 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import { createPortal } from "react-dom";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { isBlockDeleteKey } from "../../lib/tools/blockUndo";
-import { blockNeedsConnection } from "../../lib/tools/blockConnection";
 import { blockLabel, filterBlockTypes } from "../../lib/tools/builder";
 import {
   addSection,
@@ -29,17 +28,21 @@ import {
   type DropTarget,
   type LayoutRow,
 } from "../../lib/tools/layout";
+import { dropSlotAtEnd, type AnswerPick } from "../../lib/tools/liveEdit";
 import type { SessionState } from "../../lib/tools/session";
 import { BLOCK_SPANS, type BlockSpan, type BlockType, type Tool, type ToolBlock, type ToolSection } from "../../lib/tools/types";
 import { TrashIcon, CopyIcon, GripIcon } from "../shell/Icons";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
 import type { PickableRequest } from "../../lib/testing/requestSources";
+import { ANSWER_FIELD_DRAG_TYPE } from "./AnswersPanel";
 import { StartFromRequest } from "./StartFromRequest";
 import { BlockCard, useStableActions, type BoardActions } from "./ToolBlocks";
 import { playFlip, snapshotRects, type Rects } from "../../lib/flip";
 
 /** What a dragged block carries. */
 export const BLOCK_DRAG_TYPE = "application/x-rest-runner-block";
+export const FIELD_DRAG_SOURCE = "application/x-rest-runner-field-source";
+type DraggedField = AnswerPick & { source: string };
 
 interface Props {
   tool: Tool;
@@ -47,8 +50,8 @@ interface Props {
   findRequest: RequestLookup;
   actions: BoardActions;
   selectedId: string | null;
-  onSelect: (id: string | null) => void;
-  /** Opens the Connect dialog for a block. */
+  onSelect: (id: string | null, focusInspector?: boolean) => void;
+  /** Opens the full Connect dialog ("More") for a block. */
   onConnect: (id: string) => void;
   onBlocks: (blocks: ToolBlock[]) => void;
   /** Whole-tool update for section/layout edits. */
@@ -56,6 +59,7 @@ interface Props {
   onAdd: (type: BlockType, sectionId?: string) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
+  onDropField?: (pick: DraggedField, drop: { kind: "block"; blockId: string } | { kind: "slot"; target: DropTarget }) => void;
   onStartFromRequest?: (r: PickableRequest) => void;
 }
 
@@ -70,10 +74,46 @@ interface ResizeState {
   startBlocks: ToolBlock[];
 }
 
-export function BlockPage({ tool, state, findRequest, actions: pageActions, selectedId, onSelect, onConnect, onBlocks, onTool, onAdd, onDuplicate, onDelete, onStartFromRequest }: Props) {
+function readDraggedField(e: React.DragEvent): DraggedField | null {
+  try {
+    const raw = e.dataTransfer.getData(ANSWER_FIELD_DRAG_TYPE);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AnswerPick>;
+    if (typeof parsed.callId === "string" && typeof parsed.path === "string" && (parsed.kind === "primitive" || parsed.kind === "object" || parsed.kind === "array")) {
+      return { ...parsed as AnswerPick, source: e.dataTransfer.getData(FIELD_DRAG_SOURCE) };
+    }
+  } catch {
+    // ignore malformed drag payload
+  }
+  return null;
+}
+
+function hasFieldDrag(e: React.DragEvent): boolean {
+  return Array.from(e.dataTransfer.types).includes(ANSWER_FIELD_DRAG_TYPE);
+}
+
+export function BlockPage({
+  tool,
+  state,
+  findRequest,
+  actions: pageActions,
+  selectedId,
+  onSelect,
+  onConnect,
+  onBlocks,
+  onTool,
+  onAdd,
+  onDuplicate,
+  onDelete,
+  onDropField,
+  onStartFromRequest,
+}: Props) {
   const actions = useStableActions(pageActions);
   const sections = tool.layout?.sections ?? [];
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [fieldGap, setFieldGap] = useState<string | null>(null);
+  const [fieldBlock, setFieldBlock] = useState<string | null>(null);
+  const [dropHereOver, setDropHereOver] = useState(false);
   const [resizing, setResizing] = useState<ResizeState | null>(null);
   const [addSectionId, setAddSectionId] = useState<string>("");
   const [announce, setAnnounce] = useState("");
@@ -209,28 +249,43 @@ export function BlockPage({ tool, state, findRequest, actions: pageActions, sele
   };
 
   const gap = (index: number, sectionId?: string) => {
+    const key = `gap-${sectionId ?? "top"}-${index}`;
     const target: DropTarget = sectionId !== undefined ? { kind: "new-row", index, sectionId } : { kind: "new-row", index };
-    const active = drag?.target?.kind === "new-row" && drag.target.index === index && drag.target.sectionId === sectionId;
+    const active = (drag?.target?.kind === "new-row" && drag.target.index === index && drag.target.sectionId === sectionId) || fieldGap === key;
     return (
       <div
-        key={`gap-${sectionId ?? "top"}-${index}`}
-        className={`build-gap ${drag ? "armed" : ""} ${active ? "active" : ""}`}
+        key={key}
+        className={`build-gap ${drag || fieldGap !== null ? "armed" : ""} ${active ? "active" : ""}`}
         data-gap={index}
         data-gap-section={sectionId}
         onDragOver={(e) => {
-          if (!drag) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          if (!(drag.target?.kind === "new-row" && drag.target.index === index && drag.target.sectionId === sectionId)) {
-            setDrag({ ...drag, target });
+          if (drag) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            if (!(drag.target?.kind === "new-row" && drag.target.index === index && drag.target.sectionId === sectionId)) {
+              setDrag({ ...drag, target });
+            }
+          } else if (onDropField && hasFieldDrag(e)) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+            if (fieldGap !== key) setFieldGap(key);
           }
+        }}
+        onDragLeave={() => {
+          if (fieldGap === key) setFieldGap(null);
         }}
         onDrop={(e) => {
           e.preventDefault();
-          drop(target);
+          setFieldGap(null);
+          if (drag) {
+            drop(target);
+            return;
+          }
+          const picked = readDraggedField(e);
+          if (picked && onDropField) onDropField(picked, { kind: "slot", target });
         }}
       >
-        {drag && <span className="build-gap-label">{active ? "Drop to start a new row" : ""}</span>}
+        {(drag || active) && <span className="build-gap-label">{active ? "Drop to start a new row" : ""}</span>}
       </div>
     );
   };
@@ -255,6 +310,7 @@ export function BlockPage({ tool, state, findRequest, actions: pageActions, sele
                   selected={selectedId === b.id}
                   dragging={drag?.id === b.id}
                   resizing={resizing?.id === b.id}
+                  dropInto={fieldBlock === b.id}
                   dropSide={
                     drag && drag.target?.kind === "in-row" && drag.target.row === row.row && drag.target.sectionId === sectionId
                       ? drag.target.position === bi
@@ -264,7 +320,7 @@ export function BlockPage({ tool, state, findRequest, actions: pageActions, sele
                           : null
                       : null
                   }
-                  onSelect={() => onSelect(b.id)}
+                  onSelect={(focusInspector) => onSelect(b.id, focusInspector)}
                   onConnect={() => onConnect(b.id)}
                   onDelete={() => onDelete(b.id)}
                   onBlock={(next) => onBlocks(tool.blocks.map((x) => (x.id === next.id ? next : x)))}
@@ -286,6 +342,12 @@ export function BlockPage({ tool, state, findRequest, actions: pageActions, sele
                     return true;
                   }}
                   onDrop={() => drag?.target && drop(drag.target)}
+                  onFieldDragOver={onDropField ? () => setFieldBlock(b.id) : undefined}
+                  onFieldDragLeave={() => setFieldBlock((cur) => (cur === b.id ? null : cur))}
+                  onFieldDrop={(pick) => {
+                    setFieldBlock(null);
+                    onDropField?.(pick, { kind: "block", blockId: b.id });
+                  }}
                   canStep={canStepBlock(tool.blocks, b.id, sections.length > 0 ? sections : undefined)}
                   canResize={canResizeBlock(tool.blocks, b.id, sections.length > 0 ? sections : undefined)}
                 />
@@ -298,42 +360,15 @@ export function BlockPage({ tool, state, findRequest, actions: pageActions, sele
     </>
   );
 
+  const endTarget = dropSlotAtEnd(tool, sections.length > 0 && effectiveAddSection ? effectiveAddSection : undefined);
   const isEmpty = tool.blocks.length === 0 && sections.length === 0;
 
   return (
     <div className={`build-page ${drag ? "dragging" : ""} ${resizing ? "resizing" : ""}`}>
-      <div className="build-col-head">
-        <div className="build-col-title">
-          <h3>Page</h3>
-          <span className="muted small">Drag to move, drag a block&apos;s right edge (or Shift + ← →) to resize.</span>
-        </div>
-        {onTool && (
-          <div className="build-page-controls">
-            {sections.length > 0 && (
-              <label className="check small build-tabs-toggle" title="Show sections as tabs in Use mode instead of stacked collapsible sections">
-                <input type="checkbox" checked={tool.layout?.tabs === true} onChange={(e) => onTool(setSectionsAsTabs(tool, e.target.checked))} />
-                <span>Tabs in Use</span>
-              </label>
-            )}
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                const { tool: next, section } = addSection(tool);
-                onTool(next);
-                setAddSectionId(section.id);
-                setAnnounce(`Added section ${section.title}.`);
-              }}
-            >
-              Add section
-            </button>
-          </div>
-        )}
-      </div>
       <div className="build-page-scroll" ref={scrollRef} onClick={(e) => e.target === e.currentTarget && onSelect(null)}>
         {isEmpty && !drag && (
           <p className="muted build-empty">
-            This page is empty. Type <kbd>/</kbd> below or press Add block to put the first block on it.
+            Drag a field from Answers, type <kbd>/</kbd> below, or press Add block to start the page.
           </p>
         )}
         {isEmpty && !drag && tool.calls.length === 0 && onStartFromRequest && (
@@ -387,7 +422,7 @@ export function BlockPage({ tool, state, findRequest, actions: pageActions, sele
                       aria-label={`Section ${si + 1} title`}
                       onChange={(e) => onTool?.(renameSection(tool, sec.id, e.target.value))}
                     />
-                    {group.rows.length === 0 && <span className="muted small build-section-empty-tag">Empty · hidden in Use</span>}
+                    {group.rows.length === 0 && <span className="muted small build-section-empty-tag">Empty, hidden when not editing</span>}
                     {onTool && <OverflowMenu label={`Section actions: ${label}`} items={secMenu} />}
                   </div>
                   {group.rows.length === 0 ? (
@@ -395,17 +430,26 @@ export function BlockPage({ tool, state, findRequest, actions: pageActions, sele
                       className={`build-section-empty-drop${drag ? " armed" : ""}${emptyActive ? " active" : ""}`}
                       data-section-drop={sec.id}
                       onDragOver={(e) => {
-                        if (!drag) return;
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = "move";
-                        if (!emptyActive) setDrag({ ...drag, target: emptyTarget });
+                        if (drag) {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = "move";
+                          if (!emptyActive) setDrag({ ...drag, target: emptyTarget });
+                        } else if (onDropField && hasFieldDrag(e)) {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = "copy";
+                        }
                       }}
                       onDrop={(e) => {
                         e.preventDefault();
-                        drop(emptyTarget);
+                        if (drag) {
+                          drop(emptyTarget);
+                          return;
+                        }
+                        const picked = readDraggedField(e);
+                        if (picked && onDropField) onDropField(picked, { kind: "slot", target: emptyTarget });
                       }}
                     >
-                      <span className="muted small">{emptyActive ? `Drop to add to ${label}` : "Empty section. Drag a block here or add one below."}</span>
+                      <span className="muted small">{emptyActive ? `Drop to add to ${label}` : "Empty section. Drag a block or field here, or add one below."}</span>
                     </div>
                   ) : (
                     renderRows(group.rows, sec.id)
@@ -416,11 +460,53 @@ export function BlockPage({ tool, state, findRequest, actions: pageActions, sele
           </>
         )}
 
+        <div
+          className={`live-drop-here${dropHereOver ? " active" : ""}`}
+          data-drop-here="true"
+          aria-label="Drop here to add a field or move a block"
+          onDragOver={(e) => {
+            if (drag) {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              setDropHereOver(true);
+            } else if (onDropField && hasFieldDrag(e)) {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+              setDropHereOver(true);
+            }
+          }}
+          onDragLeave={() => setDropHereOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDropHereOver(false);
+            if (drag) {
+              drop(endTarget);
+              return;
+            }
+            const picked = readDraggedField(e);
+            if (picked && onDropField) onDropField(picked, { kind: "slot", target: endTarget });
+          }}
+        >
+          <span>Drop here</span>
+        </div>
+
         <AddBlockBar
           sections={sections}
           sectionId={effectiveAddSection}
           onSectionChange={setAddSectionId}
           onAdd={(type) => onAdd(type, sections.length > 0 && effectiveAddSection ? effectiveAddSection : undefined)}
+          sectionsAsTabs={tool.layout?.tabs === true}
+          onTabsChange={onTool ? (on) => onTool(setSectionsAsTabs(tool, on)) : undefined}
+          onAddSection={
+            onTool
+              ? () => {
+                  const { tool: next, section } = addSection(tool);
+                  onTool(next);
+                  setAddSectionId(section.id);
+                  setAnnounce(`Added section ${section.title}.`);
+                }
+              : undefined
+          }
         />
       </div>
       <div className="visually-hidden" role="status" aria-live="polite">
@@ -445,10 +531,11 @@ interface BuildBlockProps {
   selected: boolean;
   dragging: boolean;
   resizing: boolean;
+  dropInto: boolean;
   dropSide: "before" | "after" | null;
   canStep: Record<BlockStep, boolean>;
   canResize: { narrower: boolean; wider: boolean };
-  onSelect: () => void;
+  onSelect: (focusInspector?: boolean) => void;
   onConnect: () => void;
   onDelete: () => void;
   onBlock: (next: ToolBlock) => void;
@@ -459,9 +546,11 @@ interface BuildBlockProps {
   onResizeStart: (e: React.PointerEvent, el: HTMLElement) => void;
   onDragStart: () => void;
   onDragEnd: () => void;
-  /** Reports the side the pointer is on. Returns false when the block cannot take the drop. */
   onOver: (side: "before" | "after") => boolean;
   onDrop: () => void;
+  onFieldDragOver?: () => void;
+  onFieldDragLeave?: () => void;
+  onFieldDrop?: (pick: DraggedField) => void;
 }
 
 const STEP_LABELS: Record<BlockStep, string> = { up: "Move up", down: "Move down", left: "Move left", right: "Move right" };
@@ -469,16 +558,21 @@ const STEP_GLYPHS: Record<BlockStep, string> = { up: "↑", down: "↓", left: "
 const STEP_KEYS: Record<string, BlockStep> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
 function BuildBlock(p: BuildBlockProps) {
-  // One editing handle for the block's life that calls the latest onBlock, so the card is not redrawn for a new closure alone.
   const onBlock = useRef(p.onBlock);
   onBlock.current = p.onBlock;
   const edit = useMemo(() => ({ onBlock: (next: ToolBlock) => onBlock.current(next) }), []);
   const name = blockName(p.block);
-  const needsConnection = blockNeedsConnection(p.block, p.tool, p.findRequest);
   const ref = useRef<HTMLDivElement>(null);
   const nearestSpan = nearestBlockSpan(p.span);
   const items: MenuItem[] = [
-    ...(["left", "right", "up", "down"] as BlockStep[]).map((s) => ({ label: STEP_LABELS[s], hint: `Alt ${STEP_GLYPHS[s]}`, disabled: !p.canStep[s], onSelect: () => p.onStep(s) })),
+    { label: "More settings…", onSelect: () => (p.onSelect(false), p.onConnect()) },
+    ...(["left", "right", "up", "down"] as BlockStep[]).map((s, idx) => ({
+      label: STEP_LABELS[s],
+      hint: `Alt ${STEP_GLYPHS[s]}`,
+      separated: idx === 0,
+      disabled: !p.canStep[s],
+      onSelect: () => p.onStep(s),
+    })),
     { label: "Wider", hint: "Shift →", separated: true, disabled: !p.canResize.wider, onSelect: () => p.onResizeStep("wider") },
     { label: "Narrower", hint: "Shift ←", disabled: !p.canResize.narrower, onSelect: () => p.onResizeStep("narrower") },
     ...(p.block.span !== undefined ? [{ label: "Auto width", onSelect: () => p.onResizeSet(null) }] : []),
@@ -488,7 +582,7 @@ function BuildBlock(p: BuildBlockProps) {
   return (
     <div
       ref={ref}
-      className={`build-block ${p.selected ? "selected" : ""} ${p.dragging ? "is-dragging" : ""} ${p.resizing ? "is-resizing" : ""} ${p.dropSide ? `drop-${p.dropSide}` : ""}`}
+      className={`build-block ${p.selected ? "selected" : ""} ${p.dragging ? "is-dragging" : ""} ${p.resizing ? "is-resizing" : ""} ${p.dropInto ? "drop-into" : ""} ${p.dropSide ? `drop-${p.dropSide}` : ""}`}
       style={{ "--span": p.span } as React.CSSProperties}
       data-block-id={p.block.id}
       data-span={p.span}
@@ -497,15 +591,13 @@ function BuildBlock(p: BuildBlockProps) {
       aria-label={`${blockLabel(p.block.type)} block: ${name}`}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest("button, a, input, select, textarea, summary, label, [role=menu], [role=separator]")) return;
-        p.onSelect();
-        p.onConnect();
+        p.onSelect(false);
       }}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
         if (e.key === "Enter") {
           e.preventDefault();
-          p.onSelect();
-          p.onConnect();
+          p.onSelect(true);
         } else if (e.altKey && STEP_KEYS[e.key]) {
           e.preventDefault();
           if (p.canStep[STEP_KEYS[e.key]]) p.onStep(STEP_KEYS[e.key]);
@@ -518,6 +610,12 @@ function BuildBlock(p: BuildBlockProps) {
         }
       }}
       onDragOver={(e) => {
+        if (p.onFieldDragOver && hasFieldDrag(e)) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          p.onFieldDragOver();
+          return;
+        }
         const r = ref.current?.getBoundingClientRect();
         if (!r) return;
         if (p.onOver(e.clientX < r.left + r.width / 2 ? "before" : "after")) {
@@ -525,8 +623,16 @@ function BuildBlock(p: BuildBlockProps) {
           e.dataTransfer.dropEffect = "move";
         }
       }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) p.onFieldDragLeave?.();
+      }}
       onDrop={(e) => {
         e.preventDefault();
+        const picked = readDraggedField(e);
+        if (picked && p.onFieldDrop) {
+          p.onFieldDrop(picked);
+          return;
+        }
         p.onDrop();
       }}
     >
@@ -541,7 +647,6 @@ function BuildBlock(p: BuildBlockProps) {
           onDragStart={(e) => {
             e.dataTransfer.setData(BLOCK_DRAG_TYPE, p.block.id);
             e.dataTransfer.effectAllowed = "move";
-            // The whole block follows the pointer, not just the grip.
             if (ref.current) e.dataTransfer.setDragImage(ref.current, 16, 12);
             p.onDragStart();
           }}
@@ -563,9 +668,6 @@ function BuildBlock(p: BuildBlockProps) {
           </span>
         )}
         <span className="flex-gap" />
-        <button type="button" className={`secondary build-connect${needsConnection ? " unconnected" : ""}`} onClick={() => (p.onSelect(), p.onConnect())} aria-label={`Connect ${name}`}>
-          Connect…
-        </button>
         <span className="build-more">
           <OverflowMenu label={`More actions: ${name}`} items={items} />
         </span>
@@ -614,17 +716,23 @@ function BuildBlock(p: BuildBlockProps) {
   );
 }
 
-/** The line under the page: type "/" (or press Add block) to choose a block. */
+/** The line under the page: type "/" (or press Add block) to choose a block, plus section controls. */
 function AddBlockBar({
   sections,
   sectionId,
   onSectionChange,
   onAdd,
+  sectionsAsTabs,
+  onTabsChange,
+  onAddSection,
 }: {
   sections: readonly ToolSection[];
   sectionId: string;
   onSectionChange: (id: string) => void;
   onAdd: (type: BlockType) => void;
+  sectionsAsTabs?: boolean;
+  onTabsChange?: (on: boolean) => void;
+  onAddSection?: () => void;
 }) {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
@@ -639,8 +747,6 @@ function AddBlockBar({
   const shown = open || slash;
 
   useEffect(() => setActive(0), [text]);
-  // The list sits in a fixed layer on the page, so no scrolling pane clips it. It opens upward when there is room
-  // above the bar (the bar is usually at the bottom of the page), and downward otherwise, and never taller than the space.
   useLayoutEffect(() => {
     if (!shown) return;
     const measure = () => {
@@ -728,6 +834,17 @@ function AddBlockBar({
         >
           Add block
         </button>
+        {onAddSection && (
+          <button type="button" className="secondary" onClick={onAddSection}>
+            Add section
+          </button>
+        )}
+        {sections.length > 0 && onTabsChange && (
+          <label className="check small build-tabs-toggle" title="Show sections as tabs instead of stacked collapsible sections">
+            <input type="checkbox" checked={sectionsAsTabs === true} onChange={(e) => onTabsChange(e.target.checked)} />
+            <span>Show sections as tabs</span>
+          </label>
+        )}
       </div>
       {shown &&
         createPortal(

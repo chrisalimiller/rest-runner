@@ -8,7 +8,6 @@ import { BlockPage } from "./BlockPage";
 import { StartFromRequest } from "./StartFromRequest";
 import { StarterViews } from "./StarterViews";
 import type { BoardActions } from "./ToolBlocks";
-import { ToolBuild, type StarterHints } from "./ToolBuild";
 import { toolFromRequest } from "../../lib/tools/fromRequest";
 import { newRequest } from "../../lib/defaults";
 
@@ -48,37 +47,5 @@ describe("views offered after the sample", () => {
     expect(html).toContain("on the page");
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain('aria-pressed="false"');
-  });
-});
-
-describe("Build, for a tool made from a request", () => {
-  const made = toolFromRequest({ ...newRequest(), id: "r", name: "Orders", url: "https://x.test/orders/{{orderId}}" }, null);
-  const build = (starter: StarterHints | null, s: SessionState = state) =>
-    renderToStaticMarkup(
-      <ToolBuild tool={made.tool} dirty findRequest={() => ({ ...newRequest(), id: "r", name: "Orders", url: "https://x.test/orders/{{orderId}}" })} state={s} onChange={noop} onSave={noop} onDiscard={noop} onRunSample={noop} onStop={noop} actions={actions} starter={starter} onStarterView={noop} onStarterDismiss={noop} />,
-    );
-
-  it("asks for the inputs by name and says what to press, and shows Unsaved changes", () => {
-    const html = build({ focusKey: 1, askFor: ["Order id"], views: null });
-    expect(html).toContain("Type Order id, then press Run with sample.");
-    expect(html).toContain("Unsaved changes");
-    expect(html).toContain("Order id");
-  });
-
-  it("stops asking once there is an answer", () => {
-    const html = build({ focusKey: 1, askFor: ["Order id"], views: null }, { ...state, running: true });
-    expect(html).not.toContain("Type Order id");
-  });
-
-  it("lists the views that fit once the sample answered", () => {
-    const html = build({ focusKey: 1, askFor: [], views: { list: [view("fields", "One record with 3 fields"), view("json", "The response")], shownIndex: 0 } });
-    expect(html).toContain("Views that fit this answer");
-    expect(html).toContain("One record with 3 fields");
-  });
-
-  it("shows nothing extra for a tool that was not made from a request", () => {
-    const html = build(null);
-    expect(html).not.toContain("Views that fit this answer");
-    expect(html).not.toContain("then press Run with sample");
   });
 });
