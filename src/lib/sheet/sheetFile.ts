@@ -1,8 +1,10 @@
-import { cleanCaptureRules } from "../capture";
+import { cellDisplay, cleanCaptureRules, type CaptureColumn } from "../capture";
 import { writeRecords } from "../csv";
+import { currentMasker } from "../secrets";
 import { isPlainObject } from "../storage";
 import { cellOf, MAX_ROWS, replaceRows, rowOf, rowsOf, setColumnSaved, sizeNote, textOf, WITHHELD, type RowId, type Sheet, type SheetHead, type SheetRow } from "./sheet";
 import { cleanColumns, cleanOptions } from "./sheetDb";
+import { verdictOf, type RowResult } from "./results";
 import { withholder } from "./sheetSecrets";
 import { isSheet, openSheet } from "./sheetStore";
 
@@ -94,10 +96,19 @@ export function describeLanded(files: Iterable<[name: string, sheet: FileSheet]>
 }
 
 /** The rows as a CSV, all or the given ones in that order. Values that may not be exported are empty. */
-export function toCsv(sheet: Sheet, ids: readonly RowId[] = sheet.order): { text: string; leftOut: string[] } {
+export function toCsv(sheet: Sheet, ids: readonly RowId[] = sheet.order, answers?: { results: ReadonlyMap<RowId, RowResult>; columns: readonly CaptureColumn[] }): { text: string; leftOut: string[] } {
   const hide = withholder();
-  const rows = hide.rows(ids.map((id) => rowOf(sheet, id)).filter((r): r is SheetRow => !!r), sheet.columns);
+  const kept = ids.map((id) => rowOf(sheet, id)).filter((r): r is SheetRow => !!r);
+  const rows = hide.rows(kept, sheet.columns);
   const names = hide.head(sheet).columns.map((c) => c.name);
-  const text = writeRecords([names, ...rows.map((row) => names.map((_, i) => textOf(cellOf(row, i))))], ",");
+  const mask = currentMasker();
+  const answered = (id: RowId): string[] => {
+    const result = answers?.results.get(id);
+    if (!answers) return [];
+    if (!result) return ["", "", ...answers.columns.map(() => ""), "Not sent yet"];
+    return [result.status, String(result.ms), ...answers.columns.map((c) => (result.cells[c.ruleId] ? cellDisplay(result.cells[c.ruleId]).text : "")), verdictOf(result)].map(mask);
+  };
+  const head = answers ? [...names, "status", "ms", ...answers.columns.map((c) => c.label), "result"] : names;
+  const text = writeRecords([head, ...rows.map((row, i) => [...names.map((_, c) => textOf(cellOf(row, c))), ...answered(kept[i].id)])], ",");
   return { text, leftOut: names.filter((_, i) => rows.some((row) => typeof cellOf(row, i) !== "string")) };
 }

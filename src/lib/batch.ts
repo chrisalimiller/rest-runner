@@ -69,7 +69,7 @@ export type BatchEnd = "completed" | "cancelled" | "stopped-on-failure";
 export type SendFn = (req: PreparedRequest, signal?: AbortSignal) => Promise<SendOutcome>;
 
 /** Leftover script variables give way to the row's own CSV columns; the row's scripts can still override them. */
-function withoutColumns(vars: Vars, row: Vars): Vars {
+export function withoutColumns(vars: Vars, row: Vars): Vars {
   const out: Vars = {};
   for (const [k, v] of Object.entries(vars)) if (!Object.prototype.hasOwnProperty.call(row, k)) out[k] = v;
   return out;

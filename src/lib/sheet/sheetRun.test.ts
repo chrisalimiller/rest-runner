@@ -16,7 +16,7 @@ import { executeScript } from "../testing/sandbox";
 import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import type { PreparedRequest, RequestDef, SendOutcome } from "../types";
 import { readRows } from "./readRows";
-import { pickFromResults, resetResultsForTests, resultsOf, rowAnswer, showSavedRun } from "./results";
+import { pickFromResults, resetResultsForTests, resultsOf, rowAnswer, showSavedRun, verdictOf } from "./results";
 import { addRows, deleteRows, emptySheet, moveRows, replaceRows, setCell, WITHHELD, type RowId, type Sheet } from "./sheet";
 import { blockedText, rowsToSend, sheetRun, type Which } from "./sheetRun";
 import { filterIds, sortIds } from "./view";
@@ -148,7 +148,7 @@ describe("a run", () => {
     const sheet = people();
     const first = await run(sheet);
     const before = resultsOf("r");
-    expect([...before.values()].sort((a, b) => a.index - b.index).map((r) => [r.rowId, r.status, r.failed, r.error])).toEqual([[1, "200", false, undefined], [2, "500", true, undefined], [3, "Error", true, "Synthetic network failure"], [4, "200", false, undefined]]);
+    expect([...before.values()].sort((a, b) => a.index - b.index).map((r) => [r.rowId, r.status, r.failed, verdictOf(r)])).toEqual([[1, "200", false, "Passed"], [2, "500", true, "Expected a status below 400"], [3, "Error", true, "Synthetic network failure"], [4, "200", false, "Passed"]]);
     server.status = () => 200;
     server.calls = [];
     const second = await run(sheet, "failed");

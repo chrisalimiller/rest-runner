@@ -2,7 +2,8 @@ import { captureColumns, cleanCaptureRules, compileCaptureRules, type CaptureCel
 import { durationOf, statusLabel, type RunEntry } from "../run";
 import { itemKey } from "../runs/record";
 import { addRunColumn, readRunItem, type SavedRun } from "../runs/runStore";
-import type { RowId } from "./sheet";
+import type { Vars } from "../template";
+import { cellOf, type RowId, type Sheet, type SheetRow } from "./sheet";
 
 /** The last result of each row, by row id. A result has no answer: that is held until it is stored, and read from the run after that. */
 
@@ -16,8 +17,11 @@ export interface RowResult {
   status: string;
   ms: number;
   sentAt: string;
-  /** Why there was no answer. */
-  error?: string;
+  /** Why the row failed. */
+  why?: string;
+  /** The values it was sent with, without those in `withheld`: they were not stored. */
+  vars: Vars;
+  withheld?: readonly string[];
   /** Picked values, by the id of their rule. */
   cells: Readonly<Record<string, CaptureCell>>;
 }
@@ -52,6 +56,21 @@ function show(): void {
   for (const listener of [...listeners]) listener();
 }
 
+function whyFailed({ outcome, sent, notes }: RunEntry): string {
+  if (!outcome.ok) return `${sent === false ? "Not sent: " : ""}${outcome.error}`;
+  const { status } = outcome.response;
+  if (notes.includes(`HTTP ${status} counted as a failure.`)) return "Expected a status below 400";
+  return notes.find((n) => n.startsWith("GraphQL errors counted")) ?? notes.at(-1) ?? "Failed";
+}
+
+/** What the last column says. */
+export const verdictOf = (result: RowResult): string => (result.failed ? (result.why ?? "Failed") : "Passed");
+
+/** The row has other values now than the ones that were sent. */
+export function isEdited({ vars, withheld }: RowResult, sheet: Sheet, row: SheetRow): boolean {
+  return sheet.columns.some(({ name }, i) => Object.hasOwn(vars, name) && !withheld?.includes(name) && vars[name] !== cellOf(row, i));
+}
+
 export function rowResult(runId: string, entry: RunEntry, cells: RowResult["cells"]): RowResult {
   const { outcome } = entry;
   return {
@@ -62,7 +81,9 @@ export function rowResult(runId: string, entry: RunEntry, cells: RowResult["cell
     status: statusLabel(outcome, entry.sent),
     ms: durationOf(outcome),
     sentAt: outcome.sentAt,
-    ...(outcome.ok ? {} : { error: outcome.error }),
+    ...(entry.failed ? { why: whyFailed(entry) } : {}),
+    vars: entry.vars,
+    ...(entry.withheld ? { withheld: entry.withheld } : {}),
     cells,
   };
 }

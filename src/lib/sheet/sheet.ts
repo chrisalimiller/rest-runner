@@ -191,6 +191,12 @@ export function addColumn(sheet: Sheet, name = "", at = sheet.columns.length): S
   return { ...sheet, columns, chunks: mapCells(sheet, (cells) => (cells.length > at ? spliced(cells, at, [""]) : cells)) };
 }
 
+/** Columns for the first row that is typed. Those that are there already stay. */
+export function withColumns(sheet: Sheet, names: readonly string[]): Sheet {
+  const missing = names.filter((name) => !sheet.columns.some((c) => c.name === name));
+  return missing.length ? { ...sheet, columns: [...sheet.columns, ...newColumns(sheet.columns, missing)] } : sheet;
+}
+
 /** Why a column cannot have this name, or null. */
 export function columnNameProblem(sheet: Sheet, column: number, name: string): string | null {
   const wanted = name.trim();
@@ -303,4 +309,32 @@ export function pasteBlock(sheet: Sheet, at: PasteAt, block: readonly (readonly 
   const wide: Sheet = missing || changed.length ? { ...sheet, columns, chunks: changed.length ? changeRows(sheet.chunks, changed) : sheet.chunks } : sheet;
   const indent = Array.from({ length: at.column }, () => "");
   return addRows(wide, rows.slice(targets.length).map((cells) => [...indent, ...cells]));
+}
+
+/** The same value in every cell of these rows from column `from` to `to`. */
+export function fillCells(sheet: Sheet, ids: readonly RowId[], from: number, to: number, value: string): Sheet {
+  const cell = cellFrom(value);
+  const end = Math.min(to, sheet.columns.length - 1);
+  const changed: SheetRow[] = [];
+  for (const id of ids) {
+    const row = rowOf(sheet, id);
+    if (!row) continue;
+    let { cells } = row;
+    for (let c = from; c <= end; c++) cells = withCell(cells, c, cell);
+    if (cells !== row.cells) changed.push({ id, cells });
+  }
+  return changed.length ? { ...sheet, chunks: changeRows(sheet.chunks, changed) } : sheet;
+}
+
+const withheldIn = new WeakMap<Chunk, readonly RowId[]>();
+
+/** The rows with a value that was not stored. Read once for each chunk, so an edit of a large sheet looks at 500 rows. */
+export function withheldRows(sheet: Sheet): RowId[] {
+  const out: RowId[] = [];
+  for (const chunk of sheet.chunks.values()) {
+    let ids = withheldIn.get(chunk);
+    if (!ids) withheldIn.set(chunk, (ids = chunk.flatMap((row) => (row?.cells.some((c) => typeof c !== "string") ? [row.id] : []))));
+    out.push(...ids);
+  }
+  return out;
 }

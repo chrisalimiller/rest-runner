@@ -1,3 +1,4 @@
+import { withoutColumns } from "../../batch";
 import { environmentVars, type Environment } from "../../environments";
 import { historyEntry } from "../../history";
 import { sendRequest } from "../../http";
@@ -28,6 +29,8 @@ export interface SendAnswer {
 export const sendItem = (tabId: string) => `send:${tabId}`;
 
 interface SendHooks {
+  /** Values of the row that is sent. They win over the environment, as the columns of a CSV do. */
+  row?: Vars;
   /** The script variables. Read when the send starts. */
   vars: () => Vars;
   /** The answer is in, whether or not the tab is still open. */
@@ -36,7 +39,7 @@ interface SendHooks {
   onSaved: (entry: HistoryEntry, ok: boolean) => void;
 }
 
-export function sendJob(tabId: string, source: RequestDef, env: Environment | null, { vars, onAnswer, onSaved }: SendHooks): RunJob<"send"> {
+export function sendJob(tabId: string, source: RequestDef, env: Environment | null, { vars, row = {}, onAnswer, onSaved }: SendHooks): RunJob<"send"> {
   const def = structuredClone(source);
   const environment = captureRunEnvironment(env);
   const view: SendView = { environment };
@@ -47,13 +50,13 @@ export function sendJob(tabId: string, source: RequestDef, env: Environment | nu
     view,
     brief: true,
     run: async ({ id, signal, scripts, end }) => {
-      const start = vars();
+      const start = withoutColumns(vars(), row);
       const envVars = environmentVars(env);
       const values = captureRunValues(env);
-      const scripted = await sendWithScripts({ def, env: envVars, data: {}, vars: start, iteration: 0, send: sendRequest, scripts, signal });
+      const scripted = await sendWithScripts({ def, env: envVars, data: row, vars: start, iteration: 0, send: sendRequest, scripts, signal });
       const outcome: SendOutcome = scripted?.outcome ?? {
         ok: false,
-        request: prepareRequest(def, { ...envVars, ...start }),
+        request: prepareRequest(def, { ...envVars, ...start, ...row }),
         error: "Request cancelled",
         kind: "cancelled",
         durationMs: 0,
