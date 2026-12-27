@@ -268,3 +268,76 @@ for (const theme of ["dark", "light"] as const)
     expect(url.width).toBeGreaterThan(200);
     for (const b of await dialog.locator("[data-reset]").all()) await expect(b).toBeInViewport({ ratio: 1 });
   });
+
+for (const section of ["testing", "flows"] as const)
+  test(`a saved request that changes during a run in ${section} reaches the next run, not this one`, async ({ app, api }) => {
+    api.on("GET /local/people", { json: [], delayMs: 2500 });
+    api.on("POST /local/add", { json: {} });
+    api.on("POST /local/v2", { json: {} });
+    await open(app, [linked("a", "list"), linked("b", "add")], { section, flows: [flow("run-suite")] });
+    const run = () => app.root.getByRole("button", { name: section === "testing" ? /^Run suite/ : /^Run$/ }).first().click();
+    await run();
+    await expect.poll(() => api.calls).toEqual(["GET /local/people"]);
+    await app.section("Requests");
+    await app.root.locator(".tree-row").filter({ hasText: "Add person" }).first().click();
+    await app.root.getByRole("textbox", { name: "URL" }).fill("{{baseUrl}}/v2");
+    await app.page.keyboard.press("Control+s");
+    await expect.poll(async () => JSON.stringify(await app.stored("collections"))).toContain("/v2");
+    expect(api.calls).toEqual(["GET /local/people"]);
+    await expect.poll(() => api.calls).toEqual(["GET /local/people", "POST /local/add"]);
+    await app.page.locator("footer").getByRole("button", { name: section === "testing" ? /^Testing/ : /^Flows/ }).first().click();
+    await run();
+    await expect.poll(() => api.calls.slice(2)).toEqual(["GET /local/people", "POST /local/v2"]);
+  });
+
+test("a copy sends what its case sends, and a change in the copy leaves the case alone", async ({ app, api }) => {
+  const own = { ...testCase("a", "Case a", "", []), request: { kind: "own", request: request("mine", "{{baseUrl}}/own", { headers: header("blue") }) } } as unknown as SavedCase;
+  for (const c of [linked("a", "add"), changed(), own]) {
+    await open(app, [c]);
+    const before = await stored(app);
+    api.calls.length = api.bodies.length = 0;
+    const tryIt = () => app.root.locator(".case-card.open").getByRole("button", { name: "Try case", exact: true }).click();
+    await tryIt();
+    await expect.poll(() => api.calls.length).toBe(1);
+    await caseMenu(app, "Duplicate");
+    await expect(app.root.getByRole("textbox", { name: "Test case name" })).toHaveValue("Case a copy");
+    await tryIt();
+    await expect.poll(() => api.calls.length).toBe(2);
+    expect([api.calls[1], api.bodies[1]]).toEqual([api.calls[0], api.bodies[0]]);
+    await app.root.getByRole("button", { name: "Edit request" }).click();
+    await app.page.getByRole("dialog").getByRole("textbox", { name: "URL" }).fill("{{baseUrl}}/copy");
+    await expect.poll(async () => JSON.stringify((await app.stored<SavedSuite[]>("test-suites"))[0].cases[1].request)).toContain("/copy");
+    expect(await stored(app)).toEqual(before);
+  }
+});
+
+test("a notice that is pushed out or dismissed no longer listens to the library", async ({ app }) => {
+  // Every set of functions the app makes, such as the listeners of the library.
+  await app.page.addInitScript(() => {
+    const sets = new Set<Set<unknown>>();
+    const add = Set.prototype.add;
+    Set.prototype.add = function (value) {
+      if (typeof value === "function" && this !== sets) add.call(sets, this);
+      return add.call(this, value);
+    };
+    Object.assign(window, { sizes: () => [...sets].map((s) => s.size) });
+  });
+  const sizes = () => app.page.evaluate(() => (window as unknown as { sizes: () => number[] }).sizes());
+  await open(app, Array.from({ length: 7 }, (_, i) => linked(`k${i}`, "add")));
+  await expect(line(app)).toBeVisible();
+  const before = await sizes();
+  const grown = async () => {
+    const now = await sizes();
+    return Math.max(...before.map((n, i) => now[i] - n));
+  };
+  for (let i = 0; i < 6; i++) {
+    // A delete leaves no case open.
+    if (i > 0) await app.root.getByRole("button", { name: `Case k${i} POST` }).click();
+    await caseMenu(app, "Delete case");
+    await expect(toast(app, `Deleted "Case k${i}"`)).toBeVisible();
+  }
+  await expect(app.page.locator(".toast:not([inert])")).toHaveCount(4);
+  await expect.poll(grown).toBe(4);
+  while ((await app.page.locator(".toast:not([inert])").count()) > 0) await app.page.locator(".toast:not([inert]) .toast-close").first().click();
+  await expect.poll(grown).toBeLessThanOrEqual(0);
+});
