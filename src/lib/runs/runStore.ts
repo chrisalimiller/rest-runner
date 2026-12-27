@@ -352,7 +352,7 @@ export class RunWriter {
   add(item: KeyedItem, counts: RunCounts): void {
     this.waiting.push(item);
     this.counts = counts;
-    this.bytes += JSON.stringify(item.item).length;
+    this.bytes += encode(item).byteLength + 1;
     if (this.bytes >= PIECE_BYTES) this.flush();
     else this.timer ??= setTimeout(() => this.flush(), FLUSH_MS);
   }
