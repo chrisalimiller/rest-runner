@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { expect, request, test } from "../check";
 
 test("the active send stays in view at both ends of a long list", async ({ app }) => {
@@ -66,9 +67,27 @@ test("Earlier sends lets you load older sends past the first 500", async ({ app,
   await earlier.press("Enter");
   const options = app.root.locator(".earlier-option");
   await expect(options).toHaveCount(500);
-  const more = app.root.getByRole("button", { name: "Show older sends" });
-  await expect(more).toBeVisible();
-  await more.click();
+  const more = app.root.getByRole("option", { name: "Show older sends" });
+  const activeIs = async (row: Locator) => {
+    await expect(earlier).toHaveAttribute("aria-activedescendant", (await row.getAttribute("id"))!);
+    await expect(row).toBeInViewport({ timeout: 1000 });
+  };
+  await earlier.press("End");
+  await activeIs(more);
+  await earlier.press("ArrowUp");
+  await activeIs(options.nth(499));
+  await earlier.press("ArrowDown");
+  await activeIs(more);
+  await app.page.waitForTimeout(350);
+  await app.shot("older");
+  await earlier.press("Enter");
   await expect(options).toHaveCount(520);
+  await expect(earlier).toHaveAttribute("aria-expanded", "true");
+  await expect(earlier).toBeFocused();
   await expect(more).toHaveCount(0);
+  await activeIs(options.nth(500));
+  await earlier.press("End");
+  await activeIs(options.last());
+  await earlier.press("Escape");
+  await expect(earlier).toHaveAttribute("aria-expanded", "false");
 });

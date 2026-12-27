@@ -28,6 +28,8 @@ export function EarlierSendsSelect({ items, currentId, envName, history, hasMore
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const root = useRef<HTMLDivElement>(null);
+  /** The oldest send when older ones were asked for. The first one after it becomes active. */
+  const oldest = useRef<string | null>(null);
   const id = useId();
   const now = new Date();
 
@@ -50,8 +52,20 @@ export function EarlierSendsSelect({ items, currentId, envName, history, hasMore
     else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
   }, [open, active, id]);
 
+  useLayoutEffect(() => {
+    if (!open || !oldest.current) return;
+    const last = items.findIndex((it) => idOf(it) === oldest.current);
+    const next = items.findIndex((it, i) => i > last && it.kind === "send");
+    if (next < 0) return;
+    oldest.current = null;
+    setActive(next);
+  }, [items, open]);
+
   if (items.length === 0) return null;
 
+  const showsMore = !!hasMore && !!onShowMore;
+  const count = items.length + (showsMore ? 1 : 0);
+  const activeAt = Math.min(active, count - 1);
   const current = items.findIndex((it) => it.kind === "send" && it.entry.id === currentId);
   const text = current === 0 ? "Latest" : current > 0 ? whenLabel(items[current].at, now) : `${items.length}${hasMore ? "+" : ""} earlier`;
   const dotTone = current >= 0 ? earlierSendTone(items[current]) : earlierSendTone(items[0]);
@@ -69,11 +83,21 @@ export function EarlierSendsSelect({ items, currentId, envName, history, hasMore
     }
   }
 
+  const moveTo = (i: number) => {
+    oldest.current = null;
+    setActive(i);
+  };
   const show = () => {
-    setActive(Math.max(0, current));
+    moveTo(Math.max(0, current));
     setOpen(true);
   };
   const choose = (i: number) => {
+    if (i === items.length) {
+      const last = items.filter((it) => it.kind === "send").at(-1);
+      oldest.current = last ? idOf(last) : null;
+      onShowMore?.();
+      return;
+    }
     setOpen(false);
     onOpen(items[i]);
   };
@@ -89,13 +113,13 @@ export function EarlierSendsSelect({ items, currentId, envName, history, hasMore
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       if (!open) show();
-      else choose(active);
+      else choose(activeAt);
       return;
     }
-    const next = moveIndex(open ? active : Math.max(0, current), e.key, items.length);
+    const next = moveIndex(open ? activeAt : Math.max(0, current), e.key, open ? count : items.length);
     if (next !== null) {
       e.preventDefault();
-      if (open) setActive(next);
+      if (open) moveTo(next);
       else show();
     }
   };
@@ -109,7 +133,7 @@ export function EarlierSendsSelect({ items, currentId, envName, history, hasMore
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${id}-list`}
-        aria-activedescendant={open ? `${id}-${active}` : undefined}
+        aria-activedescendant={open ? `${id}-${activeAt}` : undefined}
         aria-label="Earlier sends of this request"
         title="Earlier sends of this request"
         onClick={() => (open ? setOpen(false) : show())}
@@ -128,13 +152,13 @@ export function EarlierSendsSelect({ items, currentId, envName, history, hasMore
               id={`${id}-${i}`}
               role="option"
               aria-selected={i === current}
-              className={`earlier-option ${i === active ? "active" : ""} ${i === current ? "current" : ""}`}
+              className={`earlier-option ${i === activeAt ? "active" : ""} ${i === current ? "current" : ""}`}
               title={
                 item.kind === "send"
                   ? sendTooltip(item.entry, prevSendById.has(item.entry.id) ? [item.entry, prevSendById.get(item.entry.id)!] : [item.entry])
                   : `Open the batch run from ${item.run.csvName}`
               }
-              onMouseEnter={() => setActive(i)}
+              onMouseEnter={() => moveTo(i)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(i)}
             >
@@ -143,15 +167,19 @@ export function EarlierSendsSelect({ items, currentId, envName, history, hasMore
               {i === 0 && <span className="earlier-option-tag">Latest</span>}
             </div>
           ))}
-          {hasMore && onShowMore && (
-            <button
-              type="button"
-              className="earlier-more"
+          {showsMore && (
+            <div
+              key="more"
+              id={`${id}-${items.length}`}
+              role="option"
+              aria-selected={false}
+              className={`earlier-more ${activeAt === items.length ? "active" : ""}`}
+              onMouseEnter={() => setActive(items.length)}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={onShowMore}
+              onClick={() => choose(items.length)}
             >
               Show older sends
-            </button>
+            </div>
           )}
         </ExitDiv>
       )}

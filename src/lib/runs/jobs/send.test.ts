@@ -1,11 +1,13 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { newRequest } from "../../defaults";
+import { forgetSecretsForTests } from "../../redactStorage";
+import { createFakeBackend, initSecretStore, resetSecretStoreForTests, setBackend, setSecrets } from "../../secretStore";
 import { clearSends, getSend, listSends, listSendsOf, moveHistory } from "../../sendStore";
 import { executeScript } from "../../testing/sandbox";
 import { installFakeIndexedDb } from "../../tools/fakeIndexedDbHelper";
 import type { HistoryEntry, PreparedRequest, RequestDef, SendOutcome } from "../../types";
 import { resetRunsForTests, stop, unsettled, watch } from "../registry";
-import { closeRunsForTests, listRunPage, trimRuns } from "../runStore";
+import { clearRuns, closeRunsForTests, listRunPage, scrubRuns, trimRuns } from "../runStore";
 import { startRun } from "../startRun";
 import { sendItem, sendJob, type SendAnswer } from "./send";
 
@@ -141,4 +143,58 @@ it("hides cleared sends until commit, and Undo brings them back without rewritin
   const again = await clearSends();
   await again.commit();
   expect(await listRunPage()).toEqual([]);
+});
+
+const listed = async () => (await listSends()).map((h) => h.id);
+
+it("clears only what was there: sends that end or start under the notice stay, whatever else is cleared", async () => {
+  await send("t1", def());
+  server.hold = true;
+  const during = send("t2", def());
+  await vi.waitFor(() => expect(server.calls).toHaveLength(2));
+  const first = await clearSends();
+  server.release();
+  await during;
+  const [second] = await listed();
+  expect([first.count, await listed()]).toEqual([1, [second]]);
+  // Clear pressed again, and Clear in Settings at the same moment: each send belongs to one of them.
+  const [again, settings] = await Promise.all([clearSends(), clearRuns()]);
+  expect(again.count + settings.count).toBe(1);
+  server.hold = false;
+  await send("t3", def());
+  await first.commit();
+  again.undo();
+  settings.undo();
+  expect(await listed()).toHaveLength(2);
+  expect(await listed()).toContain(second);
+});
+
+it("brings back what a failed commit could not remove", async () => {
+  await send("t1", def());
+  const cleared = await clearSends();
+  expect(await listed()).toEqual([]);
+  const remove = vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementation(() => {
+    throw new DOMException("refused", "UnknownError");
+  });
+  await expect(cleared.commit()).rejects.toThrow();
+  remove.mockRestore();
+  expect(await listed()).toHaveLength(1);
+});
+
+it("keeps an answer masked when it is masked again later, and leaves short credentials in it", async () => {
+  vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
+  setBackend(createFakeBackend());
+  await initSecretStore();
+  server.body = JSON.stringify({ echo: "made-up-password-1", role: "admin", later: "brand-new-secret" });
+  await send("t1", def({ auth: { type: "basic", username: "admin", password: "{{p}}" } as RequestDef["auth"] }), { p: "made-up-password-1" });
+  const body = async () => (await getSend(answers[0].entry.id))!.response!.body;
+  expect(await body()).toContain('"role":"admin"');
+  expect(await body()).not.toContain("made-up-password-1");
+  setSecrets("env", { token: "brand-new-secret" });
+  expect(await scrubRuns()).toBe(1);
+  expect(await body()).not.toMatch(/made-up-password-1|brand-new-secret/);
+  expect(await body()).toContain('"role":"admin"');
+  resetSecretStoreForTests();
+  forgetSecretsForTests();
+  vi.stubGlobal("window", undefined);
 });

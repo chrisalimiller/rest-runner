@@ -474,7 +474,7 @@ async function untilJob(check: () => boolean | Promise<boolean>, message: string
   throw new Error(message);
 }
 
-async function checkPropertyRun(trial: Trial, id: string, answers: Call[], cut: boolean, checkCutFlowRow: boolean) {
+async function checkPropertyRun(trial: Trial, id: string, answers: Call[], cut: boolean) {
   const saved = (await readRun(id))!;
   expect(saved.run.summary.state.at).toBe(cut ? "broken" : "ended");
   const live = cut ? undefined : runs().find((run) => run.id === id);
@@ -532,7 +532,7 @@ async function checkPropertyRun(trial: Trial, id: string, answers: Call[], cut: 
     expect(listRow).toMatchObject({
       passedSteps: passed, failedSteps: failed, finishedAt: run.finishedAt, ...(cut ? { broken: CLOSED } : {}),
     });
-    if (!cut || checkCutFlowRow) expect(listRow?.steps).toBe(run.stepList.length);
+    expect(listRow?.steps).toBe(run.stepList.length);
     const child = run.stepList.find((step) => step.nodeType === "run-suite")?.child;
     expect(child?.results.map((r) => [`/${r.caseName}`, r.passed]) ?? []).toEqual(
       answers.filter((call) => call.path.startsWith("/case-")).map((call) => [call.path, call.status === 200]),
@@ -566,7 +566,7 @@ async function checkPropertyRun(trial: Trial, id: string, answers: Call[], cut: 
 }
 
 
-async function checkTrial(trial: Trial, checkCutFlowRow = false) {
+async function checkTrial(trial: Trial) {
   const { item, scheduleId, start } = propertyJobs(trial);
   const kept = new Map<string, "ended" | "broken">();
   const verified = new Map<string, Awaited<ReturnType<typeof readRun>>>();
@@ -643,7 +643,7 @@ async function checkTrial(trial: Trial, checkCutFlowRow = false) {
     if (trial.kind === "csv" && model.answers.length === 0) {
       expect(await readRun(id)).toBeUndefined();
     } else {
-      await checkPropertyRun(trial, id, model.answers, false, checkCutFlowRow);
+      await checkPropertyRun(trial, id, model.answers, false);
       kept.set(id, "ended");
       verified.set(id, await readRun(id));
     }
@@ -710,7 +710,7 @@ async function checkTrial(trial: Trial, checkCutFlowRow = false) {
     active = undefined;
     if (abandoned) {
       expect((await readRun(abandoned.id))?.items).toEqual(before?.items);
-      await checkPropertyRun(trial, abandoned.id, abandoned.durable, true, checkCutFlowRow);
+      await checkPropertyRun(trial, abandoned.id, abandoned.durable, true);
       kept.set(abandoned.id, "broken");
       verified.set(abandoned.id, await readRun(abandoned.id));
     }
@@ -818,7 +818,6 @@ it("keeps request counts and saved runs consistent through seeded sequences", as
   }
 }, process.env.RR_RUN_TRIALS ? 180_000 : 10_000);
 
-// Recovery updates the flow list's run counts and broken state, but leaves its total steps at zero.
-it.runIf(process.env.RR_RUN_PROVE_CUT_LIST === "1")("lists the recovered flow's total steps (seed 4)", async () => {
-  await checkTrial({ ...trialFor(4), actions: ["start", "flush", "reopen"] }, true);
+it("lists the recovered flow's total steps (seed 4)", async () => {
+  await checkTrial({ ...trialFor(4), actions: ["start", "flush", "reopen"] });
 });

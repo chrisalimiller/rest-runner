@@ -534,6 +534,7 @@ export function onRunsRemoved(listener: () => void): () => void {
 
 export interface ClearedRuns {
   count: number;
+  ids: ReadonlySet<string>;
   undo: () => void;
   /** Removes them for good, except one that was pinned in between. */
   commit: () => Promise<void>;
@@ -553,7 +554,7 @@ export async function clearRuns(list?: string): Promise<ClearedRuns> {
   const commit = async () => {
     for (let i = 0; i < runs.length; i += PAGE) await deleteRuns(runs.slice(i, i + PAGE).map((c) => c.id), true);
   };
-  return { count: runs.length, undo: show, commit: () => commit().finally(show) };
+  return { count: runs.length, ids: new Set(runs.map((c) => c.id)), undo: show, commit: () => commit().finally(show) };
 }
 
 let scrubbing: Promise<number> | null = null;

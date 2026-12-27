@@ -1098,15 +1098,19 @@ export default function App({ active = true, shell, command }: Props) {
   const clearHistory = async () => {
     const waiting = [...unsavedSends.current];
     unsavedSends.current.clear();
+    recordStore("history", true);
     setHistory([]);
     try {
       const cleared = await clearSends();
-      const total = cleared.count + waiting.filter(([, w]) => w.failed).length;
+      // Only the store knows which of these it has by now: Clear may have saved one that failed before, or its save may have failed since.
+      const unsaved = waiting.filter(([id]) => !cleared.ids.has(id)).map(([, w]) => w);
+      const total = cleared.count + unsaved.length;
       if (total === 0) return notify("History is already empty.");
       toast.show({
         message: `Cleared ${total} ${total === 1 ? "send" : "sends"} from history`,
         onUndo: () => {
-          for (const [, w] of waiting) if (w.failed) keepSend(w.entry, w.context);
+          for (const w of unsaved) keepSend(w.entry, w.context);
+          setHistory((now) => [...unsaved.map((w) => w.entry), ...now]);
           cleared.undo();
           runSaved("send");
         },
@@ -1114,6 +1118,7 @@ export default function App({ active = true, shell, command }: Props) {
       });
     } catch {
       for (const [id, send] of waiting) unsavedSends.current.set(id, send);
+      recordStore("history", !waiting.some(([, w]) => w.failed));
       setHistory((now) => [...now, ...history.filter((h) => !now.some((other) => other.id === h.id))].slice(0, MAX_HISTORY));
       notify("Could not clear the history.");
       void refreshSends().catch(() => {});
