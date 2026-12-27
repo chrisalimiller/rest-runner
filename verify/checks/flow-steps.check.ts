@@ -473,6 +473,68 @@ test("900x600 dark theme with long names has no horizontal overflow", async ({ a
   expect(await detailPane.evaluate((el) => el.scrollWidth <= el.clientWidth + 2)).toBe(true);
 });
 
+test("a parallel step shows its branches and its Join, and a branch can be added", async ({ app }) => {
+  const flow: Flow = {
+    id: "par-flow",
+    name: "Two at once",
+    description: "",
+    nodes: [
+      { id: "start", type: "start", position: { x: 80, y: 160 } },
+      { id: "p", type: "parallel", position: { x: 340, y: 160 } },
+      { id: "w1", type: "wait", position: { x: 620, y: 80 }, ms: 1000 },
+      { id: "w2", type: "wait", position: { x: 620, y: 260 }, ms: 2000 },
+      { id: "j", type: "join", position: { x: 900, y: 160 } },
+    ],
+    edges: [
+      { id: "e1", source: "start", sourceHandle: "next", target: "p" },
+      { id: "e2", source: "p", sourceHandle: "branches", target: "w1" },
+      { id: "e3", source: "p", sourceHandle: "branches", target: "w2" },
+      { id: "e4", source: "w1", sourceHandle: "next", target: "j" },
+      { id: "e5", source: "w2", sourceHandle: "next", target: "j" },
+    ],
+  };
+  await app.open({ section: "flows", collections: mockupCollections(), flows: [flow], more: { "flow-open": "par-flow" } });
+  await expect(app.root.getByRole("region", { name: "Branch 1" })).toContainText("Wait 1 s");
+  await expect(app.root.getByRole("region", { name: "Branch 2" })).toContainText("Wait 2 s");
+  await expect(app.root.getByRole("group", { name: /Wait for all branches to finish/ })).toBeVisible();
+  await app.root.getByRole("button", { name: "+ Add branch" }).focus();
+  await app.page.keyboard.press("Enter");
+  await expect(app.root.getByRole("region", { name: "Branch 3" })).toBeVisible();
+  await switchMode(app, "Map");
+  await expect(app.root.locator(".react-flow__node")).toHaveCount(6);
+});
+
+test("focus stays in sight after a delete from the menu, an Undo and a cancelled add", async ({ app }) => {
+  await app.open({ section: "flows", collections: mockupCollections(), flows: [ifTwoSidesFlow()], more: { "flow-open": "if-flow" } });
+  const somewhere = () => app.page.evaluate(() => document.activeElement !== document.body);
+
+  // Delete from the menu of the last step, by keyboard.
+  await app.root.getByRole("button", { name: "Step 5 actions" }).focus();
+  await app.page.keyboard.press("Enter");
+  await app.page.getByRole("menuitem", { name: "Delete step" }).focus();
+  await app.page.keyboard.press("Enter");
+  await expect(app.root.locator('[data-step-number="5"]')).toHaveCount(0);
+  await expect.poll(somewhere).toBe(true);
+
+  // Add a step, then undo it while its row has focus.
+  const composer = app.root.locator(".steps-bottom-composer input");
+  await composer.focus();
+  await app.page.keyboard.type("wait 3 s");
+  await app.page.keyboard.press("Enter");
+  await expect(app.root.locator('[data-step-number="5"]')).toBeFocused();
+  await app.page.keyboard.press("Control+z");
+  await expect(app.root.locator('[data-step-number="5"]')).toHaveCount(0);
+  await expect.poll(somewhere).toBe(true);
+
+  // Open an add in a side and leave it.
+  await app.root.getByRole("button", { name: "+ Add step" }).first().focus();
+  await app.page.keyboard.press("Enter");
+  await app.page.keyboard.press("Escape");
+  await app.page.keyboard.press("Escape");
+  await expect(app.root.getByRole("button", { name: "Close", exact: true })).toHaveCount(0);
+  await expect.poll(somewhere).toBe(true);
+});
+
 // Before (Map) and After (Steps) pictures across light & dark, 1280x820 & 900x600.
 for (const theme of ["light", "dark"] as const) {
   for (const [width, height] of [[1280, 820], [900, 600]] as const) {
@@ -512,14 +574,14 @@ for (const theme of ["light", "dark"] as const) {
         "mockup",
         undefined,
         async () => {
-          await app.root.locator('[data-step-number="2"]').click();
+          await app.root.locator('[data-step-number="2"]').click({ position: { x: 4, y: 4 } });
         },
       );
       await shotPair(
         "suggestions",
         undefined,
         async () => {
-          await app.root.locator('[data-step-number="2"]').click();
+          await app.root.locator('[data-step-number="2"]').click({ position: { x: 4, y: 4 } });
           await app.root.getByRole("combobox", { name: "What happens next?" }).focus();
         },
       );
@@ -573,7 +635,7 @@ for (const theme of ["light", "dark"] as const) {
         "failed-run",
         undefined,
         async () => {
-          await app.root.locator('[data-step-number="1"]').click();
+          await app.root.locator('[data-step-number="1"]').click({ position: { x: 4, y: 4 } });
         },
       );
 
