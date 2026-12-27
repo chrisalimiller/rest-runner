@@ -1,47 +1,10 @@
-/* Tools Build mode: Calls column, block page, Connect dialog. Colors come from the tokens in styles.css (dark and Mist). */
-
-.build-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 6px;
-}
-
-.build-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  margin-right: 36px;
-}
-
-.build-actions .send,
-.build-actions .secondary {
-  height: calc(30px * var(--ui-scale));
-  padding: 0 16px;
-}
-
-.build-dirty {
-  color: var(--warn);
-  margin-right: 4px;
-}
+/* Editing a tool: block page, Connect dialog and call settings. Colors come from the tokens in styles.css (dark and Mist). */
 
 .build-problems {
   list-style: none;
   margin: 0;
   padding: 4px 20px 6px;
   font-size: var(--fs-md);
-}
-
-.build-sample {
-  border-bottom: 1px solid var(--border-muted);
-  padding-bottom: 12px;
-}
-
-.build-sample .cancel {
-  height: calc(30px * var(--ui-scale));
-  padding: 0 16px;
 }
 
 /* ---- Call items & dialogs ---- */
@@ -170,17 +133,7 @@ button.call-request:hover {
   white-space: nowrap;
 }
 
-.call-chip-kind {
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-
 /* The one place a chip uses colour: a value that has nowhere to come from. */
-.call-chip-missing,
-.call-chip-missing .call-chip-kind {
-  color: var(--danger);
-}
 
 .call-options {
   display: flex;
@@ -191,34 +144,6 @@ button.call-request:hover {
 
 .call-options .link-btn:last-child:not(:first-child) {
   margin-left: auto;
-}
-
-.call-options-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.call-options-toggle:disabled {
-  opacity: 1;
-  cursor: default;
-}
-
-.call-options-chev {
-  display: inline-flex;
-  transform: rotate(-90deg);
-  transition: transform var(--dur-fast) var(--ease-out);
-}
-
-.call-options-chev.open {
-  transform: none;
-}
-
-.call-options-body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-top: 4px;
 }
 
 .check {
@@ -240,10 +165,6 @@ button.call-request:hover {
   border-radius: var(--r-md);
   background: var(--bad-subtle);
   font-size: var(--fs-md);
-}
-
-.build-calls-empty {
-  margin: 16px 4px;
 }
 
 /* The saved-request picker: a fixed layer to the right of the Calls column, over the block page. */
@@ -619,8 +540,7 @@ button.call-request:hover {
 }
 
 /* Keep block actions in the tab order while their chrome is quiet. */
-.build-more,
-.build-connect {
+.build-more {
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-out);
 }
@@ -629,29 +549,15 @@ button.call-request:hover {
   display: inline-flex;
 }
 
-.build-block:is(:hover, :focus-within, .selected) :is(.build-more, .build-connect),
-.build-more:has([aria-expanded="true"]),
-.build-connect.unconnected {
+.build-block:is(:hover, :focus-within, .selected) .build-more,
+.build-more:has([aria-expanded="true"]) {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .build-more,
-  .build-connect {
+  .build-more {
     opacity: 1;
   }
-}
-
-.build-connect {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: calc(24px * var(--ui-scale));
-  line-height: 1;
-  white-space: nowrap;
-  padding: 0 8px;
-  margin: 0 4px;
-  font-size: var(--fs-sm);
 }
 
 .build-block-body {
@@ -673,10 +579,6 @@ button.call-request:hover {
     display: none;
   }
 
-  .build-connect {
-    padding: 0 6px;
-    margin: 0 2px;
-  }
 }
 
 /* The preview is for looking at; its own buttons still work. */
@@ -1407,9 +1309,7 @@ button.call-request:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .build-gap::before,
-  .call-options-chev,
-  .build-more,
-  .build-connect {
+  .build-more {
     transition: none;
   }
 }
@@ -2015,22 +1915,6 @@ button.call-request:hover {
 
 .ts-input-extra p {
   grid-column: 1 / -1;
-}
-
-
-.build-col-title {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  min-width: 0;
-}
-
-.build-page-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: none;
 }
 
 .build-tabs-toggle {
