@@ -29,7 +29,7 @@ const chip = (field: string, text: string, id?: string, method?: string): StepPa
 const value = (text: string, name?: string): StepPart => ({ kind: "value", text, ...(name ? { name } : {}) });
 const line = (...parts: StepPart[]): SentenceLine => ({ parts });
 
-export function describeStep(node: FlowNode, items: FlowItems, number?: number): StepSentence {
+export function describeStep(node: FlowNode, items: FlowItems, _number?: number): StepSentence {
   const details: SentenceLine[] = [];
   let main: SentenceLine;
   switch (node.type) {
@@ -137,8 +137,9 @@ export function describeStep(node: FlowNode, items: FlowItems, number?: number):
   }
   if ("retry" in node && node.retry.times > 0) {
     details.push(line(
-      ...(node.retry.delayMs ? [words("Wait "), chip("retry.delayMs", formatMs(node.retry.delayMs)), words(" then try ")] : [words("Try ")]),
-      words(number === undefined ? "this step again, up to " : `step ${number} again, up to `),
+      ...(node.retry.delayMs
+        ? [words("If it fails, wait "), chip("retry.delayMs", formatMs(node.retry.delayMs)), words(" and try again, up to ")]
+        : [words("If it fails, try again, up to ")]),
       chip("retry.times", node.retry.times === 1 ? "1 time" : `${node.retry.times} times`),
     ));
   }

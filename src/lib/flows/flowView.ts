@@ -1,7 +1,48 @@
 import { createItemState } from "../itemState";
 import { libraryStore, updateList } from "../library/libraryStore";
 import { createUndoStack, pushUndo, redo, undo, type UndoStack } from "../undoStack";
+import type { SendOutcome } from "../types";
+import type { FlowViewMode } from "./steps/viewPref";
+import type { StepPlace } from "./steps/editSteps";
 import type { Flow, FlowNode, FlowRun } from "./types";
+
+/** In-progress text typed in Steps view so switching tabs never loses keystrokes. */
+export interface StepsInlineDraft {
+  /** Which node and field is currently open for inline editing, plus its unvalidated draft fields. */
+  editor: {
+    nodeId: string;
+    field: string;
+    itemId?: string;
+    fields: Record<string, string>;
+    error?: string | null;
+  } | null;
+  /** Active composer text by serialized place key (e.g. "bottom", "after:n1", "side:n1:failed"). */
+  composerText: Record<string, string>;
+  /** Currently open inline insert/side composer, if any. */
+  openComposer: { key: string; place: StepPlace; label: string; afterNodeId: string | null } | null;
+  /** Pending structured prompt inside a composer (for set-var, loop, run-case, or wrap-loop). */
+  prompt: {
+    key: string;
+    type: "set-var" | "loop" | "run-case" | "wrap-loop";
+    place?: StepPlace;
+    nodeId?: string;
+    fields: Record<string, string>;
+    error?: string | null;
+  } | null;
+}
+
+export const EMPTY_STEPS_DRAFT: StepsInlineDraft = {
+  editor: null,
+  composerText: {},
+  openComposer: null,
+  prompt: null,
+};
+
+export interface SingleStepResult {
+  sentAt: string;
+  outcome: SendOutcome;
+  envName: string;
+}
 
 export interface FlowView {
   selectedId: string | null;
@@ -16,10 +57,30 @@ export interface FlowView {
   notice: string | null;
   /** Undo and redo of edits: snapshots of the whole flow. */
   stack: UndoStack<Flow> | null;
+  /** Session view choice ("steps" or "map"), or null to follow editable/remembered default. */
+  view: FlowViewMode | null;
+  /** In Steps view, whether the right panel shows full NodeSettings instead of step run details. */
+  settingsOpen: boolean;
+  /** Draft inputs in Steps view, kept across tab switches. */
+  stepsDraft: StepsInlineDraft;
+  /** Latest "Send just this step" result per nodeId in this session. */
+  singleResults: Record<string, SingleStepResult>;
 }
 
 /** What the editor of each flow remembers while the app is open. */
-export const flowViews = createItemState<FlowView>({ selectedId: null, deselectNonce: 0, focusNodeId: null, viewed: null, reportId: null, notice: null, stack: null });
+export const flowViews = createItemState<FlowView>({
+  selectedId: null,
+  deselectNonce: 0,
+  focusNodeId: null,
+  viewed: null,
+  reportId: null,
+  notice: null,
+  stack: null,
+  view: null,
+  settingsOpen: false,
+  stepsDraft: EMPTY_STEPS_DRAFT,
+  singleResults: {},
+});
 
 export const findFlow = (id: string) => libraryStore.get().flows.find((f) => f.id === id);
 

@@ -1,0 +1,251 @@
+import { requestPlaceholders } from "../../request";
+import { applyTemplate, findPlaceholders, type Vars } from "../../template";
+import type { CaseResult } from "../../testing/types";
+import type { RequestDef, SendOutcome } from "../../types";
+import type { FlowItems } from "../items";
+import type { Flow, FlowNode, FlowStep, RunRequestNode } from "../types";
+import { displayKeepPath } from "../values";
+
+export interface StepInputEntry {
+  name: string;
+  value: string | null;
+  source: string;
+  missing: boolean;
+}
+
+export type SingleStepPlan =
+  | { ok: true; def: RequestDef; vars: Vars; inputs: StepInputEntry[] }
+  | { ok: false; missing: string[]; why: string; inputs: StepInputEntry[] };
+
+/** The most recent FlowStep recorded for `nodeId` in a list of run steps, if any. */
+export function lastStepForNode(steps: readonly FlowStep[] | undefined, nodeId: string): FlowStep | null {
+  if (!steps || steps.length === 0) return null;
+  let best: FlowStep | null = null;
+  for (const s of steps) {
+    if (s.nodeId === nodeId && (!best || s.index > best.index)) best = s;
+  }
+  return best;
+}
+
+/** Flow variables available to `nodeId` from the shown run: its own `varsBefore`, or the latest `varsAfter` in the run. */
+export function flowVarsFromRun(steps: readonly FlowStep[] | undefined, nodeId: string): Vars {
+  if (!steps || steps.length === 0) return {};
+  const own = lastStepForNode(steps, nodeId);
+  if (own) return { ...own.varsBefore };
+  let latest: FlowStep | null = null;
+  for (const s of steps) {
+    if (!latest || s.index > latest.index) latest = s;
+  }
+  return latest ? { ...latest.varsAfter } : {};
+}
+
+/** Finds where a variable name was produced earlier in the flow (for "from step 1", "from environment", etc.). */
+export function variableSourceLabel(
+  name: string,
+  nodeId: string,
+  flow: Flow,
+  envVars: Vars,
+  numbers: ReadonlyMap<string, number>,
+): string {
+  const myNum = numbers.get(nodeId) ?? Infinity;
+  let bestNum = -1;
+  let bestLabel: string | null = null;
+  for (const n of flow.nodes) {
+    const num = numbers.get(n.id);
+    if (num === undefined || num >= myNum) continue;
+    if (n.type === "run-request" && n.keeps?.some((k) => k.name.trim() === name)) {
+      if (num > bestNum) {
+        bestNum = num;
+        bestLabel = `from step ${num}`;
+      }
+    } else if (n.type === "set-var" && n.name.trim() === name) {
+      if (num > bestNum) {
+        bestNum = num;
+        bestLabel = `from step ${num}`;
+      }
+    }
+  }
+  if (bestLabel) return bestLabel;
+  if (Object.prototype.hasOwnProperty.call(envVars, name)) return "from environment";
+  return "from earlier run";
+}
+
+/** Describes the inputs going into a Run request step for the right-hand detail panel. */
+export function describeStepInputs(
+  node: RunRequestNode,
+  flow: Flow,
+  items: FlowItems,
+  envVars: Vars,
+  steps: readonly FlowStep[] | undefined,
+  numbers: ReadonlyMap<string, number>,
+): StepInputEntry[] {
+  const runVars = flowVarsFromRun(steps, node.id);
+  const combined: Vars = { ...envVars, ...runVars };
+  const entries: StepInputEntry[] = [];
+  const seen = new Set<string>();
+
+  for (const take of node.takes ?? []) {
+    const name = take.name.trim();
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const refs = findPlaceholders(take.value);
+    const missingRefs = refs.filter((ref) => !Object.prototype.hasOwnProperty.call(combined, ref));
+    const resolved = missingRefs.length === 0 ? applyTemplate(take.value, combined) : null;
+    const source = refs.length === 1
+      ? variableSourceLabel(refs[0], node.id, flow, envVars, numbers)
+      : refs.length === 0
+        ? "set on this step"
+        : missingRefs.length > 0
+          ? `needs {{${missingRefs[0]}}}`
+          : "from earlier steps";
+    entries.push({ name, value: resolved, source, missing: missingRefs.length > 0 });
+  }
+
+  const def = items.findRequest(node.requestId);
+  const needed = new Set<string>();
+  if (def) for (const p of requestPlaceholders(def)) needed.add(p);
+  for (const a of node.assertions ?? []) {
+    if (a.enabled) for (const p of findPlaceholders(a.expected)) needed.add(p);
+  }
+  for (const name of needed) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const has = Object.prototype.hasOwnProperty.call(combined, name);
+    entries.push({
+      name,
+      value: has ? combined[name] : null,
+      source: has ? variableSourceLabel(name, node.id, flow, envVars, numbers) : "missing",
+      missing: !has,
+    });
+  }
+  return entries;
+}
+
+/** Checks whether a Run request step has everything needed to send on its own with the last run's values. */
+export function planSingleStepSend(
+  node: RunRequestNode,
+  flow: Flow,
+  items: FlowItems,
+  envVars: Vars,
+  steps: readonly FlowStep[] | undefined,
+  numbers: ReadonlyMap<string, number>,
+): SingleStepPlan {
+  const def = items.findRequest(node.requestId);
+  const inputs = describeStepInputs(node, flow, items, envVars, steps, numbers);
+  if (!def) {
+    const why = node.requestId ? "Its saved request was deleted. Pick another request first." : "Pick a saved request first.";
+    return { ok: false, missing: [], why, inputs };
+  }
+  const runVars = flowVarsFromRun(steps, node.id);
+  const combined: Vars = { ...envVars, ...runVars };
+  const missing: string[] = [];
+  const addMissing = (name: string) => {
+    if (!missing.includes(name)) missing.push(name);
+  };
+
+  const resolvedTakes: Vars = {};
+  for (const take of node.takes ?? []) {
+    const name = take.name.trim();
+    if (!name) continue;
+    const refs = findPlaceholders(take.value);
+    const lacking = refs.filter((ref) => !Object.prototype.hasOwnProperty.call(combined, ref));
+    if (lacking.length > 0) {
+      for (const l of lacking) addMissing(l);
+    } else {
+      resolvedTakes[name] = applyTemplate(take.value, combined);
+    }
+  }
+
+  const sendVars: Vars = { ...runVars, ...resolvedTakes };
+  const effective: Vars = { ...envVars, ...sendVars };
+  for (const p of requestPlaceholders(def)) {
+    if (!Object.prototype.hasOwnProperty.call(effective, p)) addMissing(p);
+  }
+
+  if (missing.length > 0) {
+    const list = missing.map((m) => `{{${m}}}`).join(", ");
+    const why = steps && steps.length > 0
+      ? `Cannot send this step: missing ${list}. Run the flow or set ${missing.length === 1 ? "it" : "them"} in the environment.`
+      : `Cannot send this step: missing ${list}. Run the flow once first so earlier steps produce ${missing.length === 1 ? "it" : "them"}.`;
+    return { ok: false, missing, why, inputs };
+  }
+  return { ok: true, def, vars: sendVars, inputs };
+}
+
+/** Reads the kept value from the last run for a step's keep rule, or null if not kept. */
+export function keptValueFromStep(step: FlowStep | null, keepName: string): { found: boolean; value: string | null } | null {
+  if (!step) return null;
+  const name = keepName.trim();
+  if (!name) return null;
+  if (Object.prototype.hasOwnProperty.call(step.varsAfter, name)) {
+    return { found: true, value: step.varsAfter[name] };
+  }
+  if (step.status === "failed") return { found: false, value: null };
+  return null;
+}
+
+/** Formats the sent request line cleanly, e.g. "GET /echo/get?name=London". */
+export function formatSentLine(outcome: SendOutcome | null | undefined, mask: (s: string) => string): string | null {
+  if (!outcome) return null;
+  const rawUrl = outcome.request.url;
+  let shown = rawUrl;
+  try {
+    const u = new URL(rawUrl);
+    shown = `${u.pathname}${u.search}` || rawUrl;
+  } catch {
+    shown = rawUrl;
+  }
+  return `${outcome.request.method} ${mask(shown)}`;
+}
+
+/** Formats a response body for display in the right-hand step panel (pretty JSON when valid). */
+export function formatResponseBody(outcome: SendOutcome | null | undefined, mask: (s: string) => string, maxChars = 8000): string | null {
+  if (!outcome) return null;
+  if (!outcome.ok) return mask(outcome.error);
+  const raw = outcome.response.body;
+  if (!raw) return "(empty body)";
+  let text = raw;
+  try {
+    text = JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    text = raw;
+  }
+  const masked = mask(text);
+  if (masked.length <= maxChars) return masked;
+  return `${masked.slice(0, maxChars)}\n… (${(masked.length - maxChars).toLocaleString("en-US")} more characters)`;
+}
+
+/** Extracts the last CaseResult of a step from a FlowStep. */
+export function stepLastCall(step: FlowStep | null): CaseResult | null {
+  if (!step?.child?.results.length) return null;
+  return step.child.results[step.child.results.length - 1] ?? null;
+}
+
+/** Plain summary of a step's keep path for display. */
+export function keepPathText(path: string): string {
+  return displayKeepPath(path);
+}
+
+/** Finds a step's last check result by assertion id, when available in the shown run. */
+export function checkPassedInStep(step: FlowStep | null, assertionName: string, index: number): boolean | null {
+  const call = stepLastCall(step);
+  if (!call) return null;
+  const match = call.checks.find((c) => c.name === assertionName) ?? call.checks[index];
+  return match ? match.passed : null;
+}
+
+/** Helper to get a short readable title for a node in the detail panel. */
+export function stepDetailSubtitle(node: FlowNode, items: FlowItems, envName: string): string {
+  let name = node.label?.trim() || "";
+  if (!name) {
+    if (node.type === "run-request") name = items.findRequest(node.requestId)?.name || "Request";
+    else if (node.type === "run-suite") name = items.suites.find((s) => s.id === node.suiteId)?.name || "Suite";
+    else if (node.type === "run-case") {
+      const s = items.suites.find((x) => x.id === node.suiteId);
+      const c = s?.cases.find((x) => x.id === node.caseId);
+      name = c ? `${s!.name} › ${c.name}` : "Case";
+    }
+  }
+  if (!name) return envName ? `on ${envName}` : "";
+  return envName ? `${name} on ${envName}` : name;
+}
