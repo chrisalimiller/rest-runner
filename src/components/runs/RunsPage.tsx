@@ -246,7 +246,8 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
         dirtyWhileHidden.current = true;
         return;
       }
-      void fetchFirstPage(filter, true, Math.max(PAGE_SIZE, pagesRef.current.length));
+      // One more than is loaded: a run that Undo brought back must not push the last one out.
+      void fetchFirstPage(filter, true, Math.max(PAGE_SIZE, pagesRef.current.length + 1));
       refreshPinnedCount();
     };
     const unSaved = onRunSaved(onSaved);
@@ -480,11 +481,7 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
       setPages((prev) => prev.filter((r) => r.id !== stored.id));
       toast.show({
         message: `Unpinned "${name}". It is older than 30 days and will be removed.`,
-        onUndo: () => {
-          deferred.undo();
-          void fetchFirstPage(filter, true);
-          refreshPinnedCount();
-        },
+        onUndo: deferred.undo,
         onExpire: () => {
           void setPinned(stored.id, false)
             .catch(() => {})
@@ -522,11 +519,7 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
     if (subview?.saved.run.id === stored.id) setSubview(null);
     toast.show({
       message,
-      onUndo: () => {
-        deferred.undo();
-        void fetchFirstPage(filter, true);
-        refreshPinnedCount();
-      },
+      onUndo: deferred.undo,
       onExpire: () => {
         void deferred.commit().finally(refreshPinnedCount);
       },
