@@ -280,6 +280,13 @@ export function useRequests({ active }: { /** False while keys belong to somethi
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const collections = useLibrary("collections");
   const [saveFailures, setSaveFailures] = useState<SaveFailures>([]);
+  const tabsNotStored = saveFailures.includes("tabs");
+  useEffect(() => {
+    if (!tabsNotStored) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [tabsNotStored]);
   const [pendingSaves] = useState(() => new PendingSaves());
   const [hasPendingSaves, setHasPendingSaves] = useState(false);
   const attemptSave = (key: string, save: (latest: Collection[], seen?: string) => SaveAttempt, target?: SaveTarget) => {
