@@ -89,7 +89,7 @@ export function ToolSettingsDialog({ tool, onChange, onClose, focus = "settings"
           </label>
           <p className="small muted">
             {(tool.layout?.sections.length ?? 0) === 0
-              ? "Add a section on the Build page to group blocks into collapsible sections or tabs."
+              ? "Press Edit, then Add section, to group blocks into collapsible sections or tabs."
               : "When off, each section stacks on the page and can be collapsed. Blocks outside any section stay pinned above."}
           </p>
         </section>

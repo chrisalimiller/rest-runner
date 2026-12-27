@@ -86,7 +86,7 @@ export type MetricEmpty = "removed" | "untracked" | "no-history";
 export function metricEmptyMessage(reason: MetricEmpty, label: string, hasInputs: boolean): string {
   switch (reason) {
     case "removed":
-      return "The value this chart plotted is no longer in the tool. Choose another in Build mode.";
+      return "The value this chart plotted is no longer in the tool. Press Edit to choose another.";
     case "untracked":
       return `${label} no longer keeps a history. Turn on Keep history for it, or choose another value.`;
     case "no-history":
