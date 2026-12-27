@@ -50,7 +50,7 @@ export function openBatchView(tabId: string, requestId: string): void {
   if (known.has(tabId)) return;
   known.set(tabId, latestOnly());
   const latest = watch(csvItem(requestId)) as LiveRun<"csv"> | undefined;
-  if (!latest) return;
+  if (!latest || latest.removed) return;
   const { file, end } = latest.view;
   batchViews.set(tabId, { shownRunId: latest.id, run: latest.view, file, selected: loadSelection(file.id, file.name, file.data.rows.length).selected, setupCollapsed: !!end });
 }
