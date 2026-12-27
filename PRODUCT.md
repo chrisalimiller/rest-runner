@@ -24,6 +24,7 @@ Jobs evidenced in the repo:
 - Click a value in a batch answer (or reach it by keyboard) and make it a column of the results, without typing its path.
 - Verify behaviour with test suites (no-code assertions plus `rr` JavaScript scripts), including per-CSV-row iterations.
 - Chain steps in flows with branches, loops, retries and schedules (scheduled while the app is open).
+- Build lookup tools from saved requests and edit them live on the tool's page using real values from the latest saved lookup.
 - Review every send, CSV run, suite run, flow run and lookup of the last 30 days on the Runs page: see why it failed first, what changed since it last passed, then re-run, compare, export, pin or delete with undo.
 - Use client certificates / CA for hosts that need them.
 
