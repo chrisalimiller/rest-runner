@@ -51,6 +51,7 @@ import { useWorkspaceExport } from "../useWorkspaceExport";
 import { VariablesProvider } from "../variables/VariablesContext";
 import { showAllVariables, showOwnVariables } from "../variables/VariablesPanel";
 import type { TreeHandlers } from "./LibraryTree";
+import { catchSecondClick } from "./secondClick";
 import { LibrarySidebar, type ExportThing, type NewThing } from "./LibrarySidebar";
 import { MoveToProjectDialog } from "./MoveToProjectDialog";
 import { SuiteTab } from "./SuiteTab";
@@ -119,7 +120,11 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
   };
   const toggleSidebarRef = useRef(toggleSidebar);
   toggleSidebarRef.current = toggleSidebar;
-  const closeOverlay = useCallback(() => setOverlayOpen(false), []);
+  /** The sidebar lies over the editor: a double click that closes it must not go on in the editor. */
+  const closeOverlay = useCallback(() => {
+    setOverlayOpen(false);
+    catchSecondClick();
+  }, []);
   const openSidebar = () => {
     if (sideOpen) return;
     if (sideOverlay) setOverlayOpen(true);
@@ -196,7 +201,7 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
   const say = (said: Said | null) => said && toast.show(said);
   const show = () => {
     onShow();
-    closeOverlay();
+    if (overlayOpen) closeOverlay();
   };
 
   /** Shows the row of an item, its project and folders open. */
@@ -366,6 +371,8 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
   const openRow = ({ kind, id }: LibraryRow, permanent: boolean) => {
     if (kind === "project" || kind === "collection" || kind === "folder") return;
     void go({ kind, id }, permanent);
+    // The second click of a double click on the row still makes the tab stay.
+    if (sideOverlay && !permanent) catchSecondClick(() => void goRef.current({ kind, id }, true));
   };
   const latest = useRef<TreeHandlers>(null!);
   latest.current = {
