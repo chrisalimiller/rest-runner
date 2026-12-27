@@ -669,6 +669,8 @@
   padding: 6px 8px;
   border-radius: var(--r-sm);
   border: 1px solid transparent;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .flow-problem.error {
