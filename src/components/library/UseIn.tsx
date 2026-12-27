@@ -21,7 +21,7 @@ import {
   type FlowStepChoice,
 } from "../../lib/library/useIn";
 import { requestFinder, resolveSuites } from "../../lib/testing/caseRequest";
-import { changeTools, forgetTool, patchTool, toolViews } from "../../lib/tools/toolView";
+import { changeTools, forgetTool, patchTool } from "../../lib/tools/toolView";
 import type { RequestDef } from "../../lib/types";
 import { ExitDiv } from "../ExitDiv";
 import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, FlowsIcon, SearchIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
@@ -225,11 +225,10 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
     const def = savedRequestDef(requestId);
     if (!def) return;
     const now = libraryStore.get();
-    const { tool, runsAtOnce } = createToolWithRequest(def, requestId, activeEnv, now.tools.map((t) => t.name), projectId);
+    const { tool } = createToolWithRequest(def, requestId, activeEnv, now.tools.map((t) => t.name), projectId);
     const stored = changeTools((cur) => ({ ...cur, tools: [...cur.tools, tool] }), { onlyIfStored: true });
     close(false);
     if (!stored) return toast.show({ message: "Could not create the tool: local storage is full." });
-    toolViews.set(tool.id, { sampleWaits: runsAtOnce });
     if (tool.projectId) expand(rowKey("project", tool.projectId));
     navigate({ kind: "tool", id: tool.id, editing: true });
     toast.show({

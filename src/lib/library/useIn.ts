@@ -394,9 +394,9 @@ export function createToolWithRequest(
   environment: Environment | null,
   existingNames: readonly string[],
   projectId?: string,
-): { tool: Tool; callId: string; runsAtOnce: boolean } {
+): { tool: Tool; callId: string } {
   const made = toolFromRequest(request, environment, requestId);
   const name = uniqueName(made.tool.name, existingNames);
   const tool: Tool = { ...made.tool, name, ...(projectId ? { projectId } : {}) };
-  return { tool, callId: made.callId, runsAtOnce: made.runsAtOnce };
+  return { tool, callId: made.callId };
 }
