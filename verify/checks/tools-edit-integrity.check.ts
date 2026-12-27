@@ -110,3 +110,21 @@ test("a refused Save and finish leaves the draft open and available to retry", a
   expect(await app.stored("tools")).toMatchObject([{ blocks: [{ title: name.trim() }, {}] }]);
 });
 
+test("drag data from a removed or different call does not create a disconnected block", async ({ app, api }) => {
+  api.on("GET /local/people/7", { json: { name: "Sample item" } });
+  await app.page.setViewportSize({ width: 1280, height: 820 });
+  await app.open({ section: "tools", tools: [tool] });
+  await app.root.getByRole("button", { name: "Edit", exact: true }).click();
+  await app.root.getByRole("button", { name: "Look up", exact: true }).click();
+  const field = app.root.locator('[data-answer-path="$.name"]');
+  await expect(field).toBeVisible();
+  const data = await app.page.evaluateHandle(() => new DataTransfer());
+  await field.dispatchEvent("dragstart", { dataTransfer: data });
+  await app.root.getByRole("button", { name: "Call actions: Read item" }).click();
+  await app.page.getByRole("menuitem", { name: "Remove call" }).click();
+  const blocks = app.root.locator(".build-block");
+  const count = await blocks.count();
+  await app.root.locator("[data-drop-here]").dispatchEvent("drop", { dataTransfer: data });
+  await expect(blocks).toHaveCount(count);
+});
+

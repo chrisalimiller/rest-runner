@@ -41,6 +41,8 @@ import { playFlip, snapshotRects, type Rects } from "../../lib/flip";
 
 /** What a dragged block carries. */
 export const BLOCK_DRAG_TYPE = "application/x-rest-runner-block";
+export const FIELD_DRAG_SOURCE = "application/x-rest-runner-field-source";
+type DraggedField = AnswerPick & { source: string };
 
 interface Props {
   tool: Tool;
@@ -57,7 +59,7 @@ interface Props {
   onAdd: (type: BlockType, sectionId?: string) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
-  onDropField?: (pick: AnswerPick, drop: { kind: "block"; blockId: string } | { kind: "slot"; target: DropTarget }) => void;
+  onDropField?: (pick: DraggedField, drop: { kind: "block"; blockId: string } | { kind: "slot"; target: DropTarget }) => void;
   onStartFromRequest?: (r: PickableRequest) => void;
 }
 
@@ -72,13 +74,13 @@ interface ResizeState {
   startBlocks: ToolBlock[];
 }
 
-function readDraggedField(e: React.DragEvent): AnswerPick | null {
+function readDraggedField(e: React.DragEvent): DraggedField | null {
   try {
     const raw = e.dataTransfer.getData(ANSWER_FIELD_DRAG_TYPE);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<AnswerPick>;
     if (typeof parsed.callId === "string" && typeof parsed.path === "string" && (parsed.kind === "primitive" || parsed.kind === "object" || parsed.kind === "array")) {
-      return parsed as AnswerPick;
+      return { ...parsed as AnswerPick, source: e.dataTransfer.getData(FIELD_DRAG_SOURCE) };
     }
   } catch {
     // ignore malformed drag payload
@@ -548,7 +550,7 @@ interface BuildBlockProps {
   onDrop: () => void;
   onFieldDragOver?: () => void;
   onFieldDragLeave?: () => void;
-  onFieldDrop?: (pick: AnswerPick) => void;
+  onFieldDrop?: (pick: DraggedField) => void;
 }
 
 const STEP_LABELS: Record<BlockStep, string> = { up: "Move up", down: "Move down", left: "Move left", right: "Move right" };

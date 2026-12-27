@@ -62,9 +62,9 @@ import { TrashIcon, ExportIcon } from "../shell/Icons";
 import { OverflowMenu } from "../shell/OverflowMenu";
 import { useToast } from "../shell/Toast";
 import { useProductionConfirm } from "../shell/ConfirmProductionDialog";
-import { AnswersPanel } from "./AnswersPanel";
+import { ANSWER_FIELD_DRAG_TYPE, AnswersPanel } from "./AnswersPanel";
 import { BlockInspector } from "./BlockInspector";
-import { BlockPage } from "./BlockPage";
+import { BlockPage, FIELD_DRAG_SOURCE } from "./BlockPage";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { ConnectDialog, type ConnectTarget } from "./ConnectDialog";
 import { EnvironmentBar, environmentLabel } from "./EnvironmentBar";
@@ -127,6 +127,7 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
   const [narrowEdit, setNarrowEdit] = useState(false);
   const [editTab, setEditTab] = useState<EditTab>("page");
   const editTabsId = useId();
+  const [fieldDragSource] = useState(newId);
   const paneRef = useRef<HTMLDivElement>(null);
   const editFormRef = useRef<HTMLFormElement>(null);
   const editBtnRef = useRef<HTMLButtonElement>(null);
@@ -782,7 +783,12 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
   return (
     <div className="tool-pane" ref={paneRef}>
       {building ? (
-        <div className={`tool-live-shell${narrowEdit ? " editing-tabs" : ""}`}>
+        <div
+          className={`tool-live-shell${narrowEdit ? " editing-tabs" : ""}`}
+          onDragStart={(e) => {
+            if (e.dataTransfer.types.includes(ANSWER_FIELD_DRAG_TYPE)) e.dataTransfer.setData(FIELD_DRAG_SOURCE, fieldDragSource);
+          }}
+        >
           {narrowEdit && (
             <div className="tabs tool-edit-tabs" role="tablist" aria-label="Editing panels" ref={editTabStripRef} onKeyDown={onEditTabKeyDown}>
               {EDIT_TABS.map((t) => (
@@ -969,7 +975,9 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
               onAdd={addBlockOfType}
               onDuplicate={(id) => changeDraft({ ...activeTool, blocks: duplicateBlock(activeTool.blocks, id, newId(), activeTool.layout?.sections) })}
               onDelete={deleteWithUndo}
-              onDropField={(pick, dropTarget) => handleAddField(pick, dropTarget)}
+              onDropField={(pick, dropTarget) => {
+                if (pick.source === fieldDragSource && activeTool.calls.some((call) => call.id === pick.callId)) handleAddField(pick, dropTarget);
+              }}
               onStartFromRequest={isBlankTool(activeTool) ? (r) => startFrom(r, activeTool) : undefined}
             />
 
