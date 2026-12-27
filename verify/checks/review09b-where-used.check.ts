@@ -188,7 +188,7 @@ test("a skipped call has not run, and says so beside the one that failed", async
   expect(api.calls).toEqual(["GET /local/source"]);
 });
 
-test("after its last run is deleted, a case shows the run before", async ({ app, api }) => {
+test("deleting a run updates a case before Undo expires, and Undo restores its result", async ({ app, api }) => {
   answers(api);
   await app.open({ ...base, suites: suites(checks("s", "Deleted checks", [linked("only")])) });
   await runSuite(app, api, "Deleted checks", 1);
@@ -201,9 +201,11 @@ test("after its last run is deleted, a case shows the run before", async ({ app,
   await app.root.getByRole("button", { name: "Run actions" }).click();
   await app.page.getByRole("menuitem", { name: "Delete run" }).click();
   await open(app);
-  // The run is gone once its Undo is.
-  await expect(app.page.getByText("Deleted the test run")).toHaveCount(0, { timeout: 15_000 });
+  const notice = app.page.locator(".toast").filter({ hasText: "Deleted the test run" });
+  await expect(notice).toBeVisible();
   await expect(results(app)).toHaveText([/^Passed today/]);
+  await notice.getByRole("button", { name: "Undo" }).click();
+  await expect(results(app)).toHaveText([/^Failed/]);
 });
 
 test("a secret in the reason of a failure is masked in the row and its tooltip", async ({ app, api }) => {
