@@ -70,6 +70,19 @@ export interface RunSuiteNode extends NodeBase {
   retry: RetrySettings;
 }
 
+/** A value read from a Run request step's JSON answer and saved as a flow variable. */
+export interface Keep {
+  id: string;
+  name: string;
+  path: string;
+}
+
+/** A variable value set for one Run request step only (may contain {{placeholders}}). */
+export interface Take {
+  name: string;
+  value: string;
+}
+
 export interface RunRequestNode extends NodeBase {
   type: "run-request";
   /** A saved request or saved example, by id. */
@@ -79,6 +92,10 @@ export interface RunRequestNode extends NodeBase {
   httpErrorsFail?: boolean;
   /** No-code checks on the response, as in a test case. Missing (flows saved before this) means none. */
   assertions?: Assertion[];
+  /** Values read from the answer and kept as flow variables. Missing means none. */
+  keeps?: Keep[];
+  /** Variable values set for this step only. Missing means none. */
+  takes?: Take[];
 }
 
 export interface IfNode extends NodeBase {

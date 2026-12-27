@@ -9,6 +9,7 @@ import type { Vars } from "../template";
 import type { CaseResult } from "../testing/types";
 import type { FlowRun, FlowRunEnd, FlowStep } from "./types";
 import { NODE_TYPE_LABELS } from "./flows";
+import { shortNote } from "./values";
 
 /** Steps in the order they started. */
 export function orderedSteps(run: FlowRun): FlowStep[] {
@@ -145,7 +146,7 @@ export function toFlowCsvReport(run: FlowRun, options?: CsvOptions): string {
       stepOutputName(s) ?? "",
       s.durationMs,
       s.attempts?.length ?? "",
-      s.notes.join("\n"),
+      s.notes.map(shortNote).join("\n"),
       varChanges(s.varsBefore, s.varsAfter).join("\n"),
     ];
     const rowCells = [s.rowResult ?? "", s.rowReason ?? ""];
@@ -235,11 +236,11 @@ function stepHtml(s: FlowStep, secrets: readonly string[]): string {
   const changes = varChanges(s.varsBefore, s.varsAfter);
   const child = s.child;
   const call = singleCall(s);
-  const search = `${s.label} ${NODE_TYPE_LABELS[s.nodeType]} ${s.status} ${stepOutputName(s) ?? ""} ${s.notes.join(" ")}`.toLowerCase();
+  const search = `${s.label} ${NODE_TYPE_LABELS[s.nodeType]} ${s.status} ${stepOutputName(s) ?? ""} ${s.notes.map(shortNote).join(" ")}`.toLowerCase();
   return `<details class="step ${s.status}" data-search="${esc(search)}">
 <summary><span class="n">${s.index + 1}</span><span class="mark ${tone}">${mark}</span><span class="name">${esc(s.label)}</span><span class="type">${esc(NODE_TYPE_LABELS[s.nodeType])}</span><span class="where">${esc(where)}</span><span class="out">${esc(s.child ? stepResultLabel(s) : (stepOutputName(s) ?? ""))}</span><span class="ms">${esc(formatDuration(s.durationMs))}</span></summary>
 <div class="step-body">
-${s.notes.length ? `<ul class="notes">${s.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+${s.notes.length ? `<ul class="notes">${s.notes.map((n) => `<li>${esc(shortNote(n))}</li>`).join("")}</ul>` : ""}
 ${
   s.attempts && s.attempts.length > 1
     ? `<h4>Tries</h4><ol class="tries">${s.attempts.map((a) => `<li class="${a.passed ? "ok" : "bad"}">${a.passed ? "passed" : "failed"} · ${esc(formatDuration(a.durationMs))}${a.reason ? ` · ${esc(a.reason)}` : ""}</li>`).join("")}</ol>`
