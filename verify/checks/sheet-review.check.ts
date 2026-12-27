@@ -1,6 +1,6 @@
 import fs from "node:fs";
-import { collections, expect, request, saved, test, type App, type Seed } from "../check";
-import { addRows, at, count, csvFile, grid, openAnswer, sendRows, verdict } from "../sheet";
+import { collections, environments, expect, request, saved, test, type App, type Seed } from "../check";
+import { addRows, at, count, csvFile, grid, openAnswer, row, sendRows, verdict } from "../sheet";
 
 async function open(app: App, seed: Partial<Seed> = {}) {
   const item = saved(request("get-thing", "{{baseUrl}}/things?value={{item}}", { name: "Get thing" }));
@@ -80,6 +80,57 @@ test("renaming the column that supplied a placeholder marks the old answer", asy
   await expect(app.page.locator(".rs-notices")).toContainText("No column or variable gives a value for {{item}}");
   expect(api.calls).toEqual(["GET /local/things?value=original"]);
   await expect(verdict(app, 1)).toContainText("changed since it was sent");
+});
+
+test("your own row uses the environment until edited and then uses the explicit blank", async ({ app, api }) => {
+  api.on("GET /local/things", { json: {} });
+  const env = environments[0];
+  await open(app, { environments: [{ ...env, vars: [...env.vars, { id: "item", key: "item", value: "default", enabled: true }] }] });
+  await addRows(app, csvFile("item\nother"));
+  const own = grid(app).locator(".rs-own");
+  await expect(own.locator('[data-col="0"]')).toHaveText("default");
+  await own.locator(".rs-status").click();
+  const ownPanel = app.page.getByRole("group", { name: "Your own row, sent and answer" });
+  await ownPanel.getByRole("button", { name: /^Send/ }).click();
+  await expect.poll(() => api.calls).toEqual(["GET /local/things?value=default"]);
+  await own.locator('[data-col="0"]').click();
+  await app.page.keyboard.type("typed");
+  await app.page.keyboard.press("Control+Enter");
+  await expect.poll(() => api.calls).toEqual(["GET /local/things?value=default", "GET /local/things?value=typed"]);
+  await own.locator('[data-col="0"]').dblclick();
+  await app.page.locator(".rs-editor").fill("");
+  await app.page.keyboard.press("Control+Enter");
+  await expect.poll(() => api.calls).toEqual(["GET /local/things?value=default", "GET /local/things?value=typed", "GET /local/things?value="]);
+  const sendOwn = ownPanel.getByRole("button", { name: /^Send/ });
+  await expect(sendOwn).toHaveAttribute("aria-disabled", "false");
+  await sendOwn.focus();
+  await app.page.keyboard.down("Enter");
+  await expect.poll(() => api.calls.length).toBe(4);
+  await app.page.keyboard.down("Enter");
+  await app.page.keyboard.up("Enter");
+  await expect(sendOwn).toHaveAttribute("aria-disabled", "false");
+  expect(api.calls).toHaveLength(4);
+});
+
+test("a late answer stays with the moved row through delete and Undo", async ({ app, api }) => {
+  api.on("GET /local/things", { json: { marker: "original-answer" }, delayMs: 800 });
+  await open(app);
+  await addRows(app, csvFile("item\na\nb\nc"));
+  await (await at(app, 2, "item")).click();
+  await app.page.keyboard.press("Alt+ArrowUp");
+  await expect(await at(app, 1, "item")).toHaveText("b");
+  await (await openAnswer(app, 1)).getByRole("button", { name: "Send row 1", exact: true }).click();
+  await expect.poll(() => api.calls).toEqual(["GET /local/things?value=b"]);
+  await (await at(app, 1, "item")).click();
+  await app.page.keyboard.press("Shift+Space");
+  await app.page.keyboard.press("Delete");
+  await expect(await at(app, 1, "item")).toHaveText("a");
+  await expect(sendRows(app)).toHaveText("Send 2 rows");
+  await expect(verdict(app, 1)).toBeEmpty();
+  await app.page.keyboard.press("Control+z");
+  await expect(await at(app, 1, "item")).toHaveText("b");
+  await expect(verdict(app, 1)).toHaveText("Passed");
+  await expect(row(app, 2).locator(".rs-check")).toBeEmpty();
 });
 
 test("a value from an unsaved column stays masked when echoed in the live answer", async ({ app, api }) => {

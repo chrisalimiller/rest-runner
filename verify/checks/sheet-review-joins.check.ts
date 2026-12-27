@@ -1,5 +1,5 @@
 import { collections, environments, expect, request, saved, test, type App, type Seed } from "../check";
-import { addRows, at, csvFile, grid } from "../sheet";
+import { addRows, at, count, csvFile, grid, sendRows, verdict } from "../sheet";
 
 async function open(app: App, seed: Partial<Seed> = {}, config: Parameters<typeof request>[2] = {}) {
   const item = saved(request("get-thing", "{{baseUrl}}/things?value={{item}}", { name: "Get thing", ...config }));
@@ -27,6 +27,27 @@ test("deleting a column removes its invisible override from your own sends", asy
   expect(api.calls[1]).toBe("GET /local/things?value=default");
 });
 
+test("the production question uses the values typed in your own row", async ({ app, api }) => {
+  api.on("GET /production/things", { json: {} });
+  await open(app, { environment: "production" });
+  await grid(app).locator('.rs-own [data-col="0"]').click();
+  await app.page.keyboard.type("typed");
+  await app.page.keyboard.press("Control+Enter");
+  const dialog = app.page.getByRole("dialog", { name: /^Send .*to .*Prod/ });
+  await expect(dialog.locator("code")).toContainText("/production/things?value=typed");
+  expect(api.calls).toEqual([]);
+  await dialog.getByRole("button", { name: /^Send to/ }).click();
+  await expect.poll(() => api.calls).toEqual(["GET /production/things?value=typed"]);
+});
+
+test("a second start during request preparation keeps the first run and sends each row once", async ({ app, api }) => {
+  api.on("GET /local/things", { json: {} });
+  await open(app, {}, { preScript: "for (let i = 0; i < 2_000_000; i++) { Math.sqrt(i); }" });
+  await sendRows(app).evaluate((button) => { button.click(); button.click(); });
+  await expect(count(app)).toHaveText("2 of 2 passed");
+  expect([...api.calls].sort()).toEqual(["GET /local/things?value=a", "GET /local/things?value=b"]);
+});
+
 test("an uncommitted cell edit survives closing and reopening its tab", async ({ app }) => {
   await open(app);
   await (await at(app, 1, "item")).click();
@@ -42,4 +63,20 @@ test("an uncommitted cell edit survives closing and reopening its tab", async ({
   await expect(grid(app)).toHaveCount(0);
   await app.openItem("Get thing");
   await expect(await at(app, 1, "item")).toHaveText("last edit");
+});
+
+test("a replacement CSV and its Undo keep results on their original rows", async ({ app, api }) => {
+  api.on("GET /local/things", { json: {} });
+  await open(app);
+  await sendRows(app).click();
+  await expect(count(app)).toHaveText("2 of 2 passed");
+  await addRows(app, csvFile("item,note\nc,c-note\nd,d-note", "other.csv"));
+  await expect(await at(app, 1, "item")).toHaveText("c");
+  await expect(verdict(app, 1)).toBeEmpty();
+  await sendRows(app).click();
+  await expect(count(app)).toHaveText("2 of 2 passed");
+  expect(api.calls.slice(2).sort()).toEqual(["GET /local/things?value=c", "GET /local/things?value=d"]);
+  await app.page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(await at(app, 1, "item")).toHaveText("a");
+  await expect(verdict(app, 1)).toHaveText("Passed");
 });
