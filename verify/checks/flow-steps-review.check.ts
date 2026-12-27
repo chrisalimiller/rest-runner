@@ -217,3 +217,25 @@ test("a held Backspace deletes one step, and a wrap by key says so with Undo", a
   await notice.getByRole("button", { name: "Undo" }).click();
   await expect.poll(async () => (await stored(app)).nodes.map((n) => n.type)).toEqual(["start", "wait", "wait"]);
 });
+
+test("each field typed in is one Undo step, and Enter without a change is none", async ({ app }) => {
+  await open(app, [flowOf([{ id: "v", type: "set-var", position: at, name: "a", value: "b" }], [["start", "next", "v"]])]);
+  const undo = head(app).getByRole("button", { name: "Undo" });
+  const now = async () => (await stored(app)).nodes.flatMap((n) => (n.type === "set-var" ? [`${n.name}=${n.value}`] : []))[0];
+  await step(app, 1).getByRole("button", { name: "a", exact: true }).click();
+  await app.page.keyboard.press("Enter");
+  await expect(editor(app)).toHaveCount(0);
+  await expect(undo).toBeDisabled();
+
+  await step(app, 1).getByRole("button", { name: "a", exact: true }).click();
+  await app.root.getByRole("textbox", { name: "Variable name" }).fill("city");
+  await app.root.getByRole("textbox", { name: "Value" }).fill("Leeds");
+  await app.page.waitForTimeout(1100);
+  await app.page.keyboard.press("Enter");
+  const seen = [await now()];
+  while (await undo.isEnabled()) {
+    await undo.click();
+    seen.push(await now());
+  }
+  expect(seen).toEqual(["city=Leeds", "city=b", "a=b"]);
+});

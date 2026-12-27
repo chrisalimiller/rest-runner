@@ -146,7 +146,7 @@ export function InlineFieldEditor({
     [flow, node, items, envVars],
   );
 
-  const tryCommit = (nextFields: Record<string, string>, closeOnSuccess = false): boolean => {
+  const tryCommit = (nextFields: Record<string, string>, closeOnSuccess = false, key = ""): boolean => {
     setFields(nextFields);
     const built = buildUpdatedNode(node, target.field, target.itemId, nextFields);
     if (!built.ok) {
@@ -162,7 +162,8 @@ export function InlineFieldEditor({
     }
     setError(null);
     setInlineEditorFieldsSilent(flowId, nextFields, null);
-    onCommitFlow(validated.flow, `inline:${node.id}:${target.field}:${target.itemId ?? ""}`);
+    // Done without a change is no edit: it would add an empty Undo step and clear Redo.
+    if (JSON.stringify(built.node) !== JSON.stringify(node)) onCommitFlow(validated.flow, `inline:${node.id}:${target.field}:${target.itemId ?? ""}:${key}`);
     if (closeOnSuccess) onClose();
     return true;
   };
@@ -186,7 +187,7 @@ export function InlineFieldEditor({
   const update = (key: string, value: string, immediate = true) => {
     const next = { ...fields, [key]: value };
     if (immediate) {
-      tryCommit(next, false);
+      tryCommit(next, false, key);
     } else {
       setFields(next);
       setError(null);
