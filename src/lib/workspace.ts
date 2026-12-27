@@ -363,5 +363,5 @@ export function describeWorkspaceImport(name: string, c: WorkspaceImport["counts
     part("flows", c.flows),
     part("tools", c.tools),
   ].filter(Boolean);
-  return `Imported ${name}: ${parts.join("; ") || "nothing new"}.${c.flows[0] || c.flows[1] ? " Imported schedules are off; review and enable them in Flows." : ""}`;
+  return `Imported ${name}: ${parts.join("; ") || "nothing new"}.${c.flows[0] || c.flows[1] ? " Imported schedules are off; review and enable them in each flow." : ""}`;
 }

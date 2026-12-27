@@ -1180,7 +1180,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Tab commands work from anywhere in Requests, including a text field and the batch run view.
+      // Tab commands work from anywhere in the Library, including a text field and the batch run view.
       if (active && dialog === null) handleTabKey.current(e);
     };
     window.addEventListener("keydown", onKey);

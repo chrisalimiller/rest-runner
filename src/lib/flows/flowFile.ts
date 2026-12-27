@@ -89,5 +89,5 @@ export function importFlowsFile(text: string, current: { flows: Flow[]; suites: 
 export function describeImport(name: string, { counts: c, kept }: Pick<FlowsImport, "counts" | "kept">): string {
   const part = (label: string, [a, r]: [number, number]) => (a || r ? `${label}: ${a} added, ${r} updated` : null);
   const parts = [part("flows", c.flows), part("suites", c.suites), part("saved requests", c.requests)].filter(Boolean);
-  return `Imported ${name}: ${parts.join("; ") || "nothing new"}. ${kept > 0 ? `${describeKept(kept, "The test cases")} ` : ""}Imported schedules are off; review and enable them in Flows.`;
+  return `Imported ${name}: ${parts.join("; ") || "nothing new"}. ${kept > 0 ? `${describeKept(kept, "The test cases")} ` : ""}Imported schedules are off; review and enable them in each flow.`;
 }

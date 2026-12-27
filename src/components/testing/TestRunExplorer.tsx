@@ -25,7 +25,7 @@ interface Props {
   preloaded?: TestRun;
   currentEnvironment?: Environment | null;
   onBack: () => void;
-  /** For a run a flow started: opens that flow run's report in Flows. */
+  /** For a run a flow started: opens that flow run's report. */
   onOpenFlowRun?: (flowRunId: string) => void;
   backLabel?: string;
   /** Missing hides Delete (a flow step's report is part of its flow run). */

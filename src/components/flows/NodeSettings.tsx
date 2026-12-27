@@ -50,9 +50,9 @@ interface Props {
   onChange: (node: FlowNode) => void;
   onDelete: () => void;
   onClose: () => void;
-  /** Run suite / Run case steps: switch to Testing with this suite (and case) open. */
+  /** Run suite / Run case steps: open this suite (and case). */
   onOpenSuite?: (suiteId: string, caseId?: string) => void;
-  /** Run request steps: switch to Requests with this saved request open. */
+  /** Run request steps: open this saved request. */
   onOpenRequest?: (requestId: string) => void;
   /** The flow is running: show the settings but do not let them change. */
   locked?: boolean;
@@ -163,7 +163,7 @@ function RequestSelect({ items, value, onChange }: { items: FlowItems; value: st
     () => items.requests.filter((r) => r.id === value || !q || `${r.path.join(" ")} ${r.request.method} ${r.request.url}`.toLowerCase().includes(q)),
     [items.requests, q, value],
   );
-  if (items.requests.length === 0) return <p className="muted small">No saved requests yet. Save one in Requests mode first.</p>;
+  if (items.requests.length === 0) return <p className="muted small">No saved requests yet. Save one in the Library first.</p>;
   return (
     <>
       {items.requests.length > 8 && <input type="search" className="search" placeholder="Search name, folder or URL" value={query} onChange={(e) => setQuery(e.target.value)} />}
@@ -511,7 +511,7 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
           </select>
         </label>
       )}
-      {(node.type === "run-case" || node.type === "run-suite") && items.suites.length === 0 && <p className="muted small">No suites yet. Create one in Testing mode first.</p>}
+      {(node.type === "run-case" || node.type === "run-suite") && items.suites.length === 0 && <p className="muted small">No suites yet. Create one in the Library first.</p>}
 
       {node.type === "run-case" && suite && (
         <label className="flow-field">
@@ -530,11 +530,11 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
       )}
       {(node.type === "run-case" || node.type === "run-suite") && suite && onOpenSuite && (
         <button className="link-btn small open-link" onClick={() => onOpenSuite?.(suite.id, node.type === "run-case" && suite.cases.some((c) => c.id === node.caseId) ? node.caseId : undefined)}>
-          Open in Testing
+          Open the suite
         </button>
       )}
-      {node.type === "run-case" && <p className="muted small">Runs once with its scripts and assertions, using the suite's run settings. Edits to the case in Testing apply here too.</p>}
-      {node.type === "run-suite" && <p className="muted small">Runs the whole suite as Run suite does in Testing: its run order, repeat and CSV data. Passes when every case passes.</p>}
+      {node.type === "run-case" && <p className="muted small">Runs once with its scripts and assertions, using the suite's run settings. Edits to the case in its suite apply here too.</p>}
+      {node.type === "run-suite" && <p className="muted small">Runs the whole suite as Run suite does: its run order, repeat and CSV data. Passes when every case passes.</p>}
 
       {node.type === "run-request" && (
         <>
@@ -552,7 +552,7 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
 
       {node.type === "run-request" && node.requestId && onOpenRequest && items.requests.some((r) => r.id === node.requestId) && (
         <button className="link-btn small open-link" onClick={() => onOpenRequest?.(node.requestId)}>
-          Open in Requests
+          Open the request
         </button>
       )}
 

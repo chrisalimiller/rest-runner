@@ -90,7 +90,7 @@ export interface DerivedVariable {
 /**
  * Where one `{{placeholder}}` of a call gets its value. Sources are tried in this order:
  * the input, another call's field, the fixed value. A placeholder with no mapping at all
- * (or an empty one) falls back to the environment, the same as in Requests.
+ * (or an empty one) falls back to the environment, the same as in a request.
  * When a call field is mapped and has no value, the call is skipped rather than
  * sending with the environment's value of the same name.
  */

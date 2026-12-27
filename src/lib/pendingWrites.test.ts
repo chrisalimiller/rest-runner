@@ -16,10 +16,10 @@ afterEach(() => setPendingWrites(null));
 
 const choices = () => scanText("env.json", JSON.stringify({ app: "rest-runner", version: 2, collections: [], environments: [{ id: "e", name: "Imported", vars: [] }] }), "1").items.map(defaultChoice);
 
-describe("importing while Requests has a refused change", () => {
+describe("importing while a request has a refused change", () => {
   it("writes nothing when it still cannot be stored, and says what to do", async () => {
     setPendingWrites(() => false);
-    await expect(commitImport(choices())).rejects.toThrow(/unsaved changes in Requests must be stored first.*Freeing space/i);
+    await expect(commitImport(choices())).rejects.toThrow(/unsaved changes to requests must be stored first.*Freeing space/i);
     expect(data.size).toBe(0);
   });
 

@@ -1,4 +1,4 @@
-/* Tools mode: tool list, Use mode board. Colors come from the tokens in styles.css (dark and Mist). */
+/* The editor of a tool: Build, and the board of Use. Colors come from the tokens in styles.css (dark and Mist). */
 
 .tools-layout {
   flex: 1;
@@ -184,7 +184,7 @@
   font-size: var(--fs-sm);
 }
 
-/* A saved lookup is not a fresh one: warn-tinted ring, as for an earlier send in Requests. */
+/* A saved lookup is not a fresh one: warn-tinted ring, as for an earlier send of a request. */
 .tool-status.saved {
   padding: 0 12px;
   border-radius: var(--r-md);

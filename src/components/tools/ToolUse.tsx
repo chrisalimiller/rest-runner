@@ -7,6 +7,7 @@ import type { SessionState } from "../../lib/tools/session";
 import { REFRESH_SECONDS, type Tool, type ToolProblem, type ToolRefresh } from "../../lib/tools/types";
 import { inputsSummary, progressCounts } from "../../lib/tools/view";
 import { guardFor, type Environment } from "../../lib/environments";
+import { useKeptScroll } from "../useKeptScroll";
 import { Ago } from "./Ago";
 import { ToolBoard, type BoardActions } from "./ToolBlocks";
 import { InputControl } from "./InputControl";
@@ -20,7 +21,7 @@ interface Props {
   blocked?: string;
   environmentBar?: React.ReactNode;
   problems: ToolProblem[];
-  /** False while the Tools section is hidden; focus-on-open waits for it. */
+  /** False while the Library is hidden; focus-on-open waits for it. */
   active?: boolean;
   /** Why the tool's auto-refresh cannot go on right now, when it is set to refresh. */
   refreshPaused?: string | null;
@@ -59,8 +60,10 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
   const failedNote = refreshNote(tool, state.refreshFailed);
   const boardActions: BoardActions = { ...actions, onRunKey: onLookup };
   const formRef = useRef<HTMLFormElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useKeptScroll(`tool ${tool.id}`, scrollRef);
 
-  // Once per open (a new tool, or coming back to the Tools section): the first input, else Look up.
+  // Once per open (a new tool, or coming back to its tab): the first input, else Look up.
   useEffect(() => {
     if (!active) return;
     const form = formRef.current;
@@ -171,7 +174,7 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
           </p>
         )}
       </div>
-      <div className="tool-scroll">
+      <div className="tool-scroll" ref={scrollRef}>
         {!onlyInputs && !hasAny && !state.viewing && !released && (
           <p className="muted tool-idle-line" role={state.answersLost ? "status" : undefined}>
             {state.answersLost ? "The last answers could not be restored from history. Look up to get them again." : "Look up to fill these in."}

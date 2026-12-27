@@ -13,7 +13,7 @@ import { VariableHoverCard, type HoverTarget } from "./VariableHoverCard";
 const OPEN_MS = 300;
 const CLOSE_MS = 150;
 
-/** What the Variables panel needs: reading and editing values. The hover card adds the rest in Requests. */
+/** What the Variables panel needs: reading and editing values. The hover card adds the rest in a request tab. */
 export interface PanelVariablesApi {
   environments: Environment[];
   activeEnvId: string | null;
@@ -40,7 +40,7 @@ export interface VariablesApi extends PanelVariablesApi {
 
 const VariablesContext = createContext<VariablesApi | null>(null);
 
-/** Null outside Requests mode, which is how the other modes stay without variable editing. */
+/** Null outside a request tab, which is how the other editors stay without variable editing. */
 export function useVariables(): VariablesApi | null {
   return useContext(VariablesContext);
 }

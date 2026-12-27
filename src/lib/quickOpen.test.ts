@@ -129,6 +129,13 @@ describe("history items", () => {
     expect(item.detail.endsWith(" · api.x/troubleTicket?fields=id,status")).toBe(true);
   });
 
+  it("show the end of URLs that share a long start, and are still found by the whole URL", () => {
+    const base = "https://api.x/organisations/northern-region/customers/orders";
+    const sent = historyItems([1001, 1002].map((n) => ({ id: String(n), method: "GET" as const, url: `${base}/${n}`, status: 200, sentAt: "", def: { ...newRequest(), name: "Get order" } })));
+    const [group] = searchQuickOpen(sent, "northern-region", KIND_ORDER);
+    expect(group.items.map((i) => i.detail)).toEqual(["200 · …/1001", "200 · …/1002"].map((d) => expect.stringMatching(new RegExp(`^200 · ….*${d.slice(-5)}$`))));
+  });
+
   it("fall back to the URL when the request has no name", () => {
     const [item] = historyItems([{ id: "h2", method: "GET", url: "https://api.x/health", status: null, sentAt: "", def: { ...newRequest(), name: "" } }]);
     expect(item.title).toBe("api.x/health");

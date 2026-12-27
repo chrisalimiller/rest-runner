@@ -9,7 +9,7 @@ interface Props {
   onCancel: () => void;
 }
 
-/** Asked before leaving Build mode, switching tools or leaving the section with edits that are not saved. */
+/** Asked before leaving Build mode, or closing the tab of a tool with edits that are not saved. */
 export function UnsavedDialog({ toolName, blocked, onSave, onDiscard, onCancel }: Props) {
   return (
     <Modal label="Unsaved changes" onClose={onCancel} className="small-modal">

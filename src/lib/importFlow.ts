@@ -133,7 +133,7 @@ export function scanText(file: string, text: string, keyPrefix = file): ScannedF
       for (const c of ws.collections) items.push(collectionItem(b(c), c));
       for (const e of ws.environments) items.push(envItem(b(), e));
       for (const s of ws.suites) items.push({ ...b(s), kind: "suite", name: s.name, detail: plural(s.cases.length, "test case"), suite: s });
-      for (const f of ws.flows) items.push({ ...b(f), kind: "flow", name: f.name, detail: plural(f.nodes.length, "step"), flow: f, warnings: ["Imported flow schedules are off. Review and enable them in Flows."] });
+      for (const f of ws.flows) items.push({ ...b(f), kind: "flow", name: f.name, detail: plural(f.nodes.length, "step"), flow: f, warnings: ["Imported flow schedules are off. Review and enable them in each flow."] });
       const share = obj.kind === "tools" ? readToolsShare(trimmed) : { needs: [], samples: [] };
       for (const t of ws.tools) {
         const needs = needsOfTool(t, share.needs);

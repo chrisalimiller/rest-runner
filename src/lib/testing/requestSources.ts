@@ -24,7 +24,7 @@ function walk(items: TreeNode[], path: string[], out: PickableRequest[]) {
   }
 }
 
-/** Lists saved requests from the Requests section, folders and examples included. */
+/** Lists the saved requests, folders and examples included. */
 export function listPickableRequests(collections: Collection[] = libraryStore.get().collections): PickableRequest[] {
   const out: PickableRequest[] = [];
   for (const c of collections) walk(c.items, [c.name], out);

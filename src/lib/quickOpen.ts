@@ -7,6 +7,7 @@ import { whenLabel } from "./earlierSends";
 import { runResultSentence } from "./runs/cause";
 import type { RunKind, StoredRun } from "./runs/record";
 import { maskSentUrl } from "./requestSummary";
+import { pathLabels } from "./runUrl";
 import { storedSecrets } from "./secrets";
 
 /** Quick open (Ctrl/Cmd + K): one search over everything you can jump to. */
@@ -29,6 +30,8 @@ export interface QuickItem {
   keywords?: string;
   /** For commands: keys to show at the right, as in shortcuts.ts ("Mod+Enter"). */
   shortcut?: string;
+  /** For a sent request: its URL, which `detail` ends with. */
+  url?: string;
   /** Sort key for "most recent first" when there is no query (ISO time), if the item has one. */
   at?: string;
 }
@@ -139,6 +142,7 @@ export function historyItems(history: HistoryEntry[]): QuickItem[] {
     kind: "history",
     id: h.id,
     title: h.def?.name?.trim() || readableUrl(url) || "(no URL)",
+    url: readableUrl(url),
     detail: [h.status ?? "ERR", whenLabel(h.sentAt), readableUrl(url)].filter(Boolean).join(" · "),
     method: h.method,
     at: h.sentAt,
@@ -217,6 +221,12 @@ function itemScore(query: string, item: QuickItem): number | null {
   return Math.max(title !== null ? title + 5 : -Infinity, full ?? -Infinity);
 }
 
+/** Rows whose URLs differ only near the end show that end: the long start they share is cut down. */
+function tellApart(items: QuickItem[]): QuickItem[] {
+  const labels = pathLabels(items.map((i) => i.url ?? ""));
+  return items.map((i, n) => (i.url && labels[n] !== i.url ? { ...i, detail: i.detail.slice(0, -i.url.length) + labels[n] } : i));
+}
+
 /**
  * Matching items grouped by type in `order`, best first, at most `perGroup` each. With no query, recent items first.
  * Commands come after the other groups, unless the query names no request, example, run and so on
@@ -245,7 +255,7 @@ export function searchQuickOpen(items: QuickItem[], query: string, order: readon
         .slice(0, perGroup)
         .map((x) => x.item);
     }
-    if (picked.length) groups.push({ kind, label: KIND_LABELS[kind], items: picked });
+    if (picked.length) groups.push({ kind, label: KIND_LABELS[kind], items: kind === "history" ? tellApart(picked) : picked });
   }
   const cmds = q === "" ? commands.slice(0, perGroup) : commands.filter((i) => commandMatches(i, q));
   if (cmds.length) {

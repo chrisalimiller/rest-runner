@@ -96,7 +96,7 @@ export function StatusBar({ onLibrary, showsRequest, onShowRuns }: Props) {
           <span className="sb-idle">Nothing running</span>
         )}
       </div>
-      <div className="sb-right" role="group" aria-label="Tools">
+      <div className="sb-right" role="group" aria-label="Side panels">
         <button
           type="button"
           className={`sb-item ${panels.variables ? "on" : ""}`}

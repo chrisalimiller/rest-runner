@@ -1,7 +1,7 @@
 import { locate, type Collection, type TreeNode } from "../collections";
 import type { Tool } from "./types";
 
-/** Which tools use a saved request (or example): for "Used by 2 tools" in Requests and the warning before deleting one. */
+/** Which tools use a saved request (or example): for "Used by 2 tools" in the menu of a request and the warning before deleting one. */
 
 /** The tools that have at least one call to any of these request or example ids, in the order the tools are listed. */
 export function toolsUsingRequests(tools: readonly Tool[], requestIds: Iterable<string>): Tool[] {

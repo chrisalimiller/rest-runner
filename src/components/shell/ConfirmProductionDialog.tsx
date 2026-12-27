@@ -51,7 +51,7 @@ export function ConfirmProductionDialog({ envName, what, targetName, note, reque
 
 /**
  * The confirmation for a section's run buttons. `startOrAsk` starts the run, or shows `dialog` first; `start` must
- * use the `env` passed here. Leaving the section (`active` false) drops an unanswered question, so nothing runs.
+ * use the `env` passed here. Leaving the page or the tab (`active` false) drops an unanswered question, so nothing runs.
  */
 export function useProductionConfirm(active: boolean) {
   const [ask, setAsk] = useState<(ProductionAsk & { targetName: string }) | null>(null);

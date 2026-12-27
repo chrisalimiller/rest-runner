@@ -672,7 +672,7 @@ export async function findLastPassedRun(summary: RunSummary, now = Date.now()): 
   });
 }
 
-/** True when a flow run also has suite listings stored in Testing. */
+/** True when a flow run also has listings of its suites. */
 export async function hasSuiteListings(runId: string): Promise<boolean> {
   const db = await openRuns();
   const keys = await result(db.transaction(LISTINGS).objectStore(LISTINGS).getAllKeys(IDBKeyRange.bound([runId, 0], [runId, []]), 1));

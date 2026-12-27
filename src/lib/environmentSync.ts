@@ -1,6 +1,6 @@
 /**
  * Each section holds its own list of environments. A write never puts that whole list over storage: it applies
- * what changed in the section since it last read or stored them, by id, to what is stored now.
+ * what changed in the app since it last read or stored them, by id, to what is stored now.
  */
 import { loadEnvironments, mergeHydrated, saveEnvironments, withStoredSecrets, type Environment } from "./environments";
 

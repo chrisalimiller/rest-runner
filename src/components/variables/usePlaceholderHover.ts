@@ -5,7 +5,7 @@ import { useVariables } from "./VariablesContext";
 /**
  * Hover and Ctrl/Cmd+I support for a text input that draws its placeholders in a mirror behind it.
  * The input takes every pointer event, so the pointer is checked against the rectangles of the mirror's placeholder spans.
- * Does nothing outside Requests mode, where there is no VariablesContext.
+ * Does nothing outside a request tab, where there is no VariablesContext.
  */
 export function usePlaceholderHover(spanSelector: string) {
   const api = useVariables();
