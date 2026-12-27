@@ -6,6 +6,7 @@ import { libraryStore } from "../library/libraryStore";
 import { knownSecrets, rememberSecrets, TABS_KEY } from "../redactStorage";
 import { hydrationEpoch, isHydrated, keychainAnswered, secretChanges, subscribe as onSecrets } from "../secretStore";
 import { isPlainObject, load, readText, save } from "../storage";
+import { clearResults } from "./results";
 import { emptySheet, hasRows, MAX_ROWS, tooManyRows, type Sheet, type SheetHead } from "./sheet";
 import { cleanOptions, deleteSheets, openSheets, readHeads, readSheet, saveSheet, withholdStored } from "./sheetDb";
 
@@ -310,6 +311,7 @@ async function removeSheet(id: string): Promise<void> {
   const writing = opened.get(id)?.writing;
   opened.delete(id);
   heads.delete(id);
+  clearResults(id);
   changed(id);
   await writing;
   // It came back in the meantime, and writes all of itself.

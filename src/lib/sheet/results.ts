@@ -137,6 +137,12 @@ export function showSavedRun(requestId: string, { run, head, items }: SavedRun):
 export const cellsById = (rules: readonly CaptureRule[], cells: readonly CaptureCell[] = []): RowResult["cells"] =>
   Object.fromEntries(captureColumns(compileCaptureRules(rules)).flatMap((c, i) => (cells[i] ? [[c.ruleId, cells[i]]] : [])));
 
+/** Drops the live results of a request whose sheet was removed, so a later sheet with the same id cannot inherit them. */
+export function clearResults(requestId: string): void {
+  const had = shown.delete(requestId) || coming.delete(requestId);
+  if (had) for (const listener of [...listeners]) listener();
+}
+
 export function resetResultsForTests(): void {
   clearTimeout(timer);
   timer = undefined;

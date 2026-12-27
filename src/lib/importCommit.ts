@@ -106,7 +106,7 @@ export async function commitImport(choices: readonly ImportChoice[]): Promise<Co
     };
     if (!libraryStore.update(revert, { also }).stored) return false;
     environments?.release();
-    rows?.undo((id) => locate(libraryStore.get().collections, id) !== null);
+    rows?.undo((id) => locate(collectionsBefore, id) === null && locate(libraryStore.get().collections, id) !== null);
     saveCertificates(certificatesBefore);
     if (sampleIds.length > 0) void deleteLookups(sampleIds).catch(() => {});
     return true;
