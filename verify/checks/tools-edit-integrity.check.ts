@@ -75,3 +75,38 @@ test("Undo discard preserves a new draft", async ({ app }) => {
   await expect(app.root.locator('[data-block-id="item"]')).toContainText("Second draft");
 });
 
+
+test("a refused Save and finish leaves the draft open and available to retry", async ({ app }) => {
+  await app.page.setViewportSize({ width: 1280, height: 820 });
+  await app.open({ section: "tools", tools: [tool] });
+  await app.root.getByRole("button", { name: "Edit", exact: true }).click();
+  const block = app.root.locator('[data-block-id="item"]');
+  await block.press("Enter");
+  const name = "Long draft " + "inventory ".repeat(120);
+  await app.page.getByRole("textbox", { name: "Block title" }).fill(name);
+  await app.page.keyboard.press("Escape");
+  await app.page.evaluate(() => {
+    let fill = "";
+    for (let size = 4_000_000; size > 100; size = Math.floor(size / 2)) {
+      for (;;) {
+        try {
+          localStorage.setItem("review-filler", fill + "x".repeat(size));
+          fill += "x".repeat(size);
+        } catch {
+          break;
+        }
+      }
+    }
+  });
+  const finish = app.root.getByRole("button", { name: "Save and finish", exact: true });
+  await finish.click();
+  expect(await app.stored("tools")).toMatchObject([{ blocks: [{ title: "Item" }, {}] }]);
+  await expect(finish).toBeVisible();
+  await expect(block).toContainText(name.trim());
+  await expect(app.page.getByText(/Could not save the tool/)).toBeVisible();
+  await app.page.evaluate(() => localStorage.removeItem("review-filler"));
+  await finish.click();
+  await expect(app.root.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+  expect(await app.stored("tools")).toMatchObject([{ blocks: [{ title: name.trim() }, {}] }]);
+});
+

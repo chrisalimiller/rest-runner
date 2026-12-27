@@ -98,9 +98,14 @@ export function patchTool(id: string, patch: (tool: Tool) => Tool): void {
 export type Say = (toast: { message: string; onUndo?: () => void; onExpire?: () => void; ms?: number }) => void;
 
 /** Saves the tool. Turning "Keep recent lookups" off removes what was kept, after an Undo notice. */
-export function saveTool(next: Tool, say: Say): void {
-  if (savedTool(next.id)?.settings.keepHistory && !next.settings.keepHistory) removeLookupsWithUndo(next.id, true, say);
-  changeTools((now) => ({ ...now, tools: now.tools.map((t) => (t.id === next.id ? next : t)) }));
+export function saveTool(next: Tool, say: Say): boolean {
+  const keptHistory = savedTool(next.id)?.settings.keepHistory;
+  if (!changeTools((now) => ({ ...now, tools: now.tools.map((t) => (t.id === next.id ? next : t)) }), { onlyIfStored: true })) {
+    say({ message: "Could not save the tool. Free up local storage and try again." });
+    return false;
+  }
+  if (keptHistory && !next.settings.keepHistory) removeLookupsWithUndo(next.id, true, say);
+  return true;
 }
 
 /** Keeps the draft: prunes mappings no longer used, closes gaps between rows, and saves. False when it cannot be saved. */
@@ -109,7 +114,7 @@ export function saveDraft(id: string, say: Say): boolean {
   if (!draft) return true;
   const requests = requestLookup();
   if (saveBlockers(draft, requests).length > 0) return false;
-  saveTool(tidyTool(draft, requests), say);
+  if (!saveTool(tidyTool(draft, requests), say)) return false;
   setDraft(id, null);
   return true;
 }
