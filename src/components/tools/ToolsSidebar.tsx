@@ -56,7 +56,7 @@ export function ToolsSidebar({ compact, collapsed, onToggleCollapsed, tools, act
         Keep recent lookups
       </label>
       <p className="tool-keep-hint small muted" id={id}>
-        {keepsHistory ? "The last 20 lookups are kept on this computer." : "Off: lookups aren't kept."}
+        {keepsHistory ? "Lookups are kept for 30 days. The newest 20 are listed." : "Off: lookups aren't kept."}
       </p>
     </div>
   );

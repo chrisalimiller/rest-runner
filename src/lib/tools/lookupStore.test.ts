@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { bytesToBase64, lossyText } from "../responseBody";
-import { BODY_DROPPED, expiredLookupIds, lookupForStorage, MAX_LOOKUP_BODIES, MAX_LOOKUP_BODY, MAX_LOOKUPS_PER_TOOL, restoreBodies, trimLookup } from "./lookupStore";
+import { redactRunForStorage } from "../redactStorage";
+import { BODY_DROPPED, MAX_LOOKUP_BODIES, MAX_LOOKUP_BODY, restoreBodies, trimLookup } from "./lookupStore";
 import type { Base64 } from "../types";
 import type { LookupRecord } from "./types";
+
+/** What a saved lookup holds. */
+const lookupForStorage = (live: LookupRecord, secrets?: readonly string[]) => redactRunForStorage(trimLookup(live), secrets);
 
 function record(overrides: Partial<LookupRecord> = {}, body = "{}"): LookupRecord {
   return {
@@ -21,17 +25,6 @@ function record(overrides: Partial<LookupRecord> = {}, body = "{}"): LookupRecor
 }
 
 describe("lookup history limits", () => {
-  it("keeps 20 lookups per tool", () => {
-    expect(MAX_LOOKUPS_PER_TOOL).toBe(20);
-  });
-
-  it("lists the oldest ids past the limit", () => {
-    const rows = Array.from({ length: 23 }, (_, i) => ({ id: `l${i}`, startedAt: new Date(2026, 0, 1, 0, i).toISOString() }));
-    const old = expiredLookupIds(rows.slice().reverse());
-    expect(old.sort()).toEqual(["l0", "l1", "l2"]);
-    expect(expiredLookupIds(rows.slice(0, 20))).toEqual([]);
-  });
-
   it("cuts long bodies to the size request history keeps, and leaves short ones", () => {
     const long = "x".repeat(MAX_LOOKUP_BODY + 100);
     const r = trimLookup(record({}, long));

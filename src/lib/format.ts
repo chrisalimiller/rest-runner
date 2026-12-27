@@ -37,14 +37,27 @@ type When = Date | number | string;
 const CLOCK = { hour: "2-digit", minute: "2-digit" } as const;
 const DAY = { day: "numeric", month: "short", year: "numeric" } as const;
 
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Keeps each formatter: making one takes far longer than using it, and a list of 500 runs shows thousands of times. */
+function format(at: When, options: Intl.DateTimeFormatOptions): string {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return String(date);
+  // A formatter stays in the time zone it was made in, so a computer that moves to another one gets new ones.
+  const key = `${new Date().getTimezoneOffset()} ${JSON.stringify(options)}`;
+  let formatter = formatters.get(key);
+  if (!formatter) formatters.set(key, (formatter = new Intl.DateTimeFormat(undefined, options)));
+  return formatter.format(date);
+}
+
 /** "09:30 PM" or "21:30". Seconds are for logs and send times. */
 export function formatTime(at: When, { seconds = false } = {}): string {
-  return new Date(at).toLocaleTimeString(undefined, seconds ? { ...CLOCK, second: "2-digit" } : CLOCK);
+  return format(at, seconds ? { ...CLOCK, second: "2-digit" } : CLOCK);
 }
 
 /** "Dec 25, 2026". Without the year only where a scale or a short name has no room for it. */
 export function formatDate(at: When, { year = true, timeZone }: { year?: boolean; timeZone?: string } = {}): string {
-  return new Date(at).toLocaleDateString(undefined, { ...DAY, year: year ? "numeric" : undefined, timeZone });
+  return format(at, { ...DAY, year: year ? "numeric" : undefined, timeZone });
 }
 
 export function formatDateTime(at: When, { seconds = false, year = true } = {}): string {
@@ -52,7 +65,7 @@ export function formatDateTime(at: When, { seconds = false, year = true } = {}):
 }
 
 export function formatWeekday(at: When): string {
-  return new Date(at).toLocaleDateString(undefined, { weekday: "short" });
+  return format(at, { weekday: "short" });
 }
 
 /** A stored "HH:MM" time of day, such as a schedule's, in the clock of the locale. Anything else is returned as it is. */

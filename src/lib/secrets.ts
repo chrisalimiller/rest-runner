@@ -3,25 +3,45 @@ import { allValues } from "./secretStore";
 
 export const SECRET_MASK = "••••••";
 
+/** Without halves of surrogate pairs, which encodeURIComponent refuses. */
+const wellFormed = (value: string) => value.replace(/[\uD800-\uDFFF]/gu, "\uFFFD");
+
 /** Every way a value can appear in text we show or export: as is, JSON-escaped, URL-encoded, HTML-escaped, CSV-quoted. */
 function variants(value: string): string[] {
   const out = new Set<string>([value]);
   out.add(JSON.stringify(value).slice(1, -1));
-  out.add(encodeURIComponent(value));
+  out.add(encodeURIComponent(wellFormed(value)));
   out.add(value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"));
   out.add(value.replace(/"/g, '""'));
   return [...out].filter((v) => v !== "");
 }
 
+/** The forms a server or script may give a value back in: form encoding, percent codes in lowercase, and Base64 of its UTF-8 bytes. */
+export function encodedForms(value: string): string[] {
+  const form = new URLSearchParams([["", value]]).toString().slice(1);
+  const percent = [encodeURIComponent(wellFormed(value)), form, form.replaceAll("+", "%20")];
+  const lower = percent.map((p) => p.replace(/%[\dA-F]{2}/g, (code) => code.toLowerCase()));
+  // Without the padding, so that it is found with and without.
+  const base64 = btoa(Array.from(new TextEncoder().encode(value), (b) => String.fromCharCode(b)).join("")).replace(/=+$/, "");
+  return [...new Set([...percent, ...lower, base64, base64.replaceAll("+", "-").replaceAll("/", "_")])].filter((f) => f !== value);
+}
+
+/** One list of secrets masks many texts, such as a long answer line by line, so what to look for is worked out once for each list. */
+const needlesOf = new WeakMap<readonly string[], string[]>();
+
+const PLACEHOLDER = /\{\{[^{}]*\}\}/g;
+
 /**
  * Replaces every occurrence of a secret value with `••••••`. Empty values are ignored.
  * Overlapping matches (one secret containing, or running into, another) become one mask.
+ * `template`: the text is a saved definition, whose `{{placeholders}}` stay as they are.
  */
-export function maskSecrets(text: string, secrets: readonly string[]): string {
+export function maskSecrets(text: string, secrets: readonly string[], template = false): string {
   if (!text || secrets.length === 0) return text;
-  const needles = [...new Set(secrets.flatMap(variants))];
+  let needles = needlesOf.get(secrets);
+  if (!needles) needlesOf.set(secrets, (needles = [...new Set(secrets.flatMap(variants))]));
   if (needles.length === 0) return text;
-  const ranges: [number, number][] = [];
+  let ranges: [number, number][] = [];
   for (const needle of needles) {
     let from = 0;
     for (;;) {
@@ -30,6 +50,10 @@ export function maskSecrets(text: string, secrets: readonly string[]): string {
       ranges.push([at, at + needle.length]);
       from = at + 1;
     }
+  }
+  if (template && ranges.length) {
+    const kept = [...text.matchAll(PLACEHOLDER)].map((m) => [m.index, m.index + m[0].length]);
+    ranges = ranges.filter(([s, e]) => !kept.some(([from, to]) => s >= from && e <= to));
   }
   if (ranges.length === 0) return text;
   ranges.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
@@ -74,21 +98,56 @@ export function currentMasker(): (text: string) => string {
   return (text) => maskSecrets(text, secrets);
 }
 
+/** Fixed words, ids and times the app writes and reads back, not text from the user or a server. */
+const STRUCTURAL = /^(status|end|method|type|nodeType|kind|state|how|unit|trigger|source|target|at|id|rerunOf|.*Id|startedAt|finishedAt|sentAt)$/;
+/** Objects whose keys are names someone chose: variables, columns and inputs. */
+const NAMED = new Set(["vars", "scriptVars", "varsBefore", "varsAfter", "before", "after", "inputs", "values"]);
+
+export const holdsNames = (field: string, value: object) => NAMED.has(field) && !Array.isArray(value);
+
+/** A request as it was typed. A row or answer can have fields with the same names, but not of these types. */
+export function isTypedRequest(value: object): value is { auth: { type: string }; params: unknown[]; headers: unknown[] } {
+  const v = value as Record<string, unknown>;
+  return Array.isArray(v.params) && Array.isArray(v.headers) && !!v.auth && typeof v.auth === "object";
+}
+
+/** Fields that hold a saved definition, or text taken from one. */
+const DEFINITIONS = new Set(["suite", "flow", "tool", "urlTemplate"]);
+
+/** `name`, or `name (2)` when another name already became the same text, so two entries stay two. */
+export function freeName(name: string, taken: (name: string) => boolean): string {
+  let free = name;
+  for (let n = 2; taken(free); n++) free = `${name} (${n})`;
+  return free;
+}
+
+/** How run data is stored, as opposed to exported. */
+interface Storing {
+  /** What to mask inside a request as it was typed, which is less than everywhere else. */
+  inRequests: readonly string[];
+  /** Inside a saved definition, where placeholders stay. */
+  definition?: boolean;
+}
+
 /** Copy report data and redact user-controlled strings before any formatting or escaping. */
-export function redactReport<T>(value: T, secrets: readonly string[], field = ""): T {
-  if (typeof value === "string") {
-    // These are structural discriminants consumed by report logic, not user text.
-    if (["status", "end", "method", "type", "nodeType", "kind"].includes(field)) return value;
-    return maskSecrets(value, secrets) as T;
-  }
-  if (Array.isArray(value)) return value.map((v) => redactReport(v, secrets)) as T;
+export function redactReport<T>(value: T, secrets: readonly string[], field = "", storing?: Storing): T {
+  if (storing && !storing.definition && DEFINITIONS.has(field)) storing = { ...storing, definition: true };
+  if (typeof value === "string") return (STRUCTURAL.test(field) ? value : maskSecrets(value, secrets, storing?.definition)) as T;
+  if (Array.isArray(value)) return value.map((v) => redactReport(v, secrets, "", storing)) as T;
   if (value && typeof value === "object") {
-    const dynamicKeys = ["vars", "scriptVars", "varsBefore", "varsAfter", "before", "after"].includes(field);
+    if (storing && isTypedRequest(value)) {
+      secrets = storing.inRequests;
+      storing = { ...storing, definition: true };
+    }
+    const named = holdsNames(field, value);
     // Transport diagnostics can contain literal credentials the secret store does not know.
     const failedSend = field === "outcome" && "ok" in value && value.ok === false;
-    return Object.fromEntries(Object.entries(value)
-      .filter(([key]) => !failedSend || key !== "detail")
-      .map(([key, entry]) => [dynamicKeys ? maskSecrets(key, secrets) : key, redactReport(entry, secrets, dynamicKeys ? "" : key)])) as T;
+    const out = new Map<string, unknown>();
+    for (const [key, entry] of Object.entries(value)) {
+      if (failedSend && key === "detail") continue;
+      out.set(named ? freeName(maskSecrets(key, secrets), (k) => out.has(k)) : key, redactReport(entry, secrets, named ? "" : key, storing));
+    }
+    return Object.fromEntries(out) as T;
   }
   return value;
 }

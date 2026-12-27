@@ -165,7 +165,7 @@ The suite header reads **Running · iteration 3 of 12** (or **Running · 2 of 5*
 
 ## Reports
 
-When a run ends it is saved (the last 50 runs are kept, scheduled and flow-started runs included, as Test runs in the sidebar, with the passed and failed counts). The **Last run** panel shows the latest run of the open suite: case runs passed (a case run is one case for one row or repeat), a pass/fail bar, iterations, checks, average time, 95th percentile, and the failures **grouped by case and check**, most frequent first, for example "Get ticket · Response time < 250 ms · 8 of 12 rows · worst 371 ms". Click a group to open the report filtered to that case and check. A case that failed without a check (a script error, or no response) appears as "Not sent", "No response" or "Failed". In the report, **Failures first** (on by default for runs that used CSV data) lists failed rows before passed ones, and a chip shows the case and check filter. **Export HTML** and **Export CSV** are in the panel.
+When a run ends it is saved (runs are kept for 30 days, scheduled and flow-started runs included, as Test runs in the sidebar, with the passed and failed counts). The **Last run** panel shows the latest run of the open suite: case runs passed (a case run is one case for one row or repeat), a pass/fail bar, iterations, checks, average time, 95th percentile, and the failures **grouped by case and check**, most frequent first, for example "Get ticket · Response time < 250 ms · 8 of 12 rows · worst 371 ms". Click a group to open the report filtered to that case and check. A case that failed without a check (a script error, or no response) appears as "Not sent", "No response" or "Failed". In the report, **Failures first** (on by default for runs that used CSV data) lists failed rows before passed ones, and a chip shows the case and check filter. **Export HTML** and **Export CSV** are in the panel.
 
 Opening a run (from the sidebar, the panel, or Quick open) shows the full report. For a run that used a CSV file, switch **List / Grid** above the results: the grid has one row per CSV row and one column per case, each cell green or red with its status code, failures first when that is on. Click a cell to open that result.
 
@@ -183,7 +183,7 @@ The **HTML report** is a self-contained file with the same content, filters (All
 
 Response bodies over 1 MB are cut to 1 MB in saved runs.
 
-A run that a flow started (a **Run suite** step) is saved here too, as its own copy. The Test runs list and the **Last run** panel mark it "via flow Nightly regression", with a clock (⏱) when a schedule started it, and show the environment it used. The report header shows the same, with an **Open flow run** link. Deleting the flow run does not delete the copy in Testing, and the other way round. Scheduled runs share the same 50-run limit as the runs you start here.
+A run that a flow started (a **Run suite** step) is listed here too. The Test runs list and the **Last run** panel mark it "via flow Nightly regression", with a clock (⏱) when a schedule started it, and show the environment it used. The report header shows the same, with an **Open flow run** link. Its results are part of the flow run: deleting the flow run removes it here too, while deleting it here only takes it off this list. Scheduled runs are kept as long as the runs you start here. The newest 500 of both are listed.
 
 ## Scheduling a suite
 

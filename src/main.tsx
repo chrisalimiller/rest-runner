@@ -5,6 +5,7 @@ import { ErrorBoundary } from "./components/shell/ErrorBoundary";
 import { SecretsNotice } from "./components/shell/SecretsNotice";
 import { ToastProvider } from "./components/shell/Toast";
 import { installStorageRedaction } from "./lib/redactStorage";
+import { startRunStore } from "./lib/runs/runStore";
 import { initSecretStore } from "./lib/secretStore";
 import { runSecretsMigration } from "./lib/secretsMigration";
 import { installAutocorrectOff } from "./lib/disableAutocorrect";
@@ -40,6 +41,7 @@ function render() {
   );
   // After the first render: moves any plain-text secrets from local storage into the keychain (retried next launch on failure).
   void runSecretsMigration();
+  startRunStore();
 }
 
 // Load secrets from the keychain first (bounded by an internal timeout) so the first render has them.

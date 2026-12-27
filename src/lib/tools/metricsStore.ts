@@ -1,8 +1,7 @@
 import { getActiveEnvironmentId } from "../activeEnvironment";
 import { loadEnvironments } from "../environments";
-import { openDatabase } from "../idb";
+import { done, openDatabase, result } from "../idb";
 import { libraryStore } from "../library/libraryStore";
-import { done, result } from "../testing/testRunStore";
 import { resolveToolEnvironment } from "./environment";
 import { evictedSeries, expiredPoints, MAX_METRIC_AGE_MS, selectSeries, withEnvironment, type MetricsSink, type SeriesRange } from "./metrics";
 import type { MetricPoint } from "./types";

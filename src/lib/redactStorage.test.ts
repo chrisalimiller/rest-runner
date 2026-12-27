@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { rewriteStores } from "./idb";
 import {
   findLiteralSecrets,
   HISTORY_KEY,
@@ -229,46 +228,6 @@ describe("scrubPersistedStores", () => {
   it("does not throw when storage is unavailable", async () => {
     globalThis.localStorage = undefined as unknown as Storage;
     await expect(scrubPersistedStores([S])).resolves.toBe(0);
-  });
-});
-
-describe("rewriteStores", () => {
-  function fakeDb(data: Record<string, unknown[]>) {
-    const req = <T>(v: T) => {
-      const r: { result: T; onsuccess: (() => void) | null; onerror: null } = { result: v, onsuccess: null, onerror: null };
-      setTimeout(() => r.onsuccess?.(), 0);
-      return r;
-    };
-    return {
-      objectStoreNames: { contains: (n: string) => n in data },
-      transaction: (name: string) => {
-        const tx: { oncomplete: (() => void) | null; onerror: null; onabort: null; objectStore: () => unknown } = {
-          oncomplete: null,
-          onerror: null,
-          onabort: null,
-          objectStore: () => ({
-            getAll: () => req(data[name].slice()),
-            put: (v: { id: string }) => {
-              data[name] = data[name].map((x) => ((x as { id: string }).id === v.id ? v : x));
-              setTimeout(() => tx.oncomplete?.(), 0);
-            },
-          }),
-        };
-        return tx;
-      },
-    } as unknown as IDBDatabase;
-  }
-
-  it("rewrites changed records, counts them, and survives a throwing transform", async () => {
-    const data = { runs: [{ id: "1", t: S }, { id: "2", t: "clean" }, { id: "3", t: "boom" }] };
-    const db = fakeDb(data);
-    const n = await rewriteStores(db, ["runs", "missing"], (r) => {
-      if ((r as { id: string }).id === "3") throw new Error("x");
-      return redactRunForStorage(r, [S]);
-    });
-    expect(n).toBe(1);
-    expect(data.runs[0]).toEqual({ id: "1", t: SECRET_MASK });
-    expect(data.runs[2]).toEqual({ id: "3", t: "boom" });
   });
 });
 

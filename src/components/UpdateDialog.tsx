@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Modal } from "./shell/Modal";
 import { keychainNote } from "../lib/secretsUi";
 import { isBrowserFallback } from "../lib/secretStore";
+import { SavedRunsSetting } from "./SavedRunsSetting";
 import { AppearanceControl } from "./shell/AppearanceControl";
 import { DensityControl } from "./shell/DensityControl";
 import { isBusy } from "../lib/busyWork";
@@ -187,6 +188,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
               <p id="request-timeout-help" className="muted small">Time allowed after a request leaves the queue. Default {DEFAULT_REQUEST_TIMEOUT_SECONDS} (5 minutes). Enter 0 to turn off the limit.</p>
               {timeoutError && <p id="request-timeout-error" role="alert" className="update-error">{timeoutError}</p>}
             </section>
+            <SavedRunsSetting />
             <section className="settings-block"><strong>Secret storage</strong><p className="muted small">{keychainNote(typeof navigator === "undefined" ? "" : navigator.platform, isBrowserFallback())}</p></section>
           </>}
           {page === "shortcuts" && <><h4>Keyboard shortcuts</h4><ShortcutsList /></>}

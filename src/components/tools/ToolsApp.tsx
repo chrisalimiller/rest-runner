@@ -23,7 +23,8 @@ import { CallShare } from "../../lib/tools/callShare";
 import { canRetryAlone, writeCallGuard, type CallSharing, type WriteGuard } from "../../lib/tools/engine";
 import { applyTopSuggestion, fillBlankTool, isBlankTool, toolFromRequest, viewStillShown } from "../../lib/tools/fromRequest";
 import { clearToolLayoutState } from "../../lib/tools/layoutState";
-import { clearLookups, deleteLookups, getLookup, listLookups } from "../../lib/tools/lookupStore";
+import { onRunsRemoved } from "../../lib/runs/runStore";
+import { clearLookups, countLookups, getLookup, listLookups } from "../../lib/tools/lookupStore";
 import { alertMessage, metricsRecorder } from "../../lib/tools/metrics";
 import { deleteMetrics, metricsSink, notifyMetrics, seriesFor } from "../../lib/tools/metricsStore";
 import { refreshBlocker, runInFlight, withRefresh } from "../../lib/tools/refresh";
@@ -248,7 +249,7 @@ export function ToolsApp({ active, shell, command }: Props) {
    */
   const removeLookupsWithUndo = useCallback(
     (toolId: string, turnedOff: boolean) => {
-      void listLookups(toolId).then((all) => {
+      void Promise.all([listLookups(toolId), countLookups(toolId)]).then(([all, count]) => {
         const list = omitIds(all, pendingRemoval.current);
         if (list.length === 0) return;
         const ids = list.map((r) => r.id);
@@ -256,7 +257,7 @@ export function ToolsApp({ active, shell, command }: Props) {
         const release = () => ids.forEach((id) => pendingRemoval.current.delete(id));
         setRecents((r) => (r.length && r[0].toolId === toolId ? [] : r));
         toast.show({
-          message: `Removed ${list.length} saved ${list.length === 1 ? "lookup" : "lookups"}${turnedOff ? "; this tool keeps none now" : ""}`,
+          message: `Removed ${count} saved ${count === 1 ? "lookup" : "lookups"}${turnedOff ? "; this tool keeps none now" : ""}`,
           onUndo: () => {
             release();
             if (turnedOff) {
@@ -266,7 +267,8 @@ export function ToolsApp({ active, shell, command }: Props) {
             }
             if (toolRef.current?.id === toolId) setRecents(list);
           },
-          onExpire: () => void deleteLookups(ids).finally(release),
+          // The older ones, which the list does not show, go too.
+          onExpire: () => void clearLookups(toolId, list[0].startedAt).finally(release),
         });
       });
     },
@@ -318,6 +320,15 @@ export function ToolsApp({ active, shell, command }: Props) {
       })
       .catch(() => setRecents([]));
   }, []);
+  // Saved runs were removed elsewhere, such as by Clear in Settings, or are back.
+  useEffect(
+    () =>
+      onRunsRemoved(() => {
+        const open = toolRef.current;
+        if (open?.settings.keepHistory) refreshRecents(open.id);
+      }),
+    [refreshRecents],
+  );
 
   /** Look up, or Retry of the whole lookup (`fresh`: answers a call keeps are not reused). */
   const lookUp = useCallback(

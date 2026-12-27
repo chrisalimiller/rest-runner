@@ -60,7 +60,7 @@ Once a run starts, and while its results are on screen, the request column folds
 
 The progress bar shows the passed share in green and the failed share in red. The remaining share stays empty. The tiles show done / total, passed, failed, elapsed time and average response time. **Stop** cancels the run; requests already sent are kept in the results.
 
-The result table shows Row, Status, Time and URL. The URL column shows the path and query, or the CSV values that differ when the paths alone would not tell rows apart; hover over a cell for the full URL. It can be filtered to **All** or **Failed**, shows 500 rows at a time (there is a control to show more), and clicking a row opens the same call detail as the run explorer: notes and CSV values, the request, the response, headers and script output. Results arrive as they complete, not in row order, and are sorted by row.
+The result table shows Row, Status, Time and URL, then the values the run captured. The URL column shows the path and query, or the CSV values that differ when the paths alone would not tell rows apart; hover over a cell for the full URL. It can be filtered to **All** or **Failed**, shows 500 rows at a time (there is a control to show more), and clicking a row opens the same call detail as the run explorer: notes and CSV values, the request, the response, headers and script output. Results arrive as they complete, not in row order, and are sorted by row.
 
 When a run ends, the CSV setup folds to one line so there is more room for results. **Edit setup** brings the CSV, row selection and options back into view. The run is saved automatically, and a link **Open in run explorer and export reports →** appears.
 
@@ -78,9 +78,11 @@ Rows that were never sent because a run was stopped are not re-run by this butto
 
 **Capture response values** (below the options) saves a value from each response into the run. Click **Add column**, name it (for example **Account status**) and enter a path into the response body, such as `$.data.account.status` or `$.items[0].id`. The path syntax is the one used in checks and Tools: dots, `[0]` indexes, `["quoted names"]`. Wildcards, headers and paths that end on an object or list are not supported. Up to 20 columns per request; the columns are remembered per request on this computer.
 
+**Make a column** does the same from an answer. During or after a run, click a row, open **Response** and click a value, or press Tab to reach the answer, move with the arrow keys and press Enter. Then press **Make a column**. The column shows for every row at once and is added to the saved run. Its path is the exact place, so an item of a list is named by its number, such as **Total, item 2**. Objects, whole lists, numbers with more digits than the app can keep, and values under a name that is a secret cannot be picked; the line under the answer says why. Text can still be selected and copied.
+
 **Pick from sample** shows a response of the same request as a tree: the row on screen, else the newest saved run. Click a value to use its path. It sends nothing. A saved body that was cut at 1 MB may not be valid JSON; type the path instead.
 
-Values are read from each live response, before the body is cut for saving, so a value past the 1 MB cut is still captured and the saved run keeps it with no stored body. Each cell records what it found: a value (string, number, true/false), JSON `null`, or one of **Not in the response**, **An object or list**, **Not JSON**, **Response too large** (over 8 MB), **No response**, **Invalid path**. Text over 2,000 characters is cut, and known secrets are masked before the cut. A capture never changes whether a call passed. **Re-run N failed** captures with the same columns as the run on screen.
+Values are read from each live response, before the body is cut for saving, so a value past the 1 MB cut is still captured and the saved run keeps it with no stored body. Each cell records what it found: a value (string, number, true/false), JSON `null`, or one of **Not in the response**, **An object or list**, **Not JSON**, **Response too large** (over 8 MB), **No response**, **Invalid path**. Text over 2,000 characters is cut, and known secrets are masked before the cut. A capture never changes whether a call passed. **Re-run N failed** captures with the same columns as the run on screen. A column you add or change by hand after a run is for the next run.
 
 The run explorer shows one column per capture, and both reports carry them (see Reports). A run with no columns, and runs saved before this feature, open and export exactly as before.
 
@@ -159,7 +161,7 @@ Buttons at the top of the explorer:
 - **Export HTML report**, **Export CSV report**
 - **Delete**: removes the run (exported reports are not affected).
 
-The last 30 runs are kept. Response bodies over 1 MB are cut to 1 MB when a run is saved, and the call's notes say so.
+Runs are [kept for 30 days](data-and-storage.md#what-is-saved-and-where), and the newest 500 are listed. Response bodies over 1 MB are cut to 1 MB when a run is saved, and the call's notes say so.
 
 ## Comparing two runs
 

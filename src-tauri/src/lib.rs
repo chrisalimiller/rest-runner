@@ -247,6 +247,15 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri
     Menu::with_items(app, &[&app_menu, &file_menu, &edit_menu, &view_menu, &request_menu, &window_menu, &help_menu])
 }
 
+/// The app was started again: its window comes to the front, also when it was minimized. The second process ends itself.
+fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -258,6 +267,8 @@ pub fn run() {
         let _ = app.emit("menu-shortcut", event.id().as_ref());
     });
     builder
+        // Must stay the first plugin: a second start ends here, before anything opens the saved data.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main_window(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
@@ -417,5 +428,23 @@ mod identity_tests {
         assert_eq!(config["bundle"]["createUpdaterArtifacts"], false);
         assert!(!include_str!("../capabilities/default.json").contains("updater:"));
         assert!(!include_str!("../Cargo.toml").contains("tauri-plugin-updater"));
+    }
+}
+
+/// Two running copies would write the same saved runs. What the plugin does at a real second start needs the app itself.
+#[cfg(test)]
+mod single_instance_tests {
+    #[test]
+    fn a_second_start_ends_before_any_other_plugin_runs() {
+        let source = include_str!("lib.rs");
+        let run = source.split_once("pub fn run() {").unwrap().1;
+        let first = run.split_once(".plugin(").unwrap().1;
+        assert!(first.starts_with("tauri_plugin_single_instance::init("));
+        assert!(!run.split_once(".plugin(").unwrap().0.contains(".setup("));
+    }
+
+    #[test]
+    fn the_page_gets_no_permission_for_it() {
+        assert!(!include_str!("../capabilities/default.json").contains("single-instance"));
     }
 }

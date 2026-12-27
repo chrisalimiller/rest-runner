@@ -21,6 +21,7 @@ Jobs evidenced in the repo:
 - Turn a cURL command or Postman collection into a request.
 - Organise requests in collections and folders, with named examples and environments (for example Dev and Prod, with secret variables).
 - Run a request in bulk from a CSV with concurrency and delay controls, then review results and export HTML/CSV reports or a standalone Python/Bash script.
+- Click a value in a batch answer (or reach it by keyboard) and make it a column of the results, without typing its path.
 - Verify behaviour with test suites (no-code assertions plus `rr` JavaScript scripts), including per-CSV-row iterations.
 - Chain steps in flows with branches, loops, retries and schedules (scheduled while the app is open).
 - Use client certificates / CA for hosts that need them.
@@ -42,7 +43,7 @@ Evidenced mechanisms: everything is local (no account, server or sync; requests 
 ## Capabilities and Constraints
 - Methods GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS; auth: bearer, basic, API key.
 - Terminology to preserve: Requests, Testing, Flows, collections, examples, environments, variables, placeholders `{{name}}`, suites, cases, assertions, runs, flows, steps, `rr` scripting object.
-- Limits: last 50 sends, last 30 batch runs, last 50 test runs; response bodies cut at 1 MB in saved runs; suite CSV up to 2 MB.
+- Limits: last 50 sends; saved runs and lookups 30 days and about 1 GB, pinned ones longer; response bodies cut at 1 MB in saved runs; suite CSV up to 2 MB.
 - Secrets are masked on screen, in cURL panel and reports, and left out of workspace export by default.
 - Scripts run in a background worker with a time limit (5 s default).
 - Platforms: macOS (universal) and Windows (x64) only. No sync, accounts or telemetry.
