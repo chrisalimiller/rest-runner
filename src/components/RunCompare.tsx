@@ -300,12 +300,12 @@ function CompareShell<T extends CompareRow>({
                   onKeyDown={onTableKeyDown}
                   aria-label={`Changed ${itemNoun.plural}. Use the up and down arrow keys to move between ${itemNoun.plural}.`}
                 >
-                  <table className="results compare-table">
+                  <table className="results compare-table" aria-rowcount={shown.length + 1}>
                     <caption className="sr-only">
                       {itemNoun.plural[0].toUpperCase() + itemNoun.plural.slice(1)} that changed between the two runs
                     </caption>
                     <thead>
-                      <tr>
+                      <tr aria-rowindex={1}>
                         <th scope="col">{itemNoun.column}</th>
                         <th scope="col">Before</th>
                         <th scope="col">After</th>
@@ -319,9 +319,10 @@ function CompareShell<T extends CompareRow>({
                           <td colSpan={5} style={{ height: `${topPad}px`, padding: 0, border: 0 }} />
                         </tr>
                       )}
-                      {shown.slice(start, end).map((c) => (
+                      {shown.slice(start, end).map((c, i) => (
                         <tr
                           key={c.key}
+                          aria-rowindex={start + i + 2}
                           className={selectedKey === c.key ? "selected" : ""}
                           aria-selected={selectedKey === c.key}
                           style={{ height: `${COMPARE_ROW_H}px` }}
