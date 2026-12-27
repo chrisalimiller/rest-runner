@@ -46,6 +46,7 @@ Evidenced mechanisms: everything is local (no account, server or sync; requests 
 - Terminology to preserve: Library, Runs, projects, requests, collections, examples, environments, variables, placeholders `{{name}}`, suites, cases, assertions, flows, steps, tools, lookups, `rr` scripting object.
 - Limits: sends, saved runs and lookups 30 days and about 1 GB together, pinned ones longer; response bodies cut at 32 KB in sends and 1 MB in saved runs; suite CSV up to 2 MB.
 - Secrets are masked on screen, in cURL panel and reports, and left out of workspace export by default.
+- A saved request lists where it is used (suite cases, flow steps, tool calls, the newest CSV run of each input), each with its own last result, and "Use this request in…" adds it to a new or existing suite, flow or tool, with Undo. A flow step is only added where the flow will run it.
 - Scripts run in a background worker with a time limit (5 s default).
 - Platforms: macOS (universal) and Windows (x64) only. No sync, accounts or telemetry.
 

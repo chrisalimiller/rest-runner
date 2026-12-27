@@ -317,6 +317,9 @@ Quiet and compact. Every interactive element has a hover, a keyboard focus ring 
 ### Answer picker
 - **Style:** the Response tab of a batch row shows the whole answer as formatted, unwrapped mono text (`--fs-sm`, 20px lines) on the inset ground with a 1px muted border and 8px radius. Keys and values use the syntax colours and null is muted; rainbow brackets and indent colours are not applied. A value takes the selection ground under the pointer (numbers, booleans and null then use `--text`), a 1.5px accent ring when picked and a 2px `--accent-fg` outline under the keyboard. A line below names the pick, with a secondary **Make a column** button.
 
+### List of uses
+- **Where this request is used:** a foldable strip docked under a saved request's panes: one row per use (icon, name, project chip, detail, result, Open link). The list takes at most a third of the answer's folded height and scrolls inside that; it starts folded where two rows do not fit. "Use this request in…" is a small secondary button in the request's header that opens a popover with a filter, the suites, flows and tools, and the places in a flow.
+
 ### Chips and badges
 - **Style:** pill, 11px, 1px border, 10% neutral fill. Variants: ok (green tint), bad (red tint), env (blue tint), source chips (script: brand; env: blue; unset: red). Earlier sends are listed in a dropdown, with a status-coloured dot for each.
 

@@ -76,16 +76,9 @@
 .where-used-body {
   flex: 0 1 auto;
   min-height: 0;
-  max-height: min(230px, 34vh);
   overflow-y: auto;
   overflow-x: hidden;
   padding: 2px 16px 12px;
-}
-
-@media (max-height: 650px) {
-  .where-used-body {
-    max-height: min(168px, 32vh);
-  }
 }
 
 .where-used-empty {
@@ -147,7 +140,7 @@
 }
 
 .where-used-project {
-  flex: 0 1 auto;
+  flex: none;
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;

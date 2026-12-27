@@ -267,7 +267,7 @@ for (const [width, height, theme, count] of [[1280, 820, "light", 1], [1280, 820
       await expect(region(app).getByRole("listitem")).toHaveCount(count);
       const expanded = Math.round((await body.boundingBox())!.height);
       await app.shot(`answer-expanded-${width}-${theme}`);
-      expect.soft(expanded, `response viewport at ${width}x${height}: folded ${folded}px, expanded ${expanded}px`).toBeGreaterThanOrEqual(folded * 0.75);
+      expect.soft(expanded, `response viewport at ${width}x${height}: folded ${folded}px, expanded ${expanded}px`).toBeGreaterThanOrEqual(Math.floor((folded * 2) / 3));
       await region(app).getByRole("listitem").last().getByRole("button", { name: /^Open / }).focus();
       expect(await region(app).getByRole("listitem").last().getByRole("button", { name: /^Open / }).evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
     }

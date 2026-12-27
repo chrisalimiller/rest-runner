@@ -246,6 +246,115 @@ test("200 uses and long names stay inside a small window, folded at first", asyn
   expect(listBox.y + listBox.height).toBeLessThanOrEqual(600);
 });
 
+const runStep = (id: string, requestId = "echo") => ({ id, type: "run-request" as const, position: { x: 340, y: 160 }, requestId, retry: { times: 0, delayMs: 0 }, httpErrorsFail: true });
+const link = (source: string, sourceHandle: Flow["edges"][number]["sourceHandle"], target: string) => ({ id: `${source}-${sourceHandle}-${target}`, source, sourceHandle, target });
+const results = (app: App) => region(app).locator(".where-used-result");
+/** Answers 500 to the call with this number and 200 to the others. */
+function failsOnce(api: Api, which: number) {
+  let n = 0;
+  api.on("GET /local/echo", () => ({ status: ++n === which ? 500 : 200, json: { name: "Grace Example" } }));
+}
+const runsFlow = async (app: App) => {
+  await app.openItem("Order flow");
+  const run = app.root.getByRole("button", { name: /^Run( on .*)?$/ });
+  await run.click();
+  await expect(run).toBeEnabled();
+};
+
+test("each flow step shows its own result, and one on the side not taken was not run", async ({ app, api }) => {
+  failsOnce(api, 2);
+  const nodes: Flow["nodes"] = [
+    flow.nodes[0], runStep("one"), runStep("two"),
+    { id: "if", type: "if", position: { x: 600, y: 160 }, condition: { source: "variable", property: "baseUrl", op: "contains", expected: "/nowhere" } },
+    runStep("never"),
+  ];
+  const edges = [link("start", "next", "if"), link("if", "false", "one"), link("if", "true", "never"), link("one", "passed", "two")];
+  await app.open({ ...seed, suites: [], tools: [], flows: [{ ...flow, nodes, edges }] });
+  await runsFlow(app);
+  await expect.poll(() => api.calls.length).toBe(2);
+  await openRequest(app);
+  await expect(results(app).filter({ hasText: "Passed today" })).toHaveCount(1);
+  await expect(results(app).filter({ hasText: /^Failed: .*500/ })).toHaveCount(1);
+  await expect(results(app).filter({ hasText: "Not run last time" })).toHaveCount(1);
+});
+
+test("a step in a loop shows the worst of its rows with the count, and the step after it its own", async ({ app, api }) => {
+  failsOnce(api, 2);
+  const nodes: Flow["nodes"] = [
+    flow.nodes[0],
+    { id: "loop", type: "loop", position: { x: 340, y: 160 }, data: { name: "rows.csv", text: "n\n1\n2\n3\n" } },
+    runStep("row"), runStep("after"),
+  ];
+  const edges = [link("start", "next", "loop"), link("loop", "row", "row"), link("row", "passed", "loop"), link("loop", "done", "after")];
+  await app.open({ ...seed, suites: [], tools: [], flows: [{ ...flow, nodes, edges }] });
+  await runsFlow(app);
+  // A failed row fails the loop, so the step after it does not run.
+  await expect.poll(() => api.calls.length).toBe(3);
+  await openRequest(app);
+  await expect(results(app).filter({ hasText: /^1 of 3 rows failed: .*500/ })).toHaveCount(1);
+  await expect(results(app).filter({ hasText: "Not run last time" })).toHaveCount(1);
+});
+
+test("a suite case over CSV rows counts its own failed rows", async ({ app, api }) => {
+  failsOnce(api, 2);
+  await app.open({ ...seed, flows: [], tools: [] });
+  await app.openItem("Echo checks");
+  await app.root.getByRole("button", { name: "Run suite" }).click();
+  await expect.poll(() => api.calls.length).toBe(3);
+  await openRequest(app);
+  await expect(results(app)).toHaveText([/^1 of 3 rows failed: /]);
+});
+
+test("each tool call shows its own result", async ({ app, api }) => {
+  api.on("GET /local/echo", { json: { name: "Grace Example" } });
+  api.on("GET /local/lonely", { status: 500, json: {} });
+  const calls = [tool.calls[0], { ...tool.calls[0], id: "other", name: "Lonely call", requestId: "lonely" }];
+  await app.open({ ...seed, suites: [], flows: [], tools: [{ ...tool, calls }] });
+  await app.openItem("Echo lookup");
+  await app.root.getByRole("button", { name: /^Look up/ }).click();
+  await expect.poll(() => api.calls.length).toBe(2);
+  await openRequest(app);
+  // The tool failed, and the row of the call that passed still says so.
+  await expect(results(app)).toHaveText([/^Passed today/]);
+  await openRequest(app, "Lonely");
+  await expect(results(app)).toHaveText([/^Failed: .*500/]);
+});
+
+test("a flow with no single end offers no At the end, and a flow with no place opens the Map", async ({ app }) => {
+  const branch = { id: "if", type: "if" as const, position: { x: 340, y: 160 }, condition: { source: "variable" as const, property: "baseUrl", op: "contains" as const, expected: "/local" } };
+  const two: Flow = { ...flow, id: "two", name: "Two ends", nodes: [flow.nodes[0], branch, runStep("yes", "lonely"), runStep("no", "lonely")], edges: [link("start", "next", "if"), link("if", "true", "yes"), link("if", "false", "no")] };
+  const none: Flow = { ...flow, id: "none", name: "No place", nodes: [flow.nodes[0], branch], edges: [link("start", "next", "if")] };
+  await app.open({ ...seed, flows: [two, none] });
+  await openRequest(app);
+  const menu = app.page.getByRole("dialog", { name: "Use this request in" });
+  const trigger = app.root.getByRole("button", { name: "Use this request in…" });
+  await trigger.click();
+  await menu.getByRole("button", { name: /^Two ends/ }).click();
+  await expect(menu.getByRole("button", { name: /^After step/ })).toHaveCount(2);
+  await expect(menu.getByRole("button", { name: "At the end" })).toHaveCount(0);
+  // Escape goes back to the list of places to add to.
+  await app.page.keyboard.press("Escape");
+  await menu.getByRole("button", { name: /^No place/ }).click();
+  await menu.getByRole("button", { name: "Open the Map to place it yourself" }).click();
+  await expect(app.root.locator('.react-flow__node[data-id="if"]')).toBeVisible();
+  expect((await app.stored<Flow[]>("flows")).map((f) => f.nodes.length)).toEqual([4, 2]);
+});
+
+for (const [width, height, theme] of [[1280, 820, "light"], [1280, 820, "dark"], [900, 600, "light"], [900, 600, "dark"]] as const)
+  test(`a long answer with many uses, ${theme}, ${width}`, async ({ app, api }) => {
+    await app.page.setViewportSize({ width, height });
+    api.on("GET /local/echo", { json: { lines: Array.from({ length: 120 }, (_, i) => `Line ${i}`) } });
+    await app.open({ ...many, theme });
+    await openRequest(app);
+    await app.root.getByRole("button", { name: /^Send/ }).click();
+    const tab = app.root.getByRole("tab", { name: "Response", exact: true });
+    if (await tab.count()) await tab.click();
+    await expect(app.root.locator(".response-body")).toContainText("Line 0");
+    const toggle = region(app).getByRole("button", { name: /^Where this request is used/ });
+    if ((await toggle.count()) && (await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+    await app.shot(`long-answer-${theme}-${width}`);
+  });
+
 for (const theme of ["light", "dark"] as const)
   for (const [width, height] of [[1280, 820], [900, 600]] as const)
     test(`what it looks like, ${theme}, ${width}`, async ({ app, api }) => {
@@ -257,6 +366,7 @@ for (const theme of ["light", "dark"] as const)
       await openRequest(app);
       const toggle = app.root.getByRole("button", { name: /^Where this request is used/ });
       if ((await toggle.count()) && (await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+      await expect(region(app).getByText("Passed today")).toHaveCount(3);
       await app.shot(`list-${tag}`);
       await changeUrl(app, "echo2");
       const used = app.root.getByRole("button", { name: /^Used by/ });

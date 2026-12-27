@@ -36,3 +36,22 @@ test("a letter typed in the URL under 100 ms", async ({ app, measure }) => {
     limits: { ms: 100 },
   });
 });
+
+const large = { name: "rows.csv", text: `id,value\n${range(20000).map((row) => `${row},made up ${row}`).join("\n")}\n` };
+
+test("opening the request after another suite changed, beside a 20,000-row CSV", async ({ app, measure }) => {
+  const withRows = suites!.map((s, i) => (i === 0 ? { ...(s as object), data: large } : s)) as Seed["suites"];
+  await app.open({ collections, suites: withRows, flows, more: { expanded: ["c"] } });
+  await app.openItem("Request 000");
+  let change = 0;
+  await measure("open the request after changing another suite", {
+    times: 10,
+    reset: async () => {
+      await app.openItem("Suite 1");
+      await app.root.getByRole("textbox", { name: "Suite name" }).fill(`Suite 1 change ${++change}`);
+    },
+    run: () => app.openItem("Request 000"),
+    done: () => !!document.querySelector('.root-sections [aria-label="URL"]'),
+    limits: { ms: 300 },
+  });
+});

@@ -192,12 +192,20 @@ function indexProjects(projects: readonly { id: string; name: string }[] | undef
 type RawCaseUse = Omit<CaseUse, "key" | "projectName" | "viaExample">;
 const suitesCache = new WeakMap<readonly SavedSuite[], Map<string, RawCaseUse[]>>();
 
+/** Parsing a large CSV again for every suite edit is slow; its data object is replaced when it changes. */
+const rowCounts = new WeakMap<object, number>();
+function rowCount(data: { text: string }): number {
+  let rows = rowCounts.get(data);
+  if (rows === undefined) rowCounts.set(data, (rows = parseCsv(data.text).rows.length));
+  return rows;
+}
+
 function indexSuites(suites: readonly SavedSuite[]): Map<string, RawCaseUse[]> {
   const hit = suitesCache.get(suites);
   if (hit) return hit;
   const map = new Map<string, RawCaseUse[]>();
   for (const suite of suites) {
-    const csvRows = suite.data ? parseCsv(suite.data.text).rows.length : 0;
+    const csvRows = suite.data ? rowCount(suite.data) : 0;
     const suiteName = suite.name || "(unnamed suite)";
     for (let i = 0; i < suite.cases.length; i++) {
       const c = suite.cases[i];

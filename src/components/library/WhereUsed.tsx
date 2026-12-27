@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { libraryStore } from "../../lib/library/libraryStore";
 import { navigate } from "../../lib/library/navigate";
@@ -32,6 +32,46 @@ const MAX_CAUSE_LOOKUPS = 30;
 function isCompactViewport(): boolean {
   if (typeof window === "undefined") return false;
   return window.innerWidth <= COMPACT_WIDTH || window.innerHeight <= COMPACT_HEIGHT;
+}
+
+/** The list's height, its padding included, with two rows in it. Rows wrap onto two lines in a narrow pane. */
+const TWO_ROWS = 92;
+const TWO_WRAPPED_ROWS = 132;
+const NARROW = 720;
+/** At least what the answer's pane holds above the answer: its status line and tabs. */
+const ABOVE_ANSWER = 150;
+
+/**
+ * How high the list may be so that the answer keeps two thirds of the height it has with the list folded. The panes
+ * above share what the list takes, so this measures them and follows their size.
+ */
+function useListRoom(section: RefObject<HTMLElement | null>, list: RefObject<HTMLDivElement | null>): { room: number; twoFit: boolean } {
+  const [size, setSize] = useState({ room: 0, twoFit: false });
+  const measure = () => {
+    const self = section.current;
+    const panes = self?.previousElementSibling as HTMLElement | null | undefined;
+    if (!self || !panes) return;
+    const scale = Number(getComputedStyle(self).getPropertyValue("--ui-scale")) || 1;
+    const folded = panes.clientHeight + (list.current?.offsetHeight ?? 0);
+    const pane = panes.querySelector<HTMLElement>("#response-panel");
+    const height = pane?.clientHeight ?? 0;
+    const answer = pane?.querySelector<HTMLElement>(".response-body")?.clientHeight;
+    const above = Math.max(ABOVE_ANSWER * scale, height && answer ? height - answer : 0);
+    // Stacked panes each take half of what the list leaves, so the answer pane is about half as high as both.
+    const share = height > 0 && height < panes.clientHeight * 0.7 ? 0.5 : 1;
+    const room = Math.max(0, Math.floor((folded * share - above) / 3));
+    const twoFit = room >= (self.clientWidth <= NARROW ? TWO_WRAPPED_ROWS : TWO_ROWS) * scale;
+    setSize((cur) => (cur.room === room && cur.twoFit === twoFit ? cur : { room, twoFit }));
+  };
+  useLayoutEffect(measure);
+  useLayoutEffect(() => {
+    const panes = section.current?.previousElementSibling;
+    if (!panes) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(panes);
+    return () => observer.disconnect();
+  }, []);
+  return size;
 }
 
 /** "Passed today", "Passed yesterday", or "Passed Dec 25" in the system locale. */
@@ -117,27 +157,25 @@ function openLabel(item: RequestUse): string {
 
 /**
  * Collapsible panel under a saved request showing every suite case, flow step, tool call and newest CSV run
- * that uses it, with its latest result and an Open link. Starts folded on 900x600 so it never crowds the response.
+ * that uses it, with its latest result and an Open link. Starts folded where two rows do not fit beside the answer.
  */
 export const WhereUsed = memo(function WhereUsed({ requestId, csvRuns }: Props) {
   const library = useSyncExternalStore(libraryStore.subscribe, libraryStore.get);
   const busyText = useSyncExternalStore(subscribeRuns, () => running().map((r) => r.item).join("\n"));
   const busy = useMemo(() => new Set(busyText ? busyText.split("\n") : []), [busyText]);
 
-  const [fold, setFold] = useState<{ mode: "auto" | "user"; open: boolean }>(() => ({
-    mode: "auto",
-    open: !isCompactViewport(),
-  }));
-
+  /** Null until it is opened or folded by hand. */
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const [compact, setCompact] = useState(isCompactViewport);
   useEffect(() => {
-    const onResize = () => {
-      setFold((cur) => (cur.mode === "auto" ? { mode: "auto", open: !isCompactViewport() } : cur));
-    };
+    const onResize = () => setCompact(isCompactViewport());
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
-
-  const open = fold.open;
+  const section = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const { room, twoFit } = useListRoom(section, list);
+  const open = chosen ?? (!compact && twoFit);
   const panelId = useId();
   const uses = useMemo(() => usedBy(library, requestId, { includeExamples: true, csvRuns }), [library, requestId, csvRuns]);
   const showProjects = library.projects.length > 1;
@@ -226,14 +264,14 @@ export const WhereUsed = memo(function WhereUsed({ requestId, csvRuns }: Props) 
   const followHint = formatFollowHint(directCounts);
 
   return (
-    <section className="where-used" aria-label="Where this request is used">
+    <section ref={section} className="where-used" aria-label="Where this request is used">
       <div className="where-used-head">
         <button
           type="button"
           className="where-used-toggle"
           aria-expanded={open}
           aria-controls={panelId}
-          onClick={() => setFold((cur) => ({ mode: "user", open: !cur.open }))}
+          onClick={() => setChosen(!open)}
         >
           <span className={`where-used-chevron ${open ? "open" : ""}`} aria-hidden>
             <ChevronRightIcon size={12} />
@@ -248,8 +286,9 @@ export const WhereUsed = memo(function WhereUsed({ requestId, csvRuns }: Props) 
         )}
       </div>
 
+      {/* Opened by hand where there is little room, it still shows a row. */}
       {open && (
-        <div className="where-used-body" id={panelId}>
+        <div ref={list} className="where-used-body" id={panelId} style={{ maxHeight: `max(${room}px, calc(56px * var(--ui-scale)))` }}>
           {uses.items.length === 0 ? (
             <p className="where-used-empty muted small">
               Nothing uses this request yet. Add it to a suite, flow or tool with &ldquo;Use this request in…&rdquo;.
