@@ -858,3 +858,25 @@ describe("Stop during a try", () => {
     expect(run.vars).toEqual({ made: "1" });
   });
 });
+
+describe("a failed keep and the scripts of its tries", () => {
+  it.each([undefined, [{ name: "x", value: "y" }]])("keeps what the last try's scripts set and removed, sets no value, and starts each try the same, with takes %j", async (takes) => {
+    let calls = 0;
+    const server = fakeServer(() => ({ status: 200, body: JSON.stringify({ first: "ok", call: ++calls }) }), 0);
+    const req = savedRequest("Get", "https://{{host}}/x?n={{n}}&gone={{gone}}", {
+      preScript: 'rr.vars.set("n", (rr.vars.get("n") || "") + "+"); rr.vars.unset("gone");',
+      postScript: 'rr.vars.set("createdId", String(rr.response.json().call));',
+    });
+    const gone = { ...newNode("set-var"), name: "gone", value: "here" } as FlowNode;
+    const step = {
+      ...runRequestNode(req),
+      retry: { times: 1, delayMs: 0 },
+      keeps: [{ id: "a", name: "first", path: "$.first" }, { id: "b", name: "city", path: "$.city" }],
+      ...(takes ? { takes } : {}),
+    } as FlowNode;
+    const run = await runFlow(flowOf([gone, step], [[gone, "next", step]]), ctxOf(server.send, [], [req]));
+    expect(run.end).toBe("failed");
+    expect(server.urls()).toEqual(["https://api.test/x?n=+&gone={{gone}}", "https://api.test/x?n=+&gone={{gone}}"]);
+    expect(run.vars).toEqual({ n: "+", createdId: "2" });
+  });
+});

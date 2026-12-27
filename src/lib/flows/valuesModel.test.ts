@@ -193,7 +193,7 @@ function modelRunStep(
       if (!allFound) {
         passed = false;
         Object.keys(vars).forEach((k) => delete vars[k]);
-        Object.assign(vars, initial);
+        Object.assign(vars, afterTry);
         continue;
       }
       for (const [k, v] of found) afterTry[k] = v;

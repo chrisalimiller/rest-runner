@@ -255,7 +255,6 @@ async function tryRunNode(e: Engine, lane: Lane, node: RunNode, step: number, at
     return tryCase(e, lane, suite, tc);
   }
 
-  const beforeVars = { ...lane.vars };
   let taken: { name: string; value: string }[] | undefined;
   let res: TryResult;
   if (hasTakes) {
@@ -284,8 +283,8 @@ async function tryRunNode(e: Engine, lane: Lane, node: RunNode, step: number, at
   if (res.cancelled || !res.passed) return { ...res, ...withTaken };
   if (hasKeeps) {
     const evaluated = evaluateKeeps(node.keeps!, res.lastResponse);
+    // As after a failed check: no value is kept, and what the scripts did stays.
     if (!evaluated.ok) {
-      replaceVars(lane.vars, beforeVars);
       return { ...res, passed: false, notKept: true, reason: evaluated.reason, ...withTaken };
     }
     for (const k of evaluated.kept) lane.vars[k.name] = k.value;
