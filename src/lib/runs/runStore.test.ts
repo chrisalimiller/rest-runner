@@ -719,3 +719,39 @@ describe("Runs page queries, pending deletes on close, and lastTestRunOf", () =>
     expect((await listRunPage()).map((r) => r.id)).toEqual(["must-stay"]);
   });
 });
+
+describe("closing the app during Clear", () => {
+  let close: () => void = () => {};
+  beforeEach(() => void vi.stubGlobal("window", { addEventListener: (name: string, f: () => void) => void (name === "pagehide" && (close = f)), removeEventListener: () => {} }));
+  const left = async () => (await listRunPage(undefined, 10_000)).map((r) => r.id);
+
+  it("keeps a run that was still going at Clear and ended before the close", async () => {
+    const slow = suiteRun("slow", ago(0, -60_000));
+    const writer = new RunWriter(suiteRecord(slow).head, suiteCounts(0), { listings: (_head, _items, s) => [listing("slow", OWN_STEP, "suite", "s1", s.startedAt, {})] });
+    await saveTestRun(suiteRun("old", ago(0, -30_000)));
+    await clearRuns();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await writer.finish(suiteRecord(slow).head);
+    close();
+    await closeRunsForTests();
+    expect(await left()).toEqual(["slow"]);
+  });
+
+  it("removes the rest at the next start when the app closed in the middle of the removal", async () => {
+    for (let i = 0; i < 1200; i++) await saveTestRun(suiteRun(`r${i}`, ago(0, i - 100_000)));
+    const commit = (await clearRuns()).commit();
+    close();
+    const survives = localStorage.getItem(PENDING_DELETES_KEY)!;
+    // The process is gone: nothing more reaches the database, and local storage stays as it was.
+    const raw = await openRaw();
+    raw.close();
+    const dead = vi.spyOn(Object.getPrototypeOf(raw) as IDBDatabase, "transaction").mockImplementation(() => {
+      throw new Error("closed");
+    });
+    await commit.catch(() => {});
+    dead.mockRestore();
+    await closeRunsForTests();
+    localStorage.setItem(PENDING_DELETES_KEY, survives);
+    expect(await left()).toEqual([]);
+  }, 60_000);
+});

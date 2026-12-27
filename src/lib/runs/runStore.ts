@@ -28,7 +28,10 @@ export const PENDING_DELETES_KEY = "rest-runner.pending-run-deletes";
 
 interface PendingClearRule {
   list?: string;
-  upTo: string;
+  /** When Clear was chosen. Only what was last saved by then goes, so a run that ended later stays. */
+  before: string;
+  /** Saved by then, and not part of the clear: running, pinned, or hidden by another delete. */
+  keep: string[];
 }
 
 interface PendingDeleteEntry {
@@ -110,6 +113,19 @@ async function deleteChunked(db: IDBDatabase, ids: readonly string[], keepPinned
   }
 }
 
+async function clearedIds(db: IDBDatabase, { list, before, keep }: PendingClearRule): Promise<string[]> {
+  const listed = list ? new Set(await runIdsOf(list, [], db)) : null;
+  const kept = new Set(keep);
+  const ids: string[] = [];
+  for (let after: string | undefined; ; ) {
+    const range = after === undefined ? null : IDBKeyRange.lowerBound(after, true);
+    const page = await result(db.transaction(RUNS).objectStore(RUNS).getAll(range, PAGE) as IDBRequest<StoredRun[]>);
+    for (const run of page) if (run.savedAt <= before && !kept.has(run.id) && (!listed || listed.has(run.id))) ids.push(run.id);
+    if (page.length < PAGE) return ids;
+    after = page[page.length - 1].id;
+  }
+}
+
 async function drainPendingDeletes(db: IDBDatabase): Promise<void> {
   const pending = readPendingDeletes();
   if (pending.length === 0) return;
@@ -120,18 +136,7 @@ async function drainPendingDeletes(db: IDBDatabase): Promise<void> {
       tx.objectStore(LISTINGS).delete(entry.listing);
       await done(tx);
     }
-    if (entry.clear) {
-      const { list, upTo } = entry.clear;
-      let ids: string[];
-      if (list) {
-        const keys = await result(db.transaction(LISTINGS).objectStore(LISTINGS).index(BY_LIST).getAllKeys(IDBKeyRange.bound([list], [list, upTo, []])));
-        ids = [...new Set((keys as [string, number][]).map(([id]) => id))];
-      } else {
-        const keys = await result(db.transaction(RUNS).objectStore(RUNS).index(BY_START).getAllKeys(IDBKeyRange.upperBound([upTo, []])));
-        ids = keys as string[];
-      }
-      await deleteChunked(db, ids, entry.keepPinned !== false);
-    }
+    if (entry.clear) await deleteChunked(db, await clearedIds(db, entry.clear), entry.keepPinned !== false);
     if (entry.ids?.length) {
       await deleteChunked(db, entry.ids, Boolean(entry.keepPinned));
     }
@@ -674,8 +679,8 @@ export async function listListings(list: string, limit = PAGE): Promise<StoredLi
 }
 
 /** The runs of a list that started up to `upTo`. */
-export async function runIdsOf(list: string, upTo: string | [] = []): Promise<string[]> {
-  const db = await openRuns();
+export async function runIdsOf(list: string, upTo: string | [] = [], opened?: IDBDatabase): Promise<string[]> {
+  const db = opened ?? (await openRuns());
   const keys = await result(db.transaction(LISTINGS).objectStore(LISTINGS).index(BY_LIST).getAllKeys(IDBKeyRange.bound([list], [list, upTo, []])));
   return [...new Set((keys as [string, number][]).map(([id]) => id))];
 }
@@ -799,7 +804,10 @@ export function deferDeleteRuns(ids: readonly string[], keepPinned = false, clea
   };
   const commit = async () => {
     deferredBatches.delete(token);
-    for (let i = 0; i < hidden.length; i += PAGE) await deleteRuns(hidden.slice(i, i + PAGE), keepPinned);
+    if (!hidden.length) return;
+    // Noted until the last one is gone: the app may close in the middle of thousands.
+    addPendingDelete(clear ? { token, clear, keepPinned } : { token, ids: hidden, keepPinned });
+    await deleteChunked(await openRuns(), hidden, keepPinned);
   };
   return { count: hidden.length, ids: new Set(hidden), undo: settle, commit: () => commit().finally(settle) };
 }
@@ -807,13 +815,15 @@ export function deferDeleteRuns(ids: readonly string[], keepPinned = false, clea
 /** Hides every ended run that is not pinned (or only those in `list`), until `undo` or `commit`. */
 export async function clearRuns(list?: string): Promise<ClearedRuns> {
   const db = await openRuns();
+  const before = new Date().toISOString();
   const wanted = list ? new Set(await runIdsOf(list)) : null;
   const runs = (await removable(db)).filter((c) => !clearing.has(c.id) && (!wanted || wanted.has(c.id)));
-  const upTo = runs.reduce((max, c) => (c.trimAt > max ? c.trimAt : max), "");
+  const running = await result(db.transaction(RUNS).objectStore(RUNS).index(BY_STATE).getAllKeys("running"));
+  const keep = [...new Set([...(running as string[]), ...(await pinned(db)).map((c) => c.id), ...clearing])];
   return deferDeleteRuns(
     runs.map((c) => c.id),
     true,
-    upTo ? { ...(list ? { list } : {}), upTo } : undefined,
+    { ...(list ? { list } : {}), before, keep },
   );
 }
 
