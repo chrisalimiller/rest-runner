@@ -351,6 +351,23 @@ describe("ToolSession: retrying one item", () => {
     expect(callView({ result: after, sending: false, lookingUp: false })).toMatchObject({ kind: "each", failed: 0, sent: 3 });
   });
 
+  it("an item sent again with another value leaves a page that matches no setup", async () => {
+    const { ToolSession } = await import("./session");
+    const session = new ToolSession("t");
+    const base = warrantyTool();
+    // The per-item call also reads an input.
+    const tool = { ...base, inputs: [{ name: "region", label: "Region", kind: "text" as const }], calls: base.calls.map((c) => (c.id === "w" ? { ...c, mappings: { ...c.mappings, region: { input: "region" } } } : c)) };
+    const deps = { findRequest: find, envVars: {}, send: server().send, scripts: inlineScriptRunner, save: async () => true };
+    session.setInput("region", "north");
+    await session.lookup(tool, deps);
+    const { setup } = session.getState();
+    await session.retryItem(tool, "w", 1, deps);
+    expect(session.getState().setup).toEqual(setup);
+    session.setInput("region", "south");
+    await session.retryItem(tool, "w", 1, deps);
+    expect(session.getState().setup).toMatchObject({ calls: setup!.calls, values: "mixed" });
+  });
+
   it("does nothing while a lookup runs or for an item that does not exist", async () => {
     const { ToolSession } = await import("./session");
     const session = new ToolSession("t");

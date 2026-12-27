@@ -440,11 +440,15 @@ export class ToolSession {
     else this.set({ results: {}, writes: {}, stamps: {}, setup: null, answersFrom: null, viewing: null, recordId: null, startedAt: null, ranAt: null, stopped: false, refreshFailed: [], releasedFrom: null, answersLost: true });
   }
 
+  /** An answer made again with other values leaves a page of two setups, which matches neither. */
+  private mixSetup(tool: Tool) {
+    if (this.state.setup && this.state.setup.values !== valuesSetup(tool, this.state.inputs)) this.set({ setup: { ...this.state.setup, values: "mixed" } });
+  }
+
   /** The answers of these calls were made again with the inputs typed now (a block's refresh, a changed pick): their history is the one of those inputs. */
   private restamp(tool: Tool, callIds: readonly string[]): Record<string, RunStamp> {
     const inputs = effectiveInputs(tool, this.state.inputs, this.state.results);
-    // An answer made again with other values leaves a page of two setups, which matches neither.
-    if (this.state.setup && this.state.setup.values !== valuesSetup(tool, this.state.inputs)) this.set({ setup: { ...this.state.setup, values: "mixed" } });
+    this.mixSetup(tool);
     return { ...this.state.stamps, ...Object.fromEntries(callIds.map((id) => [id, { at: this.state.stamps[id]?.at ?? startedMs(this.state.startedAt ?? ""), inputs }])) };
   }
 
@@ -731,6 +735,7 @@ export class ToolSession {
     }
     const now = this.state.results[callId];
     if (!now || !this.onPage(page)) return;
+    this.mixSetup(tool);
     this.set({ results: { ...this.state.results, [callId]: withEachResult(now, entry) } });
   }
 
