@@ -27,7 +27,7 @@ import { cleanHistory, historyLabel, historyOutcome, responseNotKept } from "../
 import { looksLikeCurl, parseCurl, type CurlCommand, type CurlNote } from "../../lib/curlImport";
 import { matchVariables, type VarSwap } from "../../lib/curlVariables";
 import { captureRunEnvironment, type RunEnvironment } from "../../lib/runEnvironment";
-import { environmentVars } from "../../lib/environments";
+import { environmentVars, type Environment } from "../../lib/environments";
 import { useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { useEnvironments } from "../useEnvironments";
 import { setPendingWrites } from "../../lib/pendingWrites";
@@ -88,6 +88,7 @@ import { planInsert, planRemoveSample, planSave, planSetSample, removeSampleKey,
 import { applySendChanges, changeByHand, initScriptVars, startSend, undoByHand, type ManualChange, type ScriptVarsState } from "../../lib/scriptVars";
 import { isStringRecord, load, save } from "../../lib/storage";
 import type { ProductionAsk } from "../../lib/productionGuard";
+import type { RequestTarget } from "../../lib/requestSummary";
 import "../panelsSidebarMotion.css";
 import type { HistoryEntry, RequestDef, SendOutcome } from "../../lib/types";
 
@@ -128,6 +129,7 @@ type CompactPane = "request" | "response";
 
 /** What belongs to one open request but is not saved: its response, pane and batch state. */
 export interface TabRuntime {
+  productionAsk?: ProductionAsk & { target: RequestTarget; environment: Environment | null; def: RequestDef };
   /** The saved run on screen in place of the request. */
   openRun: string | null;
   outcome: SendOutcome | null;
@@ -769,9 +771,11 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     batchViewIds().filter((id) => !keep.has(id)).forEach(dropBatchView);
     setRuntime((r) => {
       const stale = Object.keys(r).filter((id) => !keep.has(id));
-      if (stale.length === 0) return r;
+      const closedAsks = Object.keys(r).filter((id) => keep.has(id) && !open.has(id) && r[id].productionAsk);
+      if (stale.length === 0 && closedAsks.length === 0) return r;
       const next = { ...r };
       for (const id of stale) delete next[id];
+      for (const id of closedAsks) next[id] = { ...r[id], productionAsk: undefined };
       return next;
     });
   }, [tabIdsKey]);
@@ -823,7 +827,14 @@ export function useRequests({ active }: { /** False while keys belong to somethi
       onSaved: sendSaved,
     });
     startRun(job, {
-      ask: { env: activeEnv, what: "Send", show: ask },
+      ask: {
+        env: activeEnv,
+        what: "Send",
+        show: (question) => {
+          if (question) applyTabs((s) => promote(s, tabId));
+          ask(question);
+        },
+      },
       onStarted: () => {
         applyTabs((s) => promote(s, tabId));
         patchRuntime(tabId, { pane: "response" });
