@@ -1,10 +1,11 @@
 import { environmentVars, type Environment } from "../../environments";
 import { historyEntry } from "../../history";
 import { sendRequest } from "../../http";
+import { sentCredentials } from "../../redactStorage";
 import { prepareRequest } from "../../request";
 import { sendWithScripts } from "../../requestScripts";
 import { captureRunEnvironment, captureRunValues, type RunEnvironment } from "../../runEnvironment";
-import { saveSend } from "../../sendStore";
+import { saveSend, type SendContext } from "../../sendStore";
 import type { Vars } from "../../template";
 import type { VarChange } from "../../testing/types";
 import type { HistoryEntry, RequestDef, SendOutcome } from "../../types";
@@ -18,6 +19,7 @@ export interface SendView {
 export interface SendAnswer {
   outcome: SendOutcome;
   entry: HistoryEntry;
+  context: SendContext;
   /** Script variables after the scripts ran, and what they changed. Missing for a send that was stopped before its answer. */
   vars?: Vars;
   changes?: VarChange[];
@@ -58,9 +60,10 @@ export function sendJob(tabId: string, source: RequestDef, env: Environment | nu
         sentAt: new Date().toISOString(),
       };
       const entry = historyEntry(id, def, outcome, environment, { pre: scripted?.preScript, post: scripted?.postScript });
-      onAnswer({ outcome, entry, vars: scripted?.vars, changes: scripted?.changes });
+      const context = { environment: values, credentials: sentCredentials([def, outcome.request]) };
+      onAnswer({ outcome, entry, context, vars: scripted?.vars, changes: scripted?.changes });
       end(view);
-      const ok = await saveSend(entry, { environment: values }).then(() => true, () => false);
+      const ok = await saveSend(entry, context).then(() => true, () => false);
       onSaved(entry, ok);
       if (ok) runSaved("send");
     },

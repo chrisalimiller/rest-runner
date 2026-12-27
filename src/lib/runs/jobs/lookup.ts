@@ -35,6 +35,7 @@ export function lookupJob(tool: Tool, { environment: env, ...environment }: Envi
     brief: true,
     run: async ({ id, startedAt, signal, scripts, end }) => {
       signal.addEventListener("abort", () => session.stop());
+      const values = captureRunValues(env);
       const head: LookupRecord = { id, toolId: tool.id, toolName: tool.name, environmentId: environment.environmentId, environmentName: environment.environmentName, startedAt: startedAt.toISOString(), inputs: resolveInputs(tool, inputs), results: [], stopped: false };
       const counts: RunCounts = { unit: "calls", passed: 0, failed: 0, planned: tool.calls.filter((c) => !c.write).length };
       const done = new Set<string>();
@@ -49,7 +50,7 @@ export function lookupJob(tool: Tool, { environment: env, ...environment }: Envi
           scripts,
           // Only now is it known that the lookup can start.
           onCallStart: () => {
-            if (tool.settings.keepHistory) writer ??= new RunWriter(lookupRecord(head).head, { ...counts }, { listings: lookupListings, environment: captureRunValues(env) });
+            if (tool.settings.keepHistory) writer ??= new RunWriter(lookupRecord(head).head, { ...counts }, { listings: lookupListings, environment: values });
           },
           onCall: (result) => {
             const one = trimLookup({ ...head, results: [result] });
@@ -67,7 +68,7 @@ export function lookupJob(tool: Tool, { environment: env, ...environment }: Envi
             setSectionStatus("tools", { failed: problems, unseen: problems > 0 });
             // The whole lookup takes the place of its parts: only now is it known which bodies are too much.
             await writer?.discard();
-            if (await saveLookup(record, keepHistory)) runSaved("lookup");
+            if (await saveLookup(record, keepHistory, values)) runSaved("lookup");
           },
         },
         inputs,

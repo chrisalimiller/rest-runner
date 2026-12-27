@@ -176,6 +176,8 @@ interface Append {
   state?: RunState;
   counts?: RunCounts;
   environment?: RunSummary["environment"];
+  /** A single send keeps no request headers. Use their resolved credentials only for masking. */
+  credentials?: readonly string[];
   /** The whole run at once: takes the place of what is stored under its id. */
   whole?: true;
   /** The run was saved before. When it was deleted since, nothing is written, or it would come back without its first items. */
@@ -212,7 +214,7 @@ export async function appendPieces(append: Append): Promise<void> {
   const id = runIdOf(append.head);
   const before = sentBy.get(id) ?? { used: new Set<string>(), keyNames: new Set<string>() };
   const keyNames = new Set(before.keyNames);
-  const typed = sentCredentials(append.head, keyNames);
+  const typed = [...sentCredentials(append.head, keyNames), ...(append.credentials ?? [])];
   const used = new Set([...before.used, ...typed, ...sentCredentials(raw, keyNames)]);
   const shared = used.size <= MAX_SHARED_CREDENTIALS;
   const needles = needlesFor(shared ? used : typed, keyNames);
@@ -347,10 +349,11 @@ export class RunWriter {
   }
 
   /** `counts` is how far the run is with this item. */
-  add(item: KeyedItem, counts: RunCounts): void {
+  add(item: KeyedItem, counts: RunCounts, head?: RunHead): void {
     this.waiting.push(item);
+    if (head) this.head = head;
     this.counts = counts;
-    this.bytes += JSON.stringify(item.item).length;
+    this.bytes += encode(item).byteLength + 1;
     if (this.bytes >= PIECE_BYTES) this.flush();
     else this.timer ??= setTimeout(() => this.flush(), FLUSH_MS);
   }
@@ -529,17 +532,19 @@ export function onRunsRemoved(listener: () => void): () => void {
   return () => void listeners.delete(listener);
 }
 
-interface ClearedRuns {
+export interface ClearedRuns {
   count: number;
+  ids: ReadonlySet<string>;
   undo: () => void;
   /** Removes them for good, except one that was pinned in between. */
   commit: () => Promise<void>;
 }
 
-/** Hides every ended run that is not pinned, until `undo` or `commit`. */
-export async function clearRuns(): Promise<ClearedRuns> {
+/** Hides every ended run that is not pinned (or only those in `list`), until `undo` or `commit`. */
+export async function clearRuns(list?: string): Promise<ClearedRuns> {
   const db = await openRuns();
-  const runs = (await removable(db)).filter((c) => !clearing.has(c.id));
+  const wanted = list ? new Set(await runIdsOf(list)) : null;
+  const runs = (await removable(db)).filter((c) => !clearing.has(c.id) && (!wanted || wanted.has(c.id)));
   for (const c of runs) clearing.add(c.id);
   changed();
   const show = () => {
@@ -549,7 +554,7 @@ export async function clearRuns(): Promise<ClearedRuns> {
   const commit = async () => {
     for (let i = 0; i < runs.length; i += PAGE) await deleteRuns(runs.slice(i, i + PAGE).map((c) => c.id), true);
   };
-  return { count: runs.length, undo: show, commit: () => commit().finally(show) };
+  return { count: runs.length, ids: new Set(runs.map((c) => c.id)), undo: show, commit: () => commit().finally(show) };
 }
 
 let scrubbing: Promise<number> | null = null;
