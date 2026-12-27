@@ -71,6 +71,47 @@ for (const [what, remove] of [["case", deleteCase], ["suite", deleteSuite]] as c
       expect(caseNow()).toEqual(link);
     });
 
+    it("follows an edit made after the request came back", () => {
+      for (const requestFirst of [false, true]) {
+        libraryStore.update((now) => ({ ...now, collections: cols("https://api.test/1"), suites: [suite] }));
+        const undos = requestFirst ? [deleteRequest(), remove()] : [remove(), deleteRequest()].reverse();
+        undos[0]();
+        setUrl("https://api.test/2");
+        undos[1]();
+        expect(caseNow()).toEqual(link);
+      }
+    });
+
+    it("sends what it sent when another request with the same id came in", () => {
+      const undo = remove();
+      deleteRequest();
+      setUrl("https://api.test/other");
+      undo();
+      expect(caseNow()).toEqual({ kind: "linked", requestId: "r", overrides: { method: "PUT", url: "https://api.test/1" } });
+    });
+
+    it("nothing listens to the library after its Undo or the end of its notice", () => {
+      const live = new Set<unknown>();
+      const subscribe = libraryStore.subscribe;
+      const spy = vi.spyOn(libraryStore, "subscribe").mockImplementation((listener) => {
+        const stop = subscribe(listener);
+        live.add(listener);
+        return () => {
+          live.delete(listener);
+          stop();
+        };
+      });
+      const undo = remove();
+      expect(live.size).toBe(1);
+      undo();
+      expect(live.size).toBe(0);
+      const held = holdDeleted(suite);
+      expect(live.size).toBe(1);
+      held.end();
+      expect(live.size).toBe(0);
+      spy.mockRestore();
+    });
+
     it("follows an edited request that is still there", () => {
       const undo = remove();
       setUrl("https://api.test/2");

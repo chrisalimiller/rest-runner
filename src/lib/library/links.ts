@@ -54,6 +54,8 @@ export function relinkSettled(collections: Collection[], suites: SavedSuite[], s
 type Library = { collections: Collection[]; suites: SavedSuite[] };
 
 export interface UndoOfDelete {
+  /** Links that another Undo could not give back, because this delete still has their case or request. */
+  left: readonly Settled[];
   /** The suites of `next`, which is `now` with the deleted item back, linked again where this Undo makes that possible. `more` holds what the Undo itself settled. */
   relink(now: Library, next: Library, more?: readonly Settled[]): SavedSuite[];
   /** Call when the notice goes away without Undo. */
@@ -71,6 +73,7 @@ export function undoOfDelete(settled: readonly Settled[] = []): UndoOfDelete {
   const left: Settled[] = [];
   undos.add(left);
   return {
+    left,
     relink(now, next, more = []) {
       undos.delete(left);
       const [was, is] = [requestFinder(now.collections), requestFinder(next.collections)];

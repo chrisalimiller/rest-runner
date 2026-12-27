@@ -1,6 +1,6 @@
 import type { SavedSuite } from "../testing/types";
 import { libraryStore, type LibraryState } from "./libraryStore";
-import { settleLinks, undoOfDelete, type Settled } from "./links";
+import { relinkSettled, settleLinks, undoOfDelete, type Settled } from "./links";
 
 export interface HeldDelete {
   /** Undo. `place` returns the suites with the deleted one back in, or null when there is no place for it any more: then nothing changes and it answers false. */
@@ -22,8 +22,9 @@ export function holdDeleted(suite: SavedSuite): HeldDelete {
     const now = libraryStore.get().collections;
     if (now === collections) return;
     const next = settleLinks(collections, now, [held]);
-    held = next.suites[0];
     settled.push(...next.settled);
+    // A request that is back is followed again now, not at the Undo: an edit of it in between must reach the case.
+    held = relinkSettled(now, next.suites, [...links.left, ...settled])[0];
     collections = now;
   });
   return {
