@@ -5,7 +5,8 @@ import { newRequest } from "./defaults";
 import { environmentVars, newEnvironment, type Environment } from "./environments";
 import sample from "../assets/sample-workspace.json";
 import { toFlowsFile } from "./flows/flowFile";
-import { newFlow } from "./flows/flows";
+import { newFlow, newNode } from "./flows/flows";
+import type { FlowNode } from "./flows/types";
 import { newBlock, newCall, newTool } from "./tools/tools";
 import { toToolsFile } from "./tools/toolsFile";
 import { toSuitesFile } from "./testing/suiteFile";
@@ -203,5 +204,16 @@ describe("combined workspace file", () => {
     expect(r.flows[0].edges).toHaveLength(2);
     expect(r.environments[0].vars.find((v) => v.key === "baseUrl")?.value).toMatch(/^https:\/\//);
     expect(JSON.stringify(sample)).not.toMatch(/naap|secret/i);
+  });
+});
+
+describe("workspace files with kept and set values", () => {
+  it("are version 8, so an app that would drop them refuses the file", () => {
+    const flow = newFlow("Values");
+    const step = { ...newNode("run-request"), keeps: [{ id: "k", name: "city", path: "$.city" }] } as FlowNode;
+    const file = (nodes: FlowNode[]) => JSON.parse(toWorkspaceFile([], [], { flows: [{ ...flow, nodes }] })) as { version: number };
+    expect(file([step]).version).toBe(8);
+    expect(file([{ ...newNode("run-request"), takes: [{ name: "a", value: "b" }] } as FlowNode]).version).toBe(8);
+    expect(file([newNode("run-request")]).version).toBe(4);
   });
 });

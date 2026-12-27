@@ -5,6 +5,7 @@ import { nodeLabel, type RequestLookup } from "./flows";
 import { parseCsv } from "../csv";
 import { scheduleProblem } from "./schedule";
 import { checkCaptureLabel, checkCapturePath } from "../capture";
+import { checkKeepPath, checkValueName, MAX_FLOW_KEEPS, MAX_FLOW_TAKES, nodeCanRepeat, nodeReadVars } from "./values";
 import { MULTI_WIRE_OUTPUTS, NODE_OUTPUTS, type Flow, type FlowNode } from "./types";
 
 export interface FlowProblem {
@@ -101,12 +102,72 @@ export function validateFlow(flow: Flow, suites: TestSuite[], findRequest: Reque
     entry = starts[0];
   }
 
+  const items = { suites, requests: [], findRequest };
+  const readsByNode = flow.nodes.some((n) => n.type === "run-request" && (n.keeps?.length ?? 0) > 0)
+    ? new Map(flow.nodes.map((n) => [n.id, nodeReadVars(n, items)]))
+    : null;
+
   for (const node of flow.nodes) {
     for (const message of itemProblems(node, suites, findRequest, options.environmentIds)) problems.push({ level: "error", nodeId: node.id, message });
     if (node.type === "run-request") {
       for (const a of node.assertions ?? []) {
         if (!a.enabled || !NEEDS_ASSERTION_PROPERTY.has(a.source) || a.property.trim() !== "") continue;
         problems.push({ level: "warning", nodeId: node.id, message: a.source === "json" ? "A check has no JSON path, so it will fail. Enter one or turn the check off." : "A check has no header name, so it will fail. Enter one or turn the check off." });
+      }
+      if ((node.keeps?.length ?? 0) > MAX_FLOW_KEEPS) {
+        problems.push({ level: "error", nodeId: node.id, message: `A step can keep at most ${MAX_FLOW_KEEPS} values.` });
+      }
+      if ((node.takes?.length ?? 0) > MAX_FLOW_TAKES) {
+        problems.push({ level: "error", nodeId: node.id, message: `A step can set at most ${MAX_FLOW_TAKES} values.` });
+      }
+      const seenKeeps = new Set<string>();
+      const dupKeeps = new Set<string>();
+      // Asked only when nothing else reads a name: it walks the wires.
+      let repeats: boolean | undefined;
+      const repeatSelf = () => (repeats ??= nodeCanRepeat(flow, node.id));
+      for (const k of node.keeps ?? []) {
+        const name = k.name.trim();
+        const nameProblem = checkValueName(k.name);
+        const pathProblem = checkKeepPath(k.path);
+        if (nameProblem) problems.push({ level: "error", nodeId: node.id, message: `Kept value: ${nameProblem}` });
+        if (pathProblem) problems.push({ level: "error", nodeId: node.id, message: `Kept value${name ? ` "${name}"` : ""}: ${pathProblem}` });
+        if (name) {
+          if (seenKeeps.has(name)) {
+            if (!dupKeeps.has(name)) {
+              dupKeeps.add(name);
+              problems.push({ level: "error", nodeId: node.id, message: `Variable "${name}" is kept more than once on this step.` });
+            }
+          } else {
+            seenKeeps.add(name);
+            if (readsByNode) {
+              let used = false;
+              for (const [otherId, reads] of readsByNode) {
+                if ((reads.dynamic || reads.names.has(name)) && (otherId !== node.id || repeatSelf())) {
+                  used = true;
+                  break;
+                }
+              }
+              if (!used) {
+                problems.push({ level: "warning", nodeId: node.id, message: `Kept variable "${name}" is not used by any step in this flow.` });
+              }
+            }
+          }
+        }
+      }
+      const seenTakes = new Set<string>();
+      const dupTakes = new Set<string>();
+      for (const t of node.takes ?? []) {
+        const name = t.name.trim();
+        const nameProblem = checkValueName(t.name);
+        if (nameProblem) problems.push({ level: "error", nodeId: node.id, message: `Set for this step: ${nameProblem}` });
+        else if (seenTakes.has(name)) {
+          if (!dupTakes.has(name)) {
+            dupTakes.add(name);
+            problems.push({ level: "error", nodeId: node.id, message: `Variable "${name}" is set more than once for this step.` });
+          }
+        } else {
+          seenTakes.add(name);
+        }
       }
     }
     if (node.type === "run-case") {

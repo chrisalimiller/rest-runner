@@ -16,6 +16,7 @@ import { TestRunExplorer } from "../testing/TestRunExplorer";
 import type { Environment } from "../../lib/environments";
 import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
 import { formatDateTime, formatTime } from "../../lib/format";
+import { shortNote } from "../../lib/flows/values";
 
 interface Props {
   currentEnvironment: Environment | undefined;
@@ -61,7 +62,7 @@ function StepDetail({ step, onOpenChild }: { step: FlowStep; onOpenChild: () => 
       {step.notes.length > 0 && (
         <ul className="flow-report-notes small">
           {step.notes.map((n, i) => (
-            <li key={i}>{n}</li>
+            <li key={i}>{shortNote(mask(n))}</li>
           ))}
         </ul>
       )}
@@ -72,7 +73,7 @@ function StepDetail({ step, onOpenChild }: { step: FlowStep; onOpenChild: () => 
             {step.attempts.map((a, i) => (
               <li key={i} className={a.passed ? "tone-ok" : "tone-bad"}>
                 {a.passed ? "passed" : "failed"} · {formatMs(a.durationMs)}
-                {a.reason ? ` · ${a.reason}` : ""}
+                {a.reason ? ` · ${mask(a.reason)}` : ""}
               </li>
             ))}
           </ol>
