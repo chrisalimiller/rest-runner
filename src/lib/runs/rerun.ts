@@ -261,11 +261,14 @@ export function planRerun(
 
       const primaryPrepared = prepareRows(primaryEntries);
       const sendCount = primaryPrepared.usable.length;
+      // A stopped run saved only the rows it sent, so "all" of them would not be all of the file.
+      const total = Math.max(csvRun.totalRows, entries.length);
+      const some = total > entries.length;
       const primaryLabel =
         failedEntries.length > 0
           ? `Run ${sendCount} failed ${sendCount === 1 ? "row" : "rows"}`
-          : primaryPrepared.blocked.length > 0
-            ? `Run ${sendCount} of ${entries.length} rows`
+          : primaryPrepared.blocked.length > 0 || some
+            ? `Run ${sendCount} of ${total} rows`
             : "Run again";
       const primaryAsk =
         failedEntries.length > 0
@@ -341,8 +344,8 @@ export function planRerun(
         if (allPrepared.usable.length > 0) {
           secondary = {
             label:
-              allPrepared.blocked.length > 0
-                ? `Run ${allPrepared.usable.length} of ${entries.length} rows`
+              allPrepared.blocked.length > 0 || some
+                ? `Run ${allPrepared.usable.length} of ${total} rows`
                 : `Run all ${allPrepared.usable.length} rows`,
             askWhat: `Run ${allPrepared.usable.length} ${allPrepared.usable.length === 1 ? "request" : "requests"}`,
             buildJob: () => buildCsvJob(allPrepared.usable, false),
