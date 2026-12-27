@@ -1,3 +1,4 @@
+// What review 12 proved at the edges of a sheet: a secret as a column name, a short value that is not saved, and the rows of a duplicate.
 import { collections, environments, expect, request, saved, test } from "../check";
 import { csvRuns } from "../runs";
 import { addRows, at, count, csvFile, grid, openAnswer, sendRows } from "../sheet";
