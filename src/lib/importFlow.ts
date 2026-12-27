@@ -1,4 +1,4 @@
-import { countRequests, type Collection } from "./collections";
+import { countRequests, listRequests, type Collection } from "./collections";
 import { defaultEnvColor, newEnvironment, type Environment } from "./environments";
 import { describeKept, idsIn, landCarried, landNodes, linkImportedFlow, linkImportedSuite, linkImportedTool, mergeNodes, newFileIds, usesOf, type ExportedRequest, type FileIds } from "./library/importLinks";
 import { settleLinks, type Settled } from "./library/links";
@@ -6,7 +6,7 @@ import { requestFinder, resolveCase } from "./testing/caseRequest";
 import { differingParts } from "./testing/requestSame";
 import type { ImportedSuite } from "./testing/suites";
 import type { SavedSuite } from "./testing/types";
-import { readRestRunnerFile, type Workspace } from "./workspace";
+import { landedSheets, readRestRunnerFile, type Workspace } from "./workspace";
 import { arriveTool, lostLockNote } from "./tools/environment";
 import { newId } from "./ids";
 import {
@@ -27,6 +27,7 @@ import type { Flow } from "./flows/types";
 import { readToolsShare } from "./tools/toolsFile";
 import { isDefinedIn, needsOfTool, sampleLookup, type ToolNeed, type ToolSample } from "./tools/toolsShare";
 import type { LookupRecord, Tool } from "./tools/types";
+import { describeLanded, type FileSheet } from "./sheet/sheetFile";
 
 /**
  * The unified Import dialog's logic: find what is in each file (`scanText`), work out what each choice
@@ -67,6 +68,8 @@ export interface ImportItem {
   sample?: ToolSample;
   /** Certificate rules from a workspace file (applied by the caller; they have no names to clash). */
   certificates?: unknown[];
+  /** The rows in its file, by the ids that requests have there. */
+  sheets?: FileSheet[];
 }
 
 export interface ScannedFile {
@@ -137,6 +140,7 @@ export function scanText(file: string, text: string, keyPrefix = file): ScannedF
       const certs = Array.isArray(obj.certificates) ? obj.certificates : [];
       if (certs.length > 0) items.push({ ...b(), kind: "certificates", name: "Certificate rules", detail: plural(certs.length, "rule"), certificates: certs });
       if (items.length === 0) return fail("This REST Runner file has nothing to import.");
+      if (ws.sheets?.length) for (const item of items) item.sheets = ws.sheets;
       return { file, format: "REST Runner file", items };
     }
 
@@ -298,6 +302,8 @@ export interface ImportOutcome {
   samples: LookupRecord[];
   /** Cases that were here and lost their saved request to a replaced collection. Undo links them again. */
   settled: Settled[];
+  /** Rows that came along, by the request they belong to now. */
+  sheets: Map<string, FileSheet>;
 }
 
 function mergeEnvironment(existing: Environment, incoming: Environment): Environment {
@@ -593,7 +599,22 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
       return chosen === null ? arriveTool(t, ws.environments, environmentIds) : { ...t, settings: { ...t.settings, environment: { kind: "locked", environmentId: chosen } } };
     }),
   };
-  return { workspace: ws, importedEnvironments, unlocked, clashes, unresolved, lines, warnings, counts, samples, settled: linked.settled };
+  const sheets = landedRows(ws.collections, choices, files);
+  const rows = describeLanded([...sheets].map(([id, s]) => [requestFinder(ws.collections)(id)!.name, s]));
+  lines.push(...rows.lines);
+  rows.warnings.forEach(warn);
+  return { workspace: ws, importedEnvironments, unlocked, clashes, unresolved, lines, warnings, counts, samples, settled: linked.settled, sheets };
+}
+
+/** Rows go with their request, wherever its collection landed. */
+function landedRows(collections: Collection[], choices: readonly ImportChoice[], files: ReadonlyMap<string, FileLanding>): Map<string, FileSheet> {
+  const here = new Set(listRequests(collections).map((r) => r.request.id));
+  const out = new Map<string, FileSheet>();
+  for (const [key, { ids }] of files) {
+    const sheets = choices.find(({ item }) => (item.fileKey ?? item.file) === key)?.item.sheets ?? [];
+    for (const [id, sheet] of landedSheets(sheets, ids)) if (here.has(id)) out.set(id, sheet);
+  }
+  return out;
 }
 
 /** Sets the same resolution on every checked, clashing item that has none (the "apply to all clashes" shortcut). */

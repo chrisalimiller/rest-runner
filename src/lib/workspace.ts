@@ -30,6 +30,7 @@ import type { RequestDef } from "./types";
 import { flowUsesCaptures, flowUsesLoopFeatures } from "./flows/loopRows";
 import { flowUsesValues } from "./flows/values";
 import { assertFileVersionReadable, containsGraphql } from "./graphql";
+import { cleanFileSheets, type FileSheet } from "./sheet/sheetFile";
 
 /** Versions 5, 6, 7 and 8 add GraphQL, CSV Loop settings, response capture, and cases that link to a saved request. */
 const WORKSPACE_FILE_VERSION = 8;
@@ -55,6 +56,8 @@ export interface WorkspaceFile {
   toolsVersion?: Exclude<ToolsVersion, 1>;
   /** Certificate rules, without key material unless the export included the files. Version 4 and later. */
   certificates?: ExportedCertificate[];
+  /** The rows of requests that have some. Version 8. */
+  sheets?: FileSheet[];
 }
 
 /** Everything a workspace file holds. */
@@ -77,7 +80,7 @@ export function exportEnvironments(environments: Environment[], includeSecrets: 
 export function toWorkspaceFile(
   collections: Collection[],
   environments: Environment[],
-  options: { includeSecrets?: boolean; suites?: SavedSuite[]; flows?: Flow[]; tools?: Tool[]; certificates?: ExportedCertificate[] } = {},
+  options: { includeSecrets?: boolean; suites?: SavedSuite[]; flows?: Flow[]; tools?: Tool[]; certificates?: ExportedCertificate[]; sheets?: FileSheet[] } = {},
 ): string {
   const includeSecrets = options.includeSecrets ?? false;
   if (!includeSecrets) {
@@ -103,6 +106,7 @@ export function toWorkspaceFile(
     ...(options.tools?.length && toolsVersionNeeded(options.tools) > 1 ? { toolsVersion: toolsVersionNeeded(options.tools) as Exclude<ToolsVersion, 1> } : {}),
     ...(options.certificates?.length ? { certificates: options.certificates } : {}),
   };
+  if (options.sheets?.length) Object.assign(file, { version: WORKSPACE_FILE_VERSION, sheets: options.sheets } satisfies Partial<WorkspaceFile>);
   return JSON.stringify(file, null, 2);
 }
 
@@ -118,6 +122,8 @@ export interface ImportResult {
 export interface WorkspaceImport extends Workspace {
   /** Things in a Postman file that could not be carried over. */
   warnings?: string[];
+  /** Rows by the request they belong to now. `writeWorkspace` puts them there. */
+  sheets?: Map<string, FileSheet>;
   /** What changed, as [added, updated] pairs. */
   counts: { collections: [number, number]; environments: [number, number]; suites: [number, number]; flows: [number, number]; tools: [number, number]; requests: [number, number] };
 }
@@ -244,6 +250,7 @@ export function importWorkspace(text: string, current: Workspace): WorkspaceImpo
     suites: suites.list,
     flows: flows.list,
     tools: tools.list,
+    sheets: landedSheets(cleanFileSheets(data.sheets), ids),
     counts: {
       ...counts,
       collections: [base.added - envCount[0], base.replaced - envCount[1]],
@@ -255,7 +262,14 @@ export function importWorkspace(text: string, current: Workspace): WorkspaceImpo
   };
 }
 
+/** The file's rows by the id each request got here. Those of a request that did not come along are left out. */
+export function landedSheets(sheets: readonly FileSheet[], ids: FileIds): Map<string, FileSheet> {
+  return new Map(sheets.flatMap((s) => (ids.requests.has(s.requestId) ? [[ids.requests.get(s.requestId)!, s] as const] : [])));
+}
+
 interface FileContents {
+  /** Rows, by the ids in the file. */
+  sheets?: FileSheet[];
   collections: Collection[];
   environments: Environment[];
   suites: ImportedSuite[];
@@ -273,7 +287,7 @@ function readWorkspaceFile(data: Record<string, unknown>): FileContents {
   assertToolsVersionReadable(data.toolsVersion);
   const { collections, environments } = importCollectionsAndEnvironments(data, [], [], newFileIds());
   // Read against the file itself first, so that a case sends what it sent there, whatever happens to its collection here.
-  return { collections, environments, suites: cleanImportedSuites(data.suites, requestFinder(collections)), flows: cleanImportedFlows(data.flows), tools: cleanImportedTools(data.tools), requests: [] };
+  return { collections, environments, suites: cleanImportedSuites(data.suites, requestFinder(collections)), flows: cleanImportedFlows(data.flows), tools: cleanImportedTools(data.tools), requests: [], sheets: cleanFileSheets(data.sheets) };
 }
 
 export function readRestRunnerFile(text: string): FileContents {

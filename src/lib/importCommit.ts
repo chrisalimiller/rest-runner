@@ -1,14 +1,16 @@
 import { loadCertificates, saveCertificates } from "./certificates";
 import { describeCertificateImport, importCertificates } from "./certificatesFile";
 import { loadEnvironments, type Environment } from "./environments";
+import { locate } from "./collections";
 import { canImport, computeImport, type ImportChoice, type ImportOutcome } from "./importFlow";
 import { libraryStore, maskAnswers, type LibraryState } from "./library/libraryStore";
 import { relinkSettled, settleLinks } from "./library/links";
 import { reinsert } from "./listUndo";
 import { requireStoredWrites } from "./pendingWrites";
 import { holdSecrets, readKeychain } from "./secretStore";
+import type { LandedSheets } from "./sheet/sheetStore";
 import { deleteLookups, saveLookup } from "./tools/lookupStore";
-import { readWorkspace, replaceEnvironments, writeWorkspace } from "./workspaceStore";
+import { landFileSheets, readWorkspace, replaceEnvironments, writeWorkspace } from "./workspaceStore";
 
 export interface CommittedImport {
   outcome: ImportOutcome;
@@ -84,6 +86,7 @@ export async function commitImport(choices: readonly ImportChoice[]): Promise<Co
   // Cases that only lost their request to the import are linked again, which keeps an edit made since. Their suites were not imported.
   const lostRequest = new Set(outcome.settled.map((x) => x.suiteId));
   const suitesBefore = before.suites.map((s) => (lostRequest.has(s.id) ? landed.suites.find((x) => x.id === s.id)! : s));
+  let rows: LandedSheets | undefined;
   const undo = () => {
     const revert = (now: LibraryState): LibraryState => {
       const collections = revertList(collectionsBefore, landed.collections, now.collections);
@@ -103,12 +106,17 @@ export async function commitImport(choices: readonly ImportChoice[]): Promise<Co
     };
     if (!libraryStore.update(revert, { also }).stored) return false;
     environments?.release();
+    rows?.undo((id) => locate(libraryStore.get().collections, id) !== null);
     saveCertificates(certificatesBefore);
     if (sampleIds.length > 0) void deleteLookups(sampleIds).catch(() => {});
     return true;
   };
   let certificates: string | null = null;
   try {
+    if (outcome.sheets.size > 0) {
+      rows = await landFileSheets(outcome.sheets);
+      if (!(await rows.stored)) throw new Error("there is no room for its rows on this computer");
+    }
     // Sample answers of an imported tool become its saved lookup, so its blocks show something before the first real one.
     for (const record of outcome.samples) await saveLookup(record);
     const rules = choices.filter((c) => c.checked && c.item.kind === "certificates").flatMap((c) => c.item.certificates ?? []);
