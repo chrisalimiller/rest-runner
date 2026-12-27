@@ -116,7 +116,7 @@ An import that replaces a collection also replaces the rows of its requests, or 
 | Preview of the first three rows | Open any row: it shows what will be sent |
 | Options | One line under the rows, with **Change** |
 | Tiles with done, passed, failed and time | Above the rows. The average time is in the run report |
-| Re-run failed, with the request of that run | **Send failed rows again** sends the request and values as they are now. **Run 3 failed rows** in Runs sends the values and options of that run |
+| Re-run failed, with the request of that run | **Send failed rows again** uses the current request and row values. **Run 3 failed rows** in Runs uses the saved row values and options with the current request. Runs only uses the saved request if the original has been deleted |
 | Capture response values | Click a value, or **Change** |
 | Export script | **Export › Script…** |
 | Open in run explorer | **Export › Run report…** |
@@ -204,13 +204,12 @@ Runs are [kept for 30 days](data-and-storage.md#what-is-saved-and-where), and th
 **Compare with…** (in the run explorer) shows what changed between this run and another saved run, for example before and after a deploy.
 
 1. Pick the baseline in **Compare this run with**. The list holds other saved runs of the same request first (matched by request, or by method, URL and name for older runs), then runs of a different request that used the same CSV (same contents or file name). Within each group, runs over the same CSV data come first, and one of them is suggested. With no other candidate you see a message instead; send the rows again and come back.
-2. Rows are matched by **row number**. If the two runs used different CSV data, or it is not known because one was saved by an older version, the first note above the results says so. Notes also appear for different row counts, a different URL, or a run that did not finish. Rows that exist in only one run are listed as **New row** or **Not in this run**.
+2. Runs from the same sheet match each row even after a move or edit. Reopening the same CSV matches by row number when the rows have new identities. Replacing the sheet with different rows leaves those rows unmatched. Older CSV runs match by row number, and a note explains when the data differs or is unknown. Notes also appear for different row counts, a different URL, or a run that did not finish. Rows that exist in only one run are listed as **New row** or **Not in this run**.
 3. The summary shows passed, failed, average, median and 95th percentile time in this run, each with the change from the baseline (green is better, red is worse).
 4. The table lists only rows that changed, with the filters **All changes**, **Regressions**, **Fixes** and **Slower**:
    - **Regression**: passed before and fails now, or the status class got worse (for example 4xx to 5xx).
    - **Fix**: failed before and passes now, or the status class got better.
    - **Slower**: at least 50% and at least 100 ms longer than the baseline. Both conditions must hold, so a 10 ms call becoming 90 ms is not flagged.
-   - Rows are matched by the row of the sheet, also after it was moved or edited. When the same file was loaded again they are matched by row number. When other rows took their place they are not matched, and the page says so.
    - Status classes are compared, not exact codes, so 200 to 201 is not a change.
 5. Click a row (or use the up and down arrow keys) to see the two calls side by side, with a field-by-field table of changed JSON response fields above them. The field table is skipped when a body is not JSON or when either saved response was cut short (the 1 MB limit); the full bodies are still in each side's Response tab.
 
