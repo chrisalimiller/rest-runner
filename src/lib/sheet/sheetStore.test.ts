@@ -211,6 +211,49 @@ describe("the request goes, and comes back", () => {
     expect([isSheet("draft"), isSheet("gone")]).toEqual([true, false]);
   });
 
+  it("keeps rows when collections have a dropped entry, when tabs are of an unknown version, or when a legacy draft holds them", async () => {
+    editSheet("r", filled(2));
+    editSheet("draft-v3", filled(1));
+    editSheet("legacy", filled(1));
+    await sheetsSaved();
+
+    // Malformed request in collections that cleanCollections drops: delete nothing.
+    const raw = JSON.parse(data.get("rest-runner.collections")!);
+    raw[0].items[0].request.method = "QUERY";
+    data.set("rest-runner.collections", JSON.stringify(raw));
+    await restart();
+    expect(isSheet("r")).toBe(true);
+
+    // Restore valid collections, store an unrecognized tab version (v3 nested shape): delete nothing.
+    library("r", "other");
+    data.set("rest-runner.tabs", JSON.stringify({ v: 3, activeId: "t1", tabs: [{ kind: "request", tab: { id: "t1", def: { id: "draft-v3" } } }] }));
+    await restart();
+    expect(isSheet("draft-v3")).toBe(true);
+
+    // Beta-library v2 tabs keep request tabs and ignore suite/flow/tool item tabs.
+    data.set(
+      "rest-runner.tabs",
+      JSON.stringify({
+        v: 2,
+        activeId: "t1",
+        tabs: [
+          { id: "t1", def: { id: "draft-v3" } },
+          { id: "suite:s1", kind: "suite", itemId: "s1" },
+        ],
+      }),
+    );
+    await restart();
+    expect([isSheet("draft-v3"), isSheet("legacy")]).toEqual([true, false]);
+
+    // Legacy single draft key is kept when rest-runner.tabs is absent.
+    editSheet("legacy", filled(1));
+    await sheetsSaved();
+    data.delete("rest-runner.tabs");
+    data.set("rest-runner.draft", JSON.stringify({ ...newRequest(), id: "legacy" }));
+    await restart();
+    expect(isSheet("legacy")).toBe(true);
+  });
+
   it("a duplicate gets a copy of its own, also of rows that are not read yet, and in a folder", async () => {
     editSheet("r", filled(2));
     await sheetsSaved();

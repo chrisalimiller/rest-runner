@@ -1,6 +1,6 @@
 import type { BatchOptions } from "../batch";
 import { loadRequestCaptures, type CaptureRule } from "../capture";
-import { COLLECTIONS_KEY, listRequests, loadCollections, locate, takeCopySource } from "../collections";
+import { cleanCollections, COLLECTIONS_KEY, listRequests, locate, takeCopySource } from "../collections";
 import { isFull } from "../idb";
 import { libraryStore } from "../library/libraryStore";
 import { knownSecrets, rememberSecrets, TABS_KEY } from "../redactStorage";
@@ -317,10 +317,44 @@ async function removeSheet(id: string): Promise<void> {
  */
 function requestsHere(): Set<string> | null {
   try {
-    if (!Array.isArray(JSON.parse(readText(COLLECTIONS_KEY) ?? ""))) return null;
-    const tabs = JSON.parse(readText(TABS_KEY) ?? "{}") as { tabs?: { def?: { id?: string } }[]; closed?: { def?: { id?: string } }[] };
-    const inTabs = [...(tabs.tabs ?? []), ...(tabs.closed ?? [])].flatMap((t) => t?.def?.id ?? []);
-    return new Set([...listRequests(loadCollections()).map((r) => r.request.id), ...inTabs]);
+    const rawCollections: unknown = JSON.parse(readText(COLLECTIONS_KEY) ?? "");
+    if (!Array.isArray(rawCollections)) return null;
+    const countNodes = (items: unknown): number => {
+      if (!Array.isArray(items)) return -1;
+      let total = 0;
+      for (const item of items) {
+        total += 1;
+        if (isPlainObject(item) && item.items !== undefined) {
+          const inner = countNodes(item.items);
+          if (inner < 0) return -1;
+          total += inner;
+        }
+      }
+      return total;
+    };
+    const cleaned = cleanCollections(rawCollections);
+    if (countNodes(rawCollections) !== countNodes(cleaned)) return null;
+
+    const inTabs: string[] = [];
+    const tabsRaw = readText(TABS_KEY);
+    if (tabsRaw === null) {
+      const draftRaw = readText("rest-runner.draft");
+      if (draftRaw !== null) {
+        const draft: unknown = JSON.parse(draftRaw);
+        if (isPlainObject(draft) && typeof draft.id === "string") inTabs.push(draft.id);
+      }
+    } else {
+      const tabs: unknown = JSON.parse(tabsRaw);
+      if (!isPlainObject(tabs) || !Array.isArray(tabs.tabs)) return null;
+      if ("v" in tabs && tabs.v !== 1 && tabs.v !== 2) return null;
+      if (tabs.closed !== undefined && !Array.isArray(tabs.closed)) return null;
+      for (const t of [...tabs.tabs, ...(tabs.closed ?? [])]) {
+        if (isPlainObject(t) && isPlainObject(t.def) && typeof t.def.id === "string") inTabs.push(t.def.id);
+        else if (isPlainObject(t) && typeof t.kind === "string" && typeof t.itemId === "string") continue;
+        else return null;
+      }
+    }
+    return new Set([...listRequests(cleaned).map((r) => r.request.id), ...inTabs, ...opened.keys()]);
   } catch {
     return null;
   }
@@ -395,11 +429,11 @@ async function start(): Promise<void> {
   const here = requestsHere();
   const gone = here ? all.filter((h) => !here.has(h.requestId)).map((h) => h.requestId) : [];
   for (const head of all) if (!gone.includes(head.requestId)) heads.set(head.requestId, head);
+  // The next start tries again.
+  await deleteSheets(db, gone).catch(() => {});
   ready = true;
   toWithhold = load<boolean>(TO_WITHHOLD_KEY, false);
   stops = [followLibrary(), followSecrets()];
-  // The next start tries again.
-  void deleteSheets(db, gone).catch(() => {});
   void withholdSecrets();
 }
 
