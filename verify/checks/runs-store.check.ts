@@ -9,6 +9,8 @@ const listed = async (app: App, count: number) => {
   await expect(await app.earlierRuns()).toHaveCount(count);
   await app.page.keyboard.press("Escape");
 };
+/** A suite without a saved run has no list to open. */
+const noneListed = (app: App) => expect(app.root.getByRole("button", { name: "Earlier runs" })).toHaveCount(0);
 const lastRun = (app: App) => app.root.getByRole("complementary", { name: "Last run" });
 
 async function runSuite(app: App) {
@@ -101,13 +103,13 @@ test("runs past 30 days go at the start, and Settings shows and clears the rest"
   await expect(block).toContainText("in 26 runs");
   await clear.click();
   await app.page.keyboard.press("Escape");
-  await listed(app, 0);
+  await noneListed(app);
   // Gone for good once the notice is.
   await expect(app.page.getByText("Cleared 26 runs")).toHaveCount(0, { timeout: 15_000 });
   await app.start();
   await expect(app.root.getByRole("button", { name: "Run suite" })).toBeVisible();
   expect(await everyStoredByte(app.page)).not.toContain("copy-");
-  await listed(app, 0);
+  await noneListed(app);
 });
 
 for (const theme of ["light", "dark"] as const) {

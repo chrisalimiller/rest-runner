@@ -162,7 +162,7 @@ const reaches = async (page: Page, targets: Locator[]) => {
 
 test("R08-U33: the sidebar's actions and Remove assertion are 24px targets that do not overlap", async ({ app }) => {
   await app.open(seed);
-  const actions = ["New", "Import", "Export"].map((name) => app.sidebar.getByRole("button", { name, exact: true }));
+  const actions = ["New", "Import", "Library menu"].map((name) => app.sidebar.getByRole("button", { name, exact: true }));
   await reaches(app.page, [...actions, app.page.locator(".sb-sidebar"), ...(await app.root.getByRole("button", { name: "Remove assertion" }).all())]);
   await app.page.setViewportSize({ width: 800, height: 700 });
   await app.showSidebar();

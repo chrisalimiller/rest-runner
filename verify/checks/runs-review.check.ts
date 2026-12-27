@@ -10,6 +10,8 @@ const listed = async (app: App, count: number) => {
   await expect(await app.earlierRuns()).toHaveCount(count);
   await app.page.keyboard.press("Escape");
 };
+/** A suite without a saved run has no list to open. */
+const noneListed = (app: App) => expect(app.root.getByRole("button", { name: "Earlier runs" })).toHaveCount(0);
 const openReport = (app: App) => app.root.getByRole("complementary", { name: "Last run" }).getByRole("button", { name: /Open report/ });
 async function runSuite(app: App) {
   await app.root.getByRole("button", { name: "Run suite" }).click();
@@ -82,7 +84,7 @@ test("Undo of Clear brings every run back and keeps the one saved meanwhile", as
   const block = await settings(app);
   await block.getByRole("button", { name: "Clear saved runs" }).click();
   await app.page.keyboard.press("Escape");
-  await listed(app, 0);
+  await noneListed(app);
   await runSuite(app);
   await listed(app, 1);
   await app.page.getByRole("button", { name: "Undo" }).click();
