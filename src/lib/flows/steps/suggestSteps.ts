@@ -73,7 +73,15 @@ export function suggestSteps(text: string, items: FlowItems, context?: StepSugge
   for (const suite of items.suites) {
     add({ kind: "suite", label: `Run suite ${suite.name}`, suiteId: suite.id }, suite.name, `Run suite ${suite.name}`);
   }
-  const suggestions = matches.sort((a, b) => b.score - a.score).slice(0, limit).map(({ suggestion }) => suggestion);
+  // Before anything is typed, a few saved requests and suites lead, so the list shows what there is to run.
+  const ranked = query
+    ? matches.sort((a, b) => b.score - a.score)
+    : [
+        ...matches.filter((m) => m.suggestion.kind === "request").slice(0, 5),
+        ...matches.filter((m) => m.suggestion.kind === "suite").slice(0, 2),
+        ...matches.filter((m) => m.suggestion.kind === "step"),
+      ];
+  const suggestions = ranked.slice(0, limit).map(({ suggestion }) => suggestion);
   if (!context || !suggestions.some((suggestion) => suggestion.kind === "request")) return suggestions;
 
   const model = readSteps(context.flow);

@@ -93,11 +93,34 @@ export function StepComposer({
   }, [autoFocus, locked]);
 
   const context = useMemo(() => ({ flow, afterNodeId, envVars }), [flow, afterNodeId, envVars]);
-  const suggestions = useMemo(() => (open ? suggestSteps(query, items, context, 10) : []), [open, query, items, context]);
+  const suggestions = useMemo(() => (open ? suggestSteps(query, items, context, 15) : []), [open, query, items, context]);
 
   useEffect(() => {
     setActiveIndex(0);
   }, [query, suggestions.length]);
+
+  // Leaving by a click closes the list only when the button is up again: closing moves the page, and the click would miss.
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (!open) return;
+    const down = () => (pressed.current = true);
+    const up = () => (pressed.current = false);
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      pressed.current = false;
+    };
+  }, [open]);
+
+  // The list opens in the page under the box, so it is brought into view, as is the choice the arrows are on.
+  const listRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.scrollIntoView({ block: "nearest" });
+    document.getElementById(`${listId}-${activeIndex}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, activeIndex, suggestions.length, listId]);
 
   const updateQuery = (next: string) => {
     setQuery(next);
@@ -363,7 +386,10 @@ export function StepComposer({
     <div
       className="step-composer-wrap"
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        if (!pressed.current) return setOpen(false);
+        // After the click that follows the release.
+        window.addEventListener("pointerup", () => window.setTimeout(() => setOpen(false)), { once: true });
       }}
     >
       <div className="step-composer-box">
@@ -410,7 +436,7 @@ export function StepComposer({
         )}
       </div>
       {open && !locked && (
-        <ul id={listId} className="step-suggestions" role="listbox" aria-label="Step suggestions">
+        <ul ref={listRef} id={listId} className="step-suggestions" role="listbox" aria-label="Step suggestions">
           {suggestions.length === 0 ? (
             <li className="step-suggestions-empty">No matching step, request or suite.</li>
           ) : (
