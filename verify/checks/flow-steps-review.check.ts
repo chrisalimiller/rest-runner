@@ -160,3 +160,30 @@ test("a cleared schedule time keeps the saved time and says what is missing", as
   await expect(editor(app)).toContainText("Enter a time.");
   expect((await stored(app)).nodes[1]).toMatchObject({ schedule: { kind: "daily", time: "22:30" } });
 });
+
+const waits = (...ms: number[]) =>
+  flowOf(
+    ms.map((m, i): FlowNode => ({ id: `w${i}`, type: "wait", position: at, ms: m })),
+    ms.map((_, i) => [i ? `w${i - 1}` : "start", "next", `w${i}`]),
+  );
+const waitsOf = async (app: App) => (await stored(app)).nodes.flatMap((n) => (n.type === "wait" ? [n.ms] : []));
+const add = async (app: App, text: string) => {
+  const box = app.root.getByRole("combobox", { name: "What happens next?" });
+  await box.fill(text);
+  await box.press("Enter");
+};
+
+test("Undo changes nothing in Steps while the flow runs: button, keys and notice", async ({ app }) => {
+  await open(app, [waits(3000, 2000, 1000)]);
+  await step(app, 3).focus();
+  await app.page.keyboard.press("Delete");
+  await expect.poll(() => waitsOf(app)).toEqual([3000, 2000]);
+  await head(app).getByRole("button", { name: /^Run/ }).click();
+  await expect(step(app, 1)).toContainText("Running");
+  await expect(head(app).getByRole("button", { name: "Undo" })).toBeDisabled();
+  await step(app, 1).focus();
+  await app.page.keyboard.press("Control+z");
+  await expect(head(app)).toContainText("The flow is running.");
+  await app.page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+  expect(await waitsOf(app)).toEqual([3000, 2000]);
+});
