@@ -103,6 +103,9 @@ test("your own row says when a value is empty where the environment has one", as
   await own.click();
   await app.page.keyboard.press("Control+Enter");
   await expect.poll(() => api.calls).toEqual(["GET /local/things?value="]);
+  await own.click();
+  await app.page.keyboard.press("Delete");
+  await expect(own).toHaveText("default");
 });
 
 test("one column with empty values is exported and read again as the same rows", async ({ app }, info) => {
@@ -115,3 +118,20 @@ test("one column with empty values is exported and read again as the same rows",
   await addRows(app, csvFile(text, "again.csv"));
   expect(await cells()).toEqual(had);
 });
+
+for (const theme of ["light", "dark"] as const)
+  for (const [width, height] of [[1280, 820], [900, 600]] as const)
+    test(`what a masked name and an emptied value look like, ${theme}, ${width}`, async ({ app }) => {
+      await app.page.setViewportSize({ width, height });
+      const item = saved(request("thing", "{{baseUrl}}/people/{{name}}?city={{city}}", { name: "Get person" }));
+      const vars = [...env.vars, { id: "a", key: "credential", value: "made-up-header-9138", enabled: true, secret: true }, { id: "b", key: "city", value: "Ripon", enabled: true }];
+      await app.open({ theme, collections: [{ ...collections[0], items: [item] }], environments: [{ ...env, vars }] });
+      await app.openItem("Get person");
+      await addRows(app, csvFile("name,city,made-up-header-9138\nann,Leeds,one\nbo,York,two\ncy,Bath,three"));
+      await grid(app).locator('.rs-own [data-col="1"]').dblclick();
+      await app.page.keyboard.press("Control+a");
+      await app.page.keyboard.press("Delete");
+      await app.page.keyboard.press("Enter");
+      await app.page.waitForTimeout(400);
+      await app.shot(`sheet-names-${theme}-${width}`);
+    });
