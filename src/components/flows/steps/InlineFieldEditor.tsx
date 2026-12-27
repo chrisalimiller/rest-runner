@@ -22,6 +22,7 @@ import { watch } from "../../../lib/runs/registry";
 import type { Vars } from "../../../lib/template";
 import { OP_LABELS, OPS_FOR_SOURCE, opNeedsValue, SOURCE_LABELS } from "../../../lib/testing/assertions";
 import type { AssertionOp, AssertionSource } from "../../../lib/testing/types";
+import { CsvTextBox } from "./CsvTextBox";
 import { newId } from "../../../lib/ids";
 
 export interface InlineEditTarget {
@@ -626,15 +627,7 @@ export function InlineFieldEditor({
           </div>
           <label className="step-inline-field">
             <span>CSV data</span>
-            <textarea
-              autoFocus
-              className="mono"
-              rows={3}
-              value={fields.text ?? ""}
-              aria-invalid={Boolean(error)}
-              spellCheck={false}
-              onChange={(e) => update("text", e.target.value, false)}
-            />
+            <CsvTextBox value={fields.text ?? ""} invalid={Boolean(error)} onChange={(text) => update("text", text, false)} />
           </label>
         </>
       )}

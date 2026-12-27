@@ -25,6 +25,7 @@ import type { Vars } from "../../../lib/template";
 import { PlayFilledIcon } from "../../shell/Icons";
 import { useToast } from "../../shell/Toast";
 import type { FlowRunView } from "../FlowRunPanel";
+import { CsvTextBox } from "./CsvTextBox";
 import { InlineFieldEditor, initialInlineFields } from "./InlineFieldEditor";
 import { StepComposer } from "./StepComposer";
 import { StepRow } from "./StepRow";
@@ -542,16 +543,12 @@ export function StepsView({
               </div>
               <label className="step-inline-field">
                 <span>CSV rows (first line is headers)</span>
-                <textarea
-                  autoFocus
-                  className="mono"
-                  rows={3}
+                <CsvTextBox
                   value={wrapCsvFields.text ?? ""}
                   placeholder={"id,name\n1,Ada\n2,Alan"}
-                  aria-invalid={Boolean(wrapCsvError)}
-                  spellCheck={false}
-                  onChange={(e) => {
-                    const next = { ...wrapCsvFields, text: e.target.value };
+                  invalid={Boolean(wrapCsvError)}
+                  onChange={(text) => {
+                    const next = { ...wrapCsvFields, text };
                     setWrapCsvFields(next);
                     setWrapCsvError(null);
                     setPromptFieldsSilent(flowId, next, null);

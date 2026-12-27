@@ -303,3 +303,15 @@ test("a click on a warning brings its step into view", async ({ app }) => {
   await expect(step(app, 46)).toBeInViewport();
   await expect(step(app, 46)).toBeFocused();
 });
+
+test("a long CSV is counted instead of put in a box that hangs", async ({ app }) => {
+  const text = `name\n${Array.from({ length: 20_000 }, (_, i) => `Person ${i}`).join("\n")}`;
+  await open(app, [inLoop({ name: "big.csv", text })]);
+  await step(app, 1).getByRole("button", { name: "big.csv" }).click();
+  const box = editor(app).getByRole("textbox", { name: "CSV data" });
+  await expect(box).toHaveValue("20,000 rows. Too long to edit here, load a file instead.");
+  await expect(box).toBeFocused();
+  await editor(app).locator("input[type=file]").setInputFiles(csv("small.csv", "name\nLeeds"));
+  await expect(box).toHaveValue("name\nLeeds");
+  expect((await stored(app)).nodes[1]).toMatchObject({ data: { name: "small.csv", text: "name\nLeeds" } });
+});
