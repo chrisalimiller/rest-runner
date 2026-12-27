@@ -148,9 +148,12 @@ async function everyView(app: App, visit: (name: string) => Promise<void>) {
   await root.getByRole("button", { name: "Look up", exact: true }).click();
   await expect(root.getByText("Ada").first()).toBeVisible();
   await visit("tools");
-  await root.getByRole("radio", { name: "Build" }).click();
+  await root.getByRole("button", { name: "Edit", exact: true }).click();
   await visit("tools-build");
-  await dialog("tools-connect", () => root.getByRole("button", { name: "Connect Person", exact: true }).click());
+  await dialog("tools-connect", async () => {
+    await root.locator(".build-block").first().click();
+    await app.page.getByRole("button", { name: "More", exact: true }).click();
+  });
 
   // Dialogs
   await app.section("Requests");
@@ -468,8 +471,8 @@ test("U24 U25 U28 hold in history rows, batch results, Undo notices, the empty F
 
   api.on("GET /production/people/1", { status: 500, json: { error: "down" } });
   await app.open(seed({ section: "tools", environment: "production", more: { "tools-mode": "build" } }));
-  await root.getByRole("button", { name: /^Run with sample/ }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Run with sample on Production" }).click();
+  await root.getByRole("button", { name: /^Look up/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Look up on Production" }).click();
   await root.getByRole("button", { name: /^(Retry|Run lookup again)$/ }).first().click();
   await expect(page.getByRole("dialog", { name: /on Production\?$/ })).toBeVisible();
   await visit("retry-question");

@@ -44,12 +44,12 @@ export function sampleOfRef(tool: Tool, call: ToolCall | undefined, state: Pick<
 /** The live sample line under a value that reads a list. */
 export function RefSample({ tool, call, state, path, list, format }: { tool: Tool; call: ToolCall | undefined; state: Pick<SessionState, "inputs" | "results">; path: string; list: ListRef | undefined; format?: FieldFormat }) {
   const s = sampleOfRef(tool, call, state, path, list, format);
-  if (!s) return <span className="small muted">Run with sample to see the value.</span>;
+  if (!s) return <span className="small muted">Look up to see the value.</span>;
   return (
     <span className={`small ref-sample ${s.ok ? "" : "tone-warn"}`} role="status">
       {s.ok ? (
         <>
-          <span className="muted">Sample: </span>
+          <span className="muted">From the answer: </span>
           {s.text}
         </>
       ) : (

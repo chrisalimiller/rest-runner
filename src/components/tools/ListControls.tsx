@@ -223,8 +223,8 @@ export function TransformEditor({ steps, items, onChange, label }: { steps: read
       </summary>
       <p className="small muted">Filter, sort, cut, group or add fields to {label} before anything reads it. Steps run in the order shown.</p>
       {steps.length > 0 && (
-        <p className={failing ? "small tone-bad cd-transform-result" : "small cd-transform-result"} role="status" aria-label={`Sample of ${label} after the steps`}>
-          {failing ? "A step below cannot run, so this list reads as empty until it is fixed." : items.length === 0 ? "Run with sample to see how many items are left." : summary}
+        <p className={failing ? "small tone-bad cd-transform-result" : "small cd-transform-result"} role="status" aria-label={`${label} after the steps`}>
+          {failing ? "A step below cannot run, so this list reads as empty until it is fixed." : items.length === 0 ? "Look up to see how many items are left." : summary}
         </p>
       )}
       {steps.length > 0 && (

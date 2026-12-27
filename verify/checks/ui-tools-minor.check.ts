@@ -20,7 +20,7 @@ test("a quarter-width error card in Build shows the whole Run lookup again label
   api.on("GET /local/people/7", { status: 404, json: { error: "Person not found" } });
   await app.page.setViewportSize({ width: 1280, height: 820 });
   await app.open({ section: "tools", theme: "light", tools: [tool], more: { "tool-open": tool.id, "tools-mode": "build" } });
-  await app.root.getByRole("button", { name: "Run with sample", exact: true }).click();
+  await app.root.getByRole("button", { name: "Look up", exact: true }).click();
   const button = app.root.getByRole("button", { name: "Run lookup again" }).first();
   await expect(button).toBeVisible();
   await app.shot("build-quarter-cards");
@@ -42,7 +42,7 @@ test("the keyboard is never behind an open production question", async ({ app })
   const second: Tool = { ...tool, id: "second", name: "Second tool", inputs: [{ name: "id", label: "Person ID", kind: "text", default: "7" }] };
   await app.page.setViewportSize({ width: 1280, height: 850 });
   await app.open({ section: "tools", theme: "light", environment: "production", tools: [tool, second], more: { "tool-open": tool.id, "tools-mode": "build" } });
-  await app.root.getByRole("button", { name: /^Run with sample/ }).click();
+  await app.root.getByRole("button", { name: /^Look up/ }).click();
   const question = app.page.getByRole("dialog", { name: /on Production\?$/ });
   await expect(question).toBeVisible();
   await app.page.keyboard.press("Control+k");

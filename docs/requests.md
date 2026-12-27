@@ -207,7 +207,7 @@ Everything open in the Library is a tab in one bar: requests, suites, flows and 
 - **The ▾ list** at the right end of the bar lists every open tab, grouped like the bar, with its method, an unsaved dot and a **Pinned** tag. Type to filter, use ↑ / ↓ and Enter to go to a tab. At the bottom are **Close saved tabs** and **Reopen closed tab**. When there are more tabs than fit, the bar scrolls sideways (mouse wheel too), and the active tab is kept in view.
 - **Keyboard.** Tab into the bar, then use ← / →, Home and End to move between tabs, Enter or Space to open one, and Delete to close it. See [Keyboard shortcuts](shortcuts.md#tabs) for the rest.
 
-Suites, flows and tools open in the same bar. Their edits are saved as you make them, apart from a tool in Build, which keeps a draft: closing its tab asks what to do with it.
+Suites, flows and tools open in the same bar. Their edits are saved as you make them, apart from a tool you are editing, which keeps a draft: closing its tab asks what to do with it.
 
 
 ### Request time limit

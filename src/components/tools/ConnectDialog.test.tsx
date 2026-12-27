@@ -88,15 +88,15 @@ describe("PaginateEditor (the Pages setting of a call)", () => {
     expect(render({ ...call, paginate: { kind: "next-link", path: "@header.link", itemsPath: "$" } }, json([], [["Link", '<x>; rel="next"']]))).toContain(">@header.link</button>");
   });
 
-  it("says when a field is missing and offers a sample run when there is none", () => {
+  it("says when a field is missing and offers a lookup when there is none", () => {
     const html = render({ ...call, paginate: { kind: "page", param: "", start: 1, itemsPath: "$" } });
     expect(html).toContain("Fill in every field above");
-    expect(html).toContain("Run with sample");
+    expect(html).toContain("Look up");
   });
 
-  it("reports what the sample run fetched", () => {
+  it("reports what the lookup fetched", () => {
     const withRun = { ...json({ data: [] }), pageRun: { pages: 3, stoppedReason: "Stopped after page 3: 500" } };
-    expect(render({ ...call, paginate: { kind: "page", param: "page", start: 1, itemsPath: "$.data" } }, withRun)).toContain("The sample fetched 3 pages. Stopped after page 3: 500.");
+    expect(render({ ...call, paginate: { kind: "page", param: "page", start: 1, itemsPath: "$.data" } }, withRun)).toContain("The lookup fetched 3 pages. Stopped after page 3: 500.");
   });
 });
 

@@ -1,0 +1,944 @@
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { checkCsvFile, parseCsv } from "../../../lib/csv";
+import { CONDITION_SOURCE_LABELS, OPS_FOR_CONDITION } from "../../../lib/flows/conditions";
+import { formatMs } from "../../../lib/flows/flows";
+import { editFlow, editStep, findFlow, flowViews, revertTo, setInlineEditorFieldsSilent, type StepsInlineDraft } from "../../../lib/flows/flowView";
+import type { FlowItems } from "../../../lib/flows/items";
+import { parseDurationMs, stepTakeSuggestions, validateNodeUpdate } from "../../../lib/flows/steps";
+import type { ConditionSource, Flow, FlowNode, RunRequestNode } from "../../../lib/flows/types";
+import {
+  addKeep,
+  addTake,
+  checkKeepPath,
+  checkValueName,
+  displayKeepPath,
+  removeKeep,
+  removeTake,
+  updateKeep,
+  updateTake,
+} from "../../../lib/flows/values";
+import { flowItem } from "../../../lib/runs/jobs/flow";
+import { watch } from "../../../lib/runs/registry";
+import type { Vars } from "../../../lib/template";
+import { OP_LABELS, OPS_FOR_SOURCE, opNeedsValue, SOURCE_LABELS } from "../../../lib/testing/assertions";
+import type { AssertionOp, AssertionSource } from "../../../lib/testing/types";
+import { CsvTextBox } from "./CsvTextBox";
+import { newId } from "../../../lib/ids";
+
+export interface InlineEditTarget {
+  nodeId: string;
+  field: string;
+  itemId?: string;
+  fields: Record<string, string>;
+  error?: string | null;
+  opened?: NonNullable<StepsInlineDraft["editor"]>["opened"];
+  asked?: number;
+}
+
+interface Props {
+  flowId: string;
+  flow: Flow;
+  node: FlowNode;
+  target: InlineEditTarget;
+  items: FlowItems;
+  envVars: Vars;
+  environmentIds: string[];
+  onCommitFlow: (next: Flow, group?: string) => void;
+  onClose: () => void;
+  onOpenSettings: () => void;
+}
+
+const CONDITION_SOURCES = Object.keys(CONDITION_SOURCE_LABELS) as ConditionSource[];
+const ASSERTION_SOURCES = Object.keys(SOURCE_LABELS) as AssertionSource[];
+
+/** A step without a retry yet starts from 5 s, up to 3 times, as the mockup reads. */
+function retryFields(retry: { times: number; delayMs: number }) {
+  return { delay: formatMs(retry.times ? retry.delayMs : 5000), times: String(retry.times || 3) };
+}
+
+/** Builds the initial draft fields for opening an inline editor on a chip or value. */
+export function initialInlineFields(node: FlowNode, field: string, itemId?: string): Record<string, string> {
+  switch (node.type) {
+    case "run-request": {
+      if (field === "requestId") return { requestId: node.requestId };
+      if (field === "take") {
+        const idx = itemId !== undefined ? Number(itemId) : -1;
+        const existing = idx >= 0 ? node.takes?.[idx] : undefined;
+        return { name: existing?.name ?? "", value: existing?.value ?? "" };
+      }
+      if (field === "keep") {
+        const existing = itemId ? node.keeps?.find((k) => k.id === itemId) : undefined;
+        return { path: existing ? displayKeepPath(existing.path) : "", name: existing?.name ?? "" };
+      }
+      if (field === "assertion") {
+        const existing = itemId ? node.assertions?.find((a) => a.id === itemId) : undefined;
+        return {
+          source: existing?.source ?? "json",
+          property: existing?.property ?? "",
+          op: existing?.op ?? "eq",
+          expected: existing?.expected ?? "",
+          enabled: existing ? (existing.enabled ? "true" : "false") : "true",
+        };
+      }
+      if (field === "retry.delayMs" || field === "retry.times" || field === "retry") {
+        return retryFields(node.retry);
+      }
+      return {};
+    }
+    case "run-suite":
+      if (field === "retry.delayMs" || field === "retry.times" || field === "retry") {
+        return retryFields(node.retry);
+      }
+      return { suiteId: node.suiteId };
+    case "run-case":
+      if (field === "retry.delayMs" || field === "retry.times" || field === "retry") {
+        return retryFields(node.retry);
+      }
+      return { suiteId: node.suiteId, caseId: node.caseId };
+    case "if":
+      return {
+        source: node.condition.source,
+        property: node.condition.property,
+        op: node.condition.op,
+        expected: node.condition.expected,
+      };
+    case "wait":
+      return { ms: formatMs(node.ms) };
+    case "set-var":
+      return { name: node.name, value: node.value };
+    case "loop":
+      return { name: node.data?.name ?? "rows.csv", text: node.data?.text ?? "" };
+    case "end-row":
+      return { result: node.result, reason: node.reason };
+    case "schedule":
+      return {
+        enabled: node.enabled ? "true" : "false",
+        kind: node.schedule.kind,
+        minutes: node.schedule.kind === "interval" ? String(node.schedule.minutes) : "60",
+        time: node.schedule.kind === "interval" ? "09:00" : node.schedule.time,
+      };
+    default:
+      return {};
+  }
+}
+
+/**
+ * Settles what was typed in the open editor and not yet put in the flow, when the person goes elsewhere.
+ * A complete new Keep, Value or Check, retry or CSV is added as one Undo step, and an empty new form is closed.
+ * With `ask`, as Run does, a new form that is not complete says what is missing, takes the focus and gives false.
+ */
+export function settleEditor(flowId: string, items: FlowItems, environmentIds: string[], ask = false): boolean {
+  const draft = flowViews.get(flowId).stepsDraft;
+  const open = draft.editor;
+  const flow = findFlow(flowId);
+  if (!open || !flow) return true;
+  const node = flow.nodes.find((n) => n.id === open.nodeId);
+  if (!node) return true;
+  const adding = open.itemId === undefined && (open.field === "keep" || open.field === "take" || open.field === "assertion");
+  // These are put in the flow by Done. An error on one, such as a CSV read during a run, waits for the person.
+  const held = !open.error && (open.field.startsWith("retry") || node.type === "loop");
+  if (!adding && !held) return true;
+  const close = () => flowViews.set(flowId, { stepsDraft: { ...draft, editor: null } });
+  const then = open.opened?.flow.nodes.find((n) => n.id === node.id) ?? node;
+  const typed = Object.entries(initialInlineFields(then, open.field, open.itemId)).some(([key, value]) => open.fields[key] !== value);
+  if (!typed) {
+    if (adding) close();
+    return true;
+  }
+  const built = buildUpdatedNode(node, open.field, open.itemId, open.fields);
+  const valid = built.ok ? validateNodeUpdate(flow, built.node, items, environmentIds) : built;
+  if (!built.ok || !valid.ok) {
+    if (!adding || !ask) return true;
+    const why = valid.ok ? null : valid.why;
+    flowViews.set(flowId, { stepsDraft: { ...draft, editor: { ...open, error: why, asked: (open.asked ?? 0) + 1 } } });
+    return false;
+  }
+  close();
+  if (JSON.stringify(built.node) !== JSON.stringify(node)) editFlow(valid.flow);
+  return true;
+}
+
+/**
+ * In-place editor for a single chip or value in a step sentence.
+ * Holds half-finished text without losing it; commits to the flow only when valid;
+ * names what is missing when empty or invalid.
+ */
+export function InlineFieldEditor({
+  flowId,
+  flow,
+  node,
+  target,
+  items,
+  envVars,
+  environmentIds,
+  onCommitFlow,
+  onClose,
+  onOpenSettings,
+}: Props) {
+  const uid = useId();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [fields, setFields] = useState<Record<string, string>>(() => target.fields);
+  const [error, setError] = useState<string | null>(() => target.error ?? null);
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!target.asked) return;
+    target.asked = undefined;
+    setError(target.error ?? null);
+    // A kept value with a good path lacks its name; the others lack their first box.
+    const second = target.field === "keep" && !checkKeepPath((target.fields.path ?? "").trim());
+    rootRef.current?.querySelectorAll("input")[second ? 1 : 0]?.focus();
+  }, [target, target.asked]);
+
+  const takeHints = useMemo(
+    () => (node.type === "run-request" ? stepTakeSuggestions(flow, node, items, envVars) : { names: [], values: [] }),
+    [flow, node, items, envVars],
+  );
+
+  /** Makes an edit and notes it as this editor's, so Escape can take it back. */
+  const edit = (make: () => void) => {
+    const opened = target.opened;
+    if (opened && findFlow(flowId) !== opened.last) opened.mixed = true;
+    const before = findFlow(flowId);
+    make();
+    const after = findFlow(flowId);
+    if (opened && after && after !== before) {
+      opened.last = after;
+      opened.changed = true;
+    }
+  };
+  const commit = (next: Flow, group?: string) => edit(() => onCommitFlow(next, group));
+
+  /** Escape: the step goes back to how it was when the editor opened. */
+  const revert = () => {
+    const opened = target.opened;
+    if (opened) opened.left = true;
+    const now = findFlow(flowId);
+    if (opened?.changed && now) {
+      if (!opened.mixed && now === opened.last) revertTo(opened.flow, opened.stack);
+      else {
+        const find = (f: Flow) => f.nodes.find((n) => n.id === node.id);
+        const [current, last, then] = [find(now), find(opened.last), find(opened.flow)];
+        const back = current && last && then ? putBack(current, last, then, target.field, target.itemId) : current;
+        if (back !== current) onCommitFlow({ ...now, nodes: now.nodes.map((n) => (n.id === node.id ? back! : n)) });
+      }
+    }
+    onClose();
+  };
+
+  const tryCommit = (nextFields: Record<string, string>, closeOnSuccess = false, key = ""): boolean => {
+    setFields(nextFields);
+    const built = buildUpdatedNode(node, target.field, target.itemId, nextFields);
+    if (!built.ok) {
+      setError(built.why);
+      setInlineEditorFieldsSilent(flowId, nextFields, built.why);
+      return false;
+    }
+    const validated = validateNodeUpdate(flow, built.node, items, environmentIds);
+    if (!validated.ok) {
+      setError(validated.why);
+      setInlineEditorFieldsSilent(flowId, nextFields, validated.why);
+      return false;
+    }
+    setError(null);
+    setInlineEditorFieldsSilent(flowId, nextFields, null);
+    // Done without a change is no edit: it would add an empty Undo step and clear Redo.
+    if (JSON.stringify(built.node) !== JSON.stringify(node)) commit(validated.flow, `inline:${node.id}:${target.field}:${target.itemId ?? ""}:${key}`);
+    if (closeOnSuccess) onClose();
+    return true;
+  };
+
+  /** The flow can have changed, or started, while the file was read. */
+  const loadCsv = async (file: File) => {
+    const next = { name: file.name, text: await file.text() };
+    if (target.opened?.left) return;
+    const built = buildUpdatedNode(node, target.field, target.itemId, next);
+    const running = watch(flowItem(flowId))?.running;
+    const why = !built.ok ? built.why : running ? "The flow was running when the file was read. Press Done to use it." : null;
+    setFields(next);
+    setError(why);
+    if (flowViews.get(flowId).stepsDraft.editor?.nodeId === node.id) setInlineEditorFieldsSilent(flowId, next, why);
+    if (why) return;
+    edit(() =>
+      editStep(flowId, node.id, (now) => {
+        const late = buildUpdatedNode(now, target.field, target.itemId, next);
+        return late.ok ? late.node : now;
+      }),
+    );
+  };
+
+  const update = (key: string, value: string, immediate = true) => {
+    const next = { ...fields, [key]: value };
+    if (immediate) {
+      tryCommit(next, false, key);
+    } else {
+      setFields(next);
+      setError(null);
+      setInlineEditorFieldsSilent(flowId, next, null);
+    }
+  };
+
+  const removeCurrentItem = () => {
+    if (node.type === "run-request" && target.field === "keep" && target.itemId) {
+      const updated = removeKeep(node, target.itemId);
+      const res = validateNodeUpdate(flow, updated, items, environmentIds);
+      if (res.ok) onCommitFlow(res.flow);
+      onClose();
+      return;
+    }
+    if (node.type === "run-request" && target.field === "take" && target.itemId !== undefined) {
+      const idx = Number(target.itemId);
+      if (Number.isInteger(idx) && idx >= 0) {
+        const updated = removeTake(node, idx);
+        const res = validateNodeUpdate(flow, updated, items, environmentIds);
+        if (res.ok) onCommitFlow(res.flow);
+      }
+      onClose();
+      return;
+    }
+    if (node.type === "run-request" && target.field === "assertion" && target.itemId) {
+      const nextAssertions = (node.assertions ?? []).filter((a) => a.id !== target.itemId);
+      const updated: RunRequestNode = { ...node, assertions: nextAssertions.length ? nextAssertions : undefined };
+      const res = validateNodeUpdate(flow, updated, items, environmentIds);
+      if (res.ok) onCommitFlow(res.flow);
+      onClose();
+      return;
+    }
+    if ("retry" in node && (target.field === "retry" || target.field === "retry.delayMs" || target.field === "retry.times")) {
+      const updated = { ...node, retry: { times: 0, delayMs: 0 } };
+      const res = validateNodeUpdate(flow, updated, items, environmentIds);
+      if (res.ok) onCommitFlow(res.flow);
+      onClose();
+    }
+  };
+
+  const isAddingSubItem = (target.field === "keep" || target.field === "take" || target.field === "assertion") && target.itemId === undefined;
+  const canRemove = !isAddingSubItem && (
+    target.field === "keep" ||
+    target.field === "take" ||
+    target.field === "assertion" ||
+    target.field === "retry" ||
+    target.field === "retry.delayMs" ||
+    target.field === "retry.times"
+  );
+
+  return (
+    <div
+      ref={rootRef}
+      className="step-inline-editor"
+      role="group"
+      aria-label={`Edit ${target.field}`}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          revert();
+        } else if (e.key === "Enter" && (e.target as HTMLElement).tagName !== "TEXTAREA") {
+          e.preventDefault();
+          e.stopPropagation();
+          tryCommit(fields, true);
+        }
+      }}
+    >
+      {node.type === "run-request" && target.field === "requestId" && (
+        <label className="step-inline-field">
+          <span>Saved request</span>
+          <select
+            autoFocus
+            value={fields.requestId ?? ""}
+            onChange={(e) => tryCommit({ requestId: e.target.value }, true)}
+          >
+            <option value="">Pick a saved request...</option>
+            {items.requests.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.request.method} {r.path.join(" › ")}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {node.type === "run-request" && target.field === "take" && (
+        <>
+          <div className="step-inline-editor-row">
+            <label className="step-inline-field">
+              <span>Placeholder name</span>
+              <input
+                autoFocus
+                className="mono"
+                list={`${uid}-take-names`}
+                value={fields.name ?? ""}
+                placeholder={takeHints.names[0] ?? "name"}
+                aria-invalid={Boolean(error)}
+                spellCheck={false}
+                onChange={(e) => update("name", e.target.value, !isAddingSubItem)}
+              />
+            </label>
+            <label className="step-inline-field">
+              <span>Value</span>
+              <input
+                className="mono"
+                list={`${uid}-take-values`}
+                value={fields.value ?? ""}
+                placeholder={takeHints.values[0] ?? "{{name}}"}
+                spellCheck={false}
+                onChange={(e) => update("value", e.target.value, !isAddingSubItem)}
+              />
+            </label>
+          </div>
+          <datalist id={`${uid}-take-names`}>
+            {takeHints.names.map((n) => <option key={n} value={n} />)}
+          </datalist>
+          <datalist id={`${uid}-take-values`}>
+            {takeHints.values.map((v) => <option key={v} value={v} />)}
+          </datalist>
+        </>
+      )}
+
+      {node.type === "run-request" && target.field === "keep" && (
+        <div className="step-inline-editor-row">
+          <label className="step-inline-field">
+            <span>JSON path</span>
+            <input
+              autoFocus
+              className="mono"
+              value={fields.path ?? ""}
+              placeholder="json.city"
+              aria-invalid={Boolean(error)}
+              spellCheck={false}
+              onChange={(e) => update("path", e.target.value, !isAddingSubItem)}
+            />
+          </label>
+          <label className="step-inline-field">
+            <span>Variable name</span>
+            <input
+              className="mono"
+              value={fields.name ?? ""}
+              placeholder="name"
+              aria-invalid={Boolean(error)}
+              spellCheck={false}
+              onChange={(e) => update("name", e.target.value, !isAddingSubItem)}
+            />
+          </label>
+        </div>
+      )}
+
+      {node.type === "run-request" && target.field === "assertion" && (
+        <div className="step-inline-editor-row">
+          <label className="step-inline-field">
+            <span>Check</span>
+            <select
+              value={fields.source ?? "json"}
+              onChange={(e) => {
+                const source = e.target.value as AssertionSource;
+                const ops = OPS_FOR_SOURCE[source];
+                const op = ops.includes(fields.op as AssertionOp) ? fields.op : ops[0];
+                const next = { ...fields, source, op };
+                if (isAddingSubItem) {
+                  setFields(next);
+                  setError(null);
+                  setInlineEditorFieldsSilent(flowId, next, null);
+                } else tryCommit(next, false);
+              }}
+            >
+              {ASSERTION_SOURCES.map((s) => (
+                <option key={s} value={s}>{SOURCE_LABELS[s]}</option>
+              ))}
+            </select>
+          </label>
+          {(fields.source === "json" || fields.source === "header") && (
+            <label className="step-inline-field">
+              <span>{fields.source === "json" ? "JSON path" : "Header"}</span>
+              <input
+                autoFocus
+                className="mono"
+                value={fields.property ?? ""}
+                placeholder={fields.source === "json" ? "args.name" : "Content-Type"}
+                spellCheck={false}
+                onChange={(e) => update("property", e.target.value, !isAddingSubItem)}
+              />
+            </label>
+          )}
+          <label className="step-inline-field">
+            <span>Condition</span>
+            <select
+              value={fields.op ?? "eq"}
+              onChange={(e) => update("op", e.target.value, !isAddingSubItem)}
+            >
+              {OPS_FOR_SOURCE[(fields.source as AssertionSource) || "json"].map((op) => (
+                <option key={op} value={op}>{OP_LABELS[op]}</option>
+              ))}
+            </select>
+          </label>
+          {opNeedsValue((fields.op as AssertionOp) || "eq") && (
+            <label className="step-inline-field">
+              <span>Expected</span>
+              <input
+                autoFocus={fields.source !== "json" && fields.source !== "header"}
+                className="mono"
+                value={fields.expected ?? ""}
+                placeholder="{{name}}"
+                spellCheck={false}
+                onChange={(e) => update("expected", e.target.value, !isAddingSubItem)}
+              />
+            </label>
+          )}
+        </div>
+      )}
+
+      {"retry" in node && (target.field === "retry" || target.field === "retry.delayMs" || target.field === "retry.times") && (
+        <div className="step-inline-editor-row">
+          <label className="step-inline-field">
+            <span>Wait before retry</span>
+            <input
+              autoFocus={target.field !== "retry.times"}
+              className="mono"
+              value={fields.delay ?? "5 s"}
+              placeholder="5 s"
+              aria-invalid={Boolean(error)}
+              spellCheck={false}
+              onChange={(e) => update("delay", e.target.value, false)}
+            />
+          </label>
+          <label className="step-inline-field">
+            <span>Up to (times)</span>
+            <input
+              autoFocus={target.field === "retry.times"}
+              type="number"
+              min={0}
+              max={100}
+              value={fields.times ?? "3"}
+              aria-invalid={Boolean(error)}
+              onChange={(e) => update("times", e.target.value, false)}
+            />
+          </label>
+        </div>
+      )}
+
+      {node.type === "run-suite" && target.field === "suiteId" && (
+        <label className="step-inline-field">
+          <span>Suite</span>
+          <select autoFocus value={fields.suiteId ?? ""} onChange={(e) => tryCommit({ suiteId: e.target.value }, true)}>
+            <option value="">Pick a suite...</option>
+            {items.suites.map((s) => (
+              <option key={s.id} value={s.id}>{s.name || "(unnamed)"}</option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {node.type === "run-case" && target.field === "caseId" && (
+        <div className="step-inline-editor-row">
+          <label className="step-inline-field">
+            <span>Suite</span>
+            <select
+              autoFocus
+              value={fields.suiteId ?? ""}
+              onChange={(e) => {
+                const suiteId = e.target.value;
+                const firstCase = items.suites.find((s) => s.id === suiteId)?.cases[0]?.id ?? "";
+                tryCommit({ suiteId, caseId: firstCase }, false);
+              }}
+            >
+              <option value="">Pick a suite...</option>
+              {items.suites.map((s) => (
+                <option key={s.id} value={s.id}>{s.name || "(unnamed)"}</option>
+              ))}
+            </select>
+          </label>
+          <label className="step-inline-field">
+            <span>Case</span>
+            <select value={fields.caseId ?? ""} onChange={(e) => tryCommit({ ...fields, caseId: e.target.value }, true)}>
+              <option value="">Pick a case...</option>
+              {(items.suites.find((s) => s.id === fields.suiteId)?.cases ?? []).map((c) => (
+                <option key={c.id} value={c.id}>{c.name || "(unnamed)"}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+
+      {node.type === "if" && (
+        <div className="step-inline-editor-row">
+          <label className="step-inline-field">
+            <span>Check</span>
+            <select
+              value={fields.source ?? "last-result"}
+              onChange={(e) => {
+                const source = e.target.value as ConditionSource;
+                const ops = OPS_FOR_CONDITION[source];
+                const op = ops.includes(fields.op as AssertionOp) ? fields.op : ops[0];
+                const expected = source === "last-result" ? "passed" : fields.expected ?? "";
+                tryCommit({ ...fields, source, op, expected }, false);
+              }}
+            >
+              {CONDITION_SOURCES.map((s) => (
+                <option key={s} value={s}>{CONDITION_SOURCE_LABELS[s]}</option>
+              ))}
+            </select>
+          </label>
+          {(fields.source === "variable" || fields.source === "header" || fields.source === "json") && (
+            <label className="step-inline-field">
+              <span>{fields.source === "variable" ? "Variable" : fields.source === "header" ? "Header" : "JSON path"}</span>
+              <input
+                autoFocus
+                className="mono"
+                value={fields.property ?? ""}
+                aria-invalid={Boolean(error)}
+                placeholder={fields.source === "variable" ? "token" : fields.source === "header" ? "Content-Type" : "$.data.id"}
+                spellCheck={false}
+                onChange={(e) => update("property", e.target.value)}
+              />
+            </label>
+          )}
+          <label className="step-inline-field">
+            <span>Condition</span>
+            <select value={fields.op ?? "eq"} onChange={(e) => update("op", e.target.value)}>
+              {OPS_FOR_CONDITION[(fields.source as ConditionSource) || "last-result"].map((op) => (
+                <option key={op} value={op}>{OP_LABELS[op]}</option>
+              ))}
+            </select>
+          </label>
+          {opNeedsValue((fields.op as AssertionOp) || "eq") && (
+            <label className="step-inline-field">
+              <span>Value</span>
+              {fields.source === "last-result" ? (
+                <select value={fields.expected === "failed" ? "failed" : "passed"} onChange={(e) => update("expected", e.target.value)}>
+                  <option value="passed">passed</option>
+                  <option value="failed">failed</option>
+                </select>
+              ) : (
+                <input
+                  autoFocus={fields.source !== "variable" && fields.source !== "header" && fields.source !== "json"}
+                  className="mono"
+                  value={fields.expected ?? ""}
+                  spellCheck={false}
+                  onChange={(e) => update("expected", e.target.value)}
+                />
+              )}
+            </label>
+          )}
+        </div>
+      )}
+
+      {node.type === "wait" && (
+        <label className="step-inline-field">
+          <span>Duration (for example 5 s or 500 ms)</span>
+          <input
+            autoFocus
+            className="mono"
+            value={fields.ms ?? ""}
+            aria-invalid={Boolean(error)}
+            spellCheck={false}
+            onChange={(e) => update("ms", e.target.value)}
+          />
+        </label>
+      )}
+
+      {node.type === "set-var" && (
+        <div className="step-inline-editor-row">
+          <label className="step-inline-field">
+            <span>Variable name</span>
+            <input
+              autoFocus={target.field !== "value"}
+              className="mono"
+              value={fields.name ?? ""}
+              aria-invalid={Boolean(error)}
+              placeholder="e.g. token"
+              spellCheck={false}
+              onChange={(e) => update("name", e.target.value)}
+            />
+          </label>
+          <label className="step-inline-field">
+            <span>Value</span>
+            <input
+              autoFocus={target.field === "value"}
+              className="mono"
+              value={fields.value ?? ""}
+              placeholder="Value or {{variable}}"
+              spellCheck={false}
+              onChange={(e) => update("value", e.target.value)}
+            />
+          </label>
+        </div>
+      )}
+
+      {node.type === "end-row" && (
+        <div className="step-inline-editor-row">
+          <label className="step-inline-field">
+            <span>Row result</span>
+            <select autoFocus={target.field === "result"} value={fields.result ?? "skipped"} onChange={(e) => update("result", e.target.value)}>
+              <option value="skipped">skipped</option>
+              <option value="passed">passed</option>
+              <option value="failed">failed</option>
+            </select>
+          </label>
+          <label className="step-inline-field">
+            <span>Reason</span>
+            <input
+              autoFocus={target.field !== "result"}
+              className="mono"
+              value={fields.reason ?? ""}
+              placeholder="Optional reason"
+              spellCheck={false}
+              onChange={(e) => update("reason", e.target.value)}
+            />
+          </label>
+        </div>
+      )}
+
+      {node.type === "loop" && (
+        <>
+          <div className="step-inline-editor-row">
+            <label className="step-inline-field">
+              <span>CSV name</span>
+              <input value={fields.name ?? ""} onChange={(e) => update("name", e.target.value, false)} />
+            </label>
+            <button type="button" className="secondary" onClick={() => fileRef.current?.click()}>
+              Load CSV file...
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,.tsv,.txt,text/csv"
+              hidden
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                e.target.value = "";
+                await loadCsv(file);
+              }}
+            />
+          </div>
+          <label className="step-inline-field">
+            <span>CSV data</span>
+            <CsvTextBox value={fields.text ?? ""} invalid={Boolean(error)} onChange={(text) => update("text", text, false)} />
+          </label>
+        </>
+      )}
+
+      {node.type === "schedule" && (
+        <div className="step-inline-editor-row">
+          <label className="check small">
+            <input
+              type="checkbox"
+              checked={fields.enabled === "true"}
+              onChange={(e) => update("enabled", e.target.checked ? "true" : "false")}
+            />
+            Enabled
+          </label>
+          <label className="step-inline-field">
+            <span>Repeat</span>
+            <select value={fields.kind ?? "daily"} onChange={(e) => update("kind", e.target.value)}>
+              <option value="interval">Every N minutes</option>
+              <option value="daily">Every day</option>
+              <option value="weekdays">On chosen days</option>
+            </select>
+          </label>
+          {fields.kind === "interval" ? (
+            <label className="step-inline-field">
+              <span>Minutes</span>
+              <input type="number" min={1} value={fields.minutes ?? "60"} onChange={(e) => update("minutes", e.target.value)} />
+            </label>
+          ) : (
+            <label className="step-inline-field">
+              <span>At</span>
+              <input type="time" value={fields.time ?? "09:00"} onChange={(e) => update("time", e.target.value)} />
+            </label>
+          )}
+        </div>
+      )}
+
+      {error && <p className="step-inline-error" role="status">{error}</p>}
+
+      <div className="step-inline-actions">
+        <button type="button" className="link-btn small" onClick={() => { onClose(); onOpenSettings(); }}>
+          All settings
+        </button>
+        <span className="flex-gap" />
+        {canRemove && (
+          <button type="button" className="secondary danger" onClick={removeCurrentItem}>
+            Remove
+          </button>
+        )}
+        <button type="button" className="secondary" onClick={() => tryCommit(fields, true)}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** What the editor of a field can change. A loop's other settings are not in it. */
+function ownedKeys(node: FlowNode, field: string): string[] {
+  if (field.startsWith("retry")) return ["retry"];
+  if (field === "take") return ["takes"];
+  if (field === "keep") return ["keeps"];
+  if (field === "assertion") return ["assertions"];
+  switch (node.type) {
+    case "run-request": return ["requestId"];
+    case "run-suite": return ["suiteId"];
+    case "run-case": return ["suiteId", "caseId"];
+    case "if": return ["condition"];
+    case "wait": return ["ms"];
+    case "set-var": return ["name", "value"];
+    case "end-row": return ["result", "reason"];
+    case "schedule": return ["enabled", "schedule"];
+    default: return [];
+  }
+}
+
+/**
+ * `now` with this editor's part as it was in `then`. A part that is no longer as the editor left it (`last`) was
+ * changed elsewhere since, and stays. Whole values are copied, because the text of a field does not hold everything.
+ */
+export function putBack(now: FlowNode, last: FlowNode, then: FlowNode, field: string, itemId?: string): FlowNode {
+  if (now.type === "loop" && last.type === "loop" && then.type === "loop") {
+    if (!now.data || !last.data || now.data.text !== last.data.text || now.data.name !== last.data.name) return now;
+    if (!then.data) return { ...now, data: then.data };
+    const { rows: _, ...settings } = now.data;
+    const { name, text, rows } = then.data;
+    return { ...now, data: { ...settings, name, text, ...(rows ? { rows } : {}) } };
+  }
+  const [a, b, c] = [now, last, then] as unknown as Record<string, unknown>[];
+  const out = { ...a };
+  for (const key of ownedKeys(now, field)) {
+    if (itemId !== undefined) {
+      const at = (list: unknown) => (Array.isArray(list) ? list.findIndex((item, i) => (item.id ?? String(i)) === itemId) : -1);
+      const [i, j, k] = [at(a[key]), at(b[key]), at(c[key])];
+      if (i < 0 || j < 0 || k < 0) continue;
+      const items = a[key] as unknown[];
+      if (same(items[i], (b[key] as unknown[])[j])) out[key] = items.map((item, n) => (n === i ? (c[key] as unknown[])[k] : item));
+    } else if (same(a[key], b[key])) out[key] = c[key];
+  }
+  return same(out, a) ? now : (out as unknown as FlowNode);
+}
+
+export function buildUpdatedNode(
+  node: FlowNode,
+  field: string,
+  itemId: string | undefined,
+  fields: Record<string, string>,
+): { ok: true; node: FlowNode } | { ok: false; why: string } {
+  if ("retry" in node && (field === "retry" || field === "retry.delayMs" || field === "retry.times")) {
+    const times = Number(fields.times);
+    if (!Number.isInteger(times) || times < 0 || times > 100) {
+      return { ok: false, why: "Enter a whole number of retries from 0 to 100." };
+    }
+    const delayMs = parseDurationMs(fields.delay ?? "0 ms");
+    if (delayMs === null) {
+      return { ok: false, why: "Enter a valid wait duration with its unit, such as 5 s or 500 ms." };
+    }
+    return { ok: true, node: { ...node, retry: { times, delayMs } } };
+  }
+
+  switch (node.type) {
+    case "run-request": {
+      if (field === "requestId") {
+        if (!fields.requestId) return { ok: false, why: "Pick a saved request to run." };
+        return { ok: true, node: { ...node, requestId: fields.requestId } };
+      }
+      if (field === "keep") {
+        const path = (fields.path ?? "").trim();
+        const name = (fields.name ?? "").trim();
+        const pathProblem = checkKeepPath(path);
+        if (pathProblem) return { ok: false, why: pathProblem };
+        const nameProblem = checkValueName(name);
+        if (nameProblem) return { ok: false, why: nameProblem };
+        const normalizedPath = path.startsWith("$") ? path : `$.${path}`;
+        const updated = itemId
+          ? updateKeep(node, itemId, { path: normalizedPath, name })
+          : addKeep(node, { path: normalizedPath, name });
+        return { ok: true, node: updated };
+      }
+      if (field === "take") {
+        const name = (fields.name ?? "").trim();
+        const nameProblem = checkValueName(name);
+        if (nameProblem) return { ok: false, why: nameProblem };
+        const value = fields.value ?? "";
+        const idx = itemId !== undefined ? Number(itemId) : -1;
+        const updated = idx >= 0
+          ? updateTake(node, idx, { name, value })
+          : addTake(node, { name, value });
+        return { ok: true, node: updated };
+      }
+      if (field === "assertion") {
+        const source = (fields.source as AssertionSource) || "json";
+        const property = (fields.property ?? "").trim();
+        if ((source === "json" || source === "header") && !property) {
+          return { ok: false, why: source === "json" ? "Enter a JSON path such as args.name." : "Enter a header name." };
+        }
+        const op = (fields.op as AssertionOp) || "eq";
+        const expected = fields.expected ?? "";
+        const enabled = fields.enabled !== "false";
+        const current = node.assertions ?? [];
+        const nextAssertions = itemId
+          ? current.map((a) => (a.id === itemId ? { ...a, source, property, op, expected, enabled } : a))
+          : [...current, { id: newId(), source, property, op, expected, enabled }];
+        return { ok: true, node: { ...node, assertions: nextAssertions } };
+      }
+      return { ok: true, node };
+    }
+    case "run-suite":
+      if (!fields.suiteId) return { ok: false, why: "Pick a suite to run." };
+      return { ok: true, node: { ...node, suiteId: fields.suiteId } };
+    case "run-case":
+      if (!fields.suiteId || !fields.caseId) return { ok: false, why: "Pick a test case to run." };
+      return { ok: true, node: { ...node, suiteId: fields.suiteId, caseId: fields.caseId } };
+    case "if": {
+      const source = (fields.source as ConditionSource) || "last-result";
+      const property = fields.property ?? "";
+      if (source === "variable" && !property.trim()) return { ok: false, why: "Enter the variable name to check." };
+      if (source === "header" && !property.trim()) return { ok: false, why: "Enter the header name to check." };
+      const op = (fields.op as AssertionOp) || "eq";
+      const expected = fields.expected ?? "";
+      return { ok: true, node: { ...node, condition: { source, property, op, expected } } };
+    }
+    case "wait": {
+      const ms = parseDurationMs(fields.ms ?? "");
+      if (ms === null) return { ok: false, why: "Enter a valid duration with its unit, such as 5 s or 500 ms." };
+      return { ok: true, node: { ...node, ms } };
+    }
+    case "set-var": {
+      const name = (fields.name ?? "").trim();
+      if (!name) return { ok: false, why: "Enter a variable name." };
+      return { ok: true, node: { ...node, name, value: fields.value ?? "" } };
+    }
+    case "end-row": {
+      const result = fields.result === "passed" || fields.result === "failed" ? fields.result : "skipped";
+      return { ok: true, node: { ...node, result, reason: fields.reason ?? "" } };
+    }
+    case "loop": {
+      const name = (fields.name ?? "").trim() || "rows.csv";
+      const text = fields.text ?? "";
+      if (!text.trim()) return { ok: false, why: "Load a CSV file for the loop to go through." };
+      const problem = checkCsvFile(name, text);
+      if (problem) return { ok: false, why: problem };
+      if (parseCsv(text).headers.length === 0) return { ok: false, why: `${name} has no header row.` };
+      const { rows, ...settings } = node.data ?? {};
+      // The chosen rows belong to the CSV they were chosen in.
+      return { ok: true, node: { ...node, data: { ...settings, name, text, ...(rows && text === node.data?.text ? { rows } : {}) } } };
+    }
+    case "schedule": {
+      const enabled = fields.enabled === "true";
+      const kind = fields.kind;
+      if (kind === "interval") {
+        const minutes = Number(fields.minutes);
+        if (!Number.isInteger(minutes) || minutes < 1) return { ok: false, why: "Enter at least 1 minute." };
+        return { ok: true, node: { ...node, enabled, schedule: { kind: "interval", minutes } } };
+      }
+      const time = fields.time;
+      if (!time) return { ok: false, why: "Enter a time." };
+      if (kind === "weekdays") {
+        const days = node.schedule.kind === "weekdays" ? node.schedule.days : [1, 2, 3, 4, 5];
+        return { ok: true, node: { ...node, enabled, schedule: { kind: "weekdays", time, days } } };
+      }
+      return { ok: true, node: { ...node, enabled, schedule: { kind: "daily", time } } };
+    }
+    default:
+      return { ok: true, node };
+  }
+}

@@ -47,8 +47,7 @@ for (const mode of ["use", "build"] as const) {
       api.on("GET /local/people", { json: { people: [1, 2, 3].map((i) => ({ name: `Person number ${i}`, email: `person.${i}@example.test`, plan: "Business yearly", createdAt: "2026-12-25T10:00:00Z" })) } });
       await app.page.setViewportSize(size);
       await app.open({ section: "tools", theme: "light", tools: [tool], more: { "tool-open": tool.id, "tools-mode": mode } });
-      await app.root.getByRole("button", { name: mode === "use" ? "Look up" : "Run with sample", exact: true }).click();
-      if (mode === "build" && size.height === 600) await app.root.getByRole("tab", { name: "Page" }).click();
+      await app.root.getByRole("button", { name: "Look up", exact: true }).click();
       await expect(app.root.getByRole("cell", { name: "Person number 3" }).first()).toBeAttached();
       if (size.variables) await app.page.getByRole("button", { name: "Variables", exact: true }).click();
       await app.page.waitForTimeout(300);

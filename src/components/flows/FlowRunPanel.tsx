@@ -31,6 +31,8 @@ interface Props {
   onRerunFailed?: (loopNodeId: string, rows: number[]) => void;
   /** True while an overlay panel covers this panel, removing hidden controls from tab order. */
   inert?: boolean;
+  /** The flow is shown as a list of steps, not on the canvas. */
+  inList?: boolean;
 }
 
 function elapsed(ms: number): string {
@@ -87,7 +89,7 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
             </div>
           )}
           <button className="link-btn" onClick={onFocus}>
-            Show on canvas
+            Show in the flow
           </button>
         </div>
       </Collapse>
@@ -96,7 +98,7 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
 }
 
 /** The right-hand panel when no step is selected: what blocks a run, then live progress or the shown run. */
-export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFocusNode, onOpenReport, earlier, onRerunFailed, inert = false }: Props) {
+export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFocusNode, onOpenReport, earlier, onRerunFailed, inert = false, inList = false }: Props) {
   const [now, setNow] = useState(Date.now());
   const [view, setView] = useState<"steps" | "rows">("steps");
   useEffect(() => {
@@ -121,7 +123,7 @@ export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFo
         </section>
       )}
 
-      {!run && <p className="muted small">Press Run to start the flow at its Start node. Each step's result shows here and on the canvas.</p>}
+      {!run && <p className="muted small">{inList ? "Press Run to start the flow. Each step's result shows here and in the list." : "Press Run to start the flow at its Start node. Each step's result shows here and on the canvas."}</p>}
       {earlier && <div className="flow-earlier">{earlier}</div>}
 
       {run?.error && <p className="small flow-problem error">{run.error}</p>}

@@ -23,6 +23,7 @@ import {
   moveField,
   pruneMappings,
   removeField,
+  renameCall,
   setFieldHidden,
   saveBlockers,
   sampleFor,
@@ -53,8 +54,13 @@ import type { SessionState } from "../../lib/tools/session";
 import { DEFAULT_MAX_PAGES, FIELD_FORMATS, MAX_CACHE_SECONDS, MAX_PAGES_CAP, type BlockField, type CallResult, type FieldFormat, type ListItemChoice, type Paginate, type PlaceholderMapping, type RowsColumn, type Tool, type ToolBlock, type ToolCall } from "../../lib/tools/types";
 import { BADGE_COLOURS, FORMAT_LABELS, requestLine, formatFieldValue, pagesLabel, type BadgeColour } from "../../lib/tools/view";
 import { listPickableRequests } from "../../lib/testing/requestSources";
+import { maskSecrets, storedSecrets } from "../../lib/secrets";
+import { replaceCallRequest } from "../../lib/tools/liveEdit";
+import { defaultIsWrite } from "../../lib/tools/tools";
+import { ValuePicker } from "../picker/ValuePicker";
 import { Modal } from "../shell/Modal";
 import { JsonTree } from "./JsonTree";
+import { ListsSection } from "./ListsSection";
 import { FormatRulesEditor } from "./FormatRulesEditor";
 import { StepChartFields, StepChartLabels } from "./ChartConnect";
 import { ListEntryControls, hasShowAs } from "./ListEntryControls";
@@ -109,6 +115,7 @@ interface Props {
   onStop: () => void;
   onCancel: () => void;
   onDone: (tool: Tool) => void;
+  onOpenRequest?: (requestId: string) => void;
 }
 
 const SampleControls = createContext<{ blocked?: string; guard?: SampleGuard | null }>({});
@@ -119,7 +126,7 @@ function RunSampleButton({ disabled, ...props }: ComponentProps<"button">) {
   return <GuardedSampleButton {...props} className={className} guard={guard} disabled={disabled || !!blocked} title={blocked} />;
 }
 
-export function ConnectDialog({ tool, target, findRequest, state, blocked, sampleGuard, onRunSample, onStop, onCancel, onDone }: Props) {
+export function ConnectDialog({ tool, target, findRequest, state, blocked, sampleGuard, onRunSample, onStop, onCancel, onDone, onOpenRequest }: Props) {
   const [work, setWork] = useState<Tool>(tool);
   const blockId = "blockId" in target ? target.blockId : undefined;
   const block = blockId ? work.blocks.find((b) => b.id === blockId) : undefined;
@@ -145,7 +152,7 @@ export function ConnectDialog({ tool, target, findRequest, state, blocked, sampl
     if (call) finish(connectSuggestion(work, call.id, s, block?.id).tool);
   };
 
-  const title = block ? `Connect ${blockLabel(block.type).toLowerCase()} block` : `Fill in ${call?.name ?? "call"}`;
+  const title = block ? `Connect ${blockLabel(block.type).toLowerCase()} block` : `Call settings: ${call?.name ?? "call"}`;
   const needsCall = steps.includes("request") && !call;
   const isLast = stepIndex === steps.length - 1;
   const connected = step !== "request" && call ? requestLine(findRequest(call.requestId)) : null;
@@ -182,7 +189,7 @@ export function ConnectDialog({ tool, target, findRequest, state, blocked, sampl
           {blocked && <p className="cd-sample-help small muted" role="status">{blocked}</p>}
           {suggestions.length > 0 && (step === "fill" || step === "fields") && <SuggestionCards suggestions={suggestions} onChoose={useSuggestion} onByHand={() => setByHand(true)} />}
           {step === "request" && block && <StepRequest work={work} setWork={setWork} block={block} setBlock={setBlock} findRequest={findRequest} />}
-          {step === "fill" && call && <StepFill work={work} setWork={setWork} call={call} findRequest={findRequest} state={state} onRunSample={() => onRunSample(work)} />}
+          {step === "fill" && call && <StepFill work={work} setWork={setWork} call={call} findRequest={findRequest} state={state} onRunSample={() => onRunSample(work)} isCallDialog={!block} onOpenRequest={onOpenRequest} />}
           {step === "fields" && block?.type === "chart" && call && <ChartFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
           {step === "fields" && block && block.type !== "chart" && call && <StepFields work={work} setWork={setWork} block={block} setBlock={setBlock} call={call} state={state} onRunSample={() => onRunSample(work)} onStop={onStop} />}
           {step === "format" && block && <StepFormat work={work} block={block} setBlock={setBlock} call={call} state={state} />}
@@ -348,27 +355,126 @@ function SampleStatus({ call, state, onRunSample }: { call: ToolCall; state: Ses
   return (
     <div className="cd-sample-help">
       <p className="small muted">
-        {result?.message ?? result?.error ?? (state.running ? "Running with sample values…" : "No sample response yet. Run with sample to fetch one and click the fields you want.")}
+        {result?.message ?? result?.error ?? (state.running ? "Looking up…" : "No answer yet. Press Look up to fetch one and click the fields you want.")}
       </p>
       <RunSampleButton className="secondary" onClick={onRunSample} disabled={state.running}>
-        Run with sample
+        Look up
       </RunSampleButton>
     </div>
   );
 }
 
-function StepFill({ work, setWork, call, findRequest, state, onRunSample }: WorkProps & { call: ToolCall; findRequest: RequestLookup; state: SessionState; onRunSample: () => void }) {
+function StepFill({
+  work,
+  setWork,
+  call,
+  findRequest,
+  state,
+  onRunSample,
+  isCallDialog = false,
+  onOpenRequest,
+}: WorkProps & {
+  call: ToolCall;
+  findRequest: RequestLookup;
+  state: SessionState;
+  onRunSample: () => void;
+  isCallDialog?: boolean;
+  onOpenRequest?: (requestId: string) => void;
+}) {
   const def = findRequest(call.requestId);
+  const result = state.results[call.id];
+  const hasLists = (call.lists?.length ?? 0) > 0;
+  const rowList = result?.state === "done" ? listPathOptions(callBody(result)) : [];
+  const togglePick = (on: boolean) => {
+    if (!on) return setWork((w) => setPickRow(w, call.id, null));
+    const json = result?.state === "done" ? callBody(result) : undefined;
+    const list = rowList[0] ?? "$";
+    const rows = Array.isArray(json) ? json : (json as Record<string, unknown> | undefined)?.[list.replace(/^\$\./, "")];
+    setWork((w) => setPickRow(w, call.id, { listPath: list, labelPath: guessLabelPath(Array.isArray(rows) ? rows[0] : undefined) }));
+  };
+  const pickable = useMemo(() => (isCallDialog && !def ? listPickableRequests() : []), [isCallDialog, def]);
+  const callSettings = isCallDialog && (
+    <section className="cd-call-settings" aria-label="Call settings">
+      <div className="cd-call-head-row">
+        <label className="field small">
+          Call name
+          <input type="text" value={call.name} onChange={(e) => setWork((w) => renameCall(w, call.id, e.target.value))} spellCheck={false} />
+        </label>
+        {def && onOpenRequest && (
+          <button type="button" className="secondary" onClick={() => onOpenRequest(call.requestId)}>
+            Open request
+          </button>
+        )}
+      </div>
+      {!def && (
+        <label className="field small">
+          Choose another saved request
+          <select
+            value=""
+            onChange={(e) => {
+              const r = pickable.find((x) => x.id === e.target.value);
+              if (r) setWork((w) => replaceCallRequest(w, call.id, { id: r.id, name: r.request.name, method: r.request.method }));
+            }}
+          >
+            <option value="">Select a saved request…</option>
+            {pickable.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.request.method} {r.path.join(" › ")}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="cd-call-options">
+        <label className="check small" title="Write calls change data, so they run only from an Action button, never in Look up or while editing">
+          <input
+            type="checkbox"
+            checked={call.write}
+            onChange={(e) => setWork((w) => setCallWrite(w, call.id, e.target.checked))}
+          />
+          <span>Write call{def && call.write !== defaultIsWrite(def.method) ? " (overridden)" : ""}</span>
+        </label>
+        <label className="check small" title={hasLists ? 'This call has lists. Set "Ask me to pick" on a list instead.' : "When the response is a list, stop and ask which row to use"}>
+          <input type="checkbox" checked={!!call.pickRow} disabled={hasLists} onChange={(e) => togglePick(e.target.checked)} />
+          <span>Ask me to pick a row</span>
+        </label>
+      </div>
+      {def && !call.write && defaultIsWrite(def.method) && <p className="muted small">Look up sends this call, also while you edit.</p>}
+      {call.pickRow && (
+        <div className="call-pick">
+          <label className="field small">
+            List
+            <input type="text" className="mono" list={`cd-lists-${call.id}`} value={call.pickRow.listPath} placeholder="$.items or $" onChange={(e) => setWork((w) => setPickRow(w, call.id, { ...call.pickRow!, listPath: e.target.value }))} spellCheck={false} />
+          </label>
+          <datalist id={`cd-lists-${call.id}`}>
+            {rowList.map((l) => (
+              <option key={l} value={l} />
+            ))}
+          </datalist>
+          <label className="field small">
+            Shown when choosing
+            <input type="text" className="mono" value={call.pickRow.labelPath} placeholder="$.name" onChange={(e) => setWork((w) => setPickRow(w, call.id, { ...call.pickRow!, labelPath: e.target.value }))} spellCheck={false} />
+          </label>
+          <button type="button" className="secondary use-lists" onClick={() => setWork((w) => convertPickRow(w, call.id))}>
+            Use lists instead
+          </button>
+        </div>
+      )}
+      {!call.pickRow && <ListsSection tool={work} call={call} result={result} onChange={setWork} />}
+    </section>
+  );
   if (!def) {
     return (
       <div className="cd-pane">
-        <p className="tone-bad">Request missing. The saved request this call used was deleted. Remove the call in the Calls column and add another.</p>
+        {callSettings}
+        <p className="tone-bad">Request missing. The saved request this call used was deleted. Choose another request above or remove the call from Answers.</p>
       </div>
     );
   }
   const placeholders = requestPlaceholders(def);
   return (
     <div className="cd-pane">
+      {callSettings}
       <p className="cd-lead">
         Where should each value in <strong>{call.name}</strong> come from?
       </p>
@@ -402,7 +508,7 @@ function PathField({ label, value, onChange, suggestions, placeholder }: { label
         <input type="text" className="mono" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
       </label>
       {suggestions.length > 0 && (
-        <div className="cd-path-chips" role="group" aria-label={`Paths from the sample for ${label}`}>
+        <div className="cd-path-chips" role="group" aria-label={`Paths from the answer for ${label}`}>
           {suggestions.slice(0, 8).map((path) => (
             <button key={path} type="button" className={`link-btn small mono${path === value.trim() ? " on" : ""}`} aria-pressed={path === value.trim()} onClick={() => onChange(path)}>
               {path}
@@ -520,13 +626,13 @@ export function PaginateEditor({ setWork, call, state, onRunSample }: { setWork:
           {!cleanPaginate(p) && <p className="small tone-warn">Fill in every field above. Until then the request is sent once.</p>}
           {!sampled && (
             <div className="cd-sample-help">
-              <p className="small muted">Run with sample to pick the paths from a real response.</p>
+              <p className="small muted">Look up to pick the paths from a real answer.</p>
               <RunSampleButton type="button" className="secondary" onClick={onRunSample} disabled={state.running}>
-                Run with sample
+                Look up
               </RunSampleButton>
             </div>
           )}
-          {run && <p className="small muted" role="status">The sample fetched {pagesLabel(run.pages)}{run.stoppedReason ? `. ${run.stoppedReason}` : ""}.</p>}
+          {run && <p className="small muted" role="status">The lookup fetched {pagesLabel(run.pages)}{run.stoppedReason ? `. ${run.stoppedReason}` : ""}.</p>}
         </div>
       )}
     </section>
@@ -539,7 +645,7 @@ export function ReuseEditor({ setWork, call }: { setWork: WorkProps["setWork"]; 
     <section className="cd-paginate" aria-label="Reuse answers">
       <NumberField label={`Reuse an answer for this many seconds (up to ${MAX_CACHE_SECONDS}, one day)`} value={call.cacheSeconds} min={1} max={MAX_CACHE_SECONDS} hint="Off" onChange={(n) => setWork((w) => setCacheSeconds(w, call.id, n))} />
       <p className="small muted">
-        Use mode only. A lookup with the same request and environment within that time shows the answer already fetched, and the block says how old it is. Refresh, Retry and Run with sample always send, and an Action button clears every kept answer. Empty: every lookup sends.
+        Only while using the tool, never while editing. A lookup with the same request and environment within that time shows the answer already fetched, and the block says how old it is. Refresh, Retry and looking up while editing always send, and an Action button clears every kept answer. Empty: every lookup sends.
       </p>
     </section>
   );
@@ -626,7 +732,7 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
                 onChange={(e) => setSource("call", { callId: m!.call!.callId, path: e.target.value, ...(m!.call!.list ? { list: m!.call!.list } : {}) })}
               />
               <button type="button" className="secondary" onClick={() => setPicking(!picking)} aria-expanded={picking}>
-                Pick from sample
+                Pick from answer
               </button>
               {picking && srcCall && (
                 <div className="cd-inline-tree">
@@ -763,8 +869,12 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
   const [path, setPath] = useState("");
   const [reveal, setReveal] = useState<{ path: string } | undefined>();
   const [addedTable, setAddedTable] = useState<{ blockId: string; title: string } | null>(null);
+  const [fullPicker, setFullPicker] = useState(false);
+  const secrets = useMemo(() => storedSecrets(), [result]);
+  const mask = useMemo(() => (t: string) => maskSecrets(t, secrets), [secrets]);
   const pickingRow = state.pending.some((p) => p.callId === call.id);
   const table = block.type === "table";
+  const canFullPicker = !table && result?.state === "done" && !!result.response && body.ok;
   const lists = result?.state === "done" ? listPathOptions(callBody(result)) : [];
   const single = isSingleField(block.type);
   const src = result?.state === "done" ? listSource(call, result, resolve) : null;
@@ -781,12 +891,32 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
   return (
     <div className="cd-pane cd-fields">
       <div className="cd-fields-tree">
-        <p className="cd-lead">{table ? "Click values to use as columns" : single ? "Click the value to show" : block.type === "json" ? "Click a part of the response, or the top for all of it" : "Click the values to show"}</p>
+        <div className="cd-fields-mode-row">
+          <p className="cd-lead">{table ? "Click values to use as columns" : single ? "Click the value to show" : block.type === "json" ? "Click a part of the response, or the top for all of it" : "Click the values to show"}</p>
+          {canFullPicker && (
+            <button type="button" className="link-btn small" onClick={() => setFullPicker((v) => !v)}>
+              {fullPicker ? "Tree view" : "Full JSON"}
+            </button>
+          )}
+        </div>
         {table && <p className="small muted">Columns are read from each row of the list. This is the first row.</p>}
-        {sample !== undefined ? (
+        {fullPicker && canFullPicker && result?.response ? (
+          <ValuePicker
+            answer={result.response}
+            mask={mask}
+            use={{
+              use: "page",
+              add: (picked) => {
+                const inList = toggleListEntry(work, block.id, sample, picked.path) ?? toggleListField(work, block.id, sample, picked.path);
+                if (inList) setWork(inList);
+                else setBlock(togglePath(block, picked.path, sample));
+              },
+            }}
+          />
+        ) : sample !== undefined ? (
           <JsonTree
             sample={sample}
-            label="Sample response"
+            label="Answer"
             rootLabel={table ? "Row" : "Whole response"}
             rootPickable={block.type === "json"}
             reveal={reveal}
@@ -802,13 +932,13 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
           <div className="cd-sample-help">
             <p className="small tone-warn">{result.message ?? result.error ?? "No response."}</p>
             <RunSampleButton className="secondary" onClick={onRunSample} disabled={state.running}>
-              Run with sample again
+              Look up again
             </RunSampleButton>
           </div>
         ) : state.running ? (
           <div className="cd-sample-help">
             <p className="small muted" role="status">
-              {pickingRow ? "Waiting for you to pick a row. Pick one in the block page behind this dialog, or press Stop." : "Running with sample values…"}
+              {pickingRow ? "Waiting for you to pick a row. Pick one in the block page behind this dialog, or press Stop." : "Looking up…"}
             </p>
             <button className="secondary" onClick={onStop}>
               Stop
@@ -820,9 +950,9 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
           <p className="small muted">The response has no list to read rows from.</p>
         ) : (
           <div className="cd-sample-help">
-            <p className="small muted">No sample response yet. Run with sample, then click the values you want.</p>
+            <p className="small muted">No answer yet. Press Look up, then click the values you want.</p>
             <RunSampleButton className="secondary" onClick={onRunSample}>
-              Run with sample
+              Look up
             </RunSampleButton>
           </div>
         )}
@@ -941,7 +1071,7 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
         )}
         {result?.state === "done" && (
           <RunSampleButton className="link-btn small" onClick={onRunSample} disabled={state.running}>
-            Run with sample again
+            Look up again
           </RunSampleButton>
         )}
       </div>
@@ -958,13 +1088,13 @@ function ChartFields({ work, setWork, block, setBlock, call, state, onRunSample,
       <div className="cd-sample-help">
         <p className="small tone-warn">{result.message ?? result.error ?? "No response."}</p>
         <RunSampleButton className="secondary" onClick={onRunSample} disabled={state.running}>
-          Run with sample again
+          Look up again
         </RunSampleButton>
       </div>
     ) : state.running ? (
       <div className="cd-sample-help">
         <p className="small muted" role="status">
-          Running with sample values…
+          Looking up…
         </p>
         <button className="secondary" onClick={onStop}>
           Stop
@@ -974,9 +1104,9 @@ function ChartFields({ work, setWork, block, setBlock, call, state, onRunSample,
       <p className="small muted">The response has no list to read items from. A chart needs a JSON list.</p>
     ) : (
       <div className="cd-sample-help">
-        <p className="small muted">No sample response yet. Run with sample, then click the values you want.</p>
+        <p className="small muted">No answer yet. Press Look up, then click the values you want.</p>
         <RunSampleButton className="secondary" onClick={onRunSample}>
-          Run with sample
+          Look up
         </RunSampleButton>
       </div>
     );
@@ -1032,7 +1162,7 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
         <div className="cd-list-rule">
           <span className="small muted">Item to use</span>
           <RuleEditor ctx={{ tool: work, callId: call.id, items: items.slice(0, 1) }} rule={list.choose} label={list.name} onChange={(choose) => setWork((w) => updateList(w, call.id, list.id, { choose }))} />
-          <p className="small muted">Other values can read from the item this picks. Ask me to pick shows a radio button on each row in Use mode.</p>
+          <p className="small muted">Other values can read from the item this picks. When you use the tool, Ask me to pick shows a radio button on each row.</p>
         </div>
       )}
       {list && <TransformEditor steps={list.transforms ?? []} items={rawSampleItemsOf(call, list.id, result, work, state)} label={list.name} onChange={(steps) => setWork((w) => setListTransforms(w, call.id, list.id, steps))} />}
@@ -1063,12 +1193,12 @@ function PerItemColumns({ work, block, setBlock, call, state, onRunSample }: { w
               Columns from <strong>{c.name}</strong>, one request per {itemNoun(list)}
             </p>
             {sample !== undefined ? (
-              <JsonTree sample={sample} label={`Sample answer of ${c.name}`} rootLabel="Answer" rootPickable={false} isPicked={(p) => perItemColumnPicked(block, c.id, p)} onPick={(p) => setBlock(togglePerItemColumn(block, c.id, p, sample))} />
+              <JsonTree sample={sample} label={`Answer of ${c.name}`} rootLabel="Answer" rootPickable={false} isPicked={(p) => perItemColumnPicked(block, c.id, p)} onPick={(p) => setBlock(togglePerItemColumn(block, c.id, p, sample))} />
             ) : (
               <div className="cd-sample-help">
-                <p className="small muted">{state.running ? "Running with sample values…" : result?.each ? "No item got a usable answer yet." : `No sample answer yet. Run with sample to see ${c.name}'s answer for the first item.`}</p>
+                <p className="small muted">{state.running ? "Looking up…" : result?.each ? "No item got a usable answer yet." : `No answer yet. Press Look up to see ${c.name}'s answer for the first item.`}</p>
                 <RunSampleButton className="secondary" onClick={onRunSample} disabled={state.running}>
-                  Run with sample
+                  Look up
                 </RunSampleButton>
               </div>
             )}
@@ -1300,7 +1430,7 @@ function ColourMapEditor({ block, setBlock, sample }: { block: ToolBlock; setBlo
         </button>
         {suggestion && !rows.some((r) => r.value.toLowerCase() === suggestion.toLowerCase()) && (
           <button type="button" className="link-btn small" onClick={() => commit([...rows, { value: suggestion, colour: "green" }])}>
-            Add “{suggestion}” from the sample
+            Add “{suggestion}” from the answer
           </button>
         )}
       </div>

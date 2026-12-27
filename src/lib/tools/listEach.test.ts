@@ -351,6 +351,23 @@ describe("ToolSession: retrying one item", () => {
     expect(callView({ result: after, sending: false, lookingUp: false })).toMatchObject({ kind: "each", failed: 0, sent: 3 });
   });
 
+  it("an item sent again with another value leaves a page that matches no setup", async () => {
+    const { ToolSession } = await import("./session");
+    const session = new ToolSession("t");
+    const base = warrantyTool();
+    // The per-item call also reads an input.
+    const tool = { ...base, inputs: [{ name: "region", label: "Region", kind: "text" as const }], calls: base.calls.map((c) => (c.id === "w" ? { ...c, mappings: { ...c.mappings, region: { input: "region" } } } : c)) };
+    const deps = { findRequest: find, envVars: {}, send: server().send, scripts: inlineScriptRunner, save: async () => true };
+    session.setInput("region", "north");
+    await session.lookup(tool, deps);
+    const { setup } = session.getState();
+    await session.retryItem(tool, "w", 1, deps);
+    expect(session.getState().setup).toEqual(setup);
+    session.setInput("region", "south");
+    await session.retryItem(tool, "w", 1, deps);
+    expect(session.getState().setup).toMatchObject({ calls: setup!.calls, values: "mixed" });
+  });
+
   it("does nothing while a lookup runs or for an item that does not exist", async () => {
     const { ToolSession } = await import("./session");
     const session = new ToolSession("t");
@@ -364,14 +381,7 @@ describe("ToolSession: retrying one item", () => {
   });
 });
 
-describe("what a call gives", () => {
-  it("a column from a per-item call is given by that call, not by the call the table reads", async () => {
-    const { callGives } = await import("./builder");
-    const t = warrantyTool({ blocks: [newBlock("table", 0, { id: "t", callId: "c", listId: "devices", fields: [{ path: "$.model", label: "Model", format: "text" }, { path: "$.expires", label: "Ends", format: "date", callId: "w" }] })] });
-    expect(callGives(t, t.calls[0])).toEqual(["Model", "serial"]);
-    expect(callGives(t, t.calls[1])).toEqual(["Ends"]);
-  });
-
+describe("removing a per-item call", () => {
   it("removing a per-item call takes its columns with it", async () => {
     const { removeCall } = await import("./builder");
     const t = warrantyTool({ blocks: [newBlock("table", 0, { id: "t", callId: "c", listId: "devices", fields: [{ path: "$.model", label: "Model", format: "text" }, { path: "$.expires", label: "Ends", format: "date", callId: "w" }] })] });

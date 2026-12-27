@@ -40,7 +40,7 @@ export function ChartEdit({ block, tool, edit }: { block: ToolBlock; tool: Tool;
             else if (e.target.value === FROM_REQUEST) edit.onBlock({ ...block, chart: blankChart(chart.kind) });
           }}
         >
-          <option value={FROM_REQUEST}>A request's list (use Connect)</option>
+          <option value={FROM_REQUEST}>A request's list (set up under More)</option>
           {!known && <option value={current}>A value that is no longer tracked</option>}
           {choices.map((c) => (
             <option key={choiceValue(c)} value={choiceValue(c)}>

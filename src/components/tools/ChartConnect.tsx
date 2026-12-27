@@ -30,7 +30,7 @@ export function StepChartFields({ block, setBlock, sample, lists, sampleHelp }: 
       <div className="cd-fields-tree">
         <p className="cd-lead">Click the value for the x axis, then each number to plot</p>
         <p className="small muted">Values are read from each item of the list. This is the first item. Click a chosen value again to take it off.</p>
-        {sample !== undefined ? <JsonTree sample={sample} label="Sample item" rootLabel="Item" isPicked={picked} onPick={pick} /> : sampleHelp}
+        {sample !== undefined ? <JsonTree sample={sample} label="First item" rootLabel="Item" isPicked={picked} onPick={pick} /> : sampleHelp}
       </div>
       <div className="cd-fields-picked">
         <label className="field small">

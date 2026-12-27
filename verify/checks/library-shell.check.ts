@@ -163,7 +163,7 @@ test("the tabs of the version with four sections are open again", async ({ app }
   await expect(tabs(app)).toHaveCount(4);
   await expect(onScreen(app)).toContainText("Greet people");
   await tabs(app).filter({ hasText: "Find a person" }).click();
-  await expect(app.root.getByRole("radio", { name: "Build" })).toBeChecked();
+  await expect(app.root.getByRole("button", { name: "Save and finish" })).toBeVisible();
   await tabs(app).first().click();
   await expect(app.root.locator("#request-panel")).toContainText("draft");
   await expect.poll(() => app.stored("flow-open")).toBeNull();
@@ -319,9 +319,9 @@ test("a double click on a row at 900x600 does nothing in the editor under it", a
   await expect(app.sidebar).toHaveCount(0);
   expect(await stray()).toEqual({ events: [], selected: "" });
   // The next click is an ordinary one, and so is a double click of its own.
-  await app.root.getByText("Build", { exact: true }).click();
-  await expect(app.root.locator(".library-main .seg .on, .library-main [aria-checked=true], .library-main [aria-pressed=true]").filter({ hasText: "Build" })).toBeVisible();
-  await app.root.getByText("Build", { exact: true }).dblclick();
+  await app.root.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(app.root.getByRole("button", { name: "Save and finish" })).toBeVisible();
+  await app.root.locator(".tool-title h2").dblclick();
   expect((await stray()).events.length).toBeGreaterThan(0);
 });
 

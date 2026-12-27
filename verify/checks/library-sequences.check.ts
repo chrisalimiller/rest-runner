@@ -125,7 +125,7 @@ test("Undo of a delete keeps the version that was saved somewhere else since, an
 test("an import that replaces a tool asks about its unsaved edits first", async ({ app }) => {
   await app.open(seed);
   await open(app, "Find a person");
-  await app.root.getByText("Build", { exact: true }).click();
+  await app.root.getByRole("button", { name: "Edit", exact: true }).click();
   await app.root.getByRole("button", { name: "Settings", exact: true }).click();
   const settings = app.page.getByRole("dialog", { name: "Tool settings" });
   await settings.getByLabel("Description").fill("typed in Build");

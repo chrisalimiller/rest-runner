@@ -10,6 +10,7 @@ import { callNeeds, descendantListIds, findList, pickOf, readList, rememberedInd
 import { saveLookup } from "./lookupStore";
 import { inputScope, type RecordMetrics } from "./metrics";
 import { orderCalls } from "./order";
+import { type AnswerSetup, answerSetup, callsSetup, sameSetup, valuesSetup } from "./setup";
 import { mergeRefresh, refreshPickItem, refreshPickRow } from "./refresh";
 import type { ResponseResult } from "../types";
 import type { CallResult, LookupRecord, Tool } from "./types";
@@ -92,6 +93,12 @@ export interface SessionState {
    */
   stamps: Record<string, RunStamp>;
   answersFrom: AnswersFrom | null;
+  /** What the answers on screen were looked up with. Null when there are none, or it is not known. */
+  setup?: AnswerSetup | null;
+  /** What was in the input boxes when `setup` was made. Typing goes on in `inputs`. */
+  typed?: Record<string, string>;
+  /** The answers were cleared because the tool no longer matches them: Look up gets new ones. */
+  changed?: boolean;
   lateAction: string | null;
   /** The saved lookup being viewed, or null when the answers come from a lookup made now. */
   viewing: LookupRecord | null;
@@ -164,6 +171,8 @@ const START: SessionState = {
   startedAt: null,
   stamps: {},
   answersFrom: null,
+  setup: null,
+  changed: false,
   lateAction: null,
   viewing: null,
   recordId: null,
@@ -287,10 +296,78 @@ export class ToolSession {
   }
 
   /**
+   * Copies the answers and inputs from another session (for example seeding live editing from the page's
+   * latest lookup without sending anything). Ignored while a lookup is running.
+   */
+  seed(from: SessionState) {
+    if (this.state.running) return;
+    this.replacePage();
+    this.shownInputs = { ...(from.typed ?? from.inputs) };
+    this.set({
+      inputs: { ...from.inputs },
+      results: { ...from.results },
+      sending: [],
+      writes: {},
+      writing: [],
+      writingOn: {},
+      running: false,
+      startedAt: from.startedAt,
+      stamps: { ...from.stamps },
+      answersFrom: from.answersFrom,
+      setup: from.setup,
+      typed: from.typed,
+      changed: false,
+      lateAction: null,
+      viewing: from.viewing,
+      recordId: from.recordId,
+      pending: [],
+      error: null,
+      stopped: from.stopped,
+      loaded: true,
+      refreshing: false,
+      recording: false,
+      ranAt: from.ranAt,
+      refreshFailed: [],
+      releasedFrom: null,
+      answersLost: false,
+    });
+  }
+
+  /** Clears answers (for example entering Edit on a tool that keeps no history, so it asks for an input first). */
+  clear(keepInputs = true) {
+    if (this.state.running) return;
+    this.replacePage();
+    this.shownInputs = null;
+    this.picks.clear();
+    this.set({
+      ...START,
+      inputs: keepInputs ? { ...this.state.inputs } : {},
+      loaded: true,
+    });
+  }
+
+  /**
+   * Takes the answers off the page because the tool, its inputs or the environment are no longer the ones they were
+   * looked up with. A lookup or refresh under way is dropped. The typed inputs stay.
+   */
+  outdate(inputs: Record<string, string> = this.state.inputs) {
+    this.stop();
+    this.replacePage();
+    this.shownInputs = null;
+    this.picks.clear();
+    this.set({ ...START, inputs: { ...inputs }, loaded: true, changed: true });
+  }
+
+  /** The answers on screen were looked up with other calls than `tool` has, so no follow-up call may read from them. */
+  private foreign(tool: Tool): boolean {
+    return !!this.state.setup && this.state.setup.calls !== callsSetup(tool);
+  }
+
+  /**
    * Shows a saved lookup: its answers and the inputs it was made with. Nothing is sent.
    * Ignored while a lookup is running. `environments` name the environment of a lookup saved before its id was kept.
    */
-  show(record: LookupRecord, environments: readonly Environment[] = [], current?: string | null) {
+  show(record: LookupRecord, environments: readonly Environment[] = [], current?: string | null, tool?: Tool) {
     if (this.state.running) return;
     this.replacePage();
     const results: Record<string, CallResult> = {};
@@ -298,7 +375,10 @@ export class ToolSession {
     this.shownInputs = { ...record.inputs };
     const answersFrom = { id: recordEnvironmentId(record, environments, current), name: record.sample ? "the imported sample" : record.environmentName };
     const stamp = { at: startedMs(record.startedAt), inputs: { ...record.inputs } };
-    this.set({ inputs: { ...record.inputs }, results, sending: [], writes: {}, refreshing: false, startedAt: record.startedAt, stamps: Object.fromEntries(record.results.map((r) => [r.callId, stamp])), viewing: record, recordId: record.id, answersFrom, lateAction: null, pending: [], error: null, stopped: record.stopped, ranAt: null, refreshFailed: [], releasedFrom: null, answersLost: false });
+    // A lookup saved before its setup was kept is taken to be the tool's own.
+    const calls = record.setup ?? (tool && callsSetup(tool));
+    const setup = tool && calls ? { calls, values: valuesSetup(tool, record.inputs), env: answersFrom.id === undefined ? "unknown" : answersFrom.id } : null;
+    this.set({ setup, typed: { ...record.inputs }, changed: false, inputs: { ...record.inputs }, results, sending: [], writes: {}, refreshing: false, startedAt: record.startedAt, stamps: Object.fromEntries(record.results.map((r) => [r.callId, stamp])), viewing: record, recordId: record.id, answersFrom, lateAction: null, pending: [], error: null, stopped: record.stopped, ranAt: null, refreshFailed: [], releasedFrom: null, answersLost: false });
   }
 
   /**
@@ -360,12 +440,18 @@ export class ToolSession {
     if (!this.onPage(page) || this.state.releasedFrom !== id) return;
     const swapped = saved && swapBodies(this.state.results, saved, (live, kept) => (kept ? withBody(live, kept) : null));
     if (swapped) this.set({ results: swapped.results, viewing: withViewed(this.state.viewing, swapped.results), releasedFrom: null });
-    else this.set({ results: {}, writes: {}, stamps: {}, answersFrom: null, viewing: null, recordId: null, startedAt: null, ranAt: null, stopped: false, refreshFailed: [], releasedFrom: null, answersLost: true });
+    else this.set({ results: {}, writes: {}, stamps: {}, setup: null, answersFrom: null, viewing: null, recordId: null, startedAt: null, ranAt: null, stopped: false, refreshFailed: [], releasedFrom: null, answersLost: true });
+  }
+
+  /** An answer made again with other values leaves a page of two setups, which matches neither. */
+  private mixSetup(tool: Tool) {
+    if (this.state.setup && this.state.setup.values !== valuesSetup(tool, this.state.inputs)) this.set({ setup: { ...this.state.setup, values: "mixed" } });
   }
 
   /** The answers of these calls were made again with the inputs typed now (a block's refresh, a changed pick): their history is the one of those inputs. */
   private restamp(tool: Tool, callIds: readonly string[]): Record<string, RunStamp> {
     const inputs = effectiveInputs(tool, this.state.inputs, this.state.results);
+    this.mixSetup(tool);
     return { ...this.state.stamps, ...Object.fromEntries(callIds.map((id) => [id, { at: this.state.stamps[id]?.at ?? startedMs(this.state.startedAt ?? ""), inputs }])) };
   }
 
@@ -404,6 +490,12 @@ export class ToolSession {
     const name = tool.calls.find((c) => c.id === callId)?.name ?? "";
     const from = this.elsewhere(deps);
     if (from !== null) return finish({ callId, name, state: "skipped", reason: "other-environment", message: `Not sent: the answers on this page are from ${from}. Look up again first.` });
+    const call = tool.calls.find((c) => c.id === callId);
+    const def = call && deps.findRequest(call.requestId);
+    const reads = !!call && callNeeds(call, def ? requestPlaceholders(def) : null, new Map(tool.calls.map((c) => [c.id, c])), tool.inputs).some((n) => !!this.state.results[n.callId]);
+    if (reads && this.state.setup && !sameSetup(this.state.setup, answerSetup(tool, this.state.inputs, origin.id))) {
+      return finish({ callId, name, state: "skipped", reason: "needs-value", message: "Not sent: the tool or its inputs changed since these answers. Look up again first." });
+    }
     // A late answer from another environment belongs in the activity notice.
     const land = (r: CallResult) => {
       if (this.onPage(page) && this.elsewhere(deps) === null) {
@@ -446,6 +538,7 @@ export class ToolSession {
     const { picked: _old, ...rest } = prev;
     const next: CallResult = index === null ? rest : { ...rest, picked: { index } };
     const seeds = dependentCalls(tool, callId, deps.findRequest).filter((c) => !c.write).map((c) => c.id);
+    if (seeds.length > 0 && this.foreign(tool)) return;
     await this.refresh(tool, callId, next, seeds, deps);
   }
 
@@ -477,6 +570,7 @@ export class ToolSession {
         return callNeeds(c, def ? requestPlaceholders(def) : null, byId, tool.inputs).some((n) => n.callId === callId && n.lists.some((l) => changed.has(l)));
       })
       .map((c) => c.id);
+    if (seeds.length > 0 && this.foreign(tool)) return;
     await this.refresh(tool, callId, withPicks(prev, picks), seeds, deps);
   }
 
@@ -533,7 +627,7 @@ export class ToolSession {
   async refreshCall(tool: Tool, callId: string, deps: Omit<LookupDeps, "save">): Promise<void> {
     const call = tool.calls.find((c) => c.id === callId);
     const prev = this.state.results[callId];
-    if (!call || call.write || !prev || this.busy || this.elsewhere(deps) !== null || this.state.viewing) return;
+    if (!call || call.write || !prev || this.busy || this.elsewhere(deps) !== null || this.foreign(tool) || this.state.viewing) return;
     const affected = this.affectedBy(tool, callId, [callId], deps);
     if (tool.calls.some((c) => affected.has(c.id) && (c.pickRow || c.lists?.length))) return this.refreshAll(tool, deps);
     if (affected.size === 1) await this.retryCall(tool, callId, deps);
@@ -549,7 +643,7 @@ export class ToolSession {
    */
   async refreshAll(tool: Tool, deps: Omit<LookupDeps, "save">): Promise<void> {
     const before = this.state;
-    if (this.busy || this.elsewhere(deps) !== null || before.viewing || before.ranAt === null) return;
+    if (this.busy || this.elsewhere(deps) !== null || this.foreign(tool) || before.viewing || before.ranAt === null) return;
     const page = this.page;
     const controller = new AbortController();
     this.refreshAbort = controller;
@@ -575,6 +669,9 @@ export class ToolSession {
       // Only the answers that replaced the old ones are from this run; a call that failed keeps the stamp of the answer it kept.
       const stamp = { at: startedMs(run.startedAt), inputs: run.inputs };
       const stamps = { ...this.state.stamps, ...Object.fromEntries(run.results.filter((r) => merged.results[r.callId] === r).map((r) => [r.callId, stamp])) };
+      // A call that failed kept an answer of the earlier values.
+      const setup = answerSetup(tool, before.inputs, deps.environmentId ?? null);
+      this.set({ setup: merged.failed.length > 0 && !sameSetup(before.setup ?? null, setup) ? { ...setup, values: "mixed" } : setup, typed: before.inputs });
       this.set({ results: merged.results, refreshing: false, ranAt: Date.now(), startedAt: run.startedAt, stamps, recordId: null, refreshFailed: merged.failed });
       // The new answers only: an old answer kept for a call that failed this time is not a reading of now.
       await this.record(tool, Object.fromEntries(run.results.map((r) => [r.callId, r])), stamp, deps);
@@ -607,7 +704,7 @@ export class ToolSession {
 
   /** Runs one lookup call again and puts its answer in place. The saved lookup is not changed. */
   async retryCall(tool: Tool, callId: string, deps: Omit<LookupDeps, "save">): Promise<CallResult | null> {
-    if (this.busy || this.elsewhere(deps) !== null || this.state.sending.includes(callId)) return null;
+    if (this.busy || this.elsewhere(deps) !== null || this.foreign(tool) || this.state.sending.includes(callId)) return null;
     const page = this.page;
     this.set({ sending: [...this.state.sending, callId] });
     try {
@@ -629,7 +726,7 @@ export class ToolSession {
   async retryItem(tool: Tool, callId: string, index: number, deps: Omit<LookupDeps, "save">): Promise<void> {
     const prev = this.state.results[callId];
     const old = prev?.each?.find((e) => e.index === index);
-    if (this.busy || this.elsewhere(deps) !== null || !prev || !old || old.state === "pending") return;
+    if (this.busy || this.elsewhere(deps) !== null || this.foreign(tool) || !prev || !old || old.state === "pending") return;
     const page = this.page;
     const waiting = { index, ...(old.key ? { key: old.key } : {}), state: "pending" as const };
     this.set({ results: { ...this.state.results, [callId]: withEachResult(prev, waiting) } });
@@ -641,6 +738,7 @@ export class ToolSession {
     }
     const now = this.state.results[callId];
     if (!now || !this.onPage(page)) return;
+    this.mixSetup(tool);
     this.set({ results: { ...this.state.results, [callId]: withEachResult(now, entry) } });
   }
 
@@ -656,10 +754,12 @@ export class ToolSession {
     // Looking up again with the same inputs: an item picked before is picked again when a row with the same label comes back.
     const earlier = sameInputs(this.shownInputs, inputs) && this.elsewhere(deps) === null ? this.state.results : {};
     this.replacePage();
+    const page = this.page;
     this.shownInputs = inputs;
     this.picks.clear();
     const startedAt = new Date().toISOString();
-    this.set({ results: {}, sending: [], writes: {}, running: true, startedAt, stamps: {}, answersFrom: { id: deps.environmentId ?? null, name: deps.environmentName }, lateAction: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, refreshing: false, refreshFailed: [], releasedFrom: null, answersLost: false });
+    const setup = answerSetup(tool, rawInputs, deps.environmentId ?? null);
+    this.set({ setup, typed: { ...rawInputs }, changed: false, results: {}, sending: [], writes: {}, running: true, startedAt, stamps: {}, answersFrom: { id: deps.environmentId ?? null, name: deps.environmentName }, lateAction: null, viewing: null, recordId: null, pending: [], error: null, stopped: false, refreshing: false, refreshFailed: [], releasedFrom: null, answersLost: false });
     try {
       const run = await runLookup(tool, rawInputs, {
         findRequest: deps.findRequest,
@@ -675,6 +775,7 @@ export class ToolSession {
         },
         onCall: (r) => {
           deps.onCall?.(r);
+          if (!this.onPage(page)) return;
           this.set({ results: { ...this.state.results, [r.callId]: r }, stamps: { ...this.state.stamps, [r.callId]: { at: startedMs(startedAt), inputs } }, sending: this.state.sending.filter((id) => id !== r.callId) });
         },
         pickRow: ({ call, result, rows }) => {
@@ -707,9 +808,10 @@ export class ToolSession {
       });
       const results: Record<string, CallResult> = {};
       for (const r of run.results) results[r.callId] = r;
-      const record: LookupRecord = { ...run, toolName: tool.name, environmentName: deps.environmentName, environmentId: deps.environmentId ?? null };
+      const record: LookupRecord = { ...run, toolName: tool.name, environmentName: deps.environmentName, environmentId: deps.environmentId ?? null, setup: setup.calls };
       const stamp = { at: startedMs(run.startedAt), inputs: run.inputs };
-      this.set({ results, sending: [], running: false, startedAt: run.startedAt, stamps: Object.fromEntries(run.results.map((r) => [r.callId, stamp])), recordId: tool.settings.keepHistory ? run.id : null, pending: [], stopped: run.stopped, ranAt: Date.now() });
+      // The page was taken away while this ran (the tool changed): the lookup is still saved, but not put back.
+      if (this.onPage(page)) this.set({ results, sending: [], running: false, startedAt: run.startedAt, stamps: Object.fromEntries(run.results.map((r) => [r.callId, stamp])), recordId: tool.settings.keepHistory ? run.id : null, pending: [], stopped: run.stopped, ranAt: Date.now() });
       if (!run.stopped) await this.record(tool, results, stamp, deps);
       try {
         await (deps.save ?? saveLookup)(record, tool.settings.keepHistory);
@@ -798,7 +900,7 @@ export class SessionRegistry {
 
 /** Use mode's sessions. They belong to the app, so a lookup goes on whatever page is open. */
 export const toolSessions = new SessionRegistry();
-/** Build mode has its own (sample inputs and Run with sample answers), so they never mix with Use mode's. */
+/** Editing has its own (its inputs and the answers it looks up), so they never mix with the ones of using the tool. */
 export const buildSessions = new SessionRegistry();
 
 /** The rows a pending pick-a-row call (or, with `listId`, one list of a call) is offering, if any. */

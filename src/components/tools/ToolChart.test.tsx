@@ -148,7 +148,7 @@ describe("a Chart block of stored history", () => {
     const html = show(historyTool(), true);
     expect(html).toContain('aria-label="What the chart plots"');
     expect(html).toContain("History of Balance");
-    expect(html).toContain("A request&#x27;s list (use Connect)");
+    expect(html).toContain("A request&#x27;s list (set up under More)");
     expect(html).not.toContain("Stack the series");
   });
   it("draws what was stored: epoch times on a time axis", () => {
