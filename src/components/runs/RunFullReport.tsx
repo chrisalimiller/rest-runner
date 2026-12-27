@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Environment } from "../../lib/environments";
 import { formatDateTime, statusClass } from "../../lib/format";
 import type { RunEntry } from "../../lib/run";
-import { materializeLookupRun } from "../../lib/runs/export";
+import { lookupFromSaved } from "../../lib/tools/lookupStore";
 import type { SavedRun } from "../../lib/runs/runStore";
 import { currentMasker } from "../../lib/secrets";
 import type { HistoryEntry, SendOutcome } from "../../lib/types";
@@ -124,7 +124,7 @@ export function RunFullReport({ saved, currentEnvironment, onBack, onDelete, onO
     }
 
     case "lookup": {
-      const record = materializeLookupRun(saved)!;
+      const record = lookupFromSaved(saved, true)!;
       return (
         <section className="runs-subview runs-send-detail" aria-label="Lookup details">
           <div>

@@ -1,18 +1,15 @@
 import { requestToCurl } from "../curl";
 import { captureLoops, flowReportFileName, toFlowCaptureCsv, toFlowCsvReport, toFlowHtmlReport } from "../flows/flowReport";
-import { joinSteps } from "../flows/flowRunStore";
-import type { FlowPart, FlowRun } from "../flows/types";
+import { flowRunFromSaved } from "../flows/flowRunStore";
 import type { LibraryState } from "../library/libraryStore";
 import { reportFileName, toCsvReport, toHtmlReport } from "../report";
-import { cutRun, type Run, type RunEntry } from "../run";
-import { maskSecrets, SECRET_MASK } from "../secrets";
+import { csvRunFromSaved } from "../runStore";
+import { maskSecrets } from "../secrets";
 import { requestFinder } from "../testing/caseRequest";
 import { testReportFileName, toTestCsvReport, toTestHtmlReport } from "../testing/testReport";
-import { buildTestRun, sortResults, type TestRun } from "../testing/testRun";
-import type { CaseResult } from "../testing/types";
-import { restoreBodies } from "../tools/lookupStore";
+import { testRunFromSaved } from "../testing/testRunStore";
+import { lookupFromSaved } from "../tools/lookupStore";
 import { snapshotFileName, toToolSnapshot } from "../tools/snapshot";
-import type { CallResult, LookupRecord } from "../tools/types";
 import type { SavedRun } from "./runStore";
 
 export interface RunExportResult {
@@ -35,70 +32,6 @@ function safeStem(name: string, fallback: string): string {
   return name.replace(/[\\/:*?"<>|]+/g, " ").trim() || fallback;
 }
 
-/** Rebuilds the full `Run` object from a saved CSV run record. */
-export function materializeCsvRun(saved: SavedRun): Run | null {
-  if (saved.head.kind !== "csv") return null;
-  const entries = [...(saved.items as RunEntry[])]
-    .map((entry) =>
-      entry.withheld
-        ? { ...entry, vars: { ...entry.vars, ...Object.fromEntries(entry.withheld.map((n) => [n, SECRET_MASK])) } }
-        : entry,
-    )
-    .sort((a, b) => a.index - b.index);
-  const run: Run = { ...saved.head.run, entries };
-  const { state } = saved.run.summary;
-  return state.at === "broken" && !run.error ? cutRun(run, state.finishedAt, state.error) : run;
-}
-
-/** Rebuilds the full `TestRun` object from a saved suite run record. */
-export function materializeSuiteRun(saved: SavedRun): TestRun | null {
-  if (saved.head.kind !== "suite") return null;
-  const run: TestRun = { ...saved.head.run, results: saved.items as CaseResult[] };
-  const { state } = saved.run.summary;
-  return state.at === "broken"
-    ? buildTestRun({ ...run, finishedAt: state.finishedAt, broken: state.error })
-    : { ...run, results: sortResults(run.results) };
-}
-
-/** Rebuilds the full `FlowRun` object from a saved flow run record. */
-export function materializeFlowRun(saved: SavedRun): FlowRun | null {
-  if (saved.head.kind !== "flow") return null;
-  const { run } = saved.head;
-  const { state } = saved.run.summary;
-  const parts = saved.items as FlowPart[];
-  if (state.at !== "broken") return { ...run, stepList: joinSteps(parts) };
-  const stepList = joinSteps(parts, state);
-  const runSteps = stepList.filter((s) => s.attempts);
-  const passedSteps = runSteps.filter((s) => s.status === "passed").length;
-  const failedSteps = runSteps.filter((s) => s.status === "failed").length;
-  return {
-    ...run,
-    steps: stepList.length,
-    passedSteps,
-    failedSteps,
-    stepList,
-    finishedAt: state.finishedAt,
-    broken: state.error,
-    endReason: state.error,
-    vars: stepList.filter((s) => s.status !== "cancelled").at(-1)?.varsAfter ?? {},
-  };
-}
-
-/** Rebuilds the full `LookupRecord` object from a saved lookup run record. */
-export function materializeLookupRun(saved: SavedRun): LookupRecord | null {
-  if (saved.head.kind !== "lookup") return null;
-  const { withheld = [], ...run } = saved.head.run;
-  const { state } = saved.run.summary;
-  const inputs = { ...run.inputs, ...Object.fromEntries(withheld.map((n) => [n, ""])) };
-  return restoreBodies({
-    ...run,
-    inputs,
-    results: saved.items as CallResult[],
-    ...(state.at === "broken" ? { broken: state.error } : {}),
-  });
-}
-
-/** Export actions for any saved run, matching what each kind offers today. */
 export function buildRunExports(saved: SavedRun, library: LibraryState, secrets: readonly string[]): RunExportOption[] {
   switch (saved.head.kind) {
     case "send": {
@@ -161,7 +94,7 @@ export function buildRunExports(saved: SavedRun, library: LibraryState, secrets:
       ];
     }
     case "csv": {
-      const run = materializeCsvRun(saved)!;
+      const run = csvRunFromSaved(saved)!;
       return [
         {
           id: "csv-html",
@@ -188,7 +121,7 @@ export function buildRunExports(saved: SavedRun, library: LibraryState, secrets:
       ];
     }
     case "suite": {
-      const run = materializeSuiteRun(saved)!;
+      const run = testRunFromSaved(saved)!;
       return [
         {
           id: "suite-html",
@@ -215,7 +148,7 @@ export function buildRunExports(saved: SavedRun, library: LibraryState, secrets:
       ];
     }
     case "flow": {
-      const run = materializeFlowRun(saved)!;
+      const run = flowRunFromSaved(saved)!;
       const options: RunExportOption[] = [
         {
           id: "flow-html",
@@ -256,7 +189,7 @@ export function buildRunExports(saved: SavedRun, library: LibraryState, secrets:
       return options;
     }
     case "lookup": {
-      const record = materializeLookupRun(saved)!;
+      const record = lookupFromSaved(saved, true)!;
       const tool = library.tools.find((t) => t.id === record.toolId) ?? saved.head.tool;
       const findRequest = requestFinder(library.collections);
       return [

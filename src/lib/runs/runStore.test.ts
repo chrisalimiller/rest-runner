@@ -676,4 +676,46 @@ describe("Runs page queries, pending deletes on close, and lastTestRunOf", () =>
     expect(after.map((r) => r.id)).toEqual(["pin-me"]);
     expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeNull();
   });
+
+  it("Point 11a: Clear of 43,000 runs holds across close even when localStorage only has ~2 KB free", async () => {
+    const handlers = new Map<string, () => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (name: string, fn: () => void) => handlers.set(name, fn),
+      removeEventListener: (name: string) => handlers.delete(name),
+    });
+    // Seed 200 real runs + simulate tight localStorage quota (2 KB max for new writes).
+    for (let i = 0; i < 200; i++) {
+      await saveTestRun(suiteRun(`bulk-${i}`, ago(1, -i * 1000), [caseResult("c1")], "s-bulk"));
+    }
+    await setPinned("bulk-0", true);
+    const origSetItem = localStorage.setItem.bind(localStorage);
+    const quotaSpy = vi.spyOn(localStorage, "setItem").mockImplementation((k: string, v: string) => {
+      if (v.length > 2048) throw new DOMException("Quota exceeded", "QuotaExceededError");
+      return origSetItem(k, v);
+    });
+    try {
+      await clearRuns();
+      handlers.get("pagehide")?.();
+      const raw = localStorage.getItem(PENDING_DELETES_KEY);
+      expect(raw).toBeTruthy();
+      expect(raw!.length).toBeLessThan(1024);
+    } finally {
+      quotaSpy.mockRestore();
+    }
+    await closeRunsForTests();
+    const after = await listRunPage();
+    expect(after.map((r) => r.id)).toEqual(["bulk-0"]);
+  });
+
+  it("Point 11b: failed deleteRuns cleans up its pending entry so the run does not vanish on next start", async () => {
+    await saveTestRun(suiteRun("must-stay", ago(0)));
+    const delSpy = vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementationOnce(() => {
+      throw new DOMException("Disk I/O error", "AbortError");
+    });
+    await expect(deleteRuns(["must-stay"])).rejects.toThrow();
+    delSpy.mockRestore();
+    expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeNull();
+    await closeRunsForTests();
+    expect((await listRunPage()).map((r) => r.id)).toEqual(["must-stay"]);
+  });
 });

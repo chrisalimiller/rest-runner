@@ -1,9 +1,10 @@
 import { joinSteps } from "./flows/flowRunStore";
 import type { FlowPart } from "./flows/types";
 import { durationOf, runStats, statusLabel, type Run, type RunEntry, type RunSummary } from "./run";
+import { callFailed, callStatusText, caseStatusText } from "./runs/cause";
 import type { SavedRun } from "./runs/runStore";
 import type { CaseResult } from "./testing/types";
-import type { CallResult, EachResult } from "./tools/types";
+import type { CallResult } from "./tools/types";
 
 /** A call counts as slower when it takes at least this much longer than before AND at least SLOWER_MIN_MS more. */
 export const SLOWER_RATIO = 1.5;
@@ -350,26 +351,6 @@ export interface GenericComparison {
   warnings: string[];
 }
 
-function callFailed(call: Pick<CallResult, "status" | "graphqlErrors"> & { state: EachResult["state"] }): boolean {
-  return call.state === "network-error" || (call.state === "done" && ((call.status ?? 0) >= 400 || !!call.graphqlErrors?.length));
-}
-
-function callStatusText(call: Pick<CallResult, "status" | "graphqlErrors"> & { state: EachResult["state"] }): string {
-  if (call.state === "network-error") return "Error";
-  if (call.state === "skipped") return "Skipped";
-  if (call.state === "stopped") return "Stopped";
-  if (call.graphqlErrors?.length) return "GraphQL error";
-  return call.status !== undefined ? String(call.status) : "Done";
-}
-
-function caseStatusText(r: CaseResult): string {
-  if (!r.outcome) return "Not sent";
-  if (!r.outcome.ok) return "Error";
-  if (!r.passed && r.checks.some((c) => !c.passed)) return `${r.outcome.response.status} (check failed)`;
-  return String(r.outcome.response.status);
-}
-
-/** Extracts `CompareItem`s for any run kind, using the matching keys from plan-traces section 7 (CSV by rowIndex). */
 export function extractCompareItems(saved: SavedRun): CompareItem[] {
   const { head, items, run } = saved;
   switch (head.kind) {
@@ -402,11 +383,15 @@ export function extractCompareItems(saved: SavedRun): CompareItem[] {
     }
     case "suite": {
       const results = items as CaseResult[];
+      const seen = new Map<string, number>();
       return results.map((r) => {
         const phase = r.phase ?? "each";
+        const baseKey = `${phase}:${r.caseId}:${r.iteration}`;
+        const occ = seen.get(baseKey) ?? 0;
+        seen.set(baseKey, occ + 1);
         const iter = head.run.iterations > 1 ? ` · #${r.iteration + 1}` : "";
         return {
-          key: `${phase}:${r.iteration}:${r.caseIndex}:${r.caseId}`,
+          key: occ > 0 ? `${baseKey}:${occ}` : baseKey,
           label: `${r.caseName}${iter}`,
           failed: !r.passed,
           status: caseStatusText(r),

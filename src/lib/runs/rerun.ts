@@ -9,7 +9,6 @@ import { requestFinder, resolveSuite } from "../testing/caseRequest";
 import { resolveToolEnvironment } from "../tools/environment";
 import { metricsRecorder } from "../tools/metrics";
 import { metricsSink, notifyMetrics } from "../tools/metricsStore";
-import { toolSessions } from "../tools/session";
 import { csvJob } from "./jobs/csv";
 import { flowJob } from "./jobs/flow";
 import { lookupJob } from "./jobs/lookup";
@@ -159,8 +158,6 @@ export function planRerun(
       canRun: true,
       note,
       buildJob: () => {
-        const session = toolSessions.get(tool.id);
-        for (const [k, v] of Object.entries(inputs)) session.setInput(k, v);
         const envDeps = {
           environment: env,
           envVars,
@@ -173,10 +170,15 @@ export function planRerun(
           (id) => notifyMetrics(id),
           () => new Set(libraryStore.get().tools.map((t) => t.id)),
         );
-        return lookupJob(tool, envDeps, {
-          findRequest,
-          record: recordMetrics,
-        });
+        return lookupJob(
+          tool,
+          envDeps,
+          {
+            findRequest,
+            record: recordMetrics,
+          },
+          inputs,
+        );
       },
     };
   }
@@ -227,14 +229,49 @@ export function planRerun(
       const entries = [...(items as RunEntry[])].sort((a, b) => a.index - b.index);
       const failedEntries = entries.filter((e) => e.failed);
       const primaryEntries = failedEntries.length > 0 ? failedEntries : entries;
+
+      const prepareRows = (subset: RunEntry[]) => {
+        const usable: { index: number; row: Record<string, string> }[] = [];
+        const blocked: { rowNumber: number; columns: string[] }[] = [];
+        for (const e of subset) {
+          const withheld = new Set(e.withheld ?? []);
+          const cleanRow: Record<string, string> = {};
+          const missingCols: string[] = [];
+          for (const [k, v] of Object.entries(e.vars)) {
+            if (withheld.has(k) || v.includes(SECRET_MASK)) {
+              if (k in envVars && envVars[k] !== "") cleanRow[k] = envVars[k];
+              else missingCols.push(k);
+            } else {
+              cleanRow[k] = v;
+            }
+          }
+          for (const k of withheld) {
+            if (!(k in e.vars)) {
+              if (k in envVars && envVars[k] !== "") cleanRow[k] = envVars[k];
+              else missingCols.push(k);
+            }
+          }
+          if (missingCols.length > 0) {
+            blocked.push({ rowNumber: e.index + 1, columns: [...new Set(missingCols)] });
+          } else {
+            usable.push({ index: e.index, row: cleanRow });
+          }
+        }
+        return { usable, blocked };
+      };
+
+      const primaryPrepared = prepareRows(primaryEntries);
+      const sendCount = primaryPrepared.usable.length;
       const primaryLabel =
         failedEntries.length > 0
-          ? `Run ${failedEntries.length} failed ${failedEntries.length === 1 ? "row" : "rows"}`
-          : "Run again";
+          ? `Run ${sendCount} failed ${sendCount === 1 ? "row" : "rows"}`
+          : primaryPrepared.blocked.length > 0
+            ? `Run ${sendCount} of ${entries.length} rows`
+            : "Run again";
       const primaryAsk =
         failedEntries.length > 0
-          ? `Run ${failedEntries.length} failed ${failedEntries.length === 1 ? "row" : "rows"}`
-          : `Run ${entries.length} ${entries.length === 1 ? "request" : "requests"}`;
+          ? `Run ${sendCount} failed ${sendCount === 1 ? "row" : "rows"}`
+          : `Run ${sendCount} ${sendCount === 1 ? "request" : "requests"}`;
 
       if (!envResult.ok) return disabledPlan(primaryLabel, primaryAsk, targetName, null, envResult.reason);
       if (!liveReq && (summary.definitionMasked || containsMask(def))) {
@@ -250,40 +287,16 @@ export function planRerun(
         return disabledPlan(primaryLabel, primaryAsk, targetName, env, "This run has no saved rows to re-run.");
       }
 
-      const prepareRows = (subset: RunEntry[]) => {
-        const usable: { index: number; row: Record<string, string> }[] = [];
-        const blocked: { rowNumber: number; columns: string[] }[] = [];
-        for (const e of subset) {
-          const withheld = new Set(e.withheld ?? []);
-          const cleanRow: Record<string, string> = {};
-          const missingCols: string[] = [];
-          for (const [k, v] of Object.entries(e.vars)) {
-            if (withheld.has(k) || v.includes(SECRET_MASK)) {
-              if (!(k in envVars)) missingCols.push(k);
-              // When in envVars, omit from row so runBatch fills from live envVars without sending a mask.
-            } else {
-              cleanRow[k] = v;
-            }
-          }
-          for (const k of withheld) {
-            if (!(k in e.vars) && !(k in envVars)) missingCols.push(k);
-          }
-          if (missingCols.length > 0) {
-            blocked.push({ rowNumber: e.index + 1, columns: [...new Set(missingCols)] });
-          } else {
-            usable.push({ index: e.index, row: cleanRow });
-          }
-        }
-        return { usable, blocked };
-      };
-
-      const primaryPrepared = prepareRows(primaryEntries);
-      if (primaryPrepared.usable.length === 0) {
+      if (sendCount === 0) {
         const first = primaryPrepared.blocked[0];
         const reason = first
           ? `Row ${first.rowNumber} needs ${first.columns.join(", ")} again (not kept in saved runs).`
           : "No rows can be re-run without withheld values.";
-        return disabledPlan(primaryLabel, primaryAsk, targetName, env, reason);
+        const fallbackLabel =
+          failedEntries.length > 0
+            ? `Run ${failedEntries.length} failed ${failedEntries.length === 1 ? "row" : "rows"}`
+            : "Run again";
+        return disabledPlan(fallbackLabel, primaryAsk, targetName, env, reason);
       }
 
       const buildCsvJob = (subset: { index: number; row: Record<string, string> }[], isFailedRerun: boolean) => {
@@ -328,7 +341,10 @@ export function planRerun(
         const allPrepared = prepareRows(entries);
         if (allPrepared.usable.length > 0) {
           secondary = {
-            label: `Run all ${entries.length} rows`,
+            label:
+              allPrepared.blocked.length > 0
+                ? `Run ${allPrepared.usable.length} of ${entries.length} rows`
+                : `Run all ${allPrepared.usable.length} rows`,
             askWhat: `Run ${allPrepared.usable.length} ${allPrepared.usable.length === 1 ? "request" : "requests"}`,
             buildJob: () => buildCsvJob(allPrepared.usable, false),
           };

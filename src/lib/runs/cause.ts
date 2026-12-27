@@ -155,8 +155,23 @@ function outcomeDetail(outcome: SendOutcome, mask: (s: string) => string): { sen
   return { sent, durationMs, answerLabel: "Error", answer: trimExcerpt(mask(outcome.error)) };
 }
 
-function callFailed(call: Pick<CallResult, "status" | "graphqlErrors"> & { state: EachResult["state"] }): boolean {
+export function callFailed(call: Pick<CallResult, "status" | "graphqlErrors"> & { state: EachResult["state"] }): boolean {
   return call.state === "network-error" || (call.state === "done" && ((call.status ?? 0) >= 400 || !!call.graphqlErrors?.length));
+}
+
+export function callStatusText(call: Pick<CallResult, "status" | "graphqlErrors"> & { state: EachResult["state"] }): string {
+  if (call.state === "network-error") return "Error";
+  if (call.state === "skipped") return "Skipped";
+  if (call.state === "stopped") return "Stopped";
+  if (call.graphqlErrors?.length) return "GraphQL error";
+  return call.status !== undefined ? String(call.status) : "Done";
+}
+
+export function caseStatusText(r: CaseResult): string {
+  if (!r.outcome) return "Not sent";
+  if (!r.outcome.ok) return "Error";
+  if (!r.passed && r.checks.some((c) => !c.passed)) return `${r.outcome.response.status} (check failed)`;
+  return String(r.outcome.response.status);
 }
 
 function failureFromCase(r: CaseResult, mask: (s: string) => string, prefix = ""): FailureDetail {

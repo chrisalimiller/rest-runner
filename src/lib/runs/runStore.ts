@@ -26,9 +26,15 @@ const CLOSED = "The app closed during this run. The last results may be missing.
 const FULL = "there is no room left for it on this computer.";
 export const PENDING_DELETES_KEY = "rest-runner.pending-run-deletes";
 
+interface PendingClearRule {
+  list?: string;
+  upTo: string;
+}
+
 interface PendingDeleteEntry {
   token: string;
   ids?: string[];
+  clear?: PendingClearRule;
   keepPinned?: boolean;
   listing?: [string, number];
 }
@@ -67,7 +73,7 @@ function removePendingDelete(token: string): void {
   writePendingDeletes(existing.filter((e) => e.token !== token));
 }
 
-const deferredBatches = new Map<string, { ids: string[]; keepPinned: boolean }>();
+const deferredBatches = new Map<string, { ids: string[]; clear?: PendingClearRule; keepPinned: boolean }>();
 let pagehideInstalled = false;
 
 function flushDeferredDeletes(): void {
@@ -75,7 +81,7 @@ function flushDeferredDeletes(): void {
   const existing = readPendingDeletes();
   const byToken = new Map(existing.map((e) => [e.token, e]));
   for (const [token, batch] of deferredBatches) {
-    byToken.set(token, { token, ids: batch.ids, keepPinned: batch.keepPinned });
+    byToken.set(token, batch.clear ? { token, clear: batch.clear, keepPinned: batch.keepPinned } : { token, ids: batch.ids, keepPinned: batch.keepPinned });
   }
   writePendingDeletes([...byToken.values()]);
 }
@@ -84,6 +90,24 @@ function ensurePagehideListener(): void {
   if (pagehideInstalled || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
   pagehideInstalled = true;
   window.addEventListener("pagehide", flushDeferredDeletes);
+}
+
+async function deleteChunked(db: IDBDatabase, ids: readonly string[], keepPinned: boolean): Promise<void> {
+  for (let i = 0; i < ids.length; i += PAGE) {
+    const chunk = ids.slice(i, i + PAGE);
+    const tx = db.transaction(ALL_STORES, "readwrite");
+    const committed = done(tx);
+    for (const id of chunk) {
+      if (!keepPinned) deleteRunIn(tx, id);
+      else {
+        const req = tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>;
+        req.onsuccess = () => {
+          if (req.result && !req.result.pinnedAt) deleteRunIn(tx, id);
+        };
+      }
+    }
+    await committed;
+  }
 }
 
 async function drainPendingDeletes(db: IDBDatabase): Promise<void> {
@@ -96,22 +120,20 @@ async function drainPendingDeletes(db: IDBDatabase): Promise<void> {
       tx.objectStore(LISTINGS).delete(entry.listing);
       await done(tx);
     }
-    if (entry.ids?.length) {
-      for (let i = 0; i < entry.ids.length; i += PAGE) {
-        const chunk = entry.ids.slice(i, i + PAGE);
-        const tx = db.transaction(ALL_STORES, "readwrite");
-        const committed = done(tx);
-        for (const id of chunk) {
-          if (!entry.keepPinned) deleteRunIn(tx, id);
-          else {
-            const req = tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>;
-            req.onsuccess = () => {
-              if (req.result && !req.result.pinnedAt) deleteRunIn(tx, id);
-            };
-          }
-        }
-        await committed;
+    if (entry.clear) {
+      const { list, upTo } = entry.clear;
+      let ids: string[];
+      if (list) {
+        const keys = await result(db.transaction(LISTINGS).objectStore(LISTINGS).index(BY_LIST).getAllKeys(IDBKeyRange.bound([list], [list, upTo, []])));
+        ids = [...new Set((keys as [string, number][]).map(([id]) => id))];
+      } else {
+        const keys = await result(db.transaction(RUNS).objectStore(RUNS).index(BY_START).getAllKeys(IDBKeyRange.upperBound([upTo, []])));
+        ids = keys as string[];
       }
+      await deleteChunked(db, ids, entry.keepPinned !== false);
+    }
+    if (entry.ids?.length) {
+      await deleteChunked(db, entry.ids, Boolean(entry.keepPinned));
     }
   }
   writePendingDeletes(readPendingDeletes().filter((e) => !tokens.has(e.token)));
@@ -533,11 +555,12 @@ export async function listRunPage(after?: Pick<StoredRun, "startedAt" | "id">, l
   return newest<StoredRun>(db.transaction(RUNS).objectStore(RUNS).index(BY_START), range, limit, (r) => r.id);
 }
 
-/** One page of saved runs of a single kind, newest first, reading through the list index without scanning other kinds. */
-export async function listRunPageByKind(kind: RunKind, after?: Pick<StoredRun, "startedAt" | "id">, limit = PAGE): Promise<StoredRun[]> {
-  const db = await openRuns();
-  const upper: [string, ...unknown[]] = after ? [kind, after.startedAt, after.id, OWN_STEP] : [kind, []];
-  const range = IDBKeyRange.bound([kind], upper, false, !!after);
+function collectFromList(
+  db: IDBDatabase,
+  range: IDBKeyRange,
+  accept: (run: StoredRun) => boolean,
+  limit: number,
+): Promise<StoredRun[]> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction([LISTINGS, RUNS]);
     const listings = tx.objectStore(LISTINGS).index(BY_LIST);
@@ -558,12 +581,20 @@ export async function listRunPageByKind(kind: RunKind, after?: Pick<StoredRun, "
       const getReq = runs.get(l.runId) as IDBRequest<StoredRun | undefined>;
       getReq.onerror = () => reject(getReq.error);
       getReq.onsuccess = () => {
-        if (getReq.result && getReq.result.summary.subject.kind === kind) found.push(getReq.result);
+        if (getReq.result && accept(getReq.result)) found.push(getReq.result);
         if (found.length < limit) cursor.continue();
         else resolve(found);
       };
     };
   });
+}
+
+/** One page of saved runs of a single kind, newest first, reading through the list index without scanning other kinds. */
+export async function listRunPageByKind(kind: RunKind, after?: Pick<StoredRun, "startedAt" | "id">, limit = PAGE): Promise<StoredRun[]> {
+  const db = await openRuns();
+  const upper: [string, ...unknown[]] = after ? [kind, after.startedAt, after.id, OWN_STEP] : [kind, []];
+  const range = IDBKeyRange.bound([kind], upper, false, !!after);
+  return collectFromList(db, range, (r) => r.summary.subject.kind === kind, limit);
 }
 
 /** Pinned runs, newest start first, read through the pin index without scanning unpinned runs. */
@@ -594,34 +625,7 @@ export async function listRunsForItem(summary: Pick<RunSummary, "subject">, limi
   }
   const db = await openRuns();
   const range = IDBKeyRange.bound([list], [list, []]);
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([LISTINGS, RUNS]);
-    const listings = tx.objectStore(LISTINGS).index(BY_LIST);
-    const runs = tx.objectStore(RUNS);
-    const found: StoredRun[] = [];
-    const seen = new Set<string>();
-    const req = listings.openCursor(range, "prev");
-    req.onerror = () => reject(req.error);
-    req.onsuccess = () => {
-      const cursor = req.result;
-      if (!cursor) return resolve(found);
-      const l = cursor.value as StoredListing;
-      if (l.step !== OWN_STEP || clearing.has(l.runId) || seen.has(l.runId)) {
-        cursor.continue();
-        return;
-      }
-      seen.add(l.runId);
-      const getReq = runs.get(l.runId) as IDBRequest<StoredRun | undefined>;
-      getReq.onerror = () => reject(getReq.error);
-      getReq.onsuccess = () => {
-        if (getReq.result && getReq.result.summary.subject.kind === summary.subject.kind && getReq.result.summary.state.at !== "running") {
-          found.push(getReq.result);
-        }
-        if (found.length < limit) cursor.continue();
-        else resolve(found);
-      };
-    };
-  });
+  return collectFromList(db, range, (r) => r.summary.subject.kind === subject.kind && r.summary.state.at !== "running", limit);
 }
 
 /** The newest passed run of the same item within the last 30 days, strictly before `summary`. */
@@ -645,31 +649,13 @@ export async function findLastPassedRun(summary: RunSummary, now = Date.now()): 
   }
   const db = await openRuns();
   const range = IDBKeyRange.bound([list, cutoff], [list, summary.startedAt, summary.id, OWN_STEP], false, true);
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([LISTINGS, RUNS]);
-    const listings = tx.objectStore(LISTINGS).index(BY_LIST);
-    const runs = tx.objectStore(RUNS);
-    const req = listings.openCursor(range, "prev");
-    req.onerror = () => reject(req.error);
-    req.onsuccess = () => {
-      const cursor = req.result;
-      if (!cursor) return resolve(undefined);
-      const l = cursor.value as StoredListing;
-      if (l.step !== OWN_STEP || l.runId === summary.id || clearing.has(l.runId)) {
-        cursor.continue();
-        return;
-      }
-      const getReq = runs.get(l.runId) as IDBRequest<StoredRun | undefined>;
-      getReq.onerror = () => reject(getReq.error);
-      getReq.onsuccess = () => {
-        const candidate = getReq.result;
-        if (candidate && candidate.summary.subject.kind === summary.subject.kind && verdictOf(candidate.summary) === "passed") {
-          return resolve(candidate);
-        }
-        cursor.continue();
-      };
-    };
-  });
+  const rows = await collectFromList(
+    db,
+    range,
+    (r) => r.id !== summary.id && r.summary.subject.kind === subject.kind && verdictOf(r.summary) === "passed",
+    1,
+  );
+  return rows[0];
 }
 
 /** True when a flow run also has suite listings stored in Testing. */
@@ -698,20 +684,23 @@ export async function deleteRuns(ids: readonly string[], keepPinned = false): Pr
   if (ids.length === 0) return;
   const token = nextPendingToken();
   addPendingDelete({ token, ids: [...ids], keepPinned });
-  const db = await openRuns();
-  const tx = db.transaction(ALL_STORES, "readwrite");
-  const committed = done(tx);
-  for (const id of ids) {
-    if (!keepPinned) deleteRunIn(tx, id);
-    else {
-      const req = tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>;
-      req.onsuccess = () => {
-        if (req.result && !req.result.pinnedAt) deleteRunIn(tx, id);
-      };
+  try {
+    const db = await openRuns();
+    const tx = db.transaction(ALL_STORES, "readwrite");
+    const committed = done(tx);
+    for (const id of ids) {
+      if (!keepPinned) deleteRunIn(tx, id);
+      else {
+        const req = tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>;
+        req.onsuccess = () => {
+          if (req.result && !req.result.pinnedAt) deleteRunIn(tx, id);
+        };
+      }
     }
+    await committed;
+  } finally {
+    removePendingDelete(token);
   }
-  await committed;
-  removePendingDelete(token);
   changed();
 }
 
@@ -719,11 +708,14 @@ export async function deleteRuns(ids: readonly string[], keepPinned = false): Pr
 export async function deleteListing(runId: string, step: number): Promise<void> {
   const token = nextPendingToken();
   addPendingDelete({ token, listing: [runId, step] });
-  const db = await openRuns();
-  const tx = db.transaction(LISTINGS, "readwrite");
-  tx.objectStore(LISTINGS).delete([runId, step]);
-  await done(tx);
-  removePendingDelete(token);
+  try {
+    const db = await openRuns();
+    const tx = db.transaction(LISTINGS, "readwrite");
+    tx.objectStore(LISTINGS).delete([runId, step]);
+    await done(tx);
+  } finally {
+    removePendingDelete(token);
+  }
 }
 
 /** A pinned run stays until it is unpinned, and does not count toward the 1 GB. */
@@ -792,12 +784,12 @@ export interface ClearedRuns {
 }
 
 /** Hides `ids` from every list until `undo` or `commit`. If the app closes before Undo ends, the delete still holds on next start. */
-export function deferDeleteRuns(ids: readonly string[], keepPinned = false): ClearedRuns {
+export function deferDeleteRuns(ids: readonly string[], keepPinned = false, clear?: PendingClearRule): ClearedRuns {
   ensurePagehideListener();
   const hidden = [...new Set(ids)].filter((id) => !clearing.has(id));
   const token = nextPendingToken();
   for (const id of hidden) clearing.add(id);
-  if (hidden.length > 0) deferredBatches.set(token, { ids: hidden, keepPinned });
+  if (hidden.length > 0) deferredBatches.set(token, { ids: hidden, ...(clear ? { clear } : {}), keepPinned });
   changed();
   const settle = () => {
     deferredBatches.delete(token);
@@ -817,9 +809,11 @@ export async function clearRuns(list?: string): Promise<ClearedRuns> {
   const db = await openRuns();
   const wanted = list ? new Set(await runIdsOf(list)) : null;
   const runs = (await removable(db)).filter((c) => !clearing.has(c.id) && (!wanted || wanted.has(c.id)));
+  const upTo = runs.reduce((max, c) => (c.trimAt > max ? c.trimAt : max), "");
   return deferDeleteRuns(
     runs.map((c) => c.id),
     true,
+    upTo ? { ...(list ? { list } : {}), upTo } : undefined,
   );
 }
 

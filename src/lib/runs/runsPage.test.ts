@@ -7,6 +7,7 @@ import type { LibraryState } from "../library/libraryStore";
 import { buildRun } from "../run";
 import { compareAnyRuns, extractCompareItems } from "../runCompare";
 import { SECRET_MASK } from "../secrets";
+import { toolSessions } from "../tools/session";
 import { newSuite } from "../testing/suites";
 import { buildTestRun } from "../testing/testRun";
 import type { CaseResult, SavedSuite, TestCase } from "../testing/types";
@@ -399,6 +400,31 @@ describe("rerun.ts", () => {
     expect(plan.canRun).toBe(false);
     expect(plan.disabledReason).toContain("token");
   });
+
+  it("Point 4: Look up again does not overwrite what the user typed in Tools when building the job", () => {
+    const lookup = makeLookupRun("l-typed", true, T1, env);
+    const session = toolSessions.get("t1");
+    session.setInput("subscriber", "typed-in-tools");
+    const plan = planRerun(lookup, emptyLib(), [sampleEnv], sampleEnv.id);
+    expect(plan.canRun).toBe(true);
+    plan.buildJob!();
+    expect(session.getState().inputs.subscriber).toBe("typed-in-tools");
+  });
+
+  it("Point 5: CSV re-run label and askWhat report only the rows that will be sent", () => {
+    const base = makeCsv("c-partial", true, T1, env);
+    // 3 rows: row 0 passed, row 1 failed + blocked (missing withheld col), row 2 failed + usable (withheld col in env)
+    const e0 = (base.items as RunEntry[])[0];
+    const e1: RunEntry = { ...(base.items as RunEntry[])[1], index: 1, failed: true, vars: { id: "2" }, withheld: ["rowOnlySecret"] };
+    const e2: RunEntry = { ...(base.items as RunEntry[])[1], index: 2, failed: true, vars: { id: "3" }, withheld: ["apiKey"] };
+    const saved: SavedRun = { ...base, items: [e0, e1, e2] };
+    const plan = planRerun(saved, emptyLib(), [sampleEnv], sampleEnv.id);
+    expect(plan.canRun).toBe(true);
+    expect(plan.label).toBe("Run 1 failed row");
+    expect(plan.askWhat).toBe("Run 1 failed row");
+    expect(plan.secondary?.label).toBe("Run 2 of 3 rows");
+    expect(plan.secondary?.askWhat).toBe("Run 2 requests");
+  });
 });
 
 describe("export.ts", () => {
@@ -434,7 +460,7 @@ describe("runCompare.ts generalized compareAnyRuns", () => {
     expect(csvDiff.changes[0]).toMatchObject({ key: "1", regression: true });
 
     const suiteDiff = compareAnyRuns(makeSuiteRun("a", false, T0, env), makeSuiteRun("b", true, T1, env));
-    expect(suiteDiff.changes[0]).toMatchObject({ key: "each:0:0:c1", regression: true });
+    expect(suiteDiff.changes[0]).toMatchObject({ key: "each:c1:0", regression: true });
 
     const flowDiff = compareAnyRuns(makeFlowRun("a", false, T0, env), makeFlowRun("b", true, T1, env));
     expect(flowDiff.changes[0]).toMatchObject({ key: "step1::0", regression: true });
@@ -454,5 +480,27 @@ describe("runCompare.ts generalized compareAnyRuns", () => {
 
   it("never reports SECRET_MASK as a leaked secret when comparing", () => {
     expect(SECRET_MASK.length).toBeGreaterThan(0);
+  });
+
+  it("Point 6: Suite compare keys by caseId and iteration (not caseIndex), keeping setup and teardown separate by phase", () => {
+    const base = makeSuiteRun("s-base", false, T0, env);
+    const cur = makeSuiteRun("s-cur", false, T1, env);
+    const bItem = (base.items as CaseResult[])[0];
+    const cItem = (cur.items as CaseResult[])[0];
+    // Insert a new case at index 0 in current run so existing c1 shifts from caseIndex 0 -> 1, plus same caseId in setup/teardown.
+    base.items = [
+      { ...bItem, caseId: "setup-1", caseName: "Setup", caseIndex: 0, phase: "setup", iteration: 0 },
+      { ...bItem, caseId: "c1", caseName: "Check 1", caseIndex: 0, phase: "each", iteration: 0 },
+      { ...bItem, caseId: "setup-1", caseName: "Teardown", caseIndex: 0, phase: "teardown", iteration: 0 },
+    ];
+    cur.items = [
+      { ...cItem, caseId: "setup-1", caseName: "Setup", caseIndex: 0, phase: "setup", iteration: 0 },
+      { ...cItem, caseId: "c-new", caseName: "Inserted", caseIndex: 0, phase: "each", iteration: 0 },
+      { ...cItem, caseId: "c1", caseName: "Check 1", caseIndex: 1, phase: "each", iteration: 0 },
+      { ...cItem, caseId: "setup-1", caseName: "Teardown", caseIndex: 0, phase: "teardown", iteration: 0 },
+    ];
+    const diff = compareAnyRuns(base, cur);
+    expect(diff.changes.map((c) => ({ key: c.key, kind: c.kind }))).toEqual([{ key: "each:c-new:0", kind: "new" }]);
+    expect(diff.compared).toBe(3);
   });
 });

@@ -1,5 +1,5 @@
 import { cutRow, flowRecord, listing, OWN_STEP, type RunHead, type RunItem, type RunItems, type RunSummary, type StoredListing } from "../runs/record";
-import { appendPieces, deleteRuns, listListings, readRun } from "../runs/runStore";
+import { appendPieces, deleteRuns, listListings, readRun, type SavedRun } from "../runs/runStore";
 import { buildTestRun, sortResults, testRunSummary } from "../testing/testRun";
 import { finishedLine } from "./engine";
 import { flowSuiteRun } from "./shareRuns";
@@ -33,8 +33,7 @@ export function joinSteps(parts: readonly FlowPart[], cut?: { finishedAt: string
   return steps;
 }
 
-export async function getFlowRun(id: string): Promise<FlowRun | undefined> {
-  const saved = await readRun(id);
+export function flowRunFromSaved(saved: SavedRun | undefined): FlowRun | undefined {
   if (saved?.head.kind !== "flow") return undefined;
   const { run } = saved.head;
   const { state } = saved.run.summary;
@@ -54,6 +53,10 @@ export async function getFlowRun(id: string): Promise<FlowRun | undefined> {
     vars: stepList.filter((s) => s.status !== "cancelled").at(-1)?.varsAfter ?? {},
     log: [...run.log, { at: state.finishedAt, message: state.error }, { at: state.finishedAt, message: finishedLine("early", counts) }],
   };
+}
+
+export async function getFlowRun(id: string): Promise<FlowRun | undefined> {
+  return flowRunFromSaved(await readRun(id));
 }
 
 export async function deleteFlowRun(id: string): Promise<void> {

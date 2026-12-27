@@ -22,10 +22,15 @@ export const lookupItem = (toolId: string) => `tool:${toolId}`;
 const failed = ({ results }: LookupRecord) =>
   results.filter((result) => ["http-error", "network-error"].includes(callView({ result, sending: false, lookingUp: false }).kind)).length;
 
-/** A lookup of `tool` with what is typed in its inputs, on `env`. It runs in the tool's own session. */
-export function lookupJob(tool: Tool, { environment: env, ...environment }: EnvironmentDeps, deps: Pick<LookupDeps, "findRequest" | "record" | "share">): RunJob<"lookup"> {
+/** A lookup of `tool` with `explicitInputs` (or what is typed in its session inputs), on `env`. */
+export function lookupJob(
+  tool: Tool,
+  { environment: env, ...environment }: EnvironmentDeps,
+  deps: Pick<LookupDeps, "findRequest" | "record" | "share">,
+  explicitInputs?: Record<string, string>,
+): RunJob<"lookup"> {
   const session = toolSessions.get(tool.id);
-  const inputs = { ...session.getState().inputs };
+  const inputs = explicitInputs ? { ...explicitInputs } : { ...session.getState().inputs };
   const view: LookupView = { toolId: tool.id };
   return {
     kind: "lookup",
