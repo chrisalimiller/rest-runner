@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { takePick } from "../../lib/rowSelection";
 import { readRows } from "../../lib/sheet/readRows";
+import { shownText } from "../../lib/sheet/sheetSecrets";
 import { appendTable, replaceRows, type RowTable } from "../../lib/sheet/sheet";
 import { editSheet, openSheet, sheetState } from "../../lib/sheet/sheetStore";
 import { Modal } from "../shell/Modal";
@@ -34,7 +35,7 @@ export function useRowFile({ requestId, drop, active, refused, onRows }: Options
   const [reading, setReading] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const say = (list: FileNote[]) => setNotes({ requestId, list });
+  const say = (list: FileNote[]) => setNotes({ requestId, list: list.map((n) => ({ ...n, text: shownText(n.text) })) });
 
   const put = (table: RowTable, warnings: string[], how: "replace" | "add") => {
     setAsking(null);
@@ -46,7 +47,7 @@ export function useRowFile({ requestId, drop, active, refused, onRows }: Options
   const take = async (file: File) => {
     if (refused) return say([{ text: refused, failed: true }]);
     const isLatest = takePick(`rows:${requestId}`);
-    setReading(file.name);
+    setReading(shownText(file.name));
     say([]);
     const read = await readRows(file);
     // The rows here may still have to be read, and a file must never take their place without a question.
@@ -95,7 +96,7 @@ export function useRowFile({ requestId, drop, active, refused, onRows }: Options
     };
   }, [active, drop]);
 
-  const name = asking?.table.source?.fileName ?? "The file";
+  const name = shownText(asking?.table.source?.fileName ?? "The file");
   const view = (
     <>
       <input

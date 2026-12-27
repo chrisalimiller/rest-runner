@@ -15,6 +15,7 @@ import { resetResultsForTests, resultsOf, sinkFor } from "./results";
 import type { RunEntry } from "../run";
 import { SHEETS_DB } from "./sheetDb";
 import { rowsWarning, sheetsForFile, toCsv } from "./sheetFile";
+import { shownNames, shownText } from "./sheetSecrets";
 import { closeSheetsForTests, editSheet, isSheet, openSheet, sheetsSaved, startSheets } from "./sheetStore";
 
 const SECRET = "made-up-value-42";
@@ -51,6 +52,12 @@ afterEach(async () => {
   resetSecretStoreForTests();
   forgetSecretsForTests();
   await new Promise((resolve) => (indexedDB.deleteDatabase(SHEETS_DB).onsuccess = resolve));
+});
+
+it("shows the names of columns without a secret in them, and keeps two of them two", () => {
+  setSecrets("env", { a: SECRET, b: "k7x2" });
+  expect(shownNames(["name", SECRET, `my ${SECRET}`, "k7x2", "k7x2-old", "•••••• (2)"])).toEqual(["name", "••••••", "my ••••••", "•••••• (2)", "k7x2-old", "•••••• (2) (2)"]);
+  expect(shownText(`Column "k7x2" appears more than once; the copy is named "${SECRET}_2".`)).toBe('Column "••••••" appears more than once; the copy is named "••••••_2".');
 });
 
 describe("a workspace file", () => {

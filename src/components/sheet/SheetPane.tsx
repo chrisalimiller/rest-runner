@@ -23,6 +23,7 @@ import { blockedText, sheetRun, type Which } from "../../lib/sheet/sheetRun";
 import { editSheet, openSheet, redoSheet, saveAgain, setSheetSettings, undoSheet, type SheetState } from "../../lib/sheet/sheetStore";
 import { failedToOpen, firstColumns, loadLastResults, optionsText, ownOverrides, sheetViews, type SheetView } from "../../lib/sheet/sheetView";
 import { fewValues, filterIds, nextShown, sortIds, type RowSort, type Shown } from "../../lib/sheet/view";
+import { shownNames, shownText } from "../../lib/sheet/sheetSecrets";
 import type { Vars } from "../../lib/template";
 import type { RequestDef, SendOutcome } from "../../lib/types";
 import { CallDetail } from "../CallDetail";
@@ -155,6 +156,14 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
 
   const placeholders = useMemo(() => new Set(requestPlaceholders(def)), [def]);
   const { missing } = useMemo(() => classifyPlaceholders(def, sheet.columns.map((c) => c.name), envVars, scriptVars), [def, sheet.columns, envVars, scriptVars]);
+  /** Every name on screen that is not typed into goes through this. */
+  const labelOf = useMemo(() => {
+    const names = real ? sheet.columns.map((c) => c.name) : asked;
+    // `known` changes with the secrets.
+    const shown = new Map(shownNames(names).map((label, i) => [names[i], label]));
+    return (name: string) => shown.get(name) ?? shownNames([name])[0];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [real, sheet.columns, asked, known]);
   const picks = useMemo(() => captureColumns(compileCaptureRules(sheet.captures)), [sheet.captures]);
   /** They only grow, so that no column moves while a person types in one. */
   const widest = useRef(new Map<string, number>());
@@ -164,20 +173,20 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
       let chars = widest.current.get(name) ?? 0;
       for (const row of sheet.order.slice(0, 100)) chars = Math.max(chars, textOf(cellOf(rowOf(sheet, row)!, at)).length);
       widest.current.set(name, chars);
-      return widthFor(name, chars);
+      return widthFor(labelOf(name), chars);
     };
     const named = real ? sheet.columns : asked.map((name) => ({ name, saved: true }));
-    const labels = displayLabels(picks);
+    const labels = shownNames(displayLabels(picks));
     return [
-      ...named.map(({ name, saved }, i): GridColumn => ({ kind: "cell", key: `cell:${name}`, name, saved, used: placeholders.has(name), width: wide(name, i) })),
-      { kind: "status", key: "status", name: "Status", width: STATUS_WIDTH },
-      { kind: "ms", key: "ms", name: "Time", width: TIME_WIDTH },
-      ...picks.map((column, i): GridColumn => ({ kind: "pick", key: `pick:${column.ruleId}`, name: labels[i], width: PICK_WIDTH, column })),
-      { kind: "check", key: "check", name: sheet.options.httpErrorsFail ? "Check: status below 400" : "Check: any answer", width: CHECK_WIDTH },
+      ...named.map(({ name, saved }, i): GridColumn => ({ kind: "cell", key: `cell:${name}`, name, label: labelOf(name), saved, used: placeholders.has(name), width: wide(name, i) })),
+      { kind: "status", key: "status", name: "Status", label: "Status", width: STATUS_WIDTH },
+      { kind: "ms", key: "ms", name: "Time", label: "Time", width: TIME_WIDTH },
+      ...picks.map((column, i): GridColumn => ({ kind: "pick", key: `pick:${column.ruleId}`, name: labels[i], label: labels[i], width: PICK_WIDTH, column })),
+      { kind: "check", key: "check", name: "check", label: sheet.options.httpErrorsFail ? "Check: status below 400" : "Check: any answer", width: CHECK_WIDTH },
     ];
     // The widths look at the first rows only when there are more of them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [real, sheet.columns, asked, picks, placeholders, sheet.options.httpErrorsFail, enough]);
+  }, [real, sheet.columns, asked, labelOf, picks, placeholders, sheet.options.httpErrorsFail, enough]);
   const cells = real ? sheet.columns.length : asked.length;
 
   // ---- What is shown of them ----------------------------------------------------------
@@ -218,7 +227,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
   const held = new Set(withheld);
   const lacking = withheld.length
     ? blockedText([
-        { id: withheld[0], number: sheet.order.indexOf(withheld[0]) + 1, columns: sheet.columns.filter((_, i) => typeof cellOf(rowOf(sheet, withheld[0])!, i) !== "string").map((c) => c.name) },
+        { id: withheld[0], number: sheet.order.indexOf(withheld[0]) + 1, columns: sheet.columns.filter((_, i) => typeof cellOf(rowOf(sheet, withheld[0])!, i) !== "string").map((c) => labelOf(c.name)) },
         ...withheld.slice(1).map((row) => ({ id: row, number: 0, columns: [] })),
       ])
     : null;
@@ -233,7 +242,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
   const send = (which: Which) => {
     if (running || !stored || def.url.trim() === "") return;
     const { job, rows } = sheetRun(stored, which, resultsOf(id), { def, env: environment, scriptVars });
-    if (!job) return setProblem(blockedText(rows.blocked) ?? "There is no row to send.");
+    if (!job) return setProblem(blockedText(rows.blocked.map((row) => ({ ...row, columns: row.columns.map(labelOf) }))) ?? "There is no row to send.");
     setProblem(null);
     const what = `Send ${which === "failed" ? `${count(rows.ids.length)} failed ${rows.ids.length === 1 ? "row" : "rows"}` : many(rows.ids.length)}`;
     startRun(job, {
@@ -369,7 +378,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
     const old = sheet.columns[at]?.name;
     const next = name.trim();
     if (old === undefined || next === old) return;
-    const why = columnNameProblem(sheet, at, name);
+    const why = columnNameProblem(sheet, at, name, labelOf(next));
     if (why) return setProblem(why);
     if (!edit((s) => renameColumn(s, at, name))) return;
     show(({ filters: f, filtered: list, own: values }) => {
@@ -413,7 +422,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
           if (!edit((s) => deleteColumn(s, at))) return;
           placesChange();
           show(({ filters: f, filtered: list }) => ({ filtered: list.filter((n) => n !== column.name), filters: { ...f, columns: Object.fromEntries(Object.entries(f.columns).filter(([n]) => n !== column.name)) } }));
-          setSaid(`Deleted the column ${column.name}. Undo brings it back.`);
+          setSaid(`Deleted the column ${column.label}. Undo brings it back.`);
         },
       },
     ];
@@ -421,7 +430,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
   const [focusFilter, setFocusFilter] = useState<string | null>(null);
 
   // ---- Files ---------------------------------------------------------------------------------
-  const base = (sheet.source?.fileName ?? (def.name || "rows")).replace(/\.\w+$/, "").replace(/[^\p{L}\p{N}_-]+/gu, "-") || "rows";
+  const base = shownText(sheet.source?.fileName ?? (def.name || "rows")).replace(/\.\w+$/, "").replace(/[^\p{L}\p{N}_-]+/gu, "-") || "rows";
   const exportCsv = async (name: string, rows: readonly RowId[] | undefined, withResults: boolean) => {
     try {
       const { text, leftOut } = toCsv(sheet, rows, withResults ? { results: resultsOf(id), columns: picks } : undefined);
@@ -585,10 +594,10 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
           {filtered.map((name) => {
             const values = few.get(name);
             const set = (value: string) => show(({ filters: f }) => ({ filters: { ...f, columns: { ...f.columns, [name]: value } } }));
-            const shared = { "aria-label": `Filter ${name}`, value: filters.columns[name] ?? "", autoFocus: focusFilter === name };
+            const shared = { "aria-label": `Filter ${labelOf(name)}`, value: filters.columns[name] ?? "", autoFocus: focusFilter === name };
             return (
               <span key={name} className="rs-filter">
-                <span className="mono">{name}</span>
+                <span className="mono">{labelOf(name)}</span>
                 {values ? (
                   <select {...shared} onChange={(e) => set(e.target.value)}>
                     <option value="">any value</option>
@@ -604,7 +613,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
                 <button
                   type="button"
                   className="icon-btn"
-                  aria-label={`Remove the filter on ${name}`}
+                  aria-label={`Remove the filter on ${labelOf(name)}`}
                   onClick={() => {
                     show(({ filters: f, filtered: list }) => ({ filtered: list.filter((n) => n !== name), filters: { ...f, columns: Object.fromEntries(Object.entries(f.columns).filter(([n]) => n !== name)) } }));
                     grid.current?.focus();
@@ -641,7 +650,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
         {lacking && <Notice>{lacking} {withheld.length === 1 ? "It is" : "They are"} not sent until then. Secret and unsaved values are not kept after a restart.</Notice>}
         {total > 0 && missing.length > 0 && (
           <Notice action={{ label: missing.length === 1 ? "Add the column" : "Add the columns", go: () => void edit((s) => withColumns(s, missing)) }}>
-            No column or variable gives a value for {missing.map((name) => `{{${name}}}`).join(", ")}. {missing.length === 1 ? "It is" : "They are"} sent as written.
+            No column or variable gives a value for {missing.map((name) => `{{${labelOf(name)}}}`).join(", ")}. {missing.length === 1 ? "It is" : "They are"} sent as written.
           </Notice>
         )}
         {total > 0 && placeholders.size === 0 && <Notice>The request has no {"{{placeholders}}"}, so every row sends the same request.</Notice>}
@@ -667,6 +676,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
         sort={sort}
         own={{
           shown: ownShown,
+          emptied: (name) => ownShown[name] === "" && !!given[name],
           result: ownResult,
           sending: own.sending,
           open: view.ownOpen,

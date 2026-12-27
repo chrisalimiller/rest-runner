@@ -95,7 +95,7 @@ export const SheetRow = memo(
             data-col={i}
             className={`rs-cell rs-${column.kind}${sticky(i, cells)}${column.kind === "cell" && column.used ? " used" : ""}${active === i ? " active" : ""}${i >= from && i <= to ? " in" : ""}`}
           >
-            {editing && active === i ? <CellEditor editing={editing} label={`${column.name}, row ${number}`} onDone={onEdited} /> : content(column, i, props)}
+            {editing && active === i ? <CellEditor editing={editing} label={`${column.label}, row ${number}`} onDone={onEdited} /> : content(column, i, props)}
           </div>
         ))}
       </div>

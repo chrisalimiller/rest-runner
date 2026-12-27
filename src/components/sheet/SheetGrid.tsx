@@ -43,7 +43,7 @@ interface Props {
   picked: ReadonlySet<RowId>;
   onPicked: (rows: ReadonlySet<RowId>) => void;
   sort: RowSort | null;
-  own: { shown: Readonly<Record<string, string>>; result: RowResult | null; sending: boolean; open: boolean; panel: () => ReactNode };
+  own: { shown: Readonly<Record<string, string>>; emptied: (name: string) => boolean; result: RowResult | null; sending: boolean; open: boolean; panel: () => ReactNode };
   rowHeight: number;
   mask: (text: string) => string;
   panelOf: (id: RowId, number: number) => ReactNode;
@@ -562,8 +562,8 @@ export function SheetGrid(props: Props) {
                   <CellEditor editing={editing} label="Name of the column" onDone={edited} />
                 ) : (
                   <>
-                    <span className={c.kind === "cell" && c.used ? "rs-name ph" : "rs-name"} title={c.kind === "cell" ? (c.used ? c.name : `${c.name}: the request does not ask for this`) : c.kind === "pick" ? c.column.path : undefined}>
-                      {c.kind === "cell" && c.used ? `{{${c.name}}}` : c.name}
+                    <span className={c.kind === "cell" && c.used ? "rs-name ph" : "rs-name"} title={c.kind === "cell" ? (c.used ? c.label : `${c.label}: the request does not ask for this`) : c.kind === "pick" ? c.column.path : undefined}>
+                      {c.kind === "cell" && c.used ? `{{${c.label}}}` : c.label}
                     </span>
                     {c.kind === "cell" && !c.saved && (
                       <span className="rs-unsaved" title="The values of this column are not saved. After a restart they have to be typed again.">
@@ -571,7 +571,7 @@ export function SheetGrid(props: Props) {
                       </span>
                     )}
                     {sorted && (sort.down ? <ArrowDownIcon size={11} /> : <ArrowUpIcon size={11} />)}
-                    {menu.length > 0 && <OverflowMenu items={menu} label={`Column ${c.name}`} tabIndex={-1} onClosed={focus} triggerClass="rs-menu" trigger={<ChevronDownIcon size={11} />} />}
+                    {menu.length > 0 && <OverflowMenu items={menu} label={`Column ${c.label}`} tabIndex={-1} onClosed={focus} triggerClass="rs-menu" trigger={<ChevronDownIcon size={11} />} />}
                   </>
                 )}
               </div>
@@ -592,9 +592,9 @@ export function SheetGrid(props: Props) {
             return (
               <div key={c.key} id={cellId(active)} role="gridcell" aria-colindex={i + 2} data-col={i} className={`rs-cell rs-${c.kind}${sticky(i, cells)}${c.kind === "cell" && c.used ? " used" : ""}${active ? " active" : ""}`}>
                 {editing && active ? (
-                  <CellEditor editing={editing} label={`${c.name}, your own row`} onDone={edited} />
+                  <CellEditor editing={editing} label={`${c.label}, your own row`} onDone={edited} />
                 ) : c.kind === "cell" ? (
-                  mask(own.shown[c.name] ?? "")
+                  own.emptied(c.name) ? <span className="muted" title="Sent empty, not with the value of the environment. Delete brings that back.">empty</span> : mask(own.shown[c.name] ?? "")
                 ) : c.kind === "check" ? (
                   sending ? <span className="muted">Sending…</span> : result?.failed ? <span className="rs-failed">{mask(verdictOf(result))}</span> : <span className="muted">Your own row, sent alone with {navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl"} Enter</span>
                 ) : !result ? null : c.kind === "status" ? (
@@ -665,8 +665,8 @@ export function SheetGrid(props: Props) {
           {columns.map((c, i) => {
             const active = activeOf(ids.length) === i;
             return (
-              <div key={c.key} id={cellId(active)} role="gridcell" aria-colindex={i + 2} aria-label={i < cells ? `New row, ${c.name}` : undefined} data-col={i} className={`rs-cell rs-${c.kind}${active ? " active" : ""}`}>
-                {editing && active && <CellEditor editing={editing} label={`${c.name}, new row`} onDone={edited} />}
+              <div key={c.key} id={cellId(active)} role="gridcell" aria-colindex={i + 2} aria-label={i < cells ? `New row, ${c.label}` : undefined} data-col={i} className={`rs-cell rs-${c.kind}${active ? " active" : ""}`}>
+                {editing && active && <CellEditor editing={editing} label={`${c.label}, new row`} onDone={edited} />}
               </div>
             );
           })}

@@ -198,10 +198,10 @@ export function withColumns(sheet: Sheet, names: readonly string[]): Sheet {
 }
 
 /** Why a column cannot have this name, or null. */
-export function columnNameProblem(sheet: Sheet, column: number, name: string): string | null {
+export function columnNameProblem(sheet: Sheet, column: number, name: string, shown = name.trim()): string | null {
   const wanted = name.trim();
   if (wanted === "") return "Give the column a name.";
-  return sheet.columns.some((c, i) => i !== column && c.name === wanted) ? `There is already a column "${wanted}".` : null;
+  return sheet.columns.some((c, i) => i !== column && c.name === wanted) ? `There is already a column "${shown}".` : null;
 }
 
 /** Changes nothing when `columnNameProblem` has a reason. A column that gets the name of a credential is no longer saved. */

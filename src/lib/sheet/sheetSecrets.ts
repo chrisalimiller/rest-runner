@@ -12,6 +12,8 @@ export interface Withholder {
   rows(rows: readonly SheetRow[], columns: readonly SheetColumn[]): readonly SheetRow[];
   /** Column and file names with a secret masked. Two names that become the same stay two. */
   head<T extends Pick<SheetHead, "columns" | "source">>(head: T): T;
+  /** One name with a secret masked. */
+  name(name: string): string;
 }
 
 export function withholder(secrets: readonly string[] = knownSecrets()): Withholder {
@@ -22,6 +24,7 @@ export function withholder(secrets: readonly string[] = knownSecrets()): Withhol
     shortExact.size > 0 && (shortExact.has(text) || shortExact.has(text.trim()) || shortExact.has(text.replace(SCHEME, "").trim()));
   const maskName = (text: string) => (shortExact.has(text) ? SECRET_MASK : maskSecrets(text, longNeedles));
   return {
+    name: maskName,
     rows(rows, columns) {
       const unsaved = new Set(columns.flatMap((c, i) => (c.saved ? [] : [i])));
       if (longNeedles.length === 0 && shortExact.size === 0 && unsaved.size === 0) return rows;
@@ -45,6 +48,17 @@ export function withholder(secrets: readonly string[] = knownSecrets()): Withhol
       return { ...head, columns, source: head.source && { ...head.source, fileName: maskName(fileName) } };
     },
   };
+}
+
+/**
+ * The names of columns as a person reads them: a known secret in a name is masked, and two names that become the same
+ * stay two. The name itself stays the key for placeholders, filters and results.
+ */
+export const shownNames = (names: readonly string[], hide = withholder()): string[] => hide.head({ columns: names.map((name) => ({ name, saved: true })), source: null }).columns.map((c) => c.name);
+
+/** A sentence with the names of columns or files in it, each in quotes when it is a column. */
+export function shownText(text: string, hide = withholder()): string {
+  return hide.name(text.replace(/"([^"]*)"/g, (_, name: string) => `"${hide.name(name)}"`));
 }
 
 export const rowsIn = (chunk: Chunk): SheetRow[] => chunk.filter((r) => r !== undefined);
