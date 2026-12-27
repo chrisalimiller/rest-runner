@@ -279,3 +279,16 @@ test("a handled failure that ends the flow says so, one that goes on does not", 
   await expect(failed).toContainText("Plain");
   await expect(failed).not.toContainText("End this path");
 });
+
+test("the value of a secret typed into a step is masked in the list and in its names", async ({ app }) => {
+  const secret = "sk-live-made-up-4242";
+  const row = (id: string, key: string, value: string, extra = {}) => ({ id, key, value, enabled: true, ...extra });
+  const checks = [{ id: "q", enabled: true, source: "json", property: "a", op: "eq", expected: secret }];
+  await open(
+    app,
+    [flowOf([{ id: "v", type: "set-var", position: at, name: "x", value: secret }, run("city", "city", { takes: [{ name: "name", value: secret }], assertions: checks })], [["start", "next", "v"], ["v", "next", "city"]])],
+    [{ id: "local", name: "Local", color: "none", isProduction: false, vars: [row("a", "baseUrl", `${API}/local`), row("b", "apiSecret", secret, { secret: true })] }],
+  );
+  await expect(step(app, 2)).toContainText("••••••");
+  expect(await app.root.locator(".steps-view").evaluate((el) => el.outerHTML)).not.toContain(secret);
+});
