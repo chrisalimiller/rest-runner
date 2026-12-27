@@ -106,8 +106,10 @@ export function suggestSteps(text: string, items: FlowItems, context?: StepSugge
     const candidate: RunRequestNode = {
       type: "run-request", id: "", position: { x: 0, y: 0 }, requestId: suggestion.requestId, retry: { times: 0, delayMs: 0 },
     };
+    // A base address such as {{baseUrl}} comes from the environment anyway, so setting it would only add noise.
+    const base = /^\s*\{\{\s*([^{}]+?)\s*\}\}/.exec(items.findRequest(suggestion.requestId)?.url ?? "")?.[1];
     const takes = takeNameSuggestions(candidate, items)
-      .filter((name) => known.has(name) || Object.hasOwn(context.envVars, name))
+      .filter((name) => known.has(name) || (name !== base && Object.hasOwn(context.envVars, name)))
       .map((name) => ({ name, value: `{{${name}}}` }));
     return { ...suggestion, takes };
   });
