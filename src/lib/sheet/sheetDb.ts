@@ -2,7 +2,7 @@ import { DEFAULT_BATCH_OPTIONS, type BatchOptions } from "../batch";
 import { cleanCaptureRules } from "../capture";
 import { allOrNothing, openDatabase, result } from "../idb";
 import { isPlainObject } from "../storage";
-import { CHUNK_ROWS, WITHHELD, type Chunk, type RowId, type SavedCell, type Sheet, type SheetColumn, type SheetHead, type SheetRow } from "./sheet";
+import { cellFrom, CHUNK_ROWS, WITHHELD, type Chunk, type RowId, type SavedCell, type Sheet, type SheetColumn, type SheetHead, type SheetRow } from "./sheet";
 import { rowsIn, withholder } from "./sheetSecrets";
 
 /** The database of the sheets. Everything that changes together is written in one transaction, so there is never half a sheet. */
@@ -42,7 +42,7 @@ export function cleanOptions(x: unknown): BatchOptions {
   return { concurrency: number(o.concurrency, 1, d.concurrency), delayMs: number(o.delayMs, 0, d.delayMs), stopOnFailure: flag(o.stopOnFailure, d.stopOnFailure), httpErrorsFail: flag(o.httpErrorsFail, d.httpErrorsFail) };
 }
 
-export const cleanCell = (x: unknown): SavedCell => (typeof x === "string" ? x : isPlainObject(x) && x.withheld === true ? WITHHELD : "");
+export const cleanCell = (x: unknown): SavedCell => (typeof x === "string" ? cellFrom(x) : isPlainObject(x) && x.withheld === true ? WITHHELD : "");
 
 export function cleanColumns(x: unknown): SheetColumn[] {
   return (Array.isArray(x) ? x : []).map((c, i) => ({ name: typeof c?.name === "string" ? c.name : `column${i + 1}`, saved: c?.saved !== false }));

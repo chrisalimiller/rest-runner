@@ -4,6 +4,7 @@ import { newRequest } from "../defaults";
 import { forgetSecretsForTests } from "../redactStorage";
 import { libraryStore } from "../library/libraryStore";
 import { configureSecretStore, createFakeBackend, initSecretStore, resetSecretStoreForTests, setBackend, setSecrets } from "../secretStore";
+import { SECRET_MASK } from "../secrets";
 import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import { addColumn, addRows, clearSheet, replaceRows, rowsOf, setCell, setColumnSaved, type RowId, type Sheet } from "./sheet";
 import { CHUNKS, HEADS, SHEETS_DB } from "./sheetDb";
@@ -357,6 +358,23 @@ describe("secrets", () => {
     const sheet = (await openSheet("r"))!;
     expect(sheet.columns.map((c) => c.name)).toEqual(["test_id", "address", "url", "pin", "auth"]);
     expect(cells(sheet)).toEqual([["row-1", "12345 Main St", "https://api.test/users", { withheld: true }, { withheld: true }]]);
+  });
+
+  it("never loads a stored mask string as a sendable cell", async () => {
+    editSheet("r", filled(1));
+    await sheetsSaved();
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const req = indexedDB.open(SHEETS_DB);
+      req.onsuccess = () => resolve(req.result);
+    });
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(CHUNKS, "readwrite");
+      tx.objectStore(CHUNKS).put({ requestId: "r", chunk: 0, rows: [{ id: 1, cells: [SECRET_MASK, "Oslo"] }] });
+      tx.oncomplete = () => resolve();
+    });
+    db.close();
+    await restart();
+    expect(cells(await openSheet("r"))).toEqual([[{ withheld: true }, "Oslo"]]);
   });
 });
 
