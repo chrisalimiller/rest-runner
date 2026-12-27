@@ -40,7 +40,7 @@ function elapsed(ms: number): string {
   return s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} m ${Math.round(s % 60)} s`;
 }
 
-function StepRow({ step, inList, onFocus }: { step: FlowStep; inList: boolean; onFocus: () => void }) {
+function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
   const [open, setOpen] = useState(false);
   const mask = currentMasker();
   const changes = varChanges(step.varsBefore, step.varsAfter).map(mask);
@@ -89,7 +89,7 @@ function StepRow({ step, inList, onFocus }: { step: FlowStep; inList: boolean; o
             </div>
           )}
           <button className="link-btn" onClick={onFocus}>
-            {inList ? "Show in the list" : "Show on canvas"}
+            Show in the flow
           </button>
         </div>
       </Collapse>
@@ -170,7 +170,7 @@ export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFo
           ) : (
             <ol className="flow-steps">
               {[...run.steps].sort((a, b) => a.index - b.index).map((s) => (
-                <StepRow key={s.index} step={s} inList={inList} onFocus={() => onFocusNode(s.nodeId)} />
+                <StepRow key={s.index} step={s} onFocus={() => onFocusNode(s.nodeId)} />
               ))}
             </ol>
           )}

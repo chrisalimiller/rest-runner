@@ -197,7 +197,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
         </div>
         <div className="explorer-actions">
           <button className="secondary" onClick={() => onShowCanvas(run)}>
-            Show on canvas
+            Show in the flow
           </button>
           <button className="secondary" onClick={() => void exportReport("html")}>
             Export HTML report
