@@ -242,14 +242,14 @@ describe("usedBy", () => {
     const warning = formatDeleteUsedWarning(combined);
     expect(warning).toContain("Used by 2 suites, 1 flow, 1 tool.");
     expect(warning).toContain("3 test cases keep their own copy.");
-    expect(warning).toContain('show "Request missing"');
+    expect(warning).toContain("the flow steps and the tool calls will need another request.");
   });
 
-  it("agrees in number when one step or call is left without its request", () => {
+  it("names each kind left without its request", () => {
     const one = { suites: 0, cases: 0, flows: 1, steps: 1, tools: 0, calls: 0, csvRuns: 0 };
     const uses = { ...usedByAny(makeFixture().library, []), counts: one };
-    expect(formatDeleteUsedWarning(uses)).toContain('the flow step shows "Request missing"');
-    expect(formatDeleteUsedWarning({ ...uses, counts: { ...one, tools: 1, calls: 1 } })).toContain('the flow step and the tool call show "Request missing"');
+    expect(formatDeleteUsedWarning(uses)).toContain("the flow step will need another request.");
+    expect(formatDeleteUsedWarning({ ...uses, counts: { ...one, tools: 1, calls: 1 } })).toContain("the flow step and the tool call will need another request.");
   });
 
   it("formats follow hints with proper singular and plural", () => {
