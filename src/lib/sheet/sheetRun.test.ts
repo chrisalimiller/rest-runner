@@ -17,7 +17,7 @@ import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import type { PreparedRequest, RequestDef, SendOutcome } from "../types";
 import { readRows } from "./readRows";
 import { pickFromResults, resetResultsForTests, resultsOf, rowAnswer, showSavedRun } from "./results";
-import { addRows, deleteRows, emptySheet, moveRows, replaceRows, setCell, WITHHELD, type RowId, type Sheet } from "./sheet";
+import { addRows, deleteRows, emptySheet, moveRows, replaceRows, setCell, setColumnSaved, WITHHELD, type RowId, type Sheet } from "./sheet";
 import { blockedText, rowsToSend, sheetRun, type Which } from "./sheetRun";
 import { filterIds, sortIds } from "./view";
 
@@ -201,6 +201,20 @@ describe("a run", () => {
     resetResultsForTests();
     showSavedRun("r", (await readRun(runId))!);
     expect(resultsOf("r")).toEqual(live);
+  });
+
+  it("withholds unsaved sheet columns (by name or toggled off) from saved runs", async () => {
+    const ROW_KEY = "row-only-key-9876";
+    const SSN = "999-88-7777";
+    const sheet = setColumnSaved(sheetOf(["name", "apiKey", "ssn"], [["ann", ROW_KEY, SSN]]), 2, false);
+    const bodyDef: RequestDef = { ...def, method: "POST", url: "https://api.test/{{name}}", bodyMode: "json", body: '{"k":"{{apiKey}}","s":"{{ssn}}"}' };
+    const runId = await run(sheet, "all", ctx({ def: bodyDef }));
+    const saved = (await getRun(runId))!;
+    const serialized = JSON.stringify(saved);
+    expect(serialized).not.toContain(ROW_KEY);
+    expect(serialized).not.toContain(SSN);
+    expect(saved.entries[0].withheld).toEqual(expect.arrayContaining(["apiKey", "ssn"]));
+    expect((server.calls[0] as PreparedRequest).body).toBe(`{"k":"${ROW_KEY}","s":"${SSN}"}`);
   });
 });
 
