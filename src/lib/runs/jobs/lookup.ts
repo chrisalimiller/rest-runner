@@ -3,6 +3,7 @@ import { captureRunValues } from "../../runEnvironment";
 import type { EnvironmentDeps } from "../../tools/environment";
 import { resolveInputs } from "../../tools/inputs";
 import { lookupListings, saveLookup, trimLookup } from "../../tools/lookupStore";
+import { callsSetup } from "../../tools/setup";
 import { toolSessions, type LookupDeps } from "../../tools/session";
 import type { LookupRecord, Tool } from "../../tools/types";
 import { callView } from "../../tools/view";
@@ -40,7 +41,7 @@ export function lookupJob(
     run: async ({ id, startedAt, signal, scripts, end }) => {
       signal.addEventListener("abort", () => session.stop());
       const values = captureRunValues(env);
-      const head: LookupRecord = { id, toolId: tool.id, toolName: tool.name, environmentId: environment.environmentId, environmentName: environment.environmentName, startedAt: startedAt.toISOString(), inputs: resolveInputs(tool, inputs), results: [], stopped: false };
+      const head: LookupRecord = { id, toolId: tool.id, toolName: tool.name, environmentId: environment.environmentId, environmentName: environment.environmentName, startedAt: startedAt.toISOString(), inputs: resolveInputs(tool, inputs), results: [], stopped: false, setup: callsSetup(tool) };
       const counts: RunCounts = { unit: "calls", passed: 0, failed: 0, planned: tool.calls.filter((c) => !c.write).length };
       const done = new Set<string>();
       let writer: RunWriter | null = null;

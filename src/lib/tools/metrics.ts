@@ -69,7 +69,7 @@ export function inputScope(tool: Tool, given: Readonly<Record<string, string>> =
 }
 
 /** cyrb53: 53 bits of an ordinary text hash, in base 36. Two different input sets are not told apart only if their hashes collide. */
-function hash53(text: string): string {
+export function hash53(text: string): string {
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
   for (let i = 0; i < text.length; i++) {

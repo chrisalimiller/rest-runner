@@ -52,6 +52,7 @@ import { getLookup } from "../../lib/tools/lookupStore";
 import { seriesFor } from "../../lib/tools/metricsStore";
 import { refreshBlocker, runInFlight, withRefresh } from "../../lib/tools/refresh";
 import { answersElsewhere, buildSessions, toolSessions, type AnswersFrom, type SessionState, type ToolSession } from "../../lib/tools/session";
+import { answerSetup, callsSetup, sameSetup } from "../../lib/tools/setup";
 import { snapshotFileName, toToolSnapshot } from "../../lib/tools/snapshot";
 import { inputProblems } from "../../lib/tools/inputs";
 import { validateTool } from "../../lib/tools/tools";
@@ -231,7 +232,7 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
           if (!live || !rec || !buildingRef.current || toolRef.current.id !== tool.id || buildSession.getState() !== before) return;
           const envs = loadEnvironments();
           const resolved = resolveToolEnvironment(toolRef.current, envs, getActiveEnvironmentId());
-          buildSession.show(rec, envs, resolved.usable ? (resolved.environment?.id ?? null) : undefined);
+          buildSession.show(rec, envs, resolved.usable ? (resolved.environment?.id ?? null) : undefined, toolRef.current);
         });
         return () => { live = false; };
       } else {
@@ -244,7 +245,7 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
     if (latest) {
       const envs = loadEnvironments();
       const resolved = resolveToolEnvironment(tool, envs, getActiveEnvironmentId());
-      buildSession.show(latest, envs, resolved.usable ? (resolved.environment?.id ?? null) : undefined);
+      buildSession.show(latest, envs, resolved.usable ? (resolved.environment?.id ?? null) : undefined, tool);
       return;
     }
 
@@ -256,6 +257,12 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
       target?.focus();
     });
   }, [building, tool.id, tool.settings.keepHistory, session, buildSession]);
+
+  // Answers looked up with other calls than the tool has are never drawn under it. A lookup picked from Recent is history, and says so.
+  useEffect(() => {
+    if (building || state.viewing || !state.setup || Object.keys(state.results).length === 0) return;
+    if (state.setup.calls !== callsSetup(tool)) session.outdate();
+  }, [building, tool, state.viewing, state.setup, state.results, session]);
 
   const toolProblems = useMemo(() => validateTool(tool, findRequest), [tool, findRequest]);
   const problems = useMemo(() => [...toolProblems, ...inputProblems(tool, state.inputs)], [tool, toolProblems, state.inputs]);
@@ -414,10 +421,11 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
           s.markLoaded();
           if (!st.running && Object.keys(st.results).length === 0) {
             if (runOnOpen && !buildingRef.current) lookUp(t);
+            else if (list[0]?.setup && list[0].setup !== callsSetup(t)) s.outdate();
             else if (list[0]) {
               const envs = loadEnvironments();
               const resolved = resolveToolEnvironment(t, envs, getActiveEnvironmentId());
-              s.show(list[0], envs, resolved.usable ? (resolved.environment?.id ?? null) : undefined);
+              s.show(list[0], envs, resolved.usable ? (resolved.environment?.id ?? null) : undefined, t);
             }
           }
         }
@@ -425,7 +433,7 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
         if (buildingRef.current && t.settings.keepHistory && list[0] && !bs.getState().running && Object.keys(bs.getState().results).length === 0 && !toolViews.get(t.id).sampleWaits) {
           const envs = loadEnvironments();
           const resolved = resolveToolEnvironment(t, envs, getActiveEnvironmentId());
-          bs.show(list[0], envs, resolved.usable ? (resolved.environment?.id ?? null) : undefined);
+          bs.show(list[0], envs, resolved.usable ? (resolved.environment?.id ?? null) : undefined, t);
         }
       })
       .catch(() => live && s.markLoaded());
@@ -606,14 +614,28 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
     setEditAnnounce(`Removed ${ref.label} from ${ref.blockTitle}.`);
   };
 
+  /**
+   * Puts the answers looked up while editing on the finished page, when the saved tool still has the calls, inputs and
+   * environment they were looked up with. Answers of another setup, old or new, are cleared.
+   */
+  const carryAnswers = (saved: Tool) => {
+    const resolved = resolveToolEnvironment(saved, environments, appEnvironmentId);
+    const envId = resolved.usable ? (resolved.environment?.id ?? null) : resolved.environmentId;
+    const has = (s: SessionState) => Object.keys(s.results).length > 0 || s.releasedFrom !== null;
+    const fits = (s: SessionState) => !s.setup || sameSetup(s.setup, answerSetup(saved, s.inputs, envId));
+    if (has(buildState) && !buildState.running && fits(buildState)) {
+      session.seed(buildState);
+      return;
+    }
+    const used = session.getState();
+    if (has(used) || used.running ? !fits(used) : has(buildState) && !fits(buildState)) session.outdate({ ...used.inputs, ...buildState.inputs });
+  };
+
   const handleSaveAndFinish = () => {
     if (dirty && !saveDraft(tool.id, toast.show)) return;
     if (!dirty) setDraft(tool.id, null);
     if (starter) set({ starter: null });
-    // Keep any fresh lookup made while editing visible on the finished page so it does not flash empty.
-    if (Object.keys(buildState.results).length > 0 && !buildState.running) {
-      session.seed(buildState);
-    }
+    carryAnswers(dirty && draft ? draft : tool);
     setSelected(null);
     setFocusInspector(false);
     onBuilding(false);
@@ -714,7 +736,7 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
       <RecentLookups
         recents={view.recents}
         activeId={state.recordId}
-        onOpen={(record) => onBuilding(false, () => session.show(record, environments, on.usable ? (environment?.id ?? null) : undefined))}
+        onOpen={(record) => onBuilding(false, () => session.show(record, environments, on.usable ? (environment?.id ?? null) : undefined, tool))}
         onClear={() => removeLookupsWithUndo(tool.id, false, toast.show)}
         keeps={tool.settings.keepHistory}
         onKeep={(keepHistory) => saveTool({ ...tool, settings: { ...tool.settings, keepHistory } }, toast.show)}

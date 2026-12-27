@@ -149,7 +149,7 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
                 {state.stopped ? " · stopped" : ""}
               </span>
             )}
-            {!hasAny && !state.viewing && !released && !state.answersLost && <span className="muted">Not looked up yet.</span>}
+            {!hasAny && !state.viewing && !released && !state.answersLost && !state.changed && <span className="muted">Not looked up yet.</span>}
             {hasAny && (
               <span className="tool-counts">
                 {counts.done} of {counts.total} calls done{counts.running > 0 ? `, ${counts.running} running` : ""}
@@ -185,8 +185,12 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
       </div>
       <div className="tool-scroll" ref={scrollRef}>
         {!onlyInputs && !hasAny && !state.viewing && !released && (
-          <p className="muted tool-idle-line" role={state.answersLost ? "status" : undefined}>
-            {state.answersLost ? "The last answers could not be restored from history. Look up to get them again." : "Look up to fill these in."}
+          <p className="muted tool-idle-line" role={state.answersLost || state.changed ? "status" : undefined}>
+            {state.answersLost
+              ? "The last answers could not be restored from history. Look up to get them again."
+              : state.changed
+                ? "The tool changed. Press Look up to see it with new answers."
+                : "Look up to fill these in."}
           </p>
         )}
         {released ? (
