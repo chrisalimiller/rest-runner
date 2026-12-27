@@ -240,6 +240,58 @@ test("by keyboard alone, with the focus always somewhere visible", async ({ app 
   expect(await focused()).not.toContain("lost");
 });
 
+test("at 900x600 the keyboard goes into the sidebar over the editor, and back when it closes", async ({ app }) => {
+  const { keyboard } = app.page;
+  await app.page.setViewportSize({ width: 900, height: 600 });
+  await app.open(seed);
+  await app.showSidebar();
+  await openRow(app, "List people");
+  await expect(app.sidebar).toHaveCount(0);
+  const url = app.root.locator(".url-input").first();
+  const inside = () => app.page.evaluate(() => !!document.activeElement?.closest(".library-sidebar"));
+  const main = app.root.locator(".library-main");
+
+  // By key.
+  await url.click();
+  await keyboard.press("Control+b");
+  await expect(row(app, "List people")).toBeFocused();
+  await expect(main).toHaveAttribute("inert", "");
+  // Tab never reaches what is covered.
+  for (let i = 0; i < 30; i++) {
+    await keyboard.press("Tab");
+    expect(await main.evaluate((el) => el.contains(document.activeElement)), `Tab ${i + 1}`).toBe(false);
+  }
+  await row(app, "List people").focus();
+  await keyboard.press("Escape");
+  await expect(app.sidebar).toHaveCount(0);
+  await expect(main).not.toHaveAttribute("inert", "");
+  await expect(url).toBeFocused();
+  // The key that opened it closes it, too.
+  await keyboard.press("Control+b");
+  // Also while it is still fading out from the last time.
+  await expect.poll(inside).toBe(true);
+  await keyboard.press("Control+b");
+  await expect(app.sidebar).toHaveCount(0);
+  await expect(url).toBeFocused();
+
+  // By button.
+  const button = app.page.getByRole("button", { name: "Library sidebar" });
+  await button.focus();
+  await keyboard.press("Enter");
+  await expect(row(app, "List people")).toBeFocused();
+  await keyboard.press("Escape");
+  await expect(app.sidebar).toHaveCount(0);
+  await expect(button).toBeFocused();
+
+  // An item opened from it: the editor is there for the keyboard again.
+  await keyboard.press("Control+b");
+  await row(app, "Add person").focus();
+  await keyboard.press("Enter");
+  await expect(app.sidebar).toHaveCount(0);
+  await expect(main).not.toHaveAttribute("inert", "");
+  expect(await app.page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+});
+
 test("a double click on a row at 900x600 does nothing in the editor under it", async ({ app, api }) => {
   replies(api);
   await app.page.setViewportSize({ width: 900, height: 600 });

@@ -125,6 +125,14 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
     setOverlayOpen(false);
     catchSecondClick();
   }, []);
+  const covered = sideOverlay && overlayOpen;
+  // The keyboard goes where the sidebar opens. It hands the focus back when it closes (useEscape).
+  useEffect(() => {
+    if (!covered) return;
+    // Not the copy that is still fading out from the last time.
+    const side = document.querySelector<HTMLElement>('[data-state="open"] > .library-sidebar.overlay');
+    if (side && !side.contains(document.activeElement)) (side.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') ?? side.querySelector<HTMLElement>("input"))?.focus({ preventScroll: true });
+  }, [covered]);
   const openSidebar = () => {
     if (sideOpen) return;
     if (sideOverlay) setOverlayOpen(true);
@@ -558,8 +566,8 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
       <div className="library-body" ref={bodyRef} data-sidebar-animate={sideAnimating ? "true" : undefined} style={{ "--side-w": `${sideNav.width}px` } as React.CSSProperties}>
         {sidebar}
         {!sideOverlay && sideOpen && <div className="nav-resize library-resize" {...navHandleProps(sideNav)} />}
-        {sideOverlay && overlayOpen && <ExitDiv className="side-scrim" onClick={closeOverlay} aria-hidden />}
-        <div className="library-main">
+        {covered && <ExitDiv className="side-scrim" onClick={closeOverlay} aria-hidden />}
+        <div className="library-main" inert={covered}>
           {showTabStrip(tabs.tabs) && (
             <TabStrip
               tabs={tabs.tabs}
