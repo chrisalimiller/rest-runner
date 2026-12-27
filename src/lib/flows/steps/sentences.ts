@@ -75,7 +75,7 @@ export function describeStep(node: FlowNode, items: FlowItems, _number?: number)
     case "run-case": {
       const suite = items.suites.find((s) => s.id === node.suiteId);
       const tc = suite?.cases.find((c) => c.id === node.caseId);
-      const caseText = node.label?.trim() || (
+      const caseText = (
         tc
           ? `${suite!.name.trim() || "Untitled suite"} › ${tc.name.trim() || "Untitled case"}`
           : node.suiteId || node.caseId
@@ -87,7 +87,7 @@ export function describeStep(node: FlowNode, items: FlowItems, _number?: number)
     }
     case "run-suite": {
       const suite = items.suites.find((s) => s.id === node.suiteId);
-      const suiteText = node.label?.trim() || (
+      const suiteText = (
         suite
           ? (suite.name.trim() || "Untitled suite")
           : node.suiteId

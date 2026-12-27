@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { checkCsvFile, parseCsv } from "../../../lib/csv";
 import { CONDITION_SOURCE_LABELS, OPS_FOR_CONDITION } from "../../../lib/flows/conditions";
 import { formatMs } from "../../../lib/flows/flows";
-import { editStep, flowViews, setInlineEditorFieldsSilent } from "../../../lib/flows/flowView";
+import { editStep, findFlow, flowViews, revertTo, setInlineEditorFieldsSilent, type StepsInlineDraft } from "../../../lib/flows/flowView";
 import type { FlowItems } from "../../../lib/flows/items";
 import { parseDurationMs, stepTakeSuggestions, validateNodeUpdate } from "../../../lib/flows/steps";
 import type { ConditionSource, Flow, FlowNode, RunRequestNode } from "../../../lib/flows/types";
@@ -31,6 +31,7 @@ export interface InlineEditTarget {
   itemId?: string;
   fields: Record<string, string>;
   error?: string | null;
+  opened?: NonNullable<StepsInlineDraft["editor"]>["opened"];
 }
 
 interface Props {
@@ -147,6 +148,41 @@ export function InlineFieldEditor({
     [flow, node, items, envVars],
   );
 
+  /** Makes an edit and notes it as this editor's, so Escape can take it back. */
+  const edit = (make: () => void) => {
+    const opened = target.opened;
+    if (opened && findFlow(flowId) !== opened.last) opened.mixed = true;
+    const before = findFlow(flowId);
+    make();
+    const after = findFlow(flowId);
+    if (opened && after && after !== before) {
+      opened.last = after;
+      opened.changed = true;
+    }
+  };
+  const commit = (next: Flow, group?: string) => edit(() => onCommitFlow(next, group));
+
+  /** Escape: the step goes back to how it was when the editor opened. */
+  const revert = () => {
+    const opened = target.opened;
+    const now = findFlow(flowId);
+    if (opened?.changed && now) {
+      if (!opened.mixed && now === opened.last) revertTo(opened.flow, opened.stack);
+      else {
+        // Put back only what this editor edits, and keep what was changed elsewhere.
+        const then = opened.flow.nodes.find((n) => n.id === node.id);
+        if (then) {
+          const retry = "retry" in then && target.field.startsWith("retry");
+          const built = retry && "retry" in node
+            ? { ok: true as const, node: { ...node, retry: then.retry } }
+            : buildUpdatedNode(node, target.field, target.itemId, initialInlineFields(then, target.field, target.itemId));
+          if (built.ok) onCommitFlow({ ...now, nodes: now.nodes.map((n) => (n.id === node.id ? built.node : n)) });
+        }
+      }
+    }
+    onClose();
+  };
+
   const tryCommit = (nextFields: Record<string, string>, closeOnSuccess = false, key = ""): boolean => {
     setFields(nextFields);
     const built = buildUpdatedNode(node, target.field, target.itemId, nextFields);
@@ -164,7 +200,7 @@ export function InlineFieldEditor({
     setError(null);
     setInlineEditorFieldsSilent(flowId, nextFields, null);
     // Done without a change is no edit: it would add an empty Undo step and clear Redo.
-    if (JSON.stringify(built.node) !== JSON.stringify(node)) onCommitFlow(validated.flow, `inline:${node.id}:${target.field}:${target.itemId ?? ""}:${key}`);
+    if (JSON.stringify(built.node) !== JSON.stringify(node)) commit(validated.flow, `inline:${node.id}:${target.field}:${target.itemId ?? ""}:${key}`);
     if (closeOnSuccess) onClose();
     return true;
   };
@@ -179,10 +215,12 @@ export function InlineFieldEditor({
     setError(why);
     if (flowViews.get(flowId).stepsDraft.editor?.nodeId === node.id) setInlineEditorFieldsSilent(flowId, next, why);
     if (why) return;
-    editStep(flowId, node.id, (now) => {
-      const late = buildUpdatedNode(now, target.field, target.itemId, next);
-      return late.ok ? late.node : now;
-    });
+    edit(() =>
+      editStep(flowId, node.id, (now) => {
+        const late = buildUpdatedNode(now, target.field, target.itemId, next);
+        return late.ok ? late.node : now;
+      }),
+    );
   };
 
   const update = (key: string, value: string, immediate = true) => {
@@ -250,7 +288,7 @@ export function InlineFieldEditor({
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
-          onClose();
+          revert();
         } else if (e.key === "Enter" && (e.target as HTMLElement).tagName !== "TEXTAREA") {
           e.preventDefault();
           e.stopPropagation();
@@ -676,9 +714,6 @@ export function InlineFieldEditor({
             Remove
           </button>
         )}
-        <button type="button" className="secondary" onClick={onClose}>
-          Close
-        </button>
         <button type="button" className="secondary" onClick={() => tryCommit(fields, true)}>
           Done
         </button>
@@ -687,7 +722,7 @@ export function InlineFieldEditor({
   );
 }
 
-function buildUpdatedNode(
+export function buildUpdatedNode(
   node: FlowNode,
   field: string,
   itemId: string | undefined,

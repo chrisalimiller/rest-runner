@@ -13,6 +13,7 @@ import {
   lastStepForNode,
   makeLoopNode,
   tailPlace,
+  validateNodeUpdate,
   type ReadStepsResult,
   type StepBlock,
   type StepEdit,
@@ -21,15 +22,17 @@ import {
 } from "../../../lib/flows/steps";
 import type { Flow, FlowNode, FlowOutput, IfNode, ScheduleNode } from "../../../lib/flows/types";
 import type { FlowProblem } from "../../../lib/flows/validate";
+import { currentMasker } from "../../../lib/secrets";
 import type { Vars } from "../../../lib/template";
 import { PlayFilledIcon } from "../../shell/Icons";
 import { useToast } from "../../shell/Toast";
 import type { FlowRunView } from "../FlowRunPanel";
 import { CsvTextBox } from "./CsvTextBox";
-import { InlineFieldEditor, initialInlineFields } from "./InlineFieldEditor";
+import { buildUpdatedNode, InlineFieldEditor, initialInlineFields } from "./InlineFieldEditor";
 import { StepComposer } from "./StepComposer";
 import { StepRow } from "./StepRow";
 import { StepsOutline } from "./StepsOutline";
+import { compileSteps } from "../../../lib/flows/steps/writeSteps";
 import "./steps.css";
 
 interface Props {
@@ -109,6 +112,7 @@ export function StepsView({
     () => (model.editable ? flattenStepOrder(model.steps) : []),
     [model],
   );
+  const locations = useMemo(() => (model.editable ? compileSteps(flow, model).locations : null), [flow, model]);
   const orderById = useMemo(() => new Map(flatOrder.map((e) => [e.nodeId, e])), [flatOrder]);
 
   const setDraft = useCallback(
@@ -120,10 +124,10 @@ export function StepsView({
   );
 
   // Focus moves when the change that asked for it is drawn, so a late move cannot take it from an editor.
-  const pendingFocus = useRef<{ nodeId: string | null } | null>(null);
+  const pendingFocus = useRef<{ nodeId: string | null; quiet: boolean } | null>(null);
   const [focusAsked, askFocus] = useReducer((n: number) => n + 1, 0);
-  const focusStepRow = useCallback((nodeId: string | null) => {
-    pendingFocus.current = { nodeId };
+  const focusStepRow = useCallback((nodeId: string | null, quiet = false) => {
+    pendingFocus.current = { nodeId, quiet };
     askFocus();
   }, []);
   useEffect(() => {
@@ -140,7 +144,13 @@ export function StepsView({
     if (row) {
       row.scrollIntoView({ block: "nearest" });
       row.focus();
-    } else root.querySelector<HTMLElement>(".steps-bottom-composer input")?.focus();
+    } else {
+      const box = root.querySelector<HTMLElement>(".steps-bottom-composer input");
+      // After a delete the list stays closed, or Enter would add its first suggestion.
+      if (box && wanted.quiet) box.dataset.quiet = "true";
+      box?.focus();
+      if (box) delete box.dataset.quiet;
+    }
   }, [focusAsked]);
 
   const applyEdit = useCallback(
@@ -173,7 +183,7 @@ export function StepsView({
         focusStepRow(result.focus);
       } else {
         if (edit.kind === "delete" && selectedId === edit.nodeId) onSelect(null);
-        focusStepRow(null);
+        focusStepRow(null, edit.kind === "delete");
       }
       return true;
     },
@@ -184,17 +194,32 @@ export function StepsView({
     (nodeId: string, field: string, itemId?: string) => {
       const node = nodeById.get(nodeId);
       if (!node || effectiveLocked) return;
+      // A click elsewhere keeps the change: a new kept value, value or check that is complete is added.
+      const open = flowViews.get(flowId).stepsDraft.editor;
+      const owner = open && nodeById.get(open.nodeId);
+      const adding = open && open.itemId === undefined && (open.field === "keep" || open.field === "take" || open.field === "assertion");
+      let now = flow;
+      if (owner && adding && !open.error && (open.nodeId !== nodeId || open.field !== field || itemId !== undefined)) {
+        const typed = Object.entries(initialInlineFields(owner, open.field)).some(([key, value]) => open.fields[key] !== value);
+        const built = typed ? buildUpdatedNode(owner, open.field, undefined, open.fields) : null;
+        const valid = built?.ok ? validateNodeUpdate(flow, built.node, items, environmentIds) : null;
+        if (valid?.ok) {
+          now = valid.flow;
+          onCommitFlow(now);
+        }
+      }
       setDraft({
         editor: {
           nodeId,
           field,
           itemId,
-          fields: initialInlineFields(node, field, itemId),
+          fields: initialInlineFields(now.nodes.find((n) => n.id === nodeId) ?? node, field, itemId),
           error: null,
+          opened: { flow: now, stack: flowViews.get(flowId).stack, last: now, changed: false, mixed: false },
         },
       });
     },
-    [nodeById, effectiveLocked, setDraft],
+    [flowId, flow, items, environmentIds, nodeById, effectiveLocked, onCommitFlow, setDraft],
   );
 
   const handleCloseEditor = useCallback(
@@ -375,15 +400,18 @@ export function StepsView({
     const endLine = describeStepEnd(list.then, { inLoop, output });
     const endText = endLine ? endLine.parts.map((p) => p.text).join("") : null;
 
-    // Inside a loop, allow toggling empty or tail output between "end" (skip/end row) and "loop-back" (next row).
+    // The wire at the end of a side can be switched. In a loop: end the row, or go to the next one. A handled
+    // failure outside a loop: end the path, or go on to the step after the one that failed.
+    const onward = !inLoop && output === "failed" ? (locations?.get(ownerNodeId)?.next ?? null) : null;
     const terminalTarget = (() => {
-      if (!inLoop || !loopNodeId || output === "branches" || list.then === "continue") return null;
+      if (inLoop ? !loopNodeId || output === "branches" || list.then === "continue" : !onward) return null;
       if (list.blocks.length === 0) return { nodeId: ownerNodeId, output };
       const last = list.blocks.at(-1)!;
       const lastId = last.kind === "parallel" ? last.joinId : last.nodeId;
       if (!lastId) return null;
       const lastNode = nodeById.get(lastId);
-      if (!lastNode) return null;
+      // Its passed wire leads into a side of its own.
+      if (!lastNode || ((last.kind === "step" || last.kind === "parallel") && last.ifPassed)) return null;
       const out: FlowOutput | null =
         lastNode.type === "loop" ? "done"
         : lastNode.type === "run-request" || lastNode.type === "run-suite" || lastNode.type === "run-case" || lastNode.type === "join" ? "passed"
@@ -410,9 +438,9 @@ export function StepsView({
 
         {list.blocks.length > 0 && renderList(list, { kind: "side", nodeId: ownerNodeId, output }, depth, inLoop, loopNodeId)}
 
-        {endText && (
+        {(endText || (onward && terminalTarget && !effectiveLocked)) && (
           <div className="step-side-end">
-            <span>{endText}</span>
+            {endText && <span>{endText}</span>}
             {terminalTarget && !effectiveLocked && (
               <button
                 type="button"
@@ -422,11 +450,13 @@ export function StepsView({
                     kind: "change-side",
                     nodeId: terminalTarget.nodeId,
                     output: terminalTarget.output,
-                    target: list.then === "loop-back" ? null : loopNodeId,
+                    target: inLoop ? (list.then === "loop-back" ? null : loopNodeId) : list.then === "continue" ? null : onward,
                   })
                 }
               >
-                {list.then === "loop-back" ? "Skip row instead" : "Continue to next row instead"}
+                {inLoop
+                  ? list.then === "loop-back" ? "Skip row instead" : "Continue to next row instead"
+                  : list.then === "continue" ? "End the path here instead" : "Go on to the next step instead"}
               </button>
             )}
           </div>
@@ -844,6 +874,7 @@ export function StepsView({
                         <span key={pi} className="step-words">{part.text}</span>
                       ),
                     )}
+                    {sched.label?.trim() && <span className="step-name">{currentMasker()(sched.label.trim())}</span>}
                   </div>
                 </div>
                 {stepsDraft.editor?.nodeId === sched.id && !effectiveLocked && (

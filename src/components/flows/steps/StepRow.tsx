@@ -113,6 +113,7 @@ export const StepRow = memo(function StepRow({
   const mask = currentMasker();
   const sentence = describeStep(node, items, stepNumber);
   const plainSentence = mask(sentence.main.parts.map((p) => p.text).join(""));
+  const name = mask(node.label?.trim() ?? "");
   const statusCode = lastStep ? stepStatusCode(lastStep) : undefined;
   const badgeStatus = running ? "running" : lastStep ? lastStep.status : "";
   const isRunNode = "retry" in node;
@@ -126,7 +127,7 @@ export const StepRow = memo(function StepRow({
         ? `${lastStep.status}, ${formatRunMs(lastStep.durationMs)}`
         : "";
 
-  const ariaLabel = `Step ${stepNumber}: ${plainSentence}${statusSummary ? `, ${statusSummary}` : ""}`;
+  const ariaLabel = `Step ${stepNumber}: ${plainSentence}${name ? `, named ${name}` : ""}${statusSummary ? `, ${statusSummary}` : ""}`;
 
   // Track take index as we walk main.parts for run-request
   let takeIndex = -1;
@@ -200,15 +201,6 @@ export const StepRow = memo(function StepRow({
     } else if ((e.key === "Delete" || e.key === "Backspace") && !locked && !isJoin) {
       e.preventDefault();
       onEdit({ kind: "delete", nodeId: node.id });
-    } else if (e.key === "o" && !e.ctrlKey && !e.metaKey && !e.altKey && !locked && !isJoin) {
-      e.preventDefault();
-      onAddBelow(node.id);
-    } else if (e.key === "i" && !e.ctrlKey && !e.metaKey && !e.altKey && !locked && !isJoin) {
-      e.preventDefault();
-      onWrapIf(node.id);
-    } else if (e.key === "l" && !e.ctrlKey && !e.metaKey && !e.altKey && !locked && !isJoin) {
-      e.preventDefault();
-      onWrapLoop(node.id);
     }
   };
 
@@ -280,6 +272,7 @@ export const StepRow = memo(function StepRow({
                   </button>
                 );
               })}
+              {name && <span className="step-name">{name}</span>}
             </div>
 
             {running ? (

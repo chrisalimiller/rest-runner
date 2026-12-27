@@ -16,6 +16,16 @@ export interface StepsInlineDraft {
     itemId?: string;
     fields: Record<string, string>;
     error?: string | null;
+    /** The flow and its history as the editor opened, so Escape can put them back. Changed in place. */
+    opened?: {
+      flow: Flow;
+      stack: UndoStack<Flow> | null;
+      /** The flow as this editor last left it. */
+      last: Flow;
+      changed: boolean;
+      /** Something else changed the flow as well, so only this editor's part can be put back. */
+      mixed: boolean;
+    };
   } | null;
   /** Active composer text by serialized place key (e.g. "bottom", "after:n1", "side:n1:failed"). */
   composerText: Record<string, string>;
@@ -128,6 +138,12 @@ export function editFlow(next: Flow, group?: string): void {
   const before = findFlow(next.id) ?? next;
   updateList("flows", (list) => list.map((f) => (f.id === next.id ? next : f)));
   flowViews.set(next.id, ({ stack }) => ({ stack: pushUndo(stack ?? createUndoStack(before), next, { group }) }));
+}
+
+/** Takes back the edits of an editor that was left with Escape: no Undo step stays for them. */
+export function revertTo(flow: Flow, stack: UndoStack<Flow> | null): void {
+  updateList("flows", (list) => list.map((f) => (f.id === flow.id ? flow : f)));
+  flowViews.set(flow.id, { stack: stack && { ...stack, lastGroup: null } });
 }
 
 /** For what arrives later, such as a file that was read: changes one step of the flow as it is by then. Nothing when it is gone. */

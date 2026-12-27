@@ -15,7 +15,7 @@ import {
 import type { Flow, FlowNode } from "../../../lib/flows/types";
 import type { Vars } from "../../../lib/template";
 import { CsvTextBox } from "./CsvTextBox";
-import { ClockIcon, SearchIcon, TestingIcon } from "../../shell/Icons";
+import { ClockIcon, FlowsIcon, RetryIcon, SearchIcon, TestingIcon } from "../../shell/Icons";
 
 interface Props {
   flowId: string;
@@ -47,6 +47,8 @@ function SuggestionBadge({ suggestion }: { suggestion: StepSuggestion }) {
   if (suggestion.kind === "suite") {
     return <TestingIcon size={14} />;
   }
+  if (suggestion.kind === "step" && suggestion.type === "loop") return <RetryIcon size={14} />;
+  if (suggestion.kind === "step" && suggestion.type === "parallel") return <FlowsIcon size={14} />;
   return <ClockIcon size={14} />;
 }
 
@@ -399,7 +401,8 @@ export function StepComposer({
           placeholder={locked ? "Running, editing is paused" : placeholder}
           disabled={locked}
           value={query}
-          onFocus={() => !locked && setOpen(true)}
+          onFocus={(e) => !locked && !e.currentTarget.dataset.quiet && setOpen(true)}
+          onClick={() => !locked && setOpen(true)}
           onChange={(e) => updateQuery(e.target.value)}
           onKeyDown={(e) => {
             if (locked) return;
@@ -428,7 +431,7 @@ export function StepComposer({
         )}
       </div>
       {open && !locked && (
-        <ul ref={listRef} id={listId} className="step-suggestions" role="listbox" aria-label="Step suggestions">
+        <ul ref={listRef} id={listId} tabIndex={-1} className="step-suggestions" role="listbox" aria-label="Step suggestions">
           {suggestions.length === 0 ? (
             <li className="step-suggestions-empty">No matching step, request or suite.</li>
           ) : (

@@ -62,6 +62,7 @@ export function StepsOutline({ flow, items, why, outline, selectedId, onSelect, 
     if (!node) return null;
     const sentence = describeStep(node, items, line.number);
     const text = mask(sentence.main.parts.map((p) => p.text).join(""));
+    const name = mask(node.label?.trim() ?? "");
     const isSelected = selectedId === line.nodeId;
     return (
       <li key={line.nodeId} style={indent}>
@@ -73,7 +74,7 @@ export function StepsOutline({ flow, items, why, outline, selectedId, onSelect, 
           role="button"
           tabIndex={0}
           aria-pressed={isSelected}
-          aria-label={`Step ${line.number}: ${line.via && VIA_WORDS[line.via] ? `${VIA_WORDS[line.via]}, ` : ""}${text}`}
+          aria-label={`Step ${line.number}: ${line.via && VIA_WORDS[line.via] ? `${VIA_WORDS[line.via]}, ` : ""}${text}${name ? `, named ${name}` : ""}`}
           className={`steps-outline-row ${isSelected ? "selected" : ""}`}
           onClick={() => onSelect(line.nodeId)}
           onKeyDown={(e) => {
@@ -86,6 +87,7 @@ export function StepsOutline({ flow, items, why, outline, selectedId, onSelect, 
           <span className="step-rail-badge" aria-hidden>{line.number}</span>
           {line.via && VIA_WORDS[line.via] && <span className="steps-outline-via">{VIA_WORDS[line.via]}</span>}
           <span className="step-sentence">{text}</span>
+          {name && <span className="step-name">{name}</span>}
         </div>
       </li>
     );

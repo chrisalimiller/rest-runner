@@ -241,6 +241,14 @@
   flex: 1 1 auto;
 }
 
+/* A name the person gave the step on the Map. */
+.step-name {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
 .step-words {
   color: var(--text-soft);
   overflow-wrap: anywhere;
@@ -285,7 +293,8 @@
   cursor: default;
 }
 
-.step-chip-text {
+.step-chip-text,
+.step-chip > .mono {
   overflow-wrap: anywhere;
   min-width: 0;
 }
