@@ -668,7 +668,7 @@ interface TableUi {
 }
 
 function BlockBody({ block, tool, call, result, view, state, actions, hasRequest, findRequest, tableUi, edit, onRevealPick }: BodyProps) {
-  if (!call) return <p className="muted small">{NEEDS_CALL.includes(block.type) ? "No request chosen for this block." : ""}</p>;
+  if (!call) return <p className="muted small">{NEEDS_CALL.includes(block.type) ? `No request chosen for this block. ${edit ? "Select it and press More to choose one." : "Press Edit to choose one."}` : ""}</p>;
   switch (view.kind) {
     case "idle":
       return (

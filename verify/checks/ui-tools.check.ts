@@ -158,6 +158,8 @@ test("Block settings stay quiet until selected and More can be reached by keyboa
   const inspector = app.page.getByRole("region", { name: "Person settings" });
   await expect(inspector).toHaveCount(0);
   await app.shot("U30");
+  // A block with no request says so without being selected, and says what to do.
+  await expect(app.root.locator('[data-block-id="empty-card"]')).toContainText("No request chosen for this block. Select it and press More to choose one.");
   const block = app.root.locator('[data-block-id="person-card"]');
   await block.focus();
   await block.press("Enter");
