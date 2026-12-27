@@ -18,6 +18,12 @@ describe("the outcome of one use in a run", () => {
     expect(caseOutcomes([result("a", false)]).get("a")?.text).toBe("Failed");
   });
 
+  it("counts times, not rows, when each row ran more than once", () => {
+    const twice = [0, 1, 2, 0, 1, 2];
+    expect(caseOutcomes(twice.map((row, i) => result("a", i !== 1 && i !== 4, row))).get("a")?.text).toBe("2 of 6 times failed");
+    expect(stepOutcomes(twice.map((row, i) => step("a", i === 1 ? "failed" : "passed", row))).get("a")?.text).toBe("1 of 6 times failed");
+  });
+
   it("is the step's own, over every row of a loop", () => {
     const found = stepOutcomes([step("a", "passed", 0), step("b", "failed", 0), step("a", "passed", 1), step("b", "passed", 1), step("c", "cancelled")]);
     expect(found.get("a")?.tone).toBe("ok");

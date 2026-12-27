@@ -24,6 +24,9 @@ const PASSED = { tone: "ok", text: "" } as const;
 const STOPPED = { tone: "muted", text: "Stopped" } as const;
 export const NOT_RUN = "Not run last time";
 
+/** With repeats or a loop in a loop, a row runs more than once. Then the runs are counted, not the rows. */
+const unitOf = (rows: readonly (number | null | undefined)[]) => (rows.every((r) => typeof r === "number") && new Set(rows).size === rows.length ? "rows" : "times");
+
 /** The worst of several times it ran, with how many failed. */
 function worst<T>(all: T[], failed: (x: T) => boolean, unit: string, causeOf: (x: T) => string): Omit<UseOutcome, "at"> {
   const bad = all.filter(failed);
@@ -43,14 +46,14 @@ function group<T>(items: readonly T[], id: (x: T) => string): Map<string, T[]> {
 
 export function caseOutcomes(results: readonly CaseResult[]): RunOutcomes {
   return new Map(
-    [...group(results, (r) => r.caseId)].map(([id, all]) => [id, worst(all, (r) => !r.passed, all.some((r) => r.rowIndex !== null) ? "rows" : "times", caseCause)]),
+    [...group(results, (r) => r.caseId)].map(([id, all]) => [id, worst(all, (r) => !r.passed, unitOf(all.map((r) => r.rowIndex)), caseCause)]),
   );
 }
 
 export function stepOutcomes(steps: readonly FlowStep[]): RunOutcomes {
   return new Map(
     [...group(steps, (s) => s.nodeId)].map(([id, all]) => {
-      const found = worst(all, (s) => s.status === "failed", all.some((s) => s.row !== undefined) ? "rows" : "times", stepCause);
+      const found = worst(all, (s) => s.status === "failed", unitOf(all.map((s) => s.row)), stepCause);
       return [id, found === PASSED && all.some((s) => s.status === "cancelled") ? STOPPED : found];
     }),
   );
