@@ -573,6 +573,15 @@ export async function listPinnedRuns(limit = PAGE): Promise<StoredRun[]> {
   return rows.sort((a, b) => b.startedAt.localeCompare(a.startedAt) || b.id.localeCompare(a.id));
 }
 
+/** O(1) count of pinned runs through the pin index, without scanning unpinned runs. */
+export async function countPinnedRuns(): Promise<number> {
+  const db = await openRuns();
+  const total = await result(db.transaction(RUNS).objectStore(RUNS).index(BY_PIN).count());
+  if (clearing.size === 0) return total;
+  const hiddenPinned = (await pinned(db)).filter((c) => clearing.has(c.id)).length;
+  return Math.max(0, total - hiddenPinned);
+}
+
 /** Saved runs of the same item as `summary` (for Compare), newest first, without loading pieces. */
 export async function listRunsForItem(summary: Pick<RunSummary, "subject">, limit = 100): Promise<StoredRun[]> {
   const { subject } = summary;

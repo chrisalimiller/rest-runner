@@ -338,6 +338,14 @@ export function StopIcon({ size = 12, label }: IconProps) {
   );
 }
 
+export function PinIcon({ size = 14, label, filled = false }: IconProps & { filled?: boolean }) {
+  return (
+    <svg {...base(size, label)} fill={filled ? "currentColor" : "none"} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M15 4l5 5-3 3v3l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h3z" />
+    </svg>
+  );
+}
+
 export function DotIcon({ size = 8, label }: IconProps) {
   return (
     <svg {...base(size, label)} fill="currentColor">
