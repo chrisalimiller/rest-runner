@@ -16,12 +16,13 @@ import { HTTP_METHODS, type BodyMode, type RequestDef } from "../../lib/types";
 import { AuthEditor } from "../AuthEditor";
 import { BodyEditor } from "../BodyEditor";
 import { CopyMenu } from "../CopyMenu";
-import { CheckIcon, DotIcon } from "../shell/Icons";
+import { CheckIcon, DotIcon, PencilIcon } from "../shell/Icons";
 import { KeyValueEditor } from "../KeyValueEditor";
 import { ScriptEditor } from "../testing/ScriptEditor";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
 import { useToast } from "../shell/Toast";
 import { useCertificates } from "../CertificatesDialog";
+import type { RequestPart } from "../../lib/testing/requestSame";
 import { CertificateChip } from "./CertificateChip";
 import { CurlPanel } from "./CurlPanel";
 import { RequestTabs, tabDomId } from "./RequestDetails";
@@ -58,6 +59,8 @@ interface Props {
   onPasteCurl?: (text: string) => boolean;
   /** Shown under the URL row, e.g. what a cURL import did. */
   banner?: React.ReactNode;
+  /** The parts that a test case changes from its saved request. They are marked where they are edited. */
+  changed?: ReadonlySet<RequestPart>;
   /** Adds "Replace from cURL…" to the ⋯ menu. */
   onReplaceFromCurl?: () => void;
 }
@@ -147,7 +150,7 @@ const CURL_OPEN_KEY = "rest-runner.curl-open";
  * and the open tab filling the rest of the height. The URL row never wraps. Requests mode and the Testing
  * "Edit request" dialog both use it.
  */
-export function RequestEditor({ def, onChange, envVars, placeholderVars = envVars, envName, onConvertLiteral, onEnter, detailsKey, urlPlaceholder, scriptVars, scriptsNote, onOpenVariables, sendSlot, menuItems, onPasteCurl, banner, onReplaceFromCurl }: Props) {
+export function RequestEditor({ def, onChange, envVars, placeholderVars = envVars, envName, onConvertLiteral, onEnter, detailsKey, urlPlaceholder, scriptVars, scriptsNote, onOpenVariables, sendSlot, menuItems, onPasteCurl, banner, changed, onReplaceFromCurl }: Props) {
   const [stored, setStored] = useState<DetailsTab>(() => loadEditorTab(load<unknown>(detailsKey, null)));
   useEffect(() => {
     save(detailsKey, { tab: stored });
@@ -170,6 +173,8 @@ export function RequestEditor({ def, onChange, envVars, placeholderVars = envVar
   const methodAllowsBody = def.method !== "GET" && def.method !== "HEAD";
   const panelId = useId();
   const summaryId = useId();
+  const changedId = useId();
+  const changedInBar = [changed?.has("method") && "Method", changed?.has("url") && "URL"].filter(Boolean).join(" and ");
   const panelRef = useRef<HTMLDivElement>(null);
   const tabs: readonly DetailsTab[] = methodAllowsBody ? ["params", "auth", "headers", "body", "scripts"] : ["params", "auth", "headers", "scripts"];
   // GET and HEAD send no body, so a remembered Body tab shows Params instead.
@@ -300,7 +305,7 @@ export function RequestEditor({ def, onChange, envVars, placeholderVars = envVar
       <div className="url-block">
         <div className="url-row">
           <div className="url-bar">
-            <MethodSelect value={def.method} options={HTTP_METHODS} onChange={(method) => onChange(methodPatch(def, method))} aria-label="Method" />
+            <MethodSelect value={def.method} options={HTTP_METHODS} onChange={(method) => onChange(methodPatch(def, method))} aria-label="Method" aria-describedby={changed?.has("method") ? changedId : undefined} />
             <UrlInput
               value={def.url}
               onChange={(e) => onChange({ url: e.target.value })}
@@ -309,7 +314,7 @@ export function RequestEditor({ def, onChange, envVars, placeholderVars = envVar
               onPasteCurl={onPasteCurl}
               aria-label="URL"
               vars={placeholderVars}
-              aria-describedby={finalUrl ? summaryId : undefined}
+              aria-describedby={[changed?.has("url") && changedId, finalUrl && summaryId].filter(Boolean).join(" ") || undefined}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.repeat && !e.metaKey && !e.ctrlKey && onEnter) onEnter();
               }}
@@ -319,6 +324,11 @@ export function RequestEditor({ def, onChange, envVars, placeholderVars = envVar
                 <span className="url-summary-label">Sends to</span>
                 <WithPlaceholders text={finalUrl} vars={{}} />
               </div>
+            )}
+            {changedInBar && (
+              <span className="changed-note" id={changedId} title={`${changedInBar} changed in this case`}>
+                <PencilIcon size={11} /> {changedInBar} changed
+              </span>
             )}
             {unfilled.length > 0 &&
               (onOpenVariables ? (
@@ -349,10 +359,16 @@ export function RequestEditor({ def, onChange, envVars, placeholderVars = envVar
           panelId={panelId}
           marks={marks}
           warnings={postmanWarning ? { scripts: postmanWarning } : undefined}
+          changed={changed && { params: changed.has("params"), auth: changed.has("auth"), headers: changed.has("headers"), body: changed.has("body"), scripts: changed.has("scripts") }}
           end={
             <>
               {!methodAllowsBody && <span className="muted">No body for {def.method}</span>}
               <CertificateChip url={finalUrl} skipped={!!def.noCertificate} onSkip={(skip) => onChange({ noCertificate: skip || undefined })} />
+              {changed?.has("noCertificate") && (
+                <span className="changed-note" title="Client certificate changed in this case">
+                  <PencilIcon size={11} /> Certificate changed
+                </span>
+              )}
             </>
           }
         />

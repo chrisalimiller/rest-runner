@@ -20,7 +20,7 @@ import { newId } from "../../lib/ids";
 import { saveTextFile } from "../../lib/saveFile";
 import { isString, load, save } from "../../lib/storage";
 import { libraryStore, maskAnswers, updateList, useLibrary } from "../../lib/library/libraryStore";
-import { settleLinks, undoOfDelete } from "../../lib/library/links";
+import { holdDeleted } from "../../lib/library/deleted";
 import { editSuite, requestFinder, resolveSuite } from "../../lib/testing/caseRequest";
 import { planIterations, runCase, runUpTo } from "../../lib/testing/runner";
 import { useScriptRunner } from "../../lib/testing/useScriptRunner";
@@ -393,36 +393,32 @@ export function TestingApp({ active, shell, command }: Props) {
               }}
             />
           </main>
-        ) : suite ? (
+        ) : suite && savedSuite ? (
           <>
             <SuiteEditor
               suite={suite}
+              saved={savedSuite}
               onChange={updateSuite}
+              onOpenRequest={shell.onOpenRequest}
               onSchedule={() => scheduleSuite(suite)}
               onDelete={() => {
                 const taken = removeById(suites, suite.id);
                 if (!taken) return;
-                const requests = collections;
+                const held = holdDeleted(taken.item);
                 setSuites((list) => list.filter((s) => s.id !== suite.id));
                 setOpenSuiteId(null);
                 const uses = flowsUsingSuiteOrItsCases(flows, suite.id);
-                const links = undoOfDelete();
                 toast.show({
                   message: `Deleted the suite "${suite.name}"${uses.length ? `. ${usedByLabel(uses)}` : ""}`,
                   onUndo: () => {
-                    // A request it links to can be deleted by now. The case then keeps it as its own.
-                    libraryStore.update((now) => {
-                      const { suites: [back], settled } = settleLinks(requests, now.collections, [taken.item]);
-                      const next = { ...now, suites: reinsert(now.suites, back, taken.index) };
-                      return { ...next, suites: links.relink(now, next, settled) };
-                    });
+                    held.putBack((list, back) => reinsert(list, back, taken.index));
                     setOpenSuiteId(taken.item.id);
                   },
-                  onExpire: links.end,
+                  onExpire: held.end,
                 });
               }}
               onDuplicate={() => {
-                const copy = { ...structuredClone(savedSuite!), id: newId(), name: `${suite.name} copy` };
+                const copy = { ...structuredClone(savedSuite), id: newId(), name: `${suite.name} copy` };
                 setSuites((list) => [...list, copy]);
                 setOpenSuiteId(copy.id);
               }}

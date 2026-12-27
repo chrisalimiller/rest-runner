@@ -204,12 +204,6 @@ ol.cases li.active .case-actions {
   gap: 12px;
 }
 
-.case-source {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .case-config {
   flex: 0 0 48%;
 }

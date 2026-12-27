@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { useSlidingUnderline } from "../useTabMotion";
+import { PencilIcon } from "../shell/Icons";
 import type { DetailsTab } from "../../lib/requestSummary";
 
 export const TAB_LABELS: Record<DetailsTab, string> = { params: "Params", auth: "Auth", headers: "Headers", body: "Body", scripts: "Scripts" };
@@ -15,6 +16,8 @@ interface Props {
   marks: Record<DetailsTab, React.ReactNode>;
   /** Tabs to flag in amber, with the reason shown as a tooltip. */
   warnings?: Partial<Record<DetailsTab, string>>;
+  /** Tabs with something that a test case changes from its saved request. */
+  changed?: Partial<Record<DetailsTab, boolean>>;
   /** Right end of the strip (certificate chip, a note). */
   end?: React.ReactNode;
 }
@@ -22,7 +25,7 @@ interface Props {
 export const tabDomId = (panelId: string, tab: DetailsTab) => `${panelId}-tab-${tab}`;
 
 /** Params, Auth, Headers, Body and Scripts as one row of tabs under the URL, with what each holds on the tab. */
-export function RequestTabs({ tabs, active, onTab, panelId, marks, warnings, end }: Props) {
+export function RequestTabs({ tabs, active, onTab, panelId, marks, warnings, changed, end }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   useSlidingUnderline(strip, active);
 
@@ -57,6 +60,12 @@ export function RequestTabs({ tabs, active, onTab, panelId, marks, warnings, end
             {marks[t] && (
               <span className={`req-details-mark mark-${t} ${warnings?.[t] ? "warn" : ""}`} title={warnings?.[t]}>
                 {marks[t]}
+              </span>
+            )}
+            {changed?.[t] && (
+              <span className="req-details-mark changed" title="Changed in this case">
+                <PencilIcon size={11} />
+                <span className="visually-hidden"> changed in this case</span>
               </span>
             )}
           </button>

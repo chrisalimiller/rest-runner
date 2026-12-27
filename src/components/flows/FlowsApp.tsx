@@ -383,7 +383,9 @@ export function FlowsApp({ active, shell, command }: Props) {
         return { ...now, flows: result.flows, suites: added + replaced > 0 ? result.suites : now.suites, collections: maskAnswers(result.collections) };
       }, { onlyIfStored: true });
       if (!stored) throw new Error("local storage is full");
-      setNotice(describeImport(file.name, result.counts));
+      setNotice(null);
+      // Several sentences, which the one line for notices would cut off.
+      toast.show({ message: describeImport(file.name, result) });
     } catch (e) {
       setNotice(`Could not import ${file.name}: ${e instanceof Error ? e.message : String(e)}`);
     }
