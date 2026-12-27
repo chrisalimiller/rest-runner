@@ -1,7 +1,7 @@
 import { parseCsv } from "../csv";
 import { requestPlaceholders } from "../request";
 import { detectVarSets } from "../testing/varsDetect";
-import type { Vars } from "../template";
+import { findPlaceholders, type Vars } from "../template";
 import type { FlowItems } from "./items";
 import { loopBodyIds } from "./progress";
 import type { Flow, LoopNode } from "./types";
@@ -31,12 +31,15 @@ export function loopColumnUsage(flow: Flow, loop: LoopNode, items: FlowItems, en
   for (const n of flow.nodes) {
     if (n.type === "set-var" && n.name.trim()) flowVars.add(n.name.trim());
     if (n.type !== "run-request") continue;
+    for (const k of n.keeps ?? []) if (k.name.trim()) flowVars.add(k.name.trim());
     const def = items.findRequest(n.requestId);
     // Scripts anywhere in the flow can leave variables behind for the loop's requests.
     if (def) for (const v of [...detectVarSets(def.preScript ?? ""), ...detectVarSets(def.postScript ?? "")]) flowVars.add(v.name);
     if (!body.has(n.id) || !def) continue;
     requestSteps += 1;
-    for (const p of requestPlaceholders(def)) if (!placeholders.includes(p)) placeholders.push(p);
+    const taken = new Set((n.takes ?? []).map((t) => t.name.trim()).filter(Boolean));
+    for (const p of requestPlaceholders(def)) if (!taken.has(p) && !placeholders.includes(p)) placeholders.push(p);
+    for (const t of n.takes ?? []) for (const p of findPlaceholders(t.value)) if (!placeholders.includes(p)) placeholders.push(p);
   }
   const fromColumns = placeholders.filter((p) => columns.includes(p));
   const fromEnvOrFlow = placeholders.filter((p) => !columns.includes(p) && (Object.prototype.hasOwnProperty.call(envVars, p) || flowVars.has(p)));

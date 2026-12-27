@@ -46,4 +46,22 @@ describe("flowPlaceholders", () => {
     flow.nodes.push(runRequest, runCase, setVar, cond);
     expect(flowPlaceholders(flow, items).sort()).toEqual(["fromCase", "fromIf", "fromRequest", "fromSet"]);
   });
+
+  it("includes take templates and excludes names supplied by keeps or a step's own takes", () => {
+    const items: FlowItems = {
+      suites: [],
+      requests: [],
+      findRequest: (id) =>
+        id === "r1"
+          ? { ...newRequest(), url: "{{base}}/post" }
+          : id === "r2"
+            ? { ...newRequest(), url: "{{base}}/get?name={{name}}&q={{city}}" }
+            : null,
+    };
+    const flow = newFlow();
+    const s1 = { ...newNode("run-request"), type: "run-request" as const, requestId: "r1", retry: { times: 0, delayMs: 0 }, keeps: [{ id: "k1", path: "$.city", name: "city" }] };
+    const s2 = { ...newNode("run-request"), type: "run-request" as const, requestId: "r2", retry: { times: 0, delayMs: 0 }, takes: [{ name: "name", value: "{{envName}}" }] };
+    flow.nodes.push(s1, s2);
+    expect(flowPlaceholders(flow, items).sort()).toEqual(["base", "envName"]);
+  });
 });
