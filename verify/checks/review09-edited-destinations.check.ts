@@ -29,11 +29,13 @@ test("undoing an add keeps an edited step in an existing flow", async ({ app, ap
   expect(api.calls).toEqual([]);
 });
 
-test("undoing an add keeps edits made to the added tool call in Build", async ({ app, api }) => {
+test("undoing an add keeps edits made to the added tool call while editing", async ({ app, api }) => {
   await add(app, tool.name);
-  const callName = app.root.getByRole("textbox", { name: "Call name", exact: true });
-  await callName.fill("New work in the call");
+  await app.root.getByRole("button", { name: "Source request", exact: true }).click();
+  const dialog = app.page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Call name", exact: true }).fill("New work in the call");
+  await dialog.getByRole("button", { name: "Done" }).click();
   await undo(app);
-  await expect(callName).toHaveValue("New work in the call");
+  await expect(app.root.getByRole("button", { name: "New work in the call", exact: true })).toBeVisible();
   expect(api.calls).toEqual([]);
 });

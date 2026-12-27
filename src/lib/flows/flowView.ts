@@ -153,6 +153,16 @@ export function revertTo(flow: Flow, stack: UndoStack<Flow> | null): void {
   flowViews.set(flow.id, { stack: stack && { ...stack, lastGroup: null } });
 }
 
+/** Closes what is open in Steps at a step that is gone, so no half-typed form waits for it. */
+export function forgetStepForms(flowId: string, nodeId: string): void {
+  const draft = flowViews.get(flowId).stepsDraft;
+  const editor = draft.editor?.nodeId === nodeId ? null : draft.editor;
+  const prompt = draft.prompt?.nodeId === nodeId || (draft.prompt?.place && "nodeId" in draft.prompt.place && draft.prompt.place.nodeId === nodeId) ? null : draft.prompt;
+  const openComposer = draft.openComposer && "nodeId" in draft.openComposer.place && draft.openComposer.place.nodeId === nodeId ? null : draft.openComposer;
+  if (editor !== draft.editor || prompt !== draft.prompt || openComposer !== draft.openComposer) flowViews.set(flowId, { stepsDraft: { ...draft, editor, prompt, openComposer } });
+  if (flowViews.get(flowId).selectedId === nodeId) closeStep(flowId);
+}
+
 /** For what arrives later, such as a file that was read: changes one step of the flow as it is by then. Nothing when it is gone. */
 export function editStep(flowId: string, nodeId: string, change: (node: FlowNode) => FlowNode): void {
   const flow = findFlow(flowId);

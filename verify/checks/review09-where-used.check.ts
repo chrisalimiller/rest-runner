@@ -163,8 +163,8 @@ test("delete keeps the case runnable and describes what the flow and tool will d
   await app.root.getByRole("button", { name: "Run suite" }).click();
   await expect.poll(() => [...api.calls]).toEqual(["GET /local/source"]);
   await app.openItem("Tool using source");
-  await app.root.getByRole("radio", { name: "Build" }).click();
-  await expect(app.root.getByText(/Request missing/).first()).toBeVisible();
+  await app.root.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(app.root.getByText(/This request was deleted from the library/).first()).toBeVisible();
   await app.openItem("Flow using source");
   await expect(app.root.getByRole("button", { name: "Run", exact: true })).toBeDisabled();
   await app.root.locator('.react-flow__node[data-id="source"]').click();

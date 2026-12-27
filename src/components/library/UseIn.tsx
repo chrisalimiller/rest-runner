@@ -1,8 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { locate } from "../../lib/collections";
 import type { Environment } from "../../lib/environments";
-import { editFlow } from "../../lib/flows/flowView";
-import type { Flow } from "../../lib/flows/types";
+import { editFlow, forgetStepForms } from "../../lib/flows/flowView";
+import type { Flow, FlowEdge, FlowNode } from "../../lib/flows/types";
 import { whyNotDeletable } from "../../lib/library/itemActions";
 import { libraryStore, type LibraryState } from "../../lib/library/libraryStore";
 import { navigate } from "../../lib/library/navigate";
@@ -30,6 +30,9 @@ import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, FlowsIcon, SearchIcon
 import { useToast } from "../shell/Toast";
 import { useEscape } from "../useEscape";
 import "./whereUsed.css";
+
+const stepText = (node: FlowNode) => JSON.stringify({ ...node, position: null });
+const wireText = (wires: readonly FlowEdge[]) => JSON.stringify(wires.map((w) => `${w.source} ${w.sourceHandle} ${w.target}`).sort());
 
 interface Props {
   /** Id of the saved request or example. */
@@ -248,7 +251,8 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
         const step = cur?.nodes.find((n) => n.id === node.id);
         if (!cur || !step) return;
         const wires = cur.edges.filter((e) => e.source === node.id || e.target === node.id);
-        if (step !== added || wires.length !== addedWires.length || wires.some((wire) => !addedWires.includes(wire))) {
+        // By value: an edit elsewhere in Steps may write the flow anew, and tidying moves steps.
+        if (stepText(step) !== stepText(added!) || wireText(wires) !== wireText(addedWires)) {
           toast.show({ message: "Kept the flow step because it or its wires changed after it was added." });
           return;
         }
@@ -257,6 +261,7 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
           toast.show({ message: "Could not undo adding to the flow: local storage is full." });
           return false;
         }
+        forgetStepForms(flowId, node.id);
       },
     });
   };
@@ -280,6 +285,7 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
     close(false);
     if (!stored) return toast.show({ message: "Could not create the tool: local storage is full." });
     if (tool.projectId) expand(rowKey("project", tool.projectId));
+    toolViews.set(tool.id, { revealCall: tool.calls[0].id });
     navigate({ kind: "tool", id: tool.id, editing: true });
     const added = libraryStore.get().tools.find((t) => t.id === tool.id) ?? tool;
     toast.show({
@@ -296,6 +302,7 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
     const stored = patchTool(toolId, (t) => ({ ...t, calls: [...t.calls, call] }), { onlyIfStored: true });
     close(!stored);
     if (!stored) return toast.show({ message: `Could not add to "${target.name || "(unnamed)"}": local storage is full.` });
+    toolViews.set(toolId, { revealCall: call.id });
     navigate({ kind: "tool", id: toolId, editing: true });
     toast.show({
       message: `Added "${def.name || "Untitled request"}" to tool "${target.name || "(unnamed)"}"`,

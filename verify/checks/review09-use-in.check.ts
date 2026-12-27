@@ -85,6 +85,7 @@ test("Undo of a new suite preserves a second case", async ({ app }) => {
 test("Undo of a new flow preserves a step added afterwards", async ({ app }) => {
   await app.open(seed);
   await useIn(app, /^\+ New flow$/);
+  await app.root.getByRole("radio", { name: "Map" }).click();
   await app.root.getByRole("button", { name: /^Wait$/ }).first().click();
   const added = (await readFlow(app)).find((f) => f.name === "Source request")!;
   expect(added.nodes.map((n) => n.type)).toContain("wait");
@@ -104,10 +105,10 @@ test("Undo of an added suite case preserves edits to the case", async ({ app }) 
 });
 
 for (const undo of [false, true]) {
-  test(`tool Build edits survive adding a call${undo ? " and undoing it" : " and saving the draft"}`, async ({ app, api }) => {
+  test(`unsaved tool edits survive adding a call${undo ? " and undoing it" : " and saving the draft"}`, async ({ app, api }) => {
     await app.open(seed);
     await app.openItem("Tool destination");
-    await app.root.getByRole("radio", { name: "Build", exact: true }).click();
+    await app.root.getByRole("button", { name: "Edit", exact: true }).click();
     const settingsButton = app.root.getByRole("button", { name: "Settings", exact: true });
     const settings = app.page.getByRole("dialog", { name: "Tool settings" });
     await settingsButton.click();
@@ -119,7 +120,7 @@ for (const undo of [false, true]) {
     await settingsButton.click();
     await expect(settings.getByRole("textbox", { name: "Description" })).toHaveValue("Unfinished description");
     await escape(app);
-    await app.root.getByRole("button", { name: "Save", exact: true }).click();
+    await app.root.getByRole("button", { name: "Save and finish" }).click();
     const saved = (await readTool(app))[0];
     expect(saved.description).toBe("Unfinished description");
     expect(saved.calls.map((c) => c.requestId)).toEqual(undo ? ["target"] : ["target", "source"]);
@@ -140,7 +141,7 @@ for (const [kind, button, choice, after, stop] of [
     await app.root.getByRole("button", { name: button }).click();
     await expect.poll(() => [...api.calls]).toEqual(["GET /local/target"]);
     await useIn(app, choice, after);
-    if (kind === "Tool") await app.root.getByRole("radio", { name: "Use", exact: true }).click();
+    if (kind === "Tool") await app.root.getByRole("button", { name: "Save and finish" }).click();
     await expect(app.root.getByRole("button", { name: stop }).first()).toBeHidden();
     const secondRun = kind === "Tool" ? /^(Look up|Refresh)/ : button;
     await app.root.getByRole("button", { name: secondRun }).first().click();
@@ -152,7 +153,7 @@ test("making a tool link does not send a sample on its own", async ({ app, api }
   api.on("GET /local/source", { json: { name: "Synthetic answer" } });
   await app.open(seed);
   await useIn(app, /^\+ New tool$/);
-  await expect(app.root.getByRole("button", { name: "Run with sample" })).toBeVisible();
+  await expect(app.root.getByRole("button", { name: "Look up", exact: true })).toBeVisible();
   expect((await readTool(app)).at(-1)?.calls[0]?.requestId).toBe("source");
   expect(api.calls).toEqual([]);
 });

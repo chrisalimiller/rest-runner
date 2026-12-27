@@ -484,7 +484,7 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
               <button
                 key={type}
                 className={`palette-item type-${type}`}
-                title={`${HINTS[type]}. Click to add next to the selected step, or drag onto the canvas.`}
+                title={`${HINTS[type]}. Click to add next to the selected step, or drag onto the Map.`}
                 onPointerDown={(e) => {
                   if (e.button !== 0) return;
                   e.preventDefault();
