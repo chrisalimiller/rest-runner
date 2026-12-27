@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useId, useMemo, useRef, useState } from "react";
 import { buildRerunInput, DEFAULT_BATCH_OPTIONS, batchProgress, rerunDisabledReason, rerunLabel, type BatchEnd, type BatchItemResult, type BatchOptions } from "../lib/batch";
 import { RunnerMark } from "./shell/RunnerMark";
 import { cellDisplay, checkCaptureLabel, cleanCaptureRules, compileCaptureRules, displayLabels, evaluateCaptures, loadRequestCaptures, MAX_CAPTURE_RULES, newCaptureRule, parseSample, saveRequestCaptures, type CaptureCell, type CaptureRule } from "../lib/capture";
@@ -93,6 +93,12 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onC
   const [now, setNow] = useState(Date.now);
   const elapsed = Math.max(0, (run?.finishedAt ?? now) - startedAt);
   const [setupCollapsed, setSetupCollapsed] = useState(!!end);
+  const [wasRunning, setWasRunning] = useState(running);
+  if (running !== wasRunning) {
+    setWasRunning(running);
+    // The results take over from the setup in the same render. In an effect, a frame with the open setup would move the page under the mouse.
+    if (!running) setSetupCollapsed(true);
+  }
   const [showPreview, setShowPreview] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
@@ -161,11 +167,14 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onC
     const timer = setInterval(() => setNow(Date.now()), TICK_MS);
     return () => {
       clearInterval(timer);
-      // The run ended, or the pane is closing: its results take over from the setup.
-      setSetupCollapsed(true);
-      if (scrollRef.current) scrollRef.current.scrollTop = 0;
     };
   }, [running, shownRunId]);
+  useLayoutEffect(() => {
+    if (!running) return;
+    return () => {
+      if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    };
+  }, [running]);
 
   const csvHeaders = file?.data.headers;
   useEffect(() => onColumnsChange?.(csvHeaders ?? []), [csvHeaders, onColumnsChange]);
