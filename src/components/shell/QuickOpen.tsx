@@ -18,6 +18,7 @@ import { formatKeys, isMacPlatform } from "../../lib/shortcuts";
 import { looksLikeCurl } from "../../lib/curlImport";
 import { listRuns } from "../../lib/runStore";
 import { listSends } from "../../lib/sendStore";
+import { resolveSuites } from "../../lib/testing/caseRequest";
 import { libraryStore } from "../../lib/library/libraryStore";
 import { listTestRuns } from "../../lib/testing/testRunStore";
 import { listFlowRuns } from "../../lib/flows/flowRunStore";
@@ -42,7 +43,7 @@ function readStoredItems(): QuickItem[] {
   const { collections, suites, flows, tools } = libraryStore.get();
   return [
     ...collectionItems(collections),
-    ...suiteItems(suites),
+    ...suiteItems(resolveSuites(suites, collections)),
     ...flowItems(flows),
     ...toolItems(tools),
   ];

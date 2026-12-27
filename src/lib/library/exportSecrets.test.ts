@@ -6,6 +6,9 @@ import { toFlowsFile } from "../flows/flowFile";
 import { newFlow, newNode } from "../flows/flows";
 import type { FlowNode } from "../flows/types";
 import { SECRET_MASK } from "../secrets";
+import { requestFinder } from "../testing/caseRequest";
+import { toSuitesFile } from "../testing/suiteFile";
+import { cleanSuites, newSuite, newTestCase } from "../testing/suites";
 import { newCall, newTool } from "../tools/tools";
 import { toToolsFile } from "../tools/toolsFile";
 
@@ -28,6 +31,14 @@ describe("a secret in a saved example response", () => {
   it("is masked in a flows file", () => {
     const flow = { ...newFlow("Smoke"), nodes: [{ ...newNode("run-request"), requestId: "r" } as FlowNode] };
     const text = toFlowsFile([flow], [], collections());
+    expect(text).toContain("Who am I");
+    expect(text).toContain(SECRET_MASK);
+    expect(text).not.toContain(SECRET);
+  });
+
+  it("is masked in a suites file", () => {
+    const find = requestFinder(collections());
+    const text = toSuitesFile(cleanSuites([{ ...newSuite("Smoke"), cases: [newTestCase(find("r")!)] }], find), collections());
     expect(text).toContain("Who am I");
     expect(text).toContain(SECRET_MASK);
     expect(text).not.toContain(SECRET);

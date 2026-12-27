@@ -1,0 +1,285 @@
+{
+  "app": "rest-runner",
+  "kind": "tools",
+  "version": 6,
+  "exportedAt": "2026-12-20T12:00:00.000Z",
+  "tools": [
+    {
+      "id": "u-order",
+      "name": "Order lookup",
+      "description": "",
+      "inputs": [
+        {
+          "name": "id",
+          "label": "id",
+          "kind": "text",
+          "default": "7"
+        }
+      ],
+      "calls": [
+        {
+          "id": "t1",
+          "name": "Find",
+          "requestId": "r-gql",
+          "mappings": {
+            "id": {
+              "input": "id"
+            }
+          },
+          "write": false
+        },
+        {
+          "id": "t2",
+          "name": "Second page",
+          "requestId": "ex-page",
+          "mappings": {
+            "token": {
+              "fixed": "typed"
+            }
+          },
+          "write": false
+        },
+        {
+          "id": "t3",
+          "name": "Add",
+          "requestId": "r-add",
+          "mappings": {
+            "item": {
+              "input": "id"
+            }
+          },
+          "write": true
+        }
+      ],
+      "blocks": [],
+      "settings": {
+        "environmentId": null,
+        "runOnOpen": false,
+        "keepHistory": true
+      }
+    }
+  ],
+  "requests": [
+    {
+      "collectionName": "Extra API",
+      "folderPath": [],
+      "node": {
+        "kind": "request",
+        "id": "r-gql",
+        "request": {
+          "id": "r-gql",
+          "name": "Find order",
+          "method": "POST",
+          "url": "{{baseUrl}}/graphql",
+          "params": [
+            {
+              "id": "r-gql-p",
+              "key": "",
+              "value": "",
+              "enabled": true
+            }
+          ],
+          "headers": [
+            {
+              "id": "r-gql-h",
+              "key": "",
+              "value": "",
+              "enabled": true
+            }
+          ],
+          "bodyMode": "graphql",
+          "body": "query Find($id: ID) { order(id: $id) { id } }",
+          "formBody": [
+            {
+              "id": "r-gql-f",
+              "key": "",
+              "value": "",
+              "enabled": true
+            }
+          ],
+          "auth": {
+            "type": "none"
+          },
+          "graphqlVariables": "{\"id\":\"{{id}}\"}",
+          "graphqlErrorsFail": false
+        },
+        "examples": []
+      }
+    },
+    {
+      "collectionName": "Shop API",
+      "folderPath": [
+        "Orders"
+      ],
+      "node": {
+        "kind": "request",
+        "id": "r-list",
+        "request": {
+          "id": "r-list",
+          "name": "List orders",
+          "method": "GET",
+          "url": "{{baseUrl}}/orders",
+          "params": [
+            {
+              "id": "p1",
+              "key": "limit",
+              "value": "5",
+              "enabled": true
+            },
+            {
+              "id": "p2",
+              "key": "debug",
+              "value": "1",
+              "enabled": false
+            }
+          ],
+          "headers": [
+            {
+              "id": "h1",
+              "key": "X-Trace",
+              "value": "{{trace}}",
+              "enabled": true
+            }
+          ],
+          "bodyMode": "none",
+          "body": "",
+          "formBody": [
+            {
+              "id": "r-list-f",
+              "key": "",
+              "value": "",
+              "enabled": true
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "token": "{{token}}"
+          },
+          "preScript": "rr.vars.set(\"trace\", \"saved\");"
+        },
+        "examples": [
+          {
+            "id": "ex-page",
+            "name": "Second page",
+            "request": {
+              "id": "ex-page",
+              "name": "List orders",
+              "method": "GET",
+              "url": "{{baseUrl}}/orders",
+              "params": [
+                {
+                  "id": "p1",
+                  "key": "limit",
+                  "value": "5",
+                  "enabled": true
+                },
+                {
+                  "id": "p3",
+                  "key": "page",
+                  "value": "2",
+                  "enabled": true
+                }
+              ],
+              "headers": [
+                {
+                  "id": "h1",
+                  "key": "X-Trace",
+                  "value": "{{trace}}",
+                  "enabled": true
+                }
+              ],
+              "bodyMode": "none",
+              "body": "",
+              "formBody": [
+                {
+                  "id": "r-list-f",
+                  "key": "",
+                  "value": "",
+                  "enabled": true
+                }
+              ],
+              "auth": {
+                "type": "bearer",
+                "token": "{{token}}"
+              },
+              "preScript": "rr.vars.set(\"trace\", \"saved\");"
+            },
+            "response": {
+              "status": 200,
+              "statusText": "OK",
+              "headers": [],
+              "body": "{}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "collectionName": "Shop API",
+      "folderPath": [
+        "Orders"
+      ],
+      "node": {
+        "kind": "request",
+        "id": "r-add",
+        "request": {
+          "id": "r-add",
+          "name": "Add order",
+          "method": "POST",
+          "url": "{{baseUrl}}/orders",
+          "params": [
+            {
+              "id": "r-add-p",
+              "key": "",
+              "value": "",
+              "enabled": true
+            }
+          ],
+          "headers": [
+            {
+              "id": "r-add-h",
+              "key": "",
+              "value": "",
+              "enabled": true
+            }
+          ],
+          "bodyMode": "json",
+          "body": "{\"item\":\"{{item}}\"}",
+          "formBody": [
+            {
+              "id": "r-add-f",
+              "key": "",
+              "value": "",
+              "enabled": true
+            }
+          ],
+          "auth": {
+            "type": "none"
+          },
+          "noCertificate": true
+        },
+        "examples": []
+      }
+    }
+  ],
+  "needs": {
+    "variables": [
+      {
+        "name": "baseUrl",
+        "usedBy": [
+          "Find",
+          "Second page",
+          "Add"
+        ],
+        "secret": false
+      },
+      {
+        "name": "trace",
+        "usedBy": [
+          "Second page"
+        ],
+        "secret": false
+      }
+    ]
+  }
+}

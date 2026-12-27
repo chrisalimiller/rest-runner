@@ -73,9 +73,7 @@ test("closing the notice of a deleted tool keeps the readings of the same tool i
   const chooser = page.waitForEvent("filechooser");
   await app.root.getByRole("button", { name: "Import", exact: true }).click();
   await (await chooser).setFiles({ name: "tool.json", mimeType: "application/json", buffer: fs.readFileSync(file) });
-  // The file also holds the saved request's collection, which is still here.
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("checkbox", { name: /People/ }).uncheck();
   await dialog.getByRole("button", { name: "Import 1" }).click();
   await expect.poll(async () => (await app.stored<Tool[]>("tools")).map((t) => t.id)).toEqual(["back"]);
 

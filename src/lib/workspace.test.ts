@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { savedSuite } from "./testing/savedTestHelper";
 import { listRequests, newCollection, requestNode } from "./collections";
 import { newRequest } from "./defaults";
 import { environmentVars, newEnvironment, type Environment } from "./environments";
@@ -113,7 +114,7 @@ describe("combined workspace file", () => {
 
   it("round-trips collections, environments, suites and flows", () => {
     const col = { ...newCollection("API"), items: [requestNode({ ...newRequest(), name: "A" })] };
-    const suite = { ...newSuite("Checks"), cases: [newTestCase()] };
+    const suite = savedSuite({ ...newSuite("Checks"), cases: [newTestCase()] });
     const flow = { ...newFlow("Nightly") };
     const text = toWorkspaceFile([col], [newEnvironment("Dev")], { suites: [suite], flows: [flow] });
     expect(JSON.parse(text)).toMatchObject({ kind: "workspace", version: 4 });
@@ -178,7 +179,7 @@ describe("combined workspace file", () => {
     const v2 = JSON.stringify({ app: "rest-runner", version: 2, collections: [col], environments: [] });
     expect(importWorkspace(v2, empty).collections.map((c) => c.name)).toEqual(["Old"]);
     const suite = newSuite("S");
-    const suites = importWorkspace(toSuitesFile([suite]), empty);
+    const suites = importWorkspace(toSuitesFile([suite], []), empty);
     expect(suites.suites.map((s) => s.name)).toEqual(["S"]);
     const flows = importWorkspace(toFlowsFile([newFlow("F")], [], []), empty);
     expect(flows.flows.map((f) => f.name)).toEqual(["F"]);

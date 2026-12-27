@@ -1,0 +1,790 @@
+{
+  "app": "rest-runner",
+  "kind": "test-suites",
+  "version": 2,
+  "exportedAt": "2026-12-20T12:00:00.000Z",
+  "suites": [
+    {
+      "id": "s-smoke",
+      "name": "Smoke",
+      "description": "",
+      "options": {
+        "mode": "sequential",
+        "concurrency": 5,
+        "delayMs": 0,
+        "repeat": 1,
+        "stopOnFailure": false,
+        "httpErrorsFail": true,
+        "scriptTimeoutMs": 5000
+      },
+      "cases": [
+        {
+          "id": "k-login",
+          "name": "Sign in",
+          "enabled": true,
+          "request": {
+            "id": "k-login-r",
+            "name": "Sign in",
+            "method": "POST",
+            "url": "{{baseUrl}}/session",
+            "params": [
+              {
+                "id": "r-login-p",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "headers": [
+              {
+                "id": "r-login-h",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "bodyMode": "json",
+            "body": "{\"user\":\"{{user}}\"}",
+            "formBody": [
+              {
+                "id": "r-login-f",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "auth": {
+              "type": "none"
+            },
+            "postScript": "rr.vars.set(\"token\", rr.response.json().token);"
+          },
+          "sourceRequestId": "r-login",
+          "preScript": "",
+          "postScript": "",
+          "assertions": [
+            {
+              "id": "k-login-a",
+              "enabled": true,
+              "source": "status",
+              "property": "",
+              "op": "eq",
+              "expected": "200"
+            }
+          ],
+          "runs": "before"
+        },
+        {
+          "id": "k-same",
+          "name": "As saved",
+          "enabled": true,
+          "request": {
+            "id": "k-same-r",
+            "name": "List orders",
+            "method": "GET",
+            "url": "{{baseUrl}}/orders",
+            "params": [
+              {
+                "id": "p1",
+                "key": "limit",
+                "value": "5",
+                "enabled": true
+              },
+              {
+                "id": "p2",
+                "key": "debug",
+                "value": "1",
+                "enabled": false
+              }
+            ],
+            "headers": [
+              {
+                "id": "h1",
+                "key": "X-Trace",
+                "value": "{{trace}}",
+                "enabled": true
+              }
+            ],
+            "bodyMode": "none",
+            "body": "",
+            "formBody": [
+              {
+                "id": "r-list-f",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "token": "{{token}}"
+            },
+            "preScript": "rr.vars.set(\"trace\", \"saved\");"
+          },
+          "sourceRequestId": "r-list",
+          "preScript": "",
+          "postScript": "",
+          "assertions": [
+            {
+              "id": "k-same-a",
+              "enabled": true,
+              "source": "status",
+              "property": "",
+              "op": "eq",
+              "expected": "200"
+            }
+          ]
+        },
+        {
+          "id": "k-url",
+          "name": "Another URL, header off",
+          "enabled": true,
+          "request": {
+            "id": "k-url-r",
+            "name": "List orders",
+            "method": "GET",
+            "url": "{{baseUrl}}/orders/open",
+            "params": [
+              {
+                "id": "p1",
+                "key": "limit",
+                "value": "5",
+                "enabled": true
+              },
+              {
+                "id": "p2",
+                "key": "debug",
+                "value": "1",
+                "enabled": false
+              }
+            ],
+            "headers": [
+              {
+                "id": "h1",
+                "key": "X-Trace",
+                "value": "{{trace}}",
+                "enabled": false
+              }
+            ],
+            "bodyMode": "none",
+            "body": "",
+            "formBody": [
+              {
+                "id": "r-list-f",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "token": "{{token}}"
+            },
+            "preScript": "rr.vars.set(\"trace\", \"saved\");"
+          },
+          "sourceRequestId": "r-list",
+          "preScript": "",
+          "postScript": "",
+          "assertions": [
+            {
+              "id": "k-url-a",
+              "enabled": true,
+              "source": "status",
+              "property": "",
+              "op": "eq",
+              "expected": "200"
+            }
+          ]
+        },
+        {
+          "id": "k-example",
+          "name": "From an example",
+          "enabled": true,
+          "request": {
+            "id": "k-example-r",
+            "name": "List orders – Second page",
+            "method": "GET",
+            "url": "{{baseUrl}}/orders",
+            "params": [
+              {
+                "id": "p1",
+                "key": "limit",
+                "value": "5",
+                "enabled": true
+              },
+              {
+                "id": "p3",
+                "key": "page",
+                "value": "2",
+                "enabled": true
+              }
+            ],
+            "headers": [
+              {
+                "id": "h1",
+                "key": "X-Trace",
+                "value": "{{trace}}",
+                "enabled": true
+              }
+            ],
+            "bodyMode": "none",
+            "body": "",
+            "formBody": [
+              {
+                "id": "r-list-f",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "token": "{{token}}"
+            },
+            "preScript": "rr.vars.set(\"trace\", \"saved\");"
+          },
+          "sourceRequestId": "ex-page",
+          "preScript": "",
+          "postScript": "",
+          "assertions": [
+            {
+              "id": "k-example-a",
+              "enabled": true,
+              "source": "status",
+              "property": "",
+              "op": "eq",
+              "expected": "200"
+            }
+          ]
+        },
+        {
+          "id": "k-script",
+          "name": "Another script",
+          "enabled": true,
+          "request": {
+            "id": "k-script-r",
+            "name": "List orders",
+            "method": "GET",
+            "url": "{{baseUrl}}/orders",
+            "params": [
+              {
+                "id": "p1",
+                "key": "limit",
+                "value": "5",
+                "enabled": true
+              },
+              {
+                "id": "p2",
+                "key": "debug",
+                "value": "1",
+                "enabled": false
+              }
+            ],
+            "headers": [
+              {
+                "id": "h1",
+                "key": "X-Trace",
+                "value": "{{trace}}",
+                "enabled": true
+              }
+            ],
+            "bodyMode": "none",
+            "body": "",
+            "formBody": [
+              {
+                "id": "r-list-f",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "auth": {
+              "type": "none"
+            },
+            "preScript": "rr.vars.set(\"trace\", \"case\");"
+          },
+          "sourceRequestId": "r-list",
+          "preScript": "",
+          "postScript": "",
+          "assertions": [
+            {
+              "id": "k-script-a",
+              "enabled": true,
+              "source": "status",
+              "property": "",
+              "op": "eq",
+              "expected": "200"
+            }
+          ]
+        },
+        {
+          "id": "k-body",
+          "name": "Another body",
+          "enabled": true,
+          "request": {
+            "id": "k-body-r",
+            "name": "Add order",
+            "method": "POST",
+            "url": "{{baseUrl}}/orders",
+            "params": [
+              {
+                "id": "r-add-p",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "headers": [
+              {
+                "id": "r-add-h",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "bodyMode": "json",
+            "body": "{\"item\":\"book\",\"count\":2}",
+            "formBody": [
+              {
+                "id": "r-add-f",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "auth": {
+              "type": "none"
+            },
+            "noCertificate": false
+          },
+          "sourceRequestId": "r-add",
+          "preScript": "",
+          "postScript": "",
+          "assertions": [
+            {
+              "id": "k-body-a",
+              "enabled": true,
+              "source": "status",
+              "property": "",
+              "op": "eq",
+              "expected": "200"
+            }
+          ]
+        },
+        {
+          "id": "k-method",
+          "name": "Another method",
+          "enabled": true,
+          "request": {
+            "id": "k-method-r",
+            "name": "Add order",
+            "method": "PATCH",
+            "url": "{{baseUrl}}/orders",
+            "params": [
+              {
+                "id": "p9",
+                "key": "dry",
+                "value": "1",
+                "enabled": true
+              }
+            ],
+            "headers": [
+              {
+                "id": "r-add-h",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "bodyMode": "json",
+            "body": "{\"item\":\"{{item}}\"}",
+            "formBody": [
+              {
+                "id": "r-add-f",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "auth": {
+              "type": "none"
+            },
+            "noCertificate": true
+          },
+          "sourceRequestId": "r-add",
+          "preScript": "",
+          "postScript": "",
+          "assertions": [
+            {
+              "id": "k-method-a",
+              "enabled": true,
+              "source": "status",
+              "property": "",
+              "op": "eq",
+              "expected": "200"
+            }
+          ]
+        },
+        {
+          "id": "k-gql",
+          "name": "No variables",
+          "enabled": true,
+          "request": {
+            "id": "k-gql-r",
+            "name": "Find order",
+            "method": "POST",
+            "url": "{{baseUrl}}/graphql",
+            "params": [
+              {
+                "id": "r-gql-p",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "headers": [
+              {
+                "id": "r-gql-h",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "bodyMode": "graphql",
+            "body": "query Find($id: ID) { order(id: $id) { id } }",
+            "formBody": [
+              {
+                "id": "r-gql-f",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "auth": {
+              "type": "none"
+            },
+            "graphqlErrorsFail": false
+          },
+          "sourceRequestId": "r-gql",
+          "preScript": "",
+          "postScript": "",
+          "assertions": [
+            {
+              "id": "k-gql-a",
+              "enabled": true,
+              "source": "status",
+              "property": "",
+              "op": "eq",
+              "expected": "200"
+            }
+          ]
+        },
+        {
+          "id": "k-own",
+          "name": "Without a saved request",
+          "enabled": true,
+          "request": {
+            "id": "k-own-r",
+            "name": "Own request",
+            "method": "PUT",
+            "url": "{{baseUrl}}/own",
+            "params": [
+              {
+                "id": "r-form-p",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "headers": [
+              {
+                "id": "r-form-h",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "bodyMode": "urlencoded",
+            "body": "",
+            "formBody": [
+              {
+                "id": "f1",
+                "key": "a",
+                "value": "1",
+                "enabled": true
+              },
+              {
+                "id": "f2",
+                "key": "b",
+                "value": "2",
+                "enabled": false
+              }
+            ],
+            "auth": {
+              "type": "apikey",
+              "key": "key",
+              "value": "{{user}}",
+              "addTo": "query"
+            }
+          },
+          "preScript": "",
+          "postScript": "",
+          "assertions": [
+            {
+              "id": "k-own-a",
+              "enabled": true,
+              "source": "status",
+              "property": "",
+              "op": "eq",
+              "expected": "200"
+            }
+          ]
+        },
+        {
+          "id": "k-gone",
+          "name": "Its saved request is gone",
+          "enabled": true,
+          "request": {
+            "id": "k-gone-r",
+            "name": "Send form",
+            "method": "PUT",
+            "url": "{{baseUrl}}/gone",
+            "params": [
+              {
+                "id": "r-form-p",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "headers": [
+              {
+                "id": "r-form-h",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "bodyMode": "urlencoded",
+            "body": "",
+            "formBody": [
+              {
+                "id": "f1",
+                "key": "a",
+                "value": "1",
+                "enabled": true
+              },
+              {
+                "id": "f2",
+                "key": "b",
+                "value": "2",
+                "enabled": false
+              }
+            ],
+            "auth": {
+              "type": "apikey",
+              "key": "key",
+              "value": "{{user}}",
+              "addTo": "query"
+            }
+          },
+          "sourceRequestId": "r-deleted",
+          "preScript": "",
+          "postScript": "",
+          "assertions": [
+            {
+              "id": "k-gone-a",
+              "enabled": true,
+              "source": "status",
+              "property": "",
+              "op": "eq",
+              "expected": "200"
+            }
+          ]
+        },
+        {
+          "id": "k-off",
+          "name": "Off",
+          "enabled": false,
+          "request": {
+            "id": "k-off-r",
+            "name": "Add order",
+            "method": "POST",
+            "url": "{{baseUrl}}/orders",
+            "params": [
+              {
+                "id": "r-add-p",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "headers": [
+              {
+                "id": "r-add-h",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "bodyMode": "json",
+            "body": "{\"item\":\"{{item}}\"}",
+            "formBody": [
+              {
+                "id": "r-add-f",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "auth": {
+              "type": "none"
+            },
+            "noCertificate": true
+          },
+          "sourceRequestId": "r-add",
+          "preScript": "",
+          "postScript": "",
+          "assertions": [
+            {
+              "id": "k-off-a",
+              "enabled": true,
+              "source": "status",
+              "property": "",
+              "op": "eq",
+              "expected": "200"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s-rows",
+      "name": "Rows",
+      "description": "",
+      "options": {
+        "mode": "sequential",
+        "concurrency": 5,
+        "delayMs": 0,
+        "repeat": 1,
+        "stopOnFailure": false,
+        "httpErrorsFail": true,
+        "scriptTimeoutMs": 5000
+      },
+      "data": {
+        "name": "orders.csv",
+        "text": "item,id\npen,1\ncup,2\n"
+      },
+      "cases": [
+        {
+          "id": "k-row",
+          "name": "Add each",
+          "enabled": true,
+          "request": {
+            "id": "k-row-r",
+            "name": "Add order",
+            "method": "POST",
+            "url": "{{baseUrl}}/orders",
+            "params": [
+              {
+                "id": "r-add-p",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "headers": [
+              {
+                "id": "r-add-h",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "bodyMode": "json",
+            "body": "{\"item\":\"{{item}}\"}",
+            "formBody": [
+              {
+                "id": "r-add-f",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "auth": {
+              "type": "none"
+            },
+            "noCertificate": true
+          },
+          "sourceRequestId": "r-add",
+          "preScript": "",
+          "postScript": "",
+          "assertions": [
+            {
+              "id": "k-row-a",
+              "enabled": true,
+              "source": "status",
+              "property": "",
+              "op": "eq",
+              "expected": "200"
+            }
+          ]
+        },
+        {
+          "id": "k-find",
+          "name": "Find it",
+          "enabled": true,
+          "request": {
+            "id": "k-find-r",
+            "name": "Find order",
+            "method": "POST",
+            "url": "{{baseUrl}}/graphql",
+            "params": [
+              {
+                "id": "r-gql-p",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "headers": [
+              {
+                "id": "r-gql-h",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "bodyMode": "graphql",
+            "body": "query Find($id: ID) { order(id: $id) { id } }",
+            "formBody": [
+              {
+                "id": "r-gql-f",
+                "key": "",
+                "value": "",
+                "enabled": true
+              }
+            ],
+            "auth": {
+              "type": "none"
+            },
+            "graphqlVariables": "{\"id\":\"{{id}}\"}",
+            "graphqlErrorsFail": false
+          },
+          "sourceRequestId": "r-gql",
+          "preScript": "",
+          "postScript": "",
+          "assertions": [
+            {
+              "id": "k-find-a",
+              "enabled": true,
+              "source": "status",
+              "property": "",
+              "op": "eq",
+              "expected": "200"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

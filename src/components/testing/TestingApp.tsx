@@ -1,4 +1,4 @@
-import { UNSAVED_ENVIRONMENTS } from "../../lib/pendingWrites";
+import { requireStoredWrites, UNSAVED_ENVIRONMENTS } from "../../lib/pendingWrites";
 import { suiteJob } from "../../lib/runs/jobs/suite";
 import { onRunSaved, stop } from "../../lib/runs/registry";
 import { startRun } from "../../lib/runs/startRun";
@@ -19,17 +19,19 @@ import { sendRequest } from "../../lib/http";
 import { newId } from "../../lib/ids";
 import { saveTextFile } from "../../lib/saveFile";
 import { isString, load, save } from "../../lib/storage";
-import { libraryStore, updateList, useLibrary } from "../../lib/library/libraryStore";
+import { libraryStore, maskAnswers, updateList, useLibrary } from "../../lib/library/libraryStore";
+import { settleLinks, undoOfDelete } from "../../lib/library/links";
+import { editSuite, requestFinder, resolveSuite } from "../../lib/testing/caseRequest";
 import { planIterations, runCase, runUpTo } from "../../lib/testing/runner";
 import { useScriptRunner } from "../../lib/testing/useScriptRunner";
-import { newSuite } from "../../lib/testing/suites";
+import { newSuite, takeRestoredCases } from "../../lib/testing/suites";
 import type { TestRunSummary } from "../../lib/testing/testRun";
 import { flowsUsingSuiteOrItsCases, usedByLabel } from "../../lib/flows/usedBy";
 import { resolveOpenTarget } from "../../lib/testing/openTarget";
 import { ensureScheduleFlow, scheduleEnvironmentId } from "../../lib/flows/suiteSchedule";
 import { deleteTestRun, listTestRuns } from "../../lib/testing/testRunStore";
-import { importSuitesFile, toSuitesFile } from "../../lib/testing/suiteFile";
-import type { TestCase, TestSuite } from "../../lib/testing/types";
+import { describeSuitesImport, importSuitesFile, toSuitesFile } from "../../lib/testing/suiteFile";
+import type { SavedSuite, TestCase, TestSuite } from "../../lib/testing/types";
 import type { QuickItem } from "../../lib/quickOpen";
 import { getTestRun } from "../../lib/testing/testRunStore";
 import type { TestRun } from "../../lib/testing/testRun";
@@ -52,7 +54,7 @@ import { CloseIcon } from "../shell/Icons";
 
 const OPEN_SUITE_KEY = "rest-runner.test-open-suite";
 
-const setSuites = (change: (suites: TestSuite[]) => TestSuite[]) => updateList("suites", change);
+const setSuites = (change: (suites: SavedSuite[]) => SavedSuite[]) => updateList("suites", change);
 
 interface Props {
   /** True when the Testing section is on screen. */
@@ -69,11 +71,19 @@ interface OpenReport {
   check?: string;
 }
 
+function restoredCasesNotice(names: string[]): string {
+  if (names.length === 1) return `The test case "${names[0]}" could not be read. It is back as it was before the last update, without later changes. Check it before you run it.`;
+  const more = names.length > 3 ? ` and ${names.length - 3} more` : "";
+  return `${names.length} test cases could not be read: ${names.slice(0, 3).map((n) => `"${n}"`).join(", ")}${more}. They are back as they were before the last update, without later changes. Check them before you run them.`;
+}
+
 /** The Testing section: suites of test cases, running them, and their reports. */
 export function TestingApp({ active, shell, command }: Props) {
   const [navCollapsed, toggleNav, navAnimating] = useCollapsed("rest-runner.testing-nav-collapsed");
   const layoutRef = useRef<HTMLDivElement>(null);
   const suites = useLibrary("suites");
+  const collections = useLibrary("collections");
+  const findRequest = useMemo(() => requestFinder(collections), [collections]);
   const [openSuiteId, setOpenSuiteId] = useState<string | null>(() => load<string | null>(OPEN_SUITE_KEY, null, isString));
   /** The open case of each suite; null means all collapsed. Missing means the first case. */
   const [openCases, setOpenCases] = useState<Record<string, string | null>>({});
@@ -123,6 +133,10 @@ export function TestingApp({ active, shell, command }: Props) {
   }, [refreshRuns]);
   const runDelete = useDeferredDelete(deleteTestRun, refreshRuns);
   const toast = useToast();
+  useEffect(() => {
+    const names = takeRestoredCases();
+    if (names.length > 0) toast.show({ message: restoredCasesNotice(names), ms: 30_000 });
+  }, []);
 
   /** The environment to run on, or null when it could not be saved first. */
   const runTarget = (): { env: Environment | null } | null => {
@@ -139,7 +153,8 @@ export function TestingApp({ active, shell, command }: Props) {
   const env = environments.find((e) => e.id === envId) ?? null;
   const envVars = useMemo(() => environmentVars(env), [env]);
   const flows = useLibrary("flows", active);
-  const suite = suites.find((s) => s.id === openSuiteId) ?? null;
+  const savedSuite = suites.find((s) => s.id === openSuiteId) ?? null;
+  const suite = useMemo(() => savedSuite && resolveSuite(savedSuite, findRequest), [savedSuite, findRequest]);
   const nav = useNavWidth("rest-runner.testing-nav-width", layoutRef, 240, suite !== null && openRunId === null ? lastRunColumnWidth : 0);
   const usedNames = useMemo(() => (suite ? suitePlaceholders(suite) : []), [suite]);
   const openCaseId = suite ? (suite.id in openCases ? openCases[suite.id] : (suite.cases[0]?.id ?? null)) : null;
@@ -160,7 +175,7 @@ export function TestingApp({ active, shell, command }: Props) {
     };
   }, [latestRunId]);
 
-  const updateSuite = (next: TestSuite) => setSuites((list) => list.map((s) => (s.id === next.id ? next : s)));
+  const updateSuite = (next: TestSuite) => setSuites((list) => list.map((s) => (s.id === next.id ? editSuite(s, next, findRequest) : s)));
 
   const rowsFor = (s: TestSuite) => {
     if (!s.data) return { rows: null, columns: [] as string[] };
@@ -234,7 +249,7 @@ export function TestingApp({ active, shell, command }: Props) {
 
   const exportSuites = async () => {
     try {
-      const result = await saveTextFile("rest-runner-test-suites.json", toSuitesFile(suites), "REST Runner test suites", "json");
+      const result = await saveTextFile("rest-runner-test-suites.json", toSuitesFile(suites, collections), "REST Runner test suites", "json");
       if (result.saved) setNotice(result.path ? `Exported to ${result.path}` : "Export downloaded.");
     } catch (e) {
       setNotice(`Could not export: ${e instanceof Error ? e.message : String(e)}`);
@@ -244,9 +259,16 @@ export function TestingApp({ active, shell, command }: Props) {
   const importSuites = async (file: File) => {
     try {
       const text = await file.text();
+      requireStoredWrites();
       let result!: ReturnType<typeof importSuitesFile>;
-      setSuites((list) => (result = importSuitesFile(text, list)).suites);
-      setNotice(`Imported ${file.name}: ${result.added} added, ${result.replaced} updated.`);
+      const { stored } = libraryStore.update((now) => {
+        result = importSuitesFile(text, now);
+        return { ...now, suites: result.suites, collections: result.requests[0] > 0 ? maskAnswers(result.collections) : now.collections };
+      }, { onlyIfStored: true });
+      if (!stored) throw new Error("local storage is full");
+      setNotice(null);
+      // Up to three sentences, which the one line for notices would cut off.
+      toast.show({ message: describeSuitesImport(file.name, result) });
     } catch (e) {
       setNotice(`Could not import ${file.name}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -380,19 +402,27 @@ export function TestingApp({ active, shell, command }: Props) {
               onDelete={() => {
                 const taken = removeById(suites, suite.id);
                 if (!taken) return;
+                const requests = collections;
                 setSuites((list) => list.filter((s) => s.id !== suite.id));
                 setOpenSuiteId(null);
                 const uses = flowsUsingSuiteOrItsCases(flows, suite.id);
+                const links = undoOfDelete();
                 toast.show({
                   message: `Deleted the suite "${suite.name}"${uses.length ? `. ${usedByLabel(uses)}` : ""}`,
                   onUndo: () => {
-                    setSuites((list) => reinsert(list, taken.item, taken.index));
+                    // A request it links to can be deleted by now. The case then keeps it as its own.
+                    libraryStore.update((now) => {
+                      const { suites: [back], settled } = settleLinks(requests, now.collections, [taken.item]);
+                      const next = { ...now, suites: reinsert(now.suites, back, taken.index) };
+                      return { ...next, suites: links.relink(now, next, settled) };
+                    });
                     setOpenSuiteId(taken.item.id);
                   },
+                  onExpire: links.end,
                 });
               }}
               onDuplicate={() => {
-                const copy = { ...structuredClone(suite), id: newId(), name: `${suite.name} copy` };
+                const copy = { ...structuredClone(savedSuite!), id: newId(), name: `${suite.name} copy` };
                 setSuites((list) => [...list, copy]);
                 setOpenSuiteId(copy.id);
               }}

@@ -7,6 +7,7 @@ import { libraryStore } from "../../library/libraryStore";
 import { DEFAULT_BATCH_OPTIONS } from "../../batch";
 import { newCaptureRule } from "../../capture";
 import { getRun, listRuns } from "../../runStore";
+import { migrateCase } from "../../testing/caseRequest";
 import { newSuite, newTestCase } from "../../testing/suites";
 import { getTestRun, listTestRuns } from "../../testing/testRunStore";
 import { executeScript } from "../../testing/sandbox";
@@ -66,7 +67,7 @@ const runRequestNode = (r: RequestDef) => ({ ...newNode("run-request"), type: "r
 const library = (over: { suites?: TestSuite[]; flows?: Flow[]; requests?: RequestDef[] }) =>
   libraryStore.update((now) => ({
     ...now,
-    suites: over.suites ?? [],
+    suites: (over.suites ?? []).map((s) => ({ ...s, cases: s.cases.map((c) => migrateCase(c, () => null)) })),
     flows: over.flows ?? [],
     collections: [{ id: "c", name: "C", items: (over.requests ?? []).map((r) => ({ id: r.id, type: "request", request: r, examples: [] })) }] as never,
   }));

@@ -50,18 +50,16 @@ test("imports collections, environments, suites, flows, tools and certificate ru
   const dialog = app.page.getByRole("dialog", { name: "Import" });
   await dialog.locator('input[type="file"]').setInputFiles({ name: "rest-runner-export.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
   await dialog.getByRole("button", { name: "Review" }).click();
-  // The production mark is the one thing to set again by hand: the dialog starts with the box unticked.
   await dialog.getByRole("button", { name: /^Made-up production/ }).click();
-  const production = dialog.getByRole("checkbox", { name: /^Production environment/ });
-  await expect(production).not.toBeChecked();
-  await production.check();
+  await expect(dialog.getByRole("checkbox", { name: /^Production environment/ })).toBeChecked();
   await dialog.getByRole("button", { name: "Import 6" }).click();
   await expect(dialog.getByRole("heading", { name: "Import finished" })).toBeVisible();
   await expect(dialog.getByText(/certificates: 1 added/)).toBeVisible();
+  await expect(dialog.getByText('"Made-up production" keeps its production mark from the file.')).toBeVisible();
   await app.shot("imported");
 
   expect(await app.stored("collections")).toMatchObject(file.collections);
-  expect(await app.stored("test-suites")).toMatchObject(file.suites);
+  expect(await app.stored("test-suites")).toMatchObject(file.suites.map((s) => ({ ...s, cases: s.cases.map((c) => ({ ...c, request: { kind: "own", request: c.request } })) })));
   expect(await app.stored("tools")).toMatchObject(file.tools);
   const [env] = file.environments;
   // Secret values are kept in the keychain, not in local storage.

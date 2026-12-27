@@ -57,7 +57,7 @@ describe("tools file", () => {
     const request = { id: "r", name: "Lookup", url: "https://example.test", method: "GET", headers: [], params: [] };
     const node = { kind: "request", id: "r", request, examples: [{ id: "example", name: "Sample", request }] };
     const text = JSON.stringify({
-      app: "rest-runner", kind: "tools", version: 6, tools: [],
+      app: "rest-runner", kind: "tools", version: 6, tools: [{ id: "t", name: "T", calls: [{ id: "c", requestId: "r" }] }],
       requests: [{ collectionName: "API", folderPath: [], node }],
     });
     const imported = importToolsFile(text, { tools: [], collections: [], environments: [] });

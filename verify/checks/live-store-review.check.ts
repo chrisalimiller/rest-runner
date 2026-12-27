@@ -99,13 +99,18 @@ const signedIn = (() => {
   return { ...saved(def), examples: [{ id: "x", name: "Signed in", request: { ...def, id: "x" }, response }] };
 })();
 const along = { requests: [{ collectionName: "Theirs", folderPath: [], node: signedIn }] };
+// A request comes along only with a step or a call that uses it.
+const usesIt = {
+  flow: { id: "f", name: "Who", description: "", nodes: [{ id: "go", type: "run-request", position: { x: 0, y: 0 }, requestId: "whoami" }], edges: [] },
+  tool: { id: "t", name: "Who", inputs: [], calls: [{ id: "c", name: "Who", requestId: "whoami", mappings: {}, write: false }], blocks: [] },
+};
 const imports: Record<string, (app: App) => Promise<void>> = {
   "the Import dialog": async (app) => {
     const dialog = await bringIn(app, { collections: [{ id: "theirs", name: "Theirs", items: [signedIn] }] });
     await dialog.getByRole("button", { name: "Done" }).click();
   },
-  "a flow file": (app) => importInto(app, "Flows", { kind: "flows", flows: [], suites: [], ...along }),
-  "a tool file": (app) => importInto(app, "Tools", { kind: "tools", tools: [], ...along }),
+  "a flow file": (app) => importInto(app, "Flows", { kind: "flows", flows: [usesIt.flow], suites: [], ...along }),
+  "a tool file": (app) => importInto(app, "Tools", { kind: "tools", tools: [usesIt.tool], ...along }),
 };
 async function importInto(app: App, section: "Flows" | "Tools", content: object) {
   await app.section(section);

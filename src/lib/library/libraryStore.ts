@@ -5,14 +5,16 @@ import type { Flow } from "../flows/types";
 import { redactCollectionsForStorage, TABS_KEY } from "../redactStorage";
 import { saveOverDrafts, type StoredTabs } from "../requestTabs";
 import { load, putBackText, readText, save } from "../storage";
-import { loadSuites, saveSuites, SUITES_KEY } from "../testing/suites";
-import type { TestSuite } from "../testing/types";
+import { requestFinder } from "../testing/caseRequest";
+import { loadSuites, saveSuites, storeLinks, SUITES_KEY } from "../testing/suites";
+import type { SavedSuite } from "../testing/types";
 import { loadTools, saveTools, TOOLS_KEY } from "../tools/tools";
 import type { Tool } from "../tools/types";
+import { keepLinked } from "./links";
 
 export interface LibraryState {
   collections: Collection[];
-  suites: TestSuite[];
+  suites: SavedSuite[];
   flows: Flow[];
   tools: Tool[];
 }
@@ -24,7 +26,7 @@ export interface LibraryStore {
   subscribe(listener: () => void): () => void;
   /**
    * The only way to change saved items. `change` gets the current items, never a copy from a render, and returns the lists it leaves
-   * alone as they are.
+   * alone as they are. A case whose saved request goes away in `change` keeps that request as its own, as part of the same change.
    *
    * When storage refuses a change of one list, the change stays in memory and is written with the next one. A change of several lists
    * belongs together, so a refusal changes nothing, in memory or in storage. `onlyIfStored` asks the same for one list. `also` writes
@@ -53,15 +55,21 @@ const write = <K extends LibraryList>(list: K, from: LibraryState): boolean => w
 
 export function createLibraryStore(): LibraryStore {
   let state: LibraryState | null = null;
+  let collectionsRead: Collection[] | null = null;
   /** Rewrite initial lists because loading can repair or migrate them. */
   const waiting = new Set<LibraryList>(LISTS);
   const listeners = new Set<() => void>();
 
   // Read at first use, after `upgradeEnvironmentStorage` and the storage redaction are in place.
-  const get = () => (state ??= { collections: loadCollections(), suites: loadSuites(), flows: loadFlows(), tools: loadTools() });
+  const get = () => (state ??= read());
+  const read = (): LibraryState => {
+    const collections = (collectionsRead = loadCollections());
+    return { collections, suites: loadSuites(requestFinder(collections)), flows: loadFlows(), tools: loadTools() };
+  };
 
   const keep = (list: LibraryList, next: LibraryState): boolean => {
-    const ok = write(list, next);
+    const linksStored = list !== "collections" || next.collections === collectionsRead || storeLinks(next.suites);
+    const ok = linksStored && write(list, next);
     if (ok) waiting.delete(list);
     else waiting.add(list);
     return ok;
@@ -75,7 +83,7 @@ export function createLibraryStore(): LibraryStore {
     },
     update(change, { onlyIfStored = false, also } = {}) {
       const now = get();
-      const next = change(now);
+      const next = keepLinked(now, change(now));
       const changed = LISTS.filter((list) => next[list] !== now[list]);
       if (changed.length === 0) return { stored: also?.() ?? true };
       // An upgrade of old schedules that still waits is not part of this change, so it is stored before the text is kept.

@@ -1,4 +1,4 @@
-import type { SendOutcome, RequestDef } from "../types";
+import type { AuthConfig, HttpMethod, KeyValue, RequestDef, SendOutcome } from "../types";
 import type { Vars } from "../template";
 
 /** Where an assertion reads its value from. */
@@ -51,14 +51,16 @@ export interface Attempt {
 /** When a case runs: once per iteration (CSV row / repeat), once before all of them, or once after all of them. */
 export type CaseRuns = "each" | "before" | "after";
 
+/** A case with its whole request, as the runner, reports and editors take it. `SavedCase` is what is stored. */
 export interface TestCase {
   id: string;
   name: string;
   enabled: boolean;
-  /** The test's own copy of the request. */
   request: RequestDef;
-  /** The saved request (or example) this was copied from, if any. */
+  /** The saved request (or example) the case follows, if any. */
   sourceRequestId?: string;
+  /** Why the case cannot be sent. It keeps its place in the suite and fails with this reason. */
+  blocked?: string;
   /** JavaScript run before the request is sent. */
   preScript: string;
   /** JavaScript run after the response arrives. */
@@ -69,6 +71,26 @@ export interface TestCase {
   /** Tries again when the case fails. Missing means no retry. */
   retry?: RetrySettings;
 }
+
+/** The body fields make sense only together, so they are one part. */
+export type RequestBodyPart = Pick<RequestDef, "bodyMode" | "body" | "formBody" | "graphqlVariables" | "graphqlOperationName" | "graphqlErrorsFail">;
+
+/** A missing part follows the saved request. A present part replaces it whole. */
+export interface RequestOverrides {
+  method?: HttpMethod;
+  url?: string;
+  params?: KeyValue[];
+  headers?: KeyValue[];
+  body?: RequestBodyPart;
+  auth?: AuthConfig;
+  scripts?: { pre: string; post: string };
+  noCertificate?: boolean;
+}
+
+/** `requestId` can name an example. The case then follows the example, not the request it belongs to. */
+export type CaseRequest = { kind: "linked"; requestId: string; overrides: RequestOverrides } | { kind: "own"; request: RequestDef };
+
+export type SavedCase = Omit<TestCase, "request" | "sourceRequestId" | "blocked"> & { request: CaseRequest };
 
 /**
  * sequential: every case of every iteration, one at a time, in order.
@@ -112,6 +134,8 @@ export interface TestSuite {
   /** CSV data saved with the suite. Each row runs the whole suite once. */
   data?: SuiteData;
 }
+
+export type SavedSuite = Omit<TestSuite, "cases"> & { cases: SavedCase[] };
 
 export interface SuiteData {
   name: string;

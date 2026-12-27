@@ -1,6 +1,7 @@
 import { parseCsv } from "../csv";
 import { libraryStore, type LibraryState } from "../library/libraryStore";
 import { listPickableRequests, type PickableRequest } from "../testing/requestSources";
+import { resolveSuites } from "../testing/caseRequest";
 import type { TestSuite } from "../testing/types";
 import { describeCondition } from "./conditions";
 import { formatMs, type RequestLookup } from "./flows";
@@ -15,7 +16,7 @@ export interface FlowItems {
 export function readFlowItems({ suites, collections }: Pick<LibraryState, "suites" | "collections"> = libraryStore.get()): FlowItems {
   const requests = listPickableRequests(collections);
   const byId = new Map(requests.map((r) => [r.id, r.request]));
-  return { suites, requests, findRequest: (id) => byId.get(id) ?? null };
+  return { suites: resolveSuites(suites, collections), requests, findRequest: (id) => byId.get(id) ?? null };
 }
 
 /** A second line for a node on the canvas: what exactly it runs or checks. */

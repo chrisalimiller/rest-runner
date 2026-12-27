@@ -81,7 +81,7 @@ interface CaseRun {
  */
 export async function runCase(run: CaseRun, options: SuiteRunOptions, ctx: Omit<SuiteRunContext, "rows" | "onResult">): Promise<CaseResult | null> {
   const retry = run.testCase.retry;
-  if (!retry || retry.times <= 0) return runCaseOnce(run, options, ctx);
+  if (!retry || retry.times <= 0 || run.testCase.blocked) return runCaseOnce(run, options, ctx);
   const { last, attempts } = await runWithRetry(retry, run.runVars, ctx.signal, async () => {
     const result = await runCaseOnce(run, options, ctx);
     const failed = result?.checks.find((c) => !c.passed);
@@ -132,6 +132,8 @@ async function runCaseOnce(run: CaseRun, options: SuiteRunOptions, ctx: Omit<Sui
     caseIndex: run.caseIndex,
     startedAt,
   };
+
+  if (tc.blocked) return { ...base, vars: { ...ctx.envVars, ...iter.data, ...runVars }, checks: [], passed: false, notes: [tc.blocked], durationMs: 0 };
 
   let preScript: ScriptOutput | undefined;
   if (preCode.trim() !== "") {
