@@ -1,5 +1,5 @@
 import type { Collection } from "../collections";
-import { carriedFinder, cleanCarried, landCarried, linkedRequestIds, linkImportedFlow, linkImportedSuite, mergeById, newFileIds, requestsForFile, usesOf, type ExportedRequest } from "../library/importLinks";
+import { carriedFinder, cleanCarried, describeKept, landCarried, linkedRequestIds, linkImportedFlow, linkImportedSuite, mergeById, newFileIds, requestsForFile, usesOf, type ExportedRequest } from "../library/importLinks";
 import { requestFinder } from "../testing/caseRequest";
 import { cleanImportedSuites, suitesForFile, type ImportedSuite } from "../testing/suites";
 import { validateImportedMethods } from "../importMethods";
@@ -53,6 +53,8 @@ export interface FlowsImport {
   suites: SavedSuite[];
   collections: Collection[];
   counts: { flows: [added: number, replaced: number]; suites: [number, number]; requests: [number, number] };
+  /** Requests that stay as they are and differ from what a test case in the file links to. */
+  kept: number;
 }
 
 /**
@@ -70,7 +72,7 @@ export function importFlowsFile(text: string, current: { flows: Flow[]; suites: 
   if (data.app !== "rest-runner" || data.kind !== "flows") throw new Error("This is not a REST Runner flows file.");
   const file = readFlowsFile(data as Record<string, unknown>);
   const ids = newFileIds();
-  const { collections, added, updated } = landCarried(current.collections, file.requests, usesOf(file), ids);
+  const { collections, added, updated, kept } = landCarried(current.collections, file.requests, usesOf(file), ids);
   const find = requestFinder(collections);
   const suites = mergeById(current.suites, file.suites.map((s) => linkImportedSuite(s, ids, find)));
   const flows = mergeById(current.flows, file.flows.map((x) => linkImportedFlow(x, ids)));
@@ -79,11 +81,12 @@ export function importFlowsFile(text: string, current: { flows: Flow[]; suites: 
     suites: suites.list,
     collections,
     counts: { flows: [flows.added, flows.replaced], suites: [suites.added, suites.replaced], requests: [added, updated] },
+    kept,
   };
 }
 
-export function describeImport(name: string, c: FlowsImport["counts"]): string {
+export function describeImport(name: string, { counts: c, kept }: Pick<FlowsImport, "counts" | "kept">): string {
   const part = (label: string, [a, r]: [number, number]) => (a || r ? `${label}: ${a} added, ${r} updated` : null);
   const parts = [part("flows", c.flows), part("suites", c.suites), part("saved requests", c.requests)].filter(Boolean);
-  return `Imported ${name}: ${parts.join("; ") || "nothing new"}. Imported schedules are off; review and enable them in Flows.`;
+  return `Imported ${name}: ${parts.join("; ") || "nothing new"}. ${kept > 0 ? `${describeKept(kept, "The test cases")} ` : ""}Imported schedules are off; review and enable them in Flows.`;
 }

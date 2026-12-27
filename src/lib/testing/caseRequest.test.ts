@@ -5,11 +5,11 @@ import type { FlowNode } from "../flows/types";
 import { newFlow, newNode } from "../flows/flows";
 import { validateFlow } from "../flows/validate";
 import type { RequestDef } from "../types";
-import { applyOverrides, cleanCaseRequest, editCase, editSuite, linkRequest, migrateCase, REQUEST_MISSING, requestFinder, resolveCase, resolveSuite } from "./caseRequest";
-import { differingParts } from "./requestSame";
+import { applyOverrides, cleanCaseRequest, duplicateCase, editCase, editSuite, linkCaseTo, linkRequest, overriddenParts, REQUEST_MISSING, requestFinder, resetParts, resolveCase, resolveSuite, restoreParts } from "./caseRequest";
+import { differingParts, REQUEST_PARTS } from "./requestSame";
 import { runSuite } from "./runner";
 import { inlineScriptRunner } from "./scriptTestHelper";
-import { duplicateCase, newSuite, newTestCase } from "./suites";
+import { newSuite, newTestCase } from "./suites";
 import type { RequestOverrides, SavedCase } from "./types";
 
 const req = (id: string, over: Partial<RequestDef> = {}): RequestDef => ({ ...newRequest(), id, name: id, method: "POST", url: `https://a.test/${id}`, bodyMode: "text", body: id, ...over });
@@ -121,6 +121,43 @@ describe("a case whose saved request is missing", () => {
   it("stays linked through an edit of its name and in a copy, so it never sends an empty request", () => {
     const whole = resolveCase(suite.cases[0], find);
     expect(editCase(suite.cases[0], { ...whole, name: "New" }, find).request).toEqual(suite.cases[0].request);
-    expect(migrateCase(duplicateCase(whole), find).request).toEqual({ kind: "linked", requestId: "gone", overrides: {} });
+    const changed = linked("gone", { url: "https://api.test/mine" }, { id: "k1" });
+    const copy = duplicateCase(changed);
+    expect(copy.request).toEqual(changed.request);
+    expect(copy.id).not.toBe("k1");
+  });
+
+  it("can follow another request, with the parts it holds itself", () => {
+    const c = linked("gone", { url: "https://api.test/mine" }, { id: "k1" });
+    expect(resolveCase(linkCaseTo(c, "wipe"), find)).toMatchObject({ request: { method: "DELETE", url: "https://api.test/mine" }, sourceRequestId: "wipe" });
+    expect(resolveCase(linkCaseTo(c, "wipe"), find).blocked).toBeUndefined();
+  });
+});
+
+describe("giving a change back", () => {
+  const headers = [{ id: "h", key: "X", value: "1", enabled: true }];
+  const c = linked("r", { method: "PUT", url: "https://api.test/mine", headers }, { id: "k" });
+
+  it("resets only the parts that are named, and Undo puts them back", () => {
+    expect(overriddenParts(c)).toEqual(["method", "url", "headers"]);
+    const { testCase, taken } = resetParts(c, ["headers", "body"]);
+    expect(testCase.request).toEqual({ kind: "linked", requestId: "r", overrides: { method: "PUT", url: "https://api.test/mine" } });
+    expect(taken).toEqual({ requestId: "r", overrides: { headers } });
+    expect(restoreParts(testCase, taken!).request).toEqual(c.request);
+    expect(overriddenParts(resetParts(c, REQUEST_PARTS).testCase)).toEqual([]);
+  });
+
+  it("keeps on Undo what was changed again since", () => {
+    const { testCase, taken } = resetParts(c, REQUEST_PARTS);
+    const again = { ...testCase, request: { kind: "linked" as const, requestId: "r", overrides: { method: "PATCH" as const } } };
+    expect(restoreParts(again, taken!).request).toEqual({ kind: "linked", requestId: "r", overrides: { method: "PATCH", url: "https://api.test/mine", headers } });
+  });
+
+  it("still works on Undo when the saved request was deleted since, but not when the case follows another one", () => {
+    const { testCase, taken } = resetParts(c, ["url"]);
+    const own = { ...testCase, request: { kind: "own" as const, request: req("k") } };
+    expect(restoreParts(own, taken!).request).toMatchObject({ kind: "own", request: { id: "k", url: "https://api.test/mine" } });
+    const other = linkCaseTo(testCase, "other");
+    expect(restoreParts(other, taken!)).toBe(other);
   });
 });

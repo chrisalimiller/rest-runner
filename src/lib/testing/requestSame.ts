@@ -1,7 +1,7 @@
 import type { RequestDef } from "../types";
 import type { RequestBodyPart, RequestOverrides } from "./types";
 
-type RequestPart = keyof RequestOverrides;
+export type RequestPart = keyof RequestOverrides;
 export const REQUEST_PARTS: RequestPart[] = ["method", "url", "params", "headers", "body", "auth", "scripts", "noCertificate"];
 
 export const BODY_FIELDS: (keyof RequestBodyPart)[] = ["bodyMode", "body", "formBody", "graphqlVariables", "graphqlOperationName", "graphqlErrorsFail"];

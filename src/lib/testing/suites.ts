@@ -17,7 +17,7 @@ export function newAssertion(partial: Partial<Assertion> = {}): Assertion {
   return { id: newId(), enabled: true, source: "status", property: "", op: "eq", expected: "200", ...partial };
 }
 
-/** A new case. Given a request, the case gets its own copy and remembers where it came from. */
+/** A new case. Given a saved request, it is stored as a link to that. */
 export function newTestCase(from?: RequestDef): TestCase {
   const request = from ? { ...structuredClone(from), id: newId() } : newRequest();
   return {
@@ -35,17 +35,6 @@ export function newTestCase(from?: RequestDef): TestCase {
 /** Without cases it is the same whole and stored. */
 export function newSuite(name = "New test suite"): Omit<TestSuite, "cases"> & { cases: never[] } {
   return { id: newId(), name, description: "", cases: [], options: { ...DEFAULT_SUITE_OPTIONS } };
-}
-
-/** A copy with fresh ids, for "Duplicate". */
-export function duplicateCase(tc: TestCase): TestCase {
-  return {
-    ...structuredClone(tc),
-    id: newId(),
-    name: `${tc.name} copy`,
-    request: { ...structuredClone(tc.request), id: newId() },
-    assertions: tc.assertions.map((a) => ({ ...a, id: newId() })),
-  };
 }
 
 /** Keeps the checks that can be used, fills in anything missing from each, and drops the rest. */

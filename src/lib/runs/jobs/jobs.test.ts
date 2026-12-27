@@ -7,11 +7,11 @@ import { libraryStore } from "../../library/libraryStore";
 import { DEFAULT_BATCH_OPTIONS } from "../../batch";
 import { newCaptureRule } from "../../capture";
 import { getRun, listRuns } from "../../runStore";
-import { migrateCase } from "../../testing/caseRequest";
+import { migrateCase, resolveSuites } from "../../testing/caseRequest";
 import { newSuite, newTestCase } from "../../testing/suites";
 import { getTestRun, listTestRuns } from "../../testing/testRunStore";
 import { executeScript } from "../../testing/sandbox";
-import type { TestSuite } from "../../testing/types";
+import type { SavedSuite, TestSuite } from "../../testing/types";
 import { installFakeIndexedDb } from "../../tools/fakeIndexedDbHelper";
 import type { PreparedRequest, RequestDef, SendOutcome } from "../../types";
 import { resetSchedulerForTests, tick } from "../../flows/scheduler";
@@ -62,14 +62,14 @@ function chain(...nodes: FlowNode[]): Flow {
   const edges = nodes.map((n, i) => newEdge(i ? nodes[i - 1].id : flow.nodes[0].id, i ? "passed" : "next", n.id));
   return { ...flow, nodes: [...flow.nodes, ...nodes], edges };
 }
-const runSuiteNode = (suite: TestSuite, times = 0) => ({ ...newNode("run-suite"), type: "run-suite", suiteId: suite.id, retry: { times, delayMs: 0 } }) as FlowNode;
+const runSuiteNode = (suite: { id: string }, times = 0) => ({ ...newNode("run-suite"), type: "run-suite", suiteId: suite.id, retry: { times, delayMs: 0 } }) as FlowNode;
 const runRequestNode = (r: RequestDef) => ({ ...newNode("run-request"), type: "run-request", requestId: r.id, retry: { times: 0, delayMs: 0 } }) as FlowNode;
 const library = (over: { suites?: TestSuite[]; flows?: Flow[]; requests?: RequestDef[] }) =>
   libraryStore.update((now) => ({
     ...now,
     suites: (over.suites ?? []).map((s) => ({ ...s, cases: s.cases.map((c) => migrateCase(c, () => null)) })),
     flows: over.flows ?? [],
-    collections: [{ id: "c", name: "C", items: (over.requests ?? []).map((r) => ({ id: r.id, type: "request", request: r, examples: [] })) }] as never,
+    collections: [{ id: "c", name: "C", items: (over.requests ?? []).map((r) => ({ id: r.id, kind: "request", request: r, examples: [] })) }] as never,
   }));
 const over = (item: string) => vi.waitFor(() => expect(watch(item)?.view).toMatchObject({ running: false }), { timeout: 4000 });
 const saved = (item: string) => vi.waitFor(() => expect((watch(item)!.view as { runId?: string; savedRunId?: string }).runId ?? (watch(item)!.view as { savedRunId?: string }).savedRunId).toBeTruthy(), { timeout: 4000 });
@@ -126,6 +126,50 @@ describe("a suite run", () => {
     expect(run).toMatchObject({ broken: CLOSED, passed: 2, plannedCases: 3 });
     expect(run.results.map((r) => r.caseName)).toEqual(["a", "b"]);
     expect(run.log.map((l) => l.message)).toContain(CLOSED);
+  });
+});
+
+describe("a saved request that changes during a run", () => {
+  const linkedSuite = () => ({ ...newSuite("Linked"), cases: ["a", "b"].map((id) => ({ ...newTestCase(), id: `case-${id}`, name: id, request: { kind: "linked" as const, requestId: id, overrides: {} } })) });
+  const setUp = (flows: Flow[], suite: SavedSuite) => {
+    library({ flows, requests: ["a", "b"].map((id) => request(id, { id })) });
+    libraryStore.update((now) => ({ ...now, suites: [suite] }));
+  };
+  const change = () => libraryStore.update((now) => ({ ...now, collections: now.collections.map((c) => ({ ...c, items: c.items.map((n) => (n.kind === "request" ? { ...n, request: { ...n.request, url: `${n.request.url}/changed` } } : n)) })) }));
+  const resolved = () => resolveSuites(libraryStore.get().suites, libraryStore.get().collections)[0];
+
+  it("does not reach a suite run that has started, and reaches the next one", async () => {
+    setUp([], linkedSuite());
+    server.hold.add("/a");
+    startRun(suiteJob(resolved(), null), { ask: false });
+    await calls(1);
+    change();
+    server.held.get("/a")!();
+    await saved(suiteItem(resolved().id));
+    expect(server.calls).toEqual(["/a", "/b"]);
+    startRun(suiteJob(resolved(), null), { ask: false });
+    await calls(4);
+    expect(server.calls.slice(2)).toEqual(["/a/changed", "/b/changed"]);
+    await over(suiteItem(resolved().id));
+  });
+
+  it("does not reach a flow run that has started, and reaches the next one", async () => {
+    const suite = linkedSuite();
+    const caseNode = { ...newNode("run-case"), type: "run-case", suiteId: suite.id, caseId: "case-a", retry: { times: 0, delayMs: 0 } } as FlowNode;
+    const flow = chain(caseNode, runSuiteNode(suite), runRequestNode(request("b", { id: "b" })));
+    setUp([flow], suite);
+    server.hold.add("/a");
+    startRun(flowJob(flow, null), { ask: false });
+    await calls(1);
+    change();
+    server.hold.clear();
+    server.held.get("/a")!();
+    await over(flowItem(flow.id));
+    expect(server.calls).toEqual(["/a", "/a", "/b", "/b"]);
+    startRun(flowJob(flow, null), { ask: false });
+    await calls(8);
+    expect(server.calls.slice(4)).toEqual(["/a/changed", "/a/changed", "/b/changed", "/b/changed"]);
+    await over(flowItem(flow.id));
   });
 });
 

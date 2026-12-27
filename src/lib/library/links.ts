@@ -64,7 +64,7 @@ export interface UndoOfDelete {
 const undos = new Set<Settled[]>();
 
 /**
- * For the notice of a delete, with the cases that it settled. When a suite and its request were both deleted, only the second Undo can
+ * For the notice of a delete, with the cases that it settled. When a case, or its suite, and its request were both deleted, only the second Undo can
  * link the case again, so the first one leaves its links to the notices that are still up. They go away with those.
  */
 export function undoOfDelete(settled: readonly Settled[] = []): UndoOfDelete {
@@ -74,10 +74,10 @@ export function undoOfDelete(settled: readonly Settled[] = []): UndoOfDelete {
     relink(now, next, more = []) {
       undos.delete(left);
       const [was, is] = [requestFinder(now.collections), requestFinder(next.collections)];
-      const hasSuite = (list: SavedSuite[], x: Settled) => list.some((s) => s.id === x.suiteId);
+      const hasCase = (list: SavedSuite[], x: Settled) => list.some((s) => s.id === x.suiteId && s.cases.some((c) => c.id === x.caseId));
       // What came back in another way, such as an import, is not linked by this Undo.
-      const mine = [...left.filter((x) => !was(x.link.requestId) || !hasSuite(now.suites, x)), ...settled, ...more];
-      const still = mine.filter((x) => !is(x.link.requestId) || !hasSuite(next.suites, x));
+      const mine = [...left.filter((x) => !was(x.link.requestId) || !hasCase(now.suites, x)), ...settled, ...more];
+      const still = mine.filter((x) => !is(x.link.requestId) || !hasCase(next.suites, x));
       for (const other of undos) other.push(...still);
       return relinkSettled(next.collections, next.suites, mine);
     },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newCollection, newFolder, requestNode, type Collection, type RequestNode } from "../collections";
 import { newRequest } from "../defaults";
-import { newSuite } from "../testing/suites";
+import { newSuite, newTestCase } from "../testing/suites";
 import { describeImport, importFlowsFile, toFlowsFile, type FlowsFile } from "./flowFile";
 import { newEdge, newFlow, newNode } from "./flows";
 import type { Flow, FlowNode } from "./types";
@@ -42,7 +42,7 @@ describe("flows file", () => {
     const folder = result.collections[0].items[0];
     expect(folder.kind === "folder" && folder.name).toBe("Checks");
     expect(folder.kind === "folder" && (folder.items[0] as RequestNode).id).toBe("req-1");
-    expect(describeImport("flows.json", result.counts)).toBe("Imported flows.json: flows: 1 added, 0 updated; suites: 1 added, 0 updated; saved requests: 1 added, 0 updated. Imported schedules are off; review and enable them in Flows.");
+    expect(describeImport("flows.json", result)).toBe("Imported flows.json: flows: 1 added, 0 updated; suites: 1 added, 0 updated; saved requests: 1 added, 0 updated. Imported schedules are off; review and enable them in Flows.");
   });
 
   it("replaces items with the same id instead of adding copies", () => {
@@ -59,6 +59,22 @@ describe("flows file", () => {
     expect(items).toHaveLength(2);
     expect(items.find((i) => i.id === req.id)?.request.name).toBe("Health v2");
     expect(result.counts).toEqual({ flows: [0, 1], suites: [0, 1], requests: [0, 1] });
+  });
+
+  it("says when a request stays as it is and a test case in the file links to an older version of it", () => {
+    const { suites, collections, flow, req } = setup();
+    const linked = { ...suites[0], cases: [{ ...newTestCase(), request: { kind: "linked" as const, requestId: req.id, overrides: {} } }] };
+    // A request that a step sends is updated, so only the suite may use this one.
+    const onlySuite = { ...flow, nodes: flow.nodes.filter((n) => n.type !== "run-request"), edges: flow.edges.slice(0, 1) };
+    const text = toFlowsFile([onlySuite], [linked], collections);
+    const here = structuredClone(collections);
+    const node = (here[0].items[0] as { items: RequestNode[] }).items[0];
+    node.request = { ...node.request, url: "https://api.test/v2" };
+    const same = importFlowsFile(text, { flows: [], suites: [], collections });
+    expect(same.kept).toBe(0);
+    const result = importFlowsFile(text, { flows: [], suites: [], collections: here });
+    expect(result.kept).toBe(1);
+    expect(describeImport("f.json", result)).toContain("Left 1 request here as it is. The test cases keep what is different. Imported schedules");
   });
 
   it("rejects files that are not flows files", () => {
