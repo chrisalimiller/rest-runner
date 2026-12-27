@@ -355,3 +355,38 @@ test("edge states: failed call, non-JSON answer, missing field, deleted request,
 });
 
 void API;
+
+test("a field is dragged onto a block and onto Drop here, and calls are added, moved and removed in the list", async ({ app, api }) => {
+  stubSubscriberApi(api);
+  await app.page.setViewportSize({ width: 1280, height: 820 });
+  await app.open({ section: "tools", theme: "light", collections, tools: [subscriberTool(true)], more: { "tool-open": "sub-360", "tools-mode": "use" } });
+  await app.root.getByRole("button", { name: "Look up", exact: true }).click();
+  await expect(app.root.getByText("Ada Lovelace")).toBeVisible();
+  await app.root.getByRole("button", { name: "Edit", exact: true }).click();
+
+  // Onto the block under the pointer, with no block selected.
+  const sub = app.root.locator('[data-block-id="b-sub"]');
+  await app.root.locator('[data-answer-call="c-sub"][data-answer-path="$.region"]').dragTo(sub);
+  await expect(sub).toContainText("UK North");
+
+  // Onto "Drop here": a block of its own.
+  const blocks = await app.root.locator(".build-block").count();
+  await app.root.locator('[data-answer-call="c-acc"][data-answer-path="$.currency"]').dragTo(app.root.locator("[data-drop-here]"));
+  await expect(app.root.locator(".build-block")).toHaveCount(blocks + 1);
+  await expect(app.root.locator(".build-block").last()).toContainText("USD");
+
+  const names = app.root.locator(".answers-call-name");
+  await expect(names).toHaveText(["Subscriber", "Account", "Invoices", "Suspend"]);
+  await app.root.getByRole("button", { name: "Add another request" }).click();
+  await app.page.getByRole("dialog").getByText("Status text").click();
+  await app.page.keyboard.press("Escape");
+  await expect(names).toHaveText(["Subscriber", "Account", "Invoices", "Suspend", "Status text"]);
+  const act = async (item: string) => {
+    await app.root.getByRole("button", { name: "Call actions: Status text" }).click();
+    await app.page.getByRole("menuitem", { name: item }).click();
+  };
+  await act("Move up");
+  await expect(names).toHaveText(["Subscriber", "Account", "Invoices", "Status text", "Suspend"]);
+  await act("Remove call");
+  await expect(names).toHaveText(["Subscriber", "Account", "Invoices", "Suspend"]);
+});
