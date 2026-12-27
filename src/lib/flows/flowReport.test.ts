@@ -7,6 +7,7 @@ import { DEFAULT_SUITE_OPTIONS, type TestSuite } from "../testing/types";
 import { parseRecords } from "../csv";
 import { CALL_COLUMNS } from "../reportCsv";
 import { runFlow } from "./engine";
+import { newRequest } from "../defaults";
 import { END_LABELS, endTone, stepOutputName, flowReportFileName, orderedSteps, singleCall, stepResultLabel, stepStatusCode, toFlowCsvReport, toFlowHtmlReport, variableRows } from "./flowReport";
 import { newEdge, newFlow, newNode } from "./flows";
 import type { Flow, FlowNode, FlowRun } from "./types";
@@ -281,5 +282,21 @@ describe("keeps and takes in flow reports and exports", () => {
     const failCsv = toFlowCsvReport(failRun);
     expect(failHtml).toContain("name is not in the answer (json.city).");
     expect(failCsv).toContain("name is not in the answer (json.city).");
+  });
+});
+
+describe("long kept values in exports", () => {
+  it("are cut in step notes of the CSV and HTML reports", async () => {
+    const big = "q".repeat(5000);
+    const flow = newFlow("Big");
+    const step = { ...newNode("run-request"), id: "s", requestId: "r", retry: { times: 0, delayMs: 0 }, takes: [{ name: "v", value: big }] } as FlowNode;
+    const run = await runFlow(
+      { ...flow, nodes: [...flow.nodes, step], edges: [newEdge(flow.nodes[0].id, "next", "s")] },
+      { suites: [], findRequest: () => ({ ...newRequest(), id: "r", url: "https://api.test/a" }), envVars: {}, send, scripts: inlineScriptRunner, signal: new AbortController().signal },
+    );
+    const notes = parseRecords(toFlowCsvReport(run).slice(1).trimEnd(), ",").map((r) => r[9] ?? "");
+    expect(notes.some((n) => n.includes("more characters"))).toBe(true);
+    expect(notes.every((n) => n.length < 700)).toBe(true);
+    expect(toFlowHtmlReport(run)).not.toContain(`for this step: ${big}`);
   });
 });

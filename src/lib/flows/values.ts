@@ -47,6 +47,16 @@ export function describeTaken(name: string, value: string): string {
   return `Set {{${name}}} for this step: ${text}`;
 }
 
+const NOTE_LIMIT = 600;
+
+/** A kept or set note cut to a readable length. Give it the masked text: cutting first could leave part of a secret visible. */
+export function shortNote(note: string): string {
+  if (note.length <= NOTE_LIMIT || !/^(Kept |Set \{\{)/.test(note)) return note;
+  const last = note.charCodeAt(NOTE_LIMIT - 1);
+  const end = last >= 0xd800 && last <= 0xdbff ? NOTE_LIMIT - 1 : NOTE_LIMIT;
+  return `${note.slice(0, end)}… (${(note.length - end).toLocaleString("en-US")} more characters)`;
+}
+
 /** Why a keep path cannot be used, or null when it can. */
 export function checkKeepPath(path: string): string | null {
   const problem = checkCapturePath(path);

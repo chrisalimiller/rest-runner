@@ -31,6 +31,8 @@ import {
   updateKeep,
   updateTake,
 } from "./values";
+import { maskSecrets } from "../secrets";
+import { shortNote } from "./values";
 
 const runReq = (extra: Partial<RunRequestNode> = {}): RunRequestNode => ({
   ...(newNode("run-request") as RunRequestNode),
@@ -214,5 +216,22 @@ describe("suggestions and flowUsesValues", () => {
     expect(takeNameSuggestions(step2, items)).toEqual(["host", "name", "lang"]);
     expect(flowAvailableVars(flow, step2.id, items, { host: "api.test" }).names).toEqual(["city", "token", "host"]);
     expect(takeValueSuggestions(flow, step2.id, items, { host: "api.test" })).toEqual(["{{city}}", "{{token}}", "{{host}}"]);
+  });
+});
+
+describe("shortNote", () => {
+  it("cuts a long kept or set note, leaves other notes, and does not split a character pair", () => {
+    const long = describeKept("$.v", "v", "x".repeat(3_000_000));
+    expect(shortNote(long).length).toBeLessThan(650);
+    expect(shortNote(long)).toContain("more characters)");
+    expect(shortNote(describeTaken("v", "y".repeat(3000))).length).toBeLessThan(650);
+    expect(shortNote("Set v to " + "z".repeat(3000))).toHaveLength(3009);
+    expect(shortNote(describeKept("$.v", "v", "London"))).toBe("Kept v as {{v}}: London");
+    expect(shortNote(describeTaken("v", "\u{1F600}".repeat(600)))).not.toMatch(/[\ud800-\udbff]…/);
+  });
+  it("hides a whole secret when the note is masked first", () => {
+    const secret = "s3cret-".repeat(200);
+    const note = describeKept("$.v", "v", "a".repeat(560) + secret);
+    expect(shortNote(maskSecrets(note, [secret]))).not.toContain("s3cret");
   });
 });

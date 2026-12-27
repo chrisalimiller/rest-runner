@@ -12,6 +12,7 @@ import type { Environment } from "../../lib/environments";
 import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
 import { Mark } from "../shell/Icons";
 import { formatDateTime } from "../../lib/format";
+import { shortNote } from "../../lib/flows/values";
 
 /** The run in progress, or the finished run being shown, for the open flow. */
 export type FlowRunView = FlowView;
@@ -59,7 +60,7 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
       <Collapse open={open}>
         <div className="flow-step-body small">
           {step.notes.map((n, i) => (
-            <p key={i}>{mask(n)}</p>
+            <p key={i}>{shortNote(mask(n))}</p>
           ))}
           {child && (
             <p className="muted">
