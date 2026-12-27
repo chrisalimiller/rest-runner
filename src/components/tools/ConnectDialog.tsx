@@ -1161,7 +1161,7 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
         <div className="cd-list-rule">
           <span className="small muted">Item to use</span>
           <RuleEditor ctx={{ tool: work, callId: call.id, items: items.slice(0, 1) }} rule={list.choose} label={list.name} onChange={(choose) => setWork((w) => updateList(w, call.id, list.id, { choose }))} />
-          <p className="small muted">Other values can read from the item this picks. Ask me to pick shows a radio button on each row in Use mode.</p>
+          <p className="small muted">Other values can read from the item this picks. When you use the tool, Ask me to pick shows a radio button on each row.</p>
         </div>
       )}
       {list && <TransformEditor steps={list.transforms ?? []} items={rawSampleItemsOf(call, list.id, result, work, state)} label={list.name} onChange={(steps) => setWork((w) => setListTransforms(w, call.id, list.id, steps))} />}

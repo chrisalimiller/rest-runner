@@ -29,7 +29,7 @@ The app is a desktop window around a web view, and it keeps its data in that web
 | `rest-runner.test-suites` | Test suites, including their saved CSV data |
 | `rest-runner.tools` | [Tools](tools.md): their inputs, calls, blocks and settings |
 | `rest-runner.section`, `rest-runner.test-open-suite`, `rest-runner.flow-open`, `rest-runner.tool-open`, `rest-runner.tools-mode` | Old: what was open in the version with four sections. Each becomes a tab at the first start, and the keys are removed |
-| `rest-runner.tools-collapsed-sections`, `rest-runner.tools-active-tab` | Per tool, which [sections](tools.md#layout) you collapsed and which tab is active in Use mode. Kept apart from the tool, so they are not in an export |
+| `rest-runner.tools-collapsed-sections`, `rest-runner.tools-active-tab` | Per tool, which [sections](tools.md#layout) you collapsed and which section tab is active. Kept apart from the tool, so they are not in an export |
 | `rest-runner.flows` | [Flows](flows.md): their steps, wires, sticky notes and settings |
 | `rest-runner.schedule-environments-saved` | Set once schedules saved by an older version have their environment written on them |
 | `rest-runner.flow-schedules` | For each [Schedule](flows.md#schedules) step: the last time it came due, the last run, and the last skipped run with its reason |

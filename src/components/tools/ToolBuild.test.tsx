@@ -226,10 +226,10 @@ describe("block page", () => {
       />,
     );
     expect(html).toContain("Add section");
-    expect(html).toContain("Tabs in Use");
+    expect(html).toContain("Show sections as tabs");
     expect(html).toContain('value="Overview"');
     expect(html).toContain('value="Empty draft"');
-    expect(html).toContain("Empty · hidden in Use");
+    expect(html).toContain("Empty, hidden when not editing");
     expect(html).toContain('data-span="9"');
     expect(html).toContain(">3/4<");
     expect(html).toContain("Pinned above tabs");
@@ -359,12 +359,12 @@ describe("tree and settings", () => {
 
   it("the settings dialog includes the Layout tabs option, disabled until a section exists", () => {
     const plain = renderToStaticMarkup(<ToolSettingsDialog tool={sampleTool()} onChange={noop} onClose={noop} />);
-    expect(plain).toContain("Show sections as tabs in Use mode");
-    expect(plain).toMatch(/<input type="checkbox" disabled=""\/><span>Show sections as tabs in Use mode/);
+    expect(plain).toContain("Show sections as tabs");
+    expect(plain).toMatch(/<input type="checkbox" disabled=""\/><span>Show sections as tabs/);
 
     const withTabs: Tool = { ...sampleTool(), layout: { sections: [{ id: "s1", title: "Main" }], tabs: true } };
     const enabled = renderToStaticMarkup(<ToolSettingsDialog tool={withTabs} onChange={noop} onClose={noop} />);
-    expect(enabled).toMatch(/<input type="checkbox" checked=""\/><span>Show sections as tabs in Use mode/);
+    expect(enabled).toMatch(/<input type="checkbox" checked=""\/><span>Show sections as tabs/);
   });
 
   it("the unsaved dialog offers Save, Discard and Keep editing, and explains why Save is not possible", () => {

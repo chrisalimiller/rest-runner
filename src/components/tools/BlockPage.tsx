@@ -420,7 +420,7 @@ export function BlockPage({
                       aria-label={`Section ${si + 1} title`}
                       onChange={(e) => onTool?.(renameSection(tool, sec.id, e.target.value))}
                     />
-                    {group.rows.length === 0 && <span className="muted small build-section-empty-tag">Empty · hidden in Use</span>}
+                    {group.rows.length === 0 && <span className="muted small build-section-empty-tag">Empty, hidden when not editing</span>}
                     {onTool && <OverflowMenu label={`Section actions: ${label}`} items={secMenu} />}
                   </div>
                   {group.rows.length === 0 ? (
@@ -840,7 +840,7 @@ function AddBlockBar({
         {sections.length > 0 && onTabsChange && (
           <label className="check small build-tabs-toggle" title="Show sections as tabs instead of stacked collapsible sections">
             <input type="checkbox" checked={sectionsAsTabs === true} onChange={(e) => onTabsChange(e.target.checked)} />
-            <span>Tabs in Use</span>
+            <span>Show sections as tabs</span>
           </label>
         )}
       </div>
