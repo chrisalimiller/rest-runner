@@ -153,6 +153,12 @@ describe("giving a change back", () => {
     expect(restoreParts(again, taken!).request).toEqual({ kind: "linked", requestId: "r", overrides: { method: "PATCH", url: "https://api.test/mine", headers } });
   });
 
+  it("keeps on Undo what was changed again after the saved request was deleted", () => {
+    const { testCase, taken } = resetParts(c, ["url", "headers"], req("r"));
+    const own = { ...testCase, request: { kind: "own" as const, request: { ...req("r"), id: "k", url: "https://api.test/newer" } } };
+    expect(restoreParts(own, taken!).request).toMatchObject({ kind: "own", request: { url: "https://api.test/newer", headers } });
+  });
+
   it("still works on Undo when the saved request was deleted since, but not when the case follows another one", () => {
     const { testCase, taken } = resetParts(c, ["url"]);
     const own = { ...testCase, request: { kind: "own" as const, request: req("k") } };

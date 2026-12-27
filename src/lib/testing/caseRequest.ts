@@ -118,10 +118,12 @@ export const overriddenParts = ({ request: r }: SavedCase): RequestPart[] => (r.
 export interface TakenParts {
   requestId: string;
   overrides: RequestOverrides;
+  /** The saved request at that moment. */
+  source?: RequestDef;
 }
 
 /** The case follows its saved request in these parts again. `taken` is for `restoreParts`. */
-export function resetParts(c: SavedCase, parts: readonly RequestPart[]): { testCase: SavedCase; taken: TakenParts | null } {
+export function resetParts(c: SavedCase, parts: readonly RequestPart[], source?: RequestDef): { testCase: SavedCase; taken: TakenParts | null } {
   const r = c.request;
   if (r.kind !== "linked") return { testCase: c, taken: null };
   const [overrides, out]: RequestOverrides[] = [{ ...r.overrides }, {}];
@@ -130,14 +132,18 @@ export function resetParts(c: SavedCase, parts: readonly RequestPart[]): { testC
     Object.assign(out, { [p]: overrides[p] });
     delete overrides[p];
   }
-  return { testCase: { ...c, request: { ...r, overrides } }, taken: { requestId: r.requestId, overrides: out } };
+  return { testCase: { ...c, request: { ...r, overrides } }, taken: { requestId: r.requestId, overrides: out, source } };
 }
 
 /** Undo of `resetParts`. A part that was changed again since keeps that change. */
-export function restoreParts(c: SavedCase, { requestId, overrides }: TakenParts): SavedCase {
+export function restoreParts(c: SavedCase, { requestId, overrides, source }: TakenParts): SavedCase {
   const r = c.request;
-  // The saved request was deleted since, so the case has a copy of it.
-  if (r.kind === "own") return { ...c, request: { kind: "own", request: applyOverrides(r.request, overrides, r.request.id) } };
+  // The saved request was deleted since, so the case has a copy of it. A part that differs from what the reset gave was changed since.
+  if (r.kind === "own") {
+    const newer = new Set(source ? differingParts(r.request, source) : []);
+    const back = Object.fromEntries(Object.entries(overrides).filter(([p]) => !newer.has(p as RequestPart)));
+    return { ...c, request: { kind: "own", request: applyOverrides(r.request, back, r.request.id) } };
+  }
   return r.requestId === requestId ? { ...c, request: { ...r, overrides: { ...overrides, ...r.overrides } } } : c;
 }
 

@@ -112,7 +112,8 @@ export function SuiteEditor(props: Props) {
     return there && changeSaved((cases) => cases.map((c) => (c.id === id ? change(c) : c)));
   };
   const reset = (c: SavedCase, parts: RequestPart[]) => {
-    const { taken } = resetParts(c, parts);
+    const source = c.request.kind === "linked" ? sources.get(c.request.requestId)?.request : undefined;
+    const { taken } = resetParts(c, parts, source);
     if (!taken) return;
     changeSavedCase(c.id, (now) => resetParts(now, parts).testCase);
     toast.show({
