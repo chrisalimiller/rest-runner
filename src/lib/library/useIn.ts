@@ -1,7 +1,8 @@
 import type { Environment } from "../environments";
 import { freeSpotRightOf, newEdge, newFlow, newNode, nodeLabel } from "../flows/flows";
 import { tidyFlow, tidyLayout } from "../flows/layout";
-import { NODE_OUTPUTS, type Flow, type FlowEdge, type FlowNode, type FlowOutput, type RunRequestNode } from "../flows/types";
+import { readSteps, type StepList } from "../flows/steps";
+import { type Flow, type FlowEdge, type FlowNode, type FlowOutput, type RunRequestNode } from "../flows/types";
 import { newId } from "../ids";
 import { newAssertion, newSuite } from "../testing/suites";
 import type { SavedCase, SavedSuite, TestSuite } from "../testing/types";
@@ -46,243 +47,51 @@ function isTidy(flow: Flow): boolean {
   });
 }
 
-/**
- * Checks whether a flow can be read as nested steps (plan.md 5.1) and returns the ordered steps
- * after which a new Run request step can be inserted cleanly.
- */
+/** Where the main path of the Steps view ends, when it ends in one place. */
+function endOf(list: StepList, nodes: ReadonlyMap<string, FlowNode>): FlowPlace | null {
+  const last = list.blocks[list.blocks.length - 1];
+  if (!last || last.kind === "if") return null;
+  if (last.kind === "loop") return { after: last.nodeId };
+  if (last.kind === "parallel" && last.joinId === null) return null;
+  // Where a failed side never comes back, the passed side is the main path.
+  if (last.ifPassed && last.ifPassed.blocks.length > 0) return endOf(last.ifPassed, nodes);
+  const id = last.kind === "parallel" ? last.joinId! : last.nodeId;
+  return nodes.get(id)?.type === "end-row" ? { before: id } : { after: id };
+}
+
+/** The blocks of the Steps view in the order it numbers them, a Parallel's Join on its own. */
+function blockIds(list: StepList): string[] {
+  return list.blocks.flatMap((block) => {
+    if (block.kind === "if") return [block.nodeId, ...blockIds(block.then), ...blockIds(block.otherwise)];
+    if (block.kind === "loop") return [block.nodeId, ...blockIds(block.each)];
+    const own = block.kind === "parallel" ? [block.nodeId, ...block.branches.flatMap(blockIds), ...(block.joinId ? [block.joinId] : [])] : [block.nodeId];
+    return [...own, ...(block.ifPassed ? blockIds(block.ifPassed) : []), ...(block.ifFailed ? blockIds(block.ifFailed) : [])];
+  });
+}
+
+/** The steps after which a new Run request step can be inserted cleanly, in a flow the Steps view can show as a list. */
 export function readableFlowSteps(
   flow: Flow,
   suites: TestSuite[] = [],
   findRequest: (id: string) => RequestDef | null = () => null,
 ): FlowStepPlan {
-  const nodes = flow.nodes.filter((n) => n.type !== "note");
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  const edges = flow.edges.filter((e) => byId.has(e.source) && byId.has(e.target));
-
-  // Rule 3: at most one wire per non-branches output.
-  const outBy = new Map<string, FlowEdge[]>();
-  const singleOut = new Map<string, Map<FlowOutput, string>>();
-  for (const e of edges) {
-    const list = outBy.get(e.source);
-    if (list) list.push(e);
-    else outBy.set(e.source, [e]);
-    if (e.sourceHandle !== "branches") {
-      let handles = singleOut.get(e.source);
-      if (!handles) {
-        handles = new Map();
-        singleOut.set(e.source, handles);
-      }
-      if (handles.has(e.sourceHandle)) return { readable: false };
-      handles.set(e.sourceHandle, e.target);
-    }
-  }
-  const target = (id: string, handle: FlowOutput): string | null => singleOut.get(id)?.get(handle) ?? null;
-  const branchTargets = (id: string): string[] => (outBy.get(id) ?? []).filter((e) => e.sourceHandle === "branches").map((e) => e.target);
-
-  // Rule 1: one way in (one Start, or Schedules without Start; all Schedules wired to the same first step).
-  const starts = nodes.filter((n) => n.type === "start");
-  const schedules = nodes.filter((n) => n.type === "schedule");
-  if (starts.length > 1) return { readable: false };
-  const triggers = [...starts, ...schedules];
-  if (triggers.length === 0) return { readable: false };
-  const primary = starts[0] ?? schedules[0];
-  const firstStep = target(primary.id, "next");
-  for (const tr of triggers) {
-    if (target(tr.id, "next") !== firstStep) return { readable: false };
-  }
-
-  const visited = new Set<string>(triggers.map((t) => t.id));
-  const ordered: { node: FlowNode; output?: FlowOutput }[] = [];
-
-  const reachableOrder = (startId: string | null, stop: string | null, loop: string | null): string[] => {
-    if (!startId) return [];
-    const seen = new Set<string>();
-    const order: string[] = [];
-    const q: string[] = [startId];
-    while (q.length > 0) {
-      const cur = q.shift()!;
-      if (cur === stop || cur === loop || seen.has(cur)) continue;
-      seen.add(cur);
-      order.push(cur);
-      const node = byId.get(cur);
-      if (!node) continue;
-      const list = outBy.get(cur) ?? [];
-      const handles = NODE_OUTPUTS[node.type];
-      const sorted = [...list].sort((a, b) => handles.indexOf(a.sourceHandle) - handles.indexOf(b.sourceHandle));
-      for (const e of sorted) q.push(e.target);
-    }
-    return order;
-  };
-
-  const meet = (targets: (string | null)[], stop: string | null, loop: string | null): string | null => {
-    const lists = targets.map((t) => reachableOrder(t, stop, loop));
-    const counts = new Map<string, number>();
-    for (const list of lists) {
-      for (const id of list) counts.set(id, (counts.get(id) ?? 0) + 1);
-    }
-    for (const list of lists) {
-      for (const id of list) {
-        if ((counts.get(id) ?? 0) >= 2) return id;
-      }
-    }
-    return null;
-  };
-
-  /** Where the main path ends, when it ends in one place. */
-  let end: FlowPlace | null = firstStep === null ? { first: true } : null;
-
-  const walk = (startAt: string | null, stop: string | null, loop: string | null, topLevel: boolean): boolean => {
-    let at = startAt;
-    while (true) {
-      if (at === null) return true;
-      if (at === stop) return true;
-      if (at === loop) return true;
-      if (visited.has(at)) return false;
-      const node = byId.get(at);
-      if (!node || node.type === "join") return false;
-      visited.add(at);
-
-      switch (node.type) {
-        case "wait":
-        case "set-var": {
-          ordered.push({ node, output: "next" });
-          const next = target(at, "next");
-          if (topLevel && next === null) end = { after: at };
-          at = next;
-          break;
-        }
-        case "end-row": {
-          ordered.push({ node });
-          if (topLevel) end = { before: at };
-          at = null;
-          break;
-        }
-        case "loop": {
-          ordered.push({ node, output: "done" });
-          if (!walk(target(at, "row"), null, at, false)) return false;
-          const doneTarget = target(at, "done");
-          if (topLevel && doneTarget === null) end = { after: at };
-          at = doneTarget;
-          break;
-        }
-        case "if": {
-          ordered.push({ node });
-          const tTrue = target(at, "true");
-          const tFalse = target(at, "false");
-          const m = meet([tTrue, tFalse], stop, loop);
-          const innerStop = m ?? stop;
-          if (!walk(tTrue, innerStop, loop, false)) return false;
-          if (!walk(tFalse, innerStop, loop, false)) return false;
-          at = m;
-          break;
-        }
-        case "run-request":
-        case "run-case":
-        case "run-suite": {
-          ordered.push({ node, output: "passed" });
-          const tPassed = target(at, "passed");
-          const tFailed = target(at, "failed");
-          if (!tFailed) {
-            if (topLevel && tPassed === null) end = { after: at };
-            at = tPassed;
-          } else {
-            const m = meet([tPassed, tFailed], stop, loop);
-            const innerStop = m ?? stop;
-            // Where the sides never meet again, the passed side is the main path.
-            if (topLevel && !m && tPassed === null) end = { after: at };
-            if (!walk(tPassed, innerStop, loop, topLevel && !m)) return false;
-            if (!walk(tFailed, innerStop, loop, false)) return false;
-            at = m;
-          }
-          break;
-        }
-        case "parallel": {
-          ordered.push({ node });
-          const branches = branchTargets(at);
-          let m: string | null = null;
-          if (branches.length === 1) {
-            m = reachableOrder(branches[0], stop, loop).find((id) => byId.get(id)?.type === "join") ?? null;
-          } else if (branches.length > 1) {
-            m = meet(branches, stop, loop);
-          }
-          if (m !== null && byId.get(m)?.type !== "join") return false;
-          const innerStop = m ?? stop;
-          for (const b of branches) {
-            if (!walk(b, innerStop, loop, false)) return false;
-          }
-          if (m !== null) {
-            if (visited.has(m)) return false;
-            const joinNode = byId.get(m)!;
-            visited.add(m);
-            ordered.push({ node: joinNode, output: "passed" });
-            const jPassed = target(m, "passed");
-            const jFailed = target(m, "failed");
-            if (!jFailed) {
-              if (topLevel && jPassed === null) end = { after: m };
-              at = jPassed;
-            } else {
-              const jm = meet([jPassed, jFailed], stop, loop);
-              const jStop = jm ?? stop;
-              if (topLevel && !jm && jPassed === null) end = { after: m };
-              if (!walk(jPassed, jStop, loop, topLevel && !jm)) return false;
-              if (!walk(jFailed, jStop, loop, false)) return false;
-              at = jm;
-            }
-          } else {
-            at = null;
-          }
-          break;
-        }
-        default:
-          return false;
-      }
-    }
-  };
-
-  if (!walk(firstStep, null, null, true)) return { readable: false };
-  // Rule 2: every non-note node must be reachable.
-  if (visited.size !== nodes.length) return { readable: false };
-
+  const read = readSteps(flow);
+  if (!read.editable) return { readable: false };
+  const nodes = new Map(flow.nodes.map((n) => [n.id, n]));
   const steps: FlowStepChoice[] = [];
-  ordered.forEach((entry, index) => {
-    if (!entry.output) return;
-    steps.push({
-      nodeId: entry.node.id,
-      stepNumber: index + 1,
-      label: nodeLabel(entry.node, suites, findRequest),
-      output: entry.output,
-    });
-  });
-
-  return { readable: true, steps, end };
+  for (const id of blockIds(read.steps)) {
+    const node = nodes.get(id)!;
+    const output = MAIN_OUTPUT[node.type];
+    if (output) steps.push({ nodeId: id, stepNumber: read.numbers.get(id)!, label: nodeLabel(node, suites, findRequest), output });
+  }
+  return { readable: true, steps, end: read.steps.blocks.length === 0 ? { first: true } : endOf(read.steps, nodes) };
 }
 
-/** Step numbers in walk order from Start and the schedules, for a flow that cannot be read as steps. */
-export function graphStepNumbers(flow: Flow): Map<string, number> {
-  const numbers = new Map<string, number>();
-  const byId = new Map(flow.nodes.map((n) => [n.id, n]));
-  const outByNode = new Map<string, FlowEdge[]>();
-  for (const e of flow.edges) {
-    const list = outByNode.get(e.source);
-    if (list) list.push(e);
-    else outByNode.set(e.source, [e]);
-  }
-  const queue = [...flow.nodes.filter((n) => n.type === "start"), ...flow.nodes.filter((n) => n.type === "schedule")].map((n) => n.id);
-  const visited = new Set(queue);
-  let seq = 0;
-  for (let i = 0; i < queue.length; i++) {
-    const node = byId.get(queue[i]);
-    if (!node || node.type === "note") continue;
-    if (node.type !== "start" && node.type !== "schedule") numbers.set(node.id, ++seq);
-    const order = NODE_OUTPUTS[node.type];
-    const sorted = [...(outByNode.get(node.id) ?? [])].sort((a, b) => order.indexOf(a.sourceHandle) - order.indexOf(b.sourceHandle));
-    for (const e of sorted) {
-      if (visited.has(e.target) || !byId.has(e.target)) continue;
-      visited.add(e.target);
-      queue.push(e.target);
-    }
-  }
-  return numbers;
+/** The numbers the Steps view gives the steps of a flow. A step that nothing leads to has none. */
+export function stepNumbers(flow: Flow): ReadonlyMap<string, number> {
+  const read = readSteps(flow);
+  if (read.editable) return read.numbers;
+  return new Map(read.outline.flatMap((line) => (line.kind === "step" && !line.disconnected ? [[line.nodeId, line.number] as const] : [])));
 }
 
 export interface FlowPlaces {
@@ -296,7 +105,7 @@ export interface FlowPlaces {
 export function flowPlaces(flow: Flow, suites: TestSuite[] = [], findRequest: (id: string) => RequestDef | null = () => null): FlowPlaces {
   const plan = readableFlowSteps(flow, suites, findRequest);
   if (plan.readable) return { end: plan.end, steps: plan.steps };
-  const numbers = graphStepNumbers(flow);
+  const numbers = stepNumbers(flow);
   const steps: FlowStepChoice[] = [];
   for (const node of flow.nodes) {
     const stepNumber = numbers.get(node.id);

@@ -12,7 +12,7 @@ import type { SavedSuite } from "../testing/types";
 import type { Tool } from "../tools/types";
 import type { RequestDef } from "../types";
 import type { LibraryState } from "./projects";
-import { graphStepNumbers, readableFlowSteps } from "./useIn";
+import { stepNumbers } from "./useIn";
 
 export type LibrarySlice = Pick<LibraryState, "collections" | "suites" | "flows" | "tools"> & {
   projects?: LibraryState["projects"];
@@ -251,19 +251,13 @@ interface RawFlowStepUse {
 
 const flowsCache = new WeakMap<readonly Flow[], Map<string, RawFlowStepUse[]>>();
 
-/** Matches the insertion menu. */
-function stepNumbersOf(flow: Flow): Map<string, number> {
-  const plan = readableFlowSteps(flow);
-  return plan.readable ? new Map(plan.steps.map(({ nodeId, stepNumber }) => [nodeId, stepNumber])) : graphStepNumbers(flow);
-}
-
 function indexFlows(flows: readonly Flow[]): Map<string, RawFlowStepUse[]> {
   const hit = flowsCache.get(flows);
   if (hit) return hit;
   const map = new Map<string, RawFlowStepUse[]>();
   for (const flow of flows) {
     const flowName = flow.name || "(unnamed flow)";
-    const numbers = stepNumbersOf(flow);
+    const numbers = stepNumbers(flow);
     const produces = new Map<string, { names: string[]; node: FlowNode }>();
     for (const n of flow.nodes) {
       const names = (n.type === "run-request" ? (n.keeps ?? []).map((k) => k.name.trim()) : n.type === "set-var" ? [n.name.trim()] : []).filter(Boolean);
