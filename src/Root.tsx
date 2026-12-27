@@ -48,7 +48,6 @@ const SECTION_KEY = "rest-runner.section";
 export type ShellCommand =
   | { type: "open"; item: QuickItem; nonce: number; permanent?: boolean }
   | { type: "clear-history"; nonce: number }
-  /** The status bar: show the request whose CSV run is going on. */
   | { type: "show-csv-run"; nonce: number; request: RequestDef }
   /** The palette's "New tool" command. */
   | { type: "new-tool"; nonce: number }

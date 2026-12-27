@@ -17,17 +17,15 @@ export interface SendView {
 
 export interface SendAnswer {
   outcome: SendOutcome;
-  /** How the history keeps it. */
   entry: HistoryEntry;
   /** Script variables after the scripts ran, and what they changed. Missing for a send that was stopped before its answer. */
   vars?: Vars;
   changes?: VarChange[];
 }
 
-/** Each tab sends once at a time. */
 export const sendItem = (tabId: string) => `send:${tabId}`;
 
-export interface SendHooks {
+interface SendHooks {
   /** The script variables. Read when the send starts. */
   vars: () => Vars;
   /** The answer is in, whether or not the tab is still open. */
@@ -36,7 +34,6 @@ export interface SendHooks {
   onSaved: (entry: HistoryEntry, ok: boolean) => void;
 }
 
-/** One send of the request as it is typed in a tab now, on `env`. */
 export function sendJob(tabId: string, source: RequestDef, env: Environment | null, { vars, onAnswer, onSaved }: SendHooks): RunJob<"send"> {
   const def = structuredClone(source);
   const environment = captureRunEnvironment(env);

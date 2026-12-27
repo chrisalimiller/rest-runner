@@ -76,7 +76,6 @@ test("50 slow rows go on after their tab is closed, and are all saved", async ({
   await closeTab(app, "Get person");
   await expect(app.page.getByText("The CSV run of Get person goes on")).toBeVisible();
   await expect(bar(app)).toContainText("Requests running");
-  // Opened again in the middle: live, with Stop, and nothing starts over.
   await bar(app).getByRole("button").click();
   await expect(tab(app, "Get person")).toBeVisible();
   await expect(app.root.locator(".batch-send")).toContainText("Stop");
@@ -128,7 +127,6 @@ test("a reload in the middle of a CSV run keeps the rows that were done, and sen
   await app.page.waitForTimeout(1500);
   expect(calls(api)).toHaveLength(sent);
   once(calls(api));
-  // Its page says what happened.
   await app.page.keyboard.press("Control+k");
   await app.page.getByRole("option", { name: /Get person.*\d+\/50/ }).last().click();
   await expect(app.root.getByText(CLOSED)).toBeVisible();

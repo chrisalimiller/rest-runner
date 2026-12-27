@@ -19,7 +19,6 @@ const MODE_ICONS: Record<Mode, () => React.ReactNode> = {
 interface Props {
   section: Mode;
   onMode: (mode: Mode) => void;
-  /** Opens what is running in a section. */
   onShowRunning: (mode: StatusSection) => void;
 }
 

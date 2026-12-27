@@ -56,7 +56,6 @@ class InlineWorker {
 
 const request = (path: string, extra: Partial<RequestDef> = {}): RequestDef => ({ ...newRequest(), name: path, url: `https://api.test/${path}`, ...extra });
 const suiteOf = (...paths: string[]): TestSuite => ({ ...newSuite("Made up"), cases: paths.map((p) => ({ ...newTestCase(), name: p, request: request(p) })) });
-/** Start, then the nodes one after the other. */
 function chain(...nodes: FlowNode[]): Flow {
   const flow = newFlow("Probe");
   const edges = nodes.map((n, i) => newEdge(i ? nodes[i - 1].id : flow.nodes[0].id, i ? "passed" : "next", n.id));
@@ -193,7 +192,6 @@ describe("a flow run", () => {
     const step = run.stepList.find((s) => s.nodeType === "run-suite")!;
     expect(step.child!.results.map((r) => r.caseName)).toEqual(["a", "b", "c"]);
     expect(run).toMatchObject({ end: "passed", passedSteps: 1, steps: 2 });
-    // Exactly what the engine reported.
     const live = watch(flowItem(flow.id))!.view as { steps: unknown[] };
     expect(run.stepList).toEqual(JSON.parse(JSON.stringify(live.steps)));
     const [child] = await listTestRuns();

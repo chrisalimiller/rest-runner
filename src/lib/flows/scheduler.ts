@@ -12,7 +12,6 @@ import { planScheduledRuns, refuseRun, type SchedulesState } from "./scheduledRu
 /** Starts flows when their Schedule steps come due, on whatever page the person is. Root starts it once. */
 
 const STATE_KEY = "rest-runner.flow-schedules";
-/** How often it looks for runs that came due. */
 const TICK_MS = 15_000;
 
 let state: SchedulesState | null = null;
@@ -54,7 +53,6 @@ export function startScheduler(): () => void {
   };
 }
 
-/** What each Schedule step did last. */
 export function useSchedules(): SchedulesState {
   return useSyncExternalStore(
     (l) => {

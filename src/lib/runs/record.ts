@@ -24,7 +24,6 @@ export type RunState =
 /** In the row of a run that is not over, and in one that the app cut off. Missing in every other. */
 export interface RunCut {
   running?: true;
-  /** Why it ended early, as a sentence. */
   broken?: string;
 }
 

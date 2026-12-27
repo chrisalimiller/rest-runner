@@ -96,7 +96,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onC
   const [wasRunning, setWasRunning] = useState(running);
   if (running !== wasRunning) {
     setWasRunning(running);
-    // The results take over from the setup in the same render. In an effect, a frame with the open setup would move the page under the mouse.
+    // Deferring to an effect lets the open setup move the page under the pointer.
     if (!running) setSetupCollapsed(true);
   }
   const [showPreview, setShowPreview] = useState(false);

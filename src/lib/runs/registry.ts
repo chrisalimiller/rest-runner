@@ -11,8 +11,7 @@ import type { SuiteView } from "./jobs/suite";
  * does not end it. Only startRun.ts may call `start`: it holds the question asked before a run on production.
  */
 
-/** What a page shows of a run of each kind, while it runs and after. */
-export interface RunViews {
+interface RunViews {
   csv: CsvView;
   suite: SuiteView;
   flow: FlowView;
@@ -23,7 +22,6 @@ export interface RunViews {
 export type RunKind = keyof RunViews;
 
 export interface LiveRun<K extends RunKind = RunKind> {
-  /** The id under which it is saved. */
   id: string;
   kind: K;
   /** What it runs, such as "suite:<id>". One item runs once at a time. */
@@ -37,7 +35,6 @@ export interface RunHandle<K extends RunKind> {
   id: string;
   startedAt: Date;
   signal: AbortSignal;
-  /** Stops the run, as Stop does. */
   abort: () => void;
   /** This run's own script runner. It is closed when the run ends. */
   scripts: ScriptRunner;
@@ -70,7 +67,6 @@ const VIEW_MS = 150;
 /** Ended runs that stay here, so that a page opened again shows them at once. */
 const KEEP_ENDED = 10;
 
-/** The latest run of each item, the oldest start first. */
 const entries = new Map<string, Entry>();
 const listeners = new Set<() => void>();
 let snapshot: readonly LiveRun[] = [];
@@ -145,7 +141,6 @@ export function stop(runId: string): void {
 
 const entryOf = (runId: string) => [...entries.values()].find((e) => e.run.id === runId);
 
-/** The latest run of an item, running or just ended. */
 export function watch(item: string): LiveRun | undefined {
   return entries.get(item)?.run;
 }
@@ -180,7 +175,6 @@ export function runSaved(kind: RunKind): void {
   for (const l of [...savedListeners]) l(kind);
 }
 
-/** For tests: forgets every run. */
 export function resetRunsForTests(): void {
   for (const e of entries.values()) e.controller.abort();
   entries.clear();

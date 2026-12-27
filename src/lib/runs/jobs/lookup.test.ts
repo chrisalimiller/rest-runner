@@ -31,7 +31,6 @@ vi.mock("../../http", async (original) => ({
 
 const requests = new Map<string, RequestDef>(["devices", "one", "two"].map((name) => [name, { ...newRequest(), id: name, name, url: `https://api.test/${name}` }]));
 const call = (id: string) => ({ id, name: id, requestId: id, write: false, mappings: {} });
-/** A tool with the calls "one" and "two", which need nothing. */
 const toolOf = (over: Partial<Tool> = {}): Tool => ({ ...sampleTool(), id: `t${Math.random()}`, inputs: [], calls: [call("one"), call("two")] as never, blocks: [], ...over });
 const lookUp = (tool: Tool) => startRun(lookupJob(tool, { envVars: {}, environment: null, environmentId: null, environmentName: undefined }, { findRequest: (id) => requests.get(id) as never }), { ask: false });
 const over = (tool: Tool) => vi.waitFor(() => expect(watch(lookupItem(tool.id))?.running).toBeFalsy(), { timeout: 4000 });

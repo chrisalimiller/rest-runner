@@ -120,7 +120,6 @@ export interface TestRunInput extends RunEnvironment {
   startedAt: string;
   finishedAt: string;
   end: SuiteRunEnd;
-  /** Set when the app closed during the run. */
   broken?: string;
   results: CaseResult[];
 }
@@ -201,7 +200,6 @@ export function testRunSummary(run: TestRun): TestRunSummary {
   return summary;
 }
 
-/** How a run ended, in a few words. */
 export function endText(run: { end: SuiteRunEnd } & RunCut): string {
   if (run.broken) return "The app closed";
   return run.end === "cancelled" ? "Stopped by you" : run.end === "stopped-on-failure" ? "Stopped after a failure" : "Completed";

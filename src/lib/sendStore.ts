@@ -21,7 +21,6 @@ function sendListings(head: RunHead): StoredListing[] {
 
 const rows = async (list: string, limit?: number) => (await listListings(list, limit)).map((l) => l.row as HistoryEntry);
 
-/** The newest sends of any request, newest first. */
 export const listSends = () => rows("send", MAX_HISTORY);
 
 /** The sends of one request as far back as they are kept, newest first. */
@@ -65,7 +64,6 @@ export function moveHistory(): Promise<void> {
   return moving;
 }
 
-/** Removes every send that is not pinned. `undo` brings them back. */
 export async function clearSends(): Promise<{ count: number; undo: () => Promise<void> }> {
   await Promise.allSettled([...(moving ? [moving] : []), ...saving]);
   localStorage.removeItem(HISTORY_KEY);

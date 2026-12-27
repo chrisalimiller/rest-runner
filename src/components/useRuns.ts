@@ -6,7 +6,6 @@ export function useRuns<K extends RunKind>(kind: K): LiveRun<K>[] {
   return useSyncExternalStore(subscribe, runs).filter((r): r is LiveRun<K> => r.kind === kind);
 }
 
-/** The latest run of one item. */
 export function useRun<K extends RunKind>(kind: K, item: string | null): LiveRun<K> | null {
   const run = useSyncExternalStore(subscribe, () => runs().find((r) => r.item === item));
   return run?.kind === kind ? (run as LiveRun<K>) : null;

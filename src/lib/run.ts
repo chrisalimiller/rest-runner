@@ -255,7 +255,6 @@ function describeOptions(o: BatchOptions): string {
   ].join(", ");
 }
 
-/** A row as it is saved: with notes and captured values, and a very long answer cut. */
 export function savedEntry(r: BatchItemResult, options: BatchOptions, request: RequestDef, compiled: ReturnType<typeof compileCaptureRules>, secrets?: readonly string[]): RunEntry {
   return {
     ...r,
@@ -282,7 +281,6 @@ export function cutRun(run: Run, finishedAt: string, broken: string): Run {
   };
 }
 
-/** How a run ended, in a few words. */
 export function endText(run: Pick<RunSummary, "end" | "error" | "broken">): string {
   if (run.broken) return "The app closed";
   return run.error ? "Stopped by an error" : run.end === "cancelled" ? "Stopped by you" : run.end === "stopped-on-failure" ? "Stopped after a failure" : "Completed";

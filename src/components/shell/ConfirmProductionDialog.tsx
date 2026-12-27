@@ -61,7 +61,6 @@ export function useProductionConfirm(active: boolean) {
   const show = (targetName: string) => (question: ProductionAsk | null) => setAsk(question && { ...question, targetName: targetName.trim() || "(unnamed)" });
   const startOrAsk = (env: Environment | null, what: string, targetName: string, start: () => void) =>
     show(targetName)(askBeforeProduction(env, what, loadConfirmProduction(), start));
-  /** The `ask` of startRun, with this dialog. */
   const askFor = (env: Environment | null, what: string, targetName: string): AskFirst => ({ env, what, show: show(targetName) });
   const dialog = ask && (
     <ConfirmProductionDialog

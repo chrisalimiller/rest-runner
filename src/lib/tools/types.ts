@@ -524,7 +524,6 @@ export interface LookupRecord extends LookupRun {
   environmentId?: string | null;
   /** Came with an imported tools file ("Sample from the file"): answers someone else got, not a lookup made here. */
   sample?: true;
-  /** Read from the store: the app cut this lookup off. */
   broken?: string;
 }
 

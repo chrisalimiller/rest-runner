@@ -174,7 +174,6 @@ export function TestingApp({ active, shell, command }: Props) {
     startRun(suiteJob(s, target.env), {
       ask: confirmRun.askFor(target.env, "Run suite", s.name),
       onStarted: () => {
-        // Fresh run results replace earlier Try case results for this suite's cases.
         setTryResults((t) => Object.fromEntries(Object.entries(t).filter(([id]) => !s.cases.some((c) => c.id === id))));
       },
       onBusy: () => setNotice("This suite is already running."),

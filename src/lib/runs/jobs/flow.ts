@@ -24,11 +24,9 @@ export interface FlowView extends RunEnvironment {
   finishedAt?: number;
   end?: FlowRunEnd;
   endReason?: string;
-  /** Set for a saved run that the app cut off. */
   broken?: string;
   passedSteps?: number;
   failedSteps?: number;
-  /** Set once the run is saved. */
   runId?: string;
   saveError?: string;
   /** Shown instead of progress when the flow could not start. */
@@ -38,13 +36,12 @@ export interface FlowView extends RunEnvironment {
 export const flowItem = (flowId: string) => `flow:${flowId}`;
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export interface FlowRunOptions {
+interface FlowRunOptions {
   /** The node to start from. Missing means the Start node. */
   entryNodeId?: string;
   onlyRows?: { loopNodeId: string; rows: number[] };
 }
 
-/** A run of `flow` with the suites and requests as they are now, on `env`. */
 export function flowJob(flow: Flow, env: Environment | null, { entryNodeId, onlyRows }: FlowRunOptions = {}): RunJob<"flow"> {
   const { suites, findRequest } = readFlowItems();
   const environment = captureRunEnvironment(env);

@@ -21,14 +21,12 @@ export interface SuiteView extends RunEnvironment {
   startedAt: number;
   finishedAt?: number;
   end?: SuiteRunEnd;
-  /** Set once the run is saved. */
   runId?: string;
   saveError?: string;
 }
 
 export const suiteItem = (suiteId: string) => `suite:${suiteId}`;
 
-/** A run of `suite` as it is now, on `env`. */
 export function suiteJob(source: TestSuite, env: Environment | null): RunJob<"suite"> {
   const suite = structuredClone(source);
   const csv = suite.data ? parseCsv(suite.data.text) : null;

@@ -144,7 +144,6 @@ export function csvJob(plan: CsvPlan, env: Environment | null, scriptVars: Vars)
       );
       secretsNow();
       Object.assign(live, { running: false, end: how, runError: error, finishedAt: Date.now() } satisfies Partial<CsvView>);
-      // The run is over whether or not saving it works.
       end(now());
       try {
         await writer.finish(csvRecord(buildRun(input(how, error))).head);
