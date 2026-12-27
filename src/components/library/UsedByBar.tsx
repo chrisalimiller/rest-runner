@@ -26,6 +26,7 @@ export const UsedByBar = memo(function UsedByBar({ uses, projectCount, disabled 
 
   const close = (restoreFocus = false) => {
     setOpen(false);
+    setPos(null);
     if (restoreFocus) window.setTimeout(() => triggerRef.current?.focus(), 0);
   };
 
@@ -49,9 +50,14 @@ export const UsedByBar = memo(function UsedByBar({ uses, projectCount, disabled 
     return () => window.removeEventListener("resize", place);
   }, [open, uses]);
 
+  // The panel cannot take focus while it is still hidden, waiting to be placed.
+  const placed = pos !== null;
+  useEffect(() => {
+    if (open && placed) panelRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  }, [open, placed]);
+
   useEffect(() => {
     if (!open) return;
-    panelRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
     const onDown = (e: MouseEvent) => {
       if (!panelRef.current?.contains(e.target as Node) && !triggerRef.current?.contains(e.target as Node)) close(false);
     };

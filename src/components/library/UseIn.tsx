@@ -63,6 +63,7 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
 
   const close = (restoreFocus = false) => {
     setOpen(false);
+    setPos(null);
     setQuery("");
     setPickFlow(null);
     if (restoreFocus) window.setTimeout(() => triggerRef.current?.focus(), 0);
@@ -100,13 +101,15 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
   }, [open]);
 
   // Move focus to the first button (or search input) when opening or changing view.
+  // The panel cannot take focus while it is still hidden, waiting to be placed.
+  const placed = pos !== null;
   useEffect(() => {
-    if (!open) return;
+    if (!open || !placed) return;
     const target = pickFlow
       ? panelRef.current?.querySelector<HTMLElement>(".use-in-list button")
       : panelRef.current?.querySelector<HTMLElement>("input, .use-in-list button");
     target?.focus();
-  }, [open, pickFlow]);
+  }, [open, placed, pickFlow]);
 
   const projectNames = useMemo(() => new Map(library.projects.map((p) => [p.id, p.name])), [library.projects]);
   const showProjects = library.projects.length > 1;

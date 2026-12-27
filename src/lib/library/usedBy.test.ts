@@ -245,6 +245,13 @@ describe("usedBy", () => {
     expect(warning).toContain('show "Request missing"');
   });
 
+  it("agrees in number when one step or call is left without its request", () => {
+    const one = { suites: 0, cases: 0, flows: 1, steps: 1, tools: 0, calls: 0, csvRuns: 0 };
+    const uses = { ...usedByAny(makeFixture().library, []), counts: one };
+    expect(formatDeleteUsedWarning(uses)).toContain('the flow step shows "Request missing"');
+    expect(formatDeleteUsedWarning({ ...uses, counts: { ...one, tools: 1, calls: 1 } })).toContain('the flow step and the tool call show "Request missing"');
+  });
+
   it("formats follow hints with proper singular and plural", () => {
     expect(formatFollowHint({ suites: 1, flows: 1, tools: 0, csvRuns: 1 })).toBe("Edit it here and the suite and flow follow.");
     expect(formatFollowHint({ suites: 1, flows: 0, tools: 0, csvRuns: 0 })).toBe("Edit it here and the suite follows.");

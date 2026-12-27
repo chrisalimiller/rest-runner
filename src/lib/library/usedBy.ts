@@ -660,13 +660,12 @@ export function formatDeleteUsedWarning(uses: RequestUses): string {
         : `${uses.counts.cases} test cases keep their own copy.`,
     );
   }
+  const { steps, calls } = uses.counts;
   const missing: string[] = [];
-  if (uses.counts.flows > 0) missing.push(uses.counts.flows === 1 ? "the flow's step" : "flow steps");
-  if (uses.counts.tools > 0) missing.push(uses.counts.tools === 1 ? "the tool's calls" : "tool calls");
+  if (steps > 0) missing.push(steps === 1 ? "the flow step" : "the flow steps");
+  if (calls > 0) missing.push(calls === 1 ? "the tool call" : "the tool calls");
   if (missing.length > 0) {
-    const subject = missing.join(" and ");
-    const cap = subject[0].toUpperCase() + subject.slice(1);
-    sentences.push(`After deleting, ${cap.toLowerCase()} show "Request missing" until you pick another request.`);
+    sentences.push(`After deleting, ${missing.join(" and ")} ${steps + calls === 1 ? "shows" : "show"} "Request missing" until you pick another request.`);
   }
   return sentences.join(" ");
 }
