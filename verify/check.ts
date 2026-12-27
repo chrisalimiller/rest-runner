@@ -85,6 +85,12 @@ export class App {
     // One of them is always there, once the page is.
     await expect(this.page.locator(Object.values(editors).join(", ")).filter({ visible: true }).first()).toBeVisible();
     if (await editor.first().isVisible()) return;
+    // In a narrow window the open sidebar lies over the tabs.
+    const scrim = this.page.locator(".side-scrim");
+    if (await scrim.isVisible()) {
+      await this.page.keyboard.press("Control+b");
+      await expect(scrim).toHaveCount(0);
+    }
     const last = tabs.locator(`[data-tab-id="${this.lastTab.get(kind)}"]`);
     const tab = (await last.count()) > 0 ? last : tabs.locator(kind === "request" ? '[data-tab-id]:not([data-tab-id*=":"])' : `[data-tab-id^="${kind}:"]`).first();
     if ((await tabs.count()) > 0 && (await tab.count()) > 0) await tab.click();
