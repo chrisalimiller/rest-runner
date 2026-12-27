@@ -249,3 +249,12 @@ describe("names that could not be read back", () => {
     expect(Object.prototype.hasOwnProperty.call(found.vars, name)).toBe(true);
   });
 });
+
+describe("large numbers", () => {
+  const read = (body: string) => evaluateKeeps([{ id: "k", name: "id", path: "$.id" }], { status: 200, statusText: "", headers: [], body, sizeBytes: body.length, durationMs: 1 });
+  it("fails rather than keeping a rounded id", () => {
+    expect(read('{"id":12345678901234567890}')).toEqual({ ok: false, reason: "id has more digits than the app can keep" });
+    expect(read('{"id":9007199254740991}')).toMatchObject({ ok: true, kept: [{ value: "9007199254740991" }] });
+    expect(read('{"id":"12345678901234567890"}')).toMatchObject({ ok: true, kept: [{ value: "12345678901234567890" }] });
+  });
+});

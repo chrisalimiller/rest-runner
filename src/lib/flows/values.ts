@@ -290,6 +290,8 @@ export function evaluateKeeps(keeps: readonly Keep[], response: ResponseResult |
     if (Array.isArray(value)) return { ok: false, reason: `${label}${detail} is a list, not a single value` };
     if (typeof value === "object") return { ok: false, reason: `${label}${detail} is an object, not a single value` };
     if (typeof value === "number" && !Number.isFinite(value)) return { ok: false, reason: `${label}${detail} is not a usable number` };
+    // JSON.parse has rounded such a number already, so the next request would send another one.
+    if (typeof value === "number" && Number.isInteger(value) && !Number.isSafeInteger(value)) return { ok: false, reason: `${label}${detail} has more digits than the app can keep` };
     kept.push({ id: keep.id, name, path: rawPath, value: typeof value === "string" ? value : String(value) });
   }
   return { ok: true, kept };
