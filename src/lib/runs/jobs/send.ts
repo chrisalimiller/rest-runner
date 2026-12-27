@@ -23,6 +23,8 @@ export interface SendAnswer {
   /** Script variables after the scripts ran, and what they changed. Missing for a send that was stopped before its answer. */
   vars?: Vars;
   changes?: VarChange[];
+  /** What the placeholders were filled from: the environment and the variables after the pre-request script. */
+  used: Vars;
 }
 
 export const sendItem = (tabId: string) => `send:${tabId}`;
@@ -61,7 +63,7 @@ export function sendJob(tabId: string, source: RequestDef, env: Environment | nu
       };
       const entry = historyEntry(id, def, outcome, environment, { pre: scripted?.preScript, post: scripted?.postScript });
       const context = { environment: values, credentials: sentCredentials([def, outcome.request]) };
-      onAnswer({ outcome, entry, context, vars: scripted?.vars, changes: scripted?.changes });
+      onAnswer({ outcome, entry, context, vars: scripted?.vars, changes: scripted?.changes, used: { ...envVars, ...(scripted?.preScript?.vars ?? start) } });
       end(view);
       const ok = await saveSend(entry, context).then(() => true, () => false);
       onSaved(entry, ok);

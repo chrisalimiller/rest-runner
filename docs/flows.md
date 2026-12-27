@@ -1,18 +1,35 @@
 # Flows
 
-A **flow** chains your saved work into one run. You place **steps** (nodes) on a canvas and wire them together. Each step runs a test case, a whole suite or a saved request, or controls what happens next. A flow runs inside the open app, when you press **Run** or when one of its [schedules](#schedules) comes due. Run uses the app's selected environment; each schedule uses the environment pinned on its Schedule step. A run keeps the environment it started with, even if you switch while it runs.
+A **flow** chains your saved work into one run. You build it as a list of **steps**, or place the steps on a canvas and wire them together. Each step runs a test case, a whole suite or a saved request, or controls what happens next. A flow runs inside the open app, when you press **Run** or when one of its [schedules](#schedules) comes due. Run uses the app's selected environment; each schedule uses the environment pinned on its Schedule step. A run keeps the environment it started with, even if you switch while it runs.
 
 ## The flow window
 
 Flows are in the [Library](getting-started.md#the-library), by project, and open in a tab. **+ New** and then **Flow** in the sidebar makes one. A flow with a schedule shows in the sidebar when it runs next, and the last run it skipped.
 
-- **The flow:** the flow's name and description (edit in place), a **schedule chip** (see [Schedules](#schedules)), undo and redo buttons, a ⋯ menu with **Export**, **Duplicate** and **Delete flow**, and **Run** (**Stop** while running). Under that, the **step bar**, then the **canvas**.
-- **Right:** the settings of the selected step. With nothing selected: anything that stops the flow from running, then the live run or the latest run.
+- **The flow:** the flow's name and description (edit in place), a **schedule chip** (see [Schedules](#schedules)), undo and redo buttons, a ⋯ menu with **Export**, **Duplicate** and **Delete flow**, and **Run** (**Stop** while running). The **Steps | Map** switch chooses between the [list of steps](#steps-view) and the canvas. Each flow remembers your choice. On the Map are the **step bar** and the **canvas**.
+- **Right:** on the Map, the settings of the selected step. In Steps, [what the step did](#the-panel-of-a-step). With nothing selected: anything that stops the flow from running, then the live run or the latest run.
 - **Top bar:** the environment switch is the one selection the whole app uses.
 
 Flows are saved automatically as you edit. A running flow carries on when you open something else.
 
-## Building a flow
+## Steps view
+
+Steps shows the flow as a list that reads like sentences, such as **Send Echo a GET with name set to {{name}}**. Steps and Map are two views of the same flow. Undo and redo work across both.
+
+- **Add a step:** type in **What happens next?** at the end of the list. Pick a saved request, a suite or a kind of step, then press **Enter**. The **+** between two steps and **+ Add step** inside a side add a step there.
+- **Change a value:** click it. The editor opens in place. The flow changes only when the value is complete and valid. **Done** or a click elsewhere keeps the change. **Esc** puts the step back.
+- **More:** the ⋯ menu of a step keeps a value, sets a value, adds a check or a retry, moves or deletes the step, and wraps it in an If or a Loop. **All step settings** opens the same settings as on the Map.
+- **Sides:** an If, a Parallel, a loop and a step with a failed path show their sides one under the other. A link at the end of a failed path says whether it ends there or goes on to the next step.
+- **Names:** a name you gave a step on the Map shows after its sentence.
+- **While the flow runs** the list shows which step is running. Nothing can be changed until it ends.
+
+Some flows do not fit in a list, for example when two paths cross. Such a flow opens on the Map. Its Steps view is an outline you can only read, with the reason on top.
+
+### The panel of a step
+
+Choose a step to see what went in, what was sent and what came back in the run on screen. Before the step has run, the first part is called **What will go in**. **Send just this step** sends that one request with the values of the run, in the environment **Run** would use. It asks first on production. **Stop** gives up on a send that has no answer.
+
+## Building a flow on the Map
 
 - **Add a step already wired:** point at an output dot on a step (or tab to it) and click the **+** next to it. A small list opens, grouped as Run, Logic and Utility, with type-to-filter (Enter takes the first match). The new step lands 260 px to the right (lower down if that spot is taken), is wired from that output and is selected. The **+** shows on outputs that have no wire yet, and on Parallel's branches. In a new flow, the **+** next to Start is highlighted.
 - **The palette** is the rail on the left of the canvas, grouped Triggers (Start, Schedule), Run (Run case, Run suite, Run request), Logic (If, Parallel, Join, Loop over CSV, End row) and Utility (Wait, Set variable, Sticky note). **Click** an item to add it to the right of the selected step, wired from its first free output; with nothing selected it goes next to the last step. **Drag** it onto the canvas to place it yourself.
@@ -32,7 +49,7 @@ A red **!** on a step means the flow can't run until it is fixed (for example, a
 
 ## Running
 
-Press **Run**. The right-hand panel switches to the live run even if a step was selected, and the header shows **Running · Loop row 2 of 3 · 8.1 s** (the loop part only inside a Loop over CSV) next to **Stop**. The wire the run just took animates and the step running now has a pulsing outline. A step that ran more than once shows **2 runs**; hover for the explanation. If you select a step while the flow runs, its settings are read-only until the run ends (a banner says so). The run begins at **Start** (or, in a flow with no Start and one Schedule, at the Schedule) and the step running now shows a spinner. Finished steps turn green or red, and the right-hand panel lists every step with its result, time and the wire it took. Click a step there for its notes, tries, the case and check counts, and the variables it changed. **Show on canvas** finds the step.
+Press **Run**. The right-hand panel switches to the live run even if a step was selected, and the header shows **Running · Loop row 2 of 3 · 8.1 s** (the loop part only inside a Loop over CSV) next to **Stop**. The wire the run just took animates and the step running now has a pulsing outline. A step that ran more than once shows **2 runs**; hover for the explanation. If you select a step while the flow runs, its settings are read-only until the run ends (a banner says so). The run begins at **Start** (or, in a flow with no Start and one Schedule, at the Schedule) and the step running now shows a spinner. Finished steps turn green or red, and the right-hand panel lists every step with its result, time and the wire it took. Click a step there for its notes, tries, the case and check counts, and the variables it changed. **Show in the flow** finds the step.
 
 If the flow has warnings, **Run** says so (**Run · 1 warning**). Steps with a warning have an amber outline and a tooltip with the text. When a step is selected, the warning list is hidden behind its settings, so an amber **⚠ 1 warning** chip next to the buttons brings the list back.
 
@@ -186,7 +203,7 @@ Open a run from **Earlier runs** or from Runs (or **Open report** after a run) t
 - **Run log:** every message from the run, with times.
 - **Steps:** one line per step in the order they started, with the Parallel branch or CSV row where it ran. **Failed** shows only the failed steps. Click a step for its notes, tries and variables.
 - **Open full report** on a Run step opens its whole test report, with every case, check, request and response. **← Back to the flow run** returns.
-- **Show on canvas** shows the flow **as it was when it ran**, read-only, with each step's result. **Back to editing** returns to the flow.
+- **Show in the flow** shows the flow **as it was when it ran**, read-only, with each step's result. **Back to editing** returns to the flow.
 - **Export HTML report** saves one file you can open in any browser: the summary, the run log, every step, and each Run step's full test report inside it. It has a search box and a "failed only" filter, and needs no internet.
 - **Export captured values CSV** (shown only when a loop captured values) saves one line per row of each loop execution: `loop_run`, `loop_name`, `branch`, `outer_row`, `row`, `row_result`, `row_reason`, then `<name>` and `<name> status` for each column. JSON null is a blank value with status `null`. The step CSV below is unchanged. The HTML report's Rows tables and the Rows view carry the same columns.
 - **Export CSV report** saves one line per step, plus one line per case result inside each Run step (the step's columns repeat on those lines, so the file filters well in Excel).

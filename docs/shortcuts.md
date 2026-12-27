@@ -13,7 +13,7 @@ It searches these groups in one list:
 | **History** | A sent request, with its response, as a sample. A **Clear history** button sits at the bottom of Quick open while the group is listed |
 | **Suites** | The suite, in a tab |
 | **Test cases** | The case, inside its suite |
-| **Flows** | The flow on its canvas |
+| **Flows** | The flow, as steps or on its canvas |
 | **Tools** | The tool ([Tools](tools.md)) |
 | **Runs** | One of the newest 500 CSV runs, suite runs, flow runs and lookups, on the [Runs](getting-started.md#runs) page |
 
@@ -79,6 +79,18 @@ Quick open is also a command palette. Type `>` first (as in VS Code) to see only
 | `↑` / `↓` in the run explorer | Previous or next call |
 | `Esc` | Close Quick open, menus and dialogs. Focus goes back to what you were on, or to the URL box if that is gone |
 | `Tab` (first stop with a request open) | **Skip to the URL box**: press Enter to jump past the top bar and sidebar. In Quick open, `↑` `↓` move through the results and `Tab` leaves the list |
+
+### Steps of a flow
+
+These work when a step of the [Steps view](flows.md#steps-view) has focus.
+
+| Shortcut | What it does |
+| --- | --- |
+| `↑` / `↓` | Go to the step above or below |
+| `Alt + ↑` / `Alt + ↓` | Move the step up or down |
+| `Enter` / `Space` | Choose the step |
+| `Delete` / `Backspace` | Delete the step |
+| `←` / `→` on the **Steps \| Map** switch | Change the view |
 
 ### Tabs
 
