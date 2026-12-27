@@ -12,6 +12,9 @@ interface Props {
   envName?: string;
   /** The whole history, for the "what changed since the previous send" tooltips. */
   history: HistoryEntry[];
+  /** More sends exist in the 30-day window than are loaded so far. */
+  hasMore?: boolean;
+  onShowMore?: () => void;
   onOpen: (item: EarlierSend) => void;
 }
 
@@ -21,7 +24,7 @@ const idOf = (item: EarlierSend) => (item.kind === "send" ? item.entry.id : item
  * The pill at the end of the response status field: "Latest ▾" or "11m ago ▾". Opens a listbox of this request's
  * earlier sends and batch runs, built like the method dropdown at the other end of the URL bar.
  */
-export function EarlierSendsSelect({ items, currentId, envName, history, onOpen }: Props) {
+export function EarlierSendsSelect({ items, currentId, envName, history, hasMore, onShowMore, onOpen }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -50,8 +53,21 @@ export function EarlierSendsSelect({ items, currentId, envName, history, onOpen 
   if (items.length === 0) return null;
 
   const current = items.findIndex((it) => it.kind === "send" && it.entry.id === currentId);
-  const text = current === 0 ? "Latest" : current > 0 ? whenLabel(items[current].at, now) : `${items.length} earlier`;
+  const text = current === 0 ? "Latest" : current > 0 ? whenLabel(items[current].at, now) : `${items.length}${hasMore ? "+" : ""} earlier`;
   const dotTone = current >= 0 ? earlierSendTone(items[current]) : earlierSendTone(items[0]);
+
+  const prevSendById = new Map<string, HistoryEntry>();
+  if (open) {
+    const seen = new Map<string, HistoryEntry>();
+    for (let i = history.length - 1; i >= 0; i--) {
+      const h = history[i];
+      const reqId = h.def?.id;
+      if (!reqId) continue;
+      const prev = seen.get(reqId);
+      if (prev) prevSendById.set(h.id, prev);
+      seen.set(reqId, h);
+    }
+  }
 
   const show = () => {
     setActive(Math.max(0, current));
@@ -113,7 +129,11 @@ export function EarlierSendsSelect({ items, currentId, envName, history, onOpen 
               role="option"
               aria-selected={i === current}
               className={`earlier-option ${i === active ? "active" : ""} ${i === current ? "current" : ""}`}
-              title={item.kind === "send" ? sendTooltip(item.entry, history) : `Open the batch run from ${item.run.csvName}`}
+              title={
+                item.kind === "send"
+                  ? sendTooltip(item.entry, prevSendById.has(item.entry.id) ? [item.entry, prevSendById.get(item.entry.id)!] : [item.entry])
+                  : `Open the batch run from ${item.run.csvName}`
+              }
               onMouseEnter={() => setActive(i)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(i)}
@@ -123,6 +143,16 @@ export function EarlierSendsSelect({ items, currentId, envName, history, onOpen 
               {i === 0 && <span className="earlier-option-tag">Latest</span>}
             </div>
           ))}
+          {hasMore && onShowMore && (
+            <button
+              type="button"
+              className="earlier-more"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onShowMore}
+            >
+              Show older sends
+            </button>
+          )}
         </ExitDiv>
       )}
     </div>

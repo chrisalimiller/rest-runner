@@ -9,6 +9,8 @@ import type { HistoryEntry } from "./types";
 
 /** How many sends the History lists show. Older ones are under Earlier sends of their request. */
 export const MAX_HISTORY = 50;
+/** How many sends of one request Earlier sends loads at a time. */
+export const EARLIER_SENDS_PAGE = 500;
 
 /** What a list needs of a send. The answer and the script output are read when it is opened. */
 function rowOf({ response: _r, preScript: _pre, postScript: _post, ...entry }: HistoryEntry): HistoryEntry {
@@ -25,7 +27,7 @@ const rows = async (list: string, limit?: number) => (await listListings(list, l
 export const listSends = () => rows("send", MAX_HISTORY);
 
 /** The sends of one request as far back as they are kept, newest first. */
-export const listSendsOf = (requestId: string) => rows(`request:${requestId}`).then((all) => all.filter((e) => e.sentAt));
+export const listSendsOf = (requestId: string, limit = EARLIER_SENDS_PAGE) => rows(`request:${requestId}`, limit).then((all) => all.filter((e) => e.sentAt));
 
 export async function getSend(id: string): Promise<HistoryEntry | undefined> {
   const saved = await readRun(id);

@@ -74,7 +74,7 @@ import { sendItem, sendJob, type SendAnswer } from "./lib/runs/jobs/send";
 import { onRunSaved, runSaved, stop, watch } from "./lib/runs/registry";
 import { onRunsRemoved } from "./lib/runs/runStore";
 import { startRun } from "./lib/runs/startRun";
-import { clearSends, getSend, listSends, listSendsOf, MAX_HISTORY, moveHistory, saveSend } from "./lib/sendStore";
+import { clearSends, EARLIER_SENDS_PAGE, getSend, listSends, listSendsOf, MAX_HISTORY, moveHistory, saveSend } from "./lib/sendStore";
 import { csvPlaceholderMarkers } from "./lib/batchContext";
 import { maskSentUrl, requestTarget, resolvedUrl, type RequestTarget } from "./lib/requestSummary";
 import { certificatesForExport } from "./lib/certificatesFile";
@@ -324,7 +324,8 @@ export default function App({ active = true, shell, command }: Props) {
   runtimeRef.current = runtime;
   /** Sends that are not in the store yet, by id, and whether saving one failed. */
   const unsavedSends = useRef(new Map<string, { entry: HistoryEntry; context?: SendAnswer["context"]; failed?: true }>());
-  const [sendsOf, setSendsOf] = useState<{ requestId: string; list: HistoryEntry[] }>({ requestId: "", list: [] });
+  const [sendsOf, setSendsOf] = useState<{ requestId: string; list: HistoryEntry[]; hasMore: boolean }>({ requestId: "", list: [], hasMore: false });
+  const [sendsLimit, setSendsLimit] = useState(EARLIER_SENDS_PAGE);
   const [scriptState, setScriptState] = useState(() => initScriptVars(load<Vars>(SCRIPT_VARS_KEY, {}, isStringRecord)));
   const scriptRef = useRef(scriptState);
   const scriptVars = scriptState.vars;
@@ -481,11 +482,15 @@ export default function App({ active = true, shell, command }: Props) {
   const sendVars = useMemo(() => ({ ...envVars, ...scriptVars }), [envVars, scriptVars]);
   const located = useMemo(() => locate(collections, def.id), [collections, def.id]);
   const savedVersion = savedVersionOf(def, collections);
+  useEffect(() => setSendsLimit(EARLIER_SENDS_PAGE), [def.id]);
   useEffect(() => {
     let live = true;
-    listSendsOf(def.id).then((list) => live && setSendsOf({ requestId: def.id, list }), () => {});
+    listSendsOf(def.id, sendsLimit + 1).then(
+      (list) => live && setSendsOf({ requestId: def.id, list: list.slice(0, sendsLimit), hasMore: list.length > sendsLimit }),
+      () => {},
+    );
     return () => void (live = false);
-  }, [def.id, history]);
+  }, [def.id, history, sendsLimit]);
   const isDirty = !savedVersion || JSON.stringify(savedVersion) !== JSON.stringify(def);
   const crumbs =
     located?.kind === "request" || located?.kind === "example"
@@ -1521,7 +1526,9 @@ export default function App({ active = true, shell, command }: Props) {
     ) : undefined;
   // The store's are complete for this request. One of this session may not be in it yet.
   const olderSends = sendsOf.requestId === def.id ? sendsOf.list : [];
-  const requestSends = [...history.filter((h) => !olderSends.some((o) => o.id === h.id)), ...olderSends];
+  const olderIds = new Set(olderSends.map((o) => o.id));
+  const requestSends = [...history.filter((h) => !olderIds.has(h.id)), ...olderSends];
+  const moreSends = sendsOf.requestId === def.id && sendsOf.hasMore;
   const sends = earlierSends(requestSends, runs.filter((r) => !runDelete.hidden.has(r.id)), def);
   const openBatch = () => {
     // A batch belongs to its tab, so the tab must not be replaced as a preview.
@@ -1856,6 +1863,8 @@ export default function App({ active = true, shell, command }: Props) {
                     currentId={shownHistoryId}
                     envName={activeEnv?.name}
                     history={requestSends}
+                    hasMore={moreSends}
+                    onShowMore={() => setSendsLimit((n) => n + EARLIER_SENDS_PAGE)}
                     onOpen={(item) => (item.kind === "send" ? void openSend(item.entry) : setOpenRun(item.run.id))}
                   />
                 ) : undefined
