@@ -285,7 +285,8 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
   const normalizedQuery = query.trim().toLowerCase();
 
   const visibleSaved = useMemo(
-    () => pages.filter((r) => matchesFilter(r, filter) && matchesQuery(r, normalizedQuery)),
+    // A run that goes on has its own row under Running. Its saved record says only how it began.
+    () => pages.filter((r) => r.summary.state.at !== "running" && matchesFilter(r, filter) && matchesQuery(r, normalizedQuery)),
     [pages, filter, normalizedQuery],
   );
 

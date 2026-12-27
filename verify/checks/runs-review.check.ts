@@ -1,117 +1,150 @@
-// Saved runs from the review: a keychain that does not answer, Clear by keyboard, and Undo of Clear while a run is saved.
-import type { App } from "../check";
-import { assertion, expect, suite, test, testCase, type Seed } from "../check";
-import { asWindows, everySection } from "../desktop";
+// Runs page, found in review: what a running run, a filter, a secret added later and Undo do to the list and the panel.
+import { environments, expect, suite, test, testCase, type App } from "../check";
 import { copyRun } from "../runs";
 
-const smoke = suite("smoke", "Smoke", [testCase("people", "People answer", "{{baseUrl}}/people", [assertion("ok", "status", "", "eq", "200")])]);
-const seed: Seed = { section: "testing", suites: [smoke], more: { "test-open-suite": "smoke" } };
-const rows = (app: App) => app.root.locator(".run-row");
-const openReport = (app: App) => app.root.getByRole("complementary", { name: "Last run" }).getByRole("button", { name: /Open report/ });
-async function runSuite(app: App) {
-  await app.root.getByRole("button", { name: "Run suite" }).click();
-  await expect(openReport(app)).toBeVisible();
-}
-const settings = async (app: App) => {
-  await app.page.getByRole("button", { name: "Settings and about" }).press("Enter");
-  return app.page.getByRole("region", { name: "Saved runs" });
+const openRuns = async (app: App) => {
+  await app.page.locator("footer").getByRole("button", { name: /^Runs/ }).click();
+  await expect(app.root.getByRole("toolbar", { name: "Filter runs" })).toBeVisible();
 };
+const filter = (app: App, name: string | RegExp) => app.root.getByRole("toolbar", { name: "Filter runs" }).getByRole("button", { name, exact: typeof name === "string" });
 
-// Requests go through the desktop's own sender, which answers nothing here, so these runs fail. They must be saved all the same.
-test("a flow is saved and can run again while the keychain does not answer", async ({ app }) => {
-  await asWindows(app.page, { reads: "wait" });
-  await app.open(everySection({ section: "flows" }));
-  const run = app.root.getByRole("button", { name: "Run", exact: true });
-  for (const count of [1, 2]) {
-    await run.click();
-    await expect(rows(app)).toHaveCount(count);
+async function csv(app: App, rows: number) {
+  await app.page.getByText("Get person", { exact: true }).first().click();
+  await app.command("Run with CSV");
+  await app.root.locator(".batch input[type=file]").setInputFiles({ name: "p.csv", mimeType: "text/csv", buffer: Buffer.from(["id", ...Array.from({ length: rows }, (_, i) => i + 1)].join("\n")) });
+  await app.root.getByRole("button", { name: /^Run \d+ requests?$/ }).click();
+}
+
+test("a running CSV run is in the list once, and Re-run under Failed keeps its Stop", async ({ app, api }) => {
+  test.setTimeout(90_000);
+  let slow = 0;
+  api.on("GET /local/people/1", () => ({ status: 500, json: { error: "x" }, delayMs: slow }));
+  for (let i = 2; i <= 12; i++) api.on(`GET /local/people/${i}`, () => ({ status: 500, json: { error: "x" }, delayMs: slow }));
+  await app.open();
+  slow = 4000;
+  await csv(app, 12);
+  await app.page.waitForTimeout(5000); // past the first save of the running run
+  await openRuns(app);
+  await expect.soft(app.root.locator(".runs-row"), "one row for one run").toHaveCount(1);
+  await expect(app.root.locator(".runs-row-stop")).toHaveCount(0, { timeout: 30_000 });
+  await app.page.waitForTimeout(1000);
+  await filter(app, "Failed").click();
+  await app.root.locator(".runs-row").first().click();
+  await app.root.locator(".runs-rerun-btn").click();
+  await app.page.waitForTimeout(1500);
+  await expect.soft(app.root.locator(".runs-panel").getByRole("button", { name: "Stop run" }), "the re-run can be stopped").toBeVisible();
+  await app.shot("rerun-under-failed");
+});
+
+test("a value made secret after the run is masked in the list, the panel and search", async ({ app, api }) => {
+  api.on("GET /local/people", { status: 404, json: { error: "no hush-value-123456 here" } });
+  await app.open({ collections: [{ id: "c", name: "People", items: [{ kind: "request", id: "list-people", request: { id: "list-people", name: "List hush-value-123456", method: "GET", url: "{{baseUrl}}/people", params: [], headers: [], bodyType: "none", body: "", formBody: [], auth: { type: "none" } }, examples: [] }] }] as never });
+  await app.page.getByText("List hush-value-123456", { exact: true }).first().click();
+  await app.root.getByRole("button", { name: /^Send/ }).click();
+  await app.page.waitForTimeout(400);
+  await openRuns(app);
+  await expect(app.root.locator(".runs-row")).toContainText("hush-value-123456");
+  await app.page.locator('footer button[title^="Variables"]').click();
+  await app.page.getByRole("button", { name: "+ Add variable" }).click();
+  await app.page.getByRole("textbox", { name: "Variable name" }).fill("token");
+  await app.page.getByRole("checkbox", { name: "Secret" }).check();
+  await app.page.getByLabel("Variable value").fill("hush-value-123456");
+  await app.page.getByLabel("Variable value").press("Enter");
+  await app.page.waitForTimeout(500);
+  await expect.soft(app.root.locator(".runs-list-scroll"), "at once").not.toContainText("hush-value-123456");
+  await expect.soft(app.root.locator(".runs-panel"), "at once").not.toContainText("hush-value-123456");
+  await app.page.waitForTimeout(12_000); // the stored runs are masked again after 10 s
+  await app.root.getByRole("searchbox", { name: "Search runs" }).fill("hush-value");
+  await app.page.waitForTimeout(500);
+  await expect.soft(app.root.locator(".runs-row"), "after the stored runs were masked").toHaveCount(0);
+  await app.root.getByRole("searchbox", { name: "Search runs" }).fill("");
+  await app.shot("secret-later");
+  await expect.soft(app.root.locator(".runs-list-scroll")).not.toContainText("hush-value-123456");
+  await expect.soft(app.root.locator(".runs-panel")).not.toContainText("hush-value-123456");
+});
+
+test("Undo keeps the older pages, and Delete and Stop leave the keyboard somewhere", async ({ app, api }) => {
+  api.on("GET /local/people", { status: 200, json: [1] });
+  await app.open();
+  await app.page.getByText("List people", { exact: true }).first().click();
+  await app.root.getByRole("button", { name: /^Send/ }).click();
+  await app.page.waitForTimeout(400);
+  await copyRun(app.page, { count: 1200 });
+  await app.start();
+  await openRuns(app);
+  const box = app.root.locator(".runs-list-scroll");
+  for (let i = 0; i < 4; i++) {
+    await box.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await app.page.waitForTimeout(600);
   }
-  await app.shot("flow-silent-keychain");
-  await app.page.evaluate(() => (window as unknown as { __finishReads(): void }).__finishReads());
-  await run.click();
-  await expect(rows(app)).toHaveCount(3);
+  const before = await box.evaluate((el) => el.scrollHeight);
+  await box.evaluate((el) => (el.scrollTop = 1100 * 40));
+  await app.page.waitForTimeout(200);
+  const row = app.root.locator(".runs-row").nth(14);
+  const id = await row.getAttribute("data-run-id");
+  await row.click();
+  const del = app.root.locator(".runs-panel").getByRole("button", { name: "Delete" });
+  await del.focus();
+  await app.page.keyboard.press("Enter");
+  await app.page.waitForTimeout(600);
+  expect.soft(await app.page.evaluate(() => document.activeElement?.tagName), "focus after Delete").not.toBe("BODY");
+  await app.page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+  await app.page.waitForTimeout(1000);
+  expect.soft(await box.evaluate((el) => el.scrollHeight), "rows still loaded after Undo").toBeGreaterThanOrEqual(before - 80);
+  await expect.soft(app.root.locator(`[data-run-id="${id}"]`), "the restored run is there").toHaveCount(1);
 });
 
-test("a suite run outlives a restart when the keychain never answered", async ({ app }) => {
-  await asWindows(app.page, { reads: "wait" });
-  await app.open(everySection({ section: "testing" }));
-  await runSuite(app);
-  await app.start();
-  await expect(rows(app)).toHaveCount(1);
-});
-
-test("deleting a flow run says that its suite results in Testing go too, with Undo", async ({ app, api }) => {
-  api.on("GET /local/people", { json: [] });
-  const flow = (id: string, name: string, steps: object[]) => ({ id, name, description: "", nodes: [{ id: "start", type: "start", position: { x: 0, y: 0 } }, ...steps], edges: steps.length ? [{ id: "e", source: "start", sourceHandle: "next", target: "s" }] : [] });
-  const flows = [flow("with", "With a suite", [{ id: "s", type: "run-suite", position: { x: 340, y: 160 }, suiteId: "smoke", retry: { times: 0, delayMs: 0 } }])];
-  await app.open({ ...seed, section: "flows", flows: flows as Seed["flows"], more: { ...seed.more, "flow-open": "with" } });
-  const lists = () => app.page.evaluate(() => new Promise<number>((done) => {
-    const open = indexedDB.open("rest-runner-runs");
-    open.onsuccess = () => {
-      const count = open.result.transaction("listings").objectStore("listings").count();
-      count.onsuccess = () => (open.result.close(), done(count.result));
+test("more than 500 pinned runs are all reachable, and Stop in the list keeps the focus", async ({ app, api }) => {
+  api.on("GET /local/people", { status: 200, json: [1] });
+  for (let i = 1; i <= 8; i++) api.on(`GET /local/people/${i}`, { status: 200, json: { i }, delayMs: 900 });
+  await app.open();
+  await app.page.getByText("List people", { exact: true }).first().click();
+  await app.root.getByRole("button", { name: /^Send/ }).click();
+  await app.page.waitForTimeout(400);
+  await copyRun(app.page, { count: 700 });
+  await app.page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((res) => (indexedDB.open("rest-runner-runs").onsuccess = (e) => res((e.target as IDBOpenDBRequest).result)));
+    const tx = db.transaction("runs", "readwrite");
+    tx.objectStore("runs").openCursor().onsuccess = (e) => {
+      const c = (e.target as IDBRequest<IDBCursorWithValue | null>).result;
+      if (!c) return;
+      const { trimAt: _, ...run } = c.value;
+      c.update({ ...run, pinnedAt: run.startedAt });
+      c.continue();
     };
-  }));
-  await app.root.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(rows(app)).toHaveCount(1);
-  expect(await lists()).toBe(2);
-  const remove = async () => {
-    await app.root.getByRole("button", { name: "Open report" }).first().click();
-    await app.root.getByRole("button", { name: "Run actions" }).click();
-    await app.page.getByRole("menuitem", { name: "Delete run" }).click();
-  };
-  await remove();
-  const notice = app.page.getByText("Deleted the flow run and its suite results in Testing");
-  await expect(notice).toBeVisible();
-  await expect(rows(app)).toHaveCount(0);
-  await app.shot("flow-run-deleted");
-  await app.page.locator(".toast-undo").click();
-  await expect(rows(app)).toHaveCount(1);
-  expect(await lists()).toBe(2);
+    await new Promise((res) => (tx.oncomplete = res));
+    db.close();
+  });
+  await app.start();
+  await openRuns(app);
+  await filter(app, /Pinned/).click();
+  await app.page.waitForTimeout(800);
+  expect.soft(await app.root.locator(".runs-list-scroll").evaluate((el) => el.scrollHeight), "701 rows of 40 px").toBeGreaterThan(701 * 40);
+  await app.section("Requests");
+  await csv(app, 8);
+  await openRuns(app);
+  await filter(app, "All").click();
+  const stop = app.root.locator(".runs-row-stop");
+  await stop.focus();
+  await app.page.keyboard.press("Enter");
+  await expect(stop).toHaveCount(0, { timeout: 10_000 });
+  await app.page.waitForTimeout(800);
+  expect.soft(await app.page.evaluate(() => document.activeElement?.tagName), "focus after Stop").not.toBe("BODY");
 });
 
-test("Undo of Clear brings every run back and keeps the one saved meanwhile", async ({ app, api }) => {
-  api.on("GET /local/people", { json: [] });
-  await app.open(seed);
-  await runSuite(app);
-  await copyRun(app.page, { count: 3 });
-  await app.start();
-  const block = await settings(app);
-  await block.getByRole("button", { name: "Clear saved runs" }).click();
-  await app.page.keyboard.press("Escape");
-  await expect(rows(app)).toHaveCount(0);
-  await runSuite(app);
-  await expect(rows(app)).toHaveCount(1);
-  await app.page.getByRole("button", { name: "Undo" }).click();
-  await expect(rows(app)).toHaveCount(5);
-  await app.start();
-  await expect(rows(app)).toHaveCount(5);
-});
-
-test("Clear and its Undo work by keyboard at 900x600, with a name for each value", async ({ app, api }) => {
-  api.on("GET /local/people", { json: [] });
-  await app.page.setViewportSize({ width: 900, height: 600 });
-  await app.open(seed);
-  await runSuite(app);
-  const block = await settings(app);
-  const tabTo = async (name: string) => {
-    const button = app.page.getByRole("button", { name, exact: true });
-    for (let i = 0; i < 30 && !(await button.evaluate((e) => e === document.activeElement)); i++) await app.page.keyboard.press("Tab");
-    await expect(button).toBeFocused();
-    await expect(button).toBeInViewport({ ratio: 1 });
-  };
-  await tabTo("Clear saved runs");
-  await expect(block).toMatchAriaSnapshot(`
-    - region "Saved runs":
-      - button "Clear saved runs"
-      - term: Size in use
-      - definition: /KB in 1 run$/
-      - term: Pinned
-      - definition: 0 B in 0 runs
-  `);
-  await app.page.keyboard.press("Enter");
-  await expect(block).toContainText("0 B in 0 runs");
-  await tabTo("Undo");
-  await app.page.keyboard.press("Enter");
-  await expect(block).toContainText("in 1 run");
+test("nothing is called changed when nothing changed, for each kind", async ({ app, api }) => {
+  api.on("GET /local/people", { status: 200, json: [1] });
+  await app.open({ environments, suites: [suite("s1", "Smoke", [testCase("c1", "List", "{{baseUrl}}/people")])], more: { "test-open-suite": "s1" } });
+  await app.page.getByText("List people", { exact: true }).first().click();
+  await app.root.getByRole("button", { name: /^Send/ }).click();
+  await app.page.waitForTimeout(400);
+  await app.section("Testing");
+  await app.root.getByRole("button", { name: "Run suite" }).click();
+  await app.page.waitForTimeout(800);
+  await openRuns(app);
+  for (const row of await app.root.locator(".runs-row").all()) {
+    await row.click();
+    await expect(app.root.locator(".runs-rerun-btn")).toBeVisible();
+    await expect.soft(app.root.locator(".runs-live-note")).toHaveCount(0);
+  }
 });
