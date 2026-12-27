@@ -7,6 +7,7 @@ import type { Mode } from "./components/shell/TopBar";
 import { FlowsApp } from "./components/flows/FlowsApp";
 import { ToolsApp } from "./components/tools/ToolsApp";
 import { TestingApp } from "./components/testing/TestingApp";
+import { RunsPage } from "./components/runs/RunsPage";
 import { type QuickItem } from "./lib/quickOpen";
 import { buildCommands, type CommandActions, type CommandCtx, type RequestsAction } from "./lib/commands";
 import { ShortcutsDialog } from "./components/shell/ShortcutsDialog";
@@ -75,7 +76,7 @@ function modeFor(item: QuickItem): Mode {
 export default function Root() {
   const [section, setSectionNow] = useState<Mode>(() => {
     const saved = load<string>(SECTION_KEY, "requests");
-    return saved === "testing" || saved === "flows" || saved === "tools" ? saved : "requests";
+    return saved === "testing" || saved === "flows" || saved === "tools" || saved === "runs" ? saved : "requests";
   });
   // Leaving a section with unsaved edits (a tool being built) asks first.
   const sectionRef = useRef(section);
@@ -100,7 +101,7 @@ export default function Root() {
     upgradeEnvironmentStorage();
     return isFirstRun();
   });
-  const [commands, setCommands] = useState<Record<Mode, ShellCommand | null>>({
+  const [commands, setCommands] = useState<Record<StatusSection, ShellCommand | null>>({
     requests: null,
     testing: null,
     flows: null,
@@ -112,10 +113,10 @@ export default function Root() {
   useEffect(startScheduler, []);
   // Opening Testing or Flows counts as looking at its latest run, so the status bar's failure badge goes away.
   const [panelSlot, setPanelSlot] = useState<HTMLElement | null>(null);
-  const unseen = useUnseenRun(section);
+  const unseen = useUnseenRun(section === "runs" ? "requests" : section);
   useSidePanelEscape();
   useEffect(() => {
-    if (unseen) markSectionSeen(section);
+    if (section !== "runs" && unseen) markSectionSeen(section);
   }, [section, unseen]);
 
   const quickOpenRef = useRef(false);
@@ -176,7 +177,7 @@ export default function Root() {
     };
   }, []);
 
-  const send = (mode: Mode, cmd: ShellCommand) =>
+  const send = (mode: StatusSection, cmd: ShellCommand) =>
     setCommands((c) => ({ ...c, [mode]: cmd }));
   const commandActions: CommandActions = {
     setSection,
@@ -300,6 +301,23 @@ export default function Root() {
               command={commands.tools}
             />
           </div>
+          <div className="root-section" hidden={section !== "runs"}>
+            <RunsPage
+              active={section === "runs"}
+              onQuickOpen={shell.onQuickOpen}
+              onEditEnvironments={shell.onEditEnvironments}
+              onOpenItem={(target) => {
+                if (target.kind === "request") shell.onOpenRequest(target.id);
+                else if (target.kind === "suite") shell.onOpenSuite(target.id);
+                else if (target.kind === "flow") shell.onOpenFlow(target.id);
+                else if (target.kind === "flow-run") shell.onOpenFlowRun(target.id);
+                else if (target.kind === "tool") {
+                  setSection("tools");
+                  send("tools", { type: "open", item: { kind: "tool", id: target.id, title: "", detail: "" }, nonce: Date.now(), permanent: true });
+                }
+              }}
+            />
+          </div>
         </div>
         <div className="side-panel-slot" ref={setPanelSlot} />
         <CertificatesPanel section={section} />
@@ -331,7 +349,7 @@ export default function Root() {
               setQuickOpen(false);
               const mode = modeFor(item);
               setSection(mode);
-              send(mode, { type: "open", item, nonce: Date.now(), permanent });
+              if (mode !== "runs") send(mode, { type: "open", item, nonce: Date.now(), permanent });
             }}
             onClearHistory={() =>
               send("requests", { type: "clear-history", nonce: Date.now() })

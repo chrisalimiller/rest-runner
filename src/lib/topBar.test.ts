@@ -31,16 +31,16 @@ describe("modeForShortcut", () => {
 
 describe("nextModeIndex", () => {
   it("wraps with the arrow keys", () => {
-    expect(nextModeIndex(3, "ArrowRight")).toBe(0);
-    expect(nextModeIndex(0, "ArrowLeft")).toBe(3);
+    expect(nextModeIndex(4, "ArrowRight")).toBe(0);
+    expect(nextModeIndex(0, "ArrowLeft")).toBe(4);
     expect(nextModeIndex(0, "ArrowRight")).toBe(1);
-    expect(nextModeIndex(3, "ArrowDown")).toBe(0);
-    expect(nextModeIndex(0, "ArrowUp")).toBe(3);
+    expect(nextModeIndex(4, "ArrowDown")).toBe(0);
+    expect(nextModeIndex(0, "ArrowUp")).toBe(4);
   });
 
   it("jumps with Home and End, and ignores other keys", () => {
     expect(nextModeIndex(1, "Home")).toBe(0);
-    expect(nextModeIndex(1, "End")).toBe(3);
+    expect(nextModeIndex(1, "End")).toBe(4);
     expect(nextModeIndex(1, "a")).toBeNull();
   });
 });

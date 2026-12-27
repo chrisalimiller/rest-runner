@@ -67,7 +67,7 @@ export function EarlierSendsSelect({ items, currentId, envName, history, hasMore
   const count = items.length + (showsMore ? 1 : 0);
   const activeAt = Math.min(active, count - 1);
   const current = items.findIndex((it) => it.kind === "send" && it.entry.id === currentId);
-  const text = current === 0 ? "Latest" : current > 0 ? whenLabel(items[current].at, now) : `${items.length}${hasMore ? "+" : ""} earlier`;
+  const text = current === 0 ? "Latest" : current > 0 ? whenLabel(items[current].at, now, true) : `${items.length}${hasMore ? "+" : ""} earlier`;
   const dotTone = current >= 0 ? earlierSendTone(items[current]) : earlierSendTone(items[0]);
 
   const prevSendById = new Map<string, HistoryEntry>();

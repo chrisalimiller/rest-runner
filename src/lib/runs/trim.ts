@@ -16,7 +16,7 @@ export const MASK_VERSION = "mask-version";
 export const BY_START = "start";
 /** `[trimAt, bytes]` and `[pinnedAt, bytes]`: sizes are read from the keys alone. A run without the date is not in the index. */
 export const BY_TRIM = "trim";
-const BY_PIN = "pin";
+export const BY_PIN = "pin";
 export const BY_STATE = "state";
 export const BY_MASK = "mask";
 export const BY_LIST = "list";

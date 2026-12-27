@@ -75,7 +75,7 @@ export function QuickOpen({ mode, onClose, onPick, onClearHistory, commands, ctx
     };
   }, []);
 
-  const groups = useMemo(() => searchQuickOpen(items, query, KIND_ORDER[mode]), [items, query, mode]);
+  const groups = useMemo(() => searchQuickOpen(items, query, KIND_ORDER[mode === "runs" ? "requests" : mode]), [items, query, mode]);
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   useEffect(() => setActive(0), [query]);
   useEffect(() => {
@@ -130,7 +130,7 @@ export function QuickOpen({ mode, onClose, onPick, onClearHistory, commands, ctx
               }
             }}
             placeholder={
-              (mode === "testing" ? "Jump to a suite, case or test run" : mode === "flows" ? "Jump to a flow, flow run, suite or case" : mode === "tools" ? "Jump to a tool, request, example or run" : "Jump to a request, example, run or history") + " · type > for commands"
+              (mode === "testing" ? "Jump to a suite, case or test run" : mode === "flows" ? "Jump to a flow, flow run, suite or case" : mode === "tools" ? "Jump to a tool, request, example or run" : mode === "runs" ? "Jump to a request, suite, flow, tool or run" : "Jump to a request, example, run or history") + " · type > for commands"
             }
             role="combobox"
             aria-expanded="true"

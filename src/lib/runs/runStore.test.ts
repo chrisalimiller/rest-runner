@@ -12,13 +12,14 @@ import { SECRET_MASK } from "../secrets";
 import { configureSecretStore, createFakeBackend, initSecretStore, isHydrated, resetSecretStoreForTests, setBackend, setSecrets, whenFlushed } from "../secretStore";
 import { newSuite } from "../testing/suites";
 import { buildTestRun, type TestRun } from "../testing/testRun";
-import { deleteTestRun, getTestRun, listTestRuns, saveTestRun } from "../testing/testRunStore";
+import { deleteTestRun, getTestRun, lastTestRunOf, listTestRuns, saveTestRun } from "../testing/testRunStore";
 import type { CaseResult } from "../testing/types";
 import { getLookup, saveLookup } from "../tools/lookupStore";
 import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import type { HistoryEntry, RequestDef } from "../types";
-import { flowRecord, itemKey, listing, OWN_STEP, suiteRecord, type KeyedItem, type RunCounts, type RunItems, type StoredRun } from "./record";
-import { addRunColumn, appendPieces, clearRuns, closeRunsForTests, deleteRuns, listListings, listRunPage, onRunsRemoved, readRun, RunWriter, runUsage, scrubRuns, setPinned, trimRuns } from "./runStore";
+import { flowRecord, itemKey, listing, OWN_STEP, suiteRecord, verdictOf, type KeyedItem, type RunCounts, type RunItems, type StoredRun } from "./record";
+import { readLastPassed } from "./lastPassed";
+import { addRunColumn, appendPieces, clearRuns, closeRunsForTests, deferDeleteRuns, deleteRuns, findLastPassedRun, hasSuiteListings, listListings, listPinnedRuns, listRunPage, listRunPageByKind, listRunsForItem, onRunsRemoved, PENDING_DELETES_KEY, readRun, RunWriter, runUsage, scrubRuns, setPinned, trimRuns } from "./runStore";
 import { ALL_STORES, overLimits, PIECES, removable, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB } from "./trim";
 
 const DAY = 24 * 60 * 60_000;
@@ -601,5 +602,185 @@ describe("secrets", () => {
     await saveTestRun(run);
     expect(await getTestRun("suite-one-run")).toMatchObject({ id: "suite-one-run", suiteId: "suite-one", startedAt: run.startedAt });
     await whenFlushed();
+  });
+});
+
+describe("verdictOf", () => {
+  const base = { counts: { unit: "rows" as const, passed: 5, failed: 0, planned: 5 }, subject: { kind: "csv" as const, requestId: "r", name: "R", method: "GET" as const, rowsName: "a.csv", csvId: "1" } };
+  it("derives running, failed, stopped and passed", () => {
+    expect(verdictOf({ ...base, state: { at: "running" } })).toBe("running");
+    expect(verdictOf({ ...base, state: { at: "broken", finishedAt: ago(0), error: "closed" } })).toBe("failed");
+    expect(verdictOf({ ...base, state: { at: "ended", finishedAt: ago(0), how: "stopped-on-failure" } })).toBe("failed");
+    expect(verdictOf({ ...base, state: { at: "ended", finishedAt: ago(0), how: "stopped" } })).toBe("stopped");
+    expect(verdictOf({ ...base, state: { at: "ended", finishedAt: ago(0), how: "completed" } })).toBe("passed");
+    expect(verdictOf({ ...base, counts: { ...base.counts, failed: 1 }, state: { at: "ended", finishedAt: ago(0), how: "completed" } })).toBe("failed");
+    // A flow that handled a failure and completed counts as passed.
+    expect(verdictOf({
+      subject: { kind: "flow", flowId: "f1", name: "F", steps: 2, trigger: "manual" },
+      counts: { unit: "steps", passed: 1, failed: 1, planned: 2 },
+      state: { at: "ended", finishedAt: ago(0), how: "completed" },
+    })).toBe("passed");
+  });
+});
+
+describe("Runs page queries, pending deletes on close, and lastTestRunOf", () => {
+  it("lists runs by kind, pinned runs, item runs, and finds the newest passed run within 30 days", async () => {
+    await saveTestRun(suiteRun("s-pass-old", ago(2), [caseResult("c1", { passed: true })], "s1"));
+    await saveTestRun(suiteRun("s-fail", ago(1), [caseResult("c1", { passed: false })], "s1"));
+    await saveTestRun(suiteRun("s-other", ago(0, -1000), [caseResult("c1", { passed: true })], "s2"));
+    await saveFlowRun(flowRun("f-with-suite", ago(0), [{ suiteId: "s1", startedAt: ago(0) }]));
+    await setPinned("s-pass-old", true);
+
+    expect((await listPinnedRuns()).map((r) => r.id)).toEqual(["s-pass-old"]);
+    // Standalone suite runs only, not the flow run itself.
+    expect((await listRunPageByKind("suite")).map((r) => r.id)).toEqual(["s-other", "s-fail", "s-pass-old"]);
+    expect((await listRunPageByKind("flow")).map((r) => r.id)).toEqual(["f-with-suite"]);
+    expect(await hasSuiteListings("f-with-suite")).toBe(true);
+    expect(await hasSuiteListings("s-fail")).toBe(false);
+
+    const failRun = (await readRun("s-fail"))!.run;
+    expect((await listRunsForItem(failRun.summary)).map((r) => r.id)).toEqual(["s-fail", "s-pass-old"]);
+    expect((await findLastPassedRun(failRun.summary))?.id).toBe("s-pass-old");
+  });
+
+  it("lastTestRunOf asks for suite:<id> even when over 500 runs of another suite came later", async () => {
+    await saveTestRun(suiteRun("target", ago(10), [caseResult("c1")], "target-suite"));
+    const base = Date.now() - 5 * DAY;
+    for (let i = 0; i < 505; i++) {
+      const t = new Date(base + i * 1000).toISOString();
+      await saveTestRun(suiteRun(`other-${i}`, t, [caseResult("c1")], "other-suite"));
+    }
+    expect((await listTestRuns()).some((r) => r.suiteId === "target-suite")).toBe(false);
+    expect((await lastTestRunOf("target-suite"))?.id).toBe("target");
+  });
+
+  it("pending deletes and clears survive an app close within the 8-second undo window", async () => {
+    const handlers = new Map<string, () => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (name: string, fn: () => void) => handlers.set(name, fn),
+      removeEventListener: (name: string) => handlers.delete(name),
+    });
+    await saveTestRun(suiteRun("keep", ago(2)));
+    await saveTestRun(suiteRun("drop-me", ago(1)));
+    await saveTestRun(suiteRun("pin-me", ago(0)));
+    await setPinned("pin-me", true);
+
+    // Start a deferred delete and a clear, then close the window before either commits.
+    deferDeleteRuns(["drop-me"], false);
+    await clearRuns();
+    handlers.get("pagehide")?.();
+    expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeTruthy();
+
+    // Simulate restart (fresh connection, same IndexedDB + localStorage).
+    await closeRunsForTests();
+    const after = await listRunPage();
+    expect(after.map((r) => r.id)).toEqual(["pin-me"]);
+    expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeNull();
+  });
+
+  it("Point 11a: Clear of 43,000 runs holds across close even when localStorage only has ~2 KB free", async () => {
+    const handlers = new Map<string, () => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (name: string, fn: () => void) => handlers.set(name, fn),
+      removeEventListener: (name: string) => handlers.delete(name),
+    });
+    // Seed 200 real runs + simulate tight localStorage quota (2 KB max for new writes).
+    for (let i = 0; i < 200; i++) {
+      await saveTestRun(suiteRun(`bulk-${i}`, ago(1, -i * 1000), [caseResult("c1")], "s-bulk"));
+    }
+    await setPinned("bulk-0", true);
+    const origSetItem = localStorage.setItem.bind(localStorage);
+    const quotaSpy = vi.spyOn(localStorage, "setItem").mockImplementation((k: string, v: string) => {
+      if (v.length > 2048) throw new DOMException("Quota exceeded", "QuotaExceededError");
+      return origSetItem(k, v);
+    });
+    try {
+      await clearRuns();
+      handlers.get("pagehide")?.();
+      const raw = localStorage.getItem(PENDING_DELETES_KEY);
+      expect(raw).toBeTruthy();
+      expect(raw!.length).toBeLessThan(1024);
+    } finally {
+      quotaSpy.mockRestore();
+    }
+    await closeRunsForTests();
+    const after = await listRunPage();
+    expect(after.map((r) => r.id)).toEqual(["bulk-0"]);
+  });
+
+  it("Point 11b: failed deleteRuns cleans up its pending entry so the run does not vanish on next start", async () => {
+    await saveTestRun(suiteRun("must-stay", ago(0)));
+    const delSpy = vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementationOnce(() => {
+      throw new DOMException("Disk I/O error", "AbortError");
+    });
+    await expect(deleteRuns(["must-stay"])).rejects.toThrow();
+    delSpy.mockRestore();
+    expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeNull();
+    await closeRunsForTests();
+    expect((await listRunPage()).map((r) => r.id)).toEqual(["must-stay"]);
+  });
+});
+
+describe("closing the app during Clear", () => {
+  let close: () => void = () => {};
+  beforeEach(() => void vi.stubGlobal("window", { addEventListener: (name: string, f: () => void) => void (name === "pagehide" && (close = f)), removeEventListener: () => {} }));
+  const left = async () => (await listRunPage(undefined, 10_000)).map((r) => r.id);
+
+  it("keeps a run that was still going at Clear and ended before the close", async () => {
+    const slow = suiteRun("slow", ago(0, -60_000));
+    const writer = new RunWriter(suiteRecord(slow).head, suiteCounts(0), { listings: (_head, _items, s) => [listing("slow", OWN_STEP, "suite", "s1", s.startedAt, {})] });
+    await saveTestRun(suiteRun("old", ago(0, -30_000)));
+    await clearRuns();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await writer.finish(suiteRecord(slow).head);
+    close();
+    await closeRunsForTests();
+    expect(await left()).toEqual(["slow"]);
+  });
+
+  it("removes the rest at the next start when the app closed in the middle of the removal", async () => {
+    for (let i = 0; i < 1200; i++) await saveTestRun(suiteRun(`r${i}`, ago(0, i - 100_000)));
+    const commit = (await clearRuns()).commit();
+    close();
+    const survives = localStorage.getItem(PENDING_DELETES_KEY)!;
+    // The process is gone: nothing more reaches the database, and local storage stays as it was.
+    const raw = await openRaw();
+    raw.close();
+    const dead = vi.spyOn(Object.getPrototypeOf(raw) as IDBDatabase, "transaction").mockImplementation(() => {
+      throw new Error("closed");
+    });
+    await commit.catch(() => {});
+    dead.mockRestore();
+    await closeRunsForTests();
+    localStorage.setItem(PENDING_DELETES_KEY, survives);
+    expect(await left()).toEqual([]);
+  }, 60_000);
+});
+
+describe("the last pass of a send that was never saved as a request", () => {
+  const send = (id: string, url: string, status: number, sentAt: string) => {
+    const def = { ...newRequest(), id: "", url };
+    return appendPieces({ head: { kind: "send", entry: { id, method: "GET", url, def, status, sentAt, durationMs: 1 } as HistoryEntry }, items: [], whole: true, listings: (_head, _items, s) => [listing(id, OWN_STEP, "send", "", s.startedAt, {})] });
+  };
+
+  it("is found behind more than 200 other sends, and Compare offers it", async () => {
+    await send("passed", "https://api.test/a", 200, ago(2));
+    for (let i = 0; i < 620; i++) await send(`other-${i}`, "https://api.test/b", 200, ago(1, i * 1000));
+    await send("failed", "https://api.test/a", 500, ago(0));
+    const failed = (await listRunPage(undefined, 1))[0];
+    expect((await findLastPassedRun(failed.summary))?.id).toBe("passed");
+    expect((await listRunsForItem(failed.summary)).map((r) => r.id)).toEqual(["failed", "passed"]);
+  }, 60_000);
+});
+
+describe("the last pass of a suite that a flow ran", () => {
+  it("is the baseline, and a newer pass of its own wins", async () => {
+    await saveFlowRun(flowRun("flow", ago(2), [{ suiteId: "s1", startedAt: ago(2) }]));
+    await saveTestRun(suiteRun("failed", ago(0), [caseResult("c1", { passed: false })]));
+    const failed = (await listRunPage(undefined, 1))[0];
+    const inFlow = await readLastPassed(failed.summary);
+    expect([inFlow?.head.kind, inFlow?.run.summary.startedAt.slice(0, 16)]).toEqual(["suite", ago(2).slice(0, 16)]);
+    await saveTestRun(suiteRun("own", ago(1)));
+    expect((await readLastPassed(failed.summary))?.run.id).toBe("own");
   });
 });

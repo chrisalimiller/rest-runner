@@ -23,8 +23,8 @@ export function nextFitLevel(level: number, overflowPx: number, spareWidthPx: nu
   return level;
 }
 
-/** The sections in switcher order; Ctrl/Cmd + 1, 2, 3, 4 pick them. */
-export const MODES: readonly Mode[] = ["requests", "testing", "flows", "tools"];
+/** The sections in switcher order; Ctrl/Cmd + 1, 2, 3, 4 pick the first four (PR 8 gives Runs its shortcut). */
+export const MODES: readonly Mode[] = ["requests", "testing", "flows", "tools", "runs"];
 
 /** Which button gets focus after a key press in the status bar's section group (wrapping), or null when the key does nothing there. */
 export function nextModeIndex(current: number, key: string, count = MODES.length): number | null {

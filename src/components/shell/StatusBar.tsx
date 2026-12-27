@@ -4,7 +4,7 @@ import { MODES, nextModeIndex } from "../../lib/topBar";
 import { CERT_WARNING_DAYS, railBadge, useSectionStatus, type RailBadge, type RailItem, type StatusSection } from "../../lib/sectionStatus";
 import { toggleSidePanel, useSidePanels } from "../../lib/sidePanels";
 import { useRequestsSidebar } from "../../lib/requestsSidebar";
-import { FlowsIcon, LockIcon, RequestsIcon, SidebarIcon, TestingIcon, ToolsIcon, CrossIcon, DotIcon } from "./Icons";
+import { ClockIcon, FlowsIcon, LockIcon, RequestsIcon, SidebarIcon, TestingIcon, ToolsIcon, CrossIcon, DotIcon } from "./Icons";
 import { RunnerMark } from "./RunnerMark";
 import { nameFromVisible } from "./accessibleName";
 import { MOD_KEY, MODE_LABELS, type Mode } from "./TopBar";
@@ -14,6 +14,7 @@ const MODE_ICONS: Record<Mode, () => React.ReactNode> = {
   testing: () => <TestingIcon size={17} />,
   flows: () => <FlowsIcon size={17} />,
   tools: () => <ToolsIcon size={17} />,
+  runs: () => <ClockIcon size={17} />,
 };
 
 interface Props {
@@ -130,6 +131,7 @@ export function StatusBar({ section, onMode, onShowRunning }: Props) {
         {MODES.map((m, i) => {
           const on = section === m;
           const note = sectionNote(m);
+          const hasShortcut = i < 4;
           return (
             <button
               key={m}
@@ -138,13 +140,13 @@ export function StatusBar({ section, onMode, onShowRunning }: Props) {
               aria-pressed={on}
               aria-current={on ? "page" : undefined}
               aria-label={note ? `${MODE_LABELS[m]}, ${note}` : MODE_LABELS[m]}
-              aria-keyshortcuts={`Control+${i + 1} Meta+${i + 1}`}
-              title={`${MODE_LABELS[m]} (${MOD_KEY} ${i + 1})${note ? ` · ${note}` : ""}`}
+              aria-keyshortcuts={hasShortcut ? `Control+${i + 1} Meta+${i + 1}` : undefined}
+              title={`${MODE_LABELS[m]}${hasShortcut ? ` (${MOD_KEY} ${i + 1})` : ""}${note ? ` · ${note}` : ""}`}
               onClick={() => onMode(m)}
             >
               {MODE_ICONS[m]()}
               <span className="sb-label">{MODE_LABELS[m]}</span>
-              <Badge badge={badge(m)} />
+              {m !== "runs" && <Badge badge={badge(m)} />}
             </button>
           );
         })}

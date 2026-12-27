@@ -33,9 +33,9 @@ export function formatMs(ms: number): string {
 
 /**
  * "now" under a second, "12s ago" / "4m ago" under an hour, the time earlier today,
- * "Yesterday", then the date. Sends a few minutes apart read differently.
+ * "Yesterday", then the date. With `withTime`, includes the clock time beside "Yesterday" and dates.
  */
-export function whenLabel(iso: string, now: Date = new Date()): string {
+export function whenLabel(iso: string, now: Date = new Date(), withTime = false): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const age = now.getTime() - d.getTime();
@@ -45,8 +45,8 @@ export function whenLabel(iso: string, now: Date = new Date()): string {
   if (d.toDateString() === now.toDateString()) return formatTime(d);
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return formatDate(d);
+  if (d.toDateString() === yesterday.toDateString()) return withTime ? `Yesterday, ${formatTime(d)}` : "Yesterday";
+  return withTime ? formatDateTime(d) : formatDate(d);
 }
 
 export function sentWhen(iso: string, now?: Date): string {
@@ -90,13 +90,13 @@ export function sendTooltip(entry: HistoryEntry, history: HistoryEntry[]): strin
 
 /** Pill text: "201 · 142 ms · 4m ago" (plus "· Dev" for another environment), "ERR · 2.0 s · 13:30" or "Batch · 48/50 · 11:52". */
 export function earlierSendLabel(item: EarlierSend, now: Date = new Date(), currentEnvName?: string): string {
-  if (item.kind === "batch") return `Batch · ${item.run.passed}/${item.run.totalRows} · ${whenLabel(item.at, now)}`;
+  if (item.kind === "batch") return `Batch · ${item.run.passed}/${item.run.totalRows} · ${whenLabel(item.at, now, true)}`;
   const h = item.entry;
   const status = h.status ?? "ERR";
   const time = h.durationMs !== undefined ? ` · ${formatMs(h.durationMs)}` : "";
   // Only name the environment when it isn't the one selected now.
   const env = h.environmentName !== undefined && h.environmentName !== (currentEnvName ?? "") ? ` · ${h.environmentName || "no environment"}` : "";
-  return `${status}${time} · ${whenLabel(item.at, now)}${env}`;
+  return `${status}${time} · ${whenLabel(item.at, now, true)}${env}`;
 }
 
 /** Color class for a pill: ok (2xx), redirect (3xx), warn (4xx), bad (5xx and errors), muted (batch). */

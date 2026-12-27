@@ -1,5 +1,5 @@
 import { cutRow, listing, OWN_STEP, suiteRecord, type RunHead, type RunItems, type RunSummary, type StoredListing } from "../runs/record";
-import { appendPieces, deleteListing, deleteRuns, listListings, readRun } from "../runs/runStore";
+import { appendPieces, deleteListing, deleteRuns, listListings, readRun, type SavedRun } from "../runs/runStore";
 import { flowSuiteRun, parseFlowSuiteRunId } from "../flows/shareRuns";
 import { getFlowRun } from "../flows/flowRunStore";
 import { buildTestRun, sortResults, type TestRun, type TestRunSummary } from "./testRun";
@@ -11,6 +11,26 @@ export async function listTestRuns(): Promise<TestRunSummary[]> {
   return (await listListings("suite")).map((l) => l.row as TestRunSummary).filter((r) => !r.running);
 }
 
+/** The newest ended run of one suite, whether started in Testing or by a flow. Asks the store for `suite:<id>`, not the newest 500 of all suites. */
+export async function lastTestRunOf(suiteId: string, skip?: ReadonlySet<string>): Promise<TestRun | undefined> {
+  const listed = await listListings(`suite:${suiteId}`, 20);
+  for (const item of listed) {
+    const row = item.row as TestRunSummary | undefined;
+    if (!row || row.running || skip?.has(row.id)) continue;
+    const run = await getTestRun(row.id);
+    if (run) return run;
+  }
+  return undefined;
+}
+
+export function testRunFromSaved(saved: SavedRun | undefined): TestRun | undefined {
+  if (saved?.head.kind !== "suite") return undefined;
+  const run = { ...saved.head.run, results: saved.items as RunItems["suite"][] };
+  const { state } = saved.run.summary;
+  // The head of a run that was cut off is from its start, so what it says about the results is made again from them.
+  return state.at === "broken" ? buildTestRun({ ...run, finishedAt: state.finishedAt, broken: state.error }) : { ...run, results: sortResults(run.results) };
+}
+
 export async function getTestRun(id: string): Promise<TestRun | undefined> {
   const inFlow = parseFlowSuiteRunId(id);
   if (inFlow) {
@@ -18,12 +38,7 @@ export async function getTestRun(id: string): Promise<TestRun | undefined> {
     const step = run?.stepList.find((s) => s.index === inFlow.step);
     return run && step?.child && flowSuiteRun(run, step.index, step.child);
   }
-  const saved = await readRun(id);
-  if (saved?.head.kind !== "suite") return undefined;
-  const run = { ...saved.head.run, results: saved.items as RunItems["suite"][] };
-  const { state } = saved.run.summary;
-  // The head of a run that was cut off is from its start, so what it says about the results is made again from them.
-  return state.at === "broken" ? buildTestRun({ ...run, finishedAt: state.finishedAt, broken: state.error }) : { ...run, results: sortResults(run.results) };
+  return testRunFromSaved(await readRun(id));
 }
 
 export async function deleteTestRun(id: string): Promise<void> {

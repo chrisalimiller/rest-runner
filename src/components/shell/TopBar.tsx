@@ -10,7 +10,7 @@ import { EnvPicker } from "./EnvPicker";
 import { WindowControls } from "./WindowControls";
 import "./envUnused.css";
 
-export type Mode = "requests" | "testing" | "flows" | "tools";
+export type Mode = "requests" | "testing" | "flows" | "tools" | "runs";
 
 interface Props {
   mode: Mode;
@@ -29,7 +29,7 @@ interface Props {
   envUnused?: boolean;
 }
 
-export const MODE_LABELS: Record<Mode, string> = { requests: "Requests", testing: "Testing", flows: "Flows", tools: "Tools" };
+export const MODE_LABELS: Record<Mode, string> = { requests: "Requests", testing: "Testing", flows: "Flows", tools: "Tools", runs: "Runs" };
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 export const MOD_KEY = isMac ? "⌘" : "Ctrl";

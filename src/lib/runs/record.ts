@@ -8,7 +8,7 @@ import type { CallResult, EachResult, LookupRecord, Tool } from "../tools/types"
 import type { HistoryEntry, HttpMethod, SendOutcome } from "../types";
 
 
-type RunSubject =
+export type RunSubject =
   | { kind: "send"; requestId: string | null; name: string; method: HttpMethod; url: string }
   | { kind: "csv"; requestId: string; name: string; method: HttpMethod; rowsName: string; csvId: string }
   | { kind: "suite"; suiteId: string; name: string; cases: number; rows: number }
@@ -119,7 +119,7 @@ export function runIdOf(head: RunHead): string {
 const HOW = { completed: "completed", cancelled: "stopped", "stopped-on-failure": "stopped-on-failure", passed: "completed", "passed-handled": "completed", failed: "stopped-on-failure" } as const;
 
 /** A lookup call fails on no answer, a status of 400 or more, or GraphQL errors. One that was not sent is neither. */
-function callFailed(call: Pick<CallResult, "status" | "graphqlErrors"> & { state: EachResult["state"] }): boolean {
+export function callFailed(call: Pick<CallResult, "status" | "graphqlErrors"> & { state: EachResult["state"] }): boolean {
   return call.state === "network-error" || (call.state === "done" && ((call.status ?? 0) >= 400 || !!call.graphqlErrors?.length));
 }
 /** Every answer of a call: its own, or one per item for a call that runs once per item. */
@@ -246,6 +246,32 @@ export function summarize(head: RunHead, items: readonly RunItem[]): RunSummary 
         ...failure,
       };
     }
+  }
+}
+
+export type Verdict = "running" | "passed" | "failed" | "stopped";
+
+/** Worked out, never stored. A flow that went on through a failed wire and got to its end passed. */
+export function verdictOf({ state, counts, subject }: Pick<RunSummary, "state" | "counts" | "subject">): Verdict {
+  if (state.at === "running") return "running";
+  if (state.at === "broken" || state.how === "stopped-on-failure") return "failed";
+  if (state.how === "stopped") return "stopped";
+  return counts.failed > 0 && subject.kind !== "flow" ? "failed" : "passed";
+}
+
+/** The `LISTINGS` list name for the item a run ran, or null for an unsaved request send. */
+export function itemListOf(subject: RunSubject): string | null {
+  switch (subject.kind) {
+    case "send":
+      return subject.requestId ? `request:${subject.requestId}` : null;
+    case "csv":
+      return subject.requestId ? `request:${subject.requestId}` : null;
+    case "suite":
+      return `suite:${subject.suiteId}`;
+    case "flow":
+      return `flow:${subject.flowId}`;
+    case "lookup":
+      return `tool:${subject.toolId}`;
   }
 }
 
