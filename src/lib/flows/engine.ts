@@ -78,6 +78,8 @@ interface TryResult {
   reason?: string;
   taken?: { name: string; value: string }[];
   kept?: KeptValue[];
+  /** The request passed and a value to keep was not in its answer. */
+  notKept?: boolean;
 }
 
 /** The captured values of one loop row. Every branch of the row shares this one object, so a later write wins. */
@@ -285,7 +287,7 @@ async function tryRunNode(e: Engine, lane: Lane, node: RunNode, step: number, at
     const evaluated = evaluateKeeps(node.keeps!, res.lastResponse);
     if (!evaluated.ok) {
       replaceVars(lane.vars, beforeVars);
-      return { ...res, passed: false, reason: evaluated.reason, ...withTaken };
+      return { ...res, passed: false, notKept: true, reason: evaluated.reason, ...withTaken };
     }
     for (const k of evaluated.kept) lane.vars[k.name] = k.value;
     return { ...res, kept: evaluated.kept, ...withTaken };
@@ -358,6 +360,8 @@ async function runSimpleNode(e: Engine, lane: Lane, node: FlowNode, step: number
       if (last.passed) {
         for (const k of last.kept ?? []) notes.push(describeKept(k.path, k.name, k.value));
       }
+      // Its call shows as passed, so say why the step did not. The reason stays last: a run list reads it from there.
+      if (last.notKept) notes.push("The request passed, but the step failed because a value could not be kept.");
       if (!last.passed && last.reason) notes.push(/[.!?]$/.test(last.reason) ? last.reason : last.reason + ".");
       lane.lastResult = last.passed ? "passed" : "failed";
       lane.lastResponse = last.lastResponse;

@@ -819,3 +819,14 @@ describe("Run request keeps and takes", () => {
     expect(run.stepList[3].child?.results[0].postScript?.changes).toBeUndefined();
   });
 });
+
+describe("a value that cannot be kept", () => {
+  it("says that the request passed, with the reason as the last note", async () => {
+    const req = savedRequest("Get", "https://{{host}}/x");
+    const step = { ...runRequestNode(req), keeps: [{ id: "k", name: "city", path: "$.city" }] } as FlowNode;
+    const run = await runFlow(flowOf([step], []), ctxOf(fakeServer(() => ({ status: 200 }), 0).send, [], [req]));
+    expect(run.stepList[1].child?.results[0].passed).toBe(true);
+    expect(run.stepList[1].status).toBe("failed");
+    expect(run.stepList[1].notes).toEqual(["The request passed, but the step failed because a value could not be kept.", "city is not in the answer."]);
+  });
+});
