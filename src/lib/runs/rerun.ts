@@ -1,5 +1,6 @@
 import { sinkFor } from "../sheet/results";
 import { classifyPlaceholders } from "../batchContext";
+import { locate } from "../collections";
 import { environmentVars, type Environment } from "../environments";
 import { readFlowItems } from "../flows/items";
 import { validateFlow } from "../flows/validate";
@@ -107,6 +108,23 @@ const lostInputs = (names: string[]) =>
   names.length === 1
     ? `The value of ${names[0]} in your own row was not kept (it was a secret, or its column is not saved). Type it again in the sheet and send it there.`
     : `The values of ${names.join(", ")} in your own row were not kept (they were secrets, or their columns are not saved). Type them again in the sheet and send them there.`;
+
+interface BlockedRow {
+  rowNumber: number;
+  columns: string[];
+}
+
+/** Says which rows are left out and for which columns. Without `inSheet` there is no sheet to send them from. */
+function rowsNotSent(blocked: readonly BlockedRow[], inSheet: boolean): string {
+  const [first] = blocked;
+  if (blocked.length === 1) {
+    const one = first.columns.length === 1;
+    return `Row ${first.rowNumber} is not sent: the ${one ? "value" : "values"} of ${first.columns.join(", ")} ${one ? "was" : "were"} not kept (a secret, or a column that is not saved).${inSheet ? ` Send it from the sheet, where the ${one ? "value still is or can be typed" : "values still are or can be typed"}.` : ""}`;
+  }
+  const named = blocked.slice(0, 3).map((b) => `row ${b.rowNumber} (${b.columns.join(", ")})`).join(", ");
+  const more = blocked.length > 3 ? ` and ${blocked.length - 3} more` : "";
+  return `${blocked.length} rows are not sent, because values were not kept (secrets, or columns that are not saved): ${named}${more}.${inSheet ? " Send them from the sheet, where the values still are or can be typed." : ""}`;
+}
 
 function disabledPlan(label: string, askWhat: string, targetName: string, env: Environment | null, disabledReason: string): RerunPlan {
   return { label, askWhat, targetName, env, canRun: false, disabledReason };
@@ -302,37 +320,21 @@ export function planRerun(
       const failedEntries = entries.filter((e) => e.failed);
       const primaryEntries = failedEntries.length > 0 ? failedEntries : entries;
 
-      const placeholders = requestPlaceholders(def);
+      const columns = csvRun.columns.length ? csvRun.columns : Object.keys(entries[0]?.vars ?? {});
+      const inSheet = locate(library.collections, reqId)?.kind === "request";
       const now = sendValues(envVars, masked);
       const prepareRows = (subset: RunEntry[]) => {
         const usable: CsvRow[] = [];
-        const blocked: { rowNumber: number; columns: string[] }[] = [];
+        const blocked: BlockedRow[] = [];
         for (const e of subset) {
-          const withheld = new Set(e.withheld ?? []);
-          const cleanRow: Record<string, string> = {};
-          const missingCols: string[] = [];
-          for (const [k, v] of Object.entries(e.vars)) {
-            if (withheld.has(k) || v.includes(SECRET_MASK)) {
-              if (Object.hasOwn(now.values, k) && now.values[k] !== "") cleanRow[k] = now.values[k];
-              else missingCols.push(k);
-            } else {
-              cleanRow[k] = v;
-            }
-          }
-          for (const k of withheld) {
-            if (!(k in e.vars)) {
-              if (Object.hasOwn(now.values, k) && now.values[k] !== "") cleanRow[k] = now.values[k];
-              else missingCols.push(k);
-            }
-          }
-          for (const name of placeholders) {
-            if (now.masked.has(name) && !Object.hasOwn(cleanRow, name)) missingCols.push(name);
-          }
-          if (missingCols.length > 0) {
-            blocked.push({ rowNumber: e.index + 1, columns: [...new Set(missingCols)] });
-          } else {
-            usable.push({ index: e.index, rowId: e.rowId, row: cleanRow });
-          }
+          // The row's own value won over the environment when it was sent, so one that was not kept never comes from there.
+          const lost = new Set([
+            ...columns.filter((name) => !Object.hasOwn(e.vars, name)),
+            ...(e.withheld ?? []),
+            ...Object.entries(e.vars).filter((pair) => containsMask(pair)).map(([name]) => name),
+          ]);
+          if (lost.size > 0) blocked.push({ rowNumber: e.index + 1, columns: [...lost] });
+          else usable.push({ index: e.index, rowId: e.rowId, row: { ...e.vars } });
         }
         return { usable, blocked };
       };
@@ -363,23 +365,18 @@ export function planRerun(
           "This request was deleted and its saved copy had a secret masked out.",
         );
       }
-      const columns = csvRun.columns.length ? csvRun.columns : Object.keys(entries[0]?.vars ?? {});
-      const unset = def.preScript?.trim() ? [] : unresolvedPlaceholders(def, now.values).filter((name) => !columns.includes(name));
+      const unset = (def.preScript?.trim() ? requestPlaceholders(def).filter((name) => now.masked.has(name)) : unresolvedPlaceholders(def, now.values)).filter((name) => !columns.includes(name));
       if (unset.length) return disabledPlan(primaryLabel, primaryAsk, targetName, env, noValueReason(unset));
       if (primaryEntries.length === 0) {
         return disabledPlan(primaryLabel, primaryAsk, targetName, env, "This run has no saved rows to re-run.");
       }
 
       if (sendCount === 0) {
-        const first = primaryPrepared.blocked[0];
-        const reason = first
-          ? `Row ${first.rowNumber} needs ${first.columns.join(", ")} again (not kept in saved runs).`
-          : "No rows can be re-run without withheld values.";
         const fallbackLabel =
           failedEntries.length > 0
             ? `Run ${failedEntries.length} failed ${failedEntries.length === 1 ? "row" : "rows"}`
             : "Run again";
-        return disabledPlan(fallbackLabel, primaryAsk, targetName, env, reason);
+        return disabledPlan(fallbackLabel, primaryAsk, targetName, env, rowsNotSent(primaryPrepared.blocked, inSheet));
       }
 
       const buildCsvJob = (subset: CsvRow[], isFailedRerun: boolean) => {
@@ -413,19 +410,13 @@ export function planRerun(
 
       const notes: string[] = [];
       if (!liveReq) notes.push("Using saved copy (request was deleted).");
-      if (primaryPrepared.blocked.length > 0) {
-        const first = primaryPrepared.blocked[0];
-        notes.push(
-          primaryPrepared.blocked.length === 1
-            ? `Row ${first.rowNumber} needs ${first.columns.join(", ")} again and will not be sent.`
-            : `${primaryPrepared.blocked.length} rows need withheld values (starting with row ${first.rowNumber}: ${first.columns.join(", ")}) and will not be sent.`,
-        );
-      }
+      let leftOut = primaryPrepared.blocked;
 
       let secondary: RerunAction | undefined;
       if (failedEntries.length > 0 && entries.length > failedEntries.length) {
         const allPrepared = prepareRows(entries);
         if (allPrepared.usable.length > 0) {
+          leftOut = allPrepared.blocked;
           secondary = {
             label:
               allPrepared.blocked.length > 0 || some
@@ -436,6 +427,7 @@ export function planRerun(
           };
         }
       }
+      if (leftOut.length > 0) notes.push(rowsNotSent(leftOut, inSheet));
 
       return {
         label: primaryLabel,

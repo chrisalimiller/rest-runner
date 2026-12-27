@@ -591,7 +591,7 @@ test("review points 1, 2: scan cleanup, loadMore recovery, and new run joins at 
   expect(scrollBefore).toBeGreaterThan(15_000);
 });
 
-test("review points 3, 4, 5: brief Re-run selects new run by keyboard, Lookup Cancel keeps Tools input, withheld-from-env CSV sends real value on server", async ({ app, api }) => {
+test("review points 3, 4, 5: brief Re-run selects new run by keyboard, Lookup Cancel keeps Tools input, a withheld CSV value is not taken from the environment", async ({ app, api }) => {
   test.setTimeout(90_000);
   const prodEnvs = [
     {
@@ -600,11 +600,11 @@ test("review points 3, 4, 5: brief Re-run selects new run by keyboard, Lookup Ca
       color: "red" as const,
       vars: [
         { id: "v-base", key: "baseUrl", value: `${API}/local`, enabled: true },
-        { id: "v-sec", key: "apiKey", value: "env-live-secret-99", enabled: true, secret: true },
+        { id: "v-sec", key: "region", value: "env-live-secret-99", enabled: true, secret: true },
       ],
     },
   ];
-  const headerReq = request("header-req", "{{baseUrl}}/echo?k={{apiKey}}&r={{rowOnly}}");
+  const headerReq = request("header-req", "{{baseUrl}}/echo?k={{region}}&r={{rowOnly}}");
   const cols = [{ ...collections[0], items: [...collections[0].items, { kind: "request" as const, id: "header-req", request: headerReq, examples: [] }] }];
   api.on("GET /local/people", { status: 200, json: [{ id: 1 }] });
   api.on("GET /local/people/1", { status: 200, json: { id: 1, name: "Ada" } });
@@ -669,13 +669,13 @@ test("review points 3, 4, 5: brief Re-run selects new run by keyboard, Lookup Ca
   await app.section("Tools");
   await expect(app.root.getByRole("textbox", { name: "ID", exact: true })).toHaveValue("999");
 
-  // Point 5: CSV with 2 failed rows: row 1 has withheld rowOnly (not in env -> blocked), row 2 has withheld apiKey (in env -> sent with real env value!)
+  // Point 5: CSV with 2 failed rows: row 1 had a secret in a column that the environment has too (not sent), row 2 kept its values (sent)
   await app.section("Requests");
   await app.page.getByText("header-req", { exact: true }).first().click();
   await addRows(app, {
     name: "secrets.csv",
     mimeType: "text/csv",
-    buffer: Buffer.from("apiKey,rowOnly\nenv-live-secret-99,env-live-secret-99\nenv-live-secret-99,plain-row-2"),
+    buffer: Buffer.from("region,rowOnly\nenv-live-secret-99,plain-row-1\nplain-key-2,plain-row-2"),
   });
   await sendRows(app).click();
   await app.page.getByRole("dialog").getByRole("button", { name: /Send 2 rows/ }).click();
@@ -684,7 +684,7 @@ test("review points 3, 4, 5: brief Re-run selects new run by keyboard, Lookup Ca
   failEcho = false;
   await openRuns(app);
   await app.root.locator(".runs-row", { hasText: "header-req" }).first().click();
-  // Row 1 had rowOnly withheld (not in env -> blocked), Row 2 had apiKey withheld (in env -> usable!)
+  await expect(app.root.locator(".runs-panel")).toContainText("Row 1 is not sent: the value of region was not kept");
   const rerunBtn = app.root.locator(".runs-panel").getByRole("button", { name: /Run 1 failed row/ });
   await expect(rerunBtn).toBeVisible();
   const beforeCalls = api.calls.length;
@@ -694,7 +694,7 @@ test("review points 3, 4, 5: brief Re-run selects new run by keyboard, Lookup Ca
   await prodDialog.getByRole("button", { name: /Run 1 failed row/ }).click();
   await expect.poll(() => api.calls.length, { timeout: 10_000 }).toBe(beforeCalls + 1);
   const sentCalls = api.calls.slice(beforeCalls);
-  expect(sentCalls).toEqual(["GET /local/echo?k=env-live-secret-99&r=plain-row-2"]);
+  expect(sentCalls).toEqual(["GET /local/echo?k=plain-key-2&r=plain-row-2"]);
 });
 
 test("review points 8, 9, 10, 12, and accessibility tree: real progress/no fake bar, Cut off label, guardFor env color, subview padding, Stop & day headings in a11y tree", async ({ app, api }) => {

@@ -157,7 +157,7 @@ test("a value that is not saved is not in Runs either: the run names it, and is 
   api.calls.length = 0;
   await app.goTo("Runs");
   await app.root.locator(".runs-row").first().click();
-  await expect(app.root.locator(".runs-panel")).toContainText("Row 1 needs city again");
+  await expect(app.root.locator(".runs-panel")).toContainText("2 rows are not sent, because values were not kept (secrets, or columns that are not saved): row 1 (city), row 2 (city).");
   await expect(app.root.locator(".runs-panel .runs-rerun-btn").first()).toHaveAttribute("aria-disabled", "true");
   await app.start();
   await app.goTo("Library");

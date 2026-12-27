@@ -65,6 +65,7 @@ An export of the workspace has the rows in it, and says so first. **Export › R
 - **Send 12 rows** sends all of them.
 - **Your own row** is the first line. It starts with the values of the environment, is sent alone with `Mod + Enter`, and is not part of the rows. A cell that you emptied says **empty** when the environment has a value: it is sent empty, and Delete brings that value back.
 - **Run again** in Runs sends your own row with the values you typed then. A secret, or a value of a column that is not saved, was not kept. Run again then names it and sends nothing.
+- **Run 3 failed rows** in Runs follows the same rule for each row. A value that was not kept is never taken from the environment, even when it has one of that name, because the row may have had another. Such a row is not sent, and the text names the row and the column. Send it from the sheet, where the value still is or can be typed. The other rows are sent.
 - **Send 1 failed row again** sends the rows that failed, with the request and values as they are **now**.
 - **Send row 3 again** in an open row sends that one.
 - Select rows, or filter them, to send only those.

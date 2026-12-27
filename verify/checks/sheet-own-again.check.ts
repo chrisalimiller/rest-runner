@@ -22,7 +22,7 @@ const stored = (page: Page) =>
 async function open(app: App, csv: string, environment = env) {
   await app.open({
     collections: [{ ...collections[0], items: [saved(request("get-thing", "{{baseUrl}}/things?value={{item}}&note={{note}}", { name: "Get thing" }))] }],
-    environments: environments.map((e) => (e.id === environment.id ? { ...e, vars: [...e.vars, { id: "item", key: "item", value: "default", enabled: true }, { id: "note", key: "note", value: "env", enabled: true }] } : e)),
+    environments: environments.map((e) => (e.id === environment.id ? { ...e, vars: [...environment.vars, { id: "item", key: "item", value: "default", enabled: true }, { id: "note", key: "note", value: "env", enabled: true }] } : e)),
     environment: environment.id === env.id ? "local" : "production",
   });
   await app.openItem("Get thing");
@@ -145,3 +145,61 @@ for (const value of ["☃☂☀", "7", "a b"])
     expect(entry.captures).toEqual([expect.objectContaining({ value: "••••••" })]);
     await expect(count(app)).toHaveText("1 of 1 passed");
   });
+
+/** Puts the runs into the form older versions saved: no sheet, and a mask in the place of a value, with no list of what was withheld. */
+const asOlderVersion = (page: Page) =>
+  page.evaluate(async () => {
+    const result = <T>(req: IDBRequest<T>) => new Promise<T>((resolve, reject) => ((req.onsuccess = () => resolve(req.result)), (req.onerror = () => reject(req.error))));
+    const db = await result(indexedDB.open("rest-runner-runs"));
+    const store = db.transaction("pieces", "readwrite").objectStore("pieces");
+    const older = (_key: string, value: unknown) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+      const { ofSheet: _o, rowId: _r, withheld, ...rest } = value as { ofSheet?: unknown; rowId?: unknown; withheld?: string[]; vars?: Record<string, string> };
+      return withheld && rest.vars ? { ...rest, vars: { ...rest.vars, ...Object.fromEntries(withheld.map((name) => [name, "••••••"])) } } : rest;
+    };
+    for (const p of (await result(store.getAll())) as { json: Uint8Array }[]) await result(store.put({ ...p, json: new TextEncoder().encode(JSON.stringify(JSON.parse(new TextDecoder().decode(p.json), older))) }));
+    db.close();
+  });
+
+for (const form of ["now", "an older version"] as const)
+  test(`a row whose secret was not kept is not sent with the environment's value, and the others are, in a run of ${form}`, async ({ app, api }) => {
+    const SECRET = "made-up-secret-5512";
+    api.on("GET /local/things", { status: 500, json: {} });
+    await open(app, `item,note\none,plain\ntwo,${SECRET}\nthree,other`, { ...env, vars: [...env.vars, { id: "s", key: "credential", value: SECRET, enabled: true, secret: true }] });
+    await sendRows(app).click();
+    await expect(count(app)).toHaveText("0 of 3 passed");
+    expect([...api.calls].sort()).toEqual(["GET /local/things?value=one&note=plain", "GET /local/things?value=three&note=other", `GET /local/things?value=two&note=${SECRET}`]);
+    await expect.poll(async () => (await csvRuns(app.page))[0]?.entries.length).toBe(3);
+    if (form !== "now") {
+      await asOlderVersion(app.page);
+      await app.start();
+      const [{ entries }] = await csvRuns(app.page);
+      expect(entries[1]).toMatchObject({ vars: { item: "two", note: "••••••" } });
+      expect(entries[1].withheld).toBeUndefined();
+    }
+    api.calls.length = 0;
+    await lastRun(app);
+    await expect(app.root.locator(".runs-panel")).toContainText("Row 2 is not sent: the value of note was not kept (a secret, or a column that is not saved). Send it from the sheet, where the value still is or can be typed.");
+    await expect(again(app).first()).toHaveText(/^Run 2 failed rows/);
+    await again(app).first().click();
+    await expect.poll(async () => (await csvRuns(app.page))[1]?.entries.length).toBe(2);
+    expect([...api.calls].sort()).toEqual(["GET /local/things?value=one&note=plain", "GET /local/things?value=three&note=other"]);
+  });
+
+test("rows of a column that is not saved are not sent from Runs with the environment's value, and the sheet still sends them", async ({ app, api }) => {
+  api.on("GET /local/things", { status: 500, json: {} });
+  await open(app, "item,note\none,mine");
+  await app.page.getByRole("button", { name: "Column note", exact: true }).click();
+  await app.page.getByRole("menuitem", { name: "Do not save its values" }).click();
+  await sendRows(app).click();
+  await expect(count(app)).toHaveText("0 of 1 passed");
+  await lastRun(app);
+  await expect(again(app).first()).toHaveAttribute("aria-disabled", "true");
+  await expect(app.root.locator("#runs-rerun-reason")).toContainText("Row 1 is not sent: the value of note was not kept");
+  await again(app).first().click({ force: true });
+  await app.page.waitForTimeout(300);
+  expect(api.calls).toEqual(["GET /local/things?value=one&note=mine"]);
+  await app.goTo("Library");
+  await app.page.getByRole("button", { name: "Send 1 failed row again" }).click();
+  await expect.poll(() => api.calls).toEqual(Array(2).fill("GET /local/things?value=one&note=mine"));
+});

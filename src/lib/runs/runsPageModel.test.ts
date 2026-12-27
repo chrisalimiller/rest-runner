@@ -452,18 +452,20 @@ function rerunFixture(kind: RunKind, mode: string, n: number) {
     if (withhold) write.head.run.withheld = ["row"];
   }
   write.environment = { environmentId: environment.id, environmentName: environment.name };
-  return { write, state, environment, withhold, available, deleted, badRow };
+  return { write, state, environment, withhold, deleted, badRow };
 }
 
 async function checkRerun(kind: RunKind, mode: string, n: number) {
-  const { write, state, environment, withhold, available, deleted, badRow } = rerunFixture(kind, mode, n);
+  const { write, state, environment, withhold, deleted, badRow } = rerunFixture(kind, mode, n);
   libraryStore.update(() => state);
   await appendPieces({ ...write, whole: true });
   const saved = (await readRun("source"))!;
   const plan = planRerun(saved, libraryStore.get(), [environment], environment.id);
   const disabled = mode === "masked copy" || mode === "masked environment" ||
     (mode === "missing dependency" && (kind === "flow" || kind === "lookup")) ||
-    (mode === "missing value" && withhold && !available && (kind === "lookup" || kind === "csv"));
+    // What a row had is never taken from the environment, also when it has a value of that name.
+    (kind === "csv" && withhold && mode !== "partial") ||
+    (mode === "missing value" && kind === "lookup");
   // Each enabled job runs through preparation, scripts/engine and history, with only the HTTP transport replaced.
   const send = async (action: Pick<RerunAction, "buildJob" | "askWhat" | "label">, expected: string[]) => {
     wire.sent = [];
@@ -491,7 +493,7 @@ async function checkRerun(kind: RunKind, mode: string, n: number) {
   if (deleted) expect(plan.note, "saved copy notice").toMatch(/saved copy/i);
   const base = deleted ? "/original" : "/edited";
   if (kind === "csv") {
-    const paths = Array.from({ length: n }, (_, index) => `${base}/${withhold && index === badRow ? "restored" : `row${index}`}`);
+    const paths = Array.from({ length: n }, (_, index) => `${base}/row${index}`);
     await send({ ...plan, buildJob: plan.buildJob! }, mode === "partial" ? paths.slice(0, -1) : mode === "stopped" ? paths : [paths[badRow]]);
     if (n > 1 && mode !== "stopped" && mode !== "partial") {
       expect(plan.secondary, "all rows action").toBeDefined();
