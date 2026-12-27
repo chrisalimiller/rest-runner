@@ -29,10 +29,13 @@ export const closeStep = (id: string) => flowViews.set(id, (v) => ({ selectedId:
 export const showFlow = (id: string, nodeId?: string) => flowViews.set(id, { viewed: null, reportId: null, selectedId: nodeId ?? null, ...(nodeId ? { focusNodeId: nodeId } : {}) });
 
 /** An edit made by the person: saved, and recorded so it can be undone. `group` merges a burst of typing into one step. */
-export function editFlow(next: Flow, group?: string): void {
+export function editFlow(next: Flow, group?: string, options?: { onlyIfStored?: boolean }): boolean {
   const before = findFlow(next.id) ?? next;
-  updateList("flows", (list) => list.map((f) => (f.id === next.id ? next : f)));
-  flowViews.set(next.id, ({ stack }) => ({ stack: pushUndo(stack ?? createUndoStack(before), next, { group }) }));
+  const { stored } = libraryStore.update((now) => ({ ...now, flows: now.flows.map((f) => (f.id === next.id ? next : f)) }), options);
+  if (stored || !options?.onlyIfStored) {
+    flowViews.set(next.id, ({ stack }) => ({ stack: pushUndo(stack ?? createUndoStack(before), next, { group }) }));
+  }
+  return stored;
 }
 
 /** For what arrives later, such as a file that was read: changes one step of the flow as it is by then. Nothing when it is gone. */

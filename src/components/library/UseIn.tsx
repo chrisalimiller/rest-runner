@@ -195,8 +195,9 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
     const before = libraryStore.get().flows.find((f) => f.id === flowId);
     if (!def || !before) return;
     const { flow: next, node } = addRequestToFlow(before, requestId, afterNodeId);
-    editFlow(next);
-    close(false);
+    const stored = editFlow(next, undefined, { onlyIfStored: true });
+    close(!stored);
+    if (!stored) return toast.show({ message: `Could not add to "${before.name || "(unnamed)"}": local storage is full.` });
     navigate({ kind: "flow", id: flowId, nodeId: node.id });
     toast.show({
       message: `Added "${def.name || "Untitled request"}" to flow "${before.name || "(unnamed)"}"`,
@@ -204,7 +205,10 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
         const cur = libraryStore.get().flows.find((f) => f.id === flowId);
         if (!cur) return;
         const undone = cur === next ? before : removeAddedFlowStep(cur, node.id);
-        editFlow(undone);
+        if (!editFlow(undone, undefined, { onlyIfStored: true })) {
+          toast.show({ message: "Could not undo adding to the flow: local storage is full." });
+          return false;
+        }
       },
     });
   };
@@ -246,13 +250,17 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
     const target = libraryStore.get().tools.find((t) => t.id === toolId);
     if (!def || !target) return;
     const { call } = addRequestToTool(target, def, requestId);
-    patchTool(toolId, (t) => ({ ...t, calls: [...t.calls, call] }));
-    close(false);
+    const stored = patchTool(toolId, (t) => ({ ...t, calls: [...t.calls, call] }), { onlyIfStored: true });
+    close(!stored);
+    if (!stored) return toast.show({ message: `Could not add to "${target.name || "(unnamed)"}": local storage is full.` });
     navigate({ kind: "tool", id: toolId, editing: true });
     toast.show({
       message: `Added "${def.name || "Untitled request"}" to tool "${target.name || "(unnamed)"}"`,
       onUndo: () => {
-        patchTool(toolId, (t) => removeAddedCall(t, call.id));
+        if (!patchTool(toolId, (t) => removeAddedCall(t, call.id), { onlyIfStored: true })) {
+          toast.show({ message: "Could not undo adding to the tool: local storage is full." });
+          return false;
+        }
       },
     });
   };

@@ -89,10 +89,12 @@ export const isToolDirty = (id: string) => isDirty(savedTool(id), toolViews.get(
 export const dirtyTools = () => [...listed].filter(isToolDirty);
 
 /** A setting changed outside Build applies to the draft too, so Save does not undo it. */
-export function patchTool(id: string, patch: (tool: Tool) => Tool): void {
-  changeTools((now) => ({ ...now, tools: now.tools.map((t) => (t.id === id ? patch(t) : t)) }));
+export function patchTool(id: string, patch: (tool: Tool) => Tool, options?: { onlyIfStored?: boolean }): boolean {
+  const stored = changeTools((now) => ({ ...now, tools: now.tools.map((t) => (t.id === id ? patch(t) : t)) }), options);
+  if (!stored && options?.onlyIfStored) return false;
   const { draft } = toolViews.get(id);
   if (draft) setDraft(id, patch(draft));
+  return stored;
 }
 
 export type Say = (toast: { message: string; onUndo?: () => void; onExpire?: () => void; ms?: number }) => void;
