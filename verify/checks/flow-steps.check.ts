@@ -535,6 +535,35 @@ test("focus stays in sight after a delete from the menu, an Undo and a cancelled
   await expect.poll(somewhere).toBe(true);
 });
 
+test("by keyboard: insert between two steps, wrap in a Loop with pasted rows, Undo and Redo across the views", async ({ app }) => {
+  await app.open({ section: "flows", collections: mockupCollections(), flows: [mockupBuiltFlow()], more: { "flow-open": "create-read" } });
+  const nodes = () => app.stored<Flow[]>("flows").then((flows) => flows[0].nodes.length);
+
+  await app.root.getByRole("button", { name: "Insert step after step 1" }).focus();
+  await app.page.keyboard.press("Enter");
+  await app.page.keyboard.type("wait 4 s");
+  await app.page.keyboard.press("Enter");
+  await expect(app.root.locator('[data-step-number="2"]')).toBeFocused();
+  await expect(app.root.locator('[data-step-number="2"]')).toContainText("Wait 4 s");
+
+  await app.page.keyboard.press("l");
+  await app.root.getByRole("textbox", { name: /CSV rows/ }).focus();
+  await app.page.keyboard.insertText("city\nLondon\nBristol");
+  await app.root.getByRole("button", { name: "Wrap in Loop" }).focus();
+  await app.page.keyboard.press("Enter");
+  await expect(app.root.locator('[data-step-number="2"]')).toContainText("Repeat for each row of");
+  await expect(app.root.locator('[data-step-number="3"]')).toContainText("Wait 4 s");
+  await expect.poll(nodes).toBe(5);
+
+  await switchMode(app, "Map");
+  await app.root.getByRole("button", { name: "Undo" }).click();
+  await expect(app.root.locator(".react-flow__node")).toHaveCount(4);
+  await app.root.getByRole("button", { name: "Redo" }).click();
+  await expect(app.root.locator(".react-flow__node")).toHaveCount(5);
+  await switchMode(app, "Steps");
+  await expect(app.root.locator('[data-step-number="2"]')).toContainText("Repeat for each row of");
+});
+
 // Before (Map) and After (Steps) pictures across light & dark, 1280x820 & 900x600.
 for (const theme of ["light", "dark"] as const) {
   for (const [width, height] of [[1280, 820], [900, 600]] as const) {
