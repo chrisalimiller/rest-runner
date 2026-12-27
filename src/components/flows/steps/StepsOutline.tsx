@@ -1,0 +1,109 @@
+import { useRef } from "react";
+import type { FlowItems } from "../../../lib/flows/items";
+import { describeStep, type OutlineLine } from "../../../lib/flows/steps";
+import type { Flow } from "../../../lib/flows/types";
+
+interface Props {
+  flow: Flow;
+  items: FlowItems;
+  why: string;
+  outline: OutlineLine[];
+  selectedId: string | null;
+  onSelect: (nodeId: string) => void;
+  onSwitchToMap: () => void;
+}
+
+/**
+ * Read-only outline shown in Steps when a flow cannot be edited as nested blocks
+ * (e.g. crossing paths, multiple starts, or disconnected steps).
+ */
+export function StepsOutline({ flow, items, why, outline, selectedId, onSelect, onSwitchToMap }: Props) {
+  const rowRefs = useRef(new Map<string, HTMLElement>());
+  const byId = new Map(flow.nodes.map((n) => [n.id, n]));
+
+  const connected = outline.filter((l) => l.kind === "reference" || !l.disconnected);
+  const disconnected = outline.filter((l) => l.kind === "step" && l.disconnected);
+
+  const jumpTo = (nodeId: string) => {
+    onSelect(nodeId);
+    const el = rowRefs.current.get(nodeId);
+    if (el) {
+      el.scrollIntoView({ block: "nearest" });
+      el.focus();
+    }
+  };
+
+  const renderLine = (line: OutlineLine, index: number) => {
+    const indent = { paddingLeft: `${line.depth * 24}px` };
+    if (line.kind === "reference") {
+      return (
+        <li key={`ref-${line.nodeId}-${index}`} style={indent} className="steps-outline-row">
+          {line.via && line.via !== "next" && <span className="steps-outline-via">{line.via}</span>}
+          <button type="button" className="steps-outline-ref" onClick={() => jumpTo(line.nodeId)}>
+            {line.text}
+          </button>
+        </li>
+      );
+    }
+    const node = byId.get(line.nodeId);
+    if (!node) return null;
+    const sentence = describeStep(node, items, line.number);
+    const text = sentence.main.parts.map((p) => p.text).join("");
+    const isSelected = selectedId === line.nodeId;
+    return (
+      <li key={line.nodeId} style={indent}>
+        <div
+          ref={(el) => {
+            if (el) rowRefs.current.set(line.nodeId, el);
+            else rowRefs.current.delete(line.nodeId);
+          }}
+          role="button"
+          tabIndex={0}
+          aria-pressed={isSelected}
+          aria-label={`Step ${line.number}: ${text}`}
+          className={`steps-outline-row ${isSelected ? "selected" : ""}`}
+          onClick={() => onSelect(line.nodeId)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onSelect(line.nodeId);
+            }
+          }}
+        >
+          <span className="step-rail-badge" aria-hidden>{line.number}</span>
+          {line.via && line.via !== "next" && <span className="steps-outline-via">{line.via}</span>}
+          <span className="step-sentence">{text}</span>
+        </div>
+      </li>
+    );
+  };
+
+  return (
+    <section className="steps-view" aria-label="Flow steps outline (read-only)">
+      <div className="steps-container">
+        <div className="steps-outline-banner" role="status">
+          <div className="steps-outline-reason">
+            <strong>Read-only outline</strong>
+            <span>{why} Edit this flow on the Map.</span>
+          </div>
+          <button type="button" className="secondary" onClick={onSwitchToMap}>
+            Switch to Map
+          </button>
+        </div>
+
+        <ol className="steps-list" aria-label="Connected steps">
+          {connected.map(renderLine)}
+        </ol>
+
+        {disconnected.length > 0 && (
+          <section className="steps-outline-disconnected" aria-label="Not connected">
+            <h3>Not connected</h3>
+            <ol className="steps-list">
+              {disconnected.map(renderLine)}
+            </ol>
+          </section>
+        )}
+      </div>
+    </section>
+  );
+}

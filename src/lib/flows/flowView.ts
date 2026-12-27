@@ -82,6 +82,33 @@ export const flowViews = createItemState<FlowView>({
   singleResults: {},
 });
 
+/**
+ * Persists keystroke-level draft text for Steps without notifying subscribers,
+ * so typing in one field never re-renders the entire flow list, while switching tabs keeps every character.
+ */
+export function setComposerTextSilent(flowId: string, key: string, value: string): void {
+  const current = flowViews.get(flowId);
+  if (current.stepsDraft === EMPTY_STEPS_DRAFT) {
+    flowViews.set(flowId, { stepsDraft: { ...EMPTY_STEPS_DRAFT, composerText: { [key]: value } } });
+    return;
+  }
+  current.stepsDraft.composerText[key] = value;
+}
+
+export function setInlineEditorFieldsSilent(flowId: string, fields: Record<string, string>, error?: string | null): void {
+  const editor = flowViews.get(flowId).stepsDraft.editor;
+  if (!editor) return;
+  editor.fields = fields;
+  if (error !== undefined) editor.error = error;
+}
+
+export function setPromptFieldsSilent(flowId: string, fields: Record<string, string>, error?: string | null): void {
+  const prompt = flowViews.get(flowId).stepsDraft.prompt;
+  if (!prompt) return;
+  prompt.fields = fields;
+  if (error !== undefined) prompt.error = error;
+}
+
 export const findFlow = (id: string) => libraryStore.get().flows.find((f) => f.id === id);
 
 export const closeStep = (id: string) => flowViews.set(id, (v) => ({ selectedId: null, deselectNonce: v.deselectNonce + 1 }));

@@ -1,4 +1,6 @@
 import { closeStep, editFlow, findFlow, flowViews, stepHistory, type FlowView } from "../../lib/flows/flowView";
+import { readSteps, resolveFlowView, setSavedFlowView, type FlowViewMode } from "../../lib/flows/steps";
+import { formatMs as formatRunMs, whenLabel } from "../../lib/earlierSends";
 import { exportFlows } from "../../lib/library/exports";
 import { useItemState, useNoticeTimer } from "../useItemState";
 import type { Environment } from "../../lib/environments";
@@ -25,7 +27,7 @@ import { useLibrary } from "../../lib/library/libraryStore";
 import type { Flow, FlowNode, FlowRun, FlowRunSummary } from "../../lib/flows/types";
 import { hasErrors, validateFlow } from "../../lib/flows/validate";
 import type { CaseResult } from "../../lib/testing/types";
-import { CopyIcon, TrashIcon, AlertIcon, ClockIcon, UndoIcon, RedoIcon, ExportIcon } from "../shell/Icons";
+import { CopyIcon, TrashIcon, AlertIcon, ClockIcon, UndoIcon, RedoIcon, ExportIcon, PlayFilledIcon } from "../shell/Icons";
 import { OverflowMenu } from "../shell/OverflowMenu";
 import { MOD_KEY } from "../shell/TopBar";
 import { EarlierRuns } from "../EarlierRuns";
@@ -36,6 +38,8 @@ import { FlowCanvas, type NodeRunState } from "./FlowCanvas";
 import { FlowRunPanel, type FlowRunView } from "./FlowRunPanel";
 import { FlowRunReport } from "./FlowRunReport";
 import { NodeSettings } from "./NodeSettings";
+import { StepDetailPanel } from "./steps/StepDetailPanel";
+import { StepsView } from "./steps/StepsView";
 import { useFlowPanelWidth } from "./useFlowPanelWidth";
 import "./flows.css";
 import "../panelsSidebarMotion.css";
@@ -97,14 +101,17 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
   const collections = useLibrary("collections", active);
   const envId = useActiveEnvironmentId();
   const items = useMemo(() => readFlowItems({ suites, collections }), [suites, collections]);
-  const { selectedId, deselectNonce, focusNodeId, viewed, reportId, notice, stack: flowStack } = useItemState(flowViews, flowId);
+  const { selectedId, deselectNonce, focusNodeId, viewed, reportId, notice, stack: flowStack, view, settingsOpen, stepsDraft, singleResults } = useItemState(flowViews, flowId);
   const set = (patch: Partial<FlowView>) => flowViews.set(flowId, patch);
   const setNotice = (notice: string | null) => set({ notice });
   useNoticeTimer(flowViews, flowId);
-  const closeSettings = () => closeStep(flowId);
-  const focusStep = useCallback((id: string | null) => flowViews.set(flowId, { focusNodeId: id }), [flowId]);
-  const clearFocusNode = useCallback(() => focusStep(null), [focusStep]);
-  const selectStep = useCallback((id: string | null) => flowViews.set(flowId, { selectedId: id }), [flowId]);
+  const closeSettings = () => {
+    set({ settingsOpen: false });
+    closeStep(flowId);
+  };
+  const focusStep = useCallback((id: string | null) => flowViews.set(flowId, { focusNodeId: id, ...(id ? { selectedId: id } : {}) }), [flowId]);
+  const clearFocusNode = useCallback(() => flowViews.set(flowId, { focusNodeId: null }), [flowId]);
+  const selectStep = useCallback((id: string | null) => flowViews.set(flowId, { selectedId: id, settingsOpen: false }), [flowId]);
   const flowRuns = useRuns("flow");
   const [runs, setRuns] = useState<FlowRunSummary[]>([]);
   const [latest, setLatest] = useState<FlowRun | null>(null);
@@ -239,7 +246,19 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
   const warningCount = problems.filter((p) => p.level === "warning").length;
   const chip = flow ? scheduleChip(flow, new Date(), environments, envId) : null;
   const selected = flow && selectedId ? (flow.nodes.find((n) => n.id === selectedId) ?? null) : null;
-  const palette = readOnly ? 0 : FLOW_PALETTE_WIDTH;
+  const stepsModel = useMemo(() => (flow ? readSteps(flow) : null), [flow]);
+  const activeView: FlowViewMode = flow && stepsModel ? resolveFlowView(flow.id, view, stepsModel.editable, readOnly) : "map";
+  const switchView = useCallback(
+    (next: FlowViewMode) => {
+      flowViews.set(flowId, { view: next, ...(next === "map" ? { settingsOpen: false } : {}) });
+      if (flow && stepsModel && (stepsModel.editable || next === "map")) {
+        setSavedFlowView(flow.id, next);
+      }
+    },
+    [flowId, flow, stepsModel],
+  );
+  const modeRadioRefs = useRef<Record<FlowViewMode, HTMLButtonElement | null>>({ steps: null, map: null });
+  const palette = readOnly || activeView === "steps" ? 0 : FLOW_PALETTE_WIDTH;
   const panel = useFlowPanelWidth(layoutRef, 0, palette);
   const labelFor = (id: string) => {
     const n = flow?.nodes.find((x) => x.id === id);
@@ -248,7 +267,17 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
   const hasStart = !!flow?.nodes.some((n) => n.type === "start");
   const runEntry = flow ? manualScheduleEntry(flow) : undefined;
   const appEnv = environments.find((e) => e.id === envId);
-  const guard = guardFor(flowRunEnvironment(flow ?? { nodes: [] }, runEntry?.id, environments, envId));
+  const flowEnv = flowRunEnvironment(flow ?? { nodes: [] }, runEntry?.id, environments, envId);
+  const guard = guardFor(flowEnv);
+  const stepNumbers = stepsModel?.editable ? stepsModel.numbers : new Map<string, number>();
+  const lastSummary = useMemo(() => {
+    if (!shownRun || shownRun.running || !shownRun.end) return null;
+    const label = shownRun.end === "passed" ? "Passed" : shownRun.end === "passed-handled" ? "Passed (handled)" : shownRun.end === "failed" ? "Failed" : "Stopped";
+    const tone = shownRun.end === "passed" ? "ok" : shownRun.end === "passed-handled" ? "warn" : shownRun.end === "failed" ? "bad" : "";
+    const dur = formatRunMs(Math.max(0, (shownRun.finishedAt ?? shownRun.startedAt) - shownRun.startedAt));
+    const when = whenLabel(new Date(shownRun.startedAt).toISOString());
+    return { text: `${label} ${when}, ${dur}`, tone };
+  }, [shownRun]);
 
   const closeReport = () => {
     set({ reportId: null });
@@ -300,7 +329,14 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
           ) : (
             <>
               <div className="flow-title">
-                <input className="flow-name" value={flow.name} onChange={(e) => editFlow({ ...flow, name: e.target.value }, "name")} aria-label="Flow name" placeholder="Flow name" title={flow.name || undefined} />
+                <div className="flow-title-row">
+                  <input className="flow-name" value={flow.name} onChange={(e) => editFlow({ ...flow, name: e.target.value }, "name")} aria-label="Flow name" placeholder="Flow name" title={flow.name || undefined} />
+                  {lastSummary && (
+                    <span className={`flow-last-summary ${lastSummary.tone ? `tone-${lastSummary.tone}` : ""}`}>
+                      {lastSummary.text}
+                    </span>
+                  )}
+                </div>
                 <input
                   className="flow-desc"
                   value={flow.description}
@@ -354,6 +390,36 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
                 ]}
               />
               {flowRunning && live && <RunningLine flow={flow} run={live} />}
+              <div
+                className="segmented flow-mode-switch"
+                role="radiogroup"
+                aria-label="Flow view"
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                  e.preventDefault();
+                  const next: FlowViewMode = activeView === "steps" ? "map" : "steps";
+                  switchView(next);
+                  modeRadioRefs.current[next]?.focus();
+                }}
+              >
+                {(["steps", "map"] as const).map((m) => {
+                  const on = activeView === m;
+                  return (
+                    <button
+                      key={m}
+                      ref={(el) => { modeRadioRefs.current[m] = el; }}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      tabIndex={on ? 0 : -1}
+                      className={on ? "on" : ""}
+                      onClick={() => switchView(m)}
+                    >
+                      {m === "steps" ? "Steps" : "Map"}
+                    </button>
+                  );
+                })}
+              </div>
               {/* Run and Stop are one button element, so focus stays on it after a confirmation. */}
               {flowRunning ? (
                 <button ref={runButton} className="send cancel" onClick={() => current && stop(current.id)}>
@@ -368,27 +434,53 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
                   disabled={hasErrors(problems)}
                   title={hasErrors(problems) ? "Fix the problems listed on the right first" : hasStart ? "Run the flow from its Start step" : "Run the flow from its Schedule step now"}
                 >
-                  {guard ? guard.run : "Run"}{warningCount > 0 && ` · ${warningCount} warning${warningCount === 1 ? "" : "s"}`}
+                  <PlayFilledIcon size={10} /> {guard ? guard.run : "Run"}{warningCount > 0 && ` · ${warningCount} warning${warningCount === 1 ? "" : "s"}`}
                 </button>
               )}
             </>
           )}
         </div>
-        <FlowCanvas
-          flow={flow}
-          items={items}
-          problems={problems}
-          runState={runState}
-          animatedEdges={animatedEdges}
-          readOnly={readOnly}
-          onChange={editFlow}
-          onSelect={selectStep}
-          selectedId={selectedId}
-          focusNodeId={focusNodeId}
-          onFocused={clearFocusNode}
-          deselectNonce={deselectNonce}
-          environmentId={appEnv?.id ?? null}
-        />
+        {activeView === "steps" && stepsModel ? (
+          <StepsView
+            flowId={flowId}
+            flow={flow}
+            model={stepsModel}
+            items={items}
+            envVars={environmentVars(appEnv)}
+            environmentId={appEnv?.id ?? null}
+            environmentIds={environments.map((e) => e.id)}
+            shownRun={shownRun}
+            problems={problems}
+            selectedId={selectedId}
+            locked={flowRunning}
+            readOnly={readOnly}
+            stepsDraft={stepsDraft}
+            onSelect={selectStep}
+            onCommitFlow={editFlow}
+            onUndo={() => step("undo")}
+            onRun={() => runByHand(flow, "Run flow", runEntry?.id)}
+            canRun={!hasErrors(problems)}
+            onNotice={setNotice}
+            onOpenSettings={(nodeId) => flowViews.set(flowId, { selectedId: nodeId, settingsOpen: true })}
+            onSwitchToMap={() => switchView("map")}
+          />
+        ) : (
+          <FlowCanvas
+            flow={flow}
+            items={items}
+            problems={problems}
+            runState={runState}
+            animatedEdges={animatedEdges}
+            readOnly={readOnly}
+            onChange={editFlow}
+            onSelect={selectStep}
+            selectedId={selectedId}
+            focusNodeId={focusNodeId}
+            onFocused={clearFocusNode}
+            deselectNonce={deselectNonce}
+            environmentId={appEnv?.id ?? null}
+          />
+        )}
       </main>
       <div
         className="splitter flows-panel-splitter"
@@ -401,37 +493,59 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
         onKeyDown={panel.onKeyDown}
         onDoubleClick={panel.reset}
       />
-      {selected && !readOnly ? (
-        <NodeSettings
-          node={selected}
+      {selected && activeView === "steps" && !settingsOpen ? (
+        <StepDetailPanel
+          flowId={flowId}
           flow={flow}
-          envVars={environmentVars(appEnv)}
+          node={selected}
+          stepNumber={stepNumbers.get(selected.id)}
           items={items}
+          env={flowEnv}
+          shownRun={shownRun}
+          numbers={stepNumbers}
           problems={problems}
-          scheduleState={selected.type === "schedule" ? schedules[selected.id] : undefined}
-          environments={environments}
-          appEnvironmentId={envId}
-          lastCall={selected.type === "run-request" ? lastCallOf(shownRun, selected.id) : undefined}
-          onChange={updateNode}
-          onDelete={() => deleteNode(selected.id)}
+          singleResult={singleResults[selected.id]}
+          flowRunning={flowRunning}
+          readOnly={readOnly}
+          askConfirm={confirmRun.askFor}
+          onOpenSettings={() => set({ settingsOpen: true })}
           onClose={closeSettings}
-          onOpenSuite={onOpenSuite}
-          onOpenRequest={onOpenRequest}
-          locked={flowRunning}
         />
-      ) : null}
-      {/* Settings overlay the run panel in the same reserved column. */}
-      <FlowRunPanel
-        problems={problems}
-        run={shownRun}
-        currentEnvironment={appEnv}
-        labelFor={labelFor}
-        onFocusNode={focusStep}
-        onOpenReport={shownRun?.runId ? () => openReport(shownRun.runId!) : undefined}
-        onRerunFailed={flow && !readOnly ? (loopId, rows) => rerunFailed(flow.id, loopId, rows) : undefined}
-        earlier={<EarlierRuns kind="flow" itemId={flowId} hidden={runDelete.hidden} onOpen={openReport} />}
-        inert={Boolean(selected && !readOnly)}
-      />
+      ) : (
+        <>
+          {selected && !readOnly ? (
+            <NodeSettings
+              node={selected}
+              flow={flow}
+              envVars={environmentVars(appEnv)}
+              items={items}
+              problems={problems}
+              scheduleState={selected.type === "schedule" ? schedules[selected.id] : undefined}
+              environments={environments}
+              appEnvironmentId={envId}
+              lastCall={selected.type === "run-request" ? lastCallOf(shownRun, selected.id) : undefined}
+              onChange={updateNode}
+              onDelete={() => deleteNode(selected.id)}
+              onClose={activeView === "steps" ? () => set({ settingsOpen: false }) : closeSettings}
+              onOpenSuite={onOpenSuite}
+              onOpenRequest={onOpenRequest}
+              locked={flowRunning}
+            />
+          ) : null}
+          {/* Settings overlay the run panel in the same reserved column. */}
+          <FlowRunPanel
+            problems={problems}
+            run={shownRun}
+            currentEnvironment={appEnv}
+            labelFor={labelFor}
+            onFocusNode={focusStep}
+            onOpenReport={shownRun?.runId ? () => openReport(shownRun.runId!) : undefined}
+            onRerunFailed={flow && !readOnly ? (loopId, rows) => rerunFailed(flow.id, loopId, rows) : undefined}
+            earlier={<EarlierRuns kind="flow" itemId={flowId} hidden={runDelete.hidden} onOpen={openReport} />}
+            inert={Boolean(selected && !readOnly)}
+          />
+        </>
+      )}
       {confirmRun.dialog}
     </div>
   );
