@@ -110,3 +110,44 @@ test("a new CSV runs all its rows, not the rows chosen in the old one", async ({
   await runAll(app);
   expect(api.calls).toEqual(["GET /local/city?name=Leeds", "GET /local/city?name=York", "GET /local/city?name=Bath"]);
 });
+
+/** Every file takes a while to read, as from a network drive. */
+const slowFiles = (app: App) =>
+  app.page.evaluate(() => {
+    const read = File.prototype.text;
+    File.prototype.text = async function () {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      document.documentElement.dataset.read = "true";
+      return read.call(this);
+    };
+  });
+
+test("a CSV that is read late keeps what was edited meanwhile", async ({ app }) => {
+  await open(app, [inLoop()]);
+  await slowFiles(app);
+  await step(app, 1).getByRole("button", { name: "cities.csv" }).click();
+  await editor(app).locator("input[type=file]").setInputFiles(csv("new.csv", "name\nLeeds"));
+  const box = app.root.getByRole("combobox", { name: "What happens next?" });
+  await box.fill("wait 4 s");
+  await box.press("Enter");
+  await expect.poll(async () => (await stored(app)).nodes.length).toBe(4);
+  await expect(step(app, 1)).toContainText("new.csv");
+  expect((await stored(app)).nodes.map((n) => n.type)).toEqual(["start", "loop", "run-request", "wait"]);
+});
+
+test("a CSV that is read while the flow runs waits for the person", async ({ app, api }) => {
+  api.on("GET /local/city", { json: { ok: true }, delayMs: 1500 });
+  await open(app, [inLoop()]);
+  await slowFiles(app);
+  const before = await stored(app);
+  await step(app, 1).getByRole("button", { name: "cities.csv" }).click();
+  await editor(app).locator("input[type=file]").setInputFiles(csv("new.csv", "name\nLeeds"));
+  await head(app).getByRole("button", { name: /^Run/ }).click();
+  await expect(app.page.locator("html")).toHaveAttribute("data-read", "true");
+  await expect(app.root.getByRole("button", { name: "Stop" })).toBeVisible();
+  await app.root.getByRole("button", { name: "Stop" }).click();
+  await expect(editor(app)).toContainText("The flow was running when the file was read.");
+  expect(await stored(app)).toEqual(before);
+  await editor(app).getByRole("button", { name: "Done" }).click();
+  await expect(step(app, 1)).toContainText("new.csv");
+});

@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { checkCsvFile, parseCsv } from "../../../lib/csv";
 import { CONDITION_SOURCE_LABELS, OPS_FOR_CONDITION } from "../../../lib/flows/conditions";
 import { formatMs } from "../../../lib/flows/flows";
-import { setInlineEditorFieldsSilent } from "../../../lib/flows/flowView";
+import { editStep, flowViews, setInlineEditorFieldsSilent } from "../../../lib/flows/flowView";
 import type { FlowItems } from "../../../lib/flows/items";
 import { parseDurationMs, stepTakeSuggestions, validateNodeUpdate } from "../../../lib/flows/steps";
 import type { ConditionSource, Flow, FlowNode, RunRequestNode } from "../../../lib/flows/types";
@@ -17,6 +17,8 @@ import {
   updateKeep,
   updateTake,
 } from "../../../lib/flows/values";
+import { flowItem } from "../../../lib/runs/jobs/flow";
+import { watch } from "../../../lib/runs/registry";
 import type { Vars } from "../../../lib/template";
 import { OP_LABELS, OPS_FOR_SOURCE, opNeedsValue, SOURCE_LABELS } from "../../../lib/testing/assertions";
 import type { AssertionOp, AssertionSource } from "../../../lib/testing/types";
@@ -163,6 +165,22 @@ export function InlineFieldEditor({
     onCommitFlow(validated.flow, `inline:${node.id}:${target.field}:${target.itemId ?? ""}`);
     if (closeOnSuccess) onClose();
     return true;
+  };
+
+  /** The flow can have changed, or started, while the file was read. */
+  const loadCsv = async (file: File) => {
+    const next = { name: file.name, text: await file.text() };
+    const built = buildUpdatedNode(node, target.field, target.itemId, next);
+    const running = watch(flowItem(flowId))?.running;
+    const why = !built.ok ? built.why : running ? "The flow was running when the file was read. Press Done to use it." : null;
+    setFields(next);
+    setError(why);
+    if (flowViews.get(flowId).stepsDraft.editor?.nodeId === node.id) setInlineEditorFieldsSilent(flowId, next, why);
+    if (why) return;
+    editStep(flowId, node.id, (now) => {
+      const late = buildUpdatedNode(now, target.field, target.itemId, next);
+      return late.ok ? late.node : now;
+    });
   };
 
   const update = (key: string, value: string, immediate = true) => {
@@ -600,9 +618,8 @@ export function InlineFieldEditor({
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
-                const text = await file.text();
-                tryCommit({ name: file.name, text }, false);
                 e.target.value = "";
+                await loadCsv(file);
               }}
             />
           </div>
