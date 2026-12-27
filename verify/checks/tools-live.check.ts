@@ -68,7 +68,7 @@ function stubSubscriberApi(api: { on(call: string, reply: { status?: number; jso
   api.on("GET /local/subscribers/100234", {
     json: {
       id: "100234",
-      name: "Ada Lovelace",
+      name: "Demo Subscriber",
       joined: "2021-03-14",
       autoPay: true,
       region: "UK North",
@@ -91,7 +91,7 @@ test("write calls are never sent while editing, saved lookup sends nothing on Ed
 
   // 1. Run a lookup first so there is a saved lookup.
   await app.root.getByRole("button", { name: "Look up", exact: true }).click();
-  await expect(app.root.getByText("Ada Lovelace")).toBeVisible();
+  await expect(app.root.getByText("Demo Subscriber")).toBeVisible();
   expect(api.calls).toEqual([
     "GET /local/subscribers/100234",
     "GET /local/accounts/A-77",
@@ -170,7 +170,7 @@ test("without a saved lookup, Edit asks for input first and sends only reads; no
   // Enter input and press Look up -> sends ONLY the read calls, never POST Suspend.
   await app.root.getByLabel("Subscriber ID", { exact: true }).fill("100234");
   await app.root.getByRole("button", { name: "Look up", exact: true }).click();
-  await expect(app.root.getByText("Ada Lovelace")).toBeVisible();
+  await expect(app.root.getByText("Demo Subscriber")).toBeVisible();
   expect(api.calls).toEqual([
     "GET /local/subscribers/100234",
     "GET /local/accounts/A-77",
@@ -193,7 +193,7 @@ test("keyboard alone at 900x600 in dark: edit, add a field, move a block, change
 
   // Run one lookup first via keyboard (focus starts in Subscriber ID input on open).
   await app.page.keyboard.press("Enter");
-  await expect(app.root.getByText("Ada Lovelace")).toBeVisible();
+  await expect(app.root.getByText("Demo Subscriber")).toBeVisible();
 
   const hasVisibleFocus = () =>
     app.page.evaluate(() => {
@@ -274,7 +274,7 @@ test("Discard with Undo restores unsaved edits and returns to editing", async ({
   await app.page.setViewportSize({ width: 1280, height: 820 });
   await app.open({ section: "tools", theme: "light", collections, tools: [subscriberTool(true)], more: { "tool-open": "sub-360", "tools-mode": "use" } });
   await app.root.getByRole("button", { name: "Look up", exact: true }).click();
-  await expect(app.root.getByText("Ada Lovelace")).toBeVisible();
+  await expect(app.root.getByText("Demo Subscriber")).toBeVisible();
 
   await app.root.getByRole("button", { name: "Edit", exact: true }).click();
   await app.root.locator('[data-answer-call="c-sub"][data-answer-path="$.region"]').click();
@@ -291,7 +291,7 @@ test("Discard with Undo restores unsaved edits and returns to editing", async ({
 });
 
 test("edge states: failed call, non-JSON answer, missing field, deleted request, and tool made from a request", async ({ app, api }) => {
-  api.on("GET /local/subscribers/100234", { json: { name: "Ada Lovelace" } }); // `joined` removed!
+  api.on("GET /local/subscribers/100234", { json: { name: "Demo Subscriber" } }); // `joined` removed!
   api.on("GET /local/accounts/A-77", { status: 500, json: { error: "Account service down" } });
   api.on("GET /local/status-text", { body: "ALL SYSTEMS OK", headers: { "content-type": "text/plain" } });
 
@@ -361,7 +361,7 @@ test("a field is dragged onto a block and onto Drop here, and calls are added, m
   await app.page.setViewportSize({ width: 1280, height: 820 });
   await app.open({ section: "tools", theme: "light", collections, tools: [subscriberTool(true)], more: { "tool-open": "sub-360", "tools-mode": "use" } });
   await app.root.getByRole("button", { name: "Look up", exact: true }).click();
-  await expect(app.root.getByText("Ada Lovelace")).toBeVisible();
+  await expect(app.root.getByText("Demo Subscriber")).toBeVisible();
   await app.root.getByRole("button", { name: "Edit", exact: true }).click();
 
   // Onto the block under the pointer, with no block selected.
@@ -400,7 +400,7 @@ for (const size of [
     await app.page.setViewportSize(size);
     await app.open({ section: "tools", theme: "light", collections, tools: [subscriberTool(true)], more: { "tool-open": "sub-360", "tools-mode": "use" } });
     await app.root.getByRole("button", { name: "Look up", exact: true }).click();
-    await expect(app.root.getByText("Ada Lovelace")).toBeVisible();
+    await expect(app.root.getByText("Demo Subscriber")).toBeVisible();
     await app.root.getByRole("button", { name: "Edit", exact: true }).click();
 
     // A narrow pane shows the list and the page as two tabs.
@@ -458,7 +458,7 @@ for (const theme of ["light", "dark"] as const) {
     await app.page.setViewportSize({ width: 1100, height: 600 });
     await app.open({ section: "tools", theme, collections, tools: [subscriberTool()], more: { "tool-open": "sub-360" } });
     await app.root.getByRole("button", { name: "Look up", exact: true }).click();
-    await expect(app.root.getByText("Ada Lovelace")).toBeVisible();
+    await expect(app.root.getByText("Demo Subscriber")).toBeVisible();
     await app.page.getByRole("button", { name: "Variables", exact: true }).click();
     await app.root.getByRole("button", { name: "Edit", exact: true }).click();
 

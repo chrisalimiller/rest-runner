@@ -91,7 +91,7 @@ const makeTool = (keepHistory = true): Tool => ({
 
 function stubOk(api: { on(call: string, reply: { status?: number; json?: unknown }): void }) {
   api.on("GET /local/subscribers/100234", {
-    json: { id: "100234", name: "Ada Lovelace", joined: "2021-03-14", autoPay: true, region: "UK North", account: { id: "A-77" } },
+    json: { id: "100234", name: "Demo Subscriber", joined: "2021-03-14", autoPay: true, region: "UK North", account: { id: "A-77" } },
   });
   api.on("GET /local/accounts/A-77", {
     json: { status: "active", amount: 40, currency: "USD", dueDate: "2027-01-04" },
@@ -126,7 +126,7 @@ for (const theme of ["light", "dark"] as const) {
       await app.page.setViewportSize(size);
       await app.open({ section: "tools", theme, collections, tools: [makeTool(true)], more: { "tool-open": "sub-360", "tools-mode": "use" } });
       await app.root.getByRole("button", { name: "Look up", exact: true }).click();
-      await expect(app.root.getByText("Ada Lovelace")).toBeVisible();
+      await expect(app.root.getByText("Demo Subscriber")).toBeVisible();
       await expect(app.root.getByText("12.5")).toBeVisible();
       await settleAnimations(app.page);
       await app.shot(`use-${suffix}`);
@@ -135,9 +135,9 @@ for (const theme of ["light", "dark"] as const) {
       const isOld = (await oldBuildRadio.count()) > 0;
       if (isOld) {
         await oldBuildRadio.click();
-        await app.root.getByRole("button", { name: "Look up", exact: true }).click();
+        await app.root.getByRole("button", { name: "Run with sample", exact: true }).click();
         if (size.height === 600) await app.root.getByRole("tab", { name: "Page" }).click();
-        await expect(app.root.getByText("Ada Lovelace")).toBeVisible();
+        await expect(app.root.getByText("Demo Subscriber")).toBeVisible();
         await settleAnimations(app.page);
         await app.shot(`editing-${suffix}`);
 
@@ -173,7 +173,7 @@ for (const theme of ["light", "dark"] as const) {
 
     test(`pictures: no saved lookup and failed call (${suffix})`, async ({ app, api }) => {
       api.on("GET /local/subscribers/100234", {
-        json: { id: "100234", name: "Ada Lovelace", joined: "2021-03-14", autoPay: true, account: { id: "A-77" } },
+        json: { id: "100234", name: "Demo Subscriber", joined: "2021-03-14", autoPay: true, account: { id: "A-77" } },
       });
       api.on("GET /local/accounts/A-77", { status: 500, json: { error: "Account service unavailable" } });
       api.on("GET /local/accounts/A-77/usage", { json: { usedGb: 12.5, limitGb: 50 } });
@@ -184,7 +184,7 @@ for (const theme of ["light", "dark"] as const) {
       await settleAnimations(app.page);
       await app.shot(`no-lookup-${suffix}`);
 
-      const runBtn = app.root.getByRole("button", { name: /^Look up$/ }).first();
+      const runBtn = app.root.getByRole("button", { name: /^(Look up|Run with sample)$/ }).first();
       await runBtn.click();
       const pageTab = app.root.getByRole("tab", { name: "Page" });
       if ((await pageTab.count()) > 0 && (await pageTab.isVisible())) await pageTab.click();
