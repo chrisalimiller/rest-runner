@@ -121,6 +121,48 @@ export function describeStepInputs(
   return entries;
 }
 
+/**
+ * What went into a step that ran, from what its run recorded: the request as it was then, and the values it was
+ * prepared with. A value the run has no record of is named as such, never filled in from today.
+ */
+export function describeRunInputs(
+  step: FlowStep,
+  node: RunRequestNode,
+  items: FlowItems,
+  steps: readonly FlowStep[],
+  numbers: ReadonlyMap<string, number>,
+): StepInputEntry[] {
+  const then = step.child?.suite.cases[0];
+  const def = then?.request ?? items.findRequest(node.requestId);
+  const taken = new Set(step.notes.flatMap((n) => /^Set \{\{(.+?)\}\} for this step: /.exec(n)?.[1] ?? []));
+  const values: Vars = stepLastCall(step)?.vars ?? step.varsBefore;
+
+  const names = new Set(taken);
+  if (def) for (const p of requestPlaceholders(def)) names.add(p);
+  for (const a of then?.assertions ?? node.assertions ?? []) {
+    if (a.enabled) for (const p of findPlaceholders(a.expected)) names.add(p);
+  }
+
+  const sourceOf = (name: string) => {
+    if (Object.hasOwn(step.varsBefore, name) && step.varsBefore[name] === values[name]) {
+      let by: FlowStep | null = null;
+      for (const s of steps) {
+        if (s.index < step.index && Object.hasOwn(s.varsAfter, name) && s.varsAfter[name] !== s.varsBefore[name] && (!by || s.index > by.index)) by = s;
+      }
+      const number = by ? numbers.get(by.nodeId) : undefined;
+      return number === undefined ? "from earlier in that run" : `from step ${number}`;
+    }
+    if (taken.has(name)) return "set on this step";
+    return step.row === undefined ? "from environment" : "from the row or environment";
+  };
+
+  return [...names].map((name) =>
+    Object.hasOwn(values, name)
+      ? { name, value: values[name], source: sourceOf(name), missing: false }
+      : { name, value: null, source: "no value kept by that run", missing: true },
+  );
+}
+
 /** Checks whether a Run request step has everything needed to send on its own with the last run's values. */
 export function planSingleStepSend(
   node: RunRequestNode,

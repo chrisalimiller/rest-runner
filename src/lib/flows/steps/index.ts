@@ -4,7 +4,9 @@ export { editSteps } from "./editSteps";
 export { describeStep, describeStepSide, describeStepEnd, stepTakeSuggestions } from "./sentences";
 export { suggestSteps } from "./suggestSteps";
 export { getSavedFlowView, setSavedFlowView, resolveFlowView, FLOW_VIEWS_KEY } from "./viewPref";
-export { describeStepInputs, planSingleStepSend, lastStepForNode, flowVarsFromRun, keptValueFromStep, formatSentLine, formatResponseBody, stepLastCall, checkPassedInStep, stepDetailSubtitle } from "./singleStep";
+export {
+  describeRunInputs,
+  describeStepInputs, planSingleStepSend, lastStepForNode, flowVarsFromRun, keptValueFromStep, formatSentLine, formatResponseBody, stepLastCall, checkPassedInStep, stepDetailSubtitle } from "./singleStep";
 export { flattenStepOrder, adjacentMovePlace, parseDurationMs, resolveSuggestion, validateNodeUpdate, tailPlace, placeHasFollowing, makeLoopNode } from "./stepActions";
 export type { OutlineLine, ReadStepsResult, StepBlock, StepEnd, StepList, Steps, StepsRule } from "./model";
 export type { StepEdit, StepEditResult, StepPlace } from "./editSteps";

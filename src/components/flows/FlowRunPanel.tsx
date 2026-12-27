@@ -31,6 +31,8 @@ interface Props {
   onRerunFailed?: (loopNodeId: string, rows: number[]) => void;
   /** True while an overlay panel covers this panel, removing hidden controls from tab order. */
   inert?: boolean;
+  /** The flow is shown as a list of steps, not on the canvas. */
+  inList?: boolean;
 }
 
 function elapsed(ms: number): string {
@@ -38,7 +40,7 @@ function elapsed(ms: number): string {
   return s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} m ${Math.round(s % 60)} s`;
 }
 
-function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
+function StepRow({ step, inList, onFocus }: { step: FlowStep; inList: boolean; onFocus: () => void }) {
   const [open, setOpen] = useState(false);
   const mask = currentMasker();
   const changes = varChanges(step.varsBefore, step.varsAfter).map(mask);
@@ -87,7 +89,7 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
             </div>
           )}
           <button className="link-btn" onClick={onFocus}>
-            Show on canvas
+            {inList ? "Show in the list" : "Show on canvas"}
           </button>
         </div>
       </Collapse>
@@ -96,7 +98,7 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
 }
 
 /** The right-hand panel when no step is selected: what blocks a run, then live progress or the shown run. */
-export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFocusNode, onOpenReport, earlier, onRerunFailed, inert = false }: Props) {
+export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFocusNode, onOpenReport, earlier, onRerunFailed, inert = false, inList = false }: Props) {
   const [now, setNow] = useState(Date.now());
   const [view, setView] = useState<"steps" | "rows">("steps");
   useEffect(() => {
@@ -121,7 +123,7 @@ export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFo
         </section>
       )}
 
-      {!run && <p className="muted small">Press Run to start the flow at its Start node. Each step's result shows here and on the canvas.</p>}
+      {!run && <p className="muted small">{inList ? "Press Run to start the flow. Each step's result shows here and in the list." : "Press Run to start the flow at its Start node. Each step's result shows here and on the canvas."}</p>}
       {earlier && <div className="flow-earlier">{earlier}</div>}
 
       {run?.error && <p className="small flow-problem error">{run.error}</p>}
@@ -168,7 +170,7 @@ export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFo
           ) : (
             <ol className="flow-steps">
               {[...run.steps].sort((a, b) => a.index - b.index).map((s) => (
-                <StepRow key={s.index} step={s} onFocus={() => onFocusNode(s.nodeId)} />
+                <StepRow key={s.index} step={s} inList={inList} onFocus={() => onFocusNode(s.nodeId)} />
               ))}
             </ol>
           )}

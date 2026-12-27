@@ -148,7 +148,7 @@ export const StepRow = memo(function StepRow({
     ...(node.type === "run-request"
       ? [
           { label: "Keep a value", onSelect: () => openChip("keep"), disabled: locked },
-          { label: "Set a value (takes)", onSelect: () => openChip("take"), disabled: locked },
+          { label: "Set a value for this step", onSelect: () => openChip("take"), disabled: locked },
           { label: "Add a check", onSelect: () => openChip("assertion"), disabled: locked },
         ]
       : []),

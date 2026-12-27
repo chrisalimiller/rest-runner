@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { environmentVars, type Environment } from "../../../lib/environments";
 import { formatMs, statusTone } from "../../../lib/earlierSends";
-import { flowViews, type SingleStepResult } from "../../../lib/flows/flowView";
+import { findFlow, flowViews, type SingleStepResult } from "../../../lib/flows/flowView";
 import type { FlowItems } from "../../../lib/flows/items";
 import {
+  describeRunInputs,
   describeStepInputs,
   formatResponseBody,
   formatSentLine,
@@ -14,9 +15,12 @@ import {
 } from "../../../lib/flows/steps";
 import type { Flow, FlowNode } from "../../../lib/flows/types";
 import type { FlowProblem } from "../../../lib/flows/validate";
-import { sendJob } from "../../../lib/runs/jobs/send";
+import { sendItem, sendJob } from "../../../lib/runs/jobs/send";
+import { knownSecrets } from "../../../lib/redactStorage";
+import { stop } from "../../../lib/runs/registry";
+import { useRuns } from "../../useRuns";
 import { startRun } from "../../../lib/runs/startRun";
-import { currentMasker } from "../../../lib/secrets";
+import { maskSecrets, storedSecrets } from "../../../lib/secrets";
 import { CloseIcon, SlidersIcon } from "../../shell/Icons";
 import type { AskFirst } from "../../../lib/runs/startRun";
 import type { FlowRunView } from "../FlowRunPanel";
@@ -32,6 +36,7 @@ interface Props {
   numbers: ReadonlyMap<string, number>;
   problems: FlowProblem[];
   singleResult: SingleStepResult | undefined;
+  sendError: string | undefined;
   flowRunning: boolean;
   readOnly: boolean;
   askConfirm: (env: Environment | null, what: string, subject: string) => AskFirst | false;
@@ -55,33 +60,47 @@ export function StepDetailPanel({
   numbers,
   problems,
   singleResult,
+  sendError,
   flowRunning,
   readOnly,
   askConfirm,
   onOpenSettings,
   onClose,
 }: Props) {
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
-  const mask = currentMasker();
+  // By step, not by this panel: it shows whichever step is chosen, and a send goes on without it.
+  const job = `flow-step:${flowId}:${node.id}`;
+  const sends = useRuns("send");
+  const sending = sends.find((r) => r.item === sendItem(job) && r.running);
+  const setSendError = (why: string | null) => {
+    const { [node.id]: _, ...rest } = flowViews.get(flowId).singleErrors;
+    flowViews.set(flowId, { singleErrors: why ? { ...rest, [node.id]: why } : rest });
+  };
+  // Also the secrets changed or removed since: an older run can hold them.
+  const secrets = [...new Set([...storedSecrets(), ...knownSecrets()])];
+  const mask = (text: string) => maskSecrets(text, secrets);
   const envVars = useMemo(() => environmentVars(env ?? undefined), [env]);
   const lastStep = useMemo(() => lastStepForNode(shownRun?.steps, node.id), [shownRun?.steps, node.id]);
   const lastCall = useMemo(() => stepLastCall(lastStep), [lastStep]);
 
-  const envName = shownRun?.environmentName || env?.name || "";
-  const subtitle = stepDetailSubtitle(node, items, envName);
   const mine = problems.filter((p) => p.nodeId === node.id);
 
   // Prefer a fresh "Send just this step" result if newer than the shown run.
   const useSingle =
+    !readOnly &&
     singleResult &&
     (!shownRun?.startedAt || Date.parse(singleResult.sentAt) >= shownRun.startedAt);
   const shownOutcome = useSingle ? singleResult.outcome : lastCall?.outcome ?? null;
+  // The environment of what is shown; before that, the one a send would use.
+  const envName = useSingle ? singleResult.envName : (lastStep && shownRun?.environmentName) || env?.name || "";
+  const subtitle = stepDetailSubtitle(node, items, envName);
 
-  const inputs = useMemo(
-    () => (node.type === "run-request" ? describeStepInputs(node, flow, items, envVars, shownRun?.steps, numbers) : []),
-    [node, flow, items, envVars, shownRun?.steps, numbers],
-  );
+  const went = Boolean(useSingle || lastStep);
+  const inputs = useMemo(() => {
+    if (node.type !== "run-request") return [];
+    if (useSingle) return singleResult.inputs;
+    if (lastStep) return describeRunInputs(lastStep, node, items, shownRun?.steps ?? [], numbers);
+    return describeStepInputs(node, flow, items, envVars, shownRun?.steps, numbers);
+  }, [useSingle, singleResult, lastStep, node, flow, items, envVars, shownRun?.steps, numbers]);
 
   const sentLine = useMemo(() => formatSentLine(shownOutcome, mask), [shownOutcome, mask]);
   const bodyText = useMemo(() => formatResponseBody(shownOutcome, mask), [shownOutcome, mask]);
@@ -94,29 +113,28 @@ export function StepDetailPanel({
       setSendError(plan.why);
       return;
     }
-    const job = sendJob(`flow-step:${flowId}:${node.id}`, plan.def, env, {
+    const run = sendJob(job, plan.def, env, {
       vars: () => plan.vars,
       onAnswer: ({ outcome }) => {
-        setSending(false);
+        if (!findFlow(flowId)) return;
         const cur = flowViews.get(flowId).singleResults;
         flowViews.set(flowId, {
           singleResults: {
             ...cur,
-            [node.id]: { sentAt: new Date().toISOString(), outcome, envName: env?.name ?? "" },
+            [node.id]: { sentAt: new Date().toISOString(), outcome, envName: env?.name ?? "", inputs: plan.inputs },
           },
         });
       },
       onSaved: () => {},
     });
-    startRun(job, {
+    startRun(run, {
       ask: askConfirm(env, "Send just this step", plan.def.name || "Step"),
-      onStarted: () => setSending(true),
       onBusy: () => setSendError("This step is already sending."),
     });
   };
 
   const title = stepNumber !== undefined
-    ? `${useSingle ? `Step ${stepNumber}, just sent` : shownRun ? `Step ${stepNumber}, last run` : `Step ${stepNumber}`}`
+    ? `${useSingle ? `Step ${stepNumber}, just sent` : lastStep ? `Step ${stepNumber}, last run` : `Step ${stepNumber}`}`
     : "Step details";
 
   return (
@@ -152,8 +170,8 @@ export function StepDetailPanel({
 
       {node.type === "run-request" && (
         <>
-          <section className="step-detail-section" aria-label="What went in">
-            <h4>What went in</h4>
+          <section className="step-detail-section" aria-label={went ? "What went in" : "What will go in"}>
+            <h4>{went ? "What went in" : "What will go in"}</h4>
             {inputs.length === 0 ? (
               <p className="muted small">No placeholder values.</p>
             ) : (
@@ -162,7 +180,7 @@ export function StepDetailPanel({
                   <li key={entry.name} className={`step-detail-input-row ${entry.missing ? "missing" : ""}`}>
                     <span className="step-detail-var">{`{{${entry.name}}}`}</span>
                     {entry.missing ? (
-                      <span className="step-detail-src tone-bad">missing</span>
+                      <span className="step-detail-src tone-bad">{entry.source}</span>
                     ) : (
                       <>
                         <span className="step-detail-val">{mask(entry.value ?? "")}</span>
@@ -212,11 +230,16 @@ export function StepDetailPanel({
               <button
                 type="button"
                 className="link-btn"
-                disabled={flowRunning || sending}
+                disabled={flowRunning || Boolean(sending)}
                 onClick={handleSendJustThis}
               >
                 {sending ? "Sending..." : "Send just this step"}
               </button>
+              {sending && (
+                <button type="button" className="link-btn" onClick={() => stop(sending.id)}>
+                  Stop
+                </button>
+              )}
               {sendError && (
                 <p className="step-inline-error" role="status">
                   {sendError}

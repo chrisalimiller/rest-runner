@@ -41,6 +41,7 @@ import { FlowRunReport } from "./FlowRunReport";
 import { NodeSettings } from "./NodeSettings";
 import { StepDetailPanel } from "./steps/StepDetailPanel";
 import { StepsView } from "./steps/StepsView";
+import { initialInlineFields } from "./steps/InlineFieldEditor";
 import { useFlowPanelWidth } from "./useFlowPanelWidth";
 import "./flows.css";
 import "../panelsSidebarMotion.css";
@@ -102,7 +103,7 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
   const collections = useLibrary("collections", active);
   const envId = useActiveEnvironmentId();
   const items = useMemo(() => readFlowItems({ suites, collections }), [suites, collections]);
-  const { selectedId, deselectNonce, focusNodeId, viewed, reportId, notice, stack: flowStack, view, settingsOpen, stepsDraft, singleResults } = useItemState(flowViews, flowId);
+  const { selectedId, deselectNonce, focusNodeId, viewed, reportId, notice, stack: flowStack, view, settingsOpen, stepsDraft, singleResults, singleErrors } = useItemState(flowViews, flowId);
   const set = (patch: Partial<FlowView>) => flowViews.set(flowId, patch);
   const setNotice = (notice: string | null) => set({ notice });
   useNoticeTimer(flowViews, flowId);
@@ -169,8 +170,13 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
 
   const updateNode = (node: FlowNode) => {
     if (!flow) return;
-    // An editor in Steps would show the old values of a step that the settings changed. Text it could not save stays.
-    if (stepsDraft.editor?.nodeId === node.id && !stepsDraft.editor.error) set({ stepsDraft: { ...stepsDraft, editor: null } });
+    // An editor in Steps would show the old values of a step that the settings changed. One with typed text stays.
+    const { editor } = stepsDraft;
+    const before = flow.nodes.find((n) => n.id === node.id);
+    if (before && editor?.nodeId === node.id && !editor.error) {
+      const opened = initialInlineFields(before, editor.field, editor.itemId);
+      if (Object.entries(editor.fields).every(([key, value]) => opened[key] === value)) set({ stepsDraft: { ...stepsDraft, editor: null } });
+    }
     editFlow({ ...flow, nodes: flow.nodes.map((n) => (n.id === node.id ? node : n)) }, `node:${node.id}`);
   };
   const deleteNode = (id: string) => {
@@ -463,7 +469,7 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
             flow={flow}
             model={stepsModel}
             items={items}
-            envVars={environmentVars(appEnv)}
+            envVars={environmentVars(flowEnv ?? undefined)}
             environmentId={appEnv?.id ?? null}
             environmentIds={environments.map((e) => e.id)}
             shownRun={shownRun}
@@ -522,6 +528,7 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
           numbers={stepNumbers}
           problems={problems}
           singleResult={singleResults[selected.id]}
+          sendError={singleErrors[selected.id]}
           flowRunning={flowRunning}
           readOnly={readOnly}
           askConfirm={confirmRun.askFor}
@@ -534,7 +541,7 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
             <NodeSettings
               node={selected}
               flow={flow}
-              envVars={environmentVars(appEnv)}
+              envVars={environmentVars((activeView === "steps" ? flowEnv : appEnv) ?? undefined)}
               items={items}
               problems={problems}
               scheduleState={selected.type === "schedule" ? schedules[selected.id] : undefined}
@@ -554,6 +561,7 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
             problems={problems}
             run={shownRun}
             currentEnvironment={appEnv}
+            inList={activeView === "steps"}
             labelFor={labelFor}
             onFocusNode={focusStep}
             onOpenReport={shownRun?.runId ? () => openReport(shownRun.runId!) : undefined}

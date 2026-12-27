@@ -4,6 +4,7 @@ import { createUndoStack, pushUndo, redo, undo, type UndoStack } from "../undoSt
 import type { SendOutcome } from "../types";
 import type { FlowViewMode } from "./steps/viewPref";
 import type { StepPlace } from "./steps/editSteps";
+import type { StepInputEntry } from "./steps/singleStep";
 import type { Flow, FlowNode, FlowRun } from "./types";
 
 /** In-progress text typed in Steps view so switching tabs never loses keystrokes. */
@@ -42,6 +43,8 @@ export interface SingleStepResult {
   sentAt: string;
   outcome: SendOutcome;
   envName: string;
+  /** The values that send used. */
+  inputs: StepInputEntry[];
 }
 
 export interface FlowView {
@@ -65,6 +68,8 @@ export interface FlowView {
   stepsDraft: StepsInlineDraft;
   /** Latest "Send just this step" result per nodeId in this session. */
   singleResults: Record<string, SingleStepResult>;
+  /** Why "Send just this step" did not send, per nodeId. */
+  singleErrors: Record<string, string>;
 }
 
 /** What the editor of each flow remembers while the app is open. */
@@ -80,6 +85,7 @@ export const flowViews = createItemState<FlowView>({
   settingsOpen: false,
   stepsDraft: EMPTY_STEPS_DRAFT,
   singleResults: {},
+  singleErrors: {},
 });
 
 /**
