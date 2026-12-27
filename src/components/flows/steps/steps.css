@@ -11,7 +11,8 @@
 }
 
 .flow-head > .flow-title {
-  flex: 1 1 200px;
+  /* Takes the free room before the spacer does, up to its usual width. */
+  flex: 100 1 200px;
   max-width: 420px;
 }
 

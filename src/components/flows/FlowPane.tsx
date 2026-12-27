@@ -167,14 +167,29 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
     [flow, shownRun],
   );
 
-  const updateNode = (node: FlowNode) => flow && editFlow({ ...flow, nodes: flow.nodes.map((n) => (n.id === node.id ? node : n)) }, `node:${node.id}`);
+  const updateNode = (node: FlowNode) => {
+    if (!flow) return;
+    // An editor in Steps would show the old values of a step that the settings changed. Text it could not save stays.
+    if (stepsDraft.editor?.nodeId === node.id && !stepsDraft.editor.error) set({ stepsDraft: { ...stepsDraft, editor: null } });
+    editFlow({ ...flow, nodes: flow.nodes.map((n) => (n.id === node.id ? node : n)) }, `node:${node.id}`);
+  };
   const deleteNode = (id: string) => {
     if (!flow) return;
     editFlow({ ...flow, nodes: flow.nodes.filter((n) => n.id !== id), edges: flow.edges.filter((e) => e.source !== id && e.target !== id) });
     set({ selectedId: null });
   };
   const step = (direction: "undo" | "redo") => {
-    if (!readOnly && !reportId) stepHistory(flowId, direction);
+    if (readOnly || reportId) return;
+    // An open editor would still show what was just undone.
+    const draft = flowViews.get(flowId).stepsDraft;
+    if (draft.editor || draft.prompt) set({ stepsDraft: { ...draft, editor: null, prompt: null } });
+    stepHistory(flowId, direction);
+    // The step that had focus can be gone.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        layoutRef.current?.querySelector<HTMLElement>(".step-card.selected, .steps-bottom-composer input")?.focus();
+      }
+    });
   };
 
   /** Several flows can run at once, but one flow only once at a time. Switching the environment while it runs, or is being confirmed, does not move it. */

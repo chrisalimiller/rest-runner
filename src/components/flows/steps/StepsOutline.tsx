@@ -1,7 +1,18 @@
 import { useRef } from "react";
 import type { FlowItems } from "../../../lib/flows/items";
 import { describeStep, type OutlineLine } from "../../../lib/flows/steps";
-import type { Flow } from "../../../lib/flows/types";
+import type { Flow, FlowOutput } from "../../../lib/flows/types";
+
+/** The path that led to a line, in the words the list uses. A plain next step has none. */
+const VIA_WORDS: Partial<Record<FlowOutput, string>> = {
+  passed: "If passed",
+  failed: "If failed",
+  true: "Then",
+  false: "Otherwise",
+  row: "For each row",
+  done: "After the rows",
+  branches: "Branch",
+};
 
 interface Props {
   flow: Flow;
@@ -38,7 +49,7 @@ export function StepsOutline({ flow, items, why, outline, selectedId, onSelect, 
     if (line.kind === "reference") {
       return (
         <li key={`ref-${line.nodeId}-${index}`} style={indent} className="steps-outline-row">
-          {line.via && line.via !== "next" && <span className="steps-outline-via">{line.via}</span>}
+          {line.via && VIA_WORDS[line.via] && <span className="steps-outline-via">{VIA_WORDS[line.via]}</span>}
           <button type="button" className="steps-outline-ref" onClick={() => jumpTo(line.nodeId)}>
             {line.text}
           </button>
@@ -60,7 +71,7 @@ export function StepsOutline({ flow, items, why, outline, selectedId, onSelect, 
           role="button"
           tabIndex={0}
           aria-pressed={isSelected}
-          aria-label={`Step ${line.number}: ${text}`}
+          aria-label={`Step ${line.number}: ${line.via && VIA_WORDS[line.via] ? `${VIA_WORDS[line.via]}, ` : ""}${text}`}
           className={`steps-outline-row ${isSelected ? "selected" : ""}`}
           onClick={() => onSelect(line.nodeId)}
           onKeyDown={(e) => {
@@ -71,7 +82,7 @@ export function StepsOutline({ flow, items, why, outline, selectedId, onSelect, 
           }}
         >
           <span className="step-rail-badge" aria-hidden>{line.number}</span>
-          {line.via && line.via !== "next" && <span className="steps-outline-via">{line.via}</span>}
+          {line.via && VIA_WORDS[line.via] && <span className="steps-outline-via">{VIA_WORDS[line.via]}</span>}
           <span className="step-sentence">{text}</span>
         </div>
       </li>

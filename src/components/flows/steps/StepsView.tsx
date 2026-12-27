@@ -332,7 +332,10 @@ export function StepsView({
           ariaLabel={active.label}
           onEdit={applyEdit}
           onOpenSide={handleOpenSide}
-          onCancel={() => setDraft({ openComposer: null })}
+          onCancel={() => {
+            setDraft({ openComposer: null });
+            focusStepRow(active.afterNodeId);
+          }}
         />
       </div>
     );
@@ -840,7 +843,10 @@ export function StepsView({
                     envVars={envVars}
                     environmentIds={environmentIds}
                     onCommitFlow={onCommitFlow}
-                    onClose={() => handleCloseEditor()}
+                    onClose={() => {
+                      handleCloseEditor();
+                      requestAnimationFrame(() => viewRef.current?.querySelector<HTMLElement>(".step-trigger-row button.step-chip:last-of-type")?.focus());
+                    }}
                     onOpenSettings={() => onOpenSettings(sched.id)}
                   />
                 )}

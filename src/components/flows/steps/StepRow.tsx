@@ -273,7 +273,7 @@ export const StepRow = memo(function StepRow({
                       openChip(field, itemId);
                     }}
                   >
-                    {part.text}
+                    {part.text || "empty"}
                   </button>
                 );
               })}
@@ -407,7 +407,7 @@ export const StepRow = memo(function StepRow({
                           openChip("assertion", check.id);
                         }}
                       >
-                        {check.expected || "(empty)"}
+                        {check.expected || "empty"}
                       </button>
                     )}
                   </div>
