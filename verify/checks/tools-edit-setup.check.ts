@@ -80,7 +80,7 @@ test("an Action button does not read an answer of other input values", async ({ 
   await app.root.getByRole("button", { name: "Look up", exact: true }).click();
   await expect(app.root.getByText("Original item answer", { exact: true })).toBeVisible();
   await app.root.getByRole("textbox", { name: "Item ID" }).fill("9");
-  await app.root.locator('[data-block-id="add"]').getByRole("button", { name: "Add note" }).click();
+  await app.root.getByRole("button", { name: "Add note", exact: true }).click();
   await expect(app.root.getByText(/the tool or its inputs changed/)).toBeVisible();
   expect(api.calls).toEqual(["GET /local/items/7"]);
 });
@@ -141,8 +141,11 @@ test("a POST marked as a lookup says Look up sends it, and is never sent once it
   await dialog.getByRole("checkbox", { name: /^Write call/ }).check();
   await expect(line).toHaveCount(0);
   await dialog.getByRole("button", { name: "Done" }).click();
-  await app.root.getByRole("button", { name: /^Look up/ }).click();
+  // With only a write call there is nothing to look up, while editing or after.
+  await expect(app.root.getByRole("button", { name: /^Look up/ })).toBeDisabled();
   await app.root.getByRole("button", { name: "Save and finish", exact: true }).click();
+  await expect(app.root.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+  // The finished page keeps its button; pressing it sends nothing.
   await app.root.getByRole("button", { name: /^Look up/ }).click();
   await expect(app.root.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
   expect(api.calls).toEqual([]);
