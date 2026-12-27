@@ -183,3 +183,64 @@ test("Send again is off when a variable has no value here, instead of sending it
   await expect(app.root.locator(".runs-panel")).toContainText("{{tok}} has no value in this environment");
   await expect(app.root.locator(".runs-rerun-btn")).toBeDisabled();
 });
+
+test("a pinned run older than 30 days opens with its result and comparison message", async ({ app, api }) => {
+  api.on("GET /local/people", { status: 404, json: { error: "No people found" } });
+  await app.open();
+  await app.page.getByText("List people", { exact: true }).first().click();
+  await app.root.getByRole("button", { name: /^Send/ }).click();
+  await openRuns(app);
+  await expect(app.root.locator(".runs-row")).toHaveCount(1);
+
+  await copyRun(app.page, { count: 1, daysAgo: 31, prefix: "older" });
+  await app.page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("rest-runner-runs");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = db.transaction("runs", "readwrite");
+      const store = tx.objectStore("runs");
+      const request = store.get("older-0");
+      request.onsuccess = () => {
+        const { trimAt: _trimAt, ...run } = request.result;
+        store.put({ ...run, pinnedAt: new Date().toISOString() });
+      };
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  await app.start();
+  await openRuns(app);
+  await filter(app, /Pinned/).click();
+  await app.root.locator('[data-run-id="older-0"]').click();
+  const panel = app.root.locator(".runs-panel");
+  await expect(panel.getByText("Loading run details?")).toHaveCount(0);
+  await app.shot("pinned-older-than-30-days");
+  await expect(panel).toContainText("404");
+  await expect(panel.getByRole("region", { name: "Since it last passed" }))
+    .toContainText("This run is older than the 30-day comparison window.");
+  await expect(panel.getByRole("button", { name: "Unpin", exact: true })).toBeVisible();
+
+  // Refuse the comparison query for the recent run while leaving its detail readable.
+  await app.page.evaluate(() => {
+    const openCursor = IDBIndex.prototype.openCursor;
+    IDBIndex.prototype.openCursor = function (query, direction) {
+      if (this.name === "list" && query instanceof IDBKeyRange && String(query.lower?.[0]).startsWith("request:")) {
+        throw new DOMException("Comparison unavailable", "UnknownError");
+      }
+      return openCursor.call(this, query, direction);
+    };
+  });
+  await filter(app, "All").click();
+  await app.root.locator('.runs-row:not([data-run-id="older-0"])').click();
+  await expect(panel).toContainText("404");
+  await expect(panel.getByRole("region", { name: "Since it last passed" }))
+    .toContainText("The previous pass could not be read.");
+});

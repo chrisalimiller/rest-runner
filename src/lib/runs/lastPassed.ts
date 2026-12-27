@@ -5,11 +5,11 @@ import { findLastPassedRun, getStoredRun, listListings, readRun, type SavedRun }
 import { RUN_LIMITS } from "./trim";
 
 /** A suite that a flow ran has no run of its own: its results are one step of the flow run. */
-async function passedInFlow(suiteId: string, before: string, after: string): Promise<SavedRun | undefined> {
+async function passedInFlow(suiteId: string, before: string, cutoff: string, after?: string): Promise<SavedRun | undefined> {
   const listed = await listListings(`suite:${suiteId}`);
   for (const { runId, step, row } of listed) {
     const suite = row as TestRunSummary | undefined;
-    if (step < 0 || !suite || suite.startedAt >= before || suite.startedAt <= after) continue;
+    if (step < 0 || !suite || suite.startedAt >= before || suite.startedAt < cutoff || (after && suite.startedAt <= after)) continue;
     if (suite.running || suite.broken || suite.end !== "completed" || suite.failed > 0) continue;
     const [run, flow] = await Promise.all([getTestRun(suite.id), getStoredRun(runId)]);
     if (!run || !flow) continue;
@@ -22,11 +22,12 @@ async function passedInFlow(suiteId: string, before: string, after: string): Pro
 
 /** What `summary` is compared with under "Since it last passed": the newest earlier pass of its item. */
 export async function readLastPassed(summary: RunSummary, now = Date.now()): Promise<SavedRun | undefined> {
+  const cutoff = new Date(now - RUN_LIMITS.ageMs).toISOString();
+  if (summary.startedAt < cutoff) return undefined;
   const own = await findLastPassedRun(summary, now);
   const { subject } = summary;
-  if (subject.kind === "suite") {
-    const cutoff = new Date(now - RUN_LIMITS.ageMs).toISOString();
-    const inFlow = await passedInFlow(subject.suiteId, summary.startedAt, own && own.startedAt > cutoff ? own.startedAt : cutoff);
+  if (subject.kind === "suite" && summary.startedAt > cutoff) {
+    const inFlow = await passedInFlow(subject.suiteId, summary.startedAt, cutoff, own?.startedAt);
     if (inFlow) return inFlow;
   }
   return own && readRun(own.id);

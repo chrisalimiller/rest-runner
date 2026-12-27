@@ -22,7 +22,7 @@ interface Props {
   pendingRun?: boolean;
   detail: SavedRun | null;
   detailLoading: boolean;
-  lastPassed: SavedRun | null;
+  lastPassed: SavedRun | null | undefined;
   library: LibraryState;
   environments: readonly Environment[];
   activeEnvId: string | null;

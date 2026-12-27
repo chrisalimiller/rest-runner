@@ -181,7 +181,7 @@ function setupStorage() {
 
 const pick = <T>(values: T[], n: number) => values.length ? values[n % values.length] : undefined;
 
-async function replay(actions: readonly Action[], fault?: Fault, covered?: Set<string>, checkOldPass = false) {
+async function replay(actions: readonly Action[], fault?: Fault, covered?: Set<string>) {
   await eraseDatabase();
   const storage = setupStorage();
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -314,7 +314,7 @@ async function replay(actions: readonly Action[], fault?: Fault, covered?: Set<s
       const ofKind = expected.filter((r) => r.kind === kind);
       expect((await listRunPageByKind(kind)).map((run) => run.id), `visible ${kind} runs`).toEqual(ofKind.map((r) => r.id));
       const target = ofKind[0];
-      if (!target || (!checkOldPass && target.at < now - 30 * DAY)) continue;
+      if (!target) continue;
       const targetRun = page.find((r) => r.id === target.id)!;
       const lastPassed = expected.find((r) => r.slot === target.slot && r.state === "ended" && r.passed && r.at >= now - 30 * DAY &&
         r.at < target.at && (r.kind === kind || (kind === "suite" && r.kind === "flow" && r.child)));
@@ -523,8 +523,8 @@ it("agrees with the wire for seeded re-run plans and names the reason for disabl
 // Set RR_RUNS_PAGE_REPRO=1 on a focused run to print the application mismatches.
 const knownFailure = process.env.RR_RUNS_PAGE_REPRO === "1" ? it : it.fails;
 
-knownFailure("loading Since it last passed on a run older than the retention cutoff throws DataError", async () => {
-  await replay([{ op: "save" }, { op: "wait", ms: 30 * DAY + 1 }], undefined, undefined, true);
+it("keeps a pinned run older than 30 days available with no earlier pass to compare", async () => {
+  await replay([{ op: "save" }, { op: "pin" }, { op: "close", ms: 30 * DAY + 1 }]);
 });
 
 knownFailure("loses a pending delete when the close journal cannot be written", async () => {

@@ -124,7 +124,7 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
   const [pendingSelectId, setPendingSelectId] = useState<string | null>(null);
   const [detail, setDetail] = useState<SavedRun | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [lastPassed, setLastPassed] = useState<SavedRun | null>(null);
+  const [lastPassed, setLastPassed] = useState<SavedRun | null | undefined>(null);
   const [subview, setSubview] = useState<{ kind: "report" | "compare"; saved: SavedRun } | null>(null);
 
   const listFocusRef = useRef<(() => void) | null>(null);
@@ -415,11 +415,14 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
     const delayMs = selectionSource.current === "keyboard" ? 120 : 0;
 
     const load = () => {
-      Promise.all([readRun(id), readLastPassed(summary)])
+      Promise.all([
+        readRun(id),
+        readLastPassed(summary).then((prev) => prev ?? null, () => undefined),
+      ])
         .then(([saved, prev]) => {
           if (!live || gen !== detailGen.current) return;
           setDetail(saved ?? null);
-          setLastPassed(prev ?? null);
+          setLastPassed(prev);
         })
         .catch((e) => {
           if (!live || gen !== detailGen.current) return;

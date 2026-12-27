@@ -649,6 +649,7 @@ export async function listRunsForItem(summary: Pick<RunSummary, "subject">, limi
 /** The newest passed run of the same item within the last 30 days, strictly before `summary`. */
 export async function findLastPassedRun(summary: RunSummary, now = Date.now()): Promise<StoredRun | undefined> {
   const cutoff = new Date(now - RUN_LIMITS.ageMs).toISOString();
+  if (summary.startedAt < cutoff) return undefined;
   const { subject } = summary;
   const list = itemListOf(subject);
   if (!list) {
