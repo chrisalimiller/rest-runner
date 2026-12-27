@@ -123,15 +123,16 @@ export function StepsView({
   );
 
   // Focus moves when the change that asked for it is drawn, so a late move cannot take it from an editor.
-  const pendingFocus = useRef<{ nodeId: string | null; quiet: boolean } | null>(null);
+  const pendingFocus = useRef<{ nodeId: string | null; quiet: boolean; middle: boolean } | null>(null);
   const [focusAsked, askFocus] = useReducer((n: number) => n + 1, 0);
-  const focusStepRow = useCallback((nodeId: string | null, quiet = false) => {
-    pendingFocus.current = { nodeId, quiet };
+  const focusStepRow = useCallback((nodeId: string | null, quiet = false, middle = false) => {
+    pendingFocus.current = { nodeId, quiet, middle };
     askFocus();
   }, []);
   useEffect(() => {
     if (!focusNodeId) return;
-    if (orderById.has(focusNodeId)) focusStepRow(focusNodeId);
+    // From elsewhere: not at the bottom edge, where a notice of what was just done lies.
+    if (orderById.has(focusNodeId)) focusStepRow(focusNodeId, false, true);
     onFocused();
   }, [focusNodeId, orderById, focusStepRow, onFocused]);
   useLayoutEffect(() => {
@@ -141,8 +142,8 @@ export function StepsView({
     pendingFocus.current = null;
     const row = wanted.nodeId ? root.querySelector<HTMLElement>(`[data-step-row="${CSS.escape(wanted.nodeId)}"]`) : null;
     if (row) {
-      row.scrollIntoView({ block: "nearest" });
-      row.focus();
+      row.scrollIntoView({ block: wanted.middle ? "center" : "nearest" });
+      row.focus({ preventScroll: true });
     } else {
       const box = root.querySelector<HTMLElement>(".steps-bottom-composer input");
       // After a delete the list stays closed, or Enter would add its first suggestion.

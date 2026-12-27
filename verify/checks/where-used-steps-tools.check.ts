@@ -68,6 +68,18 @@ test("the list, the menu and Steps number a failed side the same way, and both w
   await runFlow(app, api, ["first", "second", "source"]);
 });
 
+test("a step added at 900x600 is not under the notice that says so", async ({ app }) => {
+  await app.page.setViewportSize({ width: 900, height: 600 });
+  await app.open(seed);
+  await open(app);
+  await useIn(app, /^Order flow/, /^At the end$/);
+  await expect(selected(app)).toContainText("Request source");
+  const notice = (await addedNotice(app).boundingBox())!;
+  const name = (await selected(app).getByRole("button", { name: "GET Request source" }).boundingBox())!;
+  expect(name.y + name.height).toBeLessThanOrEqual(notice.y);
+  await app.shot("steps-added-900");
+});
+
 test("Undo in the notice works after an edit in Steps, with a half-typed form open there", async ({ app, api }) => {
   answers(api);
   await app.open(seed);
