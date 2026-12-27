@@ -5,7 +5,8 @@ import { newId } from "../ids";
 import { reinsert, removeById } from "../listUndo";
 import { watch } from "../runs/registry";
 import { newSuite } from "../testing/suites";
-import { toolSessions } from "../tools/session";
+import { suiteViews } from "../testing/suiteView";
+import { buildSessions, toolSessions } from "../tools/session";
 import { changeTools, forgetTool, patchTool, savedTool, setDraft, toolViews } from "../tools/toolView";
 import { newTool } from "../tools/tools";
 import { holdDeleted } from "./deleted";
@@ -71,8 +72,10 @@ export function duplicateItem(kind: "suite" | "flow", id: string): string | null
 export function whyNotDeletable(kind: ItemKind, id: string): string | null {
   if (kind === "tool") {
     const { running, recording } = toolSessions.get(id).getState();
-    return running || recording ? "Stop the lookup first" : null;
+    const sampling = buildSessions.get(id).getState().running;
+    return running || recording || sampling ? "Stop the lookup first" : null;
   }
+  if (kind === "suite" && suiteViews.get(id).trying) return "Stop the run first";
   return watch(`${kind}:${id}`)?.running ? "Stop the run first" : null;
 }
 

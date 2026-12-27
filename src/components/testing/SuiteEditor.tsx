@@ -412,7 +412,7 @@ export function SuiteEditor(props: Props) {
           items={[
             { label: "Duplicate suite", icon: <CopyIcon />, onSelect: props.onDuplicate },
             { label: "Schedule…", icon: <ClockIcon />, onSelect: props.onSchedule, title: "Run this suite at set times, from a flow" },
-            { label: "Delete suite", icon: <TrashIcon />, onSelect: props.onDelete, danger: true, disabled: props.running, title: props.running ? "Stop the run first" : undefined, separated: true },
+            { label: "Delete suite", icon: <TrashIcon />, onSelect: props.onDelete, danger: true, disabled: props.running || props.tryingCaseId !== null, title: props.running || props.tryingCaseId !== null ? "Stop the run first" : undefined, separated: true },
           ]}
         />
         {props.running ? (
