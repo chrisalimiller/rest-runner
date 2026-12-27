@@ -111,19 +111,20 @@ export function BlockInspector({
       const mainRect = el.closest<HTMLElement>(".tool-main")?.getBoundingClientRect();
       const minLeft = mainRect ? Math.max(EDGE, mainRect.left + EDGE) : EDGE;
       const pageRect = el.closest<HTMLElement>(".build-page-scroll")?.getBoundingClientRect();
+      const rightLimit = Math.min(mainRect?.right ?? window.innerWidth, window.innerWidth) - EDGE;
       const topLimit = pageRect ? pageRect.top : 60;
       const availMaxH = Math.max(180, bottomLimit - topLimit);
       const clampedH = Math.min(h, availMaxH);
       let left: number;
       let top: number;
-      if (r.right + GAP + PANEL_WIDTH + EDGE <= window.innerWidth) {
+      if (r.right + GAP + PANEL_WIDTH <= rightLimit) {
         left = r.right + GAP;
         top = Math.max(topLimit, Math.min(r.top, bottomLimit - clampedH));
       } else if (r.left - GAP - PANEL_WIDTH >= minLeft) {
         left = r.left - GAP - PANEL_WIDTH;
         top = Math.max(topLimit, Math.min(r.top, bottomLimit - clampedH));
       } else {
-        left = Math.max(minLeft, Math.min(r.right - PANEL_WIDTH, window.innerWidth - PANEL_WIDTH - EDGE));
+        left = Math.max(minLeft, Math.min(r.right - PANEL_WIDTH, rightLimit - PANEL_WIDTH));
         const below = bottomLimit - r.bottom - GAP;
         const above = r.top - GAP - topLimit;
         top = Math.max(topLimit, below >= clampedH || below >= above ? Math.min(r.bottom + GAP, bottomLimit - clampedH) : r.top - GAP - clampedH);
@@ -131,9 +132,13 @@ export function BlockInspector({
       setPos({ left, top, maxHeight: availMaxH });
     };
     measure();
+    const page = document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(block.id)}"]`)?.closest(".build-page-scroll");
+    const resize = new ResizeObserver(measure);
+    if (page) resize.observe(page);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
     return () => {
+      resize.disconnect();
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };

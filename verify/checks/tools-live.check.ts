@@ -451,3 +451,50 @@ for (const size of [
     await expect(app.root.getByRole("heading", { name: "Answers you can add" })).toBeInViewport();
   });
 }
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Answers and Page are keyboard-accessible with Variables docked in ${theme}`, async ({ app, api }) => {
+    stubSubscriberApi(api);
+    await app.page.setViewportSize({ width: 1100, height: 600 });
+    await app.open({ section: "tools", theme, collections, tools: [subscriberTool()], more: { "tool-open": "sub-360" } });
+    await app.root.getByRole("button", { name: "Look up", exact: true }).click();
+    await expect(app.root.getByText("Ada Lovelace")).toBeVisible();
+    await app.page.getByRole("button", { name: "Variables", exact: true }).click();
+    await app.root.getByRole("button", { name: "Edit", exact: true }).click();
+
+    const strip = app.root.getByRole("tablist", { name: "Editing panels" });
+    const pageTab = strip.getByRole("tab", { name: "Page" });
+    const answersTab = strip.getByRole("tab", { name: "Answers" });
+    const list = app.root.locator(".answers-panel");
+    const page = app.root.locator(".build-page-scroll");
+    const block = app.root.locator('[data-block-id="b-sub"]');
+    const inspector = app.page.getByRole("region", { name: "Subscriber settings" });
+    await expect(pageTab).toHaveAttribute("aria-selected", "true");
+    await block.press("Enter");
+    await expect(inspector.getByRole("textbox", { name: "Block title" })).toBeFocused();
+    await pageTab.press("ArrowLeft");
+    await expect(answersTab).toBeFocused();
+    await expect(answersTab).toHaveAttribute("aria-selected", "true");
+    await expect(page).toBeHidden();
+    await expect(inspector).toBeHidden();
+    await expect(app.root.getByRole("tabpanel", { name: "Answers", exact: true })).toBeVisible();
+    await expect(list.getByRole("heading", { name: "Answers you can add" })).toBeInViewport();
+    await app.shot(`narrow-answers-${theme}-1100`);
+
+    const region = list.locator('[data-answer-call="c-sub"][data-answer-path="$.region"]');
+    await region.press("Enter");
+    await expect(pageTab).toHaveAttribute("aria-selected", "true");
+    await expect(list).toBeHidden();
+    await expect(block).toContainText("UK North");
+    await expect(block).toBeFocused();
+    await expect(inspector).toBeVisible();
+    await expect.poll(async () => {
+      const bounds = await inspector.boundingBox();
+      const scroll = await page.boundingBox();
+      return !!bounds && !!scroll && bounds.y >= scroll.y - 1 && bounds.x + bounds.width <= scroll.x + scroll.width + 1;
+    }).toBe(true);
+    await app.shot(`narrow-page-${theme}-1100`);
+    await app.root.getByRole("button", { name: "Save and finish" }).click();
+    expect(api.calls).toHaveLength(3);
+  });
+}

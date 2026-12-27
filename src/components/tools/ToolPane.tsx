@@ -18,7 +18,7 @@ import {
 import { exportTools } from "../../lib/library/exports";
 import { useItemState, useNoticeTimer } from "../useItemState";
 import type { Environment } from "../../lib/environments";
-import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Activity, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { guardFor, loadEnvironments } from "../../lib/environments";
 import { resolveToolEnvironment, type EnvironmentDeps } from "../../lib/tools/environment";
@@ -126,6 +126,7 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
   const [editAnnounce, setEditAnnounce] = useState("");
   const [narrowEdit, setNarrowEdit] = useState(false);
   const [editTab, setEditTab] = useState<EditTab>("page");
+  const editTabsId = useId();
   const paneRef = useRef<HTMLDivElement>(null);
   const editFormRef = useRef<HTMLFormElement>(null);
   const editBtnRef = useRef<HTMLButtonElement>(null);
@@ -568,7 +569,10 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
     setSelected(res.blockId);
     setFocusInspector(false);
     setEditAnnounce(res.description);
-    if (narrowEdit) setEditTab("page");
+    if (narrowEdit && editTab === "answers") {
+      setEditTab("page");
+      requestAnimationFrame(() => paneRef.current?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(res.blockId)}"]`)?.focus());
+    }
   };
 
   const handleAddNonJson = (callId: string, kind: "text" | "image" | "json") => {
@@ -762,12 +766,16 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
     retryAlone: (callId: string) => retryAlone(activeTool, buildState, callId, findRequest, displayedEnvironment),
   };
 
+  const showEditTab = (tab: EditTab) => {
+    setEditTab(tab);
+    setFocusInspector(false);
+  };
   const onEditTabKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowUp" || e.key === "ArrowDown") return;
     const to = nextByArrow(EDIT_TABS.indexOf(editTab), e.key, EDIT_TABS.length);
     if (to === null) return;
     e.preventDefault();
-    setEditTab(EDIT_TABS[to]);
+    showEditTab(EDIT_TABS[to]);
     editTabStripRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus();
   };
 
@@ -782,10 +790,12 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
                   key={t}
                   type="button"
                   role="tab"
+                  id={`${editTabsId}-${t}-tab`}
+                  aria-controls={`${editTabsId}-${t}-panel`}
                   aria-selected={editTab === t}
                   tabIndex={editTab === t ? 0 : -1}
                   className={editTab === t ? "active" : ""}
-                  onClick={() => setEditTab(t)}
+                  onClick={() => showEditTab(t)}
                 >
                   {EDIT_TAB_LABELS[t]}
                 </button>
@@ -793,7 +803,13 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
             </div>
           )}
 
-          <div className={narrowEdit && editTab !== "answers" ? "live-panel-hidden" : "answers-panel-wrap"} style={{ display: narrowEdit && editTab !== "answers" ? "none" : "flex", minHeight: 0 }}>
+          <div
+            id={`${editTabsId}-answers-panel`}
+            role={narrowEdit ? "tabpanel" : undefined}
+            aria-labelledby={narrowEdit ? `${editTabsId}-answers-tab` : undefined}
+            className={narrowEdit && editTab !== "answers" ? "live-panel-hidden" : "answers-panel-wrap"}
+            style={{ display: narrowEdit && editTab !== "answers" ? "none" : "flex", minHeight: 0 }}
+          >
             <AnswersPanel
               tool={activeTool}
               findRequest={findRequest}
@@ -811,7 +827,12 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
             />
           </div>
 
-          <main className={`tool-main tool-build${narrowEdit && editTab !== "page" ? " live-panel-hidden" : ""}`}>
+          <main
+            id={`${editTabsId}-page-panel`}
+            role={narrowEdit ? "tabpanel" : undefined}
+            aria-labelledby={narrowEdit ? `${editTabsId}-page-tab` : undefined}
+            className={`tool-main tool-build${narrowEdit && editTab !== "page" ? " live-panel-hidden" : ""}`}
+          >
             <div className="tool-head tool-use-head">
               <div className="tool-head-top">
                 <div className="tool-title">
@@ -957,7 +978,7 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
             </div>
           </main>
 
-          {active && selectedBlock && !connect && !settings && !sampleConfirm.dialog && (
+          {active && (!narrowEdit || editTab === "page") && selectedBlock && !connect && !settings && !sampleConfirm.dialog && (
             <BlockInspector
               tool={activeTool}
               block={selectedBlock}
