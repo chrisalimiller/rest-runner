@@ -28,6 +28,14 @@
   display: none;
 }
 
+.tool-live-shell .tool-status {
+  height: auto;
+  min-height: calc(30px * var(--ui-scale));
+  overflow: visible;
+  white-space: normal;
+  line-height: 1.35;
+}
+
 /* ---- Answers panel (left) ---- */
 
 .answers-panel {

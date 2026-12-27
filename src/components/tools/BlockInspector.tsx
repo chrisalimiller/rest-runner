@@ -75,22 +75,24 @@ export function BlockInspector({
       const r = el.getBoundingClientRect();
       const mainRect = el.closest<HTMLElement>(".tool-main")?.getBoundingClientRect();
       const minLeft = mainRect ? Math.max(EDGE, mainRect.left + EDGE) : EDGE;
-      const clampedH = Math.min(h, maxHeight);
+      const topLimit = mainRect ? Math.max(EDGE, mainRect.top + EDGE) : 60;
+      const availMaxH = Math.max(180, bottomLimit - topLimit);
+      const clampedH = Math.min(h, availMaxH);
       let left: number;
       let top: number;
       if (r.right + GAP + PANEL_WIDTH + EDGE <= window.innerWidth) {
         left = r.right + GAP;
-        top = Math.max(EDGE, Math.min(r.top, bottomLimit - clampedH));
+        top = Math.max(topLimit, Math.min(r.top, bottomLimit - clampedH));
       } else if (r.left - GAP - PANEL_WIDTH >= minLeft) {
         left = r.left - GAP - PANEL_WIDTH;
-        top = Math.max(EDGE, Math.min(r.top, bottomLimit - clampedH));
+        top = Math.max(topLimit, Math.min(r.top, bottomLimit - clampedH));
       } else {
         left = Math.max(minLeft, Math.min(r.right - PANEL_WIDTH, window.innerWidth - PANEL_WIDTH - EDGE));
         const below = bottomLimit - r.bottom - GAP;
-        const above = r.top - GAP - EDGE;
-        top = below >= clampedH || below >= above ? Math.min(r.bottom + GAP, bottomLimit - clampedH) : Math.max(EDGE, r.top - GAP - clampedH);
+        const above = r.top - GAP - topLimit;
+        top = below >= clampedH || below >= above ? Math.min(r.bottom + GAP, bottomLimit - clampedH) : Math.max(topLimit, r.top - GAP - clampedH);
       }
-      setPos({ left, top, maxHeight });
+      setPos({ left, top, maxHeight: availMaxH });
     };
     measure();
     window.addEventListener("resize", measure);
