@@ -910,18 +910,6 @@ textarea.code {
   font-weight: 600;
 }
 
-.lower-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  padding-top: 6px;
-}
-
-.lower-body[hidden] {
-  display: none;
-}
-
 .secondary {
   border: 1px solid var(--border);
   background: var(--bg-soft);
@@ -929,48 +917,12 @@ textarea.code {
   padding: 6px 12px;
 }
 
-/* Batch run */
-.batch {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-}
-
-.batch-scroll {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.batch-scroll > * {
-  flex-shrink: 0;
-}
-
-.batch.wide .batch-setup {
-  flex: none;
-  max-height: 45%;
-  overflow-y: auto;
-}
-
-.batch-setup,
 .batch-file {
   min-width: 0;
 }
 
-.batch-file span,
-.batch-setup p {
+.batch-file span {
   overflow-wrap: anywhere;
-}
-
-.batch-setup:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 .batch-file {
@@ -979,19 +931,9 @@ textarea.code {
   align-items: center;
 }
 
-.batch-file.collapsed .batch-file-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .batch-file.collapsed button {
   flex-shrink: 0;
   padding-block: 4px;
-}
-
-.batch-setup p {
-  margin: 0;
 }
 
 .placeholder-check {
@@ -1038,18 +980,6 @@ textarea.code {
   width: 80px;
 }
 
-.batch-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 40%;
-  overflow: auto;
-}
-
-.batch-preview p {
-  margin: 0;
-}
-
 .batch-export {
   display: flex;
   flex-direction: column;
@@ -1063,33 +993,11 @@ textarea.code {
   margin: 0;
 }
 
-.export-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.batch-preview .code-view {
-  flex: none;
-}
-
 .progress-bar {
   height: 6px;
   background: var(--bg-soft);
   border-radius: var(--r-xs);
   overflow: hidden;
-}
-
-.batch-progress-bar {
-  display: flex;
-}
-
-.batch-progress-passed {
-  background: var(--ok);
-}
-
-.batch-progress-failed {
-  background: var(--bad);
 }
 
 .progress-fill {
@@ -1102,111 +1010,6 @@ textarea.code {
 
 .progress-fill.has-failures {
   background: linear-gradient(90deg, var(--ok), var(--warn));
-}
-
-.batch-tiles {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: stretch;
-  gap: 8px;
-  margin-top: 6px;
-  overflow-x: auto;
-}
-
-.batch-tile {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 84px;
-  padding: 6px 12px;
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  white-space: nowrap;
-}
-
-.batch-tile:first-child {
-  flex: 0 1 auto;
-  min-width: 84px;
-  overflow: hidden;
-}
-
-.batch-tile-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3em;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.batch-tile strong {
-  font-size: var(--fs-lg);
-}
-
-.batch-tiles .link-btn {
-  align-self: center;
-  white-space: nowrap;
-}
-
-.batch.wide .batch-results {
-  /* The list gives way before the row's detail is left too narrow for one of its tabs. */
-  grid-template-columns: minmax(min(420px, 100% - 232px), 55%) 1fr;
-  min-height: 220px;
-}
-
-
-.batch-results {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(320px, 45%) 1fr;
-  grid-template-rows: minmax(0, 1fr);
-  gap: 12px;
-}
-
-/* A short window has no room for the setup, the totals and the results together: the pane scrolls and the results keep a readable height. */
-@media (height < 760px) {
-  .batch.wide {
-    overflow-y: auto;
-  }
-
-  .batch.wide > * {
-    flex-shrink: 0;
-  }
-
-  .batch.wide .batch-setup {
-    flex: none;
-    max-height: none;
-  }
-
-  .batch.wide .batch-results {
-    min-height: 240px;
-  }
-}
-
-.batch-results > * {
-  min-height: 0;
-}
-
-.retry-note {
-  margin: 0;
-  padding: 0 0 6px;
-  overflow-wrap: anywhere;
-}
-
-.run-actions {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-muted);
-}
-
-.run-actions .send {
-  padding: 7px 18px;
 }
 
 .results-list {
@@ -2219,10 +2022,6 @@ table.results tr.selected {
   color: var(--text-soft);
 }
 
-.batch-preview .code-view {
-  white-space: pre-wrap;
-}
-
 /* Run explorer */
 .stat {
   background: var(--bg-soft);
@@ -2994,19 +2793,6 @@ table.results.row-picker-table tr.rp-filters th {
 :root[data-density="larger"] {
   --ui-scale: 1.2;
   --type-scale: 1.18;
-}
-
-.batch .results-list {
-  container: batch-list / inline-size;
-}
-
-/* Under 354px the URL column is narrower than the 20 characters its labels count on, so they wrap. */
-@container batch-list (max-width: 353px) {
-  .batch td.url-cell,
-  .batch td.url-cell * {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
 }
 
 /* Icons sit on the text line like the symbols they stand for. */

@@ -449,10 +449,10 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     const dirty = isUnsaved(t);
     applyTabs((s) => closeTab(s, id, orderOf(s), isUnsaved));
     if (dirty) toast.show({
-      message: `Closed ${tabName(t)} with unsaved changes${goesOn ? ". The CSV run goes on." : ""}`,
+      message: `Closed ${tabName(t)} with unsaved changes${goesOn ? ". Its rows are still being sent." : ""}`,
       onUndo: () => applyTabs((s) => reopenClosed(s, id, t.def)),
     });
-    else if (goesOn) toast.show({ message: `The CSV run of ${tabName(t)} goes on`, action: { label: "Show", onAction: () => applyTabs((s) => reopenClosed(s, id)) } });
+    else if (goesOn) toast.show({ message: `Rows of ${tabName(t)} are still being sent`, action: { label: "Show", onAction: () => applyTabs((s) => reopenClosed(s, id)) } });
   };
   /** Applies a bulk close and returns the ids it removed with the way to put them back. */
   const bulkClose = (change: (s: TabsState) => TabsState) => {
