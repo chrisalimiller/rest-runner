@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { collections, expect, request, saved, test, type App, type Seed } from "../check";
-import { addRows, at, count, csvFile, grid, sendRows, verdict } from "../sheet";
+import { addRows, at, count, csvFile, grid, openAnswer, sendRows, verdict } from "../sheet";
 
 async function open(app: App, seed: Partial<Seed> = {}) {
   const item = saved(request("get-thing", "{{baseUrl}}/things?value={{item}}", { name: "Get thing" }));
@@ -80,4 +80,19 @@ test("renaming the column that supplied a placeholder marks the old answer", asy
   await expect(app.page.locator(".rs-notices")).toContainText("No column or variable gives a value for {{item}}");
   expect(api.calls).toEqual(["GET /local/things?value=original"]);
   await expect(verdict(app, 1)).toContainText("changed since it was sent");
+});
+
+test("a value from an unsaved column stays masked when echoed in the live answer", async ({ app, api }) => {
+  const withheld = "synthetic-private-field-6401";
+  api.on("GET /local/things", { json: { echoed: withheld, marker: "response complete" } });
+  await open(app);
+  await addRows(app, csvFile(`item\n${withheld}`));
+  await app.page.getByRole("button", { name: "Column item", exact: true }).click();
+  await app.page.getByRole("menuitem", { name: "Do not save its values" }).click();
+  await sendRows(app).click();
+  await expect(count(app)).toHaveText("1 of 1 passed");
+  expect(api.calls).toEqual([`GET /local/things?value=${withheld}`]);
+  const answer = await openAnswer(app, 1);
+  await expect(answer).toContainText("response complete");
+  expect(await answer.innerText()).not.toContain(withheld);
 });
