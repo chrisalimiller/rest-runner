@@ -92,6 +92,26 @@ describe("flows file", () => {
     expect(version(newNode("end-row"))).toBe(3);
   });
 
+  it("writes version 5 when a Run request step uses keeps or takes, and round-trips them", () => {
+    const { collections, req } = setup();
+    const base = newFlow("Values");
+    const step: FlowNode = {
+      ...newNode("run-request"),
+      type: "run-request",
+      requestId: req.id,
+      retry: { times: 0, delayMs: 0 },
+      keeps: [{ id: "k1", path: "$.json.city", name: "city" }],
+      takes: [{ name: "name", value: "{{city}}" }],
+    };
+    const withValues: Flow = { ...base, nodes: [...base.nodes, step], edges: [newEdge(base.nodes[0].id, "next", step.id)] };
+    const text = toFlowsFile([withValues], [], collections);
+    expect(JSON.parse(text).version).toBe(5);
+    const imported = importFlowsFile(text, { flows: [], suites: [], collections: [] });
+    const importedStep = imported.flows[0].nodes.find((n) => n.type === "run-request");
+    expect(importedStep && importedStep.type === "run-request" && importedStep.keeps).toEqual([{ id: "k1", path: "$.json.city", name: "city" }]);
+    expect(importedStep && importedStep.type === "run-request" && importedStep.takes).toEqual([{ name: "name", value: "{{city}}" }]);
+  });
+
   it("keeps valid Loop settings on import and drops invalid ones", () => {
     const base = newFlow("L");
     const bad = { ...newNode("loop"), data: { name: "a.csv", text: "id\n1", rows: "x", delayMs: -5, stopOnFail: "yes" } } as unknown as FlowNode;
