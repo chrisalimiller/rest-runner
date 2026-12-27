@@ -10,7 +10,7 @@ import { captureRunEnvironment, captureRunValues, type RunEnvironment } from "..
 import { storedSecrets } from "../../secrets";
 import { setSectionStatus } from "../../sectionStatus";
 import { savedResult } from "../../testing/testRun";
-import { flowRecord, itemKey, type KeyedItem, type RunCounts } from "../record";
+import { flowRecord, itemKey, type KeyedItem, type RunCounts, type RunHead } from "../record";
 import { runSaved, type RunJob } from "../registry";
 import { RunWriter } from "../runStore";
 
@@ -61,11 +61,11 @@ export function flowJob(flow: Flow, env: Environment | null, { entryNodeId, only
       const counts: RunCounts = { unit: "steps", passed: 0, failed: 0, planned: 0 };
       let writer: RunWriter | null = null;
       let head = {} as FlowRun;
-      const save = (item: KeyedItem) => writer?.add(item, { ...counts, planned: counts.passed + counts.failed });
+      const save = (item: KeyedItem, snapshot?: RunHead) => writer?.add(item, { ...counts, planned: counts.passed + counts.failed }, snapshot);
       /** For each Run suite step that runs now: the step as it started, and how many cases of its try are done. */
       const suiteSteps = new Map<number, { attempt: number; cases: number }>();
       const started = new Map<number, FlowStep>();
-      const saveStep = (step: SavedStep) => save({ key: itemKey.step(step.index), item: step });
+      const saveStep = (step: SavedStep, snapshot?: RunHead) => save({ key: itemKey.step(step.index), item: step }, snapshot);
       try {
         const run = await runFlow(flow, {
           id,
@@ -89,7 +89,8 @@ export function flowJob(flow: Flow, env: Environment | null, { entryNodeId, only
           },
           onStepStart: (nodeId, index, step) => {
             started.set(index, step);
-            saveStep({ ...step, unfinished: true });
+            head = { ...head, steps: index + 1 };
+            saveStep({ ...step, unfinished: true }, flowRecord(head).head);
             live.runningNodeIds.push(nodeId);
             show(now);
           },

@@ -349,8 +349,9 @@ export class RunWriter {
   }
 
   /** `counts` is how far the run is with this item. */
-  add(item: KeyedItem, counts: RunCounts): void {
+  add(item: KeyedItem, counts: RunCounts, head?: RunHead): void {
     this.waiting.push(item);
+    if (head) this.head = head;
     this.counts = counts;
     this.bytes += encode(item).byteLength + 1;
     if (this.bytes >= PIECE_BYTES) this.flush();
