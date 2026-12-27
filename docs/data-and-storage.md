@@ -12,7 +12,7 @@ The app is a desktop window around a web view, and it keeps its data in that web
 
 | Key | Contents |
 | --- | --- |
-| `rest-runner.tabs` | The open tabs: which request, suite, flow or tool each shows, the working copy of a request, which are pinned or preview, and the active tab (`{ v: 3, activeId, tabs, closed }`). `closed` holds the last 10 closed tabs that had unsaved changes. Responses and other closed tabs are not kept |
+| `rest-runner.tabs` | The open tabs: which request, suite, flow or tool each shows, the working copy of a request, which are pinned or preview, and the active tab (`{ v: 2, activeId, tabs, closed }`). `closed` holds the last 10 closed tabs that had unsaved changes. Responses and other closed tabs are not kept |
 | `rest-runner.draft` | Old: the single request being edited before tabs existed. It is read once, only when `rest-runner.tabs` is missing, to become the first tab, and is never written again |
 | `rest-runner.history` | Old: the last 50 sends. They are moved to the saved runs in IndexedDB at the first start, and the key is removed once all of them are there |
 | `rest-runner.projects` | [Projects](collections.md#projects): their names and order. Each collection, suite, flow and tool carries the id of its project |
@@ -112,7 +112,7 @@ The banner appears only when some variable is marked secret, and can be dismisse
 
 ## Limits
 
-- Local storage is limited in size (typically a few MB). If collections, projects, open tabs, script variables, environments or a send cannot be saved, a notice names them and offers **Retry**. If it is full, open tabs and collections take priority over closed drafts, which can still be reopened until you close the app. A suite's CSV data over 2 MB is used for the run but not saved with the suite; and the app shows a notice when suites cannot be saved.
+- Local storage is limited in size (typically a few MB). If collections, projects, open tabs, script variables, environments or a send cannot be saved, a notice names them and offers **Retry**. If it is full, open tabs and collections take priority over closed drafts, which can still be reopened until you close the app; the notice then names **Closed tabs with unsaved changes**. A suite's CSV data over 2 MB is used for the run but not saved with the suite; and the app shows a notice when suites cannot be saved.
 - Reports you export (HTML and CSV) are plain files you can save anywhere. They are not tracked by the app.
 
 ## Backing up and moving to another computer
