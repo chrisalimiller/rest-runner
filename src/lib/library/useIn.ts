@@ -1,5 +1,5 @@
 import type { Environment } from "../environments";
-import { addStepFromPalette, freeSpotRightOf, newEdge, newFlow, newNode, nodeLabel } from "../flows/flows";
+import { freeSpotRightOf, newEdge, newFlow, newNode, nodeLabel } from "../flows/flows";
 import { tidyFlow, tidyLayout } from "../flows/layout";
 import { NODE_OUTPUTS, type Flow, type FlowEdge, type FlowNode, type FlowOutput, type RunRequestNode } from "../flows/types";
 import { newId } from "../ids";
@@ -17,8 +17,11 @@ export interface FlowStepChoice {
   output: FlowOutput;
 }
 
+/** Where a new step goes: after a step on its main output, before the End row that ends the flow, or first. */
+export type FlowPlace = { after: string } | { before: string } | { first: true };
+
 export type FlowStepPlan =
-  | { readable: true; steps: FlowStepChoice[]; endAnchorId: string | null }
+  | { readable: true; steps: FlowStepChoice[]; end: FlowPlace | null }
   | { readable: false };
 
 const MAIN_OUTPUT: Partial<Record<FlowNode["type"], FlowOutput>> = {
@@ -125,7 +128,8 @@ export function readableFlowSteps(
     return null;
   };
 
-  let endAnchorId: string | null = null;
+  /** Where the main path ends, when it ends in one place. */
+  let end: FlowPlace | null = firstStep === null ? { first: true } : null;
 
   const walk = (startAt: string | null, stop: string | null, loop: string | null, topLevel: boolean): boolean => {
     let at = startAt;
@@ -143,12 +147,13 @@ export function readableFlowSteps(
         case "set-var": {
           ordered.push({ node, output: "next" });
           const next = target(at, "next");
-          if (topLevel && next === null) endAnchorId = at;
+          if (topLevel && next === null) end = { after: at };
           at = next;
           break;
         }
         case "end-row": {
           ordered.push({ node });
+          if (topLevel) end = { before: at };
           at = null;
           break;
         }
@@ -156,7 +161,7 @@ export function readableFlowSteps(
           ordered.push({ node, output: "done" });
           if (!walk(target(at, "row"), null, at, false)) return false;
           const doneTarget = target(at, "done");
-          if (topLevel && doneTarget === null) endAnchorId = at;
+          if (topLevel && doneTarget === null) end = { after: at };
           at = doneTarget;
           break;
         }
@@ -178,12 +183,14 @@ export function readableFlowSteps(
           const tPassed = target(at, "passed");
           const tFailed = target(at, "failed");
           if (!tFailed) {
-            if (topLevel && tPassed === null) endAnchorId = at;
+            if (topLevel && tPassed === null) end = { after: at };
             at = tPassed;
           } else {
             const m = meet([tPassed, tFailed], stop, loop);
             const innerStop = m ?? stop;
-            if (!walk(tPassed, innerStop, loop, false)) return false;
+            // Where the sides never meet again, the passed side is the main path.
+            if (topLevel && !m && tPassed === null) end = { after: at };
+            if (!walk(tPassed, innerStop, loop, topLevel && !m)) return false;
             if (!walk(tFailed, innerStop, loop, false)) return false;
             at = m;
           }
@@ -211,12 +218,13 @@ export function readableFlowSteps(
             const jPassed = target(m, "passed");
             const jFailed = target(m, "failed");
             if (!jFailed) {
-              if (topLevel && jPassed === null) endAnchorId = m;
+              if (topLevel && jPassed === null) end = { after: m };
               at = jPassed;
             } else {
               const jm = meet([jPassed, jFailed], stop, loop);
               const jStop = jm ?? stop;
-              if (!walk(jPassed, jStop, loop, false)) return false;
+              if (topLevel && !jm && jPassed === null) end = { after: m };
+              if (!walk(jPassed, jStop, loop, topLevel && !jm)) return false;
               if (!walk(jFailed, jStop, loop, false)) return false;
               at = jm;
             }
@@ -246,66 +254,92 @@ export function readableFlowSteps(
     });
   });
 
-  return { readable: true, steps, endAnchorId };
+  return { readable: true, steps, end };
+}
+
+/** Step numbers in walk order from Start and the schedules, for a flow that cannot be read as steps. */
+export function graphStepNumbers(flow: Flow): Map<string, number> {
+  const numbers = new Map<string, number>();
+  const byId = new Map(flow.nodes.map((n) => [n.id, n]));
+  const outByNode = new Map<string, FlowEdge[]>();
+  for (const e of flow.edges) {
+    const list = outByNode.get(e.source);
+    if (list) list.push(e);
+    else outByNode.set(e.source, [e]);
+  }
+  const queue = [...flow.nodes.filter((n) => n.type === "start"), ...flow.nodes.filter((n) => n.type === "schedule")].map((n) => n.id);
+  const visited = new Set(queue);
+  let seq = 0;
+  for (let i = 0; i < queue.length; i++) {
+    const node = byId.get(queue[i]);
+    if (!node || node.type === "note") continue;
+    if (node.type !== "start" && node.type !== "schedule") numbers.set(node.id, ++seq);
+    const order = NODE_OUTPUTS[node.type];
+    const sorted = [...(outByNode.get(node.id) ?? [])].sort((a, b) => order.indexOf(a.sourceHandle) - order.indexOf(b.sourceHandle));
+    for (const e of sorted) {
+      if (visited.has(e.target) || !byId.has(e.target)) continue;
+      visited.add(e.target);
+      queue.push(e.target);
+    }
+  }
+  return numbers;
+}
+
+export interface FlowPlaces {
+  /** Null when the flow does not end in one place. */
+  end: FlowPlace | null;
+  /** The steps a new step can follow, each with a way from a trigger. */
+  steps: FlowStepChoice[];
+}
+
+/** Every place where a new step would be run. */
+export function flowPlaces(flow: Flow, suites: TestSuite[] = [], findRequest: (id: string) => RequestDef | null = () => null): FlowPlaces {
+  const plan = readableFlowSteps(flow, suites, findRequest);
+  if (plan.readable) return { end: plan.end, steps: plan.steps };
+  const numbers = graphStepNumbers(flow);
+  const steps: FlowStepChoice[] = [];
+  for (const node of flow.nodes) {
+    const stepNumber = numbers.get(node.id);
+    const output = MAIN_OUTPUT[node.type];
+    if (stepNumber === undefined || !output || flow.edges.filter((e) => e.source === node.id && e.sourceHandle === output).length > 1) continue;
+    steps.push({ nodeId: node.id, stepNumber, label: nodeLabel(node, suites, findRequest), output });
+  }
+  return { end: null, steps: steps.sort((a, b) => a.stepNumber - b.stepNumber) };
 }
 
 /**
- * Adds a Run request step to a flow:
- * - When `afterNodeId` is provided, inserts right after that step on its main output, rewiring `X -> N -> Y`.
- * - When `afterNodeId` is omitted, appends at the end of the flow.
+ * Adds a Run request step where `place` says, or at the end of the flow. Null when that is no place where the step would
+ * be run: nothing is added without a way to it.
  */
-export function addRequestToFlow(
-  flow: Flow,
-  requestId: string,
-  afterNodeId?: string | null,
-): { flow: Flow; node: RunRequestNode } {
+export function addRequestToFlow(flow: Flow, requestId: string, place?: FlowPlace): { flow: Flow; node: RunRequestNode } | null {
+  const where = place ?? flowPlaces(flow).end;
+  if (!where) return null;
   const tidyBefore = isTidy(flow);
-
-  if (afterNodeId) {
-    const after = flow.nodes.find((n) => n.id === afterNodeId);
-    const handle = after ? MAIN_OUTPUT[after.type] : undefined;
-    if (after && handle) {
-      const node: RunRequestNode = {
-        ...(newNode("run-request", freeSpotRightOf(flow, after.position)) as RunRequestNode),
-        requestId,
-      };
-      const existing = flow.edges.find((e) => e.source === after.id && e.sourceHandle === handle);
-      const edges: FlowEdge[] = [
-        ...flow.edges.filter((e) => e !== existing),
-        newEdge(after.id, handle, node.id),
-        ...(existing ? [newEdge(node.id, "passed", existing.target)] : []),
-      ];
-      const next: Flow = { ...flow, nodes: [...flow.nodes, node], edges };
-      return { flow: tidyBefore ? tidyFlow(next) : next, node };
-    }
-  }
-
-  const plan = readableFlowSteps(flow);
-  if (plan.readable) {
-    // Empty flow (only Start/Schedule): wire all triggers to the new step.
-    if (plan.steps.length === 0) {
-      const triggers = flow.nodes.filter((n) => n.type === "start" || n.type === "schedule");
-      const anchor = triggers[0];
-      const pos = anchor ? freeSpotRightOf(flow, anchor.position) : { x: 340, y: 160 };
-      const node: RunRequestNode = { ...(newNode("run-request", pos) as RunRequestNode), requestId };
-      const edges = [...flow.edges, ...triggers.map((t) => newEdge(t.id, "next", node.id))];
-      const next: Flow = { ...flow, nodes: [...flow.nodes, node], edges };
-      return { flow: tidyBefore ? tidyFlow(next) : next, node };
-    }
-    if (plan.endAnchorId) {
-      return addRequestToFlow(flow, requestId, plan.endAnchorId);
-    }
-  }
-
-  // Fallback for unreadable flows or flows ending in a terminal block: place at the end using palette rules.
-  const added = addStepFromPalette(flow, null, "run-request");
-  const baseNode = (added.node ?? newNode("run-request", { x: 340, y: 160 })) as RunRequestNode;
-  const node: RunRequestNode = { ...baseNode, requestId };
-  const next: Flow = {
-    ...added.flow,
-    nodes: added.flow.nodes.map((n) => (n.id === node.id ? node : n)),
+  const step = (near: FlowNode): RunRequestNode => ({ ...(newNode("run-request", freeSpotRightOf(flow, near.position)) as RunRequestNode), requestId });
+  const done = (node: RunRequestNode, edges: FlowEdge[]) => {
+    const next: Flow = { ...flow, nodes: [...flow.nodes, node], edges };
+    return { flow: tidyBefore ? tidyFlow(next) : next, node };
   };
-  return { flow: tidyBefore ? tidyFlow(next) : next, node };
+
+  if ("after" in where) {
+    const after = flow.nodes.find((n) => n.id === where.after);
+    const handle = after ? MAIN_OUTPUT[after.type] : undefined;
+    if (!after || !handle) return null;
+    const node = step(after);
+    const existing = flow.edges.find((e) => e.source === after.id && e.sourceHandle === handle);
+    return done(node, [...flow.edges.filter((e) => e !== existing), newEdge(after.id, handle, node.id), ...(existing ? [newEdge(node.id, "passed", existing.target)] : [])]);
+  }
+  if ("before" in where) {
+    const last = flow.nodes.find((n) => n.id === where.before);
+    const incoming = flow.edges.filter((e) => e.target === where.before);
+    if (!last || incoming.length === 0) return null;
+    const node = step(flow.nodes.find((n) => n.id === incoming[0].source) ?? last);
+    return done(node, [...flow.edges.map((e) => (e.target === last.id ? newEdge(e.source, e.sourceHandle, node.id) : e)), newEdge(node.id, "passed", last.id)]);
+  }
+  const triggers = flow.nodes.filter((n) => n.type === "start" || n.type === "schedule");
+  if (triggers.length === 0 || flow.edges.some((e) => triggers.some((t) => t.id === e.source))) return null;
+  const node = step(triggers[0]);
+  return done(node, [...flow.edges, ...triggers.map((t) => newEdge(t.id, "next", node.id))]);
 }
 
 /**
@@ -338,7 +372,8 @@ export function createFlowWithRequest(
 ): { flow: Flow; node: RunRequestNode } {
   const name = uniqueName(request.name.trim() || "New flow", existingNames);
   const base: Flow = { ...newFlow(name), ...(projectId ? { projectId } : {}) };
-  return addRequestToFlow(base, requestId);
+  // A new flow is only its Start.
+  return addRequestToFlow(base, requestId, { first: true })!;
 }
 
 /** Creates a linked test case pointing to `requestId` with no overrides. */

@@ -12,6 +12,7 @@ import {
   createFlowWithRequest,
   createSuiteWithRequest,
   createToolWithRequest,
+  flowPlaces,
   readableFlowSteps,
   removeAddedCall,
   removeAddedCase,
@@ -24,9 +25,9 @@ describe("readableFlowSteps and addRequestToFlow", () => {
   it("reads an empty flow as readable and wires Start -> new step", () => {
     const empty = newFlow("Empty");
     const plan = readableFlowSteps(empty);
-    expect(plan).toEqual({ readable: true, steps: [], endAnchorId: null });
+    expect(plan).toEqual({ readable: true, steps: [], end: { first: true } });
 
-    const { flow, node } = addRequestToFlow(empty, "r1");
+    const { flow, node } = addRequestToFlow(empty, "r1")!;
     expect(flow.nodes).toHaveLength(2);
     expect(flow.edges).toEqual([expect.objectContaining({ source: empty.nodes[0].id, sourceHandle: "next", target: node.id })]);
     expect(readableFlowSteps(flow).readable).toBe(true);
@@ -52,10 +53,10 @@ describe("readableFlowSteps and addRequestToFlow", () => {
         [1, "n1", "First"],
         [2, "n2", "Second"],
       ]);
-      expect(plan.endAnchorId).toBe("n2");
+      expect(plan.end).toEqual({ after: "n2" });
     }
 
-    const { flow: inserted, node } = addRequestToFlow(flow, "r3", "n1");
+    const { flow: inserted, node } = addRequestToFlow(flow, "r3", { after: "n1" })!;
     expect(inserted.edges.map((e) => `${e.source}:${e.sourceHandle}->${e.target}`)).toEqual([
       `${s.id}:next->n1`,
       `n1:passed->${node.id}`,
@@ -72,7 +73,7 @@ describe("readableFlowSteps and addRequestToFlow", () => {
     ]);
   });
 
-  it("detects crossing branches as unreadable and appends at the end", () => {
+  it("detects crossing branches as unreadable, offers no end, and adds only after a step", () => {
     const base = newFlow("Crossing");
     const s = base.nodes[0];
     const x: RunRequestNode = { ...(newNode("run-request", { x: 300, y: 160 }) as RunRequestNode), id: "x", requestId: "r1" };
@@ -95,10 +96,14 @@ describe("readableFlowSteps and addRequestToFlow", () => {
 
     expect(readableFlowSteps(flow)).toEqual({ readable: false });
 
-    const { flow: appended, node } = addRequestToFlow(flow, "r2");
-    expect(appended.nodes.some((n) => n.id === node.id)).toBe(true);
-    expect(appended.edges.some((e) => e.source === "c" && e.target === node.id)).toBe(true);
-    expect(removeAddedFlowStep(appended, node.id).nodes).toHaveLength(flow.nodes.length);
+    expect(flowPlaces(flow).end).toBeNull();
+    expect(addRequestToFlow(flow, "r2")).toBeNull();
+    const after = flowPlaces(flow).steps.map((x) => x.nodeId);
+    expect(after).toEqual(["x", "a", "c"]);
+    for (const id of after) {
+      const { flow: next, node } = addRequestToFlow(flow, "r2", { after: id })!;
+      expect(next.edges.some((e) => e.target === node.id && e.source === id)).toBe(true);
+    }
   });
 
   it("handles nested If and Parallel with Join as readable", () => {
@@ -122,11 +127,46 @@ describe("readableFlowSteps and addRequestToFlow", () => {
     const plan = readableFlowSteps(flow);
     expect(plan.readable).toBe(true);
     if (plan.readable) {
-      expect(plan.endAnchorId).toBe("join");
+      expect(plan.end).toEqual({ after: "join" });
     }
-    const { flow: appended, node } = addRequestToFlow(flow, "r2");
+    const { flow: appended, node } = addRequestToFlow(flow, "r2")!;
     expect(appended.edges.some((e) => e.source === "join" && e.target === node.id)).toBe(true);
     expect(readableFlowSteps(appended).readable).toBe(true);
+  });
+
+  const run = (id: string): RunRequestNode => ({ ...(newNode("run-request") as RunRequestNode), id, requestId: id });
+  const made = (nodes: Flow["nodes"], edges: (start: string) => Flow["edges"]): Flow => {
+    const base = newFlow("Ends");
+    return { ...base, nodes: [base.nodes[0], ...nodes], edges: edges(base.nodes[0].id) };
+  };
+  const wires = (flow: Flow) => flow.edges.map((e) => `${flow.nodes.find((n) => n.id === e.source)!.type === "start" ? "start" : e.source}:${e.sourceHandle}->${e.target}`).sort();
+  const end = { ...newNode("end-row"), id: "end" } as Flow["nodes"][number];
+
+  it("puts a step at the end before the End row, and Undo gives the wires back", () => {
+    const flow = made([run("a"), end], (start) => [newEdge(start, "next", "a"), newEdge("a", "passed", "end")]);
+    const { flow: next, node } = addRequestToFlow(flow, "r2")!;
+    expect(wires(next)).toEqual([`a:passed->${node.id}`, `${node.id}:passed->end`, "start:next->a"].sort());
+    expect(wires(removeAddedFlowStep(next, node.id))).toEqual(wires(flow));
+  });
+
+  it("puts it before an End row that is the whole flow", () => {
+    const flow = made([end], (start) => [newEdge(start, "next", "end")]);
+    const { flow: next, node } = addRequestToFlow(flow, "r2")!;
+    expect(wires(next)).toEqual([`${node.id}:passed->end`, `start:next->${node.id}`].sort());
+  });
+
+  it("follows the passed side when a failed side never comes back", () => {
+    const flow = made([run("a"), run("b")], (start) => [newEdge(start, "next", "a"), newEdge("a", "failed", "b")]);
+    expect(flowPlaces(flow).end).toEqual({ after: "a" });
+  });
+
+  it("offers no end where an If leaves two ends, or none", () => {
+    const choose = { ...newNode("if"), id: "if" } as Flow["nodes"][number];
+    const two = made([choose, run("a"), run("b")], (start) => [newEdge(start, "next", "if"), newEdge("if", "true", "a"), newEdge("if", "false", "b")]);
+    expect(flowPlaces(two).end).toBeNull();
+    const none = made([choose], (start) => [newEdge(start, "next", "if")]);
+    expect(flowPlaces(none)).toEqual({ end: null, steps: [] });
+    expect(addRequestToFlow(none, "r2")).toBeNull();
   });
 
   it("creates a new flow with Start -> Run request", () => {

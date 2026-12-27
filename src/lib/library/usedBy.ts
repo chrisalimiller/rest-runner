@@ -1,6 +1,6 @@
 import { locate, type Collection, type TreeNode } from "../collections";
 import { parseCsv } from "../csv";
-import { NODE_OUTPUTS, type Flow, type FlowNode, type RunRequestNode } from "../flows/types";
+import { type Flow, type FlowNode, type RunRequestNode } from "../flows/types";
 import { displayKeepPath } from "../flows/values";
 import { requestPlaceholders } from "../request";
 import type { BatchEnd } from "../batch";
@@ -12,7 +12,7 @@ import type { SavedSuite } from "../testing/types";
 import type { Tool } from "../tools/types";
 import type { RequestDef } from "../types";
 import type { LibraryState } from "./projects";
-import { readableFlowSteps } from "./useIn";
+import { graphStepNumbers, readableFlowSteps } from "./useIn";
 
 export type LibrarySlice = Pick<LibraryState, "collections" | "suites" | "flows" | "tools"> & {
   projects?: LibraryState["projects"];
@@ -243,44 +243,10 @@ interface RawFlowStepUse {
 
 const flowsCache = new WeakMap<readonly Flow[], Map<string, RawFlowStepUse[]>>();
 
-/** Matches the insertion menu for flows that can be read as steps. */
+/** Matches the insertion menu. */
 function stepNumbersOf(flow: Flow): Map<string, number> {
   const plan = readableFlowSteps(flow);
-  if (plan.readable) return new Map(plan.steps.map(({ nodeId, stepNumber }) => [nodeId, stepNumber]));
-  const numbers = new Map<string, number>();
-  const byId = new Map(flow.nodes.map((n) => [n.id, n]));
-  const outByNode = new Map<string, Flow["edges"]>();
-  for (const e of flow.edges) {
-    const list = outByNode.get(e.source);
-    if (list) list.push(e);
-    else outByNode.set(e.source, [e]);
-  }
-  const roots = [
-    ...flow.nodes.filter((n) => n.type === "start"),
-    ...flow.nodes.filter((n) => n.type === "schedule"),
-  ];
-  const visited = new Set<string>();
-  const queue: string[] = roots.map((r) => r.id);
-  for (const id of queue) visited.add(id);
-  let seq = 0;
-  for (let i = 0; i < queue.length; i++) {
-    const id = queue[i];
-    const node = byId.get(id);
-    if (!node || node.type === "note") continue;
-    if (node.type !== "start" && node.type !== "schedule") {
-      numbers.set(id, ++seq);
-    }
-    const edges = outByNode.get(id) ?? [];
-    const order = NODE_OUTPUTS[node.type];
-    const sorted = [...edges].sort((a, b) => order.indexOf(a.sourceHandle) - order.indexOf(b.sourceHandle));
-    for (const e of sorted) {
-      if (!visited.has(e.target) && byId.has(e.target)) {
-        visited.add(e.target);
-        queue.push(e.target);
-      }
-    }
-  }
-  return numbers;
+  return plan.readable ? new Map(plan.steps.map(({ nodeId, stepNumber }) => [nodeId, stepNumber])) : graphStepNumbers(flow);
 }
 
 function indexFlows(flows: readonly Flow[]): Map<string, RawFlowStepUse[]> {

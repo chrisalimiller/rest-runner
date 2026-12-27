@@ -15,11 +15,12 @@ import {
   createFlowWithRequest,
   createSuiteWithRequest,
   createToolWithRequest,
-  readableFlowSteps,
+  flowPlaces,
   removeAddedCall,
   removeAddedCase,
   removeAddedFlowStep,
-  type FlowStepChoice,
+  type FlowPlace,
+  type FlowPlaces,
 } from "../../lib/library/useIn";
 import { requestFinder, resolveSuites } from "../../lib/testing/caseRequest";
 import { changeTools, forgetTool, isToolDirty, patchTool, savedTool, toolViews } from "../../lib/tools/toolView";
@@ -55,7 +56,7 @@ function savedRequestDef(requestId: string): RequestDef | null {
 export const UseIn = memo(function UseIn({ requestId, isExample, projectId, activeEnv }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [pickFlow, setPickFlow] = useState<{ flow: Flow; steps: FlowStepChoice[] } | null>(null);
+  const [pickFlow, setPickFlow] = useState<({ flow: Flow } & FlowPlaces) | null>(null);
   const [pos, setPos] = useState<React.CSSProperties | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -224,11 +225,16 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
     });
   };
 
-  const commitToFlow = (flowId: string, afterNodeId?: string | null) => {
+  const commitToFlow = (flowId: string, place: FlowPlace) => {
     const def = savedRequestDef(requestId);
     const before = libraryStore.get().flows.find((f) => f.id === flowId);
     if (!def || !before) return;
-    const { flow: next, node } = addRequestToFlow(before, requestId, afterNodeId);
+    const made = addRequestToFlow(before, requestId, place);
+    if (!made) {
+      close(true);
+      return toast.show({ message: `"${before.name || "(unnamed)"}" has changed. Choose the place again.` });
+    }
+    const { flow: next, node } = made;
     const stored = editFlow(next, undefined, { onlyIfStored: true });
     close(!stored);
     if (!stored) return toast.show({ message: `Could not add to "${before.name || "(unnamed)"}": local storage is full.` });
@@ -259,12 +265,10 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
     const now = libraryStore.get();
     const resolved = resolveSuites(now.suites, now.collections);
     const find = requestFinder(now.collections);
-    const plan = readableFlowSteps(flow, resolved, find);
-    if (plan.readable && plan.steps.length > 0) {
-      setPickFlow({ flow, steps: plan.steps });
-    } else {
-      commitToFlow(flow.id, null);
-    }
+    const places = flowPlaces(flow, resolved, find);
+    // With one place only there is nothing to ask.
+    if (places.end && places.steps.length === 0) commitToFlow(flow.id, places.end);
+    else setPickFlow({ flow, ...places });
   };
 
   const addToNewTool = () => {
@@ -379,16 +383,30 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
                 </span>
               </div>
               <div className="use-in-list">
-                <button type="button" className="use-in-item use-in-item-new" onClick={() => commitToFlow(pickFlow.flow.id, null)}>
-                  <span className="use-in-item-name">At the end</span>
-                </button>
+                {pickFlow.end && (
+                  <button type="button" className="use-in-item use-in-item-new" onClick={() => commitToFlow(pickFlow.flow.id, pickFlow.end!)}>
+                    <span className="use-in-item-name">At the end</span>
+                  </button>
+                )}
                 {pickFlow.steps.map((s) => (
-                  <button key={s.nodeId} type="button" className="use-in-item" onClick={() => commitToFlow(pickFlow.flow.id, s.nodeId)}>
+                  <button key={s.nodeId} type="button" className="use-in-item" onClick={() => commitToFlow(pickFlow.flow.id, { after: s.nodeId })}>
                     <span className="use-in-item-name" title={`After step ${s.stepNumber}: ${s.label}`}>
                       After step {s.stepNumber}: {s.label}
                     </span>
                   </button>
                 ))}
+                {!pickFlow.end && pickFlow.steps.length === 0 && (
+                  <button
+                    type="button"
+                    className="use-in-item"
+                    onClick={() => {
+                      close(false);
+                      navigate({ kind: "flow", id: pickFlow.flow.id });
+                    }}
+                  >
+                    <span className="use-in-item-name">Open the Map to place it yourself</span>
+                  </button>
+                )}
               </div>
             </>
           ) : (
