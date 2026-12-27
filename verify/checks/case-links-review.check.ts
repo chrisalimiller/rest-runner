@@ -233,7 +233,7 @@ test("Undo of a delete gives a case back what it had, also a part that is now as
   expect(await links(app)).toEqual(before);
   await deleteRequest(app, "List people");
   await expect.poll(async () => (await links(app))[0].kind).toBe("own");
-  await undo(app, "List people");
+  await undo(app, "Deleted");
   await expect.poll(async () => (await links(app))[0].kind).toBe("linked");
   expect(await links(app)).toEqual(before);
 });
