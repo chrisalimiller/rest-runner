@@ -120,9 +120,8 @@ test("Undo of an example save preserves the sample answer and changes only links
   await runSuite(app, api, ["first", "override", "example"]);
 });
 
-test("a refused Undo leaves the save active and can be retried", async ({ app, api }) => {
+test("a refused Save leaves links alone and a refused Undo can be retried", async ({ app, api }) => {
   await open(app, api);
-  await saveUrl(app, "second");
   const setRefusal = (value: boolean) => app.page.evaluate((v) => {
     document.documentElement.dataset.refuseCollections = String(v);
   }, value);
@@ -133,6 +132,17 @@ test("a refused Undo leaves the save active and can be retried", async ({ app, a
       return write.call(this, key, text);
     };
   });
+  await setRefusal(true);
+  await url(app).fill("{{baseUrl}}/second");
+  await app.page.keyboard.press("Control+s");
+  await expect(saveNotices(app)).toHaveCount(0);
+  await expect(url(app)).toHaveValue("{{baseUrl}}/second");
+  expect((await read(app))[0].items[0]).toMatchObject({ request: { url: "{{baseUrl}}/first" } });
+  await runSuite(app, api, ["first", "override", "example"]);
+  await setRefusal(false);
+  await app.openItem("Source request");
+  await app.page.keyboard.press("Control+s");
+  await expect(saveNotices(app)).toHaveCount(1);
   await setRefusal(true);
   await undo(app);
   await expect(app.page.locator(".toast-text").filter({ hasText: /^Could not undo saving/ })).toBeVisible();
