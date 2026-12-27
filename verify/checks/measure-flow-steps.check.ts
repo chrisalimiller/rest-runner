@@ -65,3 +65,25 @@ test("typing in What happens next? on a 100-step flow takes under 50 ms", async 
     limits: { ms: 50 },
   });
 });
+
+test("typing in a value of a step on a 100-step flow takes under 50 ms", async ({ app, measure }) => {
+  const flow = hundredStepFlow();
+  flow.nodes[50] = { type: "set-var", id: flow.nodes[50].id, position: flow.nodes[50].position, name: "city", value: "Lon" };
+  flow.edges[50].sourceHandle = "next";
+  await app.open({ section: "flows", collections, flows: [flow], more: { "flow-open": "hundred" } });
+  const row = app.root.locator('[data-step-number="50"]');
+  await row.scrollIntoViewIfNeeded();
+  await row.getByRole("button", { name: "Lon", exact: true }).click();
+  const value = app.root.getByRole("textbox", { name: "Value" });
+
+  await measure("type in a step value on a 100-step flow", {
+    reset: async () => {
+      await value.fill("Lon");
+      await value.focus();
+      await value.press("End");
+    },
+    run: () => app.page.keyboard.press("7"),
+    done: () => document.querySelector('[data-step-number="50"] .step-sentence')?.textContent?.includes("Lon7") === true,
+    limits: { ms: 50 },
+  });
+});
