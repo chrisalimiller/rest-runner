@@ -39,7 +39,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "prev-tab", keys: "Ctrl+Shift+Tab", label: "Previous tab", group: "Tabs" },
   { id: "goto-tab", keys: "Mod+Alt+1", label: "Go to tab 1 to 8 (9 is the last tab)", group: "Tabs" },
   { id: "format-json", keys: "Shift+Alt+F", label: "Format the JSON body", group: "Editors" },
-  { id: "undo", keys: "Mod+Z", label: "Undo (in a flow, outside text fields, the last canvas edit)", group: "Editors" },
+  { id: "undo", keys: "Mod+Z", label: "Undo (in a flow, outside text fields, the last edit)", group: "Editors" },
   { id: "complete", keys: "Ctrl+Space", label: "Show autocomplete in a script editor", group: "Editors" },
 ];
 

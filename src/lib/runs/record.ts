@@ -133,10 +133,22 @@ function rowCause(entry: Pick<BatchItemResult, "index" | "outcome" | "sent">): s
   return entry.sent === false ? `Row ${entry.index + 1} was not sent` : `Row ${entry.index + 1} ${outcomeCause(entry.outcome)}`;
 }
 
-function caseCause(result: CaseResult): string {
+export function caseCause(result: CaseResult): string {
   const check = result.checks.find((c) => !c.passed);
   if (check) return `${result.caseName}: ${check.name}${check.message ? ` (${check.message})` : ""}`;
   return `${result.caseName} ${result.outcome ? outcomeCause(result.outcome) : "was not sent"}`;
+}
+
+/** Why a flow step failed, in one line. */
+export function stepCause(step: Pick<SavedStep, "label" | "notes" | "child">): string {
+  const result = step.child?.results.find((r) => !r.passed);
+  // A suite step saved case by case has its first failure in its last note, after one about the tries.
+  const note = step.child ? step.notes.at(-1) : step.notes[0];
+  return result ? `${step.label}: ${caseCause(result)}` : `${step.label} failed${note ? `: ${note}` : ""}`;
+}
+
+export function callCause(name: string, answer: Pick<CallResult, "status" | "error" | "graphqlErrors">): string {
+  return answer.error ? `${name} got no response: ${answer.error}` : answer.graphqlErrors?.length ? `${name}: ${answer.graphqlErrors[0]}` : `${name} returned ${answer.status}`;
 }
 
 function firstCause(kind: RunKind, items: readonly RunItem[]): string | undefined {
@@ -153,15 +165,12 @@ function firstCause(kind: RunKind, items: readonly RunItem[]): string | undefine
     }
     case "flow": {
       const step = (items as FlowPart[]).find((s): s is SavedStep => !("part" in s) && s.status === "failed");
-      const result = step?.child?.results.find((r) => !r.passed);
-      // A suite step saved case by case has its first failure in its last note, after one about the tries.
-      const note = step?.child ? step.notes.at(-1) : step?.notes[0];
-      return step && (result ? `${step.label}: ${caseCause(result)}` : `${step.label} failed${note ? `: ${note}` : ""}`);
+      return step && stepCause(step);
     }
     case "lookup":
       for (const call of items as CallResult[]) {
         const answer = answersOf(call).find(callFailed);
-        if (answer) return answer.error ? `${call.name} got no response: ${answer.error}` : answer.graphqlErrors?.length ? `${call.name}: ${answer.graphqlErrors[0]}` : `${call.name} returned ${answer.status}`;
+        if (answer) return callCause(call.name, answer);
       }
       return undefined;
   }

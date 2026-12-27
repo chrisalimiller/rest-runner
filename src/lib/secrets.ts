@@ -1,5 +1,6 @@
 import { loadEnvironments, type Environment } from "./environments";
 import { allValues } from "./secretStore";
+import { parsePath } from "./testing/jsonPath";
 
 export const SECRET_MASK = "••••••";
 
@@ -102,6 +103,33 @@ export function storedSecrets(): string[] {
 export function currentMasker(): (text: string) => string {
   const secrets = storedSecrets();
   return (text) => maskSecrets(text, secrets);
+}
+
+/** A shorter secret, such as "test" or "1234", is only found as a whole name: as a part it would refuse ordinary ones, such as "latest". */
+const MIN_PART_OF_NAME = 8;
+
+/** Masks the names in an answer, one name or a path of them ("$.box.name"). Values are masked by `maskSecrets`, which finds short secrets too. */
+export function nameMasker(secrets: readonly string[]): (nameOrPath: string) => string {
+  const long = secrets.filter((s) => s.length >= MIN_PART_OF_NAME);
+  const short = new Set(secrets.filter((s) => s !== "" && s.length < MIN_PART_OF_NAME));
+  const holdsShort = (path: string) => {
+    try {
+      return parsePath(path).some((step) => typeof step === "string" && short.has(step));
+    } catch {
+      return false;
+    }
+  };
+  const mask = (text: string) => (short.has(text) || (short.size > 0 && text.startsWith("$") && holdsShort(text)) ? SECRET_MASK : maskSecrets(text, long));
+  // An answer of many rows has the same few names again and again.
+  const seen = new Map<string, string>();
+  return (text) => {
+    let masked = seen.get(text);
+    if (masked === undefined) {
+      if (seen.size >= 5000) seen.clear();
+      seen.set(text, (masked = mask(text)));
+    }
+    return masked;
+  };
 }
 
 /** Fixed words, ids and times the app writes and reads back, not text from the user or a server. */

@@ -112,7 +112,7 @@ export function buildCommands(ctx: Pick<CommandCtx, "environments" | "activeEnvI
     make("request", "tab untitled", shortcutKeys("new-request")),
     make("collection", "folder"),
     make("suite", "test tests testing"),
-    make("flow", "chain canvas steps"),
+    make("flow", "chain map steps"),
     make("tool", "lookup page"),
     make("project", "group"),
     { id: IMPORT_COMMAND_ID, title: "Import…", keywords: "import postman insomnia bruno env dotenv file collection environment open drop", group: "Library", enabled: always, run: (c) => c.actions.openImport() },

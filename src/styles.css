@@ -896,7 +896,7 @@ textarea.code {
   white-space: pre-wrap;
 }
 
-/* Lower pane: response or batch run */
+/* Lower pane: response */
 .lower {
   flex: 1;
   display: flex;
@@ -1977,7 +1977,7 @@ button.chip.active {
   background: var(--danger-bg);
 }
 
-/* Batch run and results */
+/* Runs and results */
 .progress-bar {
   background: var(--border-muted);
   height: 8px;

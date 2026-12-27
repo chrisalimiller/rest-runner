@@ -28,7 +28,7 @@ import { showSuite, suiteViews } from "../../lib/testing/suiteView";
 import { sampleCollection, SAMPLE_COLLECTION_NAME, sampleTool } from "../../lib/tools/sample";
 import { changeTools, savedTool, toolFromPick, toolViews } from "../../lib/tools/toolView";
 import { resolveToolEnvironment } from "../../lib/tools/environment";
-import { idsRemovedBy, toolsUsingRequests } from "../../lib/tools/usage";
+import { distinctUsedItems, formatUsedBySummary, idsRemovedBy, usedByAny } from "../../lib/library/usedBy";
 import type { HistoryEntry } from "../../lib/types";
 import { ExitDiv } from "../ExitDiv";
 import { forgetCanvas } from "../flows/FlowCanvas";
@@ -401,6 +401,7 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
       const isItem = kind === "suite" || kind === "flow" || kind === "tool";
       const now = libraryStore.get();
       const ids = kind === "request" ? idsRemovedBy(now.collections, id) : [];
+      const rowUses = ids.length > 0 ? usedByAny(now, ids) : null;
       return rowMenu(
         row,
         {
@@ -440,7 +441,8 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
           },
         },
         {
-          usedBy: toolsUsingRequests(now.tools, ids).map((t) => t.name || "(unnamed)"),
+          usedByLabel: rowUses ? formatUsedBySummary(rowUses.counts) : "",
+          usedBy: rowUses ? distinctUsedItems(rowUses).map((u) => u.name) : [],
           projectCount: now.projects.length,
           whyKept: kind === "project" ? whyNotDeleted(id) : isItem ? whyNotDeletable(kind, id) : null,
         },

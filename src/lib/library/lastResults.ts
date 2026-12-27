@@ -12,6 +12,8 @@ export interface LastResult {
   /** "3 failed", "Failed", "Stopped". Empty when it passed: the mark says it. */
   text: string;
   at: string;
+  /** The run this result came from, so callers such as Where used can read its cause. */
+  runId?: string;
 }
 
 let results: ReadonlyMap<string, LastResult> = new Map();
@@ -44,11 +46,11 @@ async function lastOf(kind: ItemKind, id: string): Promise<LastResult | undefine
       const verdict = run && verdictOf(run.summary);
       if (!run || verdict === "running") continue;
       const { failed } = run.summary.counts;
-      return { ...(verdict === "passed" ? PASSED : verdict === "stopped" ? STOPPED : { tone: "bad" as const, text: failed > 0 ? `${failed} failed` : "Failed" }), at: run.startedAt };
+      return { ...(verdict === "passed" ? PASSED : verdict === "stopped" ? STOPPED : { tone: "bad" as const, text: failed > 0 ? `${failed} failed` : "Failed" }), at: run.startedAt, runId: l.runId };
     }
     const row = l.row as ((TestRunSummary | FlowRunSummary) & { running?: boolean }) | undefined;
     if (!row || row.running) continue;
-    return kind === "suite" ? suiteResult(row as TestRunSummary) : flowResult(row as FlowRunSummary);
+    return { ...(kind === "suite" ? suiteResult(row as TestRunSummary) : flowResult(row as FlowRunSummary)), runId: l.runId };
   }
   return undefined;
 }

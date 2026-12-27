@@ -58,6 +58,27 @@ export function copyRun(page: Page, { count, bytes = 0, daysAgo = 0, prefix = "c
   );
 }
 
+/** Makes the saved runs of rows into runs of a CSV file, as versions without sheets saved them. Start the app again to see them. */
+export function asCsvRuns(page: Page): Promise<void> {
+  return page.evaluate(async () => {
+    const result = <T>(req: IDBRequest<T>) => new Promise<T>((resolve, reject) => ((req.onsuccess = () => resolve(req.result)), (req.onerror = () => reject(req.error))));
+    const db = await result(indexedDB.open("rest-runner-runs"));
+    const tx = db.transaction(["pieces", "listings"], "readwrite");
+    const [pieces, listings] = (await Promise.all([result(tx.objectStore("pieces").getAll()), result(tx.objectStore("listings").getAll())])) as [StoredPiece[], StoredListing[]];
+    const plain = (_key: string, value: unknown) => {
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        const { ofSheet: _o, rowId: _r, ...rest } = value as Record<string, unknown>;
+        return rest;
+      }
+      return value;
+    };
+    for (const p of pieces) tx.objectStore("pieces").put({ ...p, json: new TextEncoder().encode(JSON.stringify(JSON.parse(new TextDecoder().decode(p.json), plain))) });
+    for (const l of listings) tx.objectStore("listings").put({ ...l, row: JSON.parse(JSON.stringify(l.row), plain) });
+    await new Promise<void>((resolve, reject) => ((tx.oncomplete = () => resolve()), (tx.onabort = () => reject(tx.error))));
+    db.close();
+  });
+}
+
 /** The saved CSV runs as they are stored, the oldest first. */
 export function csvRuns(page: Page): Promise<Run[]> {
   return page.evaluate(async () => {

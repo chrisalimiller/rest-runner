@@ -24,6 +24,7 @@ Jobs evidenced in the repo:
 - Click a value in the answer to a row (or reach it by keyboard) and make it a column of the results, without typing its path.
 - Verify behaviour with test suites (no-code assertions plus `rr` JavaScript scripts), including per-CSV-row iterations.
 - Chain steps in flows with branches, loops, retries and schedules (scheduled while the app is open), keeping values from a Run request step's answer as flow variables (by typing a path or choosing from the last answer with the shared value picker) and setting per-step placeholder values without writing a script.
+- Build lookup tools from saved requests and edit them live on the tool's page using real values from the latest saved lookup.
 - Review every send, CSV run, suite run, flow run and lookup of the last 30 days on the Runs page: see why it failed first, what changed since it last passed, then re-run, compare, export, pin or delete with undo.
 - Use client certificates / CA for hosts that need them.
 
@@ -46,6 +47,7 @@ Evidenced mechanisms: everything is local (no account, server or sync; requests 
 - Terminology to preserve: Library, Runs, projects, requests, collections, examples, environments, variables, placeholders `{{name}}`, suites, cases, assertions, flows, steps, tools, lookups, `rr` scripting object.
 - Limits: sends, saved runs and lookups 30 days and about 1 GB together, pinned ones longer; response bodies cut at 32 KB in sends and 1 MB in saved runs; suite CSV up to 2 MB.
 - Secrets are masked on screen, in cURL panel and reports, and left out of workspace export by default.
+- A saved request lists where it is used (suite cases, flow steps, tool calls, and CSV runs that older versions made), each with its own last result, and "Use this request in…" adds it to a new or existing suite, flow or tool, with Undo. A flow step is only added where the flow will run it.
 - Scripts run in a background worker with a time limit (5 s default).
 - Platforms: macOS (universal) and Windows (x64) only. No sync, accounts or telemetry.
 

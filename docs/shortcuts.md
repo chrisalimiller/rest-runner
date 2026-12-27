@@ -13,8 +13,8 @@ It searches these groups in one list:
 | **History** | A sent request, with its response, as a sample. A **Clear history** button sits at the bottom of Quick open while the group is listed |
 | **Suites** | The suite, in a tab |
 | **Test cases** | The case, inside its suite |
-| **Flows** | The flow on its canvas |
-| **Tools** | The tool, in Use mode ([Tools](tools.md)) |
+| **Flows** | The flow, as Steps or the Map |
+| **Tools** | The tool ([Tools](tools.md)) |
 | **Runs** | One of the newest 500 CSV runs, suite runs, flow runs and lookups, on the [Runs](getting-started.md#runs) page |
 
 A **Commands** group comes last, or first when no request, run or other item has your text in its title. Pasting a whole curl command into the box opens Import from cURL with it filled in. See [Paste a cURL command](curl-import.md).
@@ -70,7 +70,7 @@ Quick open is also a command palette. Type `>` first (as in VS Code) to see only
 | `Mod + B` | Show or hide the library sidebar |
 | `Shift + Alt + F` | Format the JSON body, or the GraphQL query and variables (in the body editor). On a Mac it is Option + Shift + F |
 | `Alt + Arrow` | Move the focused block while you build a tool (also in the block's ⋯ menu) |
-| `Mod + Z` | Undo, including undoing the automatic format after pasting JSON. In a flow, outside text fields, it undoes the last canvas edit; `Mod + Shift + Z` redoes it |
+| `Mod + Z` | Undo, including undoing the automatic format after pasting JSON. In a flow, outside text fields, it undoes the last edit; `Mod + Shift + Z` redoes it |
 | `Tab` | Indent in the JSON and script editors |
 | `Space`, `↑ / ↓`, `Space` on a case's numbered circle | Pick up, move and drop a test case ([reordering](testing.md#reordering-cases)); `Esc` cancels |
 | `Ctrl + Space` | Show autocomplete in a script editor (it also appears when you type `rr.`) |
@@ -79,6 +79,18 @@ Quick open is also a command palette. Type `>` first (as in VS Code) to see only
 | `↑` / `↓` in the run explorer | Previous or next call |
 | `Esc` | Close Quick open, menus and dialogs. Focus goes back to what you were on, or to the URL box if that is gone |
 | `Tab` (first stop with a request open) | **Skip to the URL box**: press Enter to jump past the top bar and sidebar. In Quick open, `↑` `↓` move through the results and `Tab` leaves the list |
+
+### Steps of a flow
+
+These work when a step of the [Steps view](flows.md#steps-view) has focus.
+
+| Shortcut | What it does |
+| --- | --- |
+| `↑` / `↓` | Go to the step above or below |
+| `Alt + ↑` / `Alt + ↓` | Move the step up or down |
+| `Enter` / `Space` | Choose the step |
+| `Delete` / `Backspace` | Delete the step |
+| `←` / `→` on the **Steps \| Map** switch | Change the view |
 
 ### Tabs
 

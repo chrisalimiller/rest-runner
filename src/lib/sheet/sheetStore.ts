@@ -135,6 +135,14 @@ export function isSheet(requestId: string): boolean {
   return !!head && hasRows(head);
 }
 
+/** How many rows these requests have. None while that is not known. */
+export function rowsAmong(requestIds: Iterable<string>): number {
+  let rows = 0;
+  if (rowsUnknown()) return rows;
+  for (const id of requestIds) rows += (opened.get(id)?.sheet ?? heads.get(id))?.order.length ?? 0;
+  return rows;
+}
+
 /** The columns of its rows, also while those are not read yet. The same list until a column changes. */
 export function columnsOf(requestId: string): readonly SheetColumn[] | undefined {
   const head = opened.get(requestId)?.sheet ?? heads.get(requestId);

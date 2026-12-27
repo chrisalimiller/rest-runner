@@ -197,7 +197,7 @@ test("an import keeps unsaved edits, except in a tool it replaces, after a quest
   await app.open(seed("tools", { "tools-mode": "build" }));
   await (await openSettings(app)).fill("Edited, not saved");
   await app.page.keyboard.press("Escape");
-  const title = app.root.locator(".build-head h2");
+  const title = app.root.locator(".tool-title h2");
   await expect(title).toHaveText("Edited, not saved");
 
   const bringIn = async (tools: Tool[], answer?: string, unsaved?: string) => {

@@ -7,13 +7,13 @@ import { formatDate, formatDateTime, formatTime } from "./format";
 /** One pill in the "Earlier sends of this request" strip. */
 export type EarlierSend = { kind: "send"; at: string; entry: HistoryEntry } | { kind: "batch"; at: string; run: RunSummary };
 
-/** True when a saved batch run was made from this request. Older runs have no request id, so they match on name, method and URL. */
+/** True when a saved run of rows was made from this request. Older runs have no request id, so they match on name, method and URL. */
 export function runIsForRequest(run: RunSummary, def: Pick<RequestDef, "id" | "name" | "method" | "url">): boolean {
   if (run.requestId) return run.requestId === def.id;
   return run.requestName === def.name && run.method === def.method && run.urlTemplate === def.url;
 }
 
-/** History entries and batch runs of the open request, newest first. */
+/** History entries and runs of the rows of the open request, newest first. */
 export function earlierSends(
   history: HistoryEntry[],
   runs: RunSummary[],

@@ -31,9 +31,9 @@ Ordered test cases with no-code assertions (status, time, headers, JSON paths) a
 <p align="center"><img src="docs/images/testing.png" alt="A suite with assertions and the results of its last run" width="760"></p>
 
 ### Flows
-Chain cases, suites and saved requests on a canvas with branches, loops, retries and schedules. See [docs/flows.md](docs/flows.md).
+Chain cases, suites and saved requests with branches, loops, retries and schedules, as a list of steps or on the Map. See [docs/flows.md](docs/flows.md).
 
-<p align="center"><img src="docs/images/flows.png" alt="A flow on the canvas that ran a suite and then a request, with each step's result" width="760"></p>
+<p align="center"><img src="docs/images/flows.png" alt="A flow on the Map that ran a suite and then a request, with each step's result" width="760"></p>
 
 ### Tools
 Turn saved requests into small lookup pages: type an ID, press Look up, and see the answers of several requests side by side. Start from a single saved request, or build a page from blocks:
@@ -58,7 +58,7 @@ A GraphQL body type with Query and Variables boxes, `{{placeholders}}` and CSV c
 - Requests are sent from the Rust side, so browser CORS rules do not apply.
 - Secret variables are kept in the macOS Keychain or Windows Credential Manager and masked on screen and in reports.
 - Works offline; fonts are bundled.
-- Environments can be coloured; Prod-style ones turn Send red, and an environment marked as production asks before a send, batch run, test suite, case, flow, or tool action you start by hand (switch this off in Settings, opened from the info button in the top bar).
+- Environments can be coloured; Prod-style ones turn Send red, and an environment marked as production asks before a send, a send of rows, test suite, case, flow, or tool action you start by hand (switch this off in Settings, opened from the info button in the top bar).
 
 ## Get it
 

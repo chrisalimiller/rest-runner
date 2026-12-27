@@ -44,6 +44,8 @@ export interface RunSummary extends RunCut {
   requestId?: string;
   /** Id of the earlier run whose failed rows this run sent again. Row numbers match the original CSV. Missing on ordinary runs and old runs. */
   rerunOf?: string;
+  /** The rows were those of the request's sheet. Missing on runs of a CSV file, which older versions made. */
+  ofSheet?: boolean;
   requestName: string;
   method: string;
   urlTemplate: string;
@@ -245,6 +247,8 @@ export interface RunInput {
   environmentName?: string;
   /** Id of the run whose failed rows were sent again, if this is a re-run. */
   rerunOf?: string;
+  /** The rows are those of a sheet, not of a CSV file. */
+  ofSheet?: boolean;
   /** Values to read from each live response, before its body is cut for saving. */
   captureRules?: readonly CaptureRule[];
   /** Secret values to mask in captured values. */
@@ -350,6 +354,7 @@ export function buildRun(input: RunInput): Run {
     id: input.id,
     requestId: input.request.id,
     ...(input.rerunOf ? { rerunOf: input.rerunOf } : {}),
+    ...(input.ofSheet ? { ofSheet: true } : {}),
     requestName: input.request.name,
     method: input.request.method,
     urlTemplate: input.request.url,

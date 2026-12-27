@@ -72,6 +72,8 @@ export function storage(seed: Seed): Record<string, unknown> {
     "test-suites": seed.suites ?? [],
     flows: seed.flows ?? [],
     tools: seed.tools ?? [],
+    // These checks are written for the Map. A flow with no entry here opens as Steps.
+    "flow-views": Object.fromEntries((seed.flows ?? []).map((flow) => [flow.id, "map"])),
     ...(seed.section === "testing" ? { "test-open-suite": seed.suites?.[0]?.id } : seed.section === "flows" ? { "flow-open": seed.flows?.[0]?.id } : seed.section === "tools" ? { "tool-open": seed.tools?.[0]?.id } : {}),
     ...seed.more,
   };

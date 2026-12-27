@@ -225,8 +225,9 @@ test("Tools still picks a field from its sample tree", async ({ app, api }) => {
   };
   await app.page.setViewportSize({ width: 1280, height: 820 });
   await app.open({ section: "tools", tools: [tool], more: { "tool-open": "who", "tools-mode": "build" } });
-  await app.root.getByRole("button", { name: /^Run with sample/ }).click();
-  await app.root.getByRole("button", { name: "Connect Person", exact: true }).click();
+  await app.root.getByRole("button", { name: /^Look up/ }).click();
+  await app.root.locator(".build-block").first().click();
+  await app.page.getByRole("button", { name: "More", exact: true }).click();
   const connect = app.page.getByRole("dialog", { name: "Connect fields block" });
   await connect.getByRole("button", { name: /^3 *Fields/ }).or(connect.getByRole("tab", { name: /Fields/ })).click();
   await connect.locator(".json-pick[data-path='$.person.city']").click();

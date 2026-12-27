@@ -149,6 +149,7 @@ export function csvJob(plan: CsvPlan, env: Environment | null, scriptVars: Vars)
         missingPlaceholders: plan.missing,
         environmentName: environment.environmentName,
         rerunOf: plan.rerunOf,
+        ofSheet: plan.rowIds !== undefined,
         captureRules: plan.rules,
         captureSecrets: live.secrets,
       });

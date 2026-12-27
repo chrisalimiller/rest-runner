@@ -38,6 +38,8 @@ export interface ToolView {
   starter: Starter | null;
   /** A block whose request is missing asked for Build with that block selected. */
   buildSelect: string | null;
+  /** A call added from elsewhere: editing brings it into view. */
+  revealCall: string | null;
   /** The tool was just made from a request that can run at once: its page starts the first sample. */
   sampleWaits: boolean;
   notice: string | null;
@@ -45,7 +47,7 @@ export interface ToolView {
   recents: LookupRecord[];
 }
 
-export const toolViews = createItemState<ToolView>({ draft: null, starter: null, buildSelect: null, sampleWaits: false, notice: null, recents: [] });
+export const toolViews = createItemState<ToolView>({ draft: null, starter: null, buildSelect: null, revealCall: null, sampleWaits: false, notice: null, recents: [] });
 
 export const savedTool = (id: string) => libraryStore.get().tools.find((t) => t.id === id);
 
@@ -89,18 +91,25 @@ export const isToolDirty = (id: string) => isDirty(savedTool(id), toolViews.get(
 export const dirtyTools = () => [...listed].filter(isToolDirty);
 
 /** A setting changed outside Build applies to the draft too, so Save does not undo it. */
-export function patchTool(id: string, patch: (tool: Tool) => Tool): void {
-  changeTools((now) => ({ ...now, tools: now.tools.map((t) => (t.id === id ? patch(t) : t)) }));
+export function patchTool(id: string, patch: (tool: Tool) => Tool, options?: { onlyIfStored?: boolean }): boolean {
+  const stored = changeTools((now) => ({ ...now, tools: now.tools.map((t) => (t.id === id ? patch(t) : t)) }), options);
+  if (!stored && options?.onlyIfStored) return false;
   const { draft } = toolViews.get(id);
   if (draft) setDraft(id, patch(draft));
+  return stored;
 }
 
 export type Say = (toast: { message: string; onUndo?: () => void; onExpire?: () => void; ms?: number }) => void;
 
 /** Saves the tool. Turning "Keep recent lookups" off removes what was kept, after an Undo notice. */
-export function saveTool(next: Tool, say: Say): void {
-  if (savedTool(next.id)?.settings.keepHistory && !next.settings.keepHistory) removeLookupsWithUndo(next.id, true, say);
-  changeTools((now) => ({ ...now, tools: now.tools.map((t) => (t.id === next.id ? next : t)) }));
+export function saveTool(next: Tool, say: Say): boolean {
+  const keptHistory = savedTool(next.id)?.settings.keepHistory;
+  if (!changeTools((now) => ({ ...now, tools: now.tools.map((t) => (t.id === next.id ? next : t)) }), { onlyIfStored: true })) {
+    say({ message: "Could not save the tool. Free up local storage and try again." });
+    return false;
+  }
+  if (keptHistory && !next.settings.keepHistory) removeLookupsWithUndo(next.id, true, say);
+  return true;
 }
 
 /** Keeps the draft: prunes mappings no longer used, closes gaps between rows, and saves. False when it cannot be saved. */
@@ -109,8 +118,30 @@ export function saveDraft(id: string, say: Say): boolean {
   if (!draft) return true;
   const requests = requestLookup();
   if (saveBlockers(draft, requests).length > 0) return false;
-  saveTool(tidyTool(draft, requests), say);
+  if (!saveTool(tidyTool(draft, requests), say)) return false;
   setDraft(id, null);
+  return true;
+}
+
+/** Discards the draft, with an Undo toast that restores it (and calls `onUndo` to return to editing). */
+export function discardDraft(id: string, say: Say, onUndo?: () => void): boolean {
+  const saved = savedTool(id);
+  const { draft, starter } = toolViews.get(id);
+  const dirty = isDirty(saved, draft ?? undefined);
+  setDraft(id, null);
+  if (starter) toolViews.set(id, { starter: null });
+  if (!dirty || !draft) return false;
+  const snapshot = draft;
+  const savedBefore = saved ? JSON.stringify(saved) : null;
+  say({
+    message: "Discarded edits",
+    onUndo: () => {
+      const current = savedTool(id);
+      if (!current || toolViews.get(id).draft || (savedBefore !== null && JSON.stringify(current) !== savedBefore)) return;
+      setDraft(id, snapshot);
+      onUndo?.();
+    },
+  });
   return true;
 }
 
@@ -187,9 +218,8 @@ export function lookUp(t: Tool, fresh = false): void {
 }
 
 /** Build's sample: answers to Build's own session. Nothing is saved to history. */
-export function runToolSample(t: Tool): void {
-  const env = sendingTo(t);
-  if (env) void buildSessions.get(t.id).lookup(t, { ...env, findRequest: requestLookup(), send: sendRequest, scripts: requestScriptRunner(), save: async () => {} });
+export function runToolSample(t: Tool, env: EnvironmentDeps): void {
+  void buildSessions.get(t.id).lookup(t, { ...env, findRequest: requestLookup(), send: sendRequest, scripts: requestScriptRunner(), save: async () => {} });
 }
 
 /** Makes a tool from a saved request, or fills the blank one given. It stays a draft until Save; a new tool is in the library, still empty. */

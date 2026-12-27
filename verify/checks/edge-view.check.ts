@@ -373,7 +373,7 @@ test("a saved run on the canvas stays still when its steps are clicked or opened
   await app.open(seed(long));
   await app.root.getByRole("button", { name: "Run", exact: true }).click();
   await app.root.getByRole("button", { name: "Open report" }).click();
-  await app.root.getByRole("button", { name: /canvas/i }).first().click();
+  await app.root.getByRole("button", { name: "Show in the flow" }).first().click();
   await expect(app.root.getByText(/^Viewing the run of/)).toBeVisible();
   const before = await settled(app.root);
   const id = await cutStep(app.root, long);
