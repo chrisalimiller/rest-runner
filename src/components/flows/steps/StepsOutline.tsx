@@ -2,6 +2,7 @@ import { useRef } from "react";
 import type { FlowItems } from "../../../lib/flows/items";
 import { describeStep, type OutlineLine } from "../../../lib/flows/steps";
 import type { Flow, FlowOutput } from "../../../lib/flows/types";
+import { currentMasker } from "../../../lib/secrets";
 
 /** The path that led to a line, in the words the list uses. A plain next step has none. */
 const VIA_WORDS: Partial<Record<FlowOutput, string>> = {
@@ -29,6 +30,7 @@ interface Props {
  * (e.g. crossing paths, multiple starts, or disconnected steps).
  */
 export function StepsOutline({ flow, items, why, outline, selectedId, onSelect, onSwitchToMap }: Props) {
+  const mask = currentMasker();
   const rowRefs = useRef(new Map<string, HTMLElement>());
   const byId = new Map(flow.nodes.map((n) => [n.id, n]));
 
@@ -59,7 +61,7 @@ export function StepsOutline({ flow, items, why, outline, selectedId, onSelect, 
     const node = byId.get(line.nodeId);
     if (!node) return null;
     const sentence = describeStep(node, items, line.number);
-    const text = sentence.main.parts.map((p) => p.text).join("");
+    const text = mask(sentence.main.parts.map((p) => p.text).join(""));
     const isSelected = selectedId === line.nodeId;
     return (
       <li key={line.nodeId} style={indent}>

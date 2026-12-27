@@ -161,7 +161,7 @@ export function describeStepSide(output: FlowOutput, number: number): SentenceLi
 export function describeStepEnd(end: StepEnd, { inLoop, output }: { inLoop: boolean; output?: FlowOutput }): SentenceLine | null {
   if (end === "continue") return null;
   if (end === "loop-back") return line(words("Finish this row and go to the next row"));
-  if (output === "failed") return null;
+  if (output === "failed" && inLoop) return line(words("End this row here"));
   if (inLoop && output === "false") return line(words("Otherwise skip the row"));
   if (inLoop && output === "true") return line(words("Skip the row"));
   return line(words(inLoop ? "Finish this row" : "End this path"));

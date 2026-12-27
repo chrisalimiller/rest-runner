@@ -155,7 +155,8 @@ describe("step actions and draft validation", () => {
     expect(parseDurationMs("5 s")).toBe(5000);
     expect(parseDurationMs("250 ms")).toBe(250);
     expect(parseDurationMs("2 min")).toBe(120_000);
-    expect(parseDurationMs("500")).toBe(500);
+    expect(parseDurationMs("500")).toBeNull();
+    expect(parseDurationMs("0")).toBe(0);
     expect(parseDurationMs("")).toBeNull();
     expect(parseDurationMs("-5 s")).toBeNull();
     expect(parseDurationMs("abc")).toBeNull();

@@ -33,6 +33,8 @@ interface Props {
   items: FlowItems;
   env: Environment | null;
   shownRun: FlowRunView | null;
+  /** The steps of the shown run with their real values while the app still has them. A saved run holds masks. */
+  liveSteps: FlowRunView["steps"] | undefined;
   numbers: ReadonlyMap<string, number>;
   problems: FlowProblem[];
   singleResult: SingleStepResult | undefined;
@@ -57,6 +59,7 @@ export function StepDetailPanel({
   items,
   env,
   shownRun,
+  liveSteps,
   numbers,
   problems,
   singleResult,
@@ -108,7 +111,7 @@ export function StepDetailPanel({
   const handleSendJustThis = () => {
     if (node.type !== "run-request" || flowRunning || sending) return;
     setSendError(null);
-    const plan = planSingleStepSend(node, flow, items, envVars, shownRun?.steps, numbers);
+    const plan = planSingleStepSend(node, flow, items, envVars, liveSteps ?? shownRun?.steps, numbers);
     if (!plan.ok) {
       setSendError(plan.why);
       return;

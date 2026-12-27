@@ -14,6 +14,7 @@ import {
 } from "../../../lib/flows/steps";
 import type { Flow, FlowNode } from "../../../lib/flows/types";
 import type { Vars } from "../../../lib/template";
+import { CsvTextBox } from "./CsvTextBox";
 import { ClockIcon, SearchIcon, TestingIcon } from "../../shell/Icons";
 
 interface Props {
@@ -324,16 +325,7 @@ export function StepComposer({
             </div>
             <label className="step-inline-field">
               <span>CSV rows (first line is headers)</span>
-              <textarea
-                autoFocus
-                className="mono"
-                rows={3}
-                value={promptFields.text ?? ""}
-                placeholder={"id,name\n1,Ada\n2,Alan"}
-                aria-invalid={Boolean(promptError)}
-                spellCheck={false}
-                onChange={(e) => updateField("text", e.target.value)}
-              />
+              <CsvTextBox value={promptFields.text ?? ""} placeholder={"id,name\n1,Ada\n2,Alan"} invalid={Boolean(promptError)} onChange={(text) => updateField("text", text)} />
             </label>
           </>
         )}

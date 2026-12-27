@@ -6,8 +6,8 @@ import { useItemState, useNoticeTimer } from "../useItemState";
 import type { Environment } from "../../lib/environments";
 import { FLOW_PALETTE_WIDTH } from "../../lib/columnWidth";
 import { useSchedules } from "../../lib/flows/scheduler";
-import { flowJob } from "../../lib/runs/jobs/flow";
-import { onRunSaved, stop } from "../../lib/runs/registry";
+import { flowItem, flowJob } from "../../lib/runs/jobs/flow";
+import { onRunSaved, stop, watch } from "../../lib/runs/registry";
 import { isRunClearing } from "../../lib/runs/runStore";
 import { startRun } from "../../lib/runs/startRun";
 import { useRuns } from "../useRuns";
@@ -186,6 +186,8 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
   };
   const step = (direction: "undo" | "redo") => {
     if (readOnly || reportId) return;
+    // Asked now: the Undo of a notice can be older than the run.
+    if (activeView === "steps" && watch(flowItem(flowId))?.running) return setNotice("The flow is running. Undo works again when it is done.");
     // An open editor would still show what was just undone.
     const draft = flowViews.get(flowId).stepsDraft;
     if (draft.editor || draft.prompt) set({ stepsDraft: { ...draft, editor: null, prompt: null } });
@@ -399,10 +401,10 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
                   />
                 </label>
               )}
-              <button className="icon-btn" onClick={() => step("undo")} disabled={!flowStack || !canUndo(flowStack)} aria-label="Undo" title={`Undo (${MOD_KEY}+Z)`}>
+              <button className="icon-btn" onClick={() => step("undo")} disabled={!flowStack || !canUndo(flowStack) || (flowRunning && activeView === "steps")} aria-label="Undo" title={`Undo (${MOD_KEY}+Z)`}>
                 <UndoIcon />
               </button>
-              <button className="icon-btn" onClick={() => step("redo")} disabled={!flowStack || !canRedo(flowStack)} aria-label="Redo" title={`Redo (${MOD_KEY}+Shift+Z)`}>
+              <button className="icon-btn" onClick={() => step("redo")} disabled={!flowStack || !canRedo(flowStack) || (flowRunning && activeView === "steps")} aria-label="Redo" title={`Redo (${MOD_KEY}+Shift+Z)`}>
                 <RedoIcon />
               </button>
               <OverflowMenu
@@ -486,6 +488,8 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
             onNotice={setNotice}
             onOpenSettings={(nodeId) => flowViews.set(flowId, { selectedId: nodeId, settingsOpen: true })}
             onSwitchToMap={() => switchView("map")}
+            focusNodeId={focusNodeId}
+            onFocused={clearFocusNode}
           />
         ) : (
           <FlowCanvas
@@ -525,6 +529,7 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
           items={items}
           env={flowEnv}
           shownRun={shownRun}
+          liveSteps={live?.runId && live.runId === shownRun?.runId ? live.steps : undefined}
           numbers={stepNumbers}
           problems={problems}
           singleResult={singleResults[selected.id]}

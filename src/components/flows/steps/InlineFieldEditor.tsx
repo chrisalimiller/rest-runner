@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { checkCsvFile, parseCsv } from "../../../lib/csv";
 import { CONDITION_SOURCE_LABELS, OPS_FOR_CONDITION } from "../../../lib/flows/conditions";
 import { formatMs } from "../../../lib/flows/flows";
-import { setInlineEditorFieldsSilent } from "../../../lib/flows/flowView";
+import { editStep, flowViews, setInlineEditorFieldsSilent } from "../../../lib/flows/flowView";
 import type { FlowItems } from "../../../lib/flows/items";
 import { parseDurationMs, stepTakeSuggestions, validateNodeUpdate } from "../../../lib/flows/steps";
 import type { ConditionSource, Flow, FlowNode, RunRequestNode } from "../../../lib/flows/types";
@@ -17,9 +17,12 @@ import {
   updateKeep,
   updateTake,
 } from "../../../lib/flows/values";
+import { flowItem } from "../../../lib/runs/jobs/flow";
+import { watch } from "../../../lib/runs/registry";
 import type { Vars } from "../../../lib/template";
 import { OP_LABELS, OPS_FOR_SOURCE, opNeedsValue, SOURCE_LABELS } from "../../../lib/testing/assertions";
 import type { AssertionOp, AssertionSource } from "../../../lib/testing/types";
+import { CsvTextBox } from "./CsvTextBox";
 import { newId } from "../../../lib/ids";
 
 export interface InlineEditTarget {
@@ -144,7 +147,7 @@ export function InlineFieldEditor({
     [flow, node, items, envVars],
   );
 
-  const tryCommit = (nextFields: Record<string, string>, closeOnSuccess = false): boolean => {
+  const tryCommit = (nextFields: Record<string, string>, closeOnSuccess = false, key = ""): boolean => {
     setFields(nextFields);
     const built = buildUpdatedNode(node, target.field, target.itemId, nextFields);
     if (!built.ok) {
@@ -160,15 +163,32 @@ export function InlineFieldEditor({
     }
     setError(null);
     setInlineEditorFieldsSilent(flowId, nextFields, null);
-    onCommitFlow(validated.flow, `inline:${node.id}:${target.field}:${target.itemId ?? ""}`);
+    // Done without a change is no edit: it would add an empty Undo step and clear Redo.
+    if (JSON.stringify(built.node) !== JSON.stringify(node)) onCommitFlow(validated.flow, `inline:${node.id}:${target.field}:${target.itemId ?? ""}:${key}`);
     if (closeOnSuccess) onClose();
     return true;
+  };
+
+  /** The flow can have changed, or started, while the file was read. */
+  const loadCsv = async (file: File) => {
+    const next = { name: file.name, text: await file.text() };
+    const built = buildUpdatedNode(node, target.field, target.itemId, next);
+    const running = watch(flowItem(flowId))?.running;
+    const why = !built.ok ? built.why : running ? "The flow was running when the file was read. Press Done to use it." : null;
+    setFields(next);
+    setError(why);
+    if (flowViews.get(flowId).stepsDraft.editor?.nodeId === node.id) setInlineEditorFieldsSilent(flowId, next, why);
+    if (why) return;
+    editStep(flowId, node.id, (now) => {
+      const late = buildUpdatedNode(now, target.field, target.itemId, next);
+      return late.ok ? late.node : now;
+    });
   };
 
   const update = (key: string, value: string, immediate = true) => {
     const next = { ...fields, [key]: value };
     if (immediate) {
-      tryCommit(next, false);
+      tryCommit(next, false, key);
     } else {
       setFields(next);
       setError(null);
@@ -600,23 +620,14 @@ export function InlineFieldEditor({
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
-                const text = await file.text();
-                tryCommit({ name: file.name, text }, false);
                 e.target.value = "";
+                await loadCsv(file);
               }}
             />
           </div>
           <label className="step-inline-field">
             <span>CSV data</span>
-            <textarea
-              autoFocus
-              className="mono"
-              rows={3}
-              value={fields.text ?? ""}
-              aria-invalid={Boolean(error)}
-              spellCheck={false}
-              onChange={(e) => update("text", e.target.value, false)}
-            />
+            <CsvTextBox value={fields.text ?? ""} invalid={Boolean(error)} onChange={(text) => update("text", text, false)} />
           </label>
         </>
       )}
@@ -689,7 +700,7 @@ function buildUpdatedNode(
     }
     const delayMs = parseDurationMs(fields.delay ?? "0 ms");
     if (delayMs === null) {
-      return { ok: false, why: "Enter a valid wait duration such as 5 s or 500 ms." };
+      return { ok: false, why: "Enter a valid wait duration with its unit, such as 5 s or 500 ms." };
     }
     return { ok: true, node: { ...node, retry: { times, delayMs } } };
   }
@@ -758,7 +769,7 @@ function buildUpdatedNode(
     }
     case "wait": {
       const ms = parseDurationMs(fields.ms ?? "");
-      if (ms === null) return { ok: false, why: "Enter a valid duration such as 5 s or 500 ms." };
+      if (ms === null) return { ok: false, why: "Enter a valid duration with its unit, such as 5 s or 500 ms." };
       return { ok: true, node: { ...node, ms } };
     }
     case "set-var": {
@@ -777,7 +788,9 @@ function buildUpdatedNode(
       const problem = checkCsvFile(name, text);
       if (problem) return { ok: false, why: problem };
       if (parseCsv(text).headers.length === 0) return { ok: false, why: `${name} has no header row.` };
-      return { ok: true, node: { ...node, data: { ...(node.data ?? {}), name, text } } };
+      const { rows, ...settings } = node.data ?? {};
+      // The chosen rows belong to the CSV they were chosen in.
+      return { ok: true, node: { ...node, data: { ...settings, name, text, ...(rows && text === node.data?.text ? { rows } : {}) } } };
     }
     case "schedule": {
       const enabled = fields.enabled === "true";
@@ -787,7 +800,8 @@ function buildUpdatedNode(
         if (!Number.isInteger(minutes) || minutes < 1) return { ok: false, why: "Enter at least 1 minute." };
         return { ok: true, node: { ...node, enabled, schedule: { kind: "interval", minutes } } };
       }
-      const time = fields.time || "09:00";
+      const time = fields.time;
+      if (!time) return { ok: false, why: "Enter a time." };
       if (kind === "weekdays") {
         const days = node.schedule.kind === "weekdays" ? node.schedule.days : [1, 2, 3, 4, 5];
         return { ok: true, node: { ...node, enabled, schedule: { kind: "weekdays", time, days } } };

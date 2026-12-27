@@ -67,14 +67,14 @@ export function adjacentMovePlace(entry: StepOrderEntry, direction: "up" | "down
   return { kind: "after", nodeId: entry.siblings[entry.index + 1].nodeId };
 }
 
-/** Parses a human duration like "5 s", "500 ms", "2 m", "2 min", or plain ms/s number. Returns null if invalid. */
+/** Parses a human duration like "5 s", "500 ms", "2 m" or "2 min". Null if invalid, or without a unit: "30" is as likely 30 s as 30 ms. */
 export function parseDurationMs(text: string): number | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
   const match = /^(\d+(?:\.\d+)?)\s*(ms|s|sec|secs|second|seconds|m|min|mins|minute|minutes)?$/i.exec(trimmed);
   if (!match) return null;
   const raw = Number(match[1]);
-  if (!Number.isFinite(raw) || raw < 0) return null;
+  if (!Number.isFinite(raw) || raw < 0 || (raw > 0 && !match[2])) return null;
   const unit = match[2]?.toLowerCase() ?? "ms";
   const mult = unit === "ms" ? 1 : unit.startsWith("m") ? 60_000 : 1000;
   const ms = Math.round(raw * mult);

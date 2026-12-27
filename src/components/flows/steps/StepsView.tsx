@@ -1,7 +1,7 @@
-import { useCallback, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { checkCsvFile, parseCsv } from "../../../lib/csv";
 import { newNode } from "../../../lib/flows/flows";
-import { EMPTY_STEPS_DRAFT, flowViews, setPromptFieldsSilent, type StepsInlineDraft } from "../../../lib/flows/flowView";
+import { EMPTY_STEPS_DRAFT, findFlow, flowViews, setPromptFieldsSilent, type StepsInlineDraft } from "../../../lib/flows/flowView";
 import type { FlowItems } from "../../../lib/flows/items";
 import {
   adjacentMovePlace,
@@ -25,6 +25,7 @@ import type { Vars } from "../../../lib/template";
 import { PlayFilledIcon } from "../../shell/Icons";
 import { useToast } from "../../shell/Toast";
 import type { FlowRunView } from "../FlowRunPanel";
+import { CsvTextBox } from "./CsvTextBox";
 import { InlineFieldEditor, initialInlineFields } from "./InlineFieldEditor";
 import { StepComposer } from "./StepComposer";
 import { StepRow } from "./StepRow";
@@ -53,6 +54,9 @@ interface Props {
   onNotice: (text: string | null) => void;
   onOpenSettings: (nodeId: string) => void;
   onSwitchToMap: () => void;
+  /** A step chosen elsewhere, such as in a warning: it is brought into view. */
+  focusNodeId: string | null;
+  onFocused: () => void;
 }
 
 function placeKey(place: StepPlace): string {
@@ -83,6 +87,8 @@ export function StepsView({
   onNotice,
   onOpenSettings,
   onSwitchToMap,
+  focusNodeId,
+  onFocused,
 }: Props) {
   const viewRef = useRef<HTMLElement>(null);
   const wrapFileRef = useRef<HTMLInputElement>(null);
@@ -120,6 +126,11 @@ export function StepsView({
     pendingFocus.current = { nodeId };
     askFocus();
   }, []);
+  useEffect(() => {
+    if (!focusNodeId) return;
+    if (orderById.has(focusNodeId)) focusStepRow(focusNodeId);
+    onFocused();
+  }, [focusNodeId, orderById, focusStepRow, onFocused]);
   useLayoutEffect(() => {
     const wanted = pendingFocus.current;
     const root = viewRef.current;
@@ -144,10 +155,17 @@ export function StepsView({
       onCommitFlow(result.flow);
       setDraft({ openComposer: null, prompt: null });
 
+      // Undo takes back the newest edit. After another one, that is no longer what this notice is about.
+      const undoThis = () => {
+        if (findFlow(flowId) === result.flow) onUndo();
+        else onNotice("The flow has changed since. Use Undo at the top.");
+      };
       if (result.dropped.length > 0) {
-        toast.show({ message: result.dropped.join(" "), onUndo });
+        toast.show({ message: result.dropped.join(" "), onUndo: undoThis });
       } else if (edit.kind === "delete") {
-        toast.show({ message: "Deleted step.", onUndo });
+        toast.show({ message: "Deleted step.", onUndo: undoThis });
+      } else if (edit.kind === "wrap") {
+        toast.show({ message: `Wrapped the step in ${edit.node.type === "if" ? "an If" : "a Loop"}.`, onUndo: undoThis });
       }
 
       if (result.focus && result.flow.nodes.some((n) => n.id === result.focus && n.type !== "start" && n.type !== "schedule")) {
@@ -159,7 +177,7 @@ export function StepsView({
       }
       return true;
     },
-    [effectiveLocked, flow, items, onNotice, onCommitFlow, setDraft, toast, onUndo, onSelect, focusStepRow, selectedId],
+    [effectiveLocked, flowId, flow, items, onNotice, onCommitFlow, setDraft, toast, onUndo, onSelect, focusStepRow, selectedId],
   );
 
   const handleOpenEditor = useCallback(
@@ -525,16 +543,12 @@ export function StepsView({
               </div>
               <label className="step-inline-field">
                 <span>CSV rows (first line is headers)</span>
-                <textarea
-                  autoFocus
-                  className="mono"
-                  rows={3}
+                <CsvTextBox
                   value={wrapCsvFields.text ?? ""}
                   placeholder={"id,name\n1,Ada\n2,Alan"}
-                  aria-invalid={Boolean(wrapCsvError)}
-                  spellCheck={false}
-                  onChange={(e) => {
-                    const next = { ...wrapCsvFields, text: e.target.value };
+                  invalid={Boolean(wrapCsvError)}
+                  onChange={(text) => {
+                    const next = { ...wrapCsvFields, text };
                     setWrapCsvFields(next);
                     setWrapCsvError(null);
                     setPromptFieldsSilent(flowId, next, null);

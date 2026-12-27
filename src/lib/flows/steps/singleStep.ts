@@ -1,8 +1,12 @@
 import { requestPlaceholders } from "../../request";
 import { applyTemplate, findPlaceholders, type Vars } from "../../template";
+import { SECRET_MASK } from "../../secrets";
 import type { CaseResult } from "../../testing/types";
+import { detectVarSets } from "../../testing/varsDetect";
 import type { RequestDef, SendOutcome } from "../../types";
+import { parseCsv } from "../../csv";
 import type { FlowItems } from "../items";
+import { loopBodyIds } from "../progress";
 import type { Flow, FlowNode, FlowStep, RunRequestNode } from "../types";
 import { displayKeepPath } from "../values";
 
@@ -37,6 +41,28 @@ export function flowVarsFromRun(steps: readonly FlowStep[] | undefined, nodeId: 
     if (!latest || s.index > latest.index) latest = s;
   }
   return latest ? { ...latest.varsAfter } : {};
+}
+
+/** The columns of the CSV row a step last ran with, inside one loop or several. They are not flow variables. */
+function rowVarsFromRun(steps: readonly FlowStep[] | undefined, node: RunRequestNode, flow: Flow): Vars {
+  const own = lastStepForNode(steps, node.id);
+  if (own?.row === undefined) return {};
+  const used = stepLastCall(own)?.vars ?? {};
+  const taken = new Set((node.takes ?? []).map((t) => t.name.trim()));
+  const loops = flow.nodes
+    .flatMap((n) => (n.type === "loop" && n.data ? [{ csv: parseCsv(n.data.text), body: loopBodyIds(flow, n.id) }] : []))
+    .filter(({ body }) => body.has(node.id))
+    .sort((a, b) => b.body.size - a.body.size);
+  const out: Vars = {};
+  for (const [i, { csv }] of loops.entries()) {
+    // The step recorded only the row of the innermost loop.
+    const row = i === loops.length - 1 ? csv.rows[own.row] : undefined;
+    for (const name of csv.headers) {
+      const value = taken.has(name) ? row?.[name] : (used[name] ?? row?.[name]);
+      if (value !== undefined) out[name] = value;
+    }
+  }
+  return out;
 }
 
 /** Finds where a variable name was produced earlier in the flow (for "from step 1", "from environment", etc.). */
@@ -79,8 +105,11 @@ export function describeStepInputs(
   steps: readonly FlowStep[] | undefined,
   numbers: ReadonlyMap<string, number>,
 ): StepInputEntry[] {
+  const rowVars = rowVarsFromRun(steps, node, flow);
   const runVars = flowVarsFromRun(steps, node.id);
-  const combined: Vars = { ...envVars, ...runVars };
+  const combined: Vars = { ...envVars, ...rowVars, ...runVars };
+  const sourceOf = (name: string) =>
+    Object.hasOwn(rowVars, name) && !Object.hasOwn(runVars, name) ? "from the CSV row" : variableSourceLabel(name, node.id, flow, envVars, numbers);
   const entries: StepInputEntry[] = [];
   const seen = new Set<string>();
 
@@ -92,7 +121,7 @@ export function describeStepInputs(
     const missingRefs = refs.filter((ref) => !Object.prototype.hasOwnProperty.call(combined, ref));
     const resolved = missingRefs.length === 0 ? applyTemplate(take.value, combined) : null;
     const source = refs.length === 1
-      ? variableSourceLabel(refs[0], node.id, flow, envVars, numbers)
+      ? sourceOf(refs[0])
       : refs.length === 0
         ? "set on this step"
         : missingRefs.length > 0
@@ -114,7 +143,7 @@ export function describeStepInputs(
     entries.push({
       name,
       value: has ? combined[name] : null,
-      source: has ? variableSourceLabel(name, node.id, flow, envVars, numbers) : "missing",
+      source: has ? sourceOf(name) : "missing",
       missing: !has,
     });
   }
@@ -178,7 +207,10 @@ export function planSingleStepSend(
     const why = node.requestId ? "Its saved request was deleted. Pick another request first." : "Pick a saved request first.";
     return { ok: false, missing: [], why, inputs };
   }
-  const runVars = flowVarsFromRun(steps, node.id);
+  const recorded = { ...rowVarsFromRun(steps, node, flow), ...flowVarsFromRun(steps, node.id) };
+  // A saved run holds a mask in place of a secret. It must never be sent as if it was the value.
+  const hidden = Object.keys(recorded).filter((name) => recorded[name].includes(SECRET_MASK));
+  const runVars = Object.fromEntries(Object.entries(recorded).filter(([name]) => !hidden.includes(name)));
   const combined: Vars = { ...envVars, ...runVars };
   const missing: string[] = [];
   const addMissing = (name: string) => {
@@ -200,13 +232,17 @@ export function planSingleStepSend(
 
   const sendVars: Vars = { ...runVars, ...resolvedTakes };
   const effective: Vars = { ...envVars, ...sendVars };
+  const made = new Set(detectVarSets(def.preScript ?? "").map((v) => v.name));
   for (const p of requestPlaceholders(def)) {
-    if (!Object.prototype.hasOwnProperty.call(effective, p)) addMissing(p);
+    if (!made.has(p) && !Object.prototype.hasOwnProperty.call(effective, p)) addMissing(p);
   }
 
   if (missing.length > 0) {
     const list = missing.map((m) => `{{${m}}}`).join(", ");
-    const why = steps && steps.length > 0
+    const secret = missing.filter((m) => hidden.includes(m)).map((m) => `{{${m}}}`).join(", ");
+    const why = secret
+      ? `Cannot send this step: ${secret} was hidden when the run was saved. Run the flow again first.`
+      : steps && steps.length > 0
       ? `Cannot send this step: missing ${list}. Run the flow or set ${missing.length === 1 ? "it" : "them"} in the environment.`
       : `Cannot send this step: missing ${list}. Run the flow once first so earlier steps produce ${missing.length === 1 ? "it" : "them"}.`;
     return { ok: false, missing, why, inputs };

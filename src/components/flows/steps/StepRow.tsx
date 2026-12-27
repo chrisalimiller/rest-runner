@@ -112,7 +112,7 @@ export const StepRow = memo(function StepRow({
 }: Props) {
   const mask = currentMasker();
   const sentence = describeStep(node, items, stepNumber);
-  const plainSentence = sentence.main.parts.map((p) => p.text).join("");
+  const plainSentence = mask(sentence.main.parts.map((p) => p.text).join(""));
   const statusCode = lastStep ? stepStatusCode(lastStep) : undefined;
   const badgeStatus = running ? "running" : lastStep ? lastStep.status : "";
   const isRunNode = "retry" in node;
@@ -194,6 +194,9 @@ export const StepRow = memo(function StepRow({
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       onSelect(node.id);
+    } else if (e.repeat) {
+      // A held key acts once: focus moves to the next step, which would go as well.
+      return;
     } else if ((e.key === "Delete" || e.key === "Backspace") && !locked && !isJoin) {
       e.preventDefault();
       onEdit({ kind: "delete", nodeId: node.id });
@@ -230,7 +233,7 @@ export const StepRow = memo(function StepRow({
             <div className="step-sentence" role="heading" aria-level={Math.min(6, depth + 2)}>
               {sentence.main.parts.map((part, idx) => {
                 if (part.kind === "words") {
-                  return <span key={idx} className="step-words">{part.text}</span>;
+                  return <span key={idx} className="step-words">{mask(part.text)}</span>;
                 }
                 if (part.kind === "chip") {
                   const isPrimary = idx === 1 && selected;
@@ -246,7 +249,7 @@ export const StepRow = memo(function StepRow({
                       }}
                     >
                       {part.method && <span className={`step-chip-method ${methodClass(part.method)}`}>{part.method}</span>}
-                      <span className="step-chip-text">{part.text}</span>
+                      <span className="step-chip-text">{mask(part.text)}</span>
                     </button>
                   );
                 }
@@ -273,7 +276,7 @@ export const StepRow = memo(function StepRow({
                       openChip(field, itemId);
                     }}
                   >
-                    {part.text || "empty"}
+                    {mask(part.text) || "empty"}
                   </button>
                 );
               })}
@@ -407,7 +410,7 @@ export const StepRow = memo(function StepRow({
                           openChip("assertion", check.id);
                         }}
                       >
-                        {check.expected || "empty"}
+                        {mask(check.expected) || "empty"}
                       </button>
                     )}
                   </div>
