@@ -92,20 +92,28 @@ export function deleteRunIn(tx: IDBTransaction, id: string): void {
 }
 
 /** Removes the candidates that are still as they were picked, in the caller's transaction. One that was pinned or changed since stays. */
-export async function removeCandidates(tx: IDBTransaction, candidates: readonly Candidate[]): Promise<void> {
+export async function removeCandidates(tx: IDBTransaction, candidates: readonly Candidate[]): Promise<string[]> {
+  const removed: string[] = [];
   await Promise.all(
     candidates.map(async (c) => {
       const now = await result(tx.objectStore(RUNS).get(c.id) as IDBRequest<StoredRun | undefined>);
-      if (now?.trimAt === c.trimAt && now.bytes === c.bytes && now.summary.state.at !== "running") deleteRunIn(tx, c.id);
+      if (now?.trimAt === c.trimAt && now.bytes === c.bytes && now.summary.state.at !== "running") {
+        deleteRunIn(tx, c.id);
+        removed.push(c.id);
+      }
     }),
   );
+  return removed;
 }
 
-export async function removeInBatches(db: IDBDatabase, candidates: readonly Candidate[]): Promise<void> {
+export async function removeInBatches(db: IDBDatabase, candidates: readonly Candidate[]): Promise<string[]> {
+  const removed: string[] = [];
   for (let i = 0; i < candidates.length; i += DELETE_BATCH) {
     const tx = db.transaction(ALL_STORES, "readwrite");
     const committed = done(tx);
-    await Promise.all([removeCandidates(tx, candidates.slice(i, i + DELETE_BATCH)), committed]);
+    const [batch] = await Promise.all([removeCandidates(tx, candidates.slice(i, i + DELETE_BATCH)), committed]);
+    removed.push(...batch);
     await pause();
   }
+  return removed;
 }

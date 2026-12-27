@@ -6,6 +6,7 @@ import { libraryStore, updateList, useLibrary } from "../../lib/library/libraryS
 import { UNSAVED_ENVIRONMENTS } from "../../lib/pendingWrites";
 import { suiteJob } from "../../lib/runs/jobs/suite";
 import { onRunSaved, stop } from "../../lib/runs/registry";
+import { isRunClearing } from "../../lib/runs/runStore";
 import { startRun } from "../../lib/runs/startRun";
 import { editSuite, requestFinder, resolveSuite } from "../../lib/testing/caseRequest";
 import { forgetTries, isTrying, suiteViews, tryCase, tryUpTo } from "../../lib/testing/suiteView";
@@ -125,7 +126,7 @@ export function SuitePane({ suiteId, active, environments, prepareRunEnvironment
   };
 
   const liveRun = suiteRuns.find((r) => r.view.suiteId === suite.id)?.view ?? null;
-  const live = liveRun && !liveRun.running && liveRun.runId && hidden.has(liveRun.runId) ? null : liveRun;
+  const live = liveRun && !liveRun.running && liveRun.runId && (hidden.has(liveRun.runId) || isRunClearing(liveRun.runId)) ? null : liveRun;
   const latest = latestRun?.suiteId === suite.id ? latestRun : null;
 
   return (

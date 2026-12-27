@@ -95,22 +95,30 @@ function ensurePagehideListener(): void {
   window.addEventListener("pagehide", flushDeferredDeletes);
 }
 
-async function deleteChunked(db: IDBDatabase, ids: readonly string[], keepPinned: boolean): Promise<void> {
+async function deleteChunked(db: IDBDatabase, ids: readonly string[], keepPinned: boolean, removed: string[] = []): Promise<string[]> {
   for (let i = 0; i < ids.length; i += PAGE) {
     const chunk = ids.slice(i, i + PAGE);
     const tx = db.transaction(ALL_STORES, "readwrite");
     const committed = done(tx);
+    const batch: string[] = [];
     for (const id of chunk) {
-      if (!keepPinned) deleteRunIn(tx, id);
-      else {
+      if (!keepPinned) {
+        deleteRunIn(tx, id);
+        batch.push(id);
+      } else {
         const req = tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>;
         req.onsuccess = () => {
-          if (req.result && !req.result.pinnedAt) deleteRunIn(tx, id);
+          if (req.result && !req.result.pinnedAt) {
+            deleteRunIn(tx, id);
+            batch.push(id);
+          }
         };
       }
     }
     await committed;
+    removed.push(...batch);
   }
+  return removed;
 }
 
 async function clearedIds(db: IDBDatabase, { list, before, keep }: PendingClearRule): Promise<string[]> {
@@ -357,12 +365,13 @@ export async function appendPieces(append: Append): Promise<void> {
 
   const write = async (remove: readonly Candidate[]) => {
     const tx = db.transaction([...ALL_STORES, META], "readwrite");
+    let evicted: string[] = [];
     await allOrNothing(tx, async () => {
       putVersion(tx);
       const runs = tx.objectStore(RUNS);
       const stored = await result(runs.get(id) as IDBRequest<StoredRun | undefined>);
       if (append.continues && !stored) return;
-      await removeCandidates(tx, remove);
+      evicted = await removeCandidates(tx, remove);
       if (append.whole) deleteRunIn(tx, id);
       const before = append.whole ? undefined : stored;
       let seq = before?.nextSeq ?? 1;
@@ -383,8 +392,10 @@ export async function appendPieces(append: Append): Promise<void> {
         ...(stored?.pinnedAt ? { pinnedAt: stored.pinnedAt } : running ? {} : { trimAt: keptFrom }),
       } satisfies StoredRun);
     });
+    return evicted;
   };
 
+  let evicted: string[] = [];
   try {
     await write([]);
   } catch (e) {
@@ -392,11 +403,12 @@ export async function appendPieces(append: Append): Promise<void> {
     const old = (await removable(db)).filter((c) => c.id !== id);
     try {
       // The oldest tenth goes only if the new run gets its place.
-      await write(old.slice(0, Math.ceil(old.length / 10)));
+      evicted = await write(old.slice(0, Math.ceil(old.length / 10)));
     } catch (again) {
       throw isFull(again) ? new Error(FULL) : again;
     }
   }
+  if (evicted.length) changed(evicted);
   if (running) sentBy.set(id, { used, keyNames });
   else {
     sentBy.delete(id);
@@ -694,16 +706,22 @@ export async function deleteRuns(ids: readonly string[], keepPinned = false): Pr
   if (ids.length === 0) return;
   const token = nextPendingToken();
   addPendingDelete({ token, ids: [...ids], keepPinned });
+  const removed: string[] = [];
   try {
     const db = await openRuns();
     const tx = db.transaction(ALL_STORES, "readwrite");
     const committed = done(tx);
     for (const id of ids) {
-      if (!keepPinned) deleteRunIn(tx, id);
-      else {
+      if (!keepPinned) {
+        deleteRunIn(tx, id);
+        removed.push(id);
+      } else {
         const req = tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>;
         req.onsuccess = () => {
-          if (req.result && !req.result.pinnedAt) deleteRunIn(tx, id);
+          if (req.result && !req.result.pinnedAt) {
+            deleteRunIn(tx, id);
+            removed.push(id);
+          }
         };
       }
     }
@@ -711,7 +729,7 @@ export async function deleteRuns(ids: readonly string[], keepPinned = false): Pr
   } finally {
     removePendingDelete(token);
   }
-  changed();
+  changed(removed);
 }
 
 /** Takes one suite of a flow run out of the lists. The flow run keeps its results. */
@@ -752,8 +770,8 @@ export function trimRuns(now = Date.now(), limits: RunLimits = RUN_LIMITS): Prom
     const db = await openRuns();
     const old = overLimits(await removable(db), now, limits);
     if (!old.length) return;
-    await removeInBatches(db, old);
-    changed();
+    const removed = await removeInBatches(db, old);
+    if (removed.length) changed(removed);
   });
   trimming = next;
   return next;
@@ -777,11 +795,14 @@ export async function runUsage(): Promise<RunUsage> {
 
 /** Runs that were cleared and can still be brought back. No list shows them. */
 const clearing = new Set<string>();
-const listeners = new Set<() => void>();
+const listeners = new Set<(removed?: readonly string[]) => void>();
 
-const changed = () => [...listeners].forEach((l) => l());
+/** True while `id` is hidden by a pending delete or Clear whose Undo is still open. */
+export const isRunClearing = (id: string): boolean => clearing.has(id);
 
-export function onRunsRemoved(listener: () => void): () => void {
+const changed = (removed?: readonly string[]) => [...listeners].forEach((l) => l(removed));
+
+export function onRunsRemoved(listener: (removed?: readonly string[]) => void): () => void {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 }
@@ -802,20 +823,25 @@ export function deferDeleteRuns(ids: readonly string[], keepPinned = false, clea
   for (const id of hidden) clearing.add(id);
   if (hidden.length > 0) deferredBatches.set(token, { ids: hidden, ...(clear ? { clear } : {}), keepPinned });
   changed();
-  const settle = () => {
+  const settle = (removed?: readonly string[]) => {
     deferredBatches.delete(token);
     removePendingDelete(token);
     for (const id of hidden) clearing.delete(id);
-    changed();
+    changed(removed);
   };
   const commit = async () => {
     deferredBatches.delete(token);
-    if (!hidden.length) return;
-    // Noted until the last one is gone: the app may close in the middle of thousands.
-    addPendingDelete(clear ? { token, clear, keepPinned } : { token, ids: hidden, keepPinned });
-    await deleteChunked(await openRuns(), hidden, keepPinned);
+    const removed: string[] = [];
+    try {
+      if (!hidden.length) return;
+      // Noted until the last one is gone: the app may close in the middle of thousands.
+      addPendingDelete(clear ? { token, clear, keepPinned } : { token, ids: hidden, keepPinned });
+      await deleteChunked(await openRuns(), hidden, keepPinned, removed);
+    } finally {
+      settle(removed);
+    }
   };
-  return { count: hidden.length, ids: new Set(hidden), undo: settle, commit: () => commit().finally(settle) };
+  return { count: hidden.length, ids: new Set(hidden), undo: () => settle(), commit };
 }
 
 /** Hides every ended run that is not pinned (or only those in `list`), until `undo` or `commit`. */

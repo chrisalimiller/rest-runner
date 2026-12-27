@@ -184,11 +184,13 @@ export function resetRunsForTests(): void {
   changed();
 }
 
-// Saved runs that were deleted or cleared must not reappear from the in-memory ended cache.
-onRunsRemoved(() => {
+// Only ended runs that were permanently removed leave the in-memory cache; unsaved runs stay.
+onRunsRemoved((removed) => {
+  if (!removed?.length) return;
+  const gone = new Set(removed);
   let dropped = false;
   for (const [item, entry] of entries) {
-    if (!entry.run.running && !pending.has(entry) && !entry.run.view.saveError) {
+    if (!entry.run.running && !pending.has(entry) && !entry.run.view.saveError && gone.has(entry.run.id)) {
       entries.delete(item);
       dropped = true;
     }
