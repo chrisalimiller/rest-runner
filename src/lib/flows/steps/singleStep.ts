@@ -2,6 +2,7 @@ import { requestPlaceholders } from "../../request";
 import { applyTemplate, findPlaceholders, type Vars } from "../../template";
 import { SECRET_MASK } from "../../secrets";
 import type { CaseResult } from "../../testing/types";
+import { detectVarSets } from "../../testing/varsDetect";
 import type { RequestDef, SendOutcome } from "../../types";
 import { parseCsv } from "../../csv";
 import type { FlowItems } from "../items";
@@ -189,8 +190,9 @@ export function planSingleStepSend(
 
   const sendVars: Vars = { ...runVars, ...resolvedTakes };
   const effective: Vars = { ...envVars, ...sendVars };
+  const made = new Set(detectVarSets(def.preScript ?? "").map((v) => v.name));
   for (const p of requestPlaceholders(def)) {
-    if (!Object.prototype.hasOwnProperty.call(effective, p)) addMissing(p);
+    if (!made.has(p) && !Object.prototype.hasOwnProperty.call(effective, p)) addMissing(p);
   }
 
   if (missing.length > 0) {

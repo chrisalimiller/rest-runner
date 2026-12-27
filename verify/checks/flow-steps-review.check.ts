@@ -89,3 +89,10 @@ test("Send just this step works inside a loop, with the row the step last ran wi
   await sendStep(app, 2);
   await expect.poll(() => api.calls).toEqual(["GET /local/city?name=London", "GET /local/city?name=Bristol", "GET /local/city?name=Bristol"]);
 });
+
+test("Send just this step leaves a value to the script that sets it before the send", async ({ app, api }) => {
+  api.on("GET /local/scripted", { json: { ok: true } });
+  await open(app, [flowOf([run("scripted", "scripted")], [["start", "next", "scripted"]])]);
+  await sendStep(app, 1);
+  await expect.poll(() => api.calls).toEqual(["GET /local/scripted?id=7"]);
+});
