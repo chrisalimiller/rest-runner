@@ -4,7 +4,7 @@ import { flowRunFromSaved } from "../flows/flowRunStore";
 import type { LibraryState } from "../library/libraryStore";
 import { reportFileName, toCsvReport, toHtmlReport } from "../report";
 import { csvRunFromSaved } from "../runStore";
-import { maskSecrets } from "../secrets";
+import { maskSecrets, SECRET_MASK } from "../secrets";
 import { requestFinder } from "../testing/caseRequest";
 import { testReportFileName, toTestCsvReport, toTestHtmlReport } from "../testing/testReport";
 import { testRunFromSaved } from "../testing/testRunStore";
@@ -32,6 +32,20 @@ function safeStem(name: string, fallback: string): string {
   return name.replace(/[\\/:*?"<>|]+/g, " ").trim() || fallback;
 }
 
+/** Masks a command, also a secret that sits inside a Basic header, where it cannot be read as it is. */
+function maskCommand(command: string, secrets: readonly string[]): string {
+  const opened = command.replace(/Basic ([A-Za-z0-9+/]+={0,2})/g, (header, encoded: string) => {
+    let pair = "";
+    try {
+      pair = new TextDecoder().decode(Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)));
+    } catch {
+      return header;
+    }
+    return maskSecrets(pair, secrets) === pair ? header : `Basic ${SECRET_MASK}`;
+  });
+  return maskSecrets(opened, secrets);
+}
+
 export function buildRunExports(saved: SavedRun, library: LibraryState, secrets: readonly string[]): RunExportOption[] {
   switch (saved.head.kind) {
     case "send": {
@@ -49,7 +63,7 @@ export function buildRunExports(saved: SavedRun, library: LibraryState, secrets:
             const { command } = requestToCurl(entry.def, envValues, "bash");
             return {
               filename: `${stem}.curl.sh`,
-              content: maskSecrets(command, secrets),
+              content: maskCommand(command, secrets),
               description: "Shell script",
               ext: "sh",
             };
@@ -63,7 +77,7 @@ export function buildRunExports(saved: SavedRun, library: LibraryState, secrets:
             const { command, notes } = requestToCurl(entry.def, envValues, "cmd");
             return {
               filename: `${stem}.curl.cmd`,
-              content: maskSecrets(command || notes.join("\n"), secrets),
+              content: maskCommand(command || notes.join("\n"), secrets),
               description: "Command script",
               ext: "cmd",
             };
@@ -88,7 +102,7 @@ export function buildRunExports(saved: SavedRun, library: LibraryState, secrets:
           kind: "copy",
           run: async () => {
             const { command } = requestToCurl(entry.def, envValues, "bash");
-            return { content: maskSecrets(command, secrets) };
+            return { content: maskCommand(command, secrets) };
           },
         },
       ];

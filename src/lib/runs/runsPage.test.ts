@@ -526,3 +526,16 @@ describe("re-running a saved CSV run", () => {
     expect((job.view as { rules: unknown }).rules).toEqual([{ id: "k", label: "Name", path: "$.name" }]);
   });
 });
+
+describe("exporting a send as cURL", () => {
+  it("does not carry a secret password inside the Basic header", async () => {
+    const secret = "made up secret 9";
+    const def = { ...newRequest(), url: "https://api.test/a", auth: { type: "basic", username: "u", password: secret } } as RequestDef;
+    const entry = { id: "s", method: "GET", url: def.url, def, status: 200, sentAt: T1 } as HistoryEntry;
+    for (const option of buildRunExports(storedOf({ kind: "send", entry }, []), emptyLib(), [secret])) {
+      if (option.disabled) continue;
+      const { content } = await option.run();
+      expect(content).not.toContain(btoa(`u:${secret}`));
+    }
+  });
+});
