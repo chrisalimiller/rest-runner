@@ -42,7 +42,6 @@ export interface CaseUse {
 
 export interface FlowStepTake {
   name: string;
-  value: string;
   /** Name of the earlier step that keeps or sets the referenced variable, when known. */
   from?: string;
 }
@@ -225,7 +224,6 @@ function indexSuites(suites: readonly SavedSuite[]): Map<string, RawCaseUse[]> {
 
 interface RawFlowTake {
   name: string;
-  value: string;
   fromNode?: FlowNode;
 }
 
@@ -318,7 +316,7 @@ function indexFlows(flows: readonly Flow[]): Map<string, RawFlowStepUse[]> {
         .filter((t) => t.name.trim() !== "")
         .map((t) => {
           const ref = findPlaceholders(t.value).find((ph) => producers.has(ph));
-          return { name: t.name.trim(), value: t.value, fromNode: ref ? producers.get(ref) : undefined };
+          return { name: t.name.trim(), fromNode: ref ? producers.get(ref) : undefined };
         });
       const keeps: FlowStepKeep[] = (n.keeps ?? [])
         .filter((k) => k.name.trim() !== "" || k.path.trim() !== "")
@@ -401,7 +399,6 @@ function producerName(node: FlowNode, requests: Map<string, RequestDef>): string
 function buildFlowStepUse(raw: RawFlowStepUse, requests: Map<string, RequestDef>, projectName: string | undefined, viaExample: ViaExample | undefined): FlowStepUse {
   const takes: FlowStepTake[] = raw.explicitTakes.map((t) => ({
     name: t.name,
-    value: t.value,
     ...(t.fromNode ? { from: producerName(t.fromNode, requests) } : {}),
   }));
   // Also surface placeholders that directly read a variable kept/set by an earlier step in this flow.
@@ -413,7 +410,7 @@ function buildFlowStepUse(raw: RawFlowStepUse, requests: Map<string, RequestDef>
       const producer = raw.producers.get(ph);
       if (producer) {
         takenNames.add(ph);
-        takes.push({ name: ph, value: `{{${ph}}}`, from: producerName(producer, requests) });
+        takes.push({ name: ph, from: producerName(producer, requests) });
       }
     }
   }

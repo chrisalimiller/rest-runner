@@ -183,7 +183,7 @@ describe("usedBy", () => {
       projectName: "Operations",
       nodeId: "n-get",
       stepNumber: 2,
-      takes: [{ name: "name", value: "{{name}}", from: "Echo a POST" }],
+      takes: [{ name: "name", from: "Echo a POST" }],
       keeps: [{ name: "city", path: "args.city" }],
     });
 
@@ -220,7 +220,7 @@ describe("usedBy", () => {
       nodes: f.nodes.map((n) => (n.id === "n-get" ? { ...n, takes: undefined } : n)),
     };
     const res = usedBy({ ...library, flows: [withoutExplicitTakes] }, "r-echo");
-    expect(res.flowSteps[0].takes).toEqual([{ name: "name", value: "{{name}}", from: "Echo a POST" }]);
+    expect(res.flowSteps[0].takes).toEqual([{ name: "name", from: "Echo a POST" }]);
   });
 
   it("returns empty uses for an unused request", () => {

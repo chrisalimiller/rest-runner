@@ -345,7 +345,7 @@ function renderDetail(item: RequestUse): React.ReactNode {
             <span key={`t-${i}`}>
               {" "}
               Takes <span className="ph">{`{{${t.name}}}`}</span>
-              {t.from ? ` from ${t.from}` : t.value && t.value !== `{{${t.name}}}` ? ` = ${t.value}` : ""}.
+              {t.from ? ` from ${t.from}` : ""}.
             </span>
           ))}
           {item.keeps.map((k, i) => (
