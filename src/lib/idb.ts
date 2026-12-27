@@ -1,8 +1,8 @@
 /** How long to wait for the database before giving up, so a run never hangs on "Running". */
 export const DB_TIMEOUT_MS = 5000;
 
-const BLOCKED = "another REST Runner window is holding the run history open. Close it and try again.";
-const SLOW = "the run history did not open in time. If another REST Runner window is open, close it and try again.";
+const blocked = (what: string) => `another REST Runner window is holding ${what} open. Close it and try again.`;
+const slow = (what: string) => `${what} did not open in time. If another REST Runner window is open, close it and try again.`;
 
 /**
  * Opens an IndexedDB database and closes the connection when another window requests a version change.
@@ -16,6 +16,8 @@ export function openDatabase(
   upgrade: (db: IDBDatabase, tx: IDBTransaction, oldVersion: number) => void,
   onClosed: () => void,
   timeoutMs: number | null = DB_TIMEOUT_MS,
+  /** What the database holds, for its messages. */
+  what = "the run history",
 ): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolve, reject) => {
     let gaveUp = false;
@@ -25,10 +27,10 @@ export function openDatabase(
       clearTimeout(timer);
       reject(error);
     };
-    const timer = timeoutMs === null ? undefined : setTimeout(() => fail(new Error(SLOW)), timeoutMs);
+    const timer = timeoutMs === null ? undefined : setTimeout(() => fail(new Error(slow(what))), timeoutMs);
     const req = indexedDb.open(name, version);
     req.onupgradeneeded = (e) => upgrade(req.result, req.transaction!, e.oldVersion);
-    if (timeoutMs !== null) req.onblocked = () => fail(new Error(BLOCKED));
+    if (timeoutMs !== null) req.onblocked = () => fail(new Error(blocked(what)));
     req.onsuccess = () => {
       const db = req.result;
       // Opened after we stopped waiting: let it go so it blocks nobody.
@@ -40,7 +42,7 @@ export function openDatabase(
       };
       resolve(db);
     };
-    req.onerror = () => fail(req.error ?? new Error("the run history could not be opened."));
+    req.onerror = () => fail(req.error ?? new Error(`${what} could not be opened.`));
   });
 }
 
@@ -58,3 +60,16 @@ export function result<T>(req: IDBRequest<T>): Promise<T> {
     req.onerror = () => reject(req.error);
   });
 }
+
+/** Does all of `work` in one transaction, or none of it. When the database refused a request, the transaction has the reason. */
+export async function allOrNothing(tx: IDBTransaction, work: () => Promise<void>): Promise<void> {
+  const committed = done(tx);
+  const guarded = work().catch(async (e) => {
+    if (!tx.error) tx.abort();
+    await committed.catch(() => {});
+    throw tx.error ?? e;
+  });
+  await Promise.all([guarded, committed.catch(() => guarded.then(() => committed))]);
+}
+
+export const isFull = (e: unknown) => e instanceof Error && e.name === "QuotaExceededError";

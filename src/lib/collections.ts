@@ -380,14 +380,26 @@ function cloneRequest(def: RequestDef, id: string): RequestDef {
   return { ...copy, id, params: rows(copy.params), headers: rows(copy.headers), formBody: rows(copy.formBody ?? []) };
 }
 
+/** The request each copy was made of, so that what is stored beside a request (its rows) can be copied too. */
+const copiedFrom = new WeakMap<RequestDef, string>();
+
+/** The id of the request this one is a copy of. Answers once, and only in the session that made the copy. */
+export function takeCopySource(copy: RequestDef): string | undefined {
+  const from = copiedFrom.get(copy);
+  copiedFrom.delete(copy);
+  return from;
+}
+
 /** Deep copy of a node with new ids throughout. */
 export function cloneWithNewIds(node: TreeNode): TreeNode {
   if (node.kind === "folder") return { ...node, id: newId(), items: node.items.map(cloneWithNewIds) };
   const id = newId();
+  const request = cloneRequest(node.request, id);
+  copiedFrom.set(request, node.id);
   return {
     kind: "request",
     id,
-    request: cloneRequest(node.request, id),
+    request,
     examples: node.examples.map((e) => {
       const eid = newId();
       return { ...structuredClone(e), id: eid, request: cloneRequest(e.request, eid) };
