@@ -82,7 +82,10 @@ it("marks a row that was changed after it was sent, but not for a value that was
 });
 
 it("exports results next to their rows", () => {
-  const answered = results(result(1, { cells: { k: { status: "ok", value: "7" } } }), result(2, { failed: true, status: "404", why: "Expected a status below 400" }));
+  const answered = results(
+    result(1, { vars: { name: "ann", city: "Bath" }, cells: { k: { status: "ok", value: "7" } } }),
+    result(2, { vars: { name: "bo", city: "York" }, failed: true, status: "404", why: "Expected a status below 400" }),
+  );
   const { text } = toCsv(people, people.order, { results: answered, columns: [{ ruleId: "k", label: "id", path: "$.id" }] });
-  expect(text.split("\n")).toEqual(["name,city,status,ms,id,result", "ann,Leeds,200,5,7,Passed", "bo,York,404,5,,Expected a status below 400", "cy,Leeds,,,,Not sent yet"]);
+  expect(text.split("\n")).toEqual(["name,city,status,ms,id,result", "ann,Leeds,200,5,7,Passed · changed since it was sent", "bo,York,404,5,,Expected a status below 400", "cy,Leeds,,,,Not sent yet"]);
 });

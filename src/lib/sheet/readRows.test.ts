@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCsvFile, parseCsv, parseRecords } from "../csv";
+import { checkCsvFile, isBlank, parseCsv, parseRecords, readCsv, writeRecords } from "../csv";
 import { csvIdentity } from "../csvIdentity";
 import { readRows, type RowFile } from "./readRows";
 import { MAX_BYTES } from "./sheet";
@@ -48,13 +48,37 @@ function slowRecords(text: string, delimiter: string): string[][] {
 const PARTS = ["a", "bc", '"', '""', ",", ";", "\n", "\r\n", "\r", " ", "é", "0", "\t"];
 
 describe("reading a CSV", () => {
-  it("gives what reading one character at a time gave, for 20,000 made-up texts", () => {
+  it("gives what reading one character at a time gave, for 20,000 made-up texts, but for one empty value in quotes", () => {
     const pick = rng(7);
+    const empty = (r: string[]) => r.length === 1 && r[0].trim() === "";
+    let quoted = 0;
     for (let n = 0; n < 20_000; n++) {
       const text = Array.from({ length: pick(14) }, () => PARTS[pick(PARTS.length)]).join("");
       const [got, was] = [parseRecords(text, ","), slowRecords(text, ",")];
-      if (JSON.stringify(got) !== JSON.stringify(was)) expect(got, JSON.stringify(text)).toEqual(was);
+      const rows = got.filter((r) => !isBlank(r));
+      if (rows.some(empty)) {
+        quoted++;
+        expect(text).toMatch(/(^|[\r\n]) *"/);
+        expect(rows.filter((r) => !empty(r)), JSON.stringify(text)).toEqual(was.filter((r) => !empty(r)));
+      } else {
+        if (JSON.stringify(got) !== JSON.stringify(was)) expect(got, JSON.stringify(text)).toEqual(was);
+        expect(rows, JSON.stringify(text)).toEqual(was.filter((r) => !empty(r)));
+      }
     }
+    expect(quoted).toBeGreaterThan(100);
+  });
+
+  it("keeps one empty value in quotes as a row, and a blank line as none", async () => {
+    const text = 'item\n"first"\n""\n\n   \n"third"\r\n" "\n""';
+    const rows = [["first"], [""], ["third"], [" "], [""]];
+    expect(await readRows(file(text))).toMatchObject({ ok: true, warnings: [], table: { columns: ["item"], rows } });
+    expect(parseCsv(text).rows.map((r) => [r.item])).toEqual(rows);
+    const written = writeRecords([["item"], ...rows], ",");
+    expect(written).toBe('item\nfirst\n""\nthird\n" "\n""');
+    expect(readCsv(written).records.slice(1)).toEqual(rows);
+    // Read and written again it is the same.
+    expect(writeRecords(readCsv(written).records, ",")).toBe(written);
+    expect(writeRecords([["a", ""], ["", ""]], ",")).toBe("a,\n,");
   });
 
   it("into a sheet refuses, warns and names columns as today's reader does", async () => {

@@ -46,12 +46,17 @@ export interface CsvScan {
   step(count: number): boolean;
 }
 
+/** Records of one empty value in quotes. A blank line gives the same record, and is none. */
+const quotedEmpty = new WeakSet<string[]>();
+
 /** Reads text in parts, so that a large file can let the window draw in between. */
 export function startScan(text: string, delimiter: string): CsvScan {
   const records: string[][] = [];
   let record: string[] = [];
   let field = "";
   let inQuotes = false;
+  /** The record has a quoted value. An empty one is a value, and not a blank line. */
+  let hadQuotes = false;
   let i = 0;
 
   const endField = () => {
@@ -60,8 +65,10 @@ export function startScan(text: string, delimiter: string): CsvScan {
   };
   const endRecord = () => {
     endField();
+    if (hadQuotes && record.length === 1 && record[0].trim() === "") quotedEmpty.add(record);
     records.push(record);
     record = [];
+    hadQuotes = false;
   };
 
   const step = (count: number): boolean => {
@@ -70,7 +77,7 @@ export function startScan(text: string, delimiter: string): CsvScan {
       if (records.length >= enough) return false;
       readNext();
     }
-    if (field !== "" || record.length > 0) endRecord();
+    if (field !== "" || record.length > 0 || hadQuotes) endRecord();
     return true;
   };
 
@@ -94,7 +101,7 @@ export function startScan(text: string, delimiter: string): CsvScan {
       return;
     }
     if (ch === '"' && field === "") {
-      inQuotes = true;
+      inQuotes = hadQuotes = true;
     } else if (ch === delimiter) {
       endField();
     } else if (ch === "\r") {
@@ -121,12 +128,14 @@ export function startScan(text: string, delimiter: string): CsvScan {
   };
 }
 
+/** One empty value alone is written as `""`: without the quotes it would read as a blank line. */
 export function writeRecords(records: string[][], delimiter: string): string {
   const cell = (v: string) => (v.includes(delimiter) || /["\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  return records.map((r) => r.map(cell).join(delimiter)).join("\n");
+  return records.map((r) => (r.length === 1 && r[0].trim() === "" ? `"${r[0]}"` : r.map(cell).join(delimiter))).join("\n");
 }
 
-export const isBlank = (record: string[]) => record.length === 1 && record[0].trim() === "";
+/** A line with nothing on it. */
+export const isBlank = (record: string[]) => record.length === 1 && record[0].trim() === "" && !quotedEmpty.has(record);
 
 export const UNCLOSED_QUOTE = "a quoted value is never closed";
 
