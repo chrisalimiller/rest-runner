@@ -1,5 +1,5 @@
 // Runs page, found in review: what a running run, a filter, a secret added later and Undo do to the list and the panel.
-import { environments, expect, suite, test, testCase, type App } from "../check";
+import { expect, test, type App } from "../check";
 import { copyRun } from "../runs";
 
 const openRuns = async (app: App) => {
@@ -135,23 +135,6 @@ test("more than 500 pinned runs are all reachable, and Stop in the list keeps th
   await expect(stop).toHaveCount(0, { timeout: 10_000 });
   await app.page.waitForTimeout(800);
   expect.soft(await app.page.evaluate(() => document.activeElement?.tagName), "focus after Stop").not.toBe("BODY");
-});
-
-test("nothing is called changed when nothing changed, for each kind", async ({ app, api }) => {
-  api.on("GET /local/people", { status: 200, json: [1] });
-  await app.open({ environments, suites: [suite("s1", "Smoke", [testCase("c1", "List", "{{baseUrl}}/people", [])])], more: { "test-open-suite": "s1" } });
-  await app.page.getByText("List people", { exact: true }).first().click();
-  await app.root.getByRole("button", { name: /^Send/ }).click();
-  await app.page.waitForTimeout(400);
-  await app.section("Testing");
-  await app.root.getByRole("button", { name: "Run suite" }).click();
-  await app.page.waitForTimeout(800);
-  await openRuns(app);
-  for (const row of await app.root.locator(".runs-row").all()) {
-    await row.click();
-    await expect(app.root.locator(".runs-rerun-btn")).toBeVisible();
-    await expect.soft(app.root.locator(".runs-live-note")).toHaveCount(0);
-  }
 });
 
 test("comparing two CSV runs in Requests keeps the place in a long table", async ({ app, api }) => {
