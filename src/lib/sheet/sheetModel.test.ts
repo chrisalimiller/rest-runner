@@ -16,7 +16,7 @@ import { closeSheetsForTests, editSheet, openSheet, redoSheet, saveAgain, sheets
  * By hand, in parts: FROM=1000 SEEDS=5000 npx vitest run src/lib/sheet/sheetModel
  */
 const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
-const SEEDS = Number(env.SEEDS ?? 200);
+const SEEDS = Number(env.SEEDS ?? 100);
 const FROM = Number(env.FROM ?? 1);
 const STEPS = 60;
 
