@@ -111,6 +111,22 @@ test("write calls are never sent while editing, saved lookup sends nothing on Ed
   await app.root.locator('[data-answer-call="c-sub"][data-answer-path="$.region"]').click();
   await expect(app.root.locator('[data-block-id="b-sub"]')).toContainText("UK North");
 
+  // The settings panel lies under a dialog, and leaves the screen with its page.
+  const panel = app.page.getByRole("region", { name: "Subscriber settings" });
+  const onTop = () =>
+    panel.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+  await expect.poll(onTop).toBe(true);
+  await app.page.keyboard.press("Control+k");
+  await expect.poll(onTop).toBe(false);
+  await app.page.keyboard.press("Escape");
+  await app.section("Requests");
+  await expect(panel).toHaveCount(0);
+  await app.section("Tools");
+  await app.root.locator('[data-block-id="b-sub"]').click();
+
   // 4. Add `autoPay` by keyboard (Enter).
   const autoPayBtn = app.root.locator('[data-answer-call="c-sub"][data-answer-path="$.autoPay"]');
   await autoPayBtn.focus();

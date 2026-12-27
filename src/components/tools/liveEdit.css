@@ -504,7 +504,8 @@
 
 .block-inspector {
   position: fixed;
-  z-index: 120;
+  /* Over the page only: menus, the sidebar, side panels and dialogs cover it. */
+  z-index: 15;
   width: 320px;
   max-width: calc(100vw - 20px);
   overflow-y: auto;

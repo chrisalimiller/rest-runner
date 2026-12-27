@@ -168,6 +168,11 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
     return () => obs.disconnect();
   }, []);
 
+  // The settings panel is not drawn while the page is off screen; coming back must not move the focus.
+  useEffect(() => {
+    if (!active) setFocusInspector(false);
+  }, [active]);
+
   // Sync `buildSelect` (from "Choose another request" on a card in Use mode) into selection.
   useEffect(() => {
     if (building && view.buildSelect) {
@@ -952,7 +957,7 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
             </div>
           </main>
 
-          {selectedBlock && !connect && !settings && !sampleConfirm.dialog && (
+          {active && selectedBlock && !connect && !settings && !sampleConfirm.dialog && (
             <BlockInspector
               tool={activeTool}
               block={selectedBlock}
