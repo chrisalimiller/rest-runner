@@ -25,7 +25,7 @@ const noChange = () => () => {};
 
 /**
  * The Variables panel for Testing and Flows. It shows the environment selected in that section and edits the shared
- * environment list. Script variables belong to Requests, so they are left out.
+ * environment list. Script variables belong to requests, so they are left out.
  */
 export function SectionVariablesPanel({ environments, activeEnvId, setEnvironments, setActiveEnvId, used, scope, inputs, onEditEnvironments }: Props) {
   const onShowInSidebar = useCallback(() => {

@@ -34,7 +34,7 @@ describe("shortcut registry", () => {
   it("makes the key event a menu item stands in for", () => {
     expect(keyEventFor("settings", true)).toEqual({ key: ",", code: "Comma", ctrlKey: false, metaKey: true, altKey: false, shiftKey: false });
     expect(keyEventFor("reopen-tab", true)).toMatchObject({ key: "T", code: "KeyT", metaKey: true, shiftKey: true });
-    expect(keyEventFor("section-testing", false)).toMatchObject({ code: "Digit2", ctrlKey: true, metaKey: false });
+    expect(keyEventFor("page-runs", false)).toMatchObject({ code: "Digit2", ctrlKey: true, metaKey: false });
     expect(keyEventFor("nope", true)).toBeUndefined();
     for (const id of ["quick-open", "send", "save", "settings"]) expect(matchesShortcut(id, keyEventFor(id, true)!), id).toBe(true);
   });

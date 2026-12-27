@@ -1,0 +1,439 @@
+import { closeStep, editFlow, findFlow, flowViews, stepHistory, type FlowView } from "../../lib/flows/flowView";
+import { exportFlows } from "../../lib/library/exports";
+import { useItemState, useNoticeTimer } from "../useItemState";
+import type { Environment } from "../../lib/environments";
+import { FLOW_PALETTE_WIDTH } from "../../lib/columnWidth";
+import { useSchedules } from "../../lib/flows/scheduler";
+import { flowJob } from "../../lib/runs/jobs/flow";
+import { onRunSaved, stop } from "../../lib/runs/registry";
+import { isRunClearing } from "../../lib/runs/runStore";
+import { startRun } from "../../lib/runs/startRun";
+import { useRuns } from "../useRuns";
+import { scheduleChip } from "../../lib/flows/scheduleChip";
+import { flowRunEnvironment, manualScheduleEntry, scheduleEnvironment } from "../../lib/flows/scheduleEnv";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ENV_COLOR_VARS, environmentVars, guardFor, guardStyle } from "../../lib/environments";
+import { useProductionConfirm } from "../shell/ConfirmProductionDialog";
+import { UNSAVED_ENVIRONMENTS } from "../../lib/pendingWrites";
+import { getActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
+
+import { stepStatusCode } from "../../lib/flows/flowReport";
+import { activeEdgeIds } from "../../lib/flows/progress";
+import { deleteFlowRun, getFlowRun, listFlowRuns } from "../../lib/flows/flowRunStore";
+import { nodeLabel, shownSteps } from "../../lib/flows/flows";
+import { readFlowItems } from "../../lib/flows/items";
+import { useLibrary } from "../../lib/library/libraryStore";
+import type { Flow, FlowNode, FlowRun, FlowRunSummary } from "../../lib/flows/types";
+import { hasErrors, validateFlow } from "../../lib/flows/validate";
+import type { CaseResult } from "../../lib/testing/types";
+import { CopyIcon, TrashIcon, AlertIcon, ClockIcon, UndoIcon, RedoIcon, ExportIcon } from "../shell/Icons";
+import { OverflowMenu } from "../shell/OverflowMenu";
+import { MOD_KEY } from "../shell/TopBar";
+import { EarlierRuns } from "../EarlierRuns";
+import { useDeferredDelete } from "../shell/useDeferredDelete";
+import { canRedo, canUndo } from "../../lib/undoStack";
+import { RunningLine } from "./RunningLine";
+import { FlowCanvas, type NodeRunState } from "./FlowCanvas";
+import { FlowRunPanel, type FlowRunView } from "./FlowRunPanel";
+import { FlowRunReport } from "./FlowRunReport";
+import { NodeSettings } from "./NodeSettings";
+import { useFlowPanelWidth } from "./useFlowPanelWidth";
+import "./flows.css";
+import "../panelsSidebarMotion.css";
+import { formatDateTime } from "../../lib/format";
+
+
+function viewOf(run: FlowRun): FlowRunView {
+  return {
+    flowId: run.flowId,
+    environmentName: run.environmentName,
+    environmentDetails: run.environmentDetails,
+    running: false,
+    steps: shownSteps(run.stepList, run.flow.nodes),
+    runningNodeIds: [],
+    startedAt: Date.parse(run.startedAt),
+    finishedAt: Date.parse(run.finishedAt),
+    end: run.end,
+    endReason: run.endReason,
+    broken: run.broken,
+    passedSteps: run.passedSteps,
+    failedSteps: run.failedSteps,
+    runId: run.id,
+  };
+}
+
+function runStateOf(view: FlowRunView | null): Map<string, NodeRunState> {
+  const map = new Map<string, NodeRunState>();
+  if (!view) return map;
+  for (const s of [...view.steps].sort((a, b) => a.index - b.index)) map.set(s.nodeId, { status: s.status, runs: (map.get(s.nodeId)?.runs ?? 0) + 1, statusCode: stepStatusCode(s) });
+  if (view.running) for (const id of view.runningNodeIds) map.set(id, { status: "running", runs: map.get(id)?.runs ?? 0 });
+  return map;
+}
+
+/** The call a Run request step made the last time it ran in the shown run. */
+function lastCallOf(view: FlowRunView | null, nodeId: string): CaseResult | null {
+  const steps = (view?.steps ?? []).filter((s) => s.nodeId === nodeId).sort((a, b) => b.index - a.index);
+  return steps[0]?.child?.results[0] ?? null;
+}
+
+interface Props {
+  flowId: string;
+  /** True while the flow is on screen. */
+  active: boolean;
+  environments: Environment[];
+  prepareRunEnvironments: () => Environment[] | null;
+  onOpenSuite: (suiteId: string, caseId?: string) => void;
+  onOpenRequest: (id: string) => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+  /** The last thing shown was a run of a flow that is deleted. */
+  onGone: () => void;
+}
+
+/** The editor of one flow: canvas, step settings and run panel, or the report of one of its runs. What must outlive it is in flowView.ts. */
+export function FlowPane({ flowId, active, environments, prepareRunEnvironments, onOpenSuite, onOpenRequest, onDuplicate, onDelete, onGone }: Props) {
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const flows = useLibrary("flows");
+  const suites = useLibrary("suites", active);
+  const collections = useLibrary("collections", active);
+  const envId = useActiveEnvironmentId();
+  const items = useMemo(() => readFlowItems({ suites, collections }), [suites, collections]);
+  const { selectedId, deselectNonce, focusNodeId, viewed, reportId, notice, stack: flowStack } = useItemState(flowViews, flowId);
+  const set = (patch: Partial<FlowView>) => flowViews.set(flowId, patch);
+  const setNotice = (notice: string | null) => set({ notice });
+  useNoticeTimer(flowViews, flowId);
+  const closeSettings = () => closeStep(flowId);
+  const focusStep = useCallback((id: string | null) => flowViews.set(flowId, { focusNodeId: id }), [flowId]);
+  const clearFocusNode = useCallback(() => focusStep(null), [focusStep]);
+  const selectStep = useCallback((id: string | null) => flowViews.set(flowId, { selectedId: id }), [flowId]);
+  const flowRuns = useRuns("flow");
+  const [runs, setRuns] = useState<FlowRunSummary[]>([]);
+  const [latest, setLatest] = useState<FlowRun | null>(null);
+  const schedules = useSchedules();
+  const confirmRun = useProductionConfirm(active);
+
+  const refreshRuns = useCallback(() => {
+    listFlowRuns()
+      .then(setRuns)
+      .catch(() => setRuns([]));
+  }, []);
+  useEffect(() => {
+    refreshRuns();
+    return onRunSaved((kind) => kind === "flow" && refreshRuns());
+  }, [refreshRuns]);
+  const runDelete = useDeferredDelete(deleteFlowRun, refreshRuns);
+
+  const saved = flows.find((f) => f.id === flowId) ?? null;
+  const flow = viewed ? viewed.flow : saved;
+  const readOnly = viewed !== null;
+  const problems = useMemo(() => (flow && !readOnly ? validateFlow(flow, items.suites, items.findRequest, { environmentIds: environments.map((e) => e.id) }) : []), [flow, items, readOnly, environments]);
+  // A run deleted with Undo pending is already gone from the Last run panel.
+  const latestRunId = flow && !readOnly ? (runs.find((r) => r.flowId === flow.id && !runDelete.hidden.has(r.id))?.id ?? null) : null;
+  const current = flowRuns.find((r) => r.view.flowId === flow?.id);
+  const liveRun = current?.view ?? null;
+  const live = liveRun && !liveRun.running && liveRun.runId && (runDelete.hidden.has(liveRun.runId) || isRunClearing(liveRun.runId)) ? null : liveRun;
+
+  useEffect(() => {
+    let on = true;
+    if (!latestRunId) {
+      setLatest(null);
+      return;
+    }
+    getFlowRun(latestRunId)
+      .then((r) => on && setLatest(r ?? null))
+      .catch(() => on && setLatest(null));
+    return () => {
+      on = false;
+    };
+  }, [latestRunId]);
+
+  const shownRun: FlowRunView | null = useMemo(() => {
+    if (!flow) return null;
+    if (viewed) return viewOf(viewed);
+    if (live && (live.running || !live.runId || live.runId !== latest?.id)) return live;
+    if (latest && latest.flowId === flow.id) return viewOf(latest);
+    return null;
+  }, [flow, viewed, live, latest]);
+  const runState = useMemo(() => runStateOf(shownRun), [shownRun]);
+  const animatedEdges = useMemo(
+    () => (flow && shownRun?.running ? activeEdgeIds(flow, shownRun.steps, shownRun.runningNodeIds) : undefined),
+    [flow, shownRun],
+  );
+
+  const updateNode = (node: FlowNode) => flow && editFlow({ ...flow, nodes: flow.nodes.map((n) => (n.id === node.id ? node : n)) }, `node:${node.id}`);
+  const deleteNode = (id: string) => {
+    if (!flow) return;
+    editFlow({ ...flow, nodes: flow.nodes.filter((n) => n.id !== id), edges: flow.edges.filter((e) => e.source !== id && e.target !== id) });
+    set({ selectedId: null });
+  };
+  const step = (direction: "undo" | "redo") => {
+    if (!readOnly && !reportId) stepHistory(flowId, direction);
+  };
+
+  /** Several flows can run at once, but one flow only once at a time. Switching the environment while it runs, or is being confirmed, does not move it. */
+  const runByHand = (f: Flow, what: string, entryNodeId?: string, onlyRows?: { loopNodeId: string; rows: number[] }, onStart?: () => void) => {
+    const environments = prepareRunEnvironments();
+    if (!environments) {
+      setNotice(UNSAVED_ENVIRONMENTS);
+      return;
+    }
+    if (flowViews.get(flowId).notice === UNSAVED_ENVIRONMENTS) setNotice(null);
+    const appEnvironmentId = getActiveEnvironmentId();
+    const runEntry = manualScheduleEntry(f);
+    if (runEntry && scheduleEnvironment(runEntry, environments, appEnvironmentId).missing) {
+      setNotice("Could not run flow: its Schedule step's environment was deleted.");
+      return;
+    }
+    const env = flowRunEnvironment(f, runEntry?.id, environments, appEnvironmentId);
+    startRun(flowJob(f, env, { entryNodeId, onlyRows }), {
+      ask: confirmRun.askFor(env, what, f.name),
+      onStarted: () => {
+        // The run panel takes the right-hand side; a step picked while it runs shows read-only settings.
+        closeSettings();
+        onStart?.();
+      },
+      // A schedule can start this flow while the question is open.
+      onBusy: () => setNotice("This flow is already running."),
+    });
+  };
+  const runButton = useRef<HTMLButtonElement>(null);
+
+  const openReport = (id: string) => set({ viewed: null, selectedId: null, reportId: id });
+
+  /** Runs the flow again from Start with one Loop limited to the rows that failed. Uses the flow as it is now. */
+  const rerunFailed = (id: string, loopNodeId: string, rows: number[]) => {
+    const f = findFlow(id);
+    if (!f) {
+      setNotice("That flow was deleted, so it can't be run again.");
+      return;
+    }
+    if (!f.nodes.some((n) => n.id === loopNodeId && n.type === "loop")) {
+      setNotice("The Loop over CSV step is no longer in this flow, so its failed rows can't be re-run.");
+      return;
+    }
+    // Cancel leaves the report open.
+    runByHand(f, `Re-run ${rows.length} failed row${rows.length === 1 ? "" : "s"}`, undefined, { loopNodeId, rows }, () => {
+      set({ viewed: null, reportId: null, selectedId: null });
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) runButton.current?.focus({ preventScroll: true });
+      });
+    });
+  };
+
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || reportId) return;
+      const key = e.key.toLowerCase();
+      if (key !== "z" && key !== "y") return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest("input, textarea, select, [contenteditable=true], .cm-editor") || document.querySelector(".modal-backdrop, .sheet-backdrop"))) return;
+      e.preventDefault();
+      step(key === "y" || e.shiftKey ? "redo" : "undo");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const runningIds = flowRuns.filter((r) => r.running).map((r) => r.view.flowId);
+  const flowRunning = !!flow && runningIds.includes(flow.id);
+  const warningCount = problems.filter((p) => p.level === "warning").length;
+  const chip = flow ? scheduleChip(flow, new Date(), environments, envId) : null;
+  const selected = flow && selectedId ? (flow.nodes.find((n) => n.id === selectedId) ?? null) : null;
+  const palette = readOnly ? 0 : FLOW_PALETTE_WIDTH;
+  const panel = useFlowPanelWidth(layoutRef, 0, palette);
+  const labelFor = (id: string) => {
+    const n = flow?.nodes.find((x) => x.id === id);
+    return n ? nodeLabel(n, items.suites, items.findRequest) : "";
+  };
+  const hasStart = !!flow?.nodes.some((n) => n.type === "start");
+  const runEntry = flow ? manualScheduleEntry(flow) : undefined;
+  const appEnv = environments.find((e) => e.id === envId);
+  const guard = guardFor(flowRunEnvironment(flow ?? { nodes: [] }, runEntry?.id, environments, envId));
+
+  const closeReport = () => {
+    set({ reportId: null });
+    if (!saved) onGone();
+  };
+
+  if (reportId)
+    return (
+      <main className="workspace full-view">
+        <FlowRunReport
+          runId={reportId}
+          currentEnvironment={appEnv}
+          notice={notice}
+          onBack={closeReport}
+          onDelete={(run) => {
+            runDelete.request(run.id, run.stepList.some((s) => s.child) ? "Deleted the flow run and its suite results" : "Deleted the flow run");
+            closeReport();
+          }}
+          onShowCanvas={(run) => set({ reportId: null, selectedId: null, viewed: run })}
+          onRerunFailed={rerunFailed}
+          rerunOff={(id) => (runningIds.includes(id) ? "This flow is running now." : undefined)}
+        />
+        {confirmRun.dialog}
+      </main>
+    );
+  if (!flow) return null;
+  return (
+    <div ref={layoutRef} className="flow-pane" style={{ "--panel-w": `${panel.width}px`, "--palette-w": `${palette}px` } as React.CSSProperties}>
+      <main className="flow-main">
+        <div className="flow-head">
+          {readOnly ? (
+            <div className="flow-viewing">
+              <span>
+                Viewing the run of <strong>{viewed.flowName}</strong> from {formatDateTime(viewed.startedAt)}, as the flow was then.
+              </span>
+              <button className="secondary" onClick={() => openReport(viewed.id)}>
+                Open report
+              </button>
+              <button
+                className="secondary"
+                onClick={() => {
+                  set({ viewed: null });
+                  if (!saved) onGone();
+                }}
+              >
+                Back to editing
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="flow-title">
+                <input className="flow-name" value={flow.name} onChange={(e) => editFlow({ ...flow, name: e.target.value }, "name")} aria-label="Flow name" placeholder="Flow name" title={flow.name || undefined} />
+                <input
+                  className="flow-desc"
+                  value={flow.description}
+                  onChange={(e) => editFlow({ ...flow, description: e.target.value }, "description")}
+                  aria-label="Description"
+                  title={flow.description || undefined}
+                  placeholder="What this flow checks (optional)"
+                />
+              </div>
+              <span className="flex-gap" />
+              {notice && (
+                <span className="small notice" role="status" title={notice}>
+                  {notice}
+                </span>
+              )}
+              {selected && warningCount > 0 && (
+                <button className="warning-chip" onClick={closeSettings} title="Show the list of warnings">
+                  <AlertIcon size={12} label="⚠" /> {warningCount} warning{warningCount === 1 ? "" : "s"}
+                </button>
+              )}
+              {chip && (
+                <label className={`schedule-chip ${chip.enabled ? "on" : "off"}`} title={`${chip.label} · ${chip.environment}${chip.next ? ` · ${chip.next}` : ""}${chip.count > 1 ? ` (first of ${chip.count} schedules)` : ""}. Runs only while the app is open.`}>
+                  <ClockIcon size={12} />
+                  <span className="schedule-text">
+                    {chip.label} ·{" "}
+                    {chip.env && chip.env.color && chip.env.color !== "none" && <span className="env-dot" style={{ background: ENV_COLOR_VARS[chip.env.color] }} aria-hidden />}
+                    {chip.environment}
+                    {chip.next ? ` · ${chip.next}` : ""}
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={chip.enabled}
+                    aria-label={`Schedule ${chip.label}`}
+                    onChange={(e) => flow.nodes.forEach((n) => n.type === "schedule" && n.id === chip.nodeId && updateNode({ ...n, enabled: e.target.checked }))}
+                  />
+                </label>
+              )}
+              <button className="icon-btn" onClick={() => step("undo")} disabled={!flowStack || !canUndo(flowStack)} aria-label="Undo" title={`Undo (${MOD_KEY}+Z)`}>
+                <UndoIcon />
+              </button>
+              <button className="icon-btn" onClick={() => step("redo")} disabled={!flowStack || !canRedo(flowStack)} aria-label="Redo" title={`Redo (${MOD_KEY}+Shift+Z)`}>
+                <RedoIcon />
+              </button>
+              <OverflowMenu
+                label="Flow actions"
+                items={[
+                  { label: "Export", icon: <ExportIcon />, onSelect: () => void exportFlows([flow]).then((text) => text && setNotice(text)), title: "Save this flow, with the suites and saved requests it runs, to a file" },
+                  { label: "Duplicate", icon: <CopyIcon />, onSelect: onDuplicate },
+                  { label: "Delete flow", icon: <TrashIcon />, onSelect: onDelete, danger: true, separated: true, disabled: flowRunning, title: flowRunning ? "Stop the run first" : "Its saved runs are kept" },
+                ]}
+              />
+              {flowRunning && live && <RunningLine flow={flow} run={live} />}
+              {/* Run and Stop are one button element, so focus stays on it after a confirmation. */}
+              {flowRunning ? (
+                <button ref={runButton} className="send cancel" onClick={() => current && stop(current.id)}>
+                  Stop
+                </button>
+              ) : (
+                <button
+                  ref={runButton}
+                  className={`send ${guard ? "guarded" : ""}`}
+                  style={guardStyle(guard) as React.CSSProperties | undefined}
+                  onClick={() => runByHand(flow, "Run flow", runEntry?.id)}
+                  disabled={hasErrors(problems)}
+                  title={hasErrors(problems) ? "Fix the problems listed on the right first" : hasStart ? "Run the flow from its Start step" : "Run the flow from its Schedule step now"}
+                >
+                  {guard ? guard.run : "Run"}{warningCount > 0 && ` · ${warningCount} warning${warningCount === 1 ? "" : "s"}`}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+        <FlowCanvas
+          flow={flow}
+          items={items}
+          problems={problems}
+          runState={runState}
+          animatedEdges={animatedEdges}
+          readOnly={readOnly}
+          onChange={editFlow}
+          onSelect={selectStep}
+          selectedId={selectedId}
+          focusNodeId={focusNodeId}
+          onFocused={clearFocusNode}
+          deselectNonce={deselectNonce}
+          environmentId={appEnv?.id ?? null}
+        />
+      </main>
+      <div
+        className="splitter flows-panel-splitter"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the right panel"
+        aria-valuenow={panel.width}
+        tabIndex={0}
+        onPointerDown={panel.onPointerDown}
+        onKeyDown={panel.onKeyDown}
+        onDoubleClick={panel.reset}
+      />
+      {selected && !readOnly ? (
+        <NodeSettings
+          node={selected}
+          flow={flow}
+          envVars={environmentVars(appEnv)}
+          items={items}
+          problems={problems}
+          scheduleState={selected.type === "schedule" ? schedules[selected.id] : undefined}
+          environments={environments}
+          appEnvironmentId={envId}
+          lastCall={selected.type === "run-request" ? lastCallOf(shownRun, selected.id) : undefined}
+          onChange={updateNode}
+          onDelete={() => deleteNode(selected.id)}
+          onClose={closeSettings}
+          onOpenSuite={onOpenSuite}
+          onOpenRequest={onOpenRequest}
+          locked={flowRunning}
+        />
+      ) : null}
+      {/* Settings overlay the run panel in the same reserved column. */}
+      <FlowRunPanel
+        problems={problems}
+        run={shownRun}
+        currentEnvironment={appEnv}
+        labelFor={labelFor}
+        onFocusNode={focusStep}
+        onOpenReport={shownRun?.runId ? () => openReport(shownRun.runId!) : undefined}
+        onRerunFailed={flow && !readOnly ? (loopId, rows) => rerunFailed(flow.id, loopId, rows) : undefined}
+        earlier={<EarlierRuns kind="flow" itemId={flowId} hidden={runDelete.hidden} onOpen={openReport} />}
+        inert={Boolean(selected && !readOnly)}
+      />
+      {confirmRun.dialog}
+    </div>
+  );
+}

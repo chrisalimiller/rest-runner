@@ -3,13 +3,15 @@ import { describeCertificateImport, importCertificates } from "./certificatesFil
 import { loadEnvironments, type Environment } from "./environments";
 import { locate } from "./collections";
 import { canImport, computeImport, type ImportChoice, type ImportOutcome } from "./importFlow";
-import { libraryStore, maskAnswers, type LibraryState } from "./library/libraryStore";
+import { libraryStore, maskAnswers, openProjectOf, type LibraryState } from "./library/libraryStore";
 import { relinkSettled, settleLinks } from "./library/links";
+import { isEmptyProject } from "./library/projects";
 import { reinsert } from "./listUndo";
 import { requireStoredWrites } from "./pendingWrites";
 import { holdSecrets, readKeychain } from "./secretStore";
 import type { LandedSheets } from "./sheet/sheetStore";
 import { deleteLookups, saveLookup } from "./tools/lookupStore";
+import { changeTools, dirtyTools, saveDraft, savedTool, setDraft, toolViews, type Say } from "./tools/toolView";
 import { landFileSheets, readWorkspace, replaceEnvironments, writeWorkspace } from "./workspaceStore";
 
 export interface CommittedImport {
@@ -64,18 +66,51 @@ function environmentsUndo(before: Environment[]): { revert(now: Environment[]): 
   };
 }
 
+/** What becomes of the unsaved edits of a tool that an import replaces. */
+export type DraftAnswer = "save" | "discard";
+
+/** The tools with unsaved edits that this import would replace. Each needs an answer first. */
+export function draftsReplacedBy(choices: readonly ImportChoice[]): string[] {
+  const dirty = dirtyTools();
+  if (dirty.length === 0) return [];
+  const { tools } = computeImport(readWorkspace(), choices, openProjectOf(libraryStore.get())).workspace;
+  return dirty.filter((id) => !same(savedTool(id), tools.find((t) => t.id === id)));
+}
+
+/**
+ * Imports. `answers` says what becomes of the edits of the tools in `draftsReplacedBy`: saved ones are what Undo brings back. Nothing
+ * is written while one has no answer, and when the import fails every edit is unsaved again, as it was.
+ */
+export async function commitImport(choices: readonly ImportChoice[], answers: ReadonlyMap<string, DraftAnswer> = new Map(), say: Say = () => {}): Promise<CommittedImport> {
+  // Until the keychain is read, secrets are blank here and could not be put back.
+  await readKeychain();
+  requireStoredWrites();
+  const replaced = draftsReplacedBy(choices);
+  const open = replaced.find((id) => !answers.has(id));
+  if (open) throw new Error(`the tool "${savedTool(open)?.name ?? ""}" has unsaved changes`);
+  const edited = replaced.filter((id) => answers.get(id) === "save").map((id) => ({ tool: savedTool(id)!, draft: toolViews.get(id).draft }));
+  try {
+    for (const { tool } of edited) if (!saveDraft(tool.id, say)) throw new Error(`the changes to "${tool.name}" cannot be saved yet`);
+    if (edited.length > 0 && !libraryStore.store("tools")) throw new Error("local storage is full");
+    return await writeImport(choices);
+  } catch (e) {
+    for (const { tool, draft } of edited) {
+      changeTools((now) => ({ ...now, tools: now.tools.map((t) => (t.id === tool.id ? tool : t)) }));
+      setDraft(tool.id, draft);
+    }
+    throw e;
+  }
+}
+
 /**
  * Writes an import to storage. The import is worked out on a copy first (`computeImport`); nothing is
  * written until it is complete, and nothing at all when storage refuses a part of it. The returned `undo` puts
  * the workspace and certificate list back as they were, without losing what was changed since.
  */
-export async function commitImport(choices: readonly ImportChoice[]): Promise<CommittedImport> {
-  // Until the keychain is read, secrets are blank here and could not be put back.
-  await readKeychain();
-  requireStoredWrites();
+async function writeImport(choices: readonly ImportChoice[]): Promise<CommittedImport> {
   const before = readWorkspace();
   const certificatesBefore = loadCertificates();
-  const outcome = computeImport(before, choices);
+  const outcome = computeImport(before, choices, openProjectOf(libraryStore.get()));
   if (!canImport(choices, outcome)) throw new Error("Resolve every name clash and check something to import.");
   if (!writeWorkspace(outcome.workspace)) throw new Error("local storage is full");
   const landed = libraryStore.get();
@@ -91,13 +126,16 @@ export async function commitImport(choices: readonly ImportChoice[]): Promise<Co
     const revert = (now: LibraryState): LibraryState => {
       const collections = revertList(collectionsBefore, landed.collections, now.collections);
       const suites = relinkSettled(collections, revertList(suitesBefore, landed.suites, now.suites), outcome.settled);
-      return {
+      const lists = {
         collections,
         // A suite that goes back can link to a request that was deleted since.
         suites: settleLinks(collectionsBefore, collections, suites).suites,
         flows: revertList(before.flows, landed.flows, now.flows),
         tools: revertList(before.tools, landed.tools, now.tools),
       };
+      // A project that came with the import goes, unless something is in it now that stays.
+      const came = (id: string) => !before.projects?.some((p) => p.id === id) && landed.projects.some((p) => p.id === id);
+      return { ...lists, projects: now.projects.filter((p) => !came(p.id) || !isEmptyProject({ ...now, ...lists }, p.id)) };
     };
     const also = () => {
       if (!environments) return true;

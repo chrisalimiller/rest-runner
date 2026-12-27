@@ -40,8 +40,9 @@ async function run(app: App, api: Api, count: number) {
   return happened(api, from);
 }
 const openSuite = async (app: App, name: string) => {
-  await app.section("Testing");
-  await app.root.getByRole("button", { name: new RegExp(`^${name}`) }).first().click();
+  await app.showSidebar();
+  await app.sidebar.getByPlaceholder("Filter the library").fill("");
+  await app.sidebar.locator('[data-kind="suite"]').filter({ hasText: name }).first().locator(".tree-main").click();
   await expect(app.root.getByRole("textbox", { name: "Suite name" })).toHaveValue(name);
 };
 
@@ -74,8 +75,8 @@ test("a case sends its saved request as it is now, and what it sent once that is
   await app.command("Environment: Test");
 
   await app.section("Requests");
-  await app.root.getByPlaceholder("Filter requests").fill("List orders");
-  await app.root.locator(".requests-sidebar").getByText("List orders", { exact: true }).click();
+  await app.root.getByPlaceholder("Filter the library").fill("List orders");
+  await app.root.locator(".library-sidebar").getByText("List orders", { exact: true }).click();
   const url = app.root.getByRole("textbox", { name: "URL" });
   await expect(url).toHaveValue("{{baseUrl}}/orders");
   await url.fill("{{baseUrl}}/orders/new");
@@ -91,7 +92,7 @@ test("a case sends its saved request as it is now, and what it sent once that is
   await app.shot("followed");
 
   await app.section("Requests");
-  await app.root.locator(".requests-sidebar").getByText("List orders", { exact: true }).hover();
+  await app.root.locator(".library-sidebar").getByText("List orders", { exact: true }).hover();
   await app.page.getByRole("button", { name: "Actions for List orders" }).click();
   await app.page.getByRole("menuitem", { name: /^Delete/ }).click();
   const question = app.page.getByRole("dialog").getByRole("button", { name: /^Delete/ });

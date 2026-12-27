@@ -163,13 +163,9 @@ test("a 0.3.10 flow file sends what it sent before", async ({ app, api }) => {
     },
   ];
   await app.open({ section: "flows", collections: [], suites: [], flows: [], tools: [], environments: envs, environment: "test" as never });
-  await app.root.locator("input[type=file]").first().setInputFiles({
-    name: "flows-0310.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(read0310("flows")),
-  });
-  await expect(app.root.getByText("Order flow", { exact: true }).first()).toBeVisible();
-  await app.root.getByText("Order flow", { exact: true }).first().click();
+  const dialog = await app.importFile("flows-0310.json", JSON.parse(read0310("flows")));
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await app.openItem("Order flow");
   const from = api.calls.length;
   await app.root.getByRole("button", { name: "Run", exact: true }).click();
   await expect.poll(() => happened(api, from)).toEqual(expectedCalls(sends0310.flows["Order flow"]));

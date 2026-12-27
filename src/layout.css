@@ -13,7 +13,7 @@
   position: relative;
 }
 
-/* Everything above the status bar: the sections, and the Variables or Certificates panel on their right. */
+/* Everything above the status bar: the top bar with the page under it, and the Variables or Certificates panel on their right. */
 .app-body {
   flex: 1;
   min-height: 0;
@@ -24,6 +24,8 @@
   flex: 1;
   min-width: 0;
   height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
 .side-panel-slot {
@@ -31,7 +33,7 @@
 }
 
 .root-section {
-  height: 100%;
+  flex: 1;
   min-height: 0;
   min-width: 0;
 }
@@ -359,14 +361,6 @@ body.dragging-split {
   color: var(--brand);
 }
 
-.topbar-title {
-  font-weight: 600;
-  max-width: 280px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* An icon alone is 26 by 19px; the desktop target is at least 24px each way (DESIGN.md). */
 .topbar-about {
   min-width: max(28px, calc(28px * var(--ui-scale)));
@@ -457,7 +451,7 @@ body.dragging-split {
   min-width: 0;
 }
 
-/* With no switcher, the search sits in the middle of the bar (the compact icon too). The brand and the right-hand
+/* The search sits in the middle of the bar (the compact icon too). The brand and the right-hand
    controls stay in the flow, so the fit measuring still counts everything. */
 .topbar.centered-search > .quick-open-field {
   position: absolute;
@@ -482,23 +476,13 @@ body.dragging-split {
   width: auto;
 }
 
-/* Last measured fit level 1: the request switcher drops its folder path. */
-.topbar[data-fit-crumbs="off"] .switcher-crumb {
-  display: none;
-}
-
-/* Only the request switcher's name and the search field give way; they stop at a minimum width,
-   and past that the bar collapses parts (see useTopBarFit) instead of squeezing buttons. */
-.topbar > :not(.switcher):not(.quick-open-field):not(.topbar-gap) {
+/* Only the search field gives way; it stops at a minimum width, and past that the bar collapses parts (see useTopBarFit) instead of squeezing buttons. */
+.topbar > :not(.quick-open-field):not(.topbar-gap) {
   flex: none;
 }
 
 .topbar > .quick-open-field:not(.compact) {
   min-width: 240px;
-}
-
-.switcher-open:not(.title-switcher-btn) {
-  flex: none;
 }
 
 .quick-open-field.compact .quick-open-placeholder {
@@ -526,16 +510,6 @@ body.dragging-split {
 .env-edit-btn:hover {
   color: var(--text);
   background: var(--bg-hover);
-}
-
-/* Everything else has collapsed (a side panel can leave the bar very little room): the request name shortens with an ellipsis. */
-.topbar[data-fit-max] .switcher-open:not(.title-switcher-btn) {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-.topbar[data-fit-max] .switcher-name {
-  min-width: 40px;
 }
 
 /* Tight bar (a side panel is open): the environment picker narrows too. */
@@ -573,69 +547,8 @@ body.dragging-split {
   padding: 0 1px;
 }
 
-/* Request switcher */
-.switcher {
-  position: relative;
-  min-width: 0;
-  flex: 0 1 auto;
-}
-
-.switcher-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: calc(32px * var(--ui-scale));
-  padding: 0 2px 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--bg-soft);
-  color: var(--muted);
-  min-width: 0;
-  max-width: 560px;
-}
-
-.switcher-btn:hover,
-.switcher-btn.open {
-  border-color: var(--border-strong);
-}
-
-.switcher-open {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 100%;
-  min-width: 0;
-  color: inherit;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.switcher-crumb {
-  display: inline-flex;
-  gap: 8px;
-  min-width: 0;
-  max-width: 170px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .crumb-sep {
   color: var(--faint);
-}
-
-.switcher-name {
-  color: var(--text);
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 120px;
-  max-width: 260px;
-}
-
-.switcher-name:hover {
-  text-decoration: underline dotted var(--muted);
-  text-underline-offset: 3px;
 }
 
 .switcher-pencil {
@@ -651,11 +564,6 @@ body.dragging-split {
   color: var(--muted);
   cursor: pointer;
   opacity: 0;
-}
-
-.switcher-btn:hover .switcher-pencil,
-.switcher-btn:focus-within .switcher-pencil {
-  opacity: 1;
 }
 
 .switcher-pencil:hover {
@@ -686,50 +594,6 @@ body.dragging-split {
   align-items: center;
 }
 
-.switcher-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  width: 360px;
-  height: 520px;
-  max-height: calc(100vh - 80px);
-  max-width: calc(100vw - 32px);
-  background: var(--bg-overlay);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  box-shadow: 0 16px 32px var(--shadow-lg);
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-}
-
-.switcher-popover.list-popover {
-  height: auto;
-  max-height: min(420px, calc(100vh - 80px));
-}
-
-.popover-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-/* New/Import/Export mix <button> and <label>; give them identical box metrics so they share a baseline. */
-.popover-head .sidebar-actions {
-  align-items: center;
-  gap: 14px;
-}
-
-.popover-head .sidebar-actions .link-btn {
-  display: inline-flex;
-  align-items: center;
-  margin: 0;
-  padding: 0;
-  line-height: calc(16px * var(--ui-scale));
-}
-
 .popover-new {
   padding: 6px;
 }
@@ -741,16 +605,6 @@ body.dragging-split {
 
 .popover-new-row .popover-new {
   flex: 1 1 0;
-}
-
-.switcher-popover .tree-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-
-.switcher-popover .nav-row {
-  width: 100%;
 }
 
 .menu {
@@ -993,17 +847,12 @@ body.dragging-split {
   background: var(--bg);
 }
 
-/* Side panels float at narrow window widths. In Requests,
+/* Side panels float at narrow window widths. While a request is open,
    make room for it so it cannot cover the editor or its footer actions. */
 @media (width < 1100px) {
   .app-body:has(> .side-panel-slot > :is(.variables-panel, .certs-panel))
     .mode:has(#request-panel) {
     padding-right: 320px;
-  }
-
-  .app-body:has(> .side-panel-slot > :is(.variables-panel, .certs-panel))
-    .mode:has(#request-panel) > .topbar {
-    margin-right: -320px;
   }
 }
 
@@ -2383,8 +2232,12 @@ button.unfilled-dot:hover {
 
 /* ---------- Testing: layout C ---------- */
 
-/* Columns follow the section's own width, not the window's, since a side panel can take 320px of it. */
+/* Columns follow the editor's own width, not the window's, since a side panel can take 320px of it. */
 .testing-mode {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   container: testing / inline-size;
 }
 
@@ -2392,85 +2245,11 @@ button.unfilled-dot:hover {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--nav-w, 240px) minmax(0, 1fr) 280px;
+  grid-template-columns: minmax(0, 1fr) 280px;
 }
 
 .runbook.no-last-run {
-  grid-template-columns: var(--nav-w, 240px) minmax(0, 1fr);
-}
-
-.runbook-nav {
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 16px 14px;
-  background: var(--bg-inset);
-  border-right: 1px solid var(--border-muted);
-}
-
-.runbook-nav[hidden] {
-  display: none;
-}
-
-.runbook-nav.collapsed {
-  align-items: center;
-  padding: 10px 4px;
-}
-
-.runbook.nav-collapsed,
-.flows-layout.nav-collapsed {
-  --nav-w: 40px;
-}
-
-.title-switcher-btn {
-  padding-right: 8px;
-}
-
-.runbook-nav-compact {
-  display: none;
-}
-
-.nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.nav-group-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  padding: 0 6px 4px;
-}
-
-.nav-group-head .sidebar-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-/* New/Import/Export mix <button> and <label>; give them identical box metrics so they share a baseline. */
-.nav-group-head .sidebar-actions .link-btn,
-.runbook-nav-compact .link-btn {
-  display: inline-flex;
-  align-items: center;
-  margin: 0;
-  padding: 0;
-  line-height: calc(16px * var(--ui-scale));
-}
-
-.nav-group-head .sidebar-actions .icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 16px;
-  padding: 0;
-  line-height: 1;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .nav-empty {
@@ -2507,11 +2286,6 @@ button.unfilled-dot:hover {
   white-space: nowrap;
 }
 
-.nav-row-count {
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-
 .run-row {
   font-size: var(--fs-sm);
 }
@@ -2533,12 +2307,6 @@ button.unfilled-dot:hover {
   display: flex;
   flex-direction: column;
   background: var(--bg);
-}
-
-.suite-doc.testing-empty {
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
 }
 
 .suite-head {
@@ -3010,7 +2778,7 @@ body.dragging-case {
 }
 
 .table-scroll .assertion-table {
-  min-width: 600px;
+  min-width: 580px;
   table-layout: fixed;
 }
 
@@ -3027,8 +2795,8 @@ body.dragging-case {
   container: checks / inline-size;
 }
 
-/* Too narrow for the table's 600px (plus its border): each check becomes a labelled two-column block. */
-@container checks (width < 602px) {
+/* Too narrow for the table's 580px (plus its border): each check becomes a labelled two-column block. */
+@container checks (width < 582px) {
   .assertions .table-scroll .assertion-table {
     display: block;
     min-width: 0;
@@ -3209,6 +2977,11 @@ details.case-try .call-detail {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.last-run-head .link-btn {
+  flex: none;
+  white-space: nowrap;
 }
 
 .last-run-big {
@@ -3395,14 +3168,10 @@ details.case-try .call-detail {
   flex-wrap: wrap;
 }
 
-@container testing (max-width: 1200px) {
+@container testing (max-width: 960px) {
   .runbook {
-    grid-template-columns: var(--nav-w, 240px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
-  }
-
-  .runbook > .runbook-nav {
-    grid-row: 1 / span 2;
   }
 
   .last-run {
@@ -3423,31 +3192,7 @@ details.case-try .call-detail {
   }
 }
 
-@container testing (max-width: 800px) {
-  .runbook,
-  .runbook.no-last-run {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-  }
-
-  .runbook-nav {
-    display: none;
-  }
-
-  .runbook-nav-compact {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 16px;
-    background: var(--bg-inset);
-    border-bottom: 1px solid var(--border-muted);
-  }
-
-  .runbook-nav-compact select {
-    flex: 1;
-    min-width: 0;
-  }
-
+@container testing (max-width: 620px) {
   .suite-head,
   .suite-steps {
     padding-left: 16px;
@@ -3502,7 +3247,7 @@ details.case-try .call-detail {
   grid-template-columns: minmax(0, 1fr);
 }
 
-@container testing (max-width: 1200px) {
+@container testing (max-width: 960px) {
   .last-run {
     max-height: 32vh;
   }
@@ -3813,7 +3558,7 @@ select:focus-visible,
   background: color-mix(in srgb, var(--guard) 24%, transparent);
 }
 
-/* In Requests the environment colour still fills the whole Send; text flips light/dark for contrast. */
+/* In a request the environment colour still fills the whole Send; text flips light/dark for contrast. */
 .url-row .send.guarded,
 .action-footer .send.guarded {
   background: var(--guard);
@@ -4024,15 +3769,12 @@ select:focus-visible,
 }
 
 /* WCAG 2.5.8: enlarge hit areas of small controls to >=24x24 without changing visible size. */
-.switcher-pencil,
 .tree-toggle,
 .tree-menu-btn,
-.segmented.small button,
-.nav-group-head .sidebar-actions .icon-btn {
+.segmented.small button {
   position: relative;
 }
 
-.switcher-pencil::after,
 .tree-menu-btn::after,
 .segmented.small button::after {
   content: "";
@@ -4044,12 +3786,6 @@ select:focus-visible,
   content: "";
   position: absolute;
   inset: -2px -4px;
-}
-
-.nav-group-head .sidebar-actions .icon-btn::after {
-  content: "";
-  position: absolute;
-  inset: -4px -2px;
 }
 
 .env-swatch::after {
@@ -4067,15 +3803,11 @@ select:focus-visible,
 .sheet-backdrop .sheet { animation: sheet-slide-in var(--dur-base, 160ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
 .sheet-backdrop[data-state="closing"] { pointer-events: none; animation: overlay-fade-out var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
 .sheet-backdrop[data-state="closing"] .sheet { animation: sheet-slide-out var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
-.switcher-popover { animation: pop-drop-in var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
-.switcher-popover[data-state="closing"] { pointer-events: none; animation: pop-drop-out var(--dur-fast, 100ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; }
 /* Ctrl+K is keyboard-summoned and used constantly, so it opens and closes instantly. */
 .modal-backdrop.quick-open-backdrop { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  .sheet-backdrop .sheet,
-  .switcher-popover { animation: overlay-fade-in var(--dur-fast, 100ms) linear both; }
-  .sheet-backdrop[data-state="closing"] .sheet,
-  .switcher-popover[data-state="closing"] { animation: overlay-fade-out var(--dur-fast, 100ms) linear both; }
+  .sheet-backdrop .sheet { animation: overlay-fade-in var(--dur-fast, 100ms) linear both; }
+  .sheet-backdrop[data-state="closing"] .sheet { animation: overlay-fade-out var(--dur-fast, 100ms) linear both; }
 }
 
 /* Environment picker: fixed-width trigger, searchable popover. */
@@ -4251,100 +3983,11 @@ select:focus-visible,
   }
 }
 
-/* ---------- Requests: collapsible collections sidebar ---------- */
-.requests-sidebar {
-  flex: none;
-  width: var(--side-w, 260px);
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-inset);
-  border-right: 1px solid var(--border-muted);
-}
-
-/* Narrow windows: it floats over the panes with a scrim instead of squeezing them. */
-.requests-sidebar.overlay {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 40;
-  border-right-color: var(--border);
-  box-shadow: 16px 0 32px var(--shadow-pop);
-}
-
 .side-scrim {
   position: absolute;
   inset: 0;
   z-index: 39;
   background: rgba(1, 4, 9, 0.45);
-}
-
-.requests-sidebar .side-head {
-  flex: none;
-  height: calc(44px * var(--ui-scale));
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px 0 10px;
-}
-
-.side-head-gap {
-  flex: 1;
-}
-
-.side-search {
-  flex: none;
-  height: calc(30px * var(--ui-scale));
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 10px 8px;
-  padding: 0 10px;
-  border-radius: var(--r-md);
-  background: var(--bg);
-  box-shadow: inset 0 0 0 1px var(--border);
-  color: var(--muted);
-}
-
-.side-search:focus-within {
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-
-.side-search input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: var(--text);
-  font-size: var(--fs-sm);
-}
-
-.side-search input:focus {
-  outline: none;
-  box-shadow: none;
-}
-
-.requests-sidebar .side-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 0 4px;
-}
-
-.side-note {
-  padding: 8px 10px;
-}
-
-.hist-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
 }
 
 .tree [role="treeitem"]:focus-visible {
@@ -4354,87 +3997,6 @@ select:focus-visible,
 
 .tree [role="treeitem"]:focus-visible > .tree-row {
   box-shadow: var(--focus-ring-inset);
-}
-
-.hist-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 2px 8px;
-  width: 100%;
-  padding: 5px 8px;
-  border: 0;
-  border-radius: var(--r-xs);
-  background: transparent;
-  color: var(--text);
-  font-size: var(--fs-sm);
-  text-align: left;
-  cursor: pointer;
-}
-
-.hist-row:hover {
-  background: var(--bg-hover);
-}
-
-.hist-row.current {
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-
-.hist-row .method {
-  flex: none;
-  width: auto;
-  min-width: 38px;
-}
-
-.hist-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hist-path {
-  grid-column: 2 / -1;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  color: var(--muted);
-  font: var(--fs-xs) var(--mono);
-}
-
-.hist-status {
-  flex: none;
-  font: 600 var(--fs-xs) var(--mono);
-}
-
-.hist-status.tone-ok { color: var(--ok); }
-.hist-status.tone-redirect { color: var(--redirect); }
-.hist-status.tone-warn { color: var(--warn); }
-.hist-status.tone-bad { color: var(--bad); }
-
-.hist-when {
-  flex: none;
-  min-width: 52px;
-  text-align: right;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-
-.requests-sidebar .side-foot {
-  flex: none;
-  display: flex;
-  gap: 8px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--border-muted);
-}
-
-.requests-sidebar .side-foot button {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
 }
 
 /* Editors in the flat panes share the pane's ground instead of the darker inset. */
@@ -4620,18 +4182,13 @@ select:focus-visible,
   font-size: var(--fs-xs);
 }
 
-/* ---------- Resizable left sidebars (Requests, Testing, Flows, Tools) ---------- */
-.runbook,
-.tools-layout {
-  position: relative;
-}
-
+/* ---------- The resizable sidebar of the Library ---------- */
 /* A 7px hit area on the sidebar's right edge; the 1px line shows on hover and focus. */
 .nav-resize {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(var(--nav-w, 240px) - 3px);
+  left: calc(var(--side-w, 264px) - 3px);
   width: 7px;
   z-index: 5;
   cursor: col-resize;
@@ -4658,30 +4215,7 @@ body.dragging-split .nav-resize::after {
   outline: none;
 }
 
-.requests-nav-resize {
-  left: calc(var(--side-w, 260px) - 3px);
-}
-
 /* No easing while the handle is being dragged. */
 body.dragging-split .side-slot {
   transition: none;
-}
-
-/* The sidebars are hidden or full width in narrow windows, so there is nothing to drag. */
-@media (max-width: 1000px) {
-  .flows-layout > .nav-resize {
-    display: none;
-  }
-}
-
-@media (max-width: 1099px) {
-  .tools-layout > .nav-resize {
-    display: none;
-  }
-}
-
-@container testing (max-width: 800px) {
-  .runbook > .nav-resize {
-    display: none;
-  }
 }

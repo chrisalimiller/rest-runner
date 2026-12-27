@@ -2,7 +2,7 @@
 
 Scripts are short JavaScript programs that run **before a request is sent** (pre-request) or **after its response arrives** (post-response). They can set variables, read the response, and record pass/fail checks. They are available:
 
-- on every request in Requests mode (the **Scripts** section), including each row of a [CSV batch run](batch-runs.md);
+- on every request (the **Scripts** section), including each row of a [CSV batch run](batch-runs.md);
 - on every [test case](testing.md) (the **Pre-request** and **Post-response** tabs).
 
 The same `rr` API is used everywhere.
@@ -24,14 +24,14 @@ The same `rr` API is used everywhere.
 
 | Where | Order |
 | --- | --- |
-| **Send** in Requests mode | pre-request script → placeholders filled → request sent → post-response script |
+| **Send** on a request | pre-request script → placeholders filled → request sent → post-response script |
 | **Each row of a CSV batch** | the same sequence, once per row |
 | **A test case** | request's pre-request script, then the case's pre-request script (as one script) → request sent → request's post-response script, then the case's post-response script (as one script) → assertions → status check |
 
 Details that matter:
 
 - The pre-request script runs **before** placeholders are filled, so a variable it sets with `rr.vars.set()` can be used as `{{name}}` in the same request.
-- If the pre-request script **throws** (or times out), the request is **not sent**. In Requests mode the response pane says so and links to the script output. In a batch the row shows as not sent and fails. In Testing the case fails.
+- If the pre-request script **throws** (or times out), the request is **not sent**. For a single send the response pane says so and links to the script output. In a batch the row shows as not sent and fails. In a suite the case fails.
 - The post-response script runs only if a **response** came back. A 404 or 500 is a response, so the script runs. A connection error is not, so it does not (the call's notes say so).
 - A script cannot change the request. `rr.request` is a read-only copy. The way a script affects the request is by setting variables that the request uses as `{{placeholders}}`.
 - In a test case, the request's own scripts and the case's scripts run together as one script, request first. Each part sits in its own `{ … }` block, so `const` and `let` names in one do not clash with the other, and are not visible to the other. (Share data between them with `rr.vars.set()` and `rr.vars.get()`.)
@@ -63,7 +63,7 @@ Variables are **strings**. Run variables are what scripts set. `rr.vars` also re
 
 Because values are strings, convert when you need numbers: `Number(rr.vars.get("count"))`.
 
-When the request is prepared, `{{name}}` is looked up with this priority (later wins): **environment, then CSV row, then run variables**. The one exception is covered under [scoping](#csv-batch-runs-in-requests-mode).
+When the request is prepared, `{{name}}` is looked up with this priority (later wins): **environment, then CSV row, then run variables**. The one exception is covered under [scoping](#csv-batch-runs).
 
 ## Other values
 
@@ -72,7 +72,7 @@ When the request is prepared, `{{name}}` is looked up with this priority (later 
 | `rr.data` | The current CSV row as an object of strings, for example `rr.data.username`. Read-only. `{}` when there is no CSV (single sends, suites without data). |
 | `rr.env` | The selected environment's enabled variables as an object. Read-only. `{}` when no environment is selected. |
 | `rr.iteration` | The 0-based number of the current iteration. For a single send it is `0`. For a batch it is the 0-based CSV row. For a suite run it counts through every repeat and every CSV row. |
-| `rr.caseName` | The test case's name in Testing, or the request's name in Requests mode. |
+| `rr.caseName` | The test case's name in a suite, else the request's name. |
 
 `rr.data`, `rr.env`, `rr.request` and `rr.response` are frozen: assigning to their properties throws an error (`Cannot add property x, object is not extensible`, or `Cannot assign to read only property`).
 
@@ -123,9 +123,9 @@ rr.test("Status is 200", () => {
 
 Where checks show up:
 
-- **Requests mode, single send:** the **Scripts** tab of the response, with a pass or fail mark per check. The tab turns red if any fail.
+- **Single send:** the **Scripts** tab of the response, with a pass or fail mark per check. The tab turns red if any fail.
 - **CSV batch:** the call's **Scripts** tab in the run explorer, in the call's notes, and in the `script_tests` column of the CSV report. A row with a failed check is counted as failed.
-- **Testing:** each `rr.test` is a check of the case, listed with the assertions. The case passes only if all checks pass.
+- **Test case:** each `rr.test` is a check of the case, listed with the assertions. The case passes only if all checks pass.
 
 ### Matchers
 
@@ -159,7 +159,7 @@ A matcher called **outside** `rr.test` that fails throws straight out of the scr
 console.log("status", rr.response.status, rr.response.json());
 ```
 
-Where the output shows: the **Scripts** tab (single send), the call detail (batch and test runs), the HTML reports, and the `script_log` (batch) or `script_output` (Testing) column of the CSV reports. Lines are labelled `[pre]` or `[post]` in the CSV.
+Where the output shows: the **Scripts** tab (single send), the call detail (batch and test runs), the HTML reports, and the `script_log` (batch) or `script_output` (suites) column of the CSV reports. Lines are labelled `[pre]` or `[post]` in the CSV.
 
 ## Errors, timeouts and limits
 
@@ -170,10 +170,10 @@ Where the output shows: the **Scripts** tab (single send), the call detail (batc
 
   | Where | Limit |
   | --- | --- |
-  | Requests mode (single send and CSV batch) | 5000 ms, fixed |
+  | Requests (single send and CSV batch) | 5000 ms, fixed |
   | A test case | The suite's **Script time limit (ms)** under **Run settings & data** (default 5000, minimum 100). Applies to each script run, and **Try case** uses it too. |
 
-- **Stop.** In Requests mode, pressing Stop while the post-response script is running keeps the response that already arrived. The script's checks and variables are missing, and a note says it did not finish. It does not count as a script failure.
+- **Stop.** On a request, pressing Stop while the post-response script is running keeps the response that already arrived. The script's checks and variables are missing, and a note says it did not finish. It does not count as a script failure.
 - **Fresh each time.** Each run of a script starts with a new scope. Do not rely on globals surviving from one run to the next. Use variables.
 - **Isolation.** Each invocation runs in a fresh QuickJS WebAssembly runtime in a background worker. Network, browser storage, native app APIs, workers and module loading are unavailable. Standard JavaScript built-ins (`JSON`, `Math`, `Date`, `RegExp`, `Array`, `String`, `Number`, …) are available, but browser-specific globals are not. If the runtime cannot start, the script fails without running.
 - **Resource limits.** Each invocation has a 16 MiB JavaScript heap and a 1 MiB serialized output limit. Exceeding a limit fails the script and discards its changes. The time limit includes worker and runtime startup.
@@ -183,15 +183,16 @@ Where the output shows: the **Scripts** tab (single send), the call detail (batc
 
 Where variables live, and how long, depends on where the script runs.
 
-### Single sends in Requests mode
+### Single sends
 
 - **Script variables are global and persistent.** Every request shares one set. A variable set by one request's script can be used by any other request, and is saved between launches of the app.
+- **Send again** and the re-run of a CSV run on the Runs page use them too, with the values they have when you press the button.
 - They are listed under the script editor (**Script variables**). **Clear** forgets all of them.
 - A send applies only the names its scripts set or unset. Sends that overlap keep each other's variables, and when two change the same name the last to finish wins. A change you make by hand (editing, **Clear**, **Clear all** or **Undo**) while a send is in flight wins over that send. The **script variables afterwards** shown under a response are that send's own view.
 - They are also used for the resolved URL, the placeholder check and the preview, in addition to environment values.
 - Priority for `{{name}}`: environment, then script variables.
 
-### CSV batch runs in Requests mode
+### CSV batch runs
 
 - Each row's scripts start with a **copy** of the script variables as they were when the run began (for example, a token from an earlier login send).
 - A row's changes belong to that row only. Rows do not see each other's variables, even when rows run at the same time, and the batch does not write anything back to the saved script variables.
@@ -199,9 +200,9 @@ Where variables live, and how long, depends on where the script runs.
 - Priority for `{{name}}` in a row: environment, then the CSV row, then script variables, with one exception: a **leftover** script variable (from before the run) with the same name as a CSV column is dropped at the start of the row, so the CSV column wins. A variable the row's own script sets with that name still overrides the CSV.
 - A row fails if the request fails (connection error, or 4xx/5xx when that option is on) **or** its script errors **or** one of its checks fails.
 
-### Testing
+### Suites
 
-- Run variables **start empty for every iteration** (each CSV row, and each repeat). Variables set in Requests mode are not visible here.
+- Run variables **start empty for every iteration** (each CSV row, and each repeat). Variables set by a request tab are not visible here.
 - **Sequential** and **Iterations in parallel**: the cases of one iteration run in order and share one set of variables, so a value set in case 1 is available as `{{name}}` (and `rr.vars.get`) in case 2. Different iterations never see each other's variables, even in parallel.
 - **Cases in parallel**: each case starts with an empty set, so cases cannot pass values to each other.
 - **Try case** (one case on its own) starts empty too, and uses the first CSV row as its `rr.data`. Values set by earlier cases are not available.
@@ -289,4 +290,4 @@ console.log("Using", rr.env.baseUrl, "or", rr.vars.get("baseUrl"));
   - Post-response: *Status is 200*, *Response time under 500 ms*, *JSON field has a value*, *Save a JSON field to a variable*, *Header contains*, *Log the response*.
   - Pre-request: *Set a variable*, *Use a CSV value*, *Random number*.
   - Both: *Read a variable*.
-- **Passes on (Testing):** under a case, the app lists the variables its scripts set, read from the code without running it. It finds calls like `rr.vars.set("token", …)` with a literal name. Calls with a computed name, calls in comments, and repeats of the same name are skipped. The same detection feeds the "From scripts" group in the [batch placeholder check](batch-runs.md#the-placeholder-check).
+- **Passes on (suites):** under a case, the app lists the variables its scripts set, read from the code without running it. It finds calls like `rr.vars.set("token", …)` with a literal name. Calls with a computed name, calls in comments, and repeats of the same name are skipped. The same detection feeds the "From scripts" group in the [batch placeholder check](batch-runs.md#the-placeholder-check).

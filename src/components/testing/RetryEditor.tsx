@@ -13,7 +13,7 @@ export function NumberField({ label, value, onChange, min = 0, suffix }: { label
   );
 }
 
-/** Retry settings for a Run step in Flows or a test case in Testing. */
+/** Retry settings for a Run step of a flow or a test case. */
 export function RetryEditor({ retry, onChange, what = "step" }: { retry: RetrySettings; onChange: (r: RetrySettings) => void; what?: "step" | "case" }) {
   return (
     <fieldset className="flow-fieldset">

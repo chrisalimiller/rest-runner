@@ -77,6 +77,8 @@ test("R04-U19: the property path and the suite description show in full at 1280"
   await app.open(seed);
   await run(app.root);
   await app.shot("R04-U19");
+  // In the default window each check is one row of a table, also beside the sidebar and the last run.
+  await expect(app.root.locator(".assertion-table thead")).toBeVisible();
   const property = app.root.getByRole("textbox", { name: "Property" });
   await expect(property).toHaveValue("$.args.name");
   expect(await whole(property)).toBe(true);
@@ -94,31 +96,24 @@ test("R21: a run in the list says what its counts are", async ({ app, api }) => 
   answers(api);
   await app.open(seed);
   await run(app.root);
-  const row = app.root.getByRole("navigation", { name: "Suites and test runs" }).locator(".run-row");
-  await app.shot("R21");
+  await app.root.getByRole("button", { name: "Earlier runs" }).click();
+  const row = app.root.locator(".run-row");
   await expect(row).toContainText("4 passed");
+  await app.shot("R21");
   await expect(row).toContainText("2 failed");
   await expect(row.locator("svg")).toHaveCount(2);
+  // The list is wider than the panel it opens from, which must not cut it off.
+  await expect(row).toBeInViewport({ ratio: 1 });
 });
 
 for (const theme of ["dark", "light"] as const) {
-  test(`R26-R24-U37: with a suite there, the empty screen says to select one (${theme})`, async ({ app }) => {
-    await app.open({ section: "testing", suites: [echo], theme });
-    await app.shot(`R26-R24-U37-${theme}`);
-    const heading = app.root.getByRole("heading", { name: "Select a suite" });
-    await expect(heading).toBeVisible();
-    await expect(app.root.locator("main").getByRole("button", { name: "New suite" })).toHaveClass("secondary");
-    const box = (await heading.boundingBox())!;
-    const nav = (await app.root.getByRole("navigation", { name: "Suites and test runs" }).boundingBox())!;
-    expect(Math.abs(box.x + box.width / 2 - (nav.x + nav.width + 1280) / 2)).toBeLessThan(2);
-  });
-
-  test(`R25-U21: Create a test suite is not the colour of sending (${theme})`, async ({ app }) => {
-    await app.open({ section: "testing", theme });
+  test(`R25-U21: New is not the colour of sending, and makes a suite (${theme})`, async ({ app }) => {
+    await app.open({ theme });
     await app.shot(`R25-U21-${theme}`);
-    const create = app.root.getByRole("button", { name: "Create a test suite" });
-    await expect(create).toHaveClass("secondary");
+    const create = app.sidebar.getByRole("button", { name: "New", exact: true });
+    await expect(create).toHaveClass(/^secondary/);
     await create.click();
+    await app.page.getByRole("menuitem", { name: "Suite", exact: true }).click();
     await expect(app.root.getByRole("textbox", { name: "Suite name" })).toBeVisible();
   });
 }
@@ -165,21 +160,16 @@ test("R23-U20: a flow step's checks speak of the step, a case's of the case", as
 const reaches = async (page: Page, targets: Locator[]) => {
   for (const target of targets) {
     await expect(target).toBeVisible();
+    await target.scrollIntoViewIfNeeded();
     expect(await misses(target), `${await target.getAttribute("aria-label")} ${await target.textContent()} at ${page.viewportSize()!.width}px`).toBe(0);
   }
 };
 
-test("R08-U33: the list's actions and Remove assertion are 24px targets that do not overlap", async ({ app }) => {
+test("R08-U33: the sidebar's actions and Remove assertion are 24px targets that do not overlap", async ({ app }) => {
   await app.open(seed);
-  const nav = app.root.getByRole("navigation", { name: "Suites and test runs" });
-  await reaches(app.page, [
-    nav.getByRole("button", { name: "New", exact: true }),
-    nav.getByRole("button", { name: "Import" }),
-    nav.getByRole("button", { name: "Export" }),
-    nav.getByRole("button", { name: "Hide the list" }),
-    ...(await app.root.getByRole("button", { name: "Remove assertion" }).all()),
-  ]);
+  const actions = ["New", "Import", "Library menu"].map((name) => app.sidebar.getByRole("button", { name, exact: true }));
+  await reaches(app.page, [...actions, app.page.locator(".sb-sidebar"), ...(await app.root.getByRole("button", { name: "Remove assertion" }).all())]);
   await app.page.setViewportSize({ width: 800, height: 700 });
-  const compact = app.root.locator(".runbook-nav-compact");
-  await reaches(app.page, [compact.getByRole("button", { name: "New" }), compact.getByRole("button", { name: "Import" })]);
+  await app.showSidebar();
+  await reaches(app.page, actions);
 });

@@ -40,14 +40,20 @@ export class Api {
 
 /** The app in one browser session. */
 export class App {
+  /** The tab of each kind that was on screen last. */
+  private readonly lastTab = new Map<string, string>();
   constructor(
     readonly page: Page,
     private readonly shots: string,
   ) {}
 
-  /** The section on screen. The others stay mounted but hidden, so look for controls in here. */
+  /** The top bar and the page on screen, without the side panels, the status bar and the dialogs of the window. */
   get root() {
-    return this.page.locator(".root-section:not([hidden])");
+    return this.page.locator(".root-sections");
+  }
+  /** The tree of saved items at the left of the Library. */
+  get sidebar() {
+    return this.page.getByRole("complementary", { name: "Library" });
   }
   /** Replaces what is stored, then starts the app. */
   async open(seed: Seed = {}) {
@@ -63,8 +69,79 @@ export class App {
     await this.page.goto(`${APP}/`);
     await expect(this.root).toBeVisible();
   }
+  async goTo(name: "Library" | "Runs") {
+    await this.page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  }
+  /** The tab of a request, a suite, a flow or a tool in the Library: the one that was on screen last, else one that is open, else the first saved one. */
   async section(name: "Requests" | "Testing" | "Flows" | "Tools") {
-    await this.page.locator("footer").getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    await this.goTo("Library");
+    const tabs = this.page.getByRole("tablist", { name: "Open tabs" });
+    const kindOf = (id: string) => (id.includes(":") ? id.split(":")[0] : "request");
+    const here = (await tabs.count()) > 0 ? await tabs.locator('[data-tab-id]:has([aria-selected="true"]), [data-tab-id][aria-selected="true"]').first().getAttribute("data-tab-id") : null;
+    if (here) this.lastTab.set(kindOf(here), here);
+    const kind = { Requests: "request", Testing: "suite", Flows: "flow", Tools: "tool" }[name];
+    const editors = { request: ".requests-main", suite: ".testing-mode", flow: ".flows-layout", tool: ".tools-layout" };
+    const editor = this.page.locator(editors[kind as keyof typeof editors]);
+    // One of them is always there, once the page is.
+    await expect(this.page.locator(Object.values(editors).join(", ")).filter({ visible: true }).first()).toBeVisible();
+    if (await editor.first().isVisible()) return;
+    // In a narrow window the open sidebar lies over the tabs.
+    const scrim = this.page.locator(".side-scrim");
+    if (await scrim.isVisible()) {
+      await this.page.keyboard.press("Control+b");
+      await expect(scrim).toHaveCount(0);
+    }
+    const last = tabs.locator(`[data-tab-id="${this.lastTab.get(kind)}"]`);
+    const tab = (await last.count()) > 0 ? last : tabs.locator(kind === "request" ? '[data-tab-id]:not([data-tab-id*=":"])' : `[data-tab-id^="${kind}:"]`).first();
+    if ((await tabs.count()) > 0 && (await tab.count()) > 0) await tab.click();
+    else if (kind === "request") await this.page.keyboard.press("Control+t");
+    else {
+      const shown = await this.sidebar.isVisible();
+      await this.showSidebar();
+      const row = this.sidebar.locator(`[data-kind="${kind}"] .tree-main`).first();
+      // Nothing of this kind is saved. Checks that only want to leave the editor get the other page.
+      if ((await row.count()) === 0) {
+        if (!shown) await this.page.keyboard.press("Control+b");
+        return this.goTo("Runs");
+      }
+      await row.click();
+    }
+    await expect(editor.first()).toBeVisible();
+  }
+  async showSidebar() {
+    await this.goTo("Library");
+    if (!(await this.sidebar.isVisible())) await this.page.keyboard.press("Control+b");
+    await expect(this.sidebar).toBeVisible();
+  }
+  /** Opens a saved item with a click on its row in the sidebar. */
+  async openItem(name: string | RegExp) {
+    await this.showSidebar();
+    await this.sidebar.locator(".tree-main").filter({ hasText: name }).first().click();
+  }
+  /** Imports a file with the button of the sidebar and what the dialog suggests. Returns the dialog, which shows the summary. */
+  async importFile(name: string, content: object) {
+    await this.showSidebar();
+    await this.sidebar.getByRole("button", { name: "Import", exact: true }).click();
+    const dialog = this.page.getByRole("dialog", { name: "Import" });
+    await dialog.locator("input[type=file]").setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(content)) });
+    await dialog.getByRole("button", { name: "Review" }).click();
+    await dialog.getByRole("button", { name: /^Import \d/ }).click();
+    await expect(dialog.getByRole("heading", { name: "Import finished" })).toBeVisible();
+    return dialog;
+  }
+  /** The sent requests in Quick open: the newest six, or the best six for `query`. Esc closes it. */
+  async history(query = "") {
+    const search = this.page.getByRole("dialog", { name: "Quick open" }).getByRole("combobox", { name: "Search" });
+    if (!(await search.isVisible())) await this.page.keyboard.press("Control+k");
+    await search.fill(query);
+    return this.page.getByRole("group", { name: "History" }).getByRole("option");
+  }
+  /** The saved runs of the suite or flow on screen, in the list of "Earlier runs". Esc closes it. */
+  async earlierRuns() {
+    const list = this.root.getByRole("dialog", { name: "Earlier runs" });
+    if (!(await list.isVisible())) await this.root.getByRole("button", { name: "Earlier runs" }).click();
+    await expect(list).toBeVisible();
+    return list.locator(".run-row");
   }
   /** Runs a command from Quick open. */
   async command(name: string) {

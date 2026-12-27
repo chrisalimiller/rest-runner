@@ -53,7 +53,7 @@ export function writeWorkspace({ environments, sheets, ...items }: Workspace & {
   const before = loadEnvironments();
   const collections = maskAnswers(items.collections);
   requireReadKeychain(before, environments);
-  const { stored } = libraryStore.update((now) => ({ ...now, ...items, collections }), { also: () => replaceEnvironments(environments, before) });
+  const { stored } = libraryStore.update((now) => ({ ...now, ...items, projects: items.projects ?? now.projects, collections }), { also: () => replaceEnvironments(environments, before) });
   if (stored && sheets?.size) void landFileSheets(sheets).catch((e) => console.error("The rows of an import could not be added", e));
   return stored;
 }

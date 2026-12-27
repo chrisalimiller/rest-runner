@@ -7,7 +7,7 @@ import { API, request } from "../data";
 async function openRequest(page: Page, name: string) {
   await expect(page.locator(".side-scrim")).toHaveCount(0);
   await page.locator(".sb-sidebar").click();
-  await page.locator(".requests-sidebar .tree-main").filter({ hasText: name }).first().click();
+  await page.locator(".library-sidebar .tree-main").filter({ hasText: name }).first().click();
 }
 
 /** Switches to the response where there is a switch. Older versions show both panes. */
@@ -36,9 +36,7 @@ for (const size of [{ width: 900, height: 600 }, { width: 1000, height: 700 }]) 
       const def = request("old", `${API}/local/old`, { name: "Old send" });
       const response = { status: 200, statusText: "OK", headers: [], body: "{}", durationMs: 12, sizeBytes: 2 };
       await app.open({ more: { history: [{ id: "old", method: "GET", url: def.url, def, status: 200, sentAt: new Date().toISOString(), durationMs: 12, response }] } });
-      await app.page.locator(".sb-sidebar").click();
-      await app.root.getByRole("tab", { name: "History", exact: true }).click();
-      await app.root.locator(".hist-row").click();
+      await (await app.history()).click();
       await expect(app.page.locator(".side-scrim")).toHaveCount(0);
       await app.shot(shot("history"));
       await expect(app.root.locator(".hero-code")).toBeVisible();
@@ -57,7 +55,8 @@ for (const size of [{ width: 900, height: 600 }, { width: 1000, height: 700 }]) 
       await app.open();
       await showResponse(app.page);
       await app.page.locator(".sb-sidebar").click();
-      await app.root.getByRole("button", { name: "+ New request" }).click();
+      await app.sidebar.getByRole("button", { name: "New", exact: true }).click();
+      await app.page.getByRole("menuitem", { name: "Request", exact: true }).click();
       await expect(app.root.getByRole("textbox", { name: "URL" })).toBeVisible();
     });
 

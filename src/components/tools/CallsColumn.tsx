@@ -177,11 +177,11 @@ function CallCard({ stepOf, tool, call, findRequest, result, onChange, onFillIn,
         </button>
       </div>
       {line ? (
-        <button type="button" className="call-request mono" onClick={() => onOpenRequest(call.requestId)} title="Open this request in Requests">
+        <button type="button" className="call-request mono" onClick={() => onOpenRequest(call.requestId)} title="Open this request">
           <span className={`method m-${line.method.toLowerCase()}`}>{line.method}</span> {line.path}
         </button>
       ) : (
-        <p className="call-request tone-bad small">Request missing. It was deleted from Requests.</p>
+        <p className="call-request tone-bad small">Request missing. It was deleted from the library.</p>
       )}
       {needs && needs.length > 0 && (
         <dl className="call-io">

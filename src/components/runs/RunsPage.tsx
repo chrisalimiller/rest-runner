@@ -26,7 +26,6 @@ import { openUpdateDialog } from "../../lib/updateDialog";
 import { preventRepeatedButtonActivation, useProductionConfirm } from "../shell/ConfirmProductionDialog";
 import { AlertIcon, CloseIcon, PinIcon, SearchIcon } from "../shell/Icons";
 import { useToast } from "../shell/Toast";
-import { TopBar } from "../shell/TopBar";
 import { useEnvironments } from "../useEnvironments";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
 import { RunCompareView } from "./RunCompareView";
@@ -53,11 +52,15 @@ const KIND_FILTERS = new Set<RunsFilter>(["send", "csv", "suite", "flow", "looku
 const SCAN_TARGET = 50;
 const SCAN_BATCH = 200;
 
+/** What a run can be opened from: the item it ran, a flow run on its canvas, or a send as it was sent. */
+export type OpenTarget = { kind: "request" | "suite" | "flow" | "tool" | "flow-run" | "send"; id: string };
+
 export interface RunsPageProps {
   active: boolean;
-  onQuickOpen: () => void;
+  /** A run another page or quick open asked for. The nonce makes the same run asked twice count twice. */
+  openRun?: { id: string; nonce: number } | null;
   onEditEnvironments?: (varId?: string) => void;
-  onOpenItem?: (target: { kind: "request" | "suite" | "flow" | "tool" | "flow-run"; id: string }) => void;
+  onOpenItem?: (target: OpenTarget) => void;
 }
 
 function matchesFilter(run: StoredRun, filter: RunsFilter): boolean {
@@ -88,9 +91,8 @@ function isQuotaMessage(e: unknown): boolean {
 
 /**
  * The Runs page: one list for sends, CSV runs, suites, flows and lookups from the last 30 days.
- * Keeps no dependencies on the four legacy section containers.
  */
-export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }: RunsPageProps) {
+export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: RunsPageProps) {
   const { environments, readEnvironments, storeEnvironments } = useEnvironments();
   const envId = useActiveEnvironmentId();
   const toast = useToast();
@@ -543,6 +545,18 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
     }
   };
 
+  /** One that is going on is shown in the list; a saved one opens its report, also when the list has not loaded it. */
+  const showRun = async (id: string) => {
+    setSubview(null);
+    setFilter("all");
+    setQuery("");
+    setSelectedId(id);
+    if (!getLiveRuns().some((r) => r.id === id && r.running)) await handleOpenOtherRun(id);
+  };
+  useEffect(() => {
+    if (openRun) void showRun(openRun.id);
+  }, [openRun]);
+
   const onFilterBarKeyDown = (e: React.KeyboardEvent) => {
     const buttons = [...(filterBarRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
     const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -574,16 +588,6 @@ export function RunsPage({ active, onQuickOpen, onEditEnvironments, onOpenItem }
 
   return (
     <div className="mode runs-mode" onKeyDownCapture={preventRepeatedButtonActivation}>
-      <TopBar
-        mode="runs"
-        onQuickOpen={onQuickOpen}
-        searchPlaceholder="Jump to anything, or type > for a command"
-        environments={environments}
-        activeEnvId={envId}
-        onEnvChange={setActiveEnvironmentId}
-        onEditEnvironments={onEditEnvironments ?? (() => {})}
-      />
-
       {subview ? (
         subview.kind === "compare" ? (
           <RunCompareView

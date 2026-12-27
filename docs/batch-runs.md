@@ -88,7 +88,7 @@ The run explorer shows one column per capture, and both reports carry them (see 
 
 ### Scripts in a batch
 
-If the request has scripts they run for every row. See [Scripting](scripting.md#csv-batch-runs-in-requests-mode). In short: `rr.data` is the row, `rr.iteration` is the 0-based row number, each row starts with its own copy of the script variables, and a row fails if its script errors or one of its `rr.test` checks fails. If the pre-request script fails the row is shown as not sent.
+If the request has scripts they run for every row. See [Scripting](scripting.md#csv-batch-runs). In short: `rr.data` is the row, `rr.iteration` is the 0-based row number, each row starts with its own copy of the script variables, and a row fails if its script errors or one of its `rr.test` checks fails. If the pre-request script fails the row is shown as not sent.
 
 ## Exporting a batch as a script
 
@@ -191,4 +191,4 @@ Both exports open the native Save dialog in the app (in a plain browser they dow
 
 It is written with a UTF-8 byte-order mark so Excel opens it correctly. Environment values are not copied into the `var:` columns, so tokens do not end up in reports through them (a token that appears in a request header or body still does).
 
-Spreadsheet-safe CSV exports, including reports from Testing and Flows and exported runners, prefix formula-like text with an apostrophe. This can change literal text when the CSV is read by other tools.
+Spreadsheet-safe CSV exports, including reports of suites and flows and exported runners, prefix formula-like text with an apostrophe. This can change literal text when the CSV is read by other tools.

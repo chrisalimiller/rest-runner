@@ -1,6 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { onRunsRemoved } from "../../lib/runs/runStore";
 import { useToast } from "./Toast";
+
+/** The runs whose delete can still be undone. Outside React, so a page opened meanwhile leaves them out too. */
+let hidden: ReadonlySet<string> = new Set();
+const listeners = new Set<() => void>();
+function change(edit: (ids: Set<string>) => void) {
+  const next = new Set(hidden);
+  edit(next);
+  hidden = next;
+  for (const l of [...listeners]) l();
+}
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+};
 
 /**
  * Deleting a saved run (kept in IndexedDB) with Undo: the run is hidden at once and only
@@ -9,19 +23,14 @@ import { useToast } from "./Toast";
  */
 export function useDeferredDelete(remove: (id: string) => Promise<void>, refresh: () => void) {
   const toast = useToast();
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const ids = useSyncExternalStore(subscribe, () => hidden);
 
   useEffect(() => onRunsRemoved(refresh), [refresh]);
 
   const request = useCallback(
     (id: string, message: string) => {
-      setHidden((s) => new Set(s).add(id));
-      const settle = () =>
-        setHidden((s) => {
-          const next = new Set(s);
-          next.delete(id);
-          return next;
-        });
+      change((s) => s.add(id));
+      const settle = () => change((s) => s.delete(id));
       toast.show({
         message,
         onUndo: settle,
@@ -35,5 +44,5 @@ export function useDeferredDelete(remove: (id: string) => Promise<void>, refresh
     [toast, remove, refresh],
   );
 
-  return { hidden, request };
+  return { hidden: ids, request };
 }

@@ -10,7 +10,7 @@ export function setPendingWrites(store: (() => boolean) | null): void {
   flush = store;
 }
 
-export const UNSAVED_FIRST = "unsaved changes in Requests must be stored first. Freeing space will help";
+export const UNSAVED_FIRST = "unsaved changes to requests must be stored first. Freeing space will help";
 
 export const UNSAVED_ENVIRONMENTS = "Could not start: Environments could not be saved. Free some storage space and try again.";
 

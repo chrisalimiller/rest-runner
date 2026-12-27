@@ -127,6 +127,8 @@ export const DEFAULT_SUITE_OPTIONS: SuiteRunOptions = {
 
 export interface TestSuite {
   id: string;
+  /** The project it lives in. The library store sees to it that every saved item has one that exists. */
+  projectId?: string;
   name: string;
   description: string;
   cases: TestCase[];

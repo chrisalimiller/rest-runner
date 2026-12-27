@@ -425,6 +425,7 @@ function rerunFixture(kind: RunKind, mode: string, n: number) {
   const node = { ...newNode("run-request"), type: "run-request" as const, retry: { times: 0, delayMs: 0 }, requestId: old.id };
   const linkedFlow = { ...flow, nodes: [...flow.nodes, node], edges: [newEdge(flow.nodes[0].id, "next", node.id)] };
   const state: LibraryState = {
+    projects: [{ id: "project", name: "Project" }],
     collections: mode === "missing dependency" || (deleted && (kind === "send" || isCsv)) ? [] : [{ id: "collection", name: "Collection", items: [
       { id: old.id, kind: "request", request: deleted ? old : live, examples: [] },
     ] }],

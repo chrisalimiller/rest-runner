@@ -17,9 +17,9 @@ describe("nameFromVisible", () => {
 });
 
 describe("quick open listbox", () => {
-  const ctx = { section: "requests", environments: [], activeEnvId: null, theme: "system", density: "default", actions: {} } as never;
+  const ctx = { page: "library", showsRequest: true, environments: [], activeEnvId: null, theme: "system", density: "default", actions: {} } as never;
   const commands = [{ id: "c", title: "A command", keywords: "", group: "View", enabled: () => true, run: noop }] as never;
-  const html = renderToStaticMarkup(<QuickOpen mode="requests" commands={commands} ctx={ctx} onClose={noop} onPick={noop} onClearHistory={noop} />);
+  const html = renderToStaticMarkup(<QuickOpen commands={commands} ctx={ctx} onClose={noop} onPick={noop} onClearHistory={noop} />);
   const list = html.slice(html.indexOf('role="listbox"'), html.indexOf('class="quick-open-foot'));
 
   it("holds only groups of options; headings are hidden from assistive tech", () => {

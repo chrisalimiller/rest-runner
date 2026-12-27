@@ -158,7 +158,7 @@ export function AddRequestFlyout({ anchor, counts, onAdd, onClose }: Props) {
       <ul ref={list} id={`${FLYOUT_ID}-list`} className="add-request-list" role="listbox" aria-label="Saved requests">
         {shown.length === 0 && (
           <li className="add-request-none muted small" role="presentation">
-            {all.length === 0 ? "No saved requests yet. Save requests in the Requests section first." : `No saved request matches "${query.trim()}".`}
+            {all.length === 0 ? "No saved requests yet. Save requests in the Library first." : `No saved request matches "${query.trim()}".`}
           </li>
         )}
         {shown.map((o, i) => {

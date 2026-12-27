@@ -2,6 +2,7 @@ import { cleanCollections, locate, newCollection, newFolder, type Collection, ty
 import { completeRequest } from "../defaults";
 import type { Flow } from "../flows/types";
 import { newId } from "../ids";
+import { withoutHome } from "./projects";
 import { migrateCase, requestFinder, type FindRequest } from "../testing/caseRequest";
 import { differingParts, sameRequest } from "../testing/requestSame";
 import { isWholeCase, type ImportedSuite } from "../testing/suites";
@@ -250,11 +251,12 @@ export function linkImportedFlow(flow: Flow, ids: FileIds): Flow {
 
 export const linkImportedTool = (tool: Tool, ids: FileIds): Tool => ({ ...tool, calls: tool.calls.map((c) => ({ ...c, requestId: ids.requests.get(c.requestId) ?? c.requestId })) });
 
-export function mergeById<T extends { id: string }>(current: T[], incoming: T[]): { list: T[]; added: number; replaced: number } {
+/** By id. A new item has no project of its own yet, whatever its file says: the library store gives it one. */
+export function mergeById<T extends { id: string; projectId?: string }>(current: T[], incoming: T[]): { list: T[]; added: number; replaced: number } {
   const list = [...current];
   let added = 0;
   let replaced = 0;
-  for (const item of incoming) {
+  for (const item of incoming.map(withoutHome)) {
     const i = list.findIndex((x) => x.id === item.id);
     if (i === -1) {
       list.push(item);

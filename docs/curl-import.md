@@ -7,7 +7,7 @@ Paste a `curl` command and REST Runner makes a request from it. It works with th
 | From | What happens |
 | --- | --- |
 | **Paste into the URL box** | The command fills the open tab if it is blank and not saved. Otherwise it opens in a **new tab** after the current one, and your current tab is left alone. A banner under the URL row says what was done. |
-| **Paste anywhere in Requests** | With focus outside a text box (say, after clicking the response), `Mod + V` with a curl command on the clipboard does the same as pasting into the URL box. Pasting something that is not curl does nothing. Pasting into the body editor, a script editor or any other text box pastes text as usual. |
+| **Paste anywhere in the Library** | With focus outside a text box (say, after clicking the response), `Mod + V` with a curl command on the clipboard does the same as pasting into the URL box. Pasting something that is not curl does nothing. Pasting into the body editor, a script editor or any other text box pastes text as usual. |
 | **Collections popover** | **From cURL…**, beside **+ New request**. If the open request is saved, **Save to** is ticked and set to its folder. |
 | **Right-click the tab bar +** | **New from cURL…** (a plain click still opens a blank tab). The bar shows with two or more tabs. |
 | **⋯ menu next to Send** | **Replace from cURL…** fills the open request. It keeps the request's name, scripts and certificate setting and replaces the method, URL, params, headers, body and auth. |

@@ -11,7 +11,12 @@ const old = Array.from({ length: 3 }, (_, i) => ({
 }));
 
 type Hooks = { refuse: boolean; release: () => void };
-const rows = (app: App) => app.root.locator(".hist-row");
+/** How many sends Quick open lists. */
+const listed = (app: App, count: number) =>
+  expect(async () => {
+    await expect(await app.history()).toHaveCount(count, { timeout: 500 });
+    await app.page.keyboard.press("Escape");
+  }).toPass({ timeout: 10_000 });
 
 /** Starts with a run store that takes nothing while `refuse` is on. */
 async function start(app: App, refuse: boolean, history: typeof old = []) {
@@ -26,7 +31,6 @@ async function start(app: App, refuse: boolean, history: typeof old = []) {
   }, refuse);
   await app.open({ more: history.length ? { history } : {} });
   await app.root.getByText("List people", { exact: true }).first().click();
-  await app.root.getByRole("tab", { name: "History", exact: true }).click();
 }
 const refuse = (app: App, on: boolean) => app.page.evaluate((v) => void ((window as unknown as Hooks).refuse = v), on);
 const send = (app: App) => app.root.getByRole("button", { name: /^Send/ }).click();
@@ -42,10 +46,10 @@ test("Undo lists a send again even when it still can not be saved", async ({ app
   await expect(notice(app)).toBeVisible();
   await clear(app);
   await cleared(app, "Cleared 1 send from history");
-  await expect(rows(app)).toHaveCount(0);
+  await listed(app, 0);
   await expect(notice(app)).toHaveCount(0);
   await undo(app);
-  await expect(rows(app)).toHaveCount(1);
+  await listed(app, 1);
   await expect(notice(app)).toBeVisible();
 });
 
@@ -59,7 +63,7 @@ test("sends that failed before and are saved by Clear count once, and come back 
   await clear(app);
   await cleared(app, "Cleared 4 sends from history");
   await undo(app);
-  await expect(rows(app)).toHaveCount(4);
+  await listed(app, 4);
   await expect(notice(app)).toHaveCount(0);
 });
 
@@ -80,13 +84,13 @@ test("a send whose save fails while Clear waits for it comes back with Undo", as
     spin();
   });
   await send(app);
-  await expect(rows(app)).toHaveCount(1);
+  await listed(app, 1);
   await clear(app);
-  await expect(rows(app)).toHaveCount(0);
+  await listed(app, 0);
   await refuse(app, true);
   await app.page.evaluate(() => (window as unknown as Hooks).release());
   await cleared(app, "Cleared 1 send from history");
   await refuse(app, false);
   await undo(app);
-  await expect(rows(app)).toHaveCount(1);
+  await listed(app, 1);
 });

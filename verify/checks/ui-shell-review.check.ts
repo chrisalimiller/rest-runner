@@ -8,13 +8,13 @@ type App = Parameters<Parameters<typeof test>[2]>[0]["app"];
 
 async function showSidebar(app: App) {
   const foot = app.page.locator(".side-foot:not([inert] *)");
-  await expect(app.page.locator(".requests-sidebar[inert], [inert] .requests-sidebar")).toHaveCount(0);
+  await expect(app.page.locator(".library-sidebar[inert], [inert] .library-sidebar")).toHaveCount(0);
   if (!(await foot.isVisible())) await app.page.locator(".sb-sidebar").click();
   await expect(foot).toBeVisible();
 }
 async function treeMenu(app: App, name: string, item: RegExp) {
   await showSidebar(app);
-  await app.page.locator(".requests-sidebar").getByText(name, { exact: true }).hover();
+  await app.page.locator(".library-sidebar").getByText(name, { exact: true }).hover();
   await app.page.getByRole("button", { name: `Actions for ${name}` }).click();
   // By key: at the Larger density the notice lies on the end of a menu that opens low in the sidebar.
   await app.page.getByRole("menuitem", { name: item }).press("Enter");
@@ -76,7 +76,7 @@ function everyDialog(app: App): Record<"shell" | "requests" | "sections", { name
     { name: "move", open: async () => (await requests(), await treeMenu(app, "Get person", /^Move to/)) },
     { name: "example", open: () => treeMenu(app, "Get person", /^Add example/) },
     { name: "delete-used", open: () => treeMenu(app, "Get person", /^Delete/) },
-    { name: "delete-many", open: () => treeMenu(app, "People", /^Delete/) },
+    { name: "delete-many", open: () => treeMenu(app, "My project", /^Delete the collection/) },
     { name: "save", open: async () => (await app.command("New request"), await root.getByRole("textbox", { name: "URL" }).fill("http://api.example.test/new"), await page.keyboard.press("Control+s")) },
     { name: "production-send", open: async () => (await requests(), await production(app), await root.getByRole("button", { name: /^Send/ }).first().click()), after: () => local(app) },
     {
@@ -244,9 +244,10 @@ for (const windows of [true, false])
         await app.open(everySection({ more: { density } }));
         await showSidebar(app);
         await app.root.getByText("List people", { exact: true }).first().click();
-        await showSidebar(app);
         await fillStorage(page);
         await app.root.getByRole("textbox", { name: "URL" }).fill(`http://api.example.test/${"long/".repeat(300)}`);
+        // Over the editor in a small window, which cannot be typed in then.
+        await showSidebar(app);
         const notice = page.locator(".save-failure");
         await expect(notice).toBeVisible();
         const found: string[] = [];

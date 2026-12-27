@@ -2,17 +2,15 @@
 
 A **flow** chains your saved work into one run. You place **steps** (nodes) on a canvas and wire them together. Each step runs a test case, a whole suite or a saved request, or controls what happens next. A flow runs inside the open app, when you press **Run** or when one of its [schedules](#schedules) comes due. Run uses the app's selected environment; each schedule uses the environment pinned on its Schedule step. A run keeps the environment it started with, even if you switch while it runs.
 
-## The Flows window
+## The flow window
 
-Open it with the **Flows** tab at the top right.
+Flows are in the [Library](getting-started.md#the-library), by project, and open in a tab. **+ New** and then **Flow** in the sidebar makes one. A flow with a schedule shows in the sidebar when it runs next, and the last run it skipped.
 
-- **Left:** your **Flows** (with **New**, **Import** and **Export**) and recent **Flow runs**. A flow with a schedule shows when it runs next, and the last run it skipped. At 1000 px wide or less the list is hidden, and the flow name in the top bar lists the flows and then the flow runs.
-- **Name in the top bar:** click the flow name to switch flows. The list on the left can be hidden with **«**; this is remembered.
-- **Middle:** the flow's name and description (edit in place), a **schedule chip** (see [Schedules](#schedules)), undo and redo buttons, a ⋯ menu with **Export**, **Duplicate** and **Delete flow**, and **Run** (**Stop** while running). Under that, the **step bar**, then the **canvas**.
+- **The flow:** the flow's name and description (edit in place), a **schedule chip** (see [Schedules](#schedules)), undo and redo buttons, a ⋯ menu with **Export**, **Duplicate** and **Delete flow**, and **Run** (**Stop** while running). Under that, the **step bar**, then the **canvas**.
 - **Right:** the settings of the selected step. With nothing selected: anything that stops the flow from running, then the live run or the latest run.
-- **Top bar:** Quick open, and the environment switch, which is the one selection the whole app uses. Environments are edited in Requests mode.
+- **Top bar:** the environment switch is the one selection the whole app uses.
 
-Flows are saved automatically as you edit. Like the other modes, Flows stays alive while you switch away, so a running flow carries on.
+Flows are saved automatically as you edit. A running flow carries on when you open something else.
 
 ## Building a flow
 
@@ -38,7 +36,7 @@ Press **Run**. The right-hand panel switches to the live run even if a step was 
 
 If the flow has warnings, **Run** says so (**Run · 1 warning**). Steps with a warning have an amber outline and a tooltip with the text. When a step is selected, the warning list is hidden behind its settings, so an amber **⚠ 1 warning** chip next to the buttons brings the list back.
 
-Finished runs are [saved for 30 days](data-and-storage.md#what-is-saved-and-where) and listed under **Flow runs** (the newest 500). Opening one shows its [report](#reports). **Open report** under the result in the right-hand panel does the same for the run you just watched.
+Finished runs are [saved for 30 days](data-and-storage.md#what-is-saved-and-where), under **Earlier runs** of the flow and on the [Runs](getting-started.md#runs) page. Opening one shows its [report](#reports). **Open report** under the result in the right-hand panel does the same for the run you just watched.
 
 Different flows can run at the same time (for example, a scheduled flow while you run another one by hand). The same flow runs once at a time. You can keep editing while it runs; the run uses the flow as it was when it started.
 
@@ -49,19 +47,19 @@ Different flows can run at the same time (for example, a scheduled flow while yo
 | **Start** | Where a run begins when you press Run. A flow has at most one. | next |
 | **Schedule** | Starts the flow on a timer while the app is open. See [Schedules](#schedules). Nothing can be wired into it. | next |
 | **Run case** | Runs one case from a suite, with its scripts and assertions, using that suite's run settings (for example "4xx/5xx fail the case" and the script time limit). It runs once and does not use the suite's CSV. | passed, failed |
-| **Run suite** | Runs a whole suite exactly like **Run suite** in Testing: its run order, repeat count and CSV data. It passes when every case in every iteration passes. Setup and teardown cases of the suite ([Testing](testing.md#setup-and-teardown-cases)) run too. Its report is also saved to Test runs in Testing, marked "via flow …". | passed, failed |
-| **Run request** | Runs a saved request (or saved example) with its pre-request and post-response scripts. It passes when a response comes back, every `rr.test` in its scripts passes, and the status is below 400. Each Run request step has a **4xx/5xx counts as failed** checkbox in its settings (on by default); turn it off for a step where an error response is expected and you check it yourself. **Keep** saves values from the JSON answer as flow variables for later steps without a script, and **Set for this step** fills placeholders for that single step only (see [Keeping and setting values](#keeping-and-setting-values)). A **Checks** table under them holds no-code checks on the response, the same ones a Testing case has (status, header, JSON path, time, size, body); the step fails when one does, and a status code check takes over from the 4xx/5xx rule. New steps start with no checks. The **Last result** column shows what each check saw in the run on screen, and the report lists the checks like those of a Run case step. The card shows the status code of its last response and how many checks it has. | passed, failed |
+| **Run suite** | Runs a whole suite exactly like **Run suite** does: its run order, repeat count and CSV data. It passes when every case in every iteration passes. Setup and teardown cases of the suite ([Testing](testing.md#setup-and-teardown-cases)) run too. Its report is also saved as a run of the suite, marked "via flow …". | passed, failed |
+| **Run request** | Runs a saved request (or saved example) with its pre-request and post-response scripts. It passes when a response comes back, every `rr.test` in its scripts passes, and the status is below 400. Each Run request step has a **4xx/5xx counts as failed** checkbox in its settings (on by default); turn it off for a step where an error response is expected and you check it yourself. **Keep** saves values from the JSON answer as flow variables for later steps without a script, and **Set for this step** fills placeholders for that single step only (see [Keeping and setting values](#keeping-and-setting-values)). A **Checks** table under them holds no-code checks on the response, the same ones a test case has (status, header, JSON path, time, size, body); the step fails when one does, and a status code check takes over from the 4xx/5xx rule. New steps start with no checks. The **Last result** column shows what each check saw in the run on screen, and the report lists the checks like those of a Run case step. The card shows the status code of its last response and how many checks it has. | passed, failed |
 | **If** | Checks a condition and goes down **true** or **false**. See [Conditions](#conditions). | true, false |
 | **Parallel** | Starts every step wired to **branches** at the same time. See [Parallel and Join](#parallel-and-join). | branches (any number of wires) |
 | **Join** | Waits for every branch of the Parallel before it, then continues. Fails if any branch failed. | passed, failed |
 | **Loop over CSV** | Runs the steps wired to **each row** once per row of a CSV file, then continues from **done**. See [Loop over CSV](#loop-over-csv). | each row, done |
-| **End row** | Inside a loop, ends the current row right here as **Skipped**, **Passed** or **Failed**, with a reason that can use `{{placeholders}}`. See [End row](#end-row). Outside a loop it ends the whole flow the same way. | none |
+| **End row** | Inside a loop, ends the current row right here as **Skipped**, **Passed** or **Failed**, with a reason that can use `{{placeholders}}`. See "End row" below. Outside a loop it ends the whole flow the same way. | none |
 | **Wait** | Pauses for a set time. **Stop** cuts it short. | next |
 | **Set variable** | Sets a flow variable. The value can use `{{placeholders}}` from the environment and earlier steps. | next |
 
-In a Run case or Run suite step's settings, **Open in Testing** switches to Testing with that suite open, and that case when the step has one. In a Run request step's settings, **Open in Requests** opens the saved request. Testing shows the other direction: **Used by N flows** on a suite, and in a case's ⋯ menu.
+In a Run case or Run suite step's settings, **Open the suite** opens it in its tab, at that case when the step has one. In a Run request step's settings, **Open the request** opens the saved request. A suite shows the other direction: **Used by N flows** on a suite, and in a case's ⋯ menu.
 
-Run steps point at the **live** case, suite or request, by id. They do not copy it, so editing a case in Testing changes what the flow runs. A step whose item was deleted shows a warning, and the flow won't start until it is fixed. A case follows its saved request in the same way (see [Where the request comes from](testing.md#where-the-request-comes-from)). Each run uses the items as they are when the run starts.
+Run steps point at the **live** case, suite or request, by id. They do not copy it, so editing a case changes what the flow runs. A step whose item was deleted shows a warning, and the flow won't start until it is fixed. A case follows its saved request in the same way (see [Where the request comes from](testing.md#where-the-request-comes-from)). Each run uses the items as they are when the run starts.
 
 ## Wires and order
 
@@ -180,9 +178,9 @@ Expected values can use `{{placeholders}}`. When there is nothing to check yet (
 
 ## Reports
 
-Every step is recorded in order with its status, time, the output it took, and the flow variables before and after. Each Run step keeps the full suite or case report of its last try, the same report Testing shows.
+Every step is recorded in order with its status, time, the output it took, and the flow variables before and after. Each Run step keeps the full suite or case report of its last try, the same report a suite shows.
 
-Open a run from **Flow runs** (or **Open report** after a run) to see:
+Open a run from **Earlier runs** or from Runs (or **Open report** after a run) to see:
 
 - **Summary:** passed, failed or stopped, why, how many steps ran, Run steps passed and failed, the total time, the environment, and what started it (the Run button, or which schedule).
 - **Run log:** every message from the run, with times.
@@ -192,7 +190,7 @@ Open a run from **Flow runs** (or **Open report** after a run) to see:
 - **Export HTML report** saves one file you can open in any browser: the summary, the run log, every step, and each Run step's full test report inside it. It has a search box and a "failed only" filter, and needs no internet.
 - **Export captured values CSV** (shown only when a loop captured values) saves one line per row of each loop execution: `loop_run`, `loop_name`, `branch`, `outer_row`, `row`, `row_result`, `row_reason`, then `<name>` and `<name> status` for each column. JSON null is a blank value with status `null`. The step CSV below is unchanged. The HTML report's Rows tables and the Rows view carry the same columns.
 - **Export CSV report** saves one line per step, plus one line per case result inside each Run step (the step's columns repeat on those lines, so the file filters well in Excel).
-- **Delete run** (in the ⋯ menu) removes the saved run, and with it the results in Testing of the suites it ran. It does not ask; an **Undo** toast appears for 8 seconds. Exported files are not affected. Reports always mask [secret values](requests.md#secret-values).
+- **Delete run** (in the ⋯ menu) removes the saved run, and with it the results of the suites it ran. It does not ask; an **Undo** toast appears for 8 seconds. Exported files are not affected. Reports always mask [secret values](requests.md#secret-values).
 
 ## Schedules
 
@@ -211,7 +209,7 @@ The flow's header shows the first schedule as a chip, for example **⏱ Daily at
 - A run that comes due **while the same flow is still running** is skipped.
 - A run that comes due while the flow **has an error to fix** (for example a deleted case or a deleted environment) is skipped.
 
-Each skip is noted in the Schedule step's settings and under the flow in the list, with the reason. The step's settings also show the next run and the last one. A scheduled run is saved under **Flow runs** like any other, marked with a ⏱ and **Scheduled · Daily at 09:00** in the list and in the report header.
+Each skip is noted in the Schedule step's settings and at the flow in the sidebar, with the reason. The step's settings also show the next run and the last one. A scheduled run is saved like any other, marked with a ⏱ and **Scheduled · Daily at 09:00** in the list and in the report header.
 
 ### Running on production
 
@@ -227,4 +225,4 @@ A run you start yourself asks first when its environment has **Production enviro
 
 ## Quick open
 
-Quick open (**Ctrl + K** or **⌘ K**) finds flows and flow runs too. A flow opens on its canvas; a flow run opens its report.
+Quick open (**Ctrl + K** or **⌘ K**) finds flows and flow runs too. A flow opens on its canvas; a flow run opens in Runs.

@@ -19,7 +19,7 @@ for (const theme of ["light", "dark"] as const) {
     await app.page.waitForTimeout(350);
     await app.shot("closed-edited-" + theme);
     await expect(notice).toContainText("The CSV run goes on", { timeout: 500 });
-    await expect(app.page.locator(".sb-activity button")).toHaveAccessibleName(/Requests running/);
+    await expect(app.page.locator(".sb-activity button")).toHaveAccessibleName(/List people running/);
     await app.page.getByRole("button", { name: "Undo", exact: true }).press("Enter");
     await expect(app.root.locator(".url-input")).toHaveValue("{{baseUrl}}/new");
     const stop = app.root.getByRole("button", { name: "Stop", exact: true });

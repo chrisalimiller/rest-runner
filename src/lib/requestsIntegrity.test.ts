@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newRequest } from "./defaults";
-import * as T from "./requestTabs";
+import * as T from "./library/tabs";
 import * as saves from "./saveStatus";
 import type { RequestDef } from "./types";
 import { requestNode, type Collection } from "./collections";
@@ -15,19 +15,19 @@ describe("undo of a bulk close after the closed tab was reopened, edited and clo
   it("keeps the newer draft somewhere", () => {
     const saved = [def("a", "/a"), def("b", "/b")];
     const cols = collectionWith(saved);
-    const dirty = (t: T.RequestTab) => T.isTabDirty(t, cols);
+    const dirty = (t: T.OpenTab) => T.isTabDirty(t, cols);
     const before = state([tab("ta", saved[0]), tab("tb", saved[1])]);
     let s = T.closeOthersKeepingUnsaved(before, "ta", dirty).state;
     s = T.reopenClosed(s); // Mod+Shift+T
     s = T.updateTabDef(s, "tb", { body: "new work" });
     s = T.closeTab(s, "tb", undefined, dirty); // Mod+W
-    expect(s.closed.map((t) => [t.def.body, t.unsaved])).toEqual([["new work", true]]);
+    expect(s.closed.map((t) => [t.def?.body, t.unsaved])).toEqual([["new work", true]]);
     s = T.restoreTabs(s, before, ["tb"]); // Undo on the first toast
-    const everywhere = [...s.tabs, ...s.closed].map((t) => t.def.body);
+    const everywhere = [...s.tabs, ...s.closed].map((t) => t.def?.body);
     expect(everywhere).toContain("new work");
     const restarted = T.loadTabs(JSON.stringify(T.serializeTabs(s)), null);
-    expect(restarted.closed.map((t) => t.def.body)).toEqual(["new work"]);
-    expect(T.reopenClosed(s, "tb", s.closed[0].def).tabs.map((t) => t.def.body)).toContain("new work");
+    expect(restarted.closed.map((t) => t.def?.body)).toEqual(["new work"]);
+    expect(T.reopenClosed(s, "tb", s.closed[0].def).tabs.map((t) => t.def?.body)).toContain("new work");
   });
 });
 
@@ -45,7 +45,7 @@ describe("browsing earlier sends of a clean saved request", () => {
   it("loads the second one in place as well", () => {
     const saved = def("a", "/v3");
     const cols = collectionWith([saved]);
-    const hasWork = (t: T.RequestTab) => T.tabHasWork(t, cols, false);
+    const hasWork = (t: T.OpenTab) => T.tabHasWork(t, cols, false);
     let s = state([tab("ta", saved)]);
     expect(T.planSnapshotOpen(s, { kind: "history", id: "h1" }, def("a", "/v1"), hasWork)).toBe("load");
     s = T.openInTab(s, def("a", "/v1"), { preview: true, load: true, hasWork });
@@ -75,7 +75,7 @@ it("prioritizes open tabs and the newest closed drafts under quota", () => {
     const fits = (value.closed?.length ?? 0) <= 1;
     if (fits) stored.push(value);
     return fits;
-  })).toBe(true);
+  })).toEqual({ stored: true, leftOut: ["older", "oldest"] });
   expect(stored.at(-1)).toMatchObject({ tabs: [open], closed: [tab("recent", closed[0].def)] });
 });
 

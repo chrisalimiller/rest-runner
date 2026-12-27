@@ -10,11 +10,13 @@ import { csvIdentity } from "../lib/csvIdentity";
 import { statusClass, formatDateTime } from "../lib/format";
 import { entryNotes, statusLabel, type RunEntry } from "../lib/run";
 import { getRun, listRuns } from "../lib/runStore";
-import { csvItem, csvJob, type CsvFile, type CsvPlan, type CsvView } from "../lib/runs/jobs/csv";
-import { stop as stopRun } from "../lib/runs/registry";
+import { csvItem, csvJob, type CsvPlan } from "../lib/runs/jobs/csv";
+import { stop as stopRun, watch, type LiveRun } from "../lib/runs/registry";
+import { batchViews, BATCH_PAGE, openBatchView, takeBatchPick, type BatchView } from "../lib/batchView";
+import { useItemState } from "./useItemState";
 import { startRun } from "../lib/runs/startRun";
 import { urlLabel, urlValueColumns } from "../lib/runUrl";
-import { latestOnly, loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, selectionChangeNotice, type Marks } from "../lib/rowSelection";
+import { loadSelection, marksFor, marksKey, matchingRuns, rowStatuses, saveSelection, selectionChangeNotice, type Marks } from "../lib/rowSelection";
 import { prepareRequest } from "../lib/request";
 import { classifyPlaceholders, retryContext } from "../lib/batchContext";
 import type { ScriptExportInput } from "../lib/scriptExport";
@@ -32,12 +34,12 @@ import { RowPicker } from "./RowPicker";
 import { UrlCell } from "./RunExplorer";
 import { ScriptExportPanel } from "./ScriptExportPanel";
 import type { Environment } from "../lib/environments";
-import { useRun, useRuns } from "./useRuns";
 import { RunEnvironmentLabel } from "./RunEnvironmentLabel";
 import { ArrowRightIcon } from "./shell/Icons";
 import "./batchCaptures.css";
 
 interface Props {
+  tabId: string;
   def: RequestDef;
   envVars: Vars;
   /** Variables set by request scripts on earlier sends. Each row's scripts start with a copy. */
@@ -46,14 +48,13 @@ interface Props {
   onColumnsChange?: (columns: readonly string[]) => void;
   /** True while a run is going or its results are on screen: the request column gives way to them. */
   onWideChange?: (wide: boolean) => void;
+  /** False while another page (such as Runs) is on screen. */
+  onScreen?: boolean;
   onOpenRun: (id: string) => void;
 }
 
-type Filter = "all" | "failed";
-
 const OPTIONS_KEY = "rest-runner.batch-options";
 const TICK_MS = 150;
-const PAGE_SIZE = 500;
 const RUNS_FOR_STATUS = 5;
 
 function describeEnd(end: BatchEnd): string {
@@ -70,40 +71,20 @@ function formatElapsed(ms: number): string {
 const NO_VARS: Vars = {};
 const NO_RESULTS: BatchItemResult[] = [];
 
-export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onColumnsChange, onWideChange, onOpenRun }: Props) {
-  const latest = useRun("csv", csvItem(def.id));
-  /** The run on screen. Closing the tab only stops watching: the run goes on, and a tab opened again finds it by its request. */
-  const [shownRunId, setShownRunId] = useState(latest?.id ?? null);
-  const kept = useRef<CsvView | null>(null);
-  const watched = useRuns("csv").find((r) => r.id === shownRunId);
-  if (watched) kept.current = watched.view;
-  const run = shownRunId ? kept.current : null;
+export function BatchPane({ tabId, def, envVars, scriptVars = NO_VARS, environment, onColumnsChange, onWideChange, onScreen = true, onOpenRun }: Props) {
+  useState(() => openBatchView(tabId, def.id));
+  const view = useItemState(batchViews, tabId);
+  const { shownRunId, run, file, selected, fileChanged, fileError, setupCollapsed, showPreview, showExport, filter, selectedCall, limit } = view;
+  const show = useCallback((change: Partial<BatchView> | ((now: BatchView) => Partial<BatchView>)) => batchViews.set(tabId, change), [tabId]);
   const results = run?.results ?? NO_RESULTS;
   const running = run?.running ?? false;
   const { end = null, total = 0, startedAt = 0, runError = null, saveError = null, environment: runEnvironment } = run ?? {};
   const savedRunId = run?.savedRunId ?? null;
-  const [file, setFile] = useState<CsvFile | null>(run?.file ?? null);
-  const [selected, setSelectedRows] = useState<Set<number>>(() => (run ? loadSelection(run.file.id, run.file.name, run.file.data.rows.length).selected : new Set()));
-  const [fileChanged, setFileChanged] = useState(false);
   const [marks, setMarks] = useState<Marks | null>(null);
-  const [takePick] = useState(latestOnly);
-  const [fileError, setFileError] = useState<string | null>(null);
   const [options, setOptions] = useState<BatchOptions>(() => ({ ...DEFAULT_BATCH_OPTIONS, ...load(OPTIONS_KEY, {}, isPlainObject) }));
   const envName = environment?.name;
   const [now, setNow] = useState(Date.now);
   const elapsed = Math.max(0, (run?.finishedAt ?? now) - startedAt);
-  const [setupCollapsed, setSetupCollapsed] = useState(!!end);
-  const [wasRunning, setWasRunning] = useState(running);
-  if (running !== wasRunning) {
-    setWasRunning(running);
-    // Deferring to an effect lets the open setup move the page under the pointer.
-    if (!running) setSetupCollapsed(true);
-  }
-  const [showPreview, setShowPreview] = useState(false);
-  const [showExport, setShowExport] = useState(false);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [selectedCall, setSelected] = useState<number | null>(null);
-  const [limit, setLimit] = useState(PAGE_SIZE);
   /** Values to read from each response of the next run. Remembered per request. */
   const [captureRules, setCaptureRules] = useState<CaptureRule[]>(() => loadRequestCaptures(def.id));
   const inputRef = useRef<HTMLInputElement>(null);
@@ -134,10 +115,10 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onC
   // Stable between renders so the row picker, which is expensive for big files, can skip re-rendering.
   const setSelection = useCallback(
     (next: Set<number>) => {
-      setSelectedRows(next);
+      show({ selected: next });
       if (file) saveSelection(file.id, file.name, next);
     },
-    [file],
+    [file, show],
   );
 
   const marksWanted = file ? marksKey(file.id, def.id) : "";
@@ -190,50 +171,49 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onC
 
   const onPick = async (f: File | undefined) => {
     if (!f) return;
-    const isLatest = takePick();
+    const isLatest = takeBatchPick(tabId);
     try {
       const text = await f.text();
       if (!isLatest()) return;
       const problem = checkCsvFile(f.name, text);
       if (problem) {
-        setFileError(problem);
+        show({ fileError: problem });
         return;
       }
       const data = parseCsv(text);
       const id = csvIdentity(data);
       const remembered = loadSelection(id, f.name, data.rows.length);
-      setFile({ name: f.name, data, id });
-      setSelectedRows(remembered.selected);
-      setFileChanged(remembered.changed);
-      setFileError(data.rows.length === 0 ? "No data rows found. The first line must be the column names." : null);
-      setShownRunId(null);
-      setSelected(null);
-      setSetupCollapsed(false);
+      show({
+        file: { name: f.name, data, id },
+        selected: remembered.selected,
+        fileChanged: remembered.changed,
+        fileError: data.rows.length === 0 ? "No data rows found. The first line must be the column names." : null,
+        shownRunId: null,
+        run: null,
+        selectedCall: null,
+        setupCollapsed: false,
+      });
     } catch (e) {
       if (!isLatest()) return;
-      setFileError(`Could not read the file: ${e instanceof Error ? e.message : String(e)}`);
+      show({ fileError: `Could not read the file: ${e instanceof Error ? e.message : String(e)}` });
     } finally {
       if (inputRef.current) inputRef.current.value = "";
     }
   };
 
   const [busyNotice, setBusyNotice] = useState(false);
-  const [prodAsk, setProdAsk] = useState<{ envId: string | null; envName: string; what: string; note?: string; run: () => void } | null>(null);
-  const currentEnvId = environment?.id ?? null;
+  const [prodAsk, setProdAsk] = useState<{ env: Environment | null; def: RequestDef; targetName: string; envName: string; what: string; note?: string; run: () => void } | null>(null);
+  const sameProdTarget = prodAsk && onScreen && prodAsk.env === environment && prodAsk.def === def;
   useEffect(() => {
-    setProdAsk((ask) => (ask && ask.envId !== currentEnvId ? null : ask));
-  }, [currentEnvId]);
+    if (prodAsk && !sameProdTarget) setProdAsk(null);
+  }, [prodAsk, sameProdTarget]);
   /** Runs now, or after the production confirmation when the active environment is flagged. */
   const startCsv = (plan: CsvPlan, what: string, note?: string) => {
     setBusyNotice(false);
     startRun(csvJob(plan, environment, scriptVars), {
-      ask: { env: environment, what, show: (q) => setProdAsk(q && { envId: currentEnvId, envName: q.envName, what, note, run: q.confirm }) },
+      ask: { env: environment, what, show: (q) => setProdAsk(q && { env: environment, def, targetName: plan.def.name.trim() || "Untitled request", envName: q.envName, what, note, run: q.confirm }) },
       onStarted: (id) => {
-        setShownRunId(id);
-        setSelected(null);
-        setLimit(PAGE_SIZE);
-        setShowPreview(false);
-        setShowExport(false);
+        show({ shownRunId: id, run: (watch(csvItem(plan.def.id)) as LiveRun<"csv"> | undefined)?.view ?? null, selectedCall: null, limit: BATCH_PAGE, showPreview: false, showExport: false });
       },
       onBusy: () => setBusyNotice(true),
     });
@@ -407,7 +387,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onC
             <span className="muted">Choose a CSV whose columns match your {"{{placeholders}}"}. Each row becomes one request.</span>
           )}
           {(end || setupCollapsed) && (
-            <button className="secondary" type="button" aria-expanded={!setupCollapsed} onClick={() => setSetupCollapsed((collapsed) => !collapsed)} disabled={running}>
+            <button className="secondary" type="button" aria-expanded={!setupCollapsed} onClick={() => show({ setupCollapsed: !setupCollapsed })} disabled={running}>
               {setupCollapsed ? "Edit setup" : "Hide setup"}
             </button>
           )}
@@ -630,10 +610,10 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onC
             <div className="results-list">
               <div className="results-toolbar">
                 <label className="radio">
-                  <input type="radio" checked={filter === "all"} onChange={() => { setFilter("all"); setLimit(PAGE_SIZE); }} /> All ({sorted.length})
+                  <input type="radio" checked={filter === "all"} onChange={() => show({ filter: "all", limit: BATCH_PAGE })} /> All ({sorted.length})
                 </label>
                 <label className="radio">
-                  <input type="radio" checked={filter === "failed"} onChange={() => { setFilter("failed"); setLimit(PAGE_SIZE); }} /> Failed ({failed})
+                  <input type="radio" checked={filter === "failed"} onChange={() => show({ filter: "failed", limit: BATCH_PAGE })} /> Failed ({failed})
                 </label>
                 <button
                   className="link-btn"
@@ -671,7 +651,7 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onC
                       <tr
                         key={r.index}
                         className={`${selectedCall === r.index ? "selected" : ""} ${r.failed ? "failed" : ""}`}
-                        onClick={() => setSelected(r.index)}
+                        onClick={() => show({ selectedCall: r.index })}
                       >
                         <td>{r.index + 1}</td>
                         <td>
@@ -698,8 +678,8 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onC
                   </tbody>
                 </table>
                 {filtered.length > visible.length && (
-                  <button className="link-btn show-more" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
-                    Showing {visible.length} of {filtered.length}. Show {Math.min(PAGE_SIZE, filtered.length - visible.length)} more
+                  <button className="link-btn show-more" onClick={() => show({ limit: limit + BATCH_PAGE })}>
+                    Showing {visible.length} of {filtered.length}. Show {Math.min(BATCH_PAGE, filtered.length - visible.length)} more
                   </button>
                 )}
               </div>
@@ -721,13 +701,13 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onC
       <div className="run-actions">
         <button
           className="secondary"
-          onClick={() => setShowExport((s) => !s)}
+          onClick={() => show({ showExport: !showExport })}
           disabled={running || def.url.trim() === ""}
           title="Show this batch as a Python or Bash script to copy or save"
         >
           {showExport ? "Hide export" : "Export script…"}
         </button>
-        <button className="secondary" aria-expanded={showPreview && !!file} aria-controls={showPreview && file ? previewId : undefined} onClick={() => setShowPreview((s) => !s)} disabled={!file || chosen.length === 0 || running}>
+        <button className="secondary" aria-expanded={showPreview && !!file} aria-controls={showPreview && file ? previewId : undefined} onClick={() => show({ showPreview: !showPreview })} disabled={!file || chosen.length === 0 || running}>
           {showPreview ? "Hide preview" : "Preview"}
         </button>
         <button
@@ -744,14 +724,15 @@ export function BatchPane({ def, envVars, scriptVars = NO_VARS, environment, onC
           </span>
         </button>
       </div>
-      {prodAsk && prodAsk.envId === currentEnvId && (
+      {sameProdTarget && (
         <ConfirmProductionDialog
           envName={prodAsk.envName}
           what={prodAsk.what}
+          targetName={prodAsk.targetName}
           note={prodAsk.note}
           onCancel={() => setProdAsk(null)}
           onConfirm={() => {
-            if (prodAsk.envId !== currentEnvId) {
+            if (!sameProdTarget) {
               setProdAsk(null);
               return;
             }

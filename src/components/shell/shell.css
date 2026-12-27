@@ -259,7 +259,7 @@
   gap: 8px;
 }
 
-/* ---------- Status bar: sections, what is running elsewhere, then the Variables and Certificates tools ---------- */
+/* ---------- Status bar: what is running, then the Variables and Certificates tools ---------- */
 .status-bar {
   flex: none;
   height: var(--statusbar-h);
@@ -272,12 +272,10 @@
   white-space: nowrap;
 }
 
-.sb-nav,
 .sb-right {
   display: flex;
 }
 
-.sb-tab,
 .sb-item,
 .sb-act {
   position: relative;
@@ -299,49 +297,18 @@
   padding: 0 14px;
 }
 
-.sb-tab:hover,
 .sb-item:hover,
 .sb-act:hover {
   background: var(--bg-soft);
   color: var(--text);
 }
 
-.sb-tab.on {
-  background: var(--bg);
-  color: var(--text);
-  font-weight: 600;
-}
-
-/* The brand rule across the top of the open tab; motion.css grows it in. */
-.sb-tab::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 3px;
-  background: var(--brand);
-  transform: scaleX(0);
-  transform-origin: left;
-}
-
-.sb-tab.on::before {
-  transform: scaleX(1);
-}
-
-/* Contrast themes drop background colours, and with them the open section's rule and a pressed button's fill. */
+/* Contrast themes drop background colours, and with them a pressed button's fill. */
 @media (forced-colors: active) {
-  .sb-tab.on::before {
-    forced-color-adjust: none;
-    background: Highlight;
-  }
-
   .sb-item.on {
     outline: 1px solid Highlight;
     outline-offset: -3px;
   }
-}
-
-.sb-tab.on svg {
-  color: var(--brand);
 }
 
 .sb-item.on {
@@ -349,8 +316,7 @@
   color: var(--text);
 }
 
-/* The Requests sidebar toggle opens the bar. It is a pressed button, not a section: a plain fill and none of the
-   tab's brand marks. */
+/* The toggle of the library sidebar, in the corner under it. */
 .sb-sidebar {
   padding: 0 16px;
 }
@@ -359,7 +325,6 @@
   background: var(--bg-hover);
 }
 
-.sb-tab:focus-visible,
 .sb-item:focus-visible,
 .sb-act:focus-visible {
   outline: 2px solid var(--accent-fg);
@@ -385,8 +350,9 @@
   min-width: 0;
 }
 
-.sb-act.bad {
-  color: var(--bad);
+.sb-act-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sb-idle {
@@ -412,41 +378,10 @@
   color: currentColor;
 }
 
-.sb-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 16px;
-  box-sizing: border-box;
-  padding: 0 6px;
-  border-radius: var(--r-pill);
-  font: 700 var(--fs-xs) var(--mono);
-  line-height: 1;
-}
-
 .sb-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-}
-
-.sb-badge.tone-bad {
-  background: color-mix(in srgb, var(--bad) 20%, transparent);
-  color: var(--bad);
-}
-
-.sb-badge.tone-accent {
-  background: color-mix(in srgb, var(--accent-fg) 20%, transparent);
-  color: var(--accent-fg);
-}
-
-.sb-badge.tone-ok {
-  background: color-mix(in srgb, var(--ok) 20%, transparent);
-  color: var(--ok);
-}
-
-.sb-badge.tone-warn {
-  background: color-mix(in srgb, var(--warn) 25%, transparent);
-  color: var(--warn);
 }
 
 .sb-dot.tone-ok {
@@ -457,14 +392,9 @@
   background: var(--warn);
 }
 
-/* Below the width where the columns stack: only the open section keeps its name, and the long status text goes. */
+/* Below the width where the columns stack, the tools show their icons only. */
 @media (max-width: 1000px) {
-  .sb-tab:not(.on) .sb-label,
   .sb-item .sb-long {
-    display: none;
-  }
-
-  .sb-act.bad .sb-long {
     display: none;
   }
 }
@@ -672,4 +602,64 @@
   background: var(--btn-hover);
   color: var(--text);
   font-weight: 600;
+}
+
+/* ---------- The two pages, in the top bar ---------- */
+.pages {
+  align-self: stretch;
+  display: flex;
+  margin: calc(-10px) 0;
+}
+
+.page-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+
+.page-tab:hover {
+  color: var(--text);
+}
+
+.page-tab[aria-current="page"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.page-tab::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: var(--brand);
+  transform: scaleX(0);
+}
+
+.page-tab[aria-current="page"]::after {
+  transform: scaleX(1);
+}
+
+.page-tab:focus-visible {
+  outline: 2px solid var(--accent-fg);
+  outline-offset: -4px;
+}
+
+.page-badge {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.topbar[data-fit-max] .page-tab {
+  padding: 0 10px;
+}
+
+@media (forced-colors: active) {
+  .page-tab[aria-current="page"]::after {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
 }

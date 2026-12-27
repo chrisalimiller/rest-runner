@@ -97,7 +97,8 @@ test("R19 discards only the target draft and restores it from another tab", asyn
 
 test("R07 navigates and expands the collection tree with arrows", async ({ app }) => {
   await app.open();
-  const collection = app.root.locator(".tree-main").filter({ hasText: "People" }).first();
+  // The only collection of a project has no row of its own, so its requests are right under the project.
+  const collection = app.root.locator(".tree-main").filter({ hasText: "My project" }).first();
   await collection.focus();
   if (await collection.getAttribute("aria-expanded") === "false") await collection.click();
   await collection.press("ArrowDown");
@@ -105,7 +106,7 @@ test("R07 navigates and expands the collection tree with arrows", async ({ app }
   const tree = app.root.getByRole("tree");
   await expect(tree.getByRole("treeitem", { name: /Get person/ })).toBeFocused();
   await app.page.keyboard.press("ArrowLeft");
-  await expect(tree.getByRole("treeitem", { name: /^People/ })).toBeFocused();
+  await expect(tree.getByRole("treeitem", { name: /^My project/ })).toBeFocused();
   await app.page.keyboard.press("ArrowLeft");
   await expect(tree.getByRole("treeitem", { name: /Get person/ })).toHaveCount(0);
   await app.page.keyboard.press("ArrowRight");
@@ -144,9 +145,9 @@ test("U09 includes the dispatched path and query in history", async ({ app, api 
   await app.root.getByRole("textbox", { name: "URL" }).fill("{{baseUrl}}/people?view=short");
   await app.root.getByRole("button", { name: "Send", exact: true }).click();
   await expect(app.root.locator(".hero-code")).toHaveText("200");
-  await app.root.getByRole("tab", { name: "History", exact: true }).click();
+  const rows = await app.history();
   await app.shot("U09");
-  await expect(app.root.locator(".hist-row").getByText("/local/people?view=short", { exact: true })).toBeVisible();
+  await expect(rows.first()).toContainText("/local/people?view=short");
 });
 
 test("R11 shows the prepared method and URL in the production dialog", async ({ app }) => {
@@ -217,8 +218,7 @@ test("PR1-4 labels a reopened preparation failure as not sent", async ({ app, ap
     id: "unsent", method: "GET", url: def.url, def, status: null, sentAt: new Date().toISOString(),
     durationMs: 0, error: "The request could not be prepared.", notSent: true,
   }] } });
-  await app.root.getByRole("tab", { name: "History", exact: true }).click();
-  await app.root.locator(".hist-row").filter({ hasText: "Invalid target" }).click();
+  await (await app.history()).filter({ hasText: "Invalid target" }).click();
   await app.shot("PR1-4");
   await expect(app.root.locator(".status-field .viewing-tag")).toHaveText("Not sent");
   await expect(app.page.getByText("Loaded the unsent request.", { exact: true })).toBeVisible();

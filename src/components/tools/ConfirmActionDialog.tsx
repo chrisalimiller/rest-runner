@@ -42,7 +42,7 @@ export function ConfirmActionDialog({ action, environmentName, request, guard, t
           Cancel
         </button>
         <span className="flex-gap" />
-        <button className={guard ? "secondary guarded" : "send"} style={guard ? ({ "--guard": guard.cssColor } as CSSProperties) : undefined} onClick={onConfirm}>
+        <button className={guard ? "secondary guarded" : "send"} style={guard ? ({ "--guard": guard.cssColor } as CSSProperties) : undefined} onClick={(e) => e.detail < 2 && onConfirm()}>
           {`${action} on ${environmentName}`}
         </button>
       </div>

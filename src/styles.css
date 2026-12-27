@@ -1561,18 +1561,6 @@ button.chip.active {
   min-width: 70px;
 }
 
-.sidebar-actions {
-  display: flex;
-  gap: 8px;
-  text-transform: none;
-  font-weight: 400;
-}
-
-.sidebar-actions .link-btn {
-  cursor: pointer;
-  font-size: var(--fs-xs);
-}
-
 .saved-item {
   display: flex;
   align-items: center;
@@ -2321,13 +2309,6 @@ select {
   flex: 2;
 }
 
-.tree-scroll {
-  overflow-y: auto;
-  min-height: 0;
-  margin: 0 -4px;
-  padding: 0 4px;
-}
-
 .tree {
   list-style: none;
   margin: 0;
@@ -2606,7 +2587,6 @@ select {
 
 /* Counts in UI text: tabular digits so they line up */
 .tree-count,
-.nav-row-count,
 .tab-badge,
 .rtab-group {
   font-feature-settings: "tnum" 1;

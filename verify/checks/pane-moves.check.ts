@@ -7,7 +7,7 @@ const small = { width: 900, height: 600 };
 
 async function tree(page: Page, name: string) {
   await page.locator(".sb-sidebar").click();
-  await page.locator(".requests-sidebar .tree-main").filter({ hasText: name }).first().click();
+  await page.locator(".library-sidebar .tree-main").filter({ hasText: name }).first().click();
   await expect(page.locator(".side-scrim")).toHaveCount(0);
 }
 

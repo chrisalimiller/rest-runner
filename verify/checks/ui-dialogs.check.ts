@@ -41,8 +41,9 @@ test("U08: Import from cURL opened from the tab bar's menu is ready to paste", a
 test("U08: Import from cURL opened from the overlay sidebar is ready to paste", async ({ app }) => {
   await app.page.setViewportSize({ width: 900, height: 600 });
   await app.open();
-  await app.page.getByRole("button", { name: /sidebar|collections/i }).first().click();
-  await app.page.getByRole("button", { name: "From cURL…" }).click();
+  await app.showSidebar();
+  await app.sidebar.getByRole("button", { name: "New", exact: true }).click();
+  await app.page.getByRole("menuitem", { name: "From cURL…" }).click();
   await expect(app.page.getByRole("textbox", { name: "cURL command" })).toBeFocused();
 });
 

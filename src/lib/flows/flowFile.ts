@@ -1,3 +1,4 @@
+import { withoutHome } from "../library/projects";
 import type { Collection } from "../collections";
 import { carriedFinder, cleanCarried, describeKept, landCarried, linkedRequestIds, linkImportedFlow, linkImportedSuite, mergeById, newFileIds, requestsForFile, usesOf, type ExportedRequest } from "../library/importLinks";
 import { requestFinder } from "../testing/caseRequest";
@@ -38,7 +39,7 @@ export function toFlowsFile(flows: Flow[], suites: SavedSuite[], collections: Co
   const { suites: written, linked } = suitesForFile(used.suites);
   const usesLoop = flows.some(flowUsesLoopFeatures);
   const version = linked || flows.some(flowUsesValues) ? 5 : flows.some(flowUsesCaptures) ? 4 : usesLoop ? 3 : containsGraphql([flows, written, used.requests]) ? 2 : 1;
-  const file: FlowsFile = { app: "rest-runner", kind: "flows", version, exportedAt: new Date().toISOString(), flows, suites: written, requests: used.requests };
+  const file: FlowsFile = { app: "rest-runner", kind: "flows", version, exportedAt: new Date().toISOString(), flows: flows.map(withoutHome), suites: written, requests: used.requests };
   return JSON.stringify(file, null, 2);
 }
 
@@ -89,5 +90,5 @@ export function importFlowsFile(text: string, current: { flows: Flow[]; suites: 
 export function describeImport(name: string, { counts: c, kept }: Pick<FlowsImport, "counts" | "kept">): string {
   const part = (label: string, [a, r]: [number, number]) => (a || r ? `${label}: ${a} added, ${r} updated` : null);
   const parts = [part("flows", c.flows), part("suites", c.suites), part("saved requests", c.requests)].filter(Boolean);
-  return `Imported ${name}: ${parts.join("; ") || "nothing new"}. ${kept > 0 ? `${describeKept(kept, "The test cases")} ` : ""}Imported schedules are off; review and enable them in Flows.`;
+  return `Imported ${name}: ${parts.join("; ") || "nothing new"}. ${kept > 0 ? `${describeKept(kept, "The test cases")} ` : ""}Imported schedules are off; review and enable them in each flow.`;
 }

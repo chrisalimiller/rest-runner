@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from "react";
-import { nextModeIndex } from "../../lib/topBar";
+import { nextByArrow } from "../../lib/arrowKeys";
 
 const BUILD_TABS = ["calls", "page"] as const;
 export type BuildTab = (typeof BUILD_TABS)[number];
@@ -24,7 +24,7 @@ export function BuildBody({ tabbed, tab, onTab, calls, page }: Props) {
   const onKeyDown = (e: React.KeyboardEvent) => {
     // A horizontal strip: up and down stay with the page.
     if (e.key === "ArrowUp" || e.key === "ArrowDown") return;
-    const to = nextModeIndex(BUILD_TABS.indexOf(tab), e.key, BUILD_TABS.length);
+    const to = nextByArrow(BUILD_TABS.indexOf(tab), e.key, BUILD_TABS.length);
     if (to === null) return;
     e.preventDefault();
     onTab(BUILD_TABS[to]);

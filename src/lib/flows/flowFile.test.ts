@@ -42,7 +42,7 @@ describe("flows file", () => {
     const folder = result.collections[0].items[0];
     expect(folder.kind === "folder" && folder.name).toBe("Checks");
     expect(folder.kind === "folder" && (folder.items[0] as RequestNode).id).toBe("req-1");
-    expect(describeImport("flows.json", result)).toBe("Imported flows.json: flows: 1 added, 0 updated; suites: 1 added, 0 updated; saved requests: 1 added, 0 updated. Imported schedules are off; review and enable them in Flows.");
+    expect(describeImport("flows.json", result)).toBe("Imported flows.json: flows: 1 added, 0 updated; suites: 1 added, 0 updated; saved requests: 1 added, 0 updated. Imported schedules are off; review and enable them in each flow.");
   });
 
   it("replaces items with the same id instead of adding copies", () => {

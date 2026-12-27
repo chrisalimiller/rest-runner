@@ -207,6 +207,8 @@ export interface FlowEdge {
 
 export interface Flow {
   id: string;
+  /** The project it lives in. The library store sees to it that every saved item has one that exists. */
+  projectId?: string;
   name: string;
   description: string;
   nodes: FlowNode[];

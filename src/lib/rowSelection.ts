@@ -120,6 +120,13 @@ export function latestOnly(): () => () => boolean {
   };
 }
 
+const picks = new Map<string, ReturnType<typeof latestOnly>>();
+/** A choice for `owner` is under way, such as a file that is being read. Returns whether it is still the last one, also after its dialog closed. */
+export function takePick(owner: string): () => boolean {
+  if (!picks.has(owner)) picks.set(owner, latestOnly());
+  return picks.get(owner)!();
+}
+
 
 export function selectionChangeNotice({ name, selectedCount, rowCount }: { name: string; selectedCount: number; rowCount: number }): string {
   const reset = `${name} changed. The previous selection was cleared.`;

@@ -109,14 +109,11 @@ const imports: Record<string, (app: App) => Promise<void>> = {
     const dialog = await bringIn(app, { collections: [{ id: "theirs", name: "Theirs", items: [signedIn] }] });
     await dialog.getByRole("button", { name: "Done" }).click();
   },
-  "a flow file": (app) => importInto(app, "Flows", { kind: "flows", flows: [usesIt.flow], suites: [], ...along }),
-  "a tool file": (app) => importInto(app, "Tools", { kind: "tools", tools: [usesIt.tool], ...along }),
+  "a flow file": (app) => importInto(app, { kind: "flows", flows: [usesIt.flow], suites: [], ...along }),
+  "a tool file": (app) => importInto(app, { kind: "tools", tools: [usesIt.tool], ...along }),
 };
-async function importInto(app: App, section: "Flows" | "Tools", content: object) {
-  await app.section(section);
-  const chooser = app.page.waitForEvent("filechooser");
-  await app.root.getByRole("button", { name: "Import", exact: true }).first().click();
-  await (await chooser).setFiles(file(content));
+async function importInto(app: App, content: object) {
+  await (await app.importFile("theirs.json", { app: "rest-runner", version: 1, exportedAt: "", ...content })).getByRole("button", { name: "Done" }).click();
 }
 
 for (const [way, bring] of Object.entries(imports))

@@ -1,6 +1,6 @@
 import type { BatchOptions } from "../batch";
 import { loadRequestCaptures, type CaptureRule } from "../capture";
-import { COLLECTIONS_KEY, listRequests, loadCollections, locate, takeCopySource } from "../collections";
+import { COLLECTIONS_KEY, listRequests, locate, takeCopySource } from "../collections";
 import { isFull } from "../idb";
 import { libraryStore } from "../library/libraryStore";
 import { knownSecrets, rememberSecrets, TABS_KEY } from "../redactStorage";
@@ -13,8 +13,8 @@ import { cleanOptions, deleteSheets, openSheets, readHeads, readSheet, saveSheet
  * The rows of every request that has some: the one owner of them, in memory and in storage. An edit shows at once and is
  * written right after it. Only one copy of the app runs, so nothing here guards against another writer.
  *
- * Rows stay as long as their request is in the library or in a tab. What neither holds is deleted at the next start, so
- * Undo of a delete, and saving a deleted request again from its tab, find the rows still there.
+ * Rows stay as long as their request is in the library or in a tab, and for 30 days after that, as runs do. So Undo of a delete,
+ * and a request that comes back some other way, find the rows still there.
  */
 
 export type SheetState =
@@ -43,6 +43,9 @@ const UNDO_STEPS = 100;
 const SECRETS_SETTLE_MS = 10_000;
 /** Set while stored rows may hold a secret that was added since they were written. */
 export const TO_WITHHOLD_KEY = "rest-runner.sheets-to-withhold";
+/** Since when the request of stored rows is missing. */
+const GONE_KEY = "rest-runner.sheets-gone";
+const KEEP_GONE_MS = 30 * 24 * 60 * 60_000;
 const OPTIONS_KEY = "rest-runner.batch-options";
 
 const NOT_READ = "The saved rows are still being read. Try again in a moment.";
@@ -312,18 +315,24 @@ async function removeSheet(id: string): Promise<void> {
 }
 
 /**
- * The requests that are in the library or in a tab, or null when that cannot be told: then nothing is deleted. Read from
- * storage: `libraryStore` may not be used before the first render.
+ * The rows whose request has been in neither the library nor a tab for 30 days. The stored texts are searched as they are, so a
+ * part that is damaged, or in a form this version does not know, still counts. When a text is missing nothing is deleted.
  */
-function requestsHere(): Set<string> | null {
-  try {
-    if (!Array.isArray(JSON.parse(readText(COLLECTIONS_KEY) ?? ""))) return null;
-    const tabs = JSON.parse(readText(TABS_KEY) ?? "{}") as { tabs?: { def?: { id?: string } }[]; closed?: { def?: { id?: string } }[] };
-    const inTabs = [...(tabs.tabs ?? []), ...(tabs.closed ?? [])].flatMap((t) => t?.def?.id ?? []);
-    return new Set([...listRequests(loadCollections()).map((r) => r.request.id), ...inTabs]);
-  } catch {
-    return null;
+function longGone(ids: readonly string[]): string[] {
+  const texts = [readText(COLLECTIONS_KEY), readText(TABS_KEY)];
+  if (!texts.every((t): t is string => !!t)) return [];
+  const before = load<Record<string, unknown>>(GONE_KEY, {}, isPlainObject);
+  const now = Date.now();
+  const since: Record<string, number> = {};
+  for (const id of ids) {
+    if (texts.some((t) => t.includes(JSON.stringify(id)))) continue;
+    const at = before[id];
+    since[id] = typeof at === "number" && at <= now ? at : now;
   }
+  const gone = Object.keys(since).filter((id) => now - since[id] > KEEP_GONE_MS);
+  for (const id of gone) delete since[id];
+  save(GONE_KEY, since);
+  return gone;
 }
 
 /** A duplicate gets a copy of the rows. */
@@ -392,8 +401,7 @@ function followSecrets(): () => void {
 async function start(): Promise<void> {
   const db = await database();
   const all = await readHeads(db);
-  const here = requestsHere();
-  const gone = here ? all.filter((h) => !here.has(h.requestId)).map((h) => h.requestId) : [];
+  const gone = longGone(all.map((h) => h.requestId));
   for (const head of all) if (!gone.includes(head.requestId)) heads.set(head.requestId, head);
   ready = true;
   toWithhold = load<boolean>(TO_WITHHOLD_KEY, false);

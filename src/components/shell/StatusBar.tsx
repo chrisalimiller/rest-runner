@@ -1,39 +1,22 @@
-import { useRef } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { useCertificates } from "../CertificatesDialog";
-import { MODES, nextModeIndex } from "../../lib/topBar";
-import { CERT_WARNING_DAYS, railBadge, useSectionStatus, type RailBadge, type RailItem, type StatusSection } from "../../lib/sectionStatus";
+import { navigate, type Target } from "../../lib/library/navigate";
+import { useLibrarySidebar } from "../../lib/librarySidebar";
+import { CERT_WARNING_DAYS, certDot, useRequestStatus } from "../../lib/requestStatus";
+import { runs, subscribe, type LiveRun } from "../../lib/runs/registry";
 import { toggleSidePanel, useSidePanels } from "../../lib/sidePanels";
-import { useRequestsSidebar } from "../../lib/requestsSidebar";
-import { ClockIcon, FlowsIcon, LockIcon, RequestsIcon, SidebarIcon, TestingIcon, ToolsIcon, CrossIcon, DotIcon } from "./Icons";
+import { LockIcon, SidebarIcon } from "./Icons";
 import { RunnerMark } from "./RunnerMark";
 import { nameFromVisible } from "./accessibleName";
-import { MOD_KEY, MODE_LABELS, type Mode } from "./TopBar";
-
-const MODE_ICONS: Record<Mode, () => React.ReactNode> = {
-  requests: () => <RequestsIcon size={17} />,
-  testing: () => <TestingIcon size={17} />,
-  flows: () => <FlowsIcon size={17} />,
-  tools: () => <ToolsIcon size={17} />,
-  runs: () => <ClockIcon size={17} />,
-};
+import { MOD_KEY } from "./TopBar";
 
 interface Props {
-  section: Mode;
-  onMode: (mode: Mode) => void;
-  onShowRunning: (mode: StatusSection) => void;
-}
-
-function Badge({ badge }: { badge: RailBadge | null }) {
-  if (!badge) return null;
-  return badge.kind === "dot" ? (
-    <span className={`sb-dot tone-${badge.tone}`} aria-hidden />
-  ) : (
-    <span className={`sb-badge tone-${badge.tone}`} aria-hidden>
-      {badge.text.replace(/[✕●]$/, "")}
-      {badge.text.endsWith("✕") && <CrossIcon size={9} />}
-      {badge.text.endsWith("●") && <DotIcon size={8} />}
-    </span>
-  );
+  /** The sidebar belongs to the Library. */
+  onLibrary: boolean;
+  /** A request is on screen, so its unfilled variables and its certificate can be told. */
+  showsRequest: boolean;
+  /** Shows all that is running, in Runs. */
+  onShowRuns: () => void;
 }
 
 /** Whole days until the soonest expiry among `notAfter` (Unix seconds), rounded up; null when there are none. */
@@ -42,132 +25,78 @@ function soonestExpiryDays(notAfter: readonly number[], now: number): number | n
   return Math.ceil((Math.min(...notAfter) * 1000 - now) / 86_400_000);
 }
 
-const BACKGROUND: readonly StatusSection[] = ["requests", "testing", "flows", "tools"];
-const CAN_FAIL: readonly StatusSection[] = ["testing", "flows", "tools"];
+/** Where the one thing that runs can be watched, also when its tab was closed. */
+function placeOf({ id, view }: LiveRun): Target {
+  if ("def" in view) return { kind: "csv", requestId: view.def.id };
+  if ("suiteId" in view) return { kind: "suite", id: view.suiteId };
+  if ("flowId" in view) return { kind: "flow", id: view.flowId };
+  if ("toolId" in view) return { kind: "tool", id: view.toolId };
+  return { run: id };
+}
 
-/**
- * The bar along the bottom of the window: the four sections as tabs, what is running or has just failed in another
- * section, and the Variables and Certificates side panels at the right.
- */
-export function StatusBar({ section, onMode, onShowRunning }: Props) {
-  const status = useSectionStatus();
+/** The runs that are going on, but for single sends: those show in their own tab. */
+function useRunning(): LiveRun[] {
+  const all = useSyncExternalStore(subscribe, runs);
+  return useMemo(() => all.filter((r) => r.running && r.kind !== "send"), [all]);
+}
+
+/** The bar along the bottom of the window: the sidebar's button, what is running, and the Variables and Certificates side panels. */
+export function StatusBar({ onLibrary, showsRequest, onShowRuns }: Props) {
+  const status = useRequestStatus();
+  const request = showsRequest ? status : null;
   const panels = useSidePanels();
   const certs = useCertificates();
-  const sidebar = useRequestsSidebar();
-  const navRef = useRef<HTMLElement>(null);
+  const sidebar = useLibrarySidebar();
+  const running = useRunning();
   const now = Date.now();
   const certNotAfter = certs.flatMap((c) => [c.client?.details.notAfter, c.ca?.details.notAfter]).filter((n): n is number => typeof n === "number");
-  const input = { ...status, certNotAfter };
-  const badge = (item: RailItem) => railBadge(item, input, now);
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const buttons = navRef.current?.querySelectorAll<HTMLButtonElement>("button");
-    if (!buttons) return;
-    const current = Array.from(buttons).indexOf(document.activeElement as HTMLButtonElement);
-    if (current < 0) return;
-    const next = nextModeIndex(current, e.key, MODES.length);
-    if (next === null) return;
-    e.preventDefault();
-    buttons[next]?.focus();
-  };
-
-  /** Short status words for a section, used in the tooltip and the accessible name. */
-  const sectionNote = (m: Mode): string => {
-    if (m === "requests") return status.requests.running ? "batch running" : "";
-    if (m === "testing") {
-      if (status.testing.running) return "running";
-      return status.testing.unseen && status.testing.failed > 0 ? `last run: ${status.testing.failed} failed` : "";
-    }
-    if (m === "flows") {
-      if (status.flows.running) return "running";
-      return status.flows.unseen && status.flows.failed > 0 ? "last run failed" : "";
-    }
-    if (m === "tools") {
-      if (status.tools.running) return "running";
-      return status.tools.unseen && status.tools.failed > 0 ? "last lookup had problems" : "";
-    }
-    return "";
-  };
-
-  // The unfilled count belongs to the open request, so it is only shown while Requests is on screen.
-  const unfilled = section === "requests" ? (status.request?.unfilled ?? 0) : 0;
+  const unfilled = request?.unfilled ?? 0;
   const unfilledCount = unfilled > 99 ? "99+" : String(unfilled);
   const variablesVisible = unfilled > 0 ? `${unfilledCount} unfilled` : "Variables";
   const days = soonestExpiryDays(certNotAfter, now);
-  const certInUse = status.request?.certInUse ?? "";
-  const certVisible = section === "requests" && certInUse ? certInUse : "Certificates";
+  const certInUse = request?.certInUse ?? "";
+  const certVisible = certInUse || "Certificates";
   const certWarning = days !== null && days <= CERT_WARNING_DAYS ? (days < 0 ? "a certificate has expired" : `a certificate expires in ${days} d`) : "";
   const certNote = [certInUse ? `${certInUse} in use` : "", certWarning].filter(Boolean).join(", ");
-  const certName = certVisible === certInUse ? nameFromVisible(certVisible, "Certificates in use", certWarning) : nameFromVisible(certVisible, "Certificates", certNote);
-
-  // The activity slot: sections still working, else the first one whose latest run failed and has not been looked at.
-  const running = BACKGROUND.filter((s) => status[s].running);
-  const failedSection = CAN_FAIL.find((s) => status[s].unseen && status[s].failed > 0);
-  const failedText = (s: StatusSection) => {
-    const n = status[s].failed;
-    return s === "testing" ? `${MODE_LABELS[s]}: ${n} failed` : s === "flows" ? `${MODE_LABELS[s]}: run failed` : `${MODE_LABELS[s]}: lookup had problems`;
-  };
+  const certName = certInUse ? nameFromVisible(certVisible, "Certificates in use", certWarning) : nameFromVisible(certVisible, "Certificates", certNote);
+  const dot = certDot(certNotAfter, !!certInUse, now);
 
   return (
-    <footer className="status-bar" aria-label="Sections and tools">
-      {section === "requests" && sidebar && (
+    <footer className="status-bar" aria-label="Status and tools">
+      {onLibrary && sidebar && (
         <>
           <button
             type="button"
             className={`sb-item sb-sidebar ${sidebar.open ? "on" : ""} ${sidebar.docked ? "docked" : ""}`}
             aria-pressed={sidebar.open}
-            aria-label="Collections sidebar"
+            aria-label="Library sidebar"
             aria-keyshortcuts="Control+B Meta+B"
-            title={`${sidebar.open ? "Hide" : "Show"} the collections sidebar (${MOD_KEY} B)`}
+            title={`${sidebar.open ? "Hide" : "Show"} the library sidebar (${MOD_KEY} B)`}
             onClick={sidebar.toggle}
           >
             <SidebarIcon size={17} />
-            <span className="sb-long">Collections</span>
+            <span className="sb-long">Sidebar</span>
           </button>
           <span className="sb-sep" aria-hidden />
         </>
       )}
-      <nav className="sb-nav" aria-label="Sections" ref={navRef} onKeyDown={onKeyDown}>
-        {MODES.map((m, i) => {
-          const on = section === m;
-          const note = sectionNote(m);
-          const hasShortcut = i < 4;
-          return (
-            <button
-              key={m}
-              type="button"
-              className={`sb-tab ${on ? "on" : ""}`}
-              aria-pressed={on}
-              aria-current={on ? "page" : undefined}
-              aria-label={note ? `${MODE_LABELS[m]}, ${note}` : MODE_LABELS[m]}
-              aria-keyshortcuts={hasShortcut ? `Control+${i + 1} Meta+${i + 1}` : undefined}
-              title={`${MODE_LABELS[m]}${hasShortcut ? ` (${MOD_KEY} ${i + 1})` : ""}${note ? ` · ${note}` : ""}`}
-              onClick={() => onMode(m)}
-            >
-              {MODE_ICONS[m]()}
-              <span className="sb-label">{MODE_LABELS[m]}</span>
-              {m !== "runs" && <Badge badge={badge(m)} />}
-            </button>
-          );
-        })}
-      </nav>
-      <span className="sb-sep" aria-hidden />
       <div className="sb-activity" role="status">
         {running.length > 0 ? (
-          <button type="button" className="sb-act" onClick={() => onShowRunning(running[0])} title={`Show what is running in ${MODE_LABELS[running[0]]}`}>
+          <button
+            type="button"
+            className="sb-act"
+            onClick={() => (running.length === 1 ? navigate(placeOf(running[0])) : onShowRuns())}
+            title={running.length === 1 ? "Show what is running" : "Show what is running, in Runs"}
+          >
             <RunnerMark live className="sb-runner" />
-            <span className="sb-long">{running.map((s) => MODE_LABELS[s]).join(" and ")} running</span>
-          </button>
-        ) : failedSection ? (
-          <button type="button" className="sb-act bad" onClick={() => onMode(failedSection)} title={`Go to ${MODE_LABELS[failedSection]}`}>
-            <span aria-hidden><CrossIcon size={10} /></span>
-            <span className="sb-long">{failedText(failedSection)}</span>
+            <span className="sb-act-text">{running.length === 1 ? `${running[0].name || "(unnamed)"} running` : `${running.length} running`}</span>
           </button>
         ) : (
           <span className="sb-idle">Nothing running</span>
         )}
       </div>
-      <div className="sb-right" role="group" aria-label="Tools">
+      <div className="sb-right" role="group" aria-label="Side panels">
         <button
           type="button"
           className={`sb-item ${panels.variables ? "on" : ""}`}
@@ -195,7 +124,7 @@ export function StatusBar({ section, onMode, onShowRunning }: Props) {
           onClick={() => toggleSidePanel("certificates")}
         >
           <LockIcon size={16} />
-          <Badge badge={badge("certificates")} />
+          {dot && <span className={`sb-dot tone-${dot}`} aria-hidden />}
           <span className="sb-long">{certVisible}</span>
         </button>
       </div>

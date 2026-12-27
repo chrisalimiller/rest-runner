@@ -56,7 +56,7 @@ function useClearOfFooters(region: React.RefObject<HTMLDivElement | null>, showi
           right: el.offsetLeft + el.offsetWidth,
           height: el.offsetHeight,
           resting: parseFloat(style.bottom) || 0,
-          ceiling: document.querySelector(".root-section:not([hidden]) .topbar")?.getBoundingClientRect().bottom ?? 0,
+          ceiling: document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0,
         },
         Array.from(document.querySelectorAll(FOOTERS), (f) => f.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0),
       );

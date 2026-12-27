@@ -59,6 +59,9 @@ const outside = (root: Locator) =>
 test("looking at another section with a step open leaves the canvas where it was", async ({ app }) => {
   await size(app.page, 1280, 800);
   await app.open(seed(three));
+  // The second tab brings the strip of tabs, which takes some height: here before the view is chosen.
+  await app.section("Requests");
+  await app.section("Flows");
   await settled(app.root);
   await openStep(app.root, "b");
   const before = await view(app.root);
@@ -188,20 +191,6 @@ test("wiring two other steps does not bring the open step back", async ({ app })
   await app.page.mouse.up();
   await expect.poll(async () => (await app.stored<Flow[]>("flows"))[0].edges.length, "the wire is made").toBe(5);
   expect(await settled(app.root)).toBe(chosen);
-});
-
-test("with no flows, the buttons are centred under the text", async ({ app }) => {
-  for (const [w, h] of [[1280, 800], [900, 600]] as const) {
-    await size(app.page, w, h);
-    await app.open({ section: "flows", flows: [] });
-    await app.shot(`no-flows-${w}`);
-    const title = (await app.root.getByRole("heading", { name: "Flows", exact: true }).boundingBox())!;
-    const { left, right } = await app.root.locator("main").evaluate((main) => {
-      const all = [...main.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
-      return { left: Math.min(...all.map((b) => b.left)), right: Math.max(...all.map((b) => b.right)) };
-    });
-    expect.soft(Math.abs((left + right) / 2 - (title.x + title.width / 2)), `off centre at ${w}`).toBeLessThan(2);
-  }
 });
 
 const TEXT = "Runs once for each row of the CSV.";

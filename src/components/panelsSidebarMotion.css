@@ -1,9 +1,9 @@
-/* Right panels slide in on the compositor (transform + opacity); the four left sidebars share one drawer
+/* Right panels slide in on the compositor (transform + opacity); the left sidebar has a drawer
    curve; secondary disclosures reveal instead of snapping. */
 
 /* ---------- Right panels: Variables, Certificates ---------- */
-/* The slot sits below the top bar, over the sections' right edge, so the window buttons, environment picker
-   and drag area never move. From 1100px the sections make room for it; narrower, and in Flows, it floats. */
+/* The slot sits below the top bar, over the page's right edge, so the window buttons, environment picker
+   and drag area never move. From 1100px the page makes room for it; narrower, and beside a flow, it floats. */
 .variables-panel.rr-overlay-panel,
 .certs-panel.rr-overlay-panel {
   width: 320px;
@@ -28,15 +28,11 @@
   box-shadow: -12px 0 32px var(--shadow-pop);
 }
 
-/* Docked: only what is under the top bar gives up the panel's width. Flows stays floating, because its
+/* Docked: only what is under the top bar gives up the panel's width. A flow keeps it floating, because its
    right column does not shrink and a docked panel would leave no canvas. */
 @media (min-width: 1100px) {
   .app-body:has(> .side-panel-slot > *) .mode:not(:has(.flows-layout)) {
     padding-right: 320px;
-  }
-
-  .app-body:has(> .side-panel-slot > *) .mode:not(:has(.flows-layout)) > .topbar {
-    margin-right: -320px;
   }
 
   .app-body:not(:has(.root-section:not([hidden]) .flows-layout)) > .side-panel-slot > * {
@@ -45,7 +41,7 @@
 }
 
 /* Flows: NodeSettings overlays the reserved right column without changing its width on selection. */
-.flows-layout > .flow-panel.rr-overlay-panel {
+.flow-pane > .flow-panel.rr-overlay-panel {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -57,7 +53,7 @@
   box-shadow: -12px 0 32px var(--shadow-pop);
 }
 
-.flows-layout > .flows-panel-splitter {
+.flow-pane > .flows-panel-splitter {
   z-index: 36;
 }
 
@@ -84,34 +80,18 @@
   }
 }
 
-/* ---------- Left sidebars: one curve in all four modes (pointer toggles only; Mod+B stays instant) ---------- */
-.runbook[data-sidebar-animate="true"],
-.flows-layout[data-sidebar-animate="true"],
-.tools-layout[data-sidebar-animate="true"] {
-  transition: grid-template-columns var(--dur-slow) var(--ease-drawer);
-}
-
-.runbook-nav {
-  overflow-x: hidden;
-}
-
-.runbook[data-sidebar-animate="true"] > .nav-resize,
-.flows-layout[data-sidebar-animate="true"] > .nav-resize,
-.tools-layout[data-sidebar-animate="true"] > .nav-resize {
-  transition: left var(--dur-slow) var(--ease-drawer);
-}
-
-.requests-body:not([data-sidebar-animate="true"]) > .side-slot {
+/* ---------- The sidebar of the Library (pointer toggles only; Mod+B stays instant) ---------- */
+.library-body:not([data-sidebar-animate="true"]) > .side-slot {
   transition: none;
 }
 
-.requests-body[data-sidebar-animate="true"] > .side-slot {
+.library-body[data-sidebar-animate="true"] > .side-slot {
   transition:
     width var(--dur-slow) var(--ease-drawer),
     visibility 0s linear var(--dur-slow);
 }
 
-.requests-body[data-sidebar-animate="true"] > .side-slot.open {
+.library-body[data-sidebar-animate="true"] > .side-slot.open {
   transition: width var(--dur-slow) var(--ease-drawer);
 }
 
@@ -129,12 +109,9 @@ body.sidebar-instant .sb-sidebar {
 }
 
 /* The handle follows the pointer 1:1: no easing while it is dragged. */
-body.dragging-split .runbook,
-body.dragging-split .flows-layout,
-body.dragging-split .tools-layout,
 body.dragging-split .nav-resize,
-body.dragging-split .requests-body > .side-slot,
-body.dragging-split .requests-body > .side-slot.open {
+body.dragging-split .library-body > .side-slot,
+body.dragging-split .library-body > .side-slot.open {
   transition: none;
 }
 
@@ -146,7 +123,7 @@ body.dragging-split .requests-body > .side-slot.open {
   pointer-events: none;
 }
 
-.side-overlay-wrap > .requests-sidebar.overlay {
+.side-overlay-wrap > .library-sidebar.overlay {
   pointer-events: auto;
 }
 
@@ -206,12 +183,9 @@ body.dragging-split .requests-body > .side-slot.open {
     animation: rr-fade-out 120ms linear both;
   }
 
-  .runbook,
-  .flows-layout,
-  .tools-layout,
   .nav-resize,
-  .requests-body > .side-slot,
-  .requests-body > .side-slot.open,
+  .library-body > .side-slot,
+  .library-body > .side-slot.open,
   body .sb-sidebar {
     transition: none;
   }

@@ -11,7 +11,7 @@ export async function listTestRuns(): Promise<TestRunSummary[]> {
   return (await listListings("suite")).map((l) => l.row as TestRunSummary).filter((r) => !r.running);
 }
 
-/** The newest ended run of one suite, whether started in Testing or by a flow. Asks the store for `suite:<id>`, not the newest 500 of all suites. */
+/** The newest ended run of one suite, whether started by hand or by a flow. Asks the store for `suite:<id>`, not the newest 500 of all suites. */
 export async function lastTestRunOf(suiteId: string, skip?: ReadonlySet<string>): Promise<TestRun | undefined> {
   const listed = await listListings(`suite:${suiteId}`, 20);
   for (const item of listed) {

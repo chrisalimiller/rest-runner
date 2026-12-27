@@ -75,7 +75,7 @@ test("50 slow rows go on after their tab is closed, and are all saved", async ({
   await expect.poll(() => calls(api).length).toBeGreaterThan(4);
   await closeTab(app, "Get person");
   await expect(app.page.getByText("The CSV run of Get person goes on")).toBeVisible();
-  await expect(bar(app)).toContainText("Requests running");
+  await expect(bar(app)).toContainText("Get person running");
   await bar(app).getByRole("button").click();
   await expect(tab(app, "Get person")).toBeVisible();
   await expect(app.root.locator(".batch-send")).toContainText("Stop");
@@ -128,7 +128,7 @@ test("a reload in the middle of a CSV run keeps the rows that were done, and sen
   expect(calls(api)).toHaveLength(sent);
   once(calls(api));
   await app.page.keyboard.press("Control+k");
-  await app.page.getByRole("option", { name: /Get person.*\d+\/50/ }).last().click();
+  await app.page.getByRole("option", { name: /Get person.*CSV run.*of 50 rows/ }).last().click();
   await expect(app.root.getByText(CLOSED)).toBeVisible();
 });
 
@@ -139,7 +139,7 @@ test("a suite goes on while another section is open, and a reload keeps its case
   await app.root.getByRole("button", { name: "Run suite" }).click();
   await expect.poll(() => calls(api).length).toBeGreaterThan(1);
   await app.section("Requests");
-  await expect(bar(app)).toContainText("Testing running");
+  await expect(bar(app)).toContainText("Slow suite running");
   await bar(app).getByRole("button").click();
   await expect(app.root.getByRole("button", { name: /^Stop/ }).first()).toBeVisible();
   await app.section("Flows");
@@ -161,7 +161,7 @@ test("a suite goes on while another section is open, and a reload keeps its case
   expect(names).toEqual(slowSuite.cases.slice(0, names.length).map((c) => c.name));
   expect(names.length).toBeGreaterThanOrEqual(mustBeSaved(answered, closedAt).length);
   expect(names.length).toBeGreaterThan(0);
-  await app.root.locator(".run-row").first().click();
+  await (await app.earlierRuns()).first().click();
   await expect(app.root.getByText(CLOSED).first()).toBeVisible();
   expect(calls(api)).toHaveLength(sent);
   once(calls(api));
@@ -175,7 +175,7 @@ test("a flow goes on while another section is open, and a reload keeps the cases
   await run.click();
   await expect.poll(() => calls(api).length).toBeGreaterThan(1);
   await app.section("Requests");
-  await expect(bar(app)).toContainText("Flows running");
+  await expect(bar(app)).toContainText("Nightly running");
   await bar(app).getByRole("button").click();
   await expect(app.root.getByRole("button", { name: "Stop" })).toBeVisible();
   await app.section("Tools");
@@ -195,7 +195,7 @@ test("a flow goes on while another section is open, and a reload keeps the cases
   const cases = (await storedRuns(app.page, "flow"))[1].items.filter((i) => (i as { part?: string }).part === "case");
   expect(cases.length).toBeGreaterThan(0);
   expect(cases.length).toBeGreaterThanOrEqual(mustBeSaved(answered, closedAt).length);
-  await app.root.locator(".run-row").first().click();
+  await (await app.earlierRuns()).first().click();
   await expect(app.root.getByText(CLOSED).first()).toBeVisible();
   expect(calls(api)).toHaveLength(sent);
   once(calls(api));
@@ -213,8 +213,7 @@ test("a tab closed while its script runs before the send still sends once, and t
   await expect.poll(() => api.calls).toEqual(["GET /local/people"]);
   await expect.poll(async () => (await storedRuns(app.page, "send")).length).toBe(1);
   await app.start();
-  await app.root.getByRole("tab", { name: "History", exact: true }).click();
-  await app.root.locator(".hist-row").first().click();
+  await (await app.history()).first().click();
   await expect(app.root.getByText("Ada Example").first()).toBeVisible();
   expect(api.calls).toHaveLength(1);
 });
@@ -298,7 +297,7 @@ test("a lookup goes on while another section is open, and calls once", async ({ 
   await app.root.getByRole("button", { name: "Look up" }).click();
   await expect.poll(() => calls(api).length).toBe(2);
   await app.section("Requests");
-  await expect(bar(app)).toContainText("Tools running");
+  await expect(bar(app)).toContainText("A pair running");
   await expect.poll(async () => (await storedRuns(app.page, "lookup"))[0]?.summary.state.at).toBe("ended");
   expect((await storedRuns(app.page, "lookup"))[0].items).toHaveLength(2);
   expect(calls(api)).toHaveLength(2);
@@ -325,7 +324,7 @@ for (const { theme } of LOOKS)
       await app.start();
       await app.page.waitForTimeout(600);
       await app.page.keyboard.press("Control+k");
-      const saved = app.page.getByRole("option", { name: /Get person.*\d+\/50/ }).last();
+      const saved = app.page.getByRole("option", { name: /Get person.*CSV run.*of 50 rows/ }).last();
       await saved.click({ timeout: 3000 }).catch(() => app.page.keyboard.press("Escape"));
       await app.page.waitForTimeout(400);
       await app.shot(name("after-crash"));

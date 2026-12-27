@@ -17,9 +17,10 @@ import {
   type IsValidConnection,
   type Node,
   type NodeChange,
+  type Viewport,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addStepAfter, addStepFromPalette, newEdge, newNode, NODE_TYPE_LABELS, nodeLabel, outputIsFree, STEP_GROUPS } from "../../lib/flows/flows";
 import { tidyFlow } from "../../lib/flows/layout";
 import { addedNodePosition } from "../../lib/flows/nodePlacement";
@@ -89,6 +90,8 @@ interface Props {
   /** `group` merges a burst of the same edit (typing in a note) into one undo step. */
   onChange: (flow: Flow, group?: string) => void;
   onSelect: (nodeId: string | null) => void;
+  /** The step whose settings are open. The canvas takes it when it comes on the page, and afterwards says it itself. */
+  selectedId: string | null;
   /** Ask to select a node from outside (for example from the problems list). */
   focusNodeId: string | null;
   /** The request above is done, so it is not repeated when this flow is opened again. */
@@ -99,7 +102,7 @@ interface Props {
   readOnly: boolean;
   /** Changes each time the selection should be cleared from outside (settings panel closed). */
   deselectNonce: number;
-  /** The environment selected in Flows; a new Schedule step pins it. */
+  /** The environment selected in the app; a new Schedule step pins it. */
   environmentId: string | null;
 }
 
@@ -143,7 +146,15 @@ const EDGE_CLASS: Record<FlowOutput, string> = {
   done: "e-next",
 };
 
-function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSelect, focusNodeId, onFocused, readOnly, deselectNonce, environmentId }: Props) {
+/**
+ * Where each canvas was left, while its tab is open: another tab takes the editor off the page.
+ * `held`: a person chose the view. `owed`: the open step had yet to come into view.
+ */
+const leftAt = new Map<string, { view: Viewport; held: boolean; owed: boolean; width: number; height: number }>();
+/** Opened again, the flow is fitted. */
+export const forgetCanvas = (flowId: string) => void leftAt.delete(flowId);
+
+function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSelect, selectedId, focusNodeId, onFocused, readOnly, deselectNonce, environmentId }: Props) {
   const colorMode = useResolvedColorMode();
   const rf = useReactFlow();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -151,10 +162,15 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
   flowRef.current = flow;
   const environmentIdRef = useRef(environmentId);
   environmentIdRef.current = environmentId;
-  const [rfNodes, setRfNodes] = useState<RFNode[]>([]);
+  const [rfNodes, setRfNodes] = useState<RFNode[]>(() => flow.nodes.map((n) => ({ ...toRFNode(flow, n, items, problems, runState.get(n.id), undefined), selected: n.id === selectedId })));
+  /** React Flow first says that nothing is selected, which would close the open step. */
+  const restoring = useRef(!readOnly && flow.nodes.some((n) => n.id === selectedId));
   const rfNodesRef = useRef(rfNodes);
   rfNodesRef.current = rfNodes;
-  const held = useRef(false);
+  const [left] = useState(() => leftAt.get(flow.id));
+  const held = useRef(left?.held ?? false);
+  /** Where a movement that is still going on will end. */
+  const heading = useRef<Viewport | null>(null);
   const moveStart = useRef({ x: 0, y: 0, zoom: 1 });
   const hold = useCallback(() => {
     held.current = true;
@@ -188,8 +204,10 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
   }, [focusNodeId, onFocused, rf]);
 
   // Closing the settings panel clears the selection too, so clicking the same step opens it again.
+  const deselected = useRef(deselectNonce);
   useEffect(() => {
-    if (deselectNonce === 0) return;
+    if (deselectNonce === deselected.current) return;
+    deselected.current = deselectNonce;
     setRfNodes((list) => list.map((n) => (n.selected ? { ...n, selected: false } : n)));
     setSelectedEdges(new Set());
   }, [deselectNonce]);
@@ -218,7 +236,12 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
       const { x, y, zoom } = rf.getViewport();
       const box = { x: n.position.x * zoom + x, y: n.position.y * zoom + y, width: (n.measured?.width ?? 220) * zoom, height: (n.measured?.height ?? 100) * zoom };
       const pan = revealPan(box, wrap);
-      if (pan.x || pan.y) void rf.setViewport({ x: x + pan.x, y: y + pan.y, zoom }, { duration: 250 });
+      if (!pan.x && !pan.y) return;
+      const to = { x: x + pan.x, y: y + pan.y, zoom };
+      heading.current = to;
+      void rf.setViewport(to, { duration: 250 }).then(() => {
+        if (heading.current === to) heading.current = null;
+      });
     },
     [rf],
   );
@@ -238,13 +261,47 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     },
     [rf],
   );
+  /** After React Flow has taken a new size. */
+  const owed = useRef(0);
+  const revealOpenStep = useCallback(
+    (first?: () => void) => {
+      cancelAnimationFrame(owed.current);
+      owed.current = requestAnimationFrame(() => {
+        owed.current = 0;
+        first?.();
+        const selected = rfNodesRef.current.filter((n) => n.selected);
+        if (selected.length === 1 && !readOnly) reveal(selected[0].id);
+      });
+    },
+    [readOnly, reveal],
+  );
   const measured = useNodesInitialized();
   const opened = useRef(false);
+  /** The size the view was last fitted to. Null: take the next one as it is, the view was put back for it. */
+  const fittedSize = useRef<typeof size | null>(size);
   useEffect(() => {
     if (!measured || opened.current) return;
     opened.current = true;
-    showDefaultView();
-  }, [measured, showDefaultView]);
+    restoring.current = false;
+    const now = wrapRef.current?.getBoundingClientRect();
+    const asLeft = left?.width === now?.width && left?.height === now?.height;
+    if (left && (left.held || asLeft)) {
+      void rf.setViewport(left.view);
+      fittedSize.current = null;
+    } else showDefaultView();
+    if (left && (left.owed || !asLeft)) revealOpenStep();
+  }, [measured, showDefaultView, revealOpenStep, left, rf]);
+
+  // Before the canvas is off the page and has no size any more.
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    const { id } = flowRef.current;
+    return () => {
+      const { width, height } = el?.getBoundingClientRect() ?? { width: 0, height: 0 };
+      if (opened.current && width > 0) leftAt.set(id, { view: heading.current ?? rf.getViewport(), held: held.current, owed: owed.current !== 0, width, height });
+      cancelAnimationFrame(owed.current);
+    };
+  }, [rf]);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -257,18 +314,15 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
     return () => observer.disconnect();
   }, []);
 
-  const fittedSize = useRef(size);
   useEffect(() => {
     if (fittedSize.current === size || !opened.current) return;
+    const asLeft = fittedSize.current === null && left?.width === size.width && left.height === size.height;
     fittedSize.current = size;
-    // After React Flow has taken the new size.
-    const frame = requestAnimationFrame(() => {
+    if (asLeft) return;
+    revealOpenStep(() => {
       if (!held.current) showDefaultView();
-      const selected = rfNodesRef.current.filter((n) => n.selected);
-      if (selected.length === 1 && !readOnly) reveal(selected[0].id);
     });
-    return () => cancelAnimationFrame(frame);
-  }, [size, readOnly, showDefaultView, reveal]);
+  }, [size, showDefaultView, revealOpenStep, left]);
 
   /** Arranges the steps left to right. One undo step puts them back. */
   const tidy = useCallback(() => {
@@ -474,7 +528,11 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
               onConnect={onConnect}
               isValidConnection={isValidConnection}
               // Fires on renders too, so it must not move the view.
-              onSelectionChange={({ nodes }) => onSelect(nodes.length === 1 ? nodes[0].id : null)}
+              onSelectionChange={({ nodes }) => {
+                if (restoring.current && nodes.length === 0) return;
+                restoring.current = false;
+                onSelect(nodes.length === 1 ? nodes[0].id : null);
+              }}
               onNodeClick={(_e, n) => !readOnly && reveal(n.id)}
               // A click may slip a few pixels and still be a click.
               nodeClickDistance={3}

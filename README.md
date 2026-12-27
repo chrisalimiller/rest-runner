@@ -11,11 +11,11 @@
   <a href="docs/shortcuts.md">Shortcuts</a>
 </p>
 
-<p align="center"><img src="docs/images/requests.png" alt="The Requests screen: the collections sidebar on the left, the open request tabs above the request editor, the response with colored brackets on the right, and the section bar along the bottom" width="860"></p>
+<p align="center"><img src="docs/images/requests.png" alt="The Library: the sidebar with requests, a suite, a flow and a tool on the left, the open tabs above the request editor, and the response with colored brackets on the right" width="860"></p>
 
 ## One app, four jobs
 
-The four sections (Requests, Testing, Flows and Tools) sit in a bar along the bottom of the window. Switch with the tabs or `Ctrl/Cmd + 1` to `4`; anything that is running keeps going while you look at another section.
+The window has two pages, switched at the top or with `Ctrl/Cmd + 1` and `2`. The **Library** holds your requests, suites, flows and tools in one sidebar, grouped in projects, and opens each in a tab. **Runs** lists everything that was sent or run, with why it failed and what changed since it last passed. Anything that is running keeps going while you look at something else.
 
 ### Requests
 Build a request with params, auth, headers, a body and optional scripts (one row of tabs under the URL), with `{{placeholders}}`, and read the response next to it, including the exact request that was sent. The response is Pretty or Raw, with a Beautify button for Raw. A Save bar appears when a request has unsaved changes. Keep requests in collections and folders, open several as tabs, import a cURL command, or collections and environments from Postman, Insomnia, Bruno or a .env file.
@@ -28,7 +28,7 @@ Write the request once with `{{column}}` placeholders, pick a CSV, choose how ma
 ### Test suites
 Ordered test cases with no-code assertions (status, time, headers, JSON paths) and optional JavaScript scripts using the `rr` API. A suite can run once per CSV row. See [docs/testing.md](docs/testing.md).
 
-<p align="center"><img src="docs/images/testing.png" alt="The Testing section: a suite with assertions and the results of its last run" width="760"></p>
+<p align="center"><img src="docs/images/testing.png" alt="A suite with assertions and the results of its last run" width="760"></p>
 
 ### Flows
 Chain cases, suites and saved requests on a canvas with branches, loops, retries and schedules. See [docs/flows.md](docs/flows.md).
@@ -47,7 +47,7 @@ Turn saved requests into small lookup pages: type an ID, press Look up, and see 
 
 See [docs/tools.md](docs/tools.md).
 
-<p align="center"><img src="docs/images/tools.png" alt="The Tools section: a Subscriber 360 lookup page with several answers side by side" width="760"></p>
+<p align="center"><img src="docs/images/tools.png" alt="A tool: a lookup page with an answer on it" width="760"></p>
 
 ### GraphQL
 A GraphQL body type with Query and Variables boxes, `{{placeholders}}` and CSV columns, and failures reported when a 200 response carries `errors`. It imports from Postman, Bruno, Insomnia and cURL, and exports to the Python and Bash scripts. Subscriptions, GET queries and schema introspection are not supported. See [docs/graphql.md](docs/graphql.md).
@@ -58,7 +58,7 @@ A GraphQL body type with Query and Variables boxes, `{{placeholders}}` and CSV c
 - Requests are sent from the Rust side, so browser CORS rules do not apply.
 - Secret variables are kept in the macOS Keychain or Windows Credential Manager and masked on screen and in reports.
 - Works offline; fonts are bundled.
-- Environments can be coloured; Prod-style ones turn Send red, and an environment marked as production asks before a send, batch run, test suite, case, flow, or Tools action you start by hand (switch this off in Settings, opened from the info button in the top bar).
+- Environments can be coloured; Prod-style ones turn Send red, and an environment marked as production asks before a send, batch run, test suite, case, flow, or tool action you start by hand (switch this off in Settings, opened from the info button in the top bar).
 
 ## Get it
 

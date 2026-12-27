@@ -221,7 +221,8 @@ test("a case whose request was missing sends the chosen one with its own parts, 
 test("the delete notice counts cases in every suite, also those that are off, for a folder, a collection and an example", async ({ app }) => {
   const suites = [suite("t", "Other", [linked("c", "add", {}, { enabled: false }), linked("d", "none-found"), linked("e", "list")] as never)];
   for (const [name, says] of [["Writes", "2 test cases keep their own copy"], ["People", "4 test cases keep their own copy"], ["None found", "1 test case keeps its own copy"]] as const) {
-    await open(app, [changed()], { suites });
+    // With a second collection each has a row of its own.
+    await open(app, [changed()], { suites, collections: [...collections, { id: "more", name: "More", items: [] }] });
     const before = await app.stored("test-suites");
     await remove(app, name);
     await expect(toast(app, says)).toBeVisible();
@@ -282,7 +283,7 @@ for (const section of ["testing", "flows"] as const)
     await expect.poll(async () => JSON.stringify(await app.stored("collections"))).toContain("/v2");
     expect(api.calls).toEqual(["GET /local/people"]);
     await expect.poll(() => api.calls).toEqual(["GET /local/people", "POST /local/add"]);
-    await app.page.locator("footer").getByRole("button", { name: section === "testing" ? /^Testing/ : /^Flows/ }).first().click();
+    await app.section(section === "testing" ? "Testing" : "Flows");
     await run();
     await expect.poll(() => api.calls.slice(2)).toEqual(["GET /local/people", "POST /local/v2"]);
   });

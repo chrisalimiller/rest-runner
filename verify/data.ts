@@ -45,6 +45,7 @@ export const suite = (id: string, name: string, cases: TestCase[]): TestSuite =>
 });
 
 export interface Seed {
+  /** The kind of tab that is on screen: a request, or the first suite, flow or tool. As the version with four sections stored it. */
   section?: "requests" | "testing" | "flows" | "tools";
   theme?: "dark" | "light";
   environment?: "local" | "production" | null;
@@ -71,6 +72,7 @@ export function storage(seed: Seed): Record<string, unknown> {
     "test-suites": seed.suites ?? [],
     flows: seed.flows ?? [],
     tools: seed.tools ?? [],
+    ...(seed.section === "testing" ? { "test-open-suite": seed.suites?.[0]?.id } : seed.section === "flows" ? { "flow-open": seed.flows?.[0]?.id } : seed.section === "tools" ? { "tool-open": seed.tools?.[0]?.id } : {}),
     ...seed.more,
   };
   return Object.fromEntries(Object.entries(items).map(([key, value]) => [`rest-runner.${key}`, value]));

@@ -32,11 +32,11 @@ test("every row and button in the Recent panel is at least 24 pixels tall", asyn
   for (let i = 1; i <= 20; i++) {
     await app.root.getByLabel("Person ID", { exact: true }).fill(`person-${i}`);
     await app.page.keyboard.press("Enter");
-    await expect(app.root.getByRole("button", { name: `Recent (${i})` })).toBeVisible();
+    await expect(app.root.getByRole("button", { name: `Recent lookups (${i})` })).toBeVisible();
   }
-  await app.root.getByRole("button", { name: "Recent (20)" }).click();
+  await app.root.getByRole("button", { name: "Recent lookups (20)" }).click();
   await app.shot("recent-panel");
-  const heights = await app.root.getByRole("group", { name: "Recent lookups" }).getByRole("button").evaluateAll((buttons) => buttons.map((button) => {
+  const heights = await app.root.getByRole("dialog", { name: "Recent lookups" }).getByRole("button").evaluateAll((buttons) => buttons.map((button) => {
     const after = getComputedStyle(button, "::after");
     const grow = after.position === "absolute" ? (parseFloat(after.top) || 0) + (parseFloat(after.bottom) || 0) : 0;
     return button.getBoundingClientRect().height - grow;
@@ -51,10 +51,10 @@ test("the whole Recent panel can be reached at 900 by 600", async ({ app }) => {
   for (let i = 1; i <= 20; i++) {
     await app.root.getByLabel("Person ID", { exact: true }).fill(`person-${i}`);
     await app.page.keyboard.press("Enter");
-    await expect(app.root.getByRole("button", { name: `Recent (${i})` })).toBeVisible();
+    await expect(app.root.getByRole("button", { name: `Recent lookups (${i})` })).toBeVisible();
   }
-  await app.root.getByRole("button", { name: "Recent (20)" }).click();
-  const panel = app.root.getByRole("group", { name: "Recent lookups" });
+  await app.root.getByRole("button", { name: "Recent lookups (20)" }).click();
+  const panel = app.root.getByRole("dialog", { name: "Recent lookups" });
   const box = (await panel.boundingBox())!;
   expect(box.y + box.height).toBeLessThanOrEqual(600);
   const oldest = panel.getByRole("button").nth(19);
@@ -62,5 +62,5 @@ test("the whole Recent panel can be reached at 900 by 600", async ({ app }) => {
   await oldest.scrollIntoViewIfNeeded();
   await expect(oldest).toBeInViewport({ ratio: 1 });
   await panel.getByRole("button", { name: "Clear history" }).click();
-  await expect(app.root.getByRole("button", { name: "Recent", exact: true })).toBeVisible();
+  await expect(app.root.getByRole("button", { name: "Recent lookups", exact: true })).toBeVisible();
 });

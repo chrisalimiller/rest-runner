@@ -4,7 +4,7 @@ import { useSidePanelSlot } from "./shell/SidePanelSlot";
 import { EXPIRY_WARNING_DAYS, matchCertificate, type CertificateEntry } from "../lib/certificates";
 import { openCertificates } from "../lib/certificatesDialog";
 import { isTauri } from "../lib/http";
-import { useSectionStatus } from "../lib/sectionStatus";
+import { useRequestStatus } from "../lib/requestStatus";
 import { closeSidePanel, useSidePanels } from "../lib/sidePanels";
 import { ADDING, useCertificates } from "./CertificatesDialog";
 import { ExitAside } from "./ExitAside";
@@ -31,15 +31,15 @@ function ExpiryPill({ notAfter }: { notAfter: number | null }) {
 }
 
 interface Props {
-  /** The section on screen; "This request" shows only in Requests. */
-  section: string;
+  /** A request is on screen, so the panel says which certificate it uses. */
+  showsRequest: boolean;
 }
 
 /** The Certificates side panel: the certificate this request uses, every stored certificate, and the way into the full dialog. */
-export function CertificatesPanel({ section }: Props) {
+export function CertificatesPanel({ showsRequest }: Props) {
   const { certificates: open } = useSidePanels();
   const entries = useCertificates();
-  const { request } = useSectionStatus();
+  const request = useRequestStatus();
   const slot = useSidePanelSlot();
   const ref = useRef<HTMLElement>(null);
 
@@ -51,7 +51,7 @@ export function CertificatesPanel({ section }: Props) {
 
   if (!open || !slot) return null;
 
-  const showRequest = section === "requests" && !!request && request.url !== "";
+  const showRequest = showsRequest && !!request && request.url !== "";
   const match = showRequest ? matchCertificate(request.url, entries) : null;
   const desktop = isTauri();
 

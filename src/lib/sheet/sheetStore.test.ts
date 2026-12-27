@@ -22,6 +22,7 @@ const library = (...ids: string[]) => {
   const items = ids.map((i) => ({ kind: "request" as const, id: i, request: { ...newRequest(), id: i, name: i }, examples: [] }));
   libraryStore.update((now) => ({ ...now, collections: [{ id: "c", name: "C", items }] as Collection[] }));
 };
+const DAY = 24 * 60 * 60_000;
 const restart = async () => {
   await closeSheetsForTests();
   await startSheets();
@@ -46,10 +47,12 @@ beforeAll(installFakeIndexedDb);
 beforeEach(async () => {
   data.clear();
   vi.stubGlobal("localStorage", { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) });
+  data.set("rest-runner.tabs", "{}");
   library("r", "other");
   await startSheets();
 });
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   await sheetsSaved();
   await closeSheetsForTests();
@@ -181,7 +184,7 @@ describe("storage that refuses a write", () => {
 describe("the request goes, and comes back", () => {
   const stored = async () => (JSON.parse(await everyByte())[0] as { requestId: string }[]).map((h) => h.requestId);
 
-  it("its rows go with it at the next start, and Undo finds them before that", async () => {
+  it("its rows go 30 days after it, and it finds them before that", async () => {
     editSheet("r", filled(2));
     editSheet("other", filled(1));
     await sheetsSaved();
@@ -191,24 +194,45 @@ describe("the request goes, and comes back", () => {
     await restart();
     expect(isSheet("r")).toBe(true);
     libraryStore.update((now) => ({ ...now, collections: remove(now.collections, "r") }));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = Date.now();
+    await restart();
+    vi.setSystemTime(start + 29 * DAY);
+    await restart();
+    expect(isSheet("r")).toBe(true);
+    // It came back in between, which starts the count again.
+    libraryStore.update((now) => ({ ...now, collections: taken.restore(now.collections) }));
+    await restart();
+    libraryStore.update((now) => ({ ...now, collections: remove(now.collections, "r") }));
+    await restart();
+    vi.setSystemTime(start + 31 * DAY);
+    await restart();
+    expect(isSheet("r")).toBe(true);
+    vi.setSystemTime(start + 60 * DAY);
     await restart();
     expect(isSheet("r")).toBe(false);
     await vi.waitFor(async () => expect(await stored()).toEqual(["other"]));
     expect(await everyByte()).not.toContain('"requestId":"r"');
   });
 
-  it("they stay while a tab holds it, and when the list of requests cannot be read", async () => {
-    editSheet("draft", filled(1));
-    editSheet("gone", filled(1));
+  it("they stay while a tab holds it, in any form, and while the stored lists cannot be read", async () => {
+    for (const r of ["draft", "closed", "damaged", "gone"]) editSheet(r, filled(1));
     await sheetsSaved();
-    data.set("rest-runner.tabs", JSON.stringify({ tabs: [{ def: { id: "draft" } }] }));
-    const collections = data.get("rest-runner.collections")!;
-    data.set("rest-runner.collections", "{broken");
-    await restart();
-    expect([isSheet("draft"), isSheet("gone")]).toEqual([true, true]);
-    data.set("rest-runner.collections", collections);
-    await restart();
-    expect([isSheet("draft"), isSheet("gone")]).toEqual([true, false]);
+    const tabs = JSON.stringify({ v: 3, tabs: [{ work: { def: { id: "draft" } } }], closed: [{ def: { id: "closed" } }] });
+    // `loadCollections` drops this one: it has no request.
+    const collections = JSON.stringify([{ id: "c", name: "C", items: [{ kind: "request", id: "damaged" }] }]);
+    const later = async (stored: Record<string, string | null>) => {
+      for (const [key, value] of Object.entries(stored)) if (value === null) data.delete(`rest-runner.${key}`);
+        else data.set(`rest-runner.${key}`, value);
+      await restart();
+      vi.setSystemTime(Date.now() + 31 * DAY);
+      await restart();
+      return ["draft", "closed", "damaged", "gone"].filter(isSheet);
+    };
+    vi.useFakeTimers({ toFake: ["Date"] });
+    expect(await later({ collections, tabs: null })).toHaveLength(4);
+    expect(await later({ collections: null, tabs })).toHaveLength(4);
+    expect(await later({ collections, tabs })).toEqual(["draft", "closed", "damaged"]);
   });
 
   it("a duplicate gets a copy of its own, also of rows that are not read yet, and in a folder", async () => {

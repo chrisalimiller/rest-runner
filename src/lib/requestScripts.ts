@@ -76,7 +76,7 @@ function outputFailed(o: ScriptOutput | undefined): boolean {
 }
 
 /**
- * Runs a request the way the Testing section runs a case: pre-request script, then the request
+ * Runs a request the way a suite runs a case: pre-request script, then the request
  * with placeholders filled from environment, CSV row and script variables (in that order of
  * priority, lowest first), then the post-response script. A pre-request script error stops the send.
  * Returns null when Stop came before an answer. Never rejects.
@@ -150,7 +150,7 @@ export function scriptNotes(r: { sent?: boolean; preScript?: ScriptOutput; postS
   return notes;
 }
 
-/** Shared Worker-backed runner for the Requests section, made on first use. */
+/** Shared Worker-backed runner for the request tabs, made on first use. */
 let shared: ScriptRunner | null = null;
 export function requestScriptRunner(): ScriptRunner {
   shared ??= createWorkerScriptRunner().run;
