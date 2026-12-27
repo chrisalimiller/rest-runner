@@ -6,7 +6,6 @@ import { CloseIcon } from "../shell/Icons";
 interface Props {
   onPick: (requests: PickableRequest[]) => void;
   onClose: () => void;
-  /** For one case that needs a request: only one can be picked. */
   single?: boolean;
 }
 

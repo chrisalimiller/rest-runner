@@ -39,9 +39,6 @@ const caseMenu = async (app: App, item: string) => {
 
 test("Undo of a reset keeps the work done since: another part, the name, the order", async ({ app }) => {
   await open(app, [changed(), linked("b", "list")]);
-  // The first case is open only as long as it is the first, unless it was opened by hand.
-  await app.root.getByRole("button", { name: "Case b GET" }).click();
-  await app.root.getByRole("button", { name: "Case a POST" }).click();
   await inLine(app, "Reset headers").click();
   await app.root.getByRole("textbox", { name: "Test case name" }).fill("Renamed");
   await caseMenu(app, "Move down");

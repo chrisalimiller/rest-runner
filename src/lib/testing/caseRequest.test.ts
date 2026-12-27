@@ -140,15 +140,15 @@ describe("giving a change back", () => {
 
   it("resets only the parts that are named, and Undo puts them back", () => {
     expect(overriddenParts(c)).toEqual(["method", "url", "headers"]);
-    const { testCase, taken } = resetParts(c, ["headers", "body"]);
+    const { testCase, taken } = resetParts(c, ["headers", "body"], req("r"));
     expect(testCase.request).toEqual({ kind: "linked", requestId: "r", overrides: { method: "PUT", url: "https://api.test/mine" } });
-    expect(taken).toEqual({ requestId: "r", overrides: { headers } });
+    expect(taken).toMatchObject({ requestId: "r", overrides: { headers } });
     expect(restoreParts(testCase, taken!).request).toEqual(c.request);
-    expect(overriddenParts(resetParts(c, REQUEST_PARTS).testCase)).toEqual([]);
+    expect(overriddenParts(resetParts(c, REQUEST_PARTS, req("r")).testCase)).toEqual([]);
   });
 
   it("keeps on Undo what was changed again since", () => {
-    const { testCase, taken } = resetParts(c, REQUEST_PARTS);
+    const { testCase, taken } = resetParts(c, REQUEST_PARTS, req("r"));
     const again = { ...testCase, request: { kind: "linked" as const, requestId: "r", overrides: { method: "PATCH" as const } } };
     expect(restoreParts(again, taken!).request).toEqual({ kind: "linked", requestId: "r", overrides: { method: "PATCH", url: "https://api.test/mine", headers } });
   });
@@ -160,9 +160,9 @@ describe("giving a change back", () => {
   });
 
   it("still works on Undo when the saved request was deleted since, but not when the case follows another one", () => {
-    const { testCase, taken } = resetParts(c, ["url"]);
-    const own = { ...testCase, request: { kind: "own" as const, request: req("k") } };
-    expect(restoreParts(own, taken!).request).toMatchObject({ kind: "own", request: { id: "k", url: "https://api.test/mine" } });
+    const { testCase, taken } = resetParts(c, ["url"], req("r"));
+    const own = { ...testCase, request: { kind: "own" as const, request: req("r") } };
+    expect(restoreParts(own, taken!).request).toMatchObject({ kind: "own", request: { id: "r", url: "https://api.test/mine" } });
     const other = linkCaseTo(testCase, "other");
     expect(restoreParts(other, taken!)).toBe(other);
   });

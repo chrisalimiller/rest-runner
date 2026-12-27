@@ -47,13 +47,11 @@ interface Props {
   tryResult: TryResult | null;
   /** The latest result: the Try case result, or from the latest run. */
   latest: CaseResult | null;
-  /** The case as it is stored, which says what it takes from its saved request. */
   saved: SavedCase;
-  /** Its saved request or example, when that exists. */
   source?: PickableRequest;
   onOpenRequest: (id: string) => void;
   onReset: (parts: RequestPart[]) => void;
-  /** Makes a case whose request is missing follow this one. */
+  /** For a case whose request is missing. */
   onChooseRequest: (id: string) => void;
   /** Flows with a Run case step for this case. */
   usedBy?: FlowUse[];

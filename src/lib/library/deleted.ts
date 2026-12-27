@@ -2,8 +2,8 @@ import type { SavedSuite } from "../testing/types";
 import { libraryStore, type LibraryState } from "./libraryStore";
 import { relinkSettled, settleLinks, undoOfDelete, type Settled } from "./links";
 
-export interface HeldDelete {
-  /** Undo. `place` returns the suites with the deleted one back in, or null when there is no place for it any more: then nothing changes and it answers false. */
+interface HeldDelete {
+  /** `place` returns the suites with the deleted one back in, or null when there is no place for it any more: then nothing changes and it answers false. */
   putBack(place: (suites: SavedSuite[], back: SavedSuite) => SavedSuite[] | null): boolean;
   /** Call when the notice goes away without Undo. */
   end(): void;

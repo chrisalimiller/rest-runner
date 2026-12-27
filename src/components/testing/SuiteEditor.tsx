@@ -7,7 +7,7 @@ import type { Vars } from "../../lib/template";
 import { caseDiscLabel, checkCounts, failureLine, latestCaseResult, type TryResult } from "../../lib/testing/caseStatus";
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
 import { caseTally, runningLabel, type CaseTally } from "../../lib/testing/progress";
-import { duplicateCase, linkCaseTo, PART_NAMES, resetParts, restoreParts } from "../../lib/testing/caseRequest";
+import { duplicateCase, linkCaseTo, PART_NAMES } from "../../lib/testing/caseRequest";
 import type { RequestPart } from "../../lib/testing/requestSame";
 import { newTestCase } from "../../lib/testing/suites";
 import type { TestRun } from "../../lib/testing/testRun";
@@ -21,6 +21,7 @@ import { reinsert } from "../../lib/listUndo";
 import { dropIndex, moveItem, reorderAnnouncement } from "../../lib/reorder";
 import { flowsUsing, usedByLabel } from "../../lib/flows/usedBy";
 import { holdDeleted } from "../../lib/library/deleted";
+import { resetCase } from "../../lib/library/resetCase";
 import { libraryStore, updateList, useLibrary } from "../../lib/library/libraryStore";
 import type { Flow } from "../../lib/flows/types";
 import { caseRuns, splitCases, type CaseSlot } from "../../lib/testing/plan";
@@ -37,7 +38,6 @@ const MODE_LABELS: Record<RunMode, string> = {
 
 interface Props {
   suite: TestSuite;
-  /** The same suite as it is stored, where a case links to its saved request. */
   saved: SavedSuite;
   onChange: (suite: TestSuite) => void;
   onOpenRequest: (id: string) => void;
@@ -101,7 +101,7 @@ export function SuiteEditor(props: Props) {
 
   const suiteUses = useMemo(() => flowsUsing(props.flows, suite.id), [props.flows, suite.id]);
   const setCases = (cases: TestCase[]) => onChange({ ...suite, cases });
-  /** Changes the stored cases of this suite, also from a notice after another suite was opened. False when the suite is gone. */
+  /** Also works from a notice after another suite was opened. False when the suite is gone. */
   const changeSaved = (change: (cases: SavedCase[]) => SavedCase[]) => {
     if (!libraryStore.get().suites.some((s) => s.id === suite.id)) return false;
     updateList("suites", (list) => list.map((s) => (s.id === suite.id ? { ...s, cases: change(s.cases) } : s)));
@@ -111,17 +111,35 @@ export function SuiteEditor(props: Props) {
     const there = libraryStore.get().suites.some((s) => s.id === suite.id && s.cases.some((c) => c.id === id));
     return there && changeSaved((cases) => cases.map((c) => (c.id === id ? change(c) : c)));
   };
+  const caseGone = (name: string) => toast.show({ message: `"${name}" is not there any more, so its changes cannot come back.` });
   const reset = (c: SavedCase, parts: RequestPart[]) => {
-    const source = c.request.kind === "linked" ? sources.get(c.request.requestId)?.request : undefined;
-    const { taken } = resetParts(c, parts, source);
-    if (!taken) return;
-    changeSavedCase(c.id, (now) => resetParts(now, parts).testCase);
+    const held = resetCase(suite.id, c.id, parts);
+    if (!held) return;
     toast.show({
       message: parts.length === 1 ? `Reset ${PART_NAMES[parts[0]]} of "${c.name}" to the saved request` : `Reset ${parts.length} changes of "${c.name}" to the saved request`,
       onUndo: () => {
-        if (changeSavedCase(c.id, (now) => restoreParts(now, taken))) return true;
-        toast.show({ message: `"${c.name}" is not there any more, so its changes cannot come back.` });
-        return false;
+        const back = held.undo();
+        if (!back) caseGone(c.name);
+        return back;
+      },
+      onExpire: held.end,
+    });
+  };
+  const chooseRequest = (c: SavedCase, requestId: string) => {
+    const { request } = c;
+    if (request.kind !== "linked") return;
+    changeSavedCase(c.id, (now) => linkCaseTo(now, requestId));
+    toast.show({
+      message: `"${c.name}" follows "${sources.get(requestId)?.request.name}" now`,
+      onUndo: () => {
+        let back = false;
+        const there = changeSavedCase(c.id, (now) => {
+          back = now.request.kind === "linked" && now.request.requestId === requestId;
+          return back ? linkCaseTo(now, request.requestId) : now;
+        });
+        if (!there) caseGone(c.name);
+        else if (!back) toast.show({ message: `"${c.name}" does not follow that request any more, so it stays as it is.` });
+        return back;
       },
     });
   };
@@ -163,17 +181,20 @@ export function SuiteEditor(props: Props) {
   // FLIP: rows' positions just before a reorder, played back from in the layout effect below.
   const rectsRef = useRef<Rects>(new Map());
   const flipHowRef = useRef<"pointer" | "keyboard">("pointer");
-  const captureRects = (how: "pointer" | "keyboard") => {
+  const reorder = (cases: TestCase[], how: "pointer" | "keyboard") => {
     rectsRef.current = snapshotRects(stepsRef.current, "data-case-id");
     flipHowRef.current = how;
+    const { suite, openCaseId, onChange, onOpenCase } = propsRef.current;
+    // A case that is open only because it is the first must stay the open one.
+    onOpenCase(openCaseId);
+    onChange({ ...suite, cases });
   };
   const move = (id: string, by: number) => {
     const group = groupOf(suite.cases, id);
     const at = group.findIndex((s) => s.testCase.id === id);
     const to = group[at + by];
     if (at >= 0 && to) {
-      captureRects("keyboard");
-      setCases(moveItem(suite.cases, group[at].caseIndex, to.caseIndex));
+      reorder(moveItem(suite.cases, group[at].caseIndex, to.caseIndex), "keyboard");
     }
   };
 
@@ -191,8 +212,7 @@ export function SuiteEditor(props: Props) {
     if (from < 0 || !target) return;
     const next = moveItem(cur.cases, group[from].caseIndex, target.caseIndex);
     if (next !== cur.cases) {
-      captureRects(how);
-      propsRef.current.onChange({ ...cur, cases: next });
+      reorder(next, how);
     }
   };
   const caseOrder = suite.cases.map((c) => c.id).join(",");
@@ -292,8 +312,7 @@ export function SuiteEditor(props: Props) {
         queueMicrotask(() => say(c.id, "move"));
       } else if (e.key === "Escape") {
         e.preventDefault();
-        captureRects("keyboard");
-        propsRef.current.onChange({ ...propsRef.current.suite, cases: lifted.original });
+        reorder(lifted.original, "keyboard");
         setLifted(null);
         setAnnouncement(reorderAnnouncement(c.name || `Case ${i + 1}`, "cancel", i + 1, group.length));
       }
@@ -484,7 +503,7 @@ export function SuiteEditor(props: Props) {
                       source={c.sourceRequestId ? sources.get(c.sourceRequestId) : undefined}
                       onOpenRequest={props.onOpenRequest}
                       onReset={(parts) => reset(savedCase, parts)}
-                      onChooseRequest={(id) => void changeSavedCase(c.id, (now) => linkCaseTo(now, id))}
+                      onChooseRequest={(id) => chooseRequest(savedCase, id)}
                       usedBy={flowsUsing(props.flows, suite.id, c.id)}
                       onOpenFlow={props.onOpenFlow}
                       envVars={props.envVars}

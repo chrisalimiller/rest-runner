@@ -22,15 +22,14 @@ const cases = {
   own: own("own", "Health", request("own-r", "{{baseUrl}}/health", { name: "Health" })),
   gone: linked("gone", "Lists the offices", "deleted-long-ago"),
 };
-const seed = (open: string, list: SavedCase[] = Object.values(cases)) => ({
+const seed = (list: SavedCase[] = Object.values(cases)) => ({
   section: "testing" as const,
   collections,
   suites: [suite("smoke", "Smoke", list as never)],
   more: { "test-open-suite": "smoke", expanded: ["people", "deep"] },
-  open,
 });
 async function start(app: App, open: string, list?: SavedCase[]) {
-  await app.open(seed(open, list));
+  await app.open(seed(list));
   const card = app.root.locator(".case-card.open");
   // The first case opens by itself.
   if ((await card.getByRole("textbox", { name: "Test case name" }).inputValue()) !== open) await app.root.getByRole("button", { name: new RegExp(`^${open}`) }).click();
@@ -59,7 +58,7 @@ for (const theme of ["dark", "light"] as const)
       const at = `${theme}-${width}`;
       await app.page.setViewportSize({ width, height });
       const open = async (c: SavedCase) => {
-        await app.open({ ...seed(c.name, [c, ...Object.values(cases).filter((x) => x !== c)]), theme });
+        await app.open({ ...seed([c, ...Object.values(cases).filter((x) => x !== c)]), theme });
         await expect(app.root.locator(".case-card.open")).toBeVisible();
       };
       for (const [name, c] of [["two-changes", cases.two], ["no-changes", cases.same], ["own-request", cases.own], ["missing-request", cases.gone]] as const) {
@@ -115,7 +114,6 @@ test("a change is marked where it is edited, in words too, and the mark goes wit
   await app.page.getByRole("option", { name: "PUT" }).click();
   await expect(dialog.getByText("Method and URL changed", { exact: true })).toBeVisible();
 
-  // Reset works in here as well, and the fields show the saved value at once.
   await dialog.getByRole("button", { name: "Reset URL" }).click();
   await expect(url).toHaveValue("{{baseUrl}}/people/search");
   await expect(dialog.getByText("Method changed", { exact: true })).toBeVisible();
@@ -176,6 +174,42 @@ test("a case whose request is missing says why, sends nothing, and follows the r
   await expect.poll(() => api.calls).toEqual(["GET /local/people"]);
 });
 
+test("Undo of a chosen request makes the case follow the missing one again, with what was changed since", async ({ app }) => {
+  const card = await start(app, cases.gone.name);
+  await line(app).getByRole("button", { name: "Choose request…" }).click();
+  const picker = app.page.getByRole("dialog", { name: "Choose a saved request" });
+  await picker.getByRole("radio").first().check();
+  await picker.getByRole("button", { name: "Use this request" }).click();
+  await expect(toast(app, '"Lists the offices" follows "Echo a GET" now')).toBeVisible();
+  await card.getByRole("button", { name: "Edit request" }).click();
+  await app.page.getByRole("dialog", { name: /^Edit request/ }).getByRole("textbox", { name: "URL" }).fill("{{baseUrl}}/offices");
+  await undo(app, 'follows "Echo a GET"').click();
+  await expect.poll(() => stored(app, "gone")).toEqual({ kind: "linked", requestId: "deleted-long-ago", overrides: { url: "{{baseUrl}}/offices" } });
+});
+
+for (const how of ["the menu", "the keyboard", "the mouse"])
+  test(`the first case stays the open one when it moves with ${how}, and an edit goes to it`, async ({ app }) => {
+    await app.open(seed([cases.same, cases.own]));
+    const handle = app.root.getByRole("button", { name: /^Reorder case 1/ });
+    if (how === "the menu") {
+      await app.root.getByRole("button", { name: "Case actions" }).click();
+      await app.page.getByRole("menuitem", { name: "Move down" }).click();
+    } else if (how === "the keyboard") {
+      await handle.focus();
+      for (const key of ["Space", "ArrowDown", "Space"]) await app.page.keyboard.press(key);
+    } else {
+      const [from, to] = [(await handle.boundingBox())!, (await app.root.locator("[data-case-id=own]").boundingBox())!];
+      await app.page.mouse.move(from.x + 5, from.y + 5);
+      await app.page.mouse.down();
+      await app.page.mouse.move(from.x + 5, to.y + to.height + 40, { steps: 8 });
+      await app.page.mouse.up();
+    }
+    const names = async () => (await app.stored<SavedSuite[]>("test-suites"))[0].cases.map((c) => c.name);
+    await expect.poll(names).toEqual(["Health", "Reads the people"]);
+    await app.root.getByRole("textbox", { name: "Test case name" }).fill("Edited");
+    await expect.poll(names).toEqual(["Health", "Edited"]);
+  });
+
 test("a copy of a case whose request is missing keeps what the case changes", async ({ app }) => {
   const changed = linked("gone", "Lists the offices", "deleted-long-ago", { url: "{{baseUrl}}/offices" });
   const card = await start(app, changed.name, [changed]);
@@ -211,7 +245,6 @@ test("the notice of a delete counts the cases that keep their own copy, and Undo
   await undo(app, "1 test case keeps").click();
   await expect.poll(() => app.stored("test-suites")).toEqual(before);
 
-  // By keyboard, and a whole collection.
   await removeInTree(app, "People");
   const dialog = app.page.getByRole("dialog");
   await dialog.getByRole("button", { name: /^Delete/ }).press("Enter");
@@ -223,7 +256,7 @@ test("the notice of a delete counts the cases that keep their own copy, and Undo
 test("a delete that has no room for the copies of the cases says so and changes nothing", async ({ app }) => {
   const big = request("echo", "{{baseUrl}}/people", { name: "Echo a GET", method: "POST", bodyMode: "text", body: "x".repeat(60_000) });
   const many = Array.from({ length: 80 }, (_, i) => linked(`k${i}`, `Case ${i}`, "echo"));
-  await app.open({ ...seed("Case 0", many), collections: [{ id: "people", name: "People", items: [saved(big)] }] });
+  await app.open({ ...seed(many), collections: [{ id: "people", name: "People", items: [saved(big)] }] });
   const before = await app.stored("test-suites");
   await app.page.evaluate(() => localStorage.setItem("fill", "x".repeat(2_000_000)));
   await removeInTree(app, "Echo a GET");
@@ -234,7 +267,7 @@ test("a delete that has no room for the copies of the cases says so and changes 
 });
 
 test("Undo of a deleted case puts it back in its own suite, also when another suite is open", async ({ app }) => {
-  const s = seed("", Object.values(cases));
+  const s = seed();
   await app.open({ ...s, suites: [...s.suites, suite("other", "Other", [])] });
   await app.root.getByRole("button", { name: "Case actions" }).click();
   await app.page.getByRole("menuitem", { name: "Delete case" }).click();
@@ -254,7 +287,7 @@ test("the import inside Flows says which request stays as it is", async ({ app }
     app: "rest-runner", kind: "flows", version: 1, exportedAt: "", flows: [flow], suites: [suite("theirs", "Theirs", [linked("t", "Reads", "echo")] as never)],
     requests: [{ collectionName: "People", folderPath: [], node: saved({ ...echo, url: "{{baseUrl}}/people/old" }) }],
   };
-  await app.open({ ...seed(""), section: "flows" });
+  await app.open({ ...seed(), section: "flows" });
   await app.root.locator("input[type=file]").first().setInputFiles({ name: "nightly.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
   const said = app.page.locator(".toast-text").filter({ hasText: "Left 1 request here as it is. The test cases keep what is different." });
   await expect(said).toBeVisible();

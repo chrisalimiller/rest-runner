@@ -16,7 +16,6 @@ interface Props {
   marks: Record<DetailsTab, React.ReactNode>;
   /** Tabs to flag in amber, with the reason shown as a tooltip. */
   warnings?: Partial<Record<DetailsTab, string>>;
-  /** Tabs with something that a test case changes from its saved request. */
   changed?: Partial<Record<DetailsTab, boolean>>;
   /** Right end of the strip (certificate chip, a note). */
   end?: React.ReactNode;

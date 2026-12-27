@@ -7,15 +7,13 @@ import { CrossIcon, UndoIcon } from "../shell/Icons";
 
 interface Props {
   saved: SavedCase;
-  /** The saved request or example that the case follows, when it exists. */
+  /** Missing when the saved request is. */
   source?: PickableRequest;
   onOpen: () => void;
   onReset: (parts: RequestPart[]) => void;
-  /** Lets the user choose another request for a case whose request is missing. */
   onChoose: () => void;
 }
 
-/** Says where the request of a case comes from and what the case changes, and gives changes back. */
 export function CaseSource({ saved, source, onOpen, onReset, onChoose }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const parts = overriddenParts(saved);

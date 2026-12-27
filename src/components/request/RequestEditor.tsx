@@ -59,7 +59,7 @@ interface Props {
   onPasteCurl?: (text: string) => boolean;
   /** Shown under the URL row, e.g. what a cURL import did. */
   banner?: React.ReactNode;
-  /** The parts that a test case changes from its saved request. They are marked where they are edited. */
+  /** The parts that a test case changes from its saved request. */
   changed?: ReadonlySet<RequestPart>;
   /** Adds "Replace from cURL…" to the ⋯ menu. */
   onReplaceFromCurl?: () => void;

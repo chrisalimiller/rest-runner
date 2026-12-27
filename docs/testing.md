@@ -46,7 +46,7 @@ The line under a case's request says what the case takes from Requests:
 - **From List people. Same as the saved request.** The case sends the saved request as it is. Click the name to open it in Requests.
 - **From List people. Overrides: headers, body.** The case has its own headers and body, and follows the saved request in everything else. The parts are method, URL, params, headers, body, auth, scripts and client certificate. In **Edit request** the changed tabs have a pencil, and the URL row says when the method or URL is changed.
 - **This case has its own request.** It does not follow a saved request. Blank cases are like this.
-- **The saved request of this case is missing.** The case fails without sending anything. Use **Choose request…** to follow another request, or **Edit request** to give the case its own.
+- **The saved request of this case is missing.** The case fails without sending anything. Use **Choose request…** to follow another request (with **Undo**), or **Edit request** to give the case its own.
 
 The arrow next to a changed part resets it to the saved request, and **Reset all** resets every part. Both act at once, with **Undo** in the message. Changing a part back to what the saved request has does the same. The case's name, assertions and own scripts are not touched.
 
