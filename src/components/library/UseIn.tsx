@@ -22,7 +22,7 @@ import {
   type FlowStepChoice,
 } from "../../lib/library/useIn";
 import { requestFinder, resolveSuites } from "../../lib/testing/caseRequest";
-import { changeTools, forgetTool, isToolDirty, patchTool, toolViews } from "../../lib/tools/toolView";
+import { changeTools, forgetTool, isToolDirty, patchTool, savedTool, toolViews } from "../../lib/tools/toolView";
 import type { RequestDef } from "../../lib/types";
 import { ExitDiv } from "../ExitDiv";
 import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, FlowsIcon, SearchIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
@@ -138,7 +138,7 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
     if (!current) return;
     const kind = list === "suites" ? "suite" : list === "flows" ? "flow" : "tool";
     if (current !== added || (kind === "tool" && (isToolDirty(added.id) || toolViews.get(added.id).recents.length > 0))) {
-      toast.show({ message: `Kept "${current.name}" because it has work added since.` });
+      toast.show({ message: `Kept "${current.name}" because it changed after it was created.` });
       return;
     }
     const busy = whyNotDeletable(kind, added.id);
@@ -232,12 +232,20 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
     const stored = editFlow(next, undefined, { onlyIfStored: true });
     close(!stored);
     if (!stored) return toast.show({ message: `Could not add to "${before.name || "(unnamed)"}": local storage is full.` });
+    const added = next.nodes.find((n) => n.id === node.id);
+    const addedWires = next.edges.filter((e) => e.source === node.id || e.target === node.id);
     navigate({ kind: "flow", id: flowId, nodeId: node.id });
     toast.show({
       message: `Added "${def.name || "Untitled request"}" to flow "${before.name || "(unnamed)"}"`,
       onUndo: () => {
         const cur = libraryStore.get().flows.find((f) => f.id === flowId);
-        if (!cur) return;
+        const step = cur?.nodes.find((n) => n.id === node.id);
+        if (!cur || !step) return;
+        const wires = cur.edges.filter((e) => e.source === node.id || e.target === node.id);
+        if (step !== added || wires.length !== addedWires.length || wires.some((wire) => !addedWires.includes(wire))) {
+          toast.show({ message: "Kept the flow step because it or its wires changed after it was added." });
+          return;
+        }
         const undone = cur === next ? before : removeAddedFlowStep(cur, node.id);
         if (!editFlow(undone, undefined, { onlyIfStored: true })) {
           toast.show({ message: "Could not undo adding to the flow: local storage is full." });
@@ -288,6 +296,18 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
     toast.show({
       message: `Added "${def.name || "Untitled request"}" to tool "${target.name || "(unnamed)"}"`,
       onUndo: () => {
+        const changed = [savedTool(toolId), toolViews.get(toolId).draft].some((tool) => {
+          if (!tool) return false;
+          const added = tool.calls.find((c) => c.id === call.id);
+          if (!added) return false;
+          if (JSON.stringify({ ...call, ...added }) !== JSON.stringify(call)) return true;
+          const undone = removeAddedCall(tool, call.id);
+          return undone.blocks.some((block, i) => block !== tool.blocks[i]) || undone.calls.some((c) => !tool.calls.includes(c));
+        });
+        if (changed) {
+          toast.show({ message: "Kept the tool call because it was edited or used by other parts of the tool." });
+          return;
+        }
         if (!patchTool(toolId, (t) => removeAddedCall(t, call.id), { onlyIfStored: true })) {
           toast.show({ message: "Could not undo adding to the tool: local storage is full." });
           return false;
