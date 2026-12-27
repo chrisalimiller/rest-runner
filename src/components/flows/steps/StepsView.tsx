@@ -153,6 +153,8 @@ export function StepsView({
         toast.show({ message: result.dropped.join(" "), onUndo: undoThis });
       } else if (edit.kind === "delete") {
         toast.show({ message: "Deleted step.", onUndo: undoThis });
+      } else if (edit.kind === "wrap") {
+        toast.show({ message: `Wrapped the step in ${edit.node.type === "if" ? "an If" : "a Loop"}.`, onUndo: undoThis });
       }
 
       if (result.focus && result.flow.nodes.some((n) => n.id === result.focus && n.type !== "start" && n.type !== "schedule")) {

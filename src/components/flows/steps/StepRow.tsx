@@ -194,6 +194,9 @@ export const StepRow = memo(function StepRow({
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       onSelect(node.id);
+    } else if (e.repeat) {
+      // A held key acts once: focus moves to the next step, which would go as well.
+      return;
     } else if ((e.key === "Delete" || e.key === "Backspace") && !locked && !isJoin) {
       e.preventDefault();
       onEdit({ kind: "delete", nodeId: node.id });
