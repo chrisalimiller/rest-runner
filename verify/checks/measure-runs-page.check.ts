@@ -75,7 +75,7 @@ test("43,000 summaries: first list < 500 ms, filter < 100 ms, search < 100 ms, s
       await app.page.evaluate(() => localStorage.setItem("rest-runner.section", JSON.stringify("testing")));
       await app.start();
     },
-    run: () => app.page.locator("footer").getByRole("button", { name: /^Runs/ }).click(),
+    run: () => app.page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: /^Runs/ }).click(),
     done: () => document.querySelectorAll(".runs-row").length > 5,
     count: ".runs-row",
     limits: { ms: 500, elements: 100 },
@@ -169,7 +169,7 @@ test("43,000 summaries: first list < 500 ms, filter < 100 ms, search < 100 ms, s
   await app.page.evaluate(() => {
     for (const k of Object.keys(localStorage)) if (k.startsWith("pad-")) localStorage.removeItem(k);
   });
-  await app.page.locator("footer").getByRole("button", { name: /^Runs/ }).click();
+  await app.goTo("Runs");
   await expect(app.root.getByRole("heading", { name: "No runs yet" })).toBeVisible({ timeout: 30_000 });
 });
 
@@ -252,7 +252,7 @@ test("Point 7: moving through 50 rows with 10,000-row runs stays under 100 ms pe
   });
 
   await app.start();
-  await app.page.locator("footer").getByRole("button", { name: /^Runs/ }).click();
+  await app.goTo("Runs");
   await expect(app.root.locator(".runs-row").first()).toBeVisible();
   await expect(app.root.locator(".runs-panel .runs-cause-card")).toBeVisible({ timeout: 10_000 });
 

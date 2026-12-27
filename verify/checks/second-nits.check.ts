@@ -28,11 +28,10 @@ test("history hides an Auth key whose name and value both come from variables", 
   const def = request("keyed", `${API}/local/a`, { auth: { type: "apikey", key: "{{keyName}}", value: "{{keyValue}}", addTo: "query" } });
   const history = [{ id: "keyed", method: "GET", url: `${API}/local/a?page=2&api_key=made-up-key-123`, def, status: 200, sentAt: new Date().toISOString(), durationMs: 12 }];
   await app.open({ more: { history } });
-  await app.root.getByRole("tab", { name: "History", exact: true }).click();
+  const row = await app.history();
   await app.shot("history-variable-key");
-  const row = app.root.locator(".hist-row");
-  await expect(row.locator(".hist-path")).toHaveText("/local/a?page=2&api_key=••••••");
-  await expect(row).not.toHaveAttribute("title", /made-up-key/);
+  await expect(row.locator(".quick-open-detail")).toHaveText(/\/local\/a\?page=2&api_key=••••••$/);
+  expect(await row.evaluate((el) => el.outerHTML)).not.toContain("made-up-key");
 });
 
 test("with room for both panes there is one Cancel", async ({ app, api }) => {

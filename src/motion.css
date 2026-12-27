@@ -13,19 +13,19 @@
   }
 }
 
-/* ---------- Status bar ---------- */
-.sb-tab,
-.sb-item {
+/* ---------- Status bar and pages ---------- */
+.sb-item,
+.page-tab {
   transition:
     background-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out);
 }
 
-.sb-tab::before {
+.page-tab::after {
   transition: transform var(--dur-slow) var(--ease-out);
 }
 
-/* The Collections button grows to the width of the sidebar it opens, so the two read as one object. */
+/* The Sidebar button grows to the width of the sidebar it opens, so the two read as one object. */
 .sb-sidebar {
   box-sizing: border-box;
   width: 144px;
@@ -37,7 +37,7 @@
 }
 
 .sb-sidebar.docked.on {
-  width: 260px;
+  width: 264px;
 }
 
 @media (max-width: 1000px) {
@@ -46,7 +46,7 @@
   }
 
   .sb-sidebar.docked.on {
-    width: 260px;
+    width: 264px;
   }
 
   .sb-sidebar.docked.on .sb-long {
@@ -54,7 +54,7 @@
   }
 }
 
-/* ---------- Collections sidebar ---------- */
+/* ---------- Library sidebar ---------- */
 .side-slot {
   flex: none;
   display: flex;
@@ -68,13 +68,13 @@
 }
 
 .side-slot.open {
-  width: var(--side-w, 260px);
+  width: var(--side-w, 264px);
   visibility: visible;
   transition: width var(--dur-slow) var(--ease-out);
 }
 
 /* Narrow windows: it floats in from the left over a scrim that fades up. */
-.requests-sidebar.overlay {
+.library-sidebar.overlay {
   animation: rr-slide-in 220ms var(--ease-out);
 }
 
@@ -253,7 +253,7 @@
 /* ---------- Reduced motion ---------- */
 /* Fewer and gentler, not none: colour and opacity changes stay, travel goes. */
 @media (prefers-reduced-motion: reduce) {
-  .sb-tab::before,
+  .page-tab::after,
   .sb-sidebar,
   .side-slot,
   .side-slot.open,
@@ -261,7 +261,7 @@
     transition: none;
   }
 
-  .requests-sidebar.overlay {
+  .library-sidebar.overlay {
     animation-name: rr-fade;
   }
 

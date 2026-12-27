@@ -1,3 +1,4 @@
+import { newProject, PROJECTS_KEY } from "./projects";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { COLLECTIONS_KEY, insertAt, newCollection, requestNode, rename } from "../collections";
 import { newRequest } from "../defaults";
@@ -37,7 +38,7 @@ const reloaded = () => createLibraryStore().get();
 
 function start(): LibraryStore {
   const store = createLibraryStore();
-  store.update((now) => ({ collections: [...now.collections, newCollection("API")], suites: [newSuite("One"), newSuite("Two")], flows: [newFlow("Nightly")], tools: [newTool("Lookup")] }));
+  store.update((now) => ({ projects: now.projects, collections: [...now.collections, newCollection("API")], suites: [newSuite("One"), newSuite("Two")], flows: [newFlow("Nightly")], tools: [newTool("Lookup")] }));
   return store;
 }
 
@@ -72,7 +73,7 @@ describe("changing saved items", () => {
 
   it("writes only the lists that changed, under the keys of today", () => {
     const store = start();
-    expect([...data.keys()].sort()).toEqual([COLLECTIONS_KEY, FLOWS_KEY, SUITES_KEY, TOOLS_KEY].sort());
+    expect([...data.keys()].sort()).toEqual([PROJECTS_KEY, COLLECTIONS_KEY, FLOWS_KEY, SUITES_KEY, TOOLS_KEY].sort());
     data.delete(FLOWS_KEY);
     store.update(addSuite("Three"));
     expect(data.has(FLOWS_KEY)).toBe(false);
@@ -219,7 +220,7 @@ describe("when storage refuses", () => {
     const texts = new Map(data);
     const heard = vi.fn();
     store.subscribe(heard);
-    const empty = (): LibraryState => ({ collections: [], suites: [], flows: [], tools: [] });
+    const empty = (): LibraryState => ({ projects: before.projects, collections: [], suites: [], flows: [], tools: [] });
     expect(store.update(empty, { also: () => false })).toEqual({ stored: false });
     expect(store.get()).toBe(before);
     expect(new Map(data)).toEqual(texts);
@@ -302,11 +303,11 @@ describe("Undo of a delete", () => {
 });
 
 describe("every refusal", () => {
-  const KEYS: Record<LibraryList, string> = { collections: COLLECTIONS_KEY, suites: SUITES_KEY, flows: FLOWS_KEY, tools: TOOLS_KEY };
+  const KEYS: Record<LibraryList, string> = { projects: PROJECTS_KEY, collections: COLLECTIONS_KEY, suites: SUITES_KEY, flows: FLOWS_KEY, tools: TOOLS_KEY };
   const lists = Object.keys(KEYS) as LibraryList[];
-  const make: Record<LibraryList, (name: string) => object> = { collections: newCollection, suites: newSuite, flows: newFlow, tools: newTool };
+  const make: Record<LibraryList, (name: string) => object> = { projects: newProject, collections: newCollection, suites: newSuite, flows: newFlow, tools: newTool };
   const add = (to: LibraryList[], name: string) => (now: LibraryState): LibraryState => ({ ...now, ...Object.fromEntries(to.map((l) => [l, [...now[l], make[l](name)]])) });
-  const subsets = Array.from({ length: 16 }, (_, n) => lists.filter((_l, i) => n & (1 << i)));
+  const subsets = Array.from({ length: 32 }, (_, n) => lists.filter((_l, i) => n & (1 << i)));
 
   it.each([{}, { onlyIfStored: true }, { also: () => false }])("leaves screen and storage right, whatever waits, changes or is refused (%o)", (options) => {
     for (const waiting of subsets)

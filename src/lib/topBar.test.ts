@@ -1,49 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modeForShortcut, nextFitLevel, nextModeIndex, titleShortfall } from "./topBar";
-
-describe("titleShortfall", () => {
-  it("counts what the bar squeezed off, not what the title's own maximum cuts", () => {
-    expect(titleShortfall(90, 90, 280)).toBe(0);
-    expect(titleShortfall(90, 14, 280)).toBe(76);
-    expect(titleShortfall(400, 280, 280)).toBe(0);
-    expect(titleShortfall(400, 100, 280)).toBe(180);
-  });
-});
-
-describe("modeForShortcut", () => {
-  const press = (code: string, mods: Partial<Record<"ctrlKey" | "metaKey" | "shiftKey" | "altKey", boolean>> = {}) =>
-    modeForShortcut({ code, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...mods });
-
-  it("maps Ctrl/Cmd + 1-4 to the sections", () => {
-    expect(press("Digit1", { ctrlKey: true })).toBe("requests");
-    expect(press("Digit2", { metaKey: true })).toBe("testing");
-    expect(press("Digit3", { metaKey: true })).toBe("flows");
-    expect(press("Digit4", { ctrlKey: true })).toBe("tools");
-  });
-
-  it("ignores Shift or Alt, a missing modifier, and other keys", () => {
-    expect(press("Digit1", { ctrlKey: true, shiftKey: true })).toBeNull();
-    expect(press("Digit1", { ctrlKey: true, altKey: true })).toBeNull();
-    expect(press("Digit2")).toBeNull();
-    expect(press("Digit5", { ctrlKey: true })).toBeNull();
-  });
-});
-
-describe("nextModeIndex", () => {
-  it("wraps with the arrow keys", () => {
-    expect(nextModeIndex(4, "ArrowRight")).toBe(0);
-    expect(nextModeIndex(0, "ArrowLeft")).toBe(4);
-    expect(nextModeIndex(0, "ArrowRight")).toBe(1);
-    expect(nextModeIndex(4, "ArrowDown")).toBe(0);
-    expect(nextModeIndex(0, "ArrowUp")).toBe(4);
-  });
-
-  it("jumps with Home and End, and ignores other keys", () => {
-    expect(nextModeIndex(1, "Home")).toBe(0);
-    expect(nextModeIndex(1, "End")).toBe(4);
-    expect(nextModeIndex(1, "a")).toBeNull();
-  });
-});
+import { nextFitLevel } from "./topBar";
 
 describe("nextFitLevel", () => {
   it("goes up one level while the bar overflows", () => {

@@ -1,12 +1,12 @@
 # GraphQL
 
-REST Runner sends GraphQL queries and mutations as ordinary HTTP requests. **GraphQL** is a body type next to Raw JSON, so everything else works as it does for any request: environments, auth, headers, certificates, scripts, CSV batch runs, Testing, Flows, Tools and reports.
+REST Runner sends GraphQL queries and mutations as ordinary HTTP requests. **GraphQL** is a body type next to Raw JSON, so everything else works as it does for any request: environments, auth, headers, certificates, scripts, CSV batch runs, suites, flows, tools and reports.
 
 Under the hood the app sends the JSON that GraphQL servers expect, `{"query": …, "variables": …, "operationName": …}`, with `Content-Type: application/json`. **Show cURL** and the request views in reports show exactly that JSON.
 
 ## Writing a query
 
-1. In Requests, open the **Body** tab and pick **GraphQL** from the body type menu. If the method was GET it becomes POST, as it does for JSON.
+1. In a request, open the **Body** tab and pick **GraphQL** from the body type menu. If the method was GET it becomes POST, as it does for JSON.
 2. Type the query in the **Query** box. The **Variables** box below it takes a JSON object. Drag the divider between them to resize, or use the arrow keys on it.
 3. Press **Send**.
 
@@ -45,7 +45,7 @@ GraphQL servers usually answer **200 OK** even when the query failed, and put th
 
 - The **Treat GraphQL errors as a failure** checkbox under the Variables box is on by default. Turn it off for a request where errors are expected (for example, one that tests a rejected query). The errors are still shown, and the call counts as passed.
 - If the response also had `data`, some of the query worked. It still fails (when the checkbox is on), and the note says "Partial data was returned too".
-- A **GraphQL errors** strip appears above the response body in Requests, in the run explorer and in reports. It lists each message with its path (`user.orders.0.total`) and `extensions.code` when the server sent them, and shows the operation name and type (query or mutation) in the response header. The strip is red when the call fails and amber when the errors are accepted. Secret values stay masked in it.
+- A **GraphQL errors** strip appears above the response body of a send, in the run explorer and in reports. It lists each message with its path (`user.orders.0.total`) and `extensions.code` when the server sent them, and shows the operation name and type (query or mutation) in the response header. The strip is red when the call fails and amber when the errors are accepted. Secret values stay masked in it.
 - Only a JSON response with a non-empty `errors` array counts. Real HTTP errors still follow the usual 4xx/5xx rule.
 
 How each part of the app applies the rule:

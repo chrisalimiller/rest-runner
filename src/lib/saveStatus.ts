@@ -5,6 +5,7 @@ import { sampleKey, saveKey } from "./requestSaves";
 const STORE_NAMES = {
   collections: "Collections",
   tabs: "Open tabs",
+  closedTabs: "Closed tabs with unsaved changes",
   history: "History",
   scriptVars: "Script variables",
   environments: "Environments",

@@ -239,7 +239,7 @@ export function VariablesIcon({ size = 14 }: IconProps) {
   );
 }
 
-/** A window with its left column marked: the Requests sidebar toggle. */
+/** A window with its left column marked: the library sidebar toggle. */
 export function SidebarIcon({ size = 16 }: IconProps) {
   return (
     <svg {...base(size)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">

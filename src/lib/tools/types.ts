@@ -90,7 +90,7 @@ export interface DerivedVariable {
 /**
  * Where one `{{placeholder}}` of a call gets its value. Sources are tried in this order:
  * the input, another call's field, the fixed value. A placeholder with no mapping at all
- * (or an empty one) falls back to the environment, the same as in Requests.
+ * (or an empty one) falls back to the environment, the same as in a request.
  * When a call field is mapped and has no value, the call is skipped rather than
  * sending with the environment's value of the same name.
  */
@@ -421,6 +421,8 @@ export interface ToolRefresh {
 
 export interface Tool {
   id: string;
+  /** The project it lives in. The library store sees to it that every saved item has one that exists. */
+  projectId?: string;
   name: string;
   description: string;
   inputs: ToolInput[];

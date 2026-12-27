@@ -2,20 +2,20 @@
 
 A **tool** is a small lookup page built from your saved requests. You type an ID, press **Look up**, and see the answers from several requests side by side, each block filling in as its request finishes. Typical uses: "Subscriber 360" (profile, account, usage, invoices, plan and devices for one subscriber) or "Order status".
 
-Open it with the **Tools** tab in the status bar along the bottom of the window (`Mod + 4`).
+Tools are in the [Library](getting-started.md#the-library), by project, and open in a tab. **+ New** and then **Tool** in the sidebar makes one.
 
 ## What a tool is made of
 
 - **Inputs:** the fields you fill in, such as `subscriberId`. An input is a text box, a drop-down, a number, a date, a date range, a switch, or a drop-down filled from another request (see [Inputs and derived values](#inputs-and-derived-values)), and can have a default that is used when the field is left empty.
 - **Derived values:** values worked out before the requests are sent, such as "7 days ago", used like an input.
-- **Calls:** saved requests (or examples) the tool runs. A call has its own name, so the same saved request can appear twice, filled in differently. Calls are not copies: edit the request in Requests and the tool uses the new version.
+- **Calls:** saved requests (or examples) the tool runs. A call has its own name, so the same saved request can appear twice, filled in differently. Calls are not copies: edit the request and the tool uses the new version.
 - **Blocks:** the answers laid out on the page. Block types are **Input**, **Fields** (label and value pairs), **Table**, **Chart** (a line, bar, area or sparkline of a list, or of a value's kept history), **Number**, **Status** (a coloured badge), **JSON**, **Text**, **Image**, **Note** and **Action** (a button). Blocks sit on a 12-column grid (1/4, 1/3, 1/2, 2/3, 3/4 or full width) and can be grouped into collapsible sections or tabs (see [Layout](#layout)).
 
 ## Make a tool from a request
 
 The quickest way to a working page: start from one saved request instead of an empty tool.
 
-- **Make a tool from this request** is in the row menu of a saved request in the Requests sidebar (right-click, or the row's ⋯ button). **Start from a request** is on an empty tool page (a tool with no request and no block, in Build, and the Tools page when no tool is open); it opens the same request picker as **Add request**.
+- **Make a tool from this request** is in the row menu of a saved request in the sidebar (right-click, or the row's ⋯ button). **Start from a request** is on an empty tool page (a tool with no request and no block, in Build); it opens the same request picker as **Add request**.
 - The new tool is named after the request, and the request is its one call. Each `{{placeholder}}` in the request that no variable of the active environment answers becomes a text input of the same name (**orderId** is labelled "Order id"), mapped to that placeholder. A placeholder the environment answers stays an environment value. The new tool follows the app's environment. A request that is a write request (POST, PUT, PATCH, DELETE) gets an **Action** button instead, which is never sent from Build.
 - If the request needs no inputs, **Run with sample** runs at once. Otherwise the tool opens in Build with the cursor in the first input and a line that says what to type and to press **Run with sample**.
 - When the sample answers, the best view that fits it (the first of the [suggested views](#build-mode)) is put on the page, already connected. A strip under the sample bar lists it with the other views that fit; click one to swap the block in place. The strip goes away once you edit the block or press **Dismiss**, and a call with no block still shows **Suggest views…** in the Calls column.
@@ -29,14 +29,14 @@ Use mode is the default when you open a tool.
 - **Look up** (or Enter in an input) sends the tool's lookup calls. Independent calls start together, at most 6 at a time. A call that needs a value from another call starts as soon as that call finishes. Opening a tool does not send anything: it shows its latest saved lookup, marked in an amber band "Saved lookup · 3 h ago · … · Nothing was sent", with **Look up** beside it to refresh (A tool can be set to look up when opened, see [Tool settings](#tool-settings).)
 - The status beside Look up counts the calls done. The top right of the header offers **Stop** while running, **Copy all** (each call's request and answer as text) and **Save as HTML**.
 - **Refresh** in the top right of the header looks up again by itself: Off, 30 s, 1 min, 5 min or 15 min (see [Refresh by itself](#refresh-by-itself)). The status beside Look up says **Updated 40 s ago** (it counts up on its own).
-- Each data block has a ↻ button in its header that looks only that block up again, and a ⋯ menu: **Show raw response**, **Copy**, **Open request** (switches to Requests with the saved request open). The cards do not print the method and URL; hover the time or status in a block's header to see the request that was sent.
-- **The environment** is the app's, chosen in the top bar, unless the tool is locked to one (see [Which environment a tool runs on](#which-environment-a-tool-runs-on)). Environments are edited in Requests mode. If it is marked with a colour (a production-style environment), **Look up** says **Look up on Prod** and the button gets the environment's outline.
+- Each data block has a ↻ button in its header that looks only that block up again, and a ⋯ menu: **Show raw response**, **Copy**, **Open request** (opens the saved request in its tab). The cards do not print the method and URL; hover the time or status in a block's header to see the request that was sent.
+- **The environment** is the app's, chosen in the top bar, unless the tool is locked to one (see [Which environment a tool runs on](#which-environment-a-tool-runs-on)). If it is marked with a colour (a production-style environment), **Look up** says **Look up on Prod** and the button gets the environment's outline.
 
 ### Which environment a tool runs on
 
-A tool **follows the app** by default: it runs on the environment selected in the top bar, which Requests, Testing and Flows use too. A thin line says so, **Follows the app: Staging**, with **Lock to an environment**.
+A tool **follows the app** by default: it runs on the environment selected in the top bar, which requests, suites and flows use too. A thin line says so, **Follows the app: Staging**, with **Lock to an environment**.
 
-A **locked** tool always runs on one environment (or on **No environment**), whatever the app is on. It is marked everywhere: a full-width strip names the environment with **Change** and **Unlock**, the top bar picker is dimmed and says **Not used by this tool** (it still switches the rest of the app), the tools list shows a lock and the name, and the button reads **Look up on Staging**. **Unlock** asks first when it would change where the tool runs.
+A **locked** tool always runs on one environment (or on **No environment**), whatever the app is on. It is marked everywhere: a full-width strip names the environment with **Change** and **Unlock**, the top bar picker is dimmed and says **Not used by this tool** (it still switches the rest of the app), the sidebar shows a lock, and the button reads **Look up on Staging**. **Unlock** asks first when it would change where the tool runs.
 
 - **Deleted environment.** A tool locked to an environment that was deleted sends nothing by any route: Look up, Retry, a block's refresh, automatic refresh, look up on open, Action buttons and Run with sample. Pick another environment or unlock it.
 - **Switching with answers on screen.** A run that is going keeps the environment it started with. After a switch the page says **These answers are from Staging**, and nothing adds to them: blocks have no ↻ or row choice, Action buttons are off (they stay on in a tool that has no lookups), automatic refresh pauses, and Retry runs the whole lookup on the new environment. **Look up** updates the page, and switching back restores all of these. A history chart always shows the environment the tool runs on now, and says which when the answers are from another one.
@@ -70,7 +70,7 @@ A request's `{{placeholders}}` are filled in this order, for each placeholder:
 1. **An input** of the tool, when it has text (otherwise the input's default), or **a derived value**. A date range gives two: `{{name.from}}` and `{{name.to}}`.
 2. **A field of another call's response**, for example `$.account.id` from the Subscriber call.
 3. **A fixed value** typed in the tool.
-4. Otherwise **the environment**, as in Requests.
+4. Otherwise **the environment**, as in a request.
 
 If a placeholder is mapped to a field of another call and that field has no value, the call is skipped ("Needs accountId from Subscriber") instead of sending with the environment's value of the same name.
 
@@ -281,7 +281,7 @@ Some APIs take one id per request, so "the warranty of every device" needs one r
 - **Show the answers as columns.** In a Table block on that list, the Fields step offers **Columns from Warranty, one request per device**: click a value in the sample answer. Each cell shows that device's value; while its request is out the cell says **Running**, and if it failed the cell says **HTTP 503** or **No response** with a **Retry** that sends that one item again. A block shown on the per-item request itself lists one line per item with its status and the same Retry. The block's header says how many requests ran and how many failed (`2 of 3 failed`).
 - **Other requests cannot read from a per-item request yet.** Build blocks saving with "Warranty runs once per device; other calls can't read from it yet".
 - **Stop** ends the items not yet sent as Stopped.
-- **History and copies.** A saved lookup keeps each item's answer. In a saved lookup, each item's body is cut at 1 MB (history in Requests cuts at 32 KB), and the bodies of one lookup together are kept under 8 MB, oldest dropped first, so 25 items cannot fill the history. **Copy all** and **Save as HTML** list one entry per item (in the page each is a closed section under the table).
+- **History and copies.** A saved lookup keeps each item's answer. In a saved lookup, each item's body is cut at 1 MB (a saved send cuts at 32 KB), and the bodies of one lookup together are kept under 8 MB, oldest dropped first, so 25 items cannot fill the history. **Copy all** and **Save as HTML** list one entry per item (in the page each is a closed section under the table).
 
 Tools without this setting, saved lookups and export files are not changed by it. A tools file that uses it is written as `version: 2`, like one that uses lists.
 
@@ -340,11 +340,11 @@ An **Action** block is a button that runs a **write** call (a POST, PUT, PATCH o
 
 ### Save as HTML
 
-**Save as HTML** (next to **Copy all**) saves the answers on screen as one self-contained web page to send to someone: the blocks in their rows, with the date, environment and inputs. It uses the same look as the HTML reports from batch runs, Testing and Flows, follows the reader's light or dark setting, and prints. Everything shown is escaped, and known secret values are masked the same way as in history and reports. Action buttons are left out of the page. If the history cannot be read within a second, the page is saved without its history charts and a notice says so.
+**Save as HTML** (next to **Copy all**) saves the answers on screen as one self-contained web page to send to someone: the blocks in their rows, with the date, environment and inputs. It uses the same look as the HTML reports of batch runs, suites and flows, follows the reader's light or dark setting, and prints. Everything shown is escaped, and known secret values are masked the same way as in history and reports. Action buttons are left out of the page. If the history cannot be read within a second, the page is saved without its history charts and a notice says so.
 
 ### Variables panel
 
-The **{x}** Variables panel in Tools shows the environment the tool runs on and the placeholders that the tool leaves to it. A tool's inputs are listed apart, as **Tool inputs**: they are typed on the page, not kept in an environment. Placeholders filled from an input, another call or a fixed value are not asked for.
+The **{x}** Variables panel shows, for a tool, the environment the tool runs on and the placeholders that the tool leaves to it. A tool's inputs are listed apart, as **Tool inputs**: they are typed on the page, not kept in an environment. Placeholders filled from an input, another call or a fixed value are not asked for.
 
 ## Pagination
 
@@ -418,8 +418,8 @@ Lookups are kept for 30 days. The **newest 20** of a tool are listed under **Rec
 
 ## Export and import
 
-- **Export** (in the Tools sidebar or compact title bar for all tools, or **Export tool** in the tool's ⋯ menu) writes a `.json` file with the saved tools **and the saved requests they use**, together with the collection and folder they sat in. Unsaved Build changes are not in the file.
-- **Import** reads such a file. A tool or saved request with the same id **replaces** the one you have; everything else is added, and requests go back into a collection and folder with the same names (made if missing). A toast stays up for a minute (or until dismissed) and says what changed, such as "Added 2 tools and 5 requests; updated 1 tool (Billing)"; replaced tools are named when there are three or fewer. You can reach Import with the keyboard in the Tools sidebar or compact title bar, and in the Flows and Testing sidebars. Unsaved Build edits of a tool that was replaced are discarded, since they were made against the old version. Imports are checked, and anything that cannot be read as a tool is skipped.
+- **Export** (in the menu of a tool in the sidebar, or **Export tool** in the tool's own ⋯ menu; **Export all tools** is in the ⋯ menu beside the filter) writes a `.json` file with the saved tools **and the saved requests they use**, together with the collection and folder they sat in. Unsaved Build changes are not in the file.
+- **Import** in the sidebar reads such a file in the [Import dialog](collections.md#the-import-dialog). You choose what to bring in and what to do when a name already exists; requests go back into a collection and folder with the same names (made if missing), and the summary says what changed. Unsaved Build edits of a tool that was replaced are discarded, since they were made against the old version. Imports are checked, and anything that cannot be read as a tool is skipped.
 - **Export workspace…** includes tools (a workspace whose tools use lists is marked `toolsVersion` 2 or 3, one with a Text or Image block, a paginated call, a hidden table column or a list with Transform steps `toolsVersion` 5, one with a colour rule, a newer format, a Refresh setting, a Chart block, a field that keeps history or has an alert, an input of a kind other than text or dropdown, a derived value, or flexible layout (block widths, sections, or tabs) `toolsVersion` 6, one with a Reuse answers time `toolsVersion` 7, and an older REST Runner refuses it with "This file needs a newer REST Runner" instead of dropping the list fields), and importing a workspace file in the Import dialog lists its tools, and you choose which to bring in and what to do when a name already exists. Older workspace files without tools leave your tools alone.
 
 ### Sharing a tool (share bundle)
@@ -428,15 +428,15 @@ An exported tools file is a portable copy of the tool's configuration: the tool 
 
 - **Required variables.** The file lists every `{{name}}` the requests use that the tool does not fill itself (not an input, a derived value, a page variable, or a mapped field or fixed value), with the calls that use it and whether any of your environments keeps a variable of that name secret. Only names go in. A file that lists variables or carries sample answers is written as `version: 6`.
 - **Sample answers.** **Export with sample answers** in the tool's ⋯ menu also writes the last successful (2xx) answer of each call, from the tool's saved lookups. Cookies, `Authorization` and API-key headers, the request that was sent (it holds your addresses) and raw bytes are left out; the app's own redaction masks your stored secret values in what remains. REST Runner skips images, answers over 256 KB, and JSON answers with recognized credential fields such as access tokens or passwords. Samples also require saved requests. REST Runner skips samples when a tool supplies authentication values from an input, a fixed mapping, or another call. The export notice reports omitted answers.
-- **Import.** Choosing a tools file that lists variables or has samples (**Import** in the Tools sidebar or compact title bar) opens the Import dialog on it. For each tool it shows "This tool needs …", lets you pick an environment, make a new one, or import the tool as it is, shows which variables that environment already has, and takes a value for each missing one. A blank value is not added; a value for a secret variable goes in as a secret variable, so saving the environment sends it to the keychain. Samples become the tool's saved lookup, labelled as a sample from the file, so its blocks have something to show before the first real lookup; they are not kept when the tool keeps no history. Importing a plain tools file with no needs or samples works as before.
+- **Import.** Choosing a tools file that lists variables or has samples (**Import** in the sidebar) opens the Import dialog on it. For each tool it shows "This tool needs …", lets you pick an environment, make a new one, or import the tool as it is, shows which variables that environment already has, and takes a value for each missing one. A blank value is not added; a value for a secret variable goes in as a secret variable, so saving the environment sends it to the keychain. Samples become the tool's saved lookup, labelled as a sample from the file, so its blocks have something to show before the first real lookup; they are not kept when the tool keeps no history. Importing a plain tools file with no needs or samples works as before.
 - **What's in the file.** The export carries the tool configuration, its saved requests, and any requested sample answers. Metric readings, other recent lookups, and environment values stay on your computer.
 - **What survives.** Layout, widths, sections, tabs, inputs, derived values and the other version 6 fields are read back as exported; invalid parts are dropped as on any import.
 
 ## Used by tools
 
-In Requests, a saved request that tools use shows **Used by 2 tools** at the top of its context menu (hover for the names). Deleting a request, folder or collection that tools use asks first and names those tools; if you delete anyway, their calls show "Request missing" until you pick another request in Build mode.
+A saved request that tools use shows **Used by 2 tools** at the top of its menu in the sidebar (hover for the names). Deleting a request, folder or collection that tools use asks first and names those tools; if you delete anyway, their calls show "Request missing" until you pick another request in Build mode.
 
 ## Quick open and the status bar
 
-- **Quick open** (`Mod + K`) lists your tools; picking one switches to Tools and opens it. **New tool** is a command (type `>new tool`).
-- The Tools tab on the status bar shows an accent dot while a lookup runs (and the activity slot says "Tools running"), and `✕` when a lookup that finished while you were in another section had calls that ended with an error status or no response, until you open Tools.
+- **Quick open** (`Mod + K`) lists your tools; picking one opens it. **New tool** is a command (type `>new tool`).
+- While a lookup runs, the status bar names the tool, and its row in the sidebar says so. The row then shows how the lookup ended. A lookup with calls that ended with an error status or no response also counts in the number of failed runs beside **Runs**.

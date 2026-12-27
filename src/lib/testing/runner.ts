@@ -108,7 +108,7 @@ async function runCaseOnce(run: CaseRun, options: SuiteRunOptions, ctx: Omit<Sui
   const start = Date.now();
   const notes: string[] = [];
   const def = tc.request;
-  // A request's own scripts run first, then the case's, so a request behaves the same here as in Requests.
+  // A request's own scripts run first, then the case's, so a request behaves the same here as in its own tab.
   const preCode = combineScripts(def.preScript, tc.preScript);
   const postCode = combineScripts(def.postScript, tc.postScript);
   const scriptCtx = (phase: "pre" | "post"): ScriptContext => ({

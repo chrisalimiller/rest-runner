@@ -9,7 +9,7 @@ import type { Tool } from "../../src/lib/tools/types";
 import { API, assertion, collections, environments, expect, request, saved, suite, test, testCase, type App } from "../check";
 
 const openRuns = async (app: App) => {
-  await app.page.locator("footer").getByRole("button", { name: /^Runs/ }).click();
+  await app.goTo("Runs");
   await expect(app.root.getByRole("toolbar", { name: "Filter runs" })).toBeVisible();
 };
 
@@ -803,7 +803,6 @@ test("review points 8, 9, 10, 12, and accessibility tree: real progress/no fake 
 });
 
 // ---- Before / After pictures for lane "runs-page" ----
-// On --base (before Runs exists), each picture shows where a person had to look until now.
 
 for (const theme of ["light", "dark"] as const) {
   for (const [width, height] of [
@@ -832,19 +831,11 @@ for (const theme of ["light", "dark"] as const) {
         more: { "test-open-suite": "smoke-suite", "flow-open": "nightly-flow", "tool-open": "person-lookup", "tools-mode": "use" },
       });
       await app.page.setViewportSize({ width: 1280, height: 820 });
-      const hasRuns = (await app.page.locator("footer").getByRole("button", { name: /^Runs/ }).count()) > 0;
 
       if (width === 1280) {
-        if (hasRuns) {
-          await openRuns(app);
-          await expect(app.root.getByRole("heading", { name: "No runs yet" })).toBeVisible();
-        } else {
-          await app.root.getByRole("tab", { name: "History", exact: true }).click();
-        }
+        await openRuns(app);
+        await expect(app.root.getByRole("heading", { name: "No runs yet" })).toBeVisible();
         await app.shot(`empty-${tag}`);
-        if (!hasRuns) {
-          await app.root.getByRole("tab", { name: "Collections", exact: true }).click();
-        }
       }
 
       // 2. Seed passed runs (backdated to Yesterday) + failed runs (Today) at 1280x820 so sidebar is open
@@ -895,122 +886,56 @@ for (const theme of ["light", "dark"] as const) {
       await app.page.waitForTimeout(200);
 
       // 3. List + CSV panel (all 4 combos)
-      if (hasRuns) {
-        await openRuns(app);
-        await expect(app.root.locator(".runs-row")).toHaveCount(10);
-        await app.root.locator(".runs-row", { hasText: "Get person" }).first().click();
-        await expect(app.root.locator(".runs-panel .runs-cause-card")).toBeVisible();
-        await app.shot(`list-${tag}`);
-      } else {
-        await app.section("Requests");
-        const toggle = app.page.locator("footer").getByRole("button", { name: "Collections sidebar" });
-        const openedForShot = width < 1100 && (await toggle.getAttribute("aria-pressed")) !== "true";
-        if (openedForShot) await toggle.click();
-        await app.root.getByRole("tab", { name: "History", exact: true }).click();
-        await app.shot(`list-${tag}`);
-        if (openedForShot) {
-          await toggle.click();
-          await expect(app.root.locator(".side-scrim")).toHaveCount(0);
-        }
-      }
+      await openRuns(app);
+      await expect(app.root.locator(".runs-row")).toHaveCount(10);
+      await app.root.locator(".runs-row", { hasText: "Get person" }).first().click();
+      await expect(app.root.locator(".runs-panel .runs-cause-card")).toBeVisible();
+      await app.shot(`list-${tag}`);
 
       // 4. Panel for each kind + Pinned (at 1280 light & dark)
       if (width === 1280) {
-        if (hasRuns) {
-          await app.root.locator(".runs-row", { hasText: "List people" }).first().click();
-          await expect(app.root.locator(".runs-panel .runs-cause-card")).toBeVisible();
-          await app.shot(`panel-send-${tag}`);
+        await app.root.locator(".runs-row", { hasText: "List people" }).first().click();
+        await expect(app.root.locator(".runs-panel .runs-cause-card")).toBeVisible();
+        await app.shot(`panel-send-${tag}`);
 
-          await app.root.locator(".runs-row", { hasText: "Get person" }).first().click();
-          await expect(app.root.locator(".runs-panel .runs-cause-card")).toBeVisible();
-          await app.shot(`panel-csv-${tag}`);
+        await app.root.locator(".runs-row", { hasText: "Get person" }).first().click();
+        await expect(app.root.locator(".runs-panel .runs-cause-card")).toBeVisible();
+        await app.shot(`panel-csv-${tag}`);
 
-          await app.root.locator(".runs-row", { hasText: "Smoke checks" }).first().click();
-          await expect(app.root.locator(".runs-panel .runs-cause-card")).toBeVisible();
-          await app.shot(`panel-suite-${tag}`);
+        await app.root.locator(".runs-row", { hasText: "Smoke checks" }).first().click();
+        await expect(app.root.locator(".runs-panel .runs-cause-card")).toBeVisible();
+        await app.shot(`panel-suite-${tag}`);
 
-          await app.root.locator(".runs-row", { hasText: "Nightly flow" }).first().click();
-          await expect(app.root.locator(".runs-panel .runs-cause-card")).toBeVisible();
-          await app.shot(`panel-flow-${tag}`);
+        await app.root.locator(".runs-row", { hasText: "Nightly flow" }).first().click();
+        await expect(app.root.locator(".runs-panel .runs-cause-card")).toBeVisible();
+        await app.shot(`panel-flow-${tag}`);
 
-          await app.root.locator(".runs-row", { hasText: "Person lookup" }).first().click();
-          await expect(app.root.locator(".runs-panel .runs-cause-card")).toBeVisible();
-          await app.shot(`panel-lookup-${tag}`);
+        await app.root.locator(".runs-row", { hasText: "Person lookup" }).first().click();
+        await expect(app.root.locator(".runs-panel .runs-cause-card")).toBeVisible();
+        await app.shot(`panel-lookup-${tag}`);
 
-          // Pin CSV run and switch to Pinned filter
-          await app.root.locator(".runs-row", { hasText: "Get person" }).first().click();
-          await app.root.locator(".runs-panel").getByRole("button", { name: "Pin", exact: true }).click();
-          await app.root.getByRole("toolbar", { name: "Filter runs" }).getByRole("button", { name: /Pinned/ }).click();
-          await expect(app.root.locator(".runs-row")).toHaveCount(1);
-          await app.shot(`pinned-${tag}`);
-          await app.root.getByRole("toolbar", { name: "Filter runs" }).getByRole("button", { name: "All", exact: true }).click();
-        } else {
-          // Before: where a person had to look for each kind
-          const dismissToast = async () => {
-            const btn = app.root.locator(".toast button");
-            if ((await btn.count()) > 0) await btn.first().click();
-          };
-          await app.section("Requests");
-          await app.root.getByRole("tab", { name: "History", exact: true }).click();
-          await app.root.locator(".hist-row").first().click();
-          await expect(app.root.locator(".response-status-field, .status-tile").first()).toBeVisible();
-          await dismissToast();
-          await app.shot(`panel-send-${tag}`);
-
-          await app.page.keyboard.press("Control+k");
-          await app.page.getByRole("option", { name: /Get person.*people\.csv/ }).first().click();
-          await expect(app.root.locator(".run-explorer")).toBeVisible();
-          await dismissToast();
-          await app.shot(`panel-csv-${tag}`);
-
-          await app.section("Testing");
-          await dismissToast();
-          await app.shot(`panel-suite-${tag}`);
-
-          await app.section("Flows");
-          await dismissToast();
-          await app.shot(`panel-flow-${tag}`);
-
-          await app.section("Tools");
-          await dismissToast();
-          await app.shot(`panel-lookup-${tag}`);
-
-          // Before pinning existed: History list in Requests had no pin action or pinned filter
-          await app.section("Requests");
-          await app.root.getByRole("tab", { name: "History", exact: true }).click();
-          await dismissToast();
-          await app.shot(`pinned-${tag}`);
-        }
+        // Pin CSV run and switch to Pinned filter
+        await app.root.locator(".runs-row", { hasText: "Get person" }).first().click();
+        await app.root.locator(".runs-panel").getByRole("button", { name: "Pin", exact: true }).click();
+        await app.root.getByRole("toolbar", { name: "Filter runs" }).getByRole("button", { name: /Pinned/ }).click();
+        await expect(app.root.locator(".runs-row")).toHaveCount(1);
+        await app.shot(`pinned-${tag}`);
+        await app.root.getByRole("toolbar", { name: "Filter runs" }).getByRole("button", { name: "All", exact: true }).click();
       }
 
       // 5. Compare (all 4 combos)
-      if (hasRuns) {
-        await app.root.locator(".runs-row", { hasText: "Get person" }).first().click();
-        await app.root.locator(".runs-panel").getByRole("button", { name: "Compare" }).click();
-        await expect(app.root.getByRole("heading", { name: "Compare runs" })).toBeVisible();
-        await expect(app.root.locator(".compare-table tbody tr").first()).toBeVisible();
-        await app.shot(`compare-${tag}`);
-        await app.root.getByRole("button", { name: /Back to runs/ }).click();
-      } else {
-        await app.section("Requests");
-        await app.page.keyboard.press("Control+k");
-        await app.page.getByRole("option", { name: /Get person.*people\.csv/ }).first().click();
-        await expect(app.root.locator(".run-explorer")).toBeVisible();
-        await app.root.getByRole("button", { name: /Compare with/ }).click();
-        await expect(app.root.getByRole("heading", { name: "Compare runs" })).toBeVisible();
-        await expect(app.root.locator(".compare-table tbody tr").first()).toBeVisible();
-        await app.shot(`compare-${tag}`);
-      }
+      await app.root.locator(".runs-row", { hasText: "Get person" }).first().click();
+      await app.root.locator(".runs-panel").getByRole("button", { name: "Compare" }).click();
+      await expect(app.root.getByRole("heading", { name: "Compare runs" })).toBeVisible();
+      await expect(app.root.locator(".compare-table tbody tr").first()).toBeVisible();
+      await app.shot(`compare-${tag}`);
+      await app.root.getByRole("button", { name: /Back to runs/ }).click();
 
       // 6. Running run (all 4 combos): start CSV at 1280 (sidebar visible), then resize to target viewport
       api.on("GET /local/people/1", { json: { id: 1 }, delayMs: 0 });
       for (let i = 2; i <= 15; i++) api.on(`GET /local/people/${i}`, { json: { id: i }, delayMs: 700 });
       await app.page.setViewportSize({ width: 1280, height: 820 });
       await app.section("Requests");
-      if (!hasRuns) {
-        const colTab = app.root.getByRole("tab", { name: "Collections", exact: true });
-        if ((await colTab.count()) > 0) await colTab.click();
-      }
       await app.page.getByText("Get person", { exact: true }).first().click();
       await app.command("Run with CSV");
       await app.root.locator(".batch input[type=file]").setInputFiles({
@@ -1021,15 +946,10 @@ for (const theme of ["light", "dark"] as const) {
       await app.root.getByRole("button", { name: "Run 15 requests" }).click();
       await expect.poll(() => api.calls.length).toBeGreaterThan(2);
       await app.page.setViewportSize({ width, height });
-      if (hasRuns) {
-        await openRuns(app);
-        await expect(app.root.locator(".runs-row-stop").first()).toBeVisible();
-        await app.shot(`running-${tag}`);
-        await app.root.locator(".runs-row-stop").first().click();
-      } else {
-        await app.shot(`running-${tag}`);
-        await app.root.locator(".batch-send").click();
-      }
+      await openRuns(app);
+      await expect(app.root.locator(".runs-row-stop").first()).toBeVisible();
+      await app.shot(`running-${tag}`);
+      await app.root.locator(".runs-row-stop").first().click();
       await expect(app.page.locator(".sb-activity")).toContainText("Nothing running", { timeout: 10_000 });
     });
   }

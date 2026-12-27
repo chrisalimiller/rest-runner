@@ -69,6 +69,9 @@ for (const how of ["fitted", "panned"]) {
   test(`no section switch moves the canvas, slow or quick, with a step open and the view ${how}`, async ({ app }) => {
     await size(app.page, 1280, 800);
     await app.open(seed(three));
+    // The second tab brings the strip of tabs, which takes some height: here before the view is chosen.
+    await app.section("Requests");
+    await app.section("Flows");
     await settled(app.root);
     await openStep(app.root, "b");
     if (how === "panned") await pan(app.root, -300, -40);
@@ -81,10 +84,10 @@ for (const how of ["fitted", "panned"]) {
         expect.soft(await settled(app.root), `${section} for ${pause} ms`).toBe(chosen);
       }
     }
-    await settings(app.root).getByRole("button", { name: "Open in Requests" }).click();
+    await settings(app.root).getByRole("button", { name: "Open the request" }).click();
     await expect(app.root.locator(".url-input").first()).toBeVisible();
     await app.section("Flows");
-    expect.soft(await settled(app.root), "Open in Requests").toBe(chosen);
+    expect.soft(await settled(app.root), "Open the request").toBe(chosen);
     await expect(settings(app.root), "the step is still open").toBeVisible();
   });
 }

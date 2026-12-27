@@ -9,7 +9,7 @@ function set(next: boolean) {
   listeners.forEach((l) => l());
 }
 
-/** Files the dialog should read as soon as it opens (a file chosen somewhere else, such as the Tools sidebar's Import). */
+/** Files the dialog should read as soon as it opens (a file chosen somewhere else). */
 let pending: File[] = [];
 
 export const openImportDialog = (): void => set(true);

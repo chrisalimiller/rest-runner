@@ -19,7 +19,7 @@ A lightweight desktop app for running REST requests, running a request once per 
 Jobs evidenced in the repo:
 - Build and send a single request (params, headers, auth, JSON/text/form body) and inspect the response and the exact request sent.
 - Turn a cURL command or Postman collection into a request.
-- Organise requests in collections and folders, with named examples and environments (for example Dev and Prod, with secret variables).
+- Organise requests in collections and folders, with named examples and environments (for example Dev and Prod, with secret variables), and group collections, suites, flows and tools into projects.
 - Run a request in bulk from a CSV with concurrency and delay controls, then review results and export HTML/CSV reports or a standalone Python/Bash script.
 - Click a value in a batch answer (or reach it by keyboard) and make it a column of the results, without typing its path.
 - Verify behaviour with test suites (no-code assertions plus `rr` JavaScript scripts), including per-CSV-row iterations.
@@ -35,15 +35,15 @@ Evidenced mechanisms: everything is local (no account, server or sync; requests 
 **Owner-confirmed positioning:** lightweight and local. Anti-references, all binding: cloud-first clients (account walls, sync prompts, team upsells, telemetry banners), crowded icon-heavy toolbars in the style of large API platforms, and generic SaaS styling (gradient heroes, pastel cards, marketing polish) inside a work tool.
 
 ## Operating Context
-- Desktop window used for sustained, repeated work, with several requests open as tabs and batches, suites and flows running side by side.
-- Five sections switched from a status bar along the bottom: Requests, Testing, Flows, Tools (Ctrl/Cmd + 1 to 4) and Runs. Top bar holds the centered quick open (Ctrl/Cmd + K) and the environment switch. Requests has a collapsible collections sidebar on the left (Ctrl/Cmd + B); Variables and Certificates panels dock on the right.
+- Desktop window used for sustained, repeated work, with requests, suites, flows and tools open side by side as tabs, and batches, suites and flows running whatever is on screen.
+- Two pages, switched at the top left: Library and Runs (Ctrl/Cmd + 1 and 2). The Library lists every request, suite, flow and tool by project in one sidebar on the left (Ctrl/Cmd + B) and opens each in one strip of tabs. Runs lists what was sent and run. The top bar also holds the quick open (Ctrl/Cmd + K) and the environment switch. The status bar holds what is running, and the Variables and Certificates panels, which dock on the right.
 - Keyboard-driven (many shortcuts, see docs/shortcuts.md); system, light and dark appearance options.
 - Works offline; fonts are bundled. Data lives in the web view's local storage; builds are unsigned for now; updates are manual (never automatic).
 - Runs that may hit real environments: environments can be coloured, and Prod-style environments are marked red on Send and Run buttons.
 
 ## Capabilities and Constraints
 - Methods GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS; auth: bearer, basic, API key.
-- Terminology to preserve: Requests, Testing, Flows, collections, examples, environments, variables, placeholders `{{name}}`, suites, cases, assertions, runs, flows, steps, `rr` scripting object.
+- Terminology to preserve: Library, Runs, projects, requests, collections, examples, environments, variables, placeholders `{{name}}`, suites, cases, assertions, flows, steps, tools, lookups, `rr` scripting object.
 - Limits: sends, saved runs and lookups 30 days and about 1 GB together, pinned ones longer; response bodies cut at 32 KB in sends and 1 MB in saved runs; suite CSV up to 2 MB.
 - Secrets are masked on screen, in cURL panel and reports, and left out of workspace export by default.
 - Scripts run in a background worker with a time limit (5 s default).
@@ -65,7 +65,7 @@ Derived from repo behaviour; confirmed correct and complete by the owner.
 1. Local first: nothing leaves the machine except the requests the user sends.
 2. Show exactly what will be and was sent (URL preview, Preview of batch rows, the request actually sent, notes on every call).
 3. Guard against costly mistakes: warn on unfilled placeholders, mark production environments, mask secrets, undo instead of confirm on deletes.
-4. One set of ideas across the app: placeholders, environments and scripts work the same in Requests, Testing and Flows.
+4. One set of ideas across the app: placeholders, environments and scripts work the same in requests, suites, flows and tools.
 5. Results stay portable: HTML/CSV reports, workspace JSON, standalone scripts.
 
 ## Accessibility & Inclusion

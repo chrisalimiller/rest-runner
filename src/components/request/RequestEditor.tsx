@@ -147,7 +147,7 @@ const CURL_OPEN_KEY = "rest-runner.curl-open";
 
 /**
  * The request column: the URL row (with Send and the ⋯ menu), one row of tabs (Params, Auth, Headers, Body, Scripts),
- * and the open tab filling the rest of the height. The URL row never wraps. Requests mode and the Testing
+ * and the open tab filling the rest of the height. The URL row never wraps. A request tab and the suite
  * "Edit request" dialog both use it.
  */
 export function RequestEditor({ def, onChange, envVars, placeholderVars = envVars, envName, onConvertLiteral, onEnter, detailsKey, urlPlaceholder, scriptVars, scriptsNote, onOpenVariables, sendSlot, menuItems, onPasteCurl, banner, changed, onReplaceFromCurl }: Props) {

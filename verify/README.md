@@ -44,8 +44,10 @@ test("shows a server error", async ({ app, api }) => {
 ```
 
 - `app.open(seed)` stores made-up data and starts the app. The seed and its defaults are in `data.ts`.
-- `app.root` is the section on screen. The other sections stay mounted, so look for controls inside it.
-- `app.section(name)`, `app.command(name)`, `app.stored(key)` and `app.shot(name)` are in `check.ts`. `app.page` is the
+- `app.root` is the window without the side panels and the status bar. The page that is not on screen is hidden, not gone.
+- `app.goTo("Runs")` changes the page, `app.sidebar` is the sidebar of the Library, and `app.section(name)` shows the open suite, flow,
+  tool or request, or opens the first one. `app.history()` lists the sent requests in Quick open.
+- `app.command(name)`, `app.stored(key)` and `app.shot(name)` are in `check.ts`. `app.page` is the
   Playwright page, for example `app.page.setViewportSize({ width: 900, height: 600 })`.
 - `app.paste(field, text, from, to)` copies and pastes with the keyboard. Use it for every paste: all checks share one clipboard.
 - `copyRun(app.page, { count, bytes })` in `runs.ts` fills the store with copies of one saved run, for long lists and

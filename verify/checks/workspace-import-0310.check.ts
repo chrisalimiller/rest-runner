@@ -117,7 +117,13 @@ const expected = {
 };
 
 async function holdsEverything(app: App) {
-  for (const [key, value] of Object.entries(expected)) expect.soft(await app.stored(key), key).toEqual(value);
+  // Files of 0.3.10 know no projects: everything belongs to the one project that was open.
+  const projects = await app.stored<{ id: string }[]>("projects");
+  expect(projects).toHaveLength(1);
+  for (const [key, value] of Object.entries(expected)) {
+    const whole = key === "environments" ? value : value.map((item) => ({ ...item, projectId: projects[0].id }));
+    expect.soft(await app.stored(key), key).toEqual(whole);
+  }
   // Rules without their files get a new id, and wait for the files, switched off.
   const rules = await app.stored<Record<string, unknown>[]>("certificates");
   expect(rules.map(({ id: _id, ...rule }) => rule)).toEqual(file.certificates.map(({ id: _id, ...rule }) => ({ ...rule, enabled: false, needsFile: true })));

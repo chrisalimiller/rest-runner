@@ -7,6 +7,7 @@ import type { LibraryState } from "../library/libraryStore";
 import { buildRun } from "../run";
 import type { RunEntry } from "../run";
 import { compareAnyRuns, extractCompareItems } from "../runCompare";
+import { scriptValues } from "../scriptValues";
 import { SECRET_MASK } from "../secrets";
 import { toolSessions } from "../tools/session";
 import { newSuite } from "../testing/suites";
@@ -228,6 +229,7 @@ const prodEnv: Environment = {
 };
 
 const emptyLib = (): LibraryState => ({
+  projects: [{ id: "p", name: "My project" }],
   collections: [{ id: "col1", name: "People", items: [{ kind: "request", id: "r1", request: reqDef("r1"), examples: [] }] }],
   suites: [
     {
@@ -401,6 +403,22 @@ describe("rerun.ts", () => {
     const plan = planRerun(makeCsv("c1", true, T1, env), lib, [sampleEnv], sampleEnv.id);
     expect(plan.canRun).toBe(false);
     expect(plan.disabledReason).toContain("{{tok}} has no value");
+  });
+
+  it("fills a name from what scripts have set, over the environment, but never with a mask", () => {
+    const lib = emptyLib();
+    lib.collections[0].items = [{ kind: "request", id: "r1", request: reqDef("r1", "https://api.test/people?t={{tok}}"), examples: [] }];
+    const plan = (vars: Environment["vars"] = []) => planRerun(makeSend("s1", 200, T1, env), lib, [{ ...sampleEnv, vars: [...sampleEnv.vars, ...vars] }], sampleEnv.id);
+    const tok = (value: string) => [{ id: "t", key: "tok", value, enabled: true }];
+    expect(plan().canRun).toBe(false);
+    expect(plan(tok(SECRET_MASK)).canRun).toBe(false);
+    const undo = scriptValues.change({ op: "set", name: "tok", value: "scripted" });
+    expect(plan().canRun).toBe(true);
+    expect(plan(tok(SECRET_MASK)).canRun).toBe(true);
+    scriptValues.change({ op: "set", name: "tok", value: SECRET_MASK });
+    expect(plan(tok("environment")).canRun).toBe(false);
+    undo();
+    expect(plan(tok("environment")).canRun).toBe(true);
   });
 
   it("keeps the production environment on the plan so startRun asks first", () => {

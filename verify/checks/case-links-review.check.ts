@@ -100,18 +100,15 @@ test("an import of suites says which requests stay as they are, and which were a
   expect(await urls(app)).toEqual(["{{baseUrl}}/people/v2"]);
 });
 
-test("the import in Testing says the same, in full", async ({ app }) => {
-  await app.open({ ...edited, section: "testing" });
-  await app.root.locator("input[type=file]").first().setInputFiles({ name: "again.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(suitesFile("again"))) });
+test("the import in a small window says the same, in full", async ({ app }) => {
   await app.page.setViewportSize({ width: 900, height: 600 });
-  await expect(app.page.getByText(/^Imported again\.json/).first()).toBeVisible();
-  await app.shot("kept-notice-900");
-  const text = app.page.locator(".toast-text").filter({ hasText: "Imported again.json: 1 added, 0 updated. Left 1 request here as it is. The test cases keep what is different." });
+  await app.open({ ...edited, section: "testing" });
+  const text = (await app.importFile("again.json", suitesFile("again"))).getByText(/^Left 1 request here as it is.*The test cases from .* keep what is different\.$/);
+  await shotOfDialog(app, "kept-notice-900");
   await expect(text).toBeVisible();
   expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), "nothing is cut off").toBe(true);
   await app.open({ collections: [], section: "testing" });
-  await app.root.locator("input[type=file]").first().setInputFiles({ name: "new.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(suitesFile("new"))) });
-  await expect(app.page.locator(".toast").getByText("Imported new.json: 1 added, 0 updated. Added 1 request that came with it.")).toBeVisible();
+  await expect((await app.importFile("new.json", suitesFile("new"))).getByText('Added 1 request that came with "new.json".')).toBeVisible();
 });
 
 test("a case that a start cannot read comes back from the old text, and a notice says so once", async ({ app }) => {
@@ -278,7 +275,8 @@ test("a token that was replaced since stays out of a suites file", async ({ app,
   await dialog.getByRole("button", { name: "Done" }).click();
   await app.section("Testing");
   const download = app.page.waitForEvent("download");
-  await app.root.getByRole("button", { name: "Export", exact: true }).click();
+  await app.sidebar.getByRole("button", { name: "Library menu" }).click();
+  await app.page.getByRole("menuitem", { name: "Export all suites" }).click();
   const to = info.outputPath("suites.json");
   await (await download).saveAs(to);
   const text = fs.readFileSync(to, "utf8");

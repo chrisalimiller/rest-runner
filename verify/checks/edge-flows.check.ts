@@ -31,8 +31,9 @@ const unreachable = (scope: Locator) =>
       .map((el) => el.getAttribute("aria-label") ?? el.textContent!.trim()),
   );
 
-test("the small-window switcher holds many flows and runs, by keyboard too", async ({ app }) => {
+test("a small window finds one of many flows and its runs, by keyboard too", async ({ app }) => {
   await size(app.page, 900, 600);
+  const { keyboard } = app.page;
   const many = Array.from({ length: 40 }, (_, i) => flowOf(`f${i}`, i === 0 ? LONG : `Flow number ${i}`, [start, wait("w", 340)]));
   await app.open(seed(many));
   for (let i = 0; i < 3; i++) {
@@ -40,32 +41,37 @@ test("the small-window switcher holds many flows and runs, by keyboard too", asy
     await expect(app.root.getByRole("button", { name: "Run", exact: true })).toBeVisible();
     await app.page.waitForTimeout(150);
   }
-  const switcher = app.root.getByTitle("Switch flows");
-  await switcher.focus();
-  await app.page.keyboard.press("Enter");
-  const list = app.root.getByRole("dialog", { name: "Flows" });
-  await expect(list).toBeInViewport({ ratio: 1 });
+  await keyboard.press("Control+b");
+  await expect(app.sidebar).toBeInViewport({ ratio: 1 });
   await app.page.waitForTimeout(300);
-  await app.shot("switcher-many");
-  for (const name of ["New", "Export"]) expect.soft(await list.getByRole("button", { name, exact: true }).isVisible(), name).toBe(true);
-  const runs = list.getByRole("button", { name: /^Run: / });
+  await app.shot("sidebar-many");
+  for (const name of ["New", "Import", "Library menu"]) expect.soft(await app.sidebar.getByRole("button", { name, exact: true }).isVisible(), name).toBe(true);
+  await app.sidebar.getByRole("textbox", { name: "Filter the library" }).focus();
+  await keyboard.type("number 39");
+  await keyboard.press("ArrowDown");
+  await keyboard.press("ArrowDown");
+  await keyboard.press("Enter");
+  await expect(app.root.getByRole("textbox", { name: "Flow name" })).toHaveValue("Flow number 39");
+  await app.root.getByRole("tab", { name: new RegExp(LONG) }).focus();
+  await keyboard.press("Enter");
+  const runs = app.root.getByRole("dialog", { name: "Earlier runs" }).getByRole("button");
+  await app.root.getByRole("button", { name: "Earlier runs" }).press("Enter");
   await expect(runs).toHaveCount(3);
   await runs.last().focus();
-  await app.shot("switcher-runs");
-  await app.page.keyboard.press("Enter");
+  await app.shot("earlier-runs");
+  await keyboard.press("Enter");
   await expect(app.root.locator(".flow-report-steps")).toBeVisible();
-  await expect(switcher).toContainText(LONG.slice(0, 20));
-  await switcher.focus();
-  await app.page.keyboard.press("Enter");
-  await app.page.keyboard.press("Escape");
-  await expect(list).toBeHidden();
-  await expect(app.root.locator(".flow-report-steps"), "Escape closes only the list").toBeVisible();
-  // Delete the shown run: the switcher must not keep naming it.
+  await keyboard.press("Control+b");
+  await expect(app.sidebar).toBeVisible();
+  await keyboard.press("Escape");
+  await expect(app.sidebar).toBeHidden();
+  await expect(app.root.locator(".flow-report-steps"), "Escape closes only the sidebar").toBeVisible();
+  // Delete the shown run: nothing must keep naming it.
   await app.root.getByRole("button", { name: "Run actions" }).click();
   await app.page.getByRole("menuitem", { name: /Delete/ }).click();
   await expect(app.root.getByRole("textbox", { name: "Flow name" })).toHaveValue(LONG);
-  await switcher.click();
-  await expect(list.getByRole("button", { name: /^Run: / })).toHaveCount(2);
+  await app.root.getByRole("button", { name: "Earlier runs" }).click();
+  await expect(runs).toHaveCount(2);
 });
 
 test("the title row stays usable with everything in it", async ({ app }) => {
@@ -144,7 +150,7 @@ test("hit areas in Flows do not take clicks from their neighbours", async ({ app
   await name.press("Tab");
   await app.root.getByRole("button", { name: "Undo" }).click();
   await name.fill("Three");
-  for (const scope of [app.root.getByRole("navigation", { name: "Flows and flow runs" }), app.root.locator(".flow-head")]) {
+  for (const scope of [app.sidebar, app.root.locator(".flow-head")]) {
     const stolen = await scope.evaluate((root) => {
       const controls = [...root.querySelectorAll<HTMLElement>("button, input:not([type=file]), label.link-btn")].filter((e) => e.offsetParent !== null);
       return controls.flatMap((el) => {

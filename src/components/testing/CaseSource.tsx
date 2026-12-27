@@ -48,7 +48,7 @@ export function CaseSource({ saved, source, onOpen, onReset, onChoose }: Props) 
     <div className="case-source small" ref={root}>
       <span className="case-source-from">
         <span className="muted">From</span>
-        <button className="link-btn small case-source-name" onClick={onOpen} title={`Open in Requests: ${source.path.join(" › ")}`}>
+        <button className="link-btn small case-source-name" onClick={onOpen} title={`Open the request: ${source.path.join(" › ")}`}>
           {name}
         </button>
       </span>

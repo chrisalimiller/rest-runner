@@ -25,6 +25,8 @@ interface Props {
   onFocusNode: (nodeId: string) => void;
   /** Opens the saved run's full report. Only given once the run is saved. */
   onOpenReport?: () => void;
+  /** The button that lists the earlier runs of the flow. */
+  earlier?: React.ReactNode;
   /** Re-runs the flow with one Loop limited to its failed rows. */
   onRerunFailed?: (loopNodeId: string, rows: number[]) => void;
   /** True while an overlay panel covers this panel, removing hidden controls from tab order. */
@@ -94,7 +96,7 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
 }
 
 /** The right-hand panel when no step is selected: what blocks a run, then live progress or the shown run. */
-export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFocusNode, onOpenReport, onRerunFailed, inert = false }: Props) {
+export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFocusNode, onOpenReport, earlier, onRerunFailed, inert = false }: Props) {
   const [now, setNow] = useState(Date.now());
   const [view, setView] = useState<"steps" | "rows">("steps");
   useEffect(() => {
@@ -120,6 +122,7 @@ export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFo
       )}
 
       {!run && <p className="muted small">Press Run to start the flow at its Start node. Each step's result shows here and on the canvas.</p>}
+      {earlier && <div className="flow-earlier">{earlier}</div>}
 
       {run?.error && <p className="small flow-problem error">{run.error}</p>}
 

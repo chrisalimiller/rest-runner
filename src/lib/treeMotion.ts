@@ -1,5 +1,3 @@
-import type { Collection, TreeNode } from "./collections";
-
 /** Subtrees taller than this many rows toggle instantly: animating a long list janks. */
 export const MAX_ANIMATED_ROWS = 40;
 /** A toggle this soon after the previous one (key repeat, double click) skips animation. */
@@ -22,45 +20,10 @@ export function shouldAnimateToggle({ rows, reducedMotion, sinceLastToggleMs, dr
   return true;
 }
 
-/** Number of rows currently visible in a subtree given the expanded ids (stops early past `cap`). */
-export function countVisibleRows(items: TreeNode[], expanded: Set<string>, cap = MAX_ANIMATED_ROWS + 1): number {
-  let n = 0;
-  for (const item of items) {
-    n += 1;
-    if (item.kind === "folder") {
-      if (expanded.has(item.id)) n += countVisibleRows(item.items, expanded, cap - n);
-    } else if (expanded.has(item.id)) {
-      n += item.examples.length;
-    }
-    if (n >= cap) return n;
-  }
-  return n;
-}
-
 export interface VisibleTreeRow {
   id: string;
   parentId: string | null;
   expanded?: boolean;
-}
-
-export function visibleTreeRows(collections: Collection[], expanded: ReadonlySet<string>): VisibleTreeRow[] {
-  const rows: VisibleTreeRow[] = [];
-  const visit = (items: TreeNode[], parentId: string) => {
-    for (const item of items) {
-      const open = expanded.has(item.id);
-      rows.push({ id: item.id, parentId, expanded: item.kind === "folder" || item.examples.length ? open : undefined });
-      if (open) {
-        if (item.kind === "folder") visit(item.items, item.id);
-        else rows.push(...item.examples.map(({ id }) => ({ id, parentId: item.id })));
-      }
-    }
-  };
-  for (const collection of collections) {
-    const open = expanded.has(collection.id);
-    rows.push({ id: collection.id, parentId: null, expanded: open });
-    if (open) visit(collection.items, collection.id);
-  }
-  return rows;
 }
 
 export function treeKeyAction(rows: VisibleTreeRow[], id: string, key: string) {

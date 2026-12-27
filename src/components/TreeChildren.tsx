@@ -25,12 +25,15 @@ export function TreeChildren({ open, rows, dragging, children }: { open: boolean
   const lastToggle = useRef(0);
   const ref = useRef<HTMLUListElement>(null);
   const fromHeight = useRef<number | null>(null);
+  // A closed node may be given no rows. The ones it had show until it has closed.
+  const last = useRef({ rows, children });
+  if (open) last.current = { rows, children };
 
   if (prevOpen !== open) {
     setPrevOpen(open);
     const now = Date.now();
     const animate = shouldAnimateToggle({
-      rows,
+      rows: last.current.rows,
       reducedMotion: prefersReducedMotion(),
       sinceLastToggleMs: now - lastToggle.current,
       dragging,
@@ -68,7 +71,7 @@ export function TreeChildren({ open, rows, dragging, children }: { open: boolean
   if (!open && mode !== "closing") return null;
   return (
     <ul className="tree" ref={ref} inert={!open}>
-      {children}
+      {last.current.children}
     </ul>
   );
 }

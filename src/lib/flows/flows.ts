@@ -1,3 +1,4 @@
+import { storedHome } from "../library/projects";
 import { cleanCaptureRules } from "../capture";
 import { cleanKeeps, cleanTakes } from "./values";
 import { newId } from "../ids";
@@ -270,6 +271,7 @@ export function cleanFlows(input: unknown): Flow[] {
       return {
         id: f.id as string,
         name: str(f.name, "Flow"),
+        ...storedHome(f),
         description: str(f.description),
         nodes,
         edges: edges.map((e) => ({ id: e.id, source: e.source, sourceHandle: e.sourceHandle, target: e.target })),

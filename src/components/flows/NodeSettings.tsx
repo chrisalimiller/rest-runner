@@ -32,7 +32,8 @@ import { parseSample, type CaptureRule } from "../../lib/capture";
 import { getFlowRun, listFlowRuns } from "../../lib/flows/flowRunStore";
 import { loopColumnUsage } from "../../lib/flows/loopSettings";
 import type { Vars } from "../../lib/template";
-import type { RowStatus } from "../../lib/rowSelection";
+import { editStep } from "../../lib/flows/flowView";
+import { takePick, type RowStatus } from "../../lib/rowSelection";
 import { PlaceholderInput } from "../PlaceholderInput";
 import { PresetField } from "../PresetField";
 import { RowPicker } from "../RowPicker";
@@ -70,9 +71,9 @@ interface Props {
   onChange: (node: FlowNode) => void;
   onDelete: () => void;
   onClose: () => void;
-  /** Run suite / Run case steps: switch to Testing with this suite (and case) open. */
+  /** Run suite / Run case steps: open this suite (and case). */
   onOpenSuite?: (suiteId: string, caseId?: string) => void;
-  /** Run request steps: switch to Requests with this saved request open. */
+  /** Run request steps: open this saved request. */
   onOpenRequest?: (requestId: string) => void;
   /** The flow is running: show the settings but do not let them change. */
   locked?: boolean;
@@ -491,7 +492,7 @@ function RequestSelect({ items, value, onChange }: { items: FlowItems; value: st
     () => items.requests.filter((r) => r.id === value || !q || `${r.path.join(" ")} ${r.request.method} ${r.request.url}`.toLowerCase().includes(q)),
     [items.requests, q, value],
   );
-  if (items.requests.length === 0) return <p className="muted small">No saved requests yet. Save one in Requests mode first.</p>;
+  if (items.requests.length === 0) return <p className="muted small">No saved requests yet. Save one in the Library first.</p>;
   return (
     <>
       {items.requests.length > 8 && <input type="search" className="search" placeholder="Search name, folder or URL" value={query} onChange={(e) => setQuery(e.target.value)} />}
@@ -538,9 +539,12 @@ function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: Lo
     return { ok: false, reason: "No usable saved response for this step yet. Type the path or run the flow once." };
   };
   const setData = (patch: Partial<NonNullable<LoopNode["data"]>>) => node.data && onChange({ ...node, data: { ...node.data, ...patch } });
+  const pick = () => takePick(`loop-data:${flow.id}:${node.id}`);
   const load = async (file: File) => {
     setError(null);
+    const isLatest = pick();
     const text = await file.text();
+    if (!isLatest()) return;
     const problem = checkCsvFile(file.name, text);
     if (problem) {
       setError(problem);
@@ -552,7 +556,8 @@ function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: Lo
     }
     if (text.length > MAX_LOOP_CSV) setError(`${file.name} is large and may not fit in local storage with your other flows.`);
     // A new file starts with every row selected, but keeps the delay and stop settings.
-    onChange({ ...node, data: { name: file.name, text, ...(node.data?.delayMs ? { delayMs: node.data.delayMs } : {}), ...(node.data?.stopOnFail ? { stopOnFail: true } : {}) } });
+    // The step can have changed while the file was read, or its settings can be closed.
+    editStep(flow.id, node.id, (now) => (now.type === "loop" ? { ...now, data: { name: file.name, text, ...(now.data?.delayMs ? { delayMs: now.data.delayMs } : {}), ...(now.data?.stopOnFail ? { stopOnFail: true } : {}) } } : now));
   };
   return (
     <fieldset className="flow-fieldset">
@@ -572,7 +577,7 @@ function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: Lo
           {node.data ? "Replace CSV…" : "Load CSV…"}
         </button>
         {node.data && (
-          <button className="link-btn" onClick={() => onChange({ ...node, data: null })}>
+          <button className="link-btn" onClick={() => (pick(), onChange({ ...node, data: null }))}>
             Remove
           </button>
         )}
@@ -839,7 +844,7 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
           </select>
         </label>
       )}
-      {(node.type === "run-case" || node.type === "run-suite") && items.suites.length === 0 && <p className="muted small">No suites yet. Create one in Testing mode first.</p>}
+      {(node.type === "run-case" || node.type === "run-suite") && items.suites.length === 0 && <p className="muted small">No suites yet. Create one in the Library first.</p>}
 
       {node.type === "run-case" && suite && (
         <label className="flow-field">
@@ -858,11 +863,11 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
       )}
       {(node.type === "run-case" || node.type === "run-suite") && suite && onOpenSuite && (
         <button className="link-btn small open-link" onClick={() => onOpenSuite?.(suite.id, node.type === "run-case" && suite.cases.some((c) => c.id === node.caseId) ? node.caseId : undefined)}>
-          Open in Testing
+          Open the suite
         </button>
       )}
-      {node.type === "run-case" && <p className="muted small">Runs once with its scripts and assertions, using the suite's run settings. Edits to the case in Testing apply here too.</p>}
-      {node.type === "run-suite" && <p className="muted small">Runs the whole suite as Run suite does in Testing: its run order, repeat and CSV data. Passes when every case passes.</p>}
+      {node.type === "run-case" && <p className="muted small">Runs once with its scripts and assertions, using the suite's run settings. Edits to the case in its suite apply here too.</p>}
+      {node.type === "run-suite" && <p className="muted small">Runs the whole suite as Run suite does: its run order, repeat and CSV data. Passes when every case passes.</p>}
 
       {node.type === "run-request" && (
         <>
@@ -880,7 +885,7 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
 
       {node.type === "run-request" && node.requestId && onOpenRequest && items.requests.some((r) => r.id === node.requestId) && (
         <button className="link-btn small open-link" onClick={() => onOpenRequest?.(node.requestId)}>
-          Open in Requests
+          Open the request
         </button>
       )}
 

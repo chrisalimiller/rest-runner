@@ -315,7 +315,7 @@ function StepRequest({ work, setWork, block, setBlock, findRequest }: WorkProps 
       ) : (
         <div className="cd-picker">
           <input className="search" type="search" placeholder="Search name, folder or URL" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus aria-label="Search saved requests" />
-          {all.length === 0 && <p className="muted small">No saved requests yet. Save requests in the Requests section first.</p>}
+          {all.length === 0 && <p className="muted small">No saved requests yet. Save requests in the Library first.</p>}
           <ul className="picker-list cd-picker-list">
             {shown.map((r) => (
               <li key={r.id}>

@@ -28,9 +28,10 @@ test("history rows for two orders of two customers with long ids look different"
   const urls = customers.flatMap((id) => [1, 2].map((order) => `${API}/api/customers/${id}/orders/${order}`));
   const history = urls.map((url, i) => ({ id: `h${i}`, method: "GET", url, def: request("same", url, { name: "Get order" }), status: 200, sentAt: new Date().toISOString(), durationMs: 12 }));
   await app.open({ more: { history } });
-  await app.root.getByRole("tab", { name: "History", exact: true }).click();
+  const rows = await app.history();
+  await expect(rows).toHaveCount(4);
   await app.shot("history-long-ids");
-  const seen = await readable(app.root.locator(".hist-path"));
+  const seen = await readable(rows.locator(".quick-open-detail"));
   expect(new Set(seen).size, seen.join("  ")).toBe(4);
 });
 

@@ -16,8 +16,13 @@ test("one Tab stop, and the arrows, Home and End reach every row", async ({ app 
   await app.open({ collections: nested });
   const item = (name: string) => app.root.getByRole("treeitem", { name, exact: true });
   const press = (key: string) => app.page.keyboard.press(key);
-  await app.root.getByRole("textbox", { name: "Filter requests" }).focus();
+  await app.root.getByRole("textbox", { name: "Filter the library" }).focus();
   await press("Tab");
+  const project = item("My project, project");
+  // The Library menu lies between the filter and the tree.
+  if (!(await project.evaluate((el) => el === document.activeElement))) await press("Tab");
+  await expect(project).toBeFocused();
+  await press("ArrowDown");
   await expect(item("People")).toBeFocused();
   for (const name of ["Outer folder", "Inner folder", "Deep request"]) {
     await press("ArrowRight");
@@ -31,7 +36,7 @@ test("one Tab stop, and the arrows, Home and End reach every row", async ({ app 
   await press("Enter");
   await expect(app.root.getByRole("textbox", { name: "URL" })).toHaveValue("{{baseUrl}}/last");
   await press("Home");
-  await expect(item("People")).toBeFocused();
+  await expect(project).toBeFocused();
   await expect(app.root.locator('[role="treeitem"][tabindex="0"]')).toHaveCount(1);
 });
 

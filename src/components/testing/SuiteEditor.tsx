@@ -28,6 +28,7 @@ import { caseRuns, splitCases, type CaseSlot } from "../../lib/testing/plan";
 import { CaseEditor } from "./CaseEditor";
 import { RequestPicker } from "./RequestPicker";
 import { playFlip, prefersReducedMotion, snapshotRects, type Rects } from "../../lib/flip";
+import { useKeptScroll } from "../useKeptScroll";
 import "../reorderMotion.css";
 
 const MODE_LABELS: Record<RunMode, string> = {
@@ -173,10 +174,9 @@ export function SuiteEditor(props: Props) {
   };
   const docRef = useRef<HTMLElement>(null);
   const stepsScrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (docRef.current) docRef.current.scrollTop = 0;
-    if (stepsScrollRef.current) stepsScrollRef.current.scrollTop = 0;
-  }, [suite.id]);
+  // In a short window the whole suite scrolls, in a tall one only its cases.
+  useKeptScroll(suite.id, "page", docRef);
+  useKeptScroll(suite.id, "cases", stepsScrollRef);
   const stepsRef = useRef<HTMLDivElement>(null);
   // FLIP: rows' positions just before a reorder, played back from in the layout effect below.
   const rectsRef = useRef<Rects>(new Map());
@@ -411,8 +411,8 @@ export function SuiteEditor(props: Props) {
           label="Suite actions"
           items={[
             { label: "Duplicate suite", icon: <CopyIcon />, onSelect: props.onDuplicate },
-            { label: "Schedule…", icon: <ClockIcon />, onSelect: props.onSchedule, title: "Run this suite at set times, from a flow in Flows" },
-            { label: "Delete suite", icon: <TrashIcon />, onSelect: props.onDelete, danger: true, disabled: props.running, title: props.running ? "Stop the run first" : undefined, separated: true },
+            { label: "Schedule…", icon: <ClockIcon />, onSelect: props.onSchedule, title: "Run this suite at set times, from a flow" },
+            { label: "Delete suite", icon: <TrashIcon />, onSelect: props.onDelete, danger: true, disabled: props.running || props.tryingCaseId !== null, title: props.running || props.tryingCaseId !== null ? "Stop the run first" : undefined, separated: true },
           ]}
         />
         {props.running ? (

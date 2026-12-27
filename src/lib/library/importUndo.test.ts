@@ -20,7 +20,7 @@ beforeEach(() => {
       data.set(k, v);
     },
   });
-  libraryStore.update(() => ({ collections: [], suites: [newSuite("Mine")], flows: [], tools: [] }));
+  libraryStore.update((now) => ({ projects: now.projects, collections: [], suites: [newSuite("Mine")], flows: [], tools: [] }));
 });
 
 const fileWith = (environments: object[]) => JSON.stringify({ app: "rest-runner", version: 4, collections: [{ id: "c", name: "From file", items: [] }], environments, suites: [{ ...newSuite("Theirs"), id: "theirs" }], flows: [] });

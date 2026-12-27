@@ -3,7 +3,7 @@ import { collections, environments, request, saved } from "../data";
 import { expect, test } from "../check";
 
 async function openBatch(app: { page: Page; command(name: string): Promise<void> }, name: string, csv: string) {
-  await app.page.locator(".requests-sidebar .tree-main").filter({ hasText: name }).click();
+  await app.page.locator(".library-sidebar .tree-main").filter({ hasText: name }).click();
   await app.command("Run with CSV");
   await app.page.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
 }
@@ -18,7 +18,7 @@ test("another section and a smaller window during a run, then Stop: the unsent s
   await expect.poll(() => api.calls.length).toBe(5);
   await app.section("Testing");
   await app.page.setViewportSize({ width: 900, height: 600 });
-  await app.page.locator("footer .sb-tab").first().click();
+  await app.section("Requests");
   await app.root.getByRole("button", { name: /^Stop/ }).click();
   await expect(app.root.getByRole("button", { name: "Edit setup" })).toBeInViewport({ ratio: 1 });
   await expect(app.root.locator(".batch-results tbody tr").nth(3)).toBeInViewport({ ratio: 1 });

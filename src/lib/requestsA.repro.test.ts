@@ -13,7 +13,7 @@ import {
   restoreTabs,
   serializeTabs,
   updateActiveDef,
-} from "./requestTabs";
+} from "./library/tabs";
 
 describe("request tab integrity", () => {
   it("restores previously closed drafts after undoing a bulk close", () => {
@@ -26,7 +26,7 @@ describe("request tab integrity", () => {
       s = updateActiveDef(s, { id: `prior-${i}`, name: `Prior Draft ${i}`, url: `https://api.example.com/prior/${i}` });
       s = closeTab(s, s.activeId, undefined, isDirty);
     }
-    const olderDrafts = s.closed.map((t) => t.def.id);
+    const olderDrafts = s.closed.map((t) => t.def?.id);
     expect(olderDrafts).toHaveLength(10);
 
     // Open 10 unsaved tabs beside the anchor.
@@ -34,7 +34,7 @@ describe("request tab integrity", () => {
       s = newTab(s);
       s = updateActiveDef(s, { id: `open-${i}`, name: `Open Draft ${i}`, url: `https://api.example.com/open/${i}` });
     }
-    const anchorTabId = s.tabs.find((t) => t.def.id === "anchor")!.id;
+    const anchorTabId = s.tabs.find((t) => t.def?.id === "anchor")!.id;
 
     // Close others -> keeps the 10 unsaved tabs -> Close anyway -> immediately Undo.
     const { state: afterStep1, kept } = closeOthersKeepingUnsaved(s, anchorTabId, isDirty);
@@ -49,8 +49,8 @@ describe("request tab integrity", () => {
 
     // Intent: every bulk close can be undone in full, and the last 10 closed unsaved drafts survive a restart.
     expect(afterUndo.tabs.length).toBe(11);
-    expect(afterUndo.closed.map((t) => t.def.id)).toEqual(["later", ...olderDrafts]);
-    expect(afterRestart.closed.map((t) => t.def.id)).toEqual(["later", ...olderDrafts]);
+    expect(afterUndo.closed.map((t) => t.def?.id)).toEqual(["later", ...olderDrafts]);
+    expect(afterRestart.closed.map((t) => t.def?.id)).toEqual(["later", ...olderDrafts]);
   });
 
   it("keeps an unsaved preview when opening another request from History", () => {
@@ -62,7 +62,7 @@ describe("request tab integrity", () => {
     let s = initialTabs(anchor);
     s = openInTab(s, r1, { preview: true });
     const collectionsAfterDelete: [] = [];
-    const r1Tab = s.tabs.find((t) => t.def.id === "req-1")!;
+    const r1Tab = s.tabs.find((t) => t.def?.id === "req-1")!;
     expect(r1Tab.preview).toBe(true);
     expect(isTabDirty(r1Tab, collectionsAfterDelete)).toBe(true);
 
@@ -73,6 +73,6 @@ describe("request tab integrity", () => {
     const next = openInTab(s, r2, { preview: true, load: true, hasWork: isDirty });
 
     // Intent: opening an earlier send never overwrites a tab with unsaved edits.
-    expect(next.tabs.some((t) => t.def.id === "req-1")).toBe(true);
+    expect(next.tabs.some((t) => t.def?.id === "req-1")).toBe(true);
   });
 });

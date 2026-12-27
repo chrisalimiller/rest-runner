@@ -66,7 +66,7 @@ interface Props {
   inputs?: string[];
   /** What the list is scoped to, as the first toggle says it: "This request", "This case", "This flow". */
   scope: string;
-  /** Script variables only exist in Requests. */
+  /** Script variables only exist in requests. */
   showScript?: boolean;
   /** Overrides the Requests context, for sections that have no hover card. */
   api?: PanelVariablesApi;

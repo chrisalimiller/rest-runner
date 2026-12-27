@@ -70,11 +70,7 @@ test("closing the notice of a deleted tool keeps the readings of the same tool i
 
   await deleteOpenTool(page);
   await expect.poll(async () => (await app.stored<Tool[]>("tools")).length).toBe(0);
-  const chooser = page.waitForEvent("filechooser");
-  await app.root.getByRole("button", { name: "Import", exact: true }).click();
-  await (await chooser).setFiles({ name: "tool.json", mimeType: "application/json", buffer: fs.readFileSync(file) });
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Import 1" }).click();
+  const dialog = await app.importFile("tool.json", JSON.parse(fs.readFileSync(file, "utf8")));
   await expect.poll(async () => (await app.stored<Tool[]>("tools")).map((t) => t.id)).toEqual(["back"]);
 
   expect(await readings(page, ["back"])).toEqual(["back"]);

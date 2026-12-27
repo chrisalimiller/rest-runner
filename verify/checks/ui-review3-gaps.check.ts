@@ -122,15 +122,18 @@ test("tabbing to a step that is out of view still brings it in", async ({ app })
   expect(await inView()).toBe(true);
 });
 
-test("coming back to a flow after picking a problem does not open the step again", async ({ app }) => {
+test("coming back to a flow does not open the step of a picked problem again, once it was closed", async ({ app }) => {
   const broken: Flow = { id: "one", name: "One", description: "", nodes: [start, { id: "call", type: "run-request", position: { x: 340, y: 160 }, requestId: "gone", retry: { times: 0, delayMs: 0 }, httpErrorsFail: true }], edges: [] };
   const other: Flow = { id: "two", name: "Two", description: "", nodes: [start], edges: [] };
   await app.open({ section: "flows", flows: [broken, other], more: { "flow-open": "one" } });
   const settings = app.root.getByRole("complementary", { name: "Step settings" });
   await app.root.locator(".flow-problem").first().click();
   await expect(settings).toBeVisible();
+  // A tab keeps the step that was open in it, so close it first.
+  await app.page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
   const open = async (name: string) => {
-    await app.root.getByRole("navigation", { name: "Flows and flow runs" }).getByText(name, { exact: true }).first().click();
+    await app.openItem(name);
     await app.page.waitForTimeout(450);
   };
   await open("Two");

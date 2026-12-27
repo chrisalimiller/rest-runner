@@ -1,3 +1,4 @@
+import { withoutHome } from "../library/projects";
 import type { RequestLookup } from "../flows/flows";
 import { requestPlaceholders } from "../request";
 import { parsePath } from "../testing/jsonPath";
@@ -806,8 +807,9 @@ export function colourMapText(entries: readonly ColourEntry[]): string {
 
 // ---- the draft ----
 
+/** Which project a tool is in is not part of its page: moving it is no edit. */
 export function toolsEqual(a: Tool, b: Tool): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return JSON.stringify(withoutHome(a)) === JSON.stringify(withoutHome(b));
 }
 
 /** Whether a draft has changes the saved tool does not. */

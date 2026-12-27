@@ -12,25 +12,25 @@ The app is a desktop window around a web view, and it keeps its data in that web
 
 | Key | Contents |
 | --- | --- |
-| `rest-runner.tabs` | The open request tabs: each tab's working copy, which are pinned or preview, and the active tab (`{ v: 1, activeId, tabs, closed }`). `closed` holds the last 10 closed tabs that had unsaved changes. Responses and other closed tabs are not kept |
+| `rest-runner.tabs` | The open tabs: which request, suite, flow or tool each shows, the working copy of a request, which are pinned or preview, and the active tab (`{ v: 2, activeId, tabs, closed }`). `closed` holds the last 10 closed tabs that had unsaved changes. Responses and other closed tabs are not kept |
 | `rest-runner.draft` | Old: the single request being edited before tabs existed. It is read once, only when `rest-runner.tabs` is missing, to become the first tab, and is never written again |
 | `rest-runner.history` | Old: the last 50 sends. They are moved to the saved runs in IndexedDB at the first start, and the key is removed once all of them are there |
+| `rest-runner.projects` | [Projects](collections.md#projects): their names and order. Each collection, suite, flow and tool carries the id of its project |
 | `rest-runner.collections` | Collections, folders, requests and examples |
 | `rest-runner.saved` | The old flat list of saved requests, read once to move them into collections, then left alone as a backup |
-| `rest-runner.expanded` | Which collections and folders are expanded |
+| `rest-runner.expanded`, `rest-runner.closed-projects` | Which collections and folders are expanded, and which projects are closed |
 | `rest-runner.environments` | Environments and their variables. Values of variables marked secret are not kept here: they live in the operating system keychain (blank in this key), and older plain-text values are moved there on launch ([details](#secret-variables-and-the-system-keychain)) |
-| `rest-runner.active-environment` | The environment selected for the whole app: Requests, Testing, Flows and Tools |
+| `rest-runner.active-environment` | The environment selected for the whole app |
 | `rest-runner.script-vars` | [Script variables](scripting.md#variable-scoping) set by request scripts |
 | `rest-runner.batch-options` | Your batch run options |
 | `rest-runner.request-details`, `rest-runner.case-request-details`, `rest-runner.split` | The selected request tab (Params, Auth, Headers, Body or Scripts), and the column split |
-| `rest-runner.section` | Whether Requests, Testing or Flows was open |
+| `rest-runner.page` | Whether the Library or Runs was open |
+| `rest-runner.runs-seen` | When Runs was last opened, for the number of failed runs beside it |
 | `rest-runner.test-suites` | Test suites, including their saved CSV data |
-| `rest-runner.test-open-suite` | The open suite |
 | `rest-runner.tools` | [Tools](tools.md): their inputs, calls, blocks and settings |
-| `rest-runner.tool-open`, `rest-runner.tools-mode` | The open tool, and whether Use or Build is shown |
+| `rest-runner.section`, `rest-runner.test-open-suite`, `rest-runner.flow-open`, `rest-runner.tool-open`, `rest-runner.tools-mode` | Old: what was open in the version with four sections. Each becomes a tab at the first start, and the keys are removed |
 | `rest-runner.tools-collapsed-sections`, `rest-runner.tools-active-tab` | Per tool, which [sections](tools.md#layout) you collapsed and which tab is active in Use mode. Kept apart from the tool, so they are not in an export |
 | `rest-runner.flows` | [Flows](flows.md): their steps, wires, sticky notes and settings |
-| `rest-runner.flow-open` | The open flow |
 | `rest-runner.schedule-environments-saved` | Set once schedules saved by an older version have their environment written on them |
 | `rest-runner.flow-schedules` | For each [Schedule](flows.md#schedules) step: the last time it came due, the last run, and the last skipped run with its reason |
 | `rest-runner.certificates` | The certificate list: each entry's name, the hosts it applies to, whether it is on, and the details shown for its client certificate and CA. Never the certificate or key files (kept in the app's data folder) or a passphrase (kept in the system keychain); only these fields are written |
@@ -41,8 +41,7 @@ The app is a desktop window around a web view, and it keeps its data in that web
 | `rest-runner.certs-panel` | Whether the Certificates side panel is open |
 | `rest-runner.curl-open`, `rest-runner.curl-shell` | Whether the curl command is shown under the request, and its shell (Bash or Windows cmd) |
 | `rest-runner.script-export-language` | The language last picked in **Export script…** (Python or Bash) |
-| `rest-runner.testing-nav-collapsed`, `rest-runner.flows-nav-collapsed`, `rest-runner.tools-nav-collapsed` | Whether the list on the left of Testing, of Flows and of Tools is hidden |
-| `rest-runner.requests-sidebar-collapsed` | Whether the collections sidebar on the left of Requests is hidden |
+| `rest-runner.library-sidebar-collapsed`, `rest-runner.library-sidebar-width` | Whether the library sidebar is hidden, and its width |
 
 **IndexedDB** (larger items):
 
@@ -113,15 +112,14 @@ The banner appears only when some variable is marked secret, and can be dismisse
 
 ## Limits
 
-- Local storage is limited in size (typically a few MB). In Requests, if collections, open tabs, script variables, environments or a send cannot be saved, a notice names them and offers **Retry**. If it is full, open tabs and collections take priority over closed drafts, which can still be reopened until you close the app. A suite's CSV data over 2 MB is used for the run but not saved with the suite; and the app shows a notice when suites cannot be saved.
+- Local storage is limited in size (typically a few MB). If collections, projects, open tabs, script variables, environments or a send cannot be saved, a notice names them and offers **Retry**. If it is full, open tabs and collections take priority over closed drafts, which can still be reopened until you close the app; the notice then names **Closed tabs with unsaved changes**. A suite's CSV data over 2 MB is used for the run but not saved with the suite; and the app shows a notice when suites cannot be saved.
 - Reports you export (HTML and CSV) are plain files you can save anywhere. They are not tracked by the app.
 
 ## Backing up and moving to another computer
 
 - **GraphQL:** a file that holds a GraphQL request is written with a newer file version (workspace 5, flows 2, tools 4) so older apps refuse it instead of dropping the query. Files without GraphQL are unchanged. See [GraphQL](graphql.md#files-and-older-versions).
-- **Everything at once:** **Export workspace…** in the collections sidebar's ⋯ menu writes collections, environments, test suites (with their CSV data), flows and tools to one file, and **Import…** reads it on the other computer. See [Export and import](collections.md#export-and-import).
-- **Tools** export and import from the Tools sidebar, with the saved requests they use. See [Tools](tools.md#export-and-import).
-- **Test suites** and **flows** also export and import on their own, from the Testing and Flows sidebars. See [Testing](testing.md#exporting-suites).
+- **Everything at once:** **Export workspace…** in the ⋯ menu of the library sidebar writes projects, collections, environments, test suites (with their CSV data), flows and tools to one file, and **Import** reads it on the other computer. See [Export and import](collections.md#export-and-import). A file with projects is version 8, which older apps refuse.
+- **Suites, flows and tools** also export on their own, from the menu of their row or the ⋯ menu of the sidebar, with the saved requests they use. See [Testing](testing.md#exporting-suites) and [Tools](tools.md#export-and-import).
 - **Run history** (batch runs, test runs) and the numbers kept by tools are not part of those exports. Export the HTML or CSV report of a run if you want to keep it.
 
 ## Clearing data
@@ -129,16 +127,16 @@ The banner appears only when some variable is marked secret, and can be dismisse
 From inside the app:
 
 - **History:** Quick open → **Clear history** at the bottom. It removes every send of the last 30 days, and **Undo** in the toast brings them back.
-- **Script variables:** **Clear** or **Clear all** in the Variables sidebar (**{x}** in the status bar, Requests mode).
-- **Collections, folders, requests, examples:** delete them from the collections sidebar's tree.
+- **Script variables:** **Clear** or **Clear all** in the Variables sidebar (**{x}** in the status bar, with a request open).
+- **Projects, collections, folders, requests, examples:** delete them from the library sidebar. A project must be empty first.
 - **Environments:** delete them in the environment editor.
-- **Suites:** **Delete suite** in the ⋯ menu of the suite header. Deleting a suite keeps its saved test runs.
+- **Suites, flows and tools:** **Delete** in the menu of the row, or in the ⋯ menu of the open item. Deleting a suite keeps its saved test runs.
 - **Test cases, flows and flow steps:** in the ⋯ menu of the case or flow (a step has **Delete step** in its settings).
 - **Tools:** **Delete tool** in the tool's ⋯ menu (its recent lookups and kept numbers go when the Undo toast goes away, unless a tool with that id is back by then). **Clear history** removes only the lookups. Untick **Keep history** on a field to stop storing it; what it stored goes once it is older than 90 days, at the next write of any tool.
 - **All saved runs and lookups:** **Settings** > **General** > **Clear saved runs**. Pinned runs stay.
 - **Batch runs, test runs and flow runs:** open one and use **Delete** (in the ⋯ menu for test and flow runs).
 
-Deleting any of these does not ask first. A toast at the bottom left offers **Undo** for 8 seconds. A saved run is only removed from storage when the toast goes away. In Flows, **Ctrl/Cmd + Z** also undoes edits to the canvas (see [Flows](flows.md#undo)).
+Deleting any of these does not ask first. A toast at the bottom left offers **Undo** for 8 seconds. A saved run is only removed from storage when the toast goes away. In a flow, **Ctrl/Cmd + Z** also undoes edits to the canvas (see [Flows](flows.md#undo)).
 
 To wipe everything, quit the app and delete its web view data folder. These are the usual locations. If a folder is not there, search for `com.chrisalimiller.restrunner.beta`.
 
@@ -152,4 +150,4 @@ Export anything you want to keep first. Deleting the folder cannot be undone, an
 Stored data that cannot be read, for example a value edited by hand, is ignored rather than breaking the app. If REST Runner still hits an error it cannot recover from, it shows **Something went wrong** with the error message instead of a blank window:
 
 - **Reload** starts the app again.
-- **Reset view state and reload** first forgets what the screen remembers: the old single draft, which collections and folders are expanded, the selected request tab and column split, which mode, suite and flow were open, the selected environment, and the hidden lists. Collections, environments, test suites, flows, open tabs, history and saved runs are kept.
+- **Reset view state and reload** first forgets what the screen remembers: the old single draft, which collections and folders are expanded, the selected request tab and column split, which page was open, the selected environment, and the width of the sidebar and whether it is hidden. Collections, environments, test suites, flows, open tabs, history and saved runs are kept.

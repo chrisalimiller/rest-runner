@@ -7,7 +7,7 @@ import { caseRunsLabel, plannedCases, splitCases } from "./plan";
 import { textOnly } from "../responseBody";
 import type { CaseResult, SuiteRunEnd, SuiteRunOptions, TestSuite } from "./types";
 
-/** Where a saved test run came from, when it was not started from the Testing section. */
+/** Where a saved test run came from, when it was not started from the suite itself. */
 export interface TestRunSource {
   kind: "flow";
   flowId: string;
@@ -19,7 +19,7 @@ export interface TestRunSource {
   triggerLabel?: string;
 }
 
-/** "⏱ via flow Nightly regression" for a scheduled flow run, "via flow Nightly regression" for a manual one. Null for runs started in Testing. */
+/** "⏱ via flow Nightly regression" for a scheduled flow run, "via flow Nightly regression" for a manual one. Null for runs started in the suite. */
 export function sourceLabel(source: TestRunSource | undefined): string | null {
   if (!source) return null;
   const name = source.flowName || "(unnamed)";
@@ -44,7 +44,7 @@ export interface TestRunSummary extends RunEnvironment, RunCut {
   failed: number;
   checksPassed: number;
   checksFailed: number;
-  /** Set when a flow's Run suite step started the run. Missing for runs started in Testing. */
+  /** Set when a flow's Run suite step started the run. Missing for runs started in the suite. */
   source?: TestRunSource;
 }
 

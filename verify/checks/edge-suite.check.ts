@@ -7,7 +7,6 @@ const TEXT = "Runs once for each row of the CSV.";
 const first = { ...suite("first", "First suite", cases(25, "a")), description: TEXT };
 const seed: Seed = { section: "testing", suites: [first, suite("second", "Second suite", cases(25, "b"))], more: { "test-open-suite": "first" } };
 const size = (page: Page, width: number, height: number) => page.setViewportSize({ width, height });
-const nav = (root: Locator) => root.getByRole("navigation", { name: "Suites and test runs" });
 
 // In a short window the whole suite scrolls, in a tall one only its cases.
 for (const [w, h, part] of [[900, 600, "main.suite-doc"], [1280, 850, ".suite-steps"]] as const) {
@@ -44,7 +43,7 @@ for (const [w, h, part] of [[900, 600, "main.suite-doc"], [1280, 850, ".suite-st
     await expect(app.root.getByRole("complementary", { name: "Last run" }).getByRole("button", { name: "Open report" })).toBeVisible();
     await stays("after a run");
 
-    await nav(app.root).getByRole("button", { name: /Second suite/ }).click();
+    await app.openItem("Second suite");
     await expect(app.root.getByRole("textbox", { name: "Suite name" })).toHaveValue("Second suite");
     await expect.poll(top, "another suite starts at its top").toBe(0);
   });

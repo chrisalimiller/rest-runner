@@ -41,6 +41,7 @@ function fixture(body: string, id = "r"): LibraryState {
   flow.edges = [newEdge(flow.nodes[0].id, "next", step.id)];
   flow.nodes.push(step);
   return {
+    projects: [{ id: "p", name: "My project" }],
     collections: [
       { id: "a", name: "API", items: [{ ...newFolder("Folder"), id: folderId, items: [requestNode(r)] }] },
       { id: "b", name: "Archive", items: [] },
@@ -151,6 +152,7 @@ async function importCycle(session: Session, store: Session["libraryStore"], kin
   const mode = (["merge", "replace", "keep-both"] as const)[n % 3];
   const landed = store.get();
   const reexport = {
+    projects: landed.projects,
     collections: landed.collections.filter((c) => c.name === "Imported API"),
     suites: landed.suites.filter((s) => s.name === "Imported suite"),
     flows: landed.flows.filter((f) => f.name === "Imported flow"),

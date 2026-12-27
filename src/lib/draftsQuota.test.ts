@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newRequest } from "./defaults";
-import { fitTabs, saveOverDrafts, type StoredTabs, type TabsState } from "./requestTabs";
+import { fitTabs, saveOverDrafts, type StoredTabs, type TabsState } from "./library/tabs";
 
 const tab = (id: string, size: number) => ({ id, def: { ...newRequest(), id, name: id, url: "/" + id, body: "x".repeat(size) }, pinned: false, preview: false });
 const withClosed = (...sizes: [string, number][]): TabsState => ({ tabs: [tab("open", 10)], activeId: "open", closed: sizes.map(([id, size]) => ({ ...tab(id, size), unsaved: true })) });
@@ -39,7 +39,7 @@ describe("an explicit save that storage refuses", () => {
 describe("a closed draft too large to store", () => {
   it("is skipped, and the older ones are kept", () => {
     const { s, saveTabs } = storage(5000);
-    expect(fitTabs(withClosed(["a", 100], ["huge", 9000], ["b", 100], ["big", 9000], ["c", 100]), saveTabs)).toBe(true);
+    expect(fitTabs(withClosed(["a", 100], ["huge", 9000], ["b", 100], ["big", 9000], ["c", 100]), saveTabs)).toEqual({ stored: true, leftOut: ["huge", "big"] });
     expect(closedIds(s.tabs)).toEqual(["a", "b", "c"]);
   });
 });

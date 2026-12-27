@@ -45,7 +45,7 @@ export function writeWorkspace({ environments, ...items }: Workspace): boolean {
   const before = loadEnvironments();
   const collections = maskAnswers(items.collections);
   requireReadKeychain(before, environments);
-  return libraryStore.update((now) => ({ ...now, ...items, collections }), { also: () => replaceEnvironments(environments, before) }).stored;
+  return libraryStore.update((now) => ({ ...now, ...items, projects: items.projects ?? now.projects, collections }), { also: () => replaceEnvironments(environments, before) }).stored;
 }
 
 /** True for a fresh install: nothing saved yet and the first-run screen has not been dealt with. */

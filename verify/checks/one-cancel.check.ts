@@ -39,7 +39,7 @@ async function tabStops(page: Page) {
 async function openFromTree(page: Page, name: string, double = false) {
   const toggle = page.locator(".sb-sidebar");
   if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
-  const row = page.locator(".requests-sidebar .tree-main").filter({ hasText: name }).first();
+  const row = page.locator(".library-sidebar .tree-main").filter({ hasText: name }).first();
   await (double ? row.dblclick() : row.click());
   await expect(page.locator(".side-scrim")).toHaveCount(0);
 }

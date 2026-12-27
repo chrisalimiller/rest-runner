@@ -173,52 +173,44 @@ test("Connect stays quiet until needed and can be reached by keyboard", async ({
   await expect(connected).toHaveCSS("opacity", "1");
 });
 
-test("one compact tool switcher opens another tool at 900 by 600", async ({ app }) => {
+test("the sidebar opens another tool at 900 by 600, and the tool has the whole window", async ({ app }) => {
   const other = { ...tool, id: "customer", name: "Find a customer" };
   await app.page.setViewportSize({ width: 900, height: 600 });
   await app.open({ section: "tools", theme: "light", tools: [tool, other], more: use });
-  const switcher = app.root.getByTitle("Switch tools");
-  await expect(switcher).toBeVisible();
   await app.shot("R32-U17");
   await expect(app.root.getByRole("combobox", { name: "Tool", exact: true })).toHaveCount(0);
-  const toolbar = await app.root.getByRole("banner").boundingBox();
-  const pane = await app.root.locator(".tool-pane").boundingBox();
-  expect(pane?.y).toBe((toolbar?.y ?? 0) + (toolbar?.height ?? 0));
-  expect((await switcher.boundingBox())?.width).toBeGreaterThanOrEqual(76);
-  await switcher.click();
-  const choices = app.page.getByRole("dialog", { name: "Tools", exact: true });
-  await choices.getByRole("button", { name: other.name, exact: true }).click();
+  const toolbar = (await app.root.getByRole("banner").boundingBox())!;
+  const pane = (await app.root.locator(".tool-pane").boundingBox())!;
+  expect(pane.y).toBe(toolbar.y + toolbar.height);
+  expect([pane.x, pane.width]).toEqual([0, 900]);
+  await app.openItem(other.name);
   await expect(app.root.getByRole("heading", { name: other.name, exact: true })).toBeVisible();
-  await app.root.getByRole("button", { name: "Recent", exact: true }).click();
-  await expect(app.root.getByRole("group", { name: "Recent lookups", exact: true })).toBeVisible();
+  await app.root.getByRole("button", { name: "Recent lookups", exact: true }).click();
+  await expect(app.root.getByRole("dialog", { name: "Recent lookups", exact: true })).toBeVisible();
 });
 
-test("sidebar action hit areas reach 24 by 24 without touching adjacent targets", async ({ app }) => {
+test("the hit areas of the sidebar's buttons reach 24 by 24 without touching each other", async ({ app }) => {
   await openTools(app);
-  const sidebar = app.root.getByRole("navigation", { name: "Tools and recent lookups" });
-  const actions = sidebar.locator(".sidebar-actions button");
-  const first = await actions.first().boundingBox();
-  if (!first) throw new Error("Missing sidebar actions");
-  await app.page.mouse.move(first.x + first.width / 2, first.y + first.height / 2 - 11.5);
+  const actions = app.sidebar.getByRole("button", { name: /^(Library menu|New|Import|Actions for Find a person)$/ });
+  await app.sidebar.locator('[data-kind="tool"] .tree-main').first().hover();
   await app.shot("R08-U33");
   const targets = await actions.evaluateAll((buttons) => buttons.map((button) => {
     const box = button.getBoundingClientRect();
     const style = getComputedStyle(button, "::after");
-    const insets = [style.top, style.right, style.bottom, style.left].map((value) => parseFloat(value) || 0);
+    const insets = [style.top, style.right, style.bottom, style.left].map((value) => Math.min(0, parseFloat(value) || 0));
     const x = box.x + insets[3];
     const y = box.y + insets[0];
     const width = box.width - insets[1] - insets[3];
     const height = box.height - insets[0] - insets[2];
-    const captures = [0.5, width - 0.5].every((dx) => [0.5, height - 0.5].every((dy) => button.contains(document.elementFromPoint(x + dx, y + dy))));
-    return { x, y, width, height, captures };
+    // The 24 by 24 around the middle: the buttons are larger and have round corners.
+    const captures = [-11.5, 11.5].every((dx) => [-11.5, 11.5].every((dy) => button.contains(document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy))));
+    return { name: button.getAttribute("aria-label") ?? button.textContent, x, y, width, height, captures };
   }));
   expect(targets).toHaveLength(4);
-  for (const [i, target] of targets.entries()) {
-    expect(target.width).toBeGreaterThanOrEqual(24);
-    expect(target.height).toBeGreaterThanOrEqual(24);
-    expect(target.captures).toBe(true);
-    const next = targets[i + 1];
-    if (next) expect(target.x + target.width).toBeLessThanOrEqual(next.x);
+  for (const target of targets) {
+    expect(target.width, target.name!).toBeGreaterThanOrEqual(24);
+    expect(target.height, target.name!).toBeGreaterThanOrEqual(24);
+    expect(target.captures, target.name!).toBe(true);
   }
 });
 
@@ -248,13 +240,12 @@ test("Open request truncates inside a narrow Build error card", async ({ app, ap
   expect(layout!.title).toBe("Open request");
 });
 
-test("compact tool switcher names locked environments", async ({ app }) => {
+test("the sidebar names the environment of a locked tool", async ({ app }) => {
   const locked: Tool = { ...tool, id: "locked-tool", name: "Locked lookup", settings: { ...tool.settings, environment: { kind: "locked", environmentId: "production" } } };
   await app.page.setViewportSize({ width: 900, height: 600 });
   await app.open({ section: "tools", theme: "light", tools: [tool, locked], more: use });
-  await app.root.getByTitle("Switch tools").click();
-  const choices = app.page.getByRole("dialog", { name: "Tools", exact: true });
-  await expect(choices.getByRole("button", { name: /Locked lookup.*Production/ })).toBeVisible();
+  await app.showSidebar();
+  await expect(app.sidebar.getByRole("treeitem", { name: /Locked lookup.*Production/ })).toBeVisible();
 });
 
 test("Retry on a failed Build card asks before sending to production", async ({ app, api }) => {

@@ -1,37 +1,34 @@
 # Testing
 
-Testing mode (the **Testing** tab at the top right) runs **test suites**. A suite is an ordered list of **test cases**. A case is a request plus checks. Run the suite and you get a pass/fail report for every case, with the full request and response behind each result.
+A **test suite** is an ordered list of **test cases**. A case is a request plus checks. Run the suite and you get a pass/fail report for every case, with the full request and response behind each result. Suites are in the [Library](getting-started.md#the-library), by project, and open in a tab.
 
-## The Testing window
+## The suite window
 
-- **Left:** your **Suites** (with **New**, **Import** and **Export**) and your **Test runs**. When Testing has less than 800 px of width (an open Variables or Certificates panel takes 320 px from 1100 px up) this becomes a drop-down.
-- **Name in the top bar:** click the suite name to switch suites. The list on the left can be hidden with **«**; this is remembered.
-- **Middle:** the open suite, read as a runbook: one step per case, each with a status disc (✓ passed, ✕ failed, a number when it has not run, a grey number when skipped, a spinner while running). One case is open at a time.
-- **Right:** the **Last run** panel, then live progress while a suite runs. When Testing has 1200 px of width or less it moves under the suite.
-- **Top bar:** Quick open, and the environment switch. It is the one selection the whole app uses, so switching here also switches Requests, Flows and Tools that follow the app. A suite keeps the environment it started with. The run panel shows that environment during and after the run, including **No environment**. A dotted underline marks a run whose environment differs from the current app selection. The pencil is not shown here: environments are edited in Requests mode.
+- **The suite**, read as a runbook: one step per case, each with a status disc (✓ passed, ✕ failed, a number when it has not run, a grey number when skipped, a spinner while running). One case is open at a time.
+- **Right:** the **Last run** panel, then live progress while the suite runs, and under it the earlier runs of the suite. When there is 960 px of width or less it moves under the suite.
+- **Top bar:** the environment switch is the one selection the whole app uses. A suite keeps the environment it started with. The run panel shows that environment during and after the run, including **No environment**. A dotted underline marks a run whose environment differs from the current app selection.
 
 ## Suites
 
-- **New** (left) creates a suite. Click a suite in the list to open it.
+- **+ New** and then **Suite** in the sidebar creates a suite. Click a suite in the sidebar to open it.
 - The suite header has its **name** and **description** (edit in place), a summary line (cases, run order, CSV, repeat, script limit), **Run settings & data**, and **Run suite** (**Stop** while running).
 - In the ⋯ menu of the suite header: **Duplicate suite** and **Delete suite**. Deleting does not ask; an **Undo** toast appears for 8 seconds. Saved test runs are kept either way.
-- **Used by N flows** appears in the header when flows have a Run suite step for this suite (hidden when none). Click it to list them; each opens in Flows with that step selected. A case's **⋯** menu lists the flows that have a Run case step for it the same way.
+- **Used by N flows** appears in the header when flows have a Run suite step for this suite (hidden when none). Click it to list them; each opens the flow with that step selected. A case's **⋯** menu lists the flows that have a Run case step for it the same way.
 - Deleting a suite or case that flows use says so in the Undo toast ("Used by Login then data", or "Used by 2 flows"). Nothing is asked first; Undo puts it back.
 - Suites are saved automatically as you edit.
-- With no suite open, the page says what belongs here: checks and data-driven suites in Testing; running things in order, on a schedule or with branches in [Flows](flows.md).
 
 ## Test cases
 
 Add cases at the bottom of the suite:
 
-- **+ From saved request** opens a picker over your collections (including examples). Search by name, folder or URL, tick several, and add them. Each case **follows its saved request**: when you change the request in Requests, the case sends the new version. What you change in a case stays in that case. See [Where the request comes from](#where-the-request-comes-from).
+- **+ From saved request** opens a picker over your collections (including examples). Search by name, folder or URL, tick several, and add them. Each case **follows its saved request**: when you change the request, the case sends the new version. What you change in a case stays in that case. See [Where the request comes from](#where-the-request-comes-from).
 - **+ Blank case** starts from an empty request, which belongs to the case.
 
 Each case card has:
 
 - A header with a checkbox to include or skip it in runs, its name, **Try case** (sends this one case now, with its scripts and assertions; see [Try case](#try-case)), and a collapse button.
 - A **⋯** menu with **Move up**, **Move down**, **Duplicate** and **Delete case**.
-- A request summary line (method, URL, "Params 1 · Bearer · Headers 3 · JSON body") and **Edit request**, which opens the same request editor as Requests mode in a dialog (params, auth, headers, body, and the request's own scripts). Changes apply to this case only. Below the summary, a line says [where the request comes from](#where-the-request-comes-from). The request's scripts run before the case's own (see [Scripting](scripting.md#when-scripts-run)).
+- A request summary line (method, URL, "Params 1 · Bearer · Headers 3 · JSON body") and **Edit request**, which opens the same request editor as a request tab in a dialog (params, auth, headers, body, and the request's own scripts). Changes apply to this case only. Below the summary, a line says [where the request comes from](#where-the-request-comes-from). The request's scripts run before the case's own (see [Scripting](scripting.md#when-scripts-run)).
 - Tabs: **Assertions**, **Pre-request** and **Post-response**. A bullet marks scripts that have content, and the Assertions tab shows how many are enabled.
 - **Runs**: whether the case runs **for every row** (the default), **once before the rows** (a setup case) or **once after the rows** (a teardown case). See [Setup and teardown cases](#setup-and-teardown-cases).
 - **Retry**: how many extra tries the case gets when it fails, and how long to wait before each. See [Retrying a case](#retrying-a-case).
@@ -43,7 +40,7 @@ A new case starts with one assertion, "Status code equals 200".
 
 The line under a case's request says what the case takes from Requests:
 
-- **From List people. Same as the saved request.** The case sends the saved request as it is. Click the name to open it in Requests.
+- **From List people. Same as the saved request.** The case sends the saved request as it is. Click the name to open it.
 - **From List people. Overrides: headers, body.** The case has its own headers and body, and follows the saved request in everything else. The parts are method, URL, params, headers, body, auth, scripts and client certificate. In **Edit request** the changed tabs have a pencil, and the URL row says when the method or URL is changed.
 - **This case has its own request.** It does not follow a saved request. Blank cases are like this.
 - **The saved request of this case is missing.** The case fails without sending anything. Use **Choose request…** to follow another request (with **Undo**), or **Edit request** to give the case its own.
@@ -126,11 +123,11 @@ A line at the bottom says what the next run will do, for example "3 cases × 4 i
 
 ## Running a suite
 
-Press **Run suite**. Only one suite can run at a time, and Requests mode keeps working meanwhile. You see live progress, with each result as it lands. **Stop** ends the run early; results so far are kept, and a case whose script was still running gets no result.
+Press **Run suite**. Only one suite can run at a time, and the rest of the app keeps working meanwhile. You see live progress, with each result as it lands. **Stop** ends the run early; results so far are kept, and a case whose script was still running gets no result.
 
 ### Running on production
 
-When the selected environment has **Production environment** ticked (see [Environments](requests.md#environments)), **Run suite**, **Try case** and **Try up to here** ask first. The dialog names the action, suite or case name, and environment, and **Cancel** (which has focus) sends nothing. The run uses the environment the dialog names, even if the selection changes while it is open. Leaving Testing with the dialog open cancels it. The environment's colour alone never asks. **Confirm production requests**, in Settings under General, turns the prompt off.
+When the selected environment has **Production environment** ticked (see [Environments](requests.md#environments)), **Run suite**, **Try case** and **Try up to here** ask first. The dialog names the action, suite or case name, and environment, and **Cancel** (which has focus) sends nothing. The run uses the environment the dialog names, even if the selection changes while it is open. Leaving the suite with the dialog open cancels it. The environment's colour alone never asks. **Confirm production requests**, in Settings under General, turns the prompt off.
 
 ### How a case passes
 
@@ -180,9 +177,9 @@ The suite header reads **Running · iteration 3 of 12** (or **Running · 2 of 5*
 
 ## Reports
 
-When a run ends it is saved (runs are kept for 30 days, scheduled and flow-started runs included, as Test runs in the sidebar, with the passed and failed counts). The **Last run** panel shows the latest run of the open suite: case runs passed (a case run is one case for one row or repeat), a pass/fail bar, iterations, checks, average time, 95th percentile, and the failures **grouped by case and check**, most frequent first, for example "Get ticket · Response time < 250 ms · 8 of 12 rows · worst 371 ms". Click a group to open the report filtered to that case and check. A case that failed without a check (a script error, or no response) appears as "Not sent", "No response" or "Failed". In the report, **Failures first** (on by default for runs that used CSV data) lists failed rows before passed ones, and a chip shows the case and check filter. **Export HTML** and **Export CSV** are in the panel.
+When a run ends it is saved (runs are kept for 30 days, scheduled and flow-started runs included, with the passed and failed counts, on the [Runs](getting-started.md#runs) page). The **Last run** panel shows the latest run of the open suite: case runs passed (a case run is one case for one row or repeat), a pass/fail bar, iterations, checks, average time, 95th percentile, and the failures **grouped by case and check**, most frequent first, for example "Get ticket · Response time < 250 ms · 8 of 12 rows · worst 371 ms". Click a group to open the report filtered to that case and check. A case that failed without a check (a script error, or no response) appears as "Not sent", "No response" or "Failed". In the report, **Failures first** (on by default for runs that used CSV data) lists failed rows before passed ones, and a chip shows the case and check filter. **Export HTML** and **Export CSV** are in the panel.
 
-Opening a run (from the sidebar, the panel, or Quick open) shows the full report. For a run that used a CSV file, switch **List / Grid** above the results: the grid has one row per CSV row and one column per case, each cell green or red with its status code, failures first when that is on. Click a cell to open that result.
+Opening the report of a run (from the panel, or **Open report** in Runs) shows the full report. For a run that used a CSV file, switch **List / Grid** above the results: the grid has one row per CSV row and one column per case, each cell green or red with its status code, failures first when that is on. Click a cell to open that result.
 
 - Totals: cases and checks passed, timing, average and 95th percentile response.
 - **By test case** table. Click a case to show only its results.
@@ -202,11 +199,11 @@ A run that a flow started (a **Run suite** step) is listed here too. The Test ru
 
 ## Scheduling a suite
 
-Open the suite's **⋯** menu and choose **Schedule…**. REST Runner opens the flow that runs this suite on a schedule: a Schedule step wired to a Run suite step. If there is none yet it makes one named "<suite name> schedule" (Weekdays at 07:30) and **switches it off**, so nothing runs by surprise. The new schedule pins the app's selected environment at that moment; change it in the Schedule step's settings. Turn it on and pick the days and time in Flows. Choosing **Schedule…** again opens the same flow. Scheduled runs only happen while the app is open. See [Schedules](flows.md#schedules).
+Open the suite's **⋯** menu and choose **Schedule…**. REST Runner opens the flow that runs this suite on a schedule: a Schedule step wired to a Run suite step. If there is none yet it makes one named "<suite name> schedule" (Weekdays at 07:30) and **switches it off**, so nothing runs by surprise. The new schedule pins the app's selected environment at that moment; change it in the Schedule step's settings. Turn it on and pick the days and time there. Choosing **Schedule…** again opens the same flow. Scheduled runs only happen while the app is open. See [Schedules](flows.md#schedules).
 
 ## Exporting suites
 
-In the Testing sidebar, **Export** writes every suite (cases, assertions, scripts, options and saved CSV data) to one JSON file, and **Import** merges such a file: a suite with the same id is replaced, others are added. A file that is not a REST Runner test-suites file is rejected. Test runs are not included. Export their reports instead.
+**Export** in the menu of a suite in the sidebar writes that suite to a JSON file, with its cases, assertions, scripts, options and saved CSV data; **Export all suites** in the ⋯ menu beside the filter writes all of them. **Import** reads such a file in the [Import dialog](collections.md#the-import-dialog). Test runs are not included. Export their reports instead.
 
 
 Regular-expression assertions run in a separate worker with a 250 ms deadline. A pattern that times out, is invalid, or cannot start its worker fails the check; subsequent checks can still run. Patterns are limited to 4,096 characters and inputs to 4 MiB of text. Flow conditions use the same protection and take the false branch on an evaluation error.

@@ -17,8 +17,8 @@
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
 }
 
-/* Sections and side panels start below the notice, and so do dialogs and quick open. */
-body:has(.save-failure) .mode > .topbar {
+/* Pages and side panels start below the notice, and so do dialogs and quick open. */
+body:has(.save-failure) .root-sections > .topbar {
   margin-bottom: 70px;
 }
 
