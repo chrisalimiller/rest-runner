@@ -395,6 +395,14 @@ describe("rerun.ts", () => {
     expect(plan.disabledReason).toContain("secret was masked");
   });
 
+  it("is off for a CSV run whose request has a variable that neither a column nor the environment fills", () => {
+    const lib = emptyLib();
+    lib.collections[0].items = [{ kind: "request", id: "r1", request: reqDef("r1", "https://api.test/people/{{id}}?t={{tok}}"), examples: [] }];
+    const plan = planRerun(makeCsv("c1", true, T1, env), lib, [sampleEnv], sampleEnv.id);
+    expect(plan.canRun).toBe(false);
+    expect(plan.disabledReason).toContain("{{tok}} has no value");
+  });
+
   it("keeps the production environment on the plan so startRun asks first", () => {
     const prodSummaryEnv = { environmentId: "env-prod", environmentName: "Production", values: {} };
     // With no item in the collection the saved copy is sent, which has no variable without a value.
