@@ -1,3 +1,4 @@
+import { newId } from "../../ids";
 import { freeSpotRightOf } from "../flows";
 import type { FlowItems } from "../items";
 import { nodeSize, tidyLayout } from "../layout";
@@ -65,10 +66,9 @@ export function editSteps(flow: Flow, edit: StepEdit, items: EditItems): StepEdi
   let focus: string | null = null;
   const added = new Map<string, string | null>();
   const usedIds = new Set([...flow.nodes, ...flow.edges].map((item) => item.id));
-  let nextId = 1;
   const allocate = () => {
-    while (usedIds.has(`steps-${nextId}`)) nextId++;
-    const id = `steps-${nextId++}`;
+    let id = newId();
+    while (usedIds.has(id)) id = newId();
     usedIds.add(id);
     return id;
   };

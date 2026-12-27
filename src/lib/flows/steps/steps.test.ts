@@ -272,6 +272,17 @@ describe("edits", () => {
     expect(target(moved.flow, "l", "row")).toBeUndefined();
     expect(target(moved.flow, "done", "next")).toBe("a");
   });
+
+  it("allocates unique IDs across undo and a subsequent edit", () => {
+    const flow = makeFlow([start, node("p", "parallel"), wait("a"), wait("b")], [
+      wire("start", "next", "p"), wire("p", "branches", "a"), wire("p", "branches", "b"),
+    ]);
+    const first = editOk(flow, { kind: "add", place: { kind: "after", nodeId: "p" }, node: wait("n1") });
+    const second = editOk(flow, { kind: "add", place: { kind: "after", nodeId: "p" }, node: wait("n2") });
+    const join1 = first.flow.nodes.find((candidate) => candidate.type === "join")!;
+    const join2 = second.flow.nodes.find((candidate) => candidate.type === "join")!;
+    expect(join2.id).not.toBe(join1.id);
+  });
 });
 
 function random(seed: number) {

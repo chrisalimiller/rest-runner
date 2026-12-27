@@ -1,3 +1,4 @@
+import { newId } from "../../ids";
 import type { Flow, FlowEdge, FlowOutput } from "../types";
 import { mainOutput, type StepBlock, type StepList, type Steps } from "./model";
 
@@ -75,10 +76,11 @@ export function writeSteps(flow: Flow, model: Steps): Flow {
   const groups = new Map<string, FlowEdge[]>();
   const existing = new Map<string, Map<string, FlowEdge[]>>();
   const ids = new Set([...flow.nodes, ...flow.edges].map((item) => item.id));
-  let ordinal = 1;
   const newWireId = () => {
-    while (ids.has(`step-wire-${ordinal}`)) ordinal++;
-    return `step-wire-${ordinal++}`;
+    let id = newId();
+    while (ids.has(id)) id = newId();
+    ids.add(id);
+    return id;
   };
   for (const edge of flow.edges) {
     const key = wireGroup(edge);
