@@ -601,3 +601,20 @@ test("long values stay on one line, are whole in the editor, and do not push any
   expect(await app.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing scrolls the page").toBe(true);
   await app.shot("long-values");
 });
+
+test("failed rows that are sent again from Runs show it in the sheet as well", async ({ app, api }) => {
+  people(api);
+  await open(app);
+  await addRows(app, csvFile(CSV));
+  await sendRows(app).click();
+  await expect(count(app)).toHaveText("3 of 4 passed");
+  await expect(app.page.getByRole("button", { name: "Send 1 failed row again" })).toBeVisible();
+  api.on("GET /local/people/cy", { json: { id: 2, name: "cy" } });
+  await app.goTo("Runs");
+  await app.root.locator(".runs-row").first().click();
+  await app.root.locator(".runs-panel .runs-rerun-btn").first().click();
+  await expect.poll(() => api.calls.filter((call) => call.includes("/people/cy")).length).toBe(2);
+  await app.goTo("Library");
+  await expect(count(app)).toHaveText("4 of 4 passed");
+  await expect(verdict(app, 3)).toHaveText("Passed");
+});

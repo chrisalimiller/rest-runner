@@ -1,3 +1,4 @@
+import { sinkFor } from "../sheet/results";
 import { classifyPlaceholders } from "../batchContext";
 import { environmentVars, type Environment } from "../environments";
 import { readFlowItems } from "../flows/items";
@@ -385,7 +386,8 @@ export function planRerun(
             },
             rows,
             indices,
-            ...(rowIds.length === rows.length ? { rowIds } : {}),
+            // The rows of a sheet show what this run says as well.
+            ...(rowIds.length === rows.length ? { rowIds, sink: sinkFor(def.id) } : {}),
             ...(isFailedRerun ? { rerunOf: run.id } : {}),
             missing,
           },

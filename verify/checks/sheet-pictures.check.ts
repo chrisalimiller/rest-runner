@@ -50,7 +50,8 @@ for (const theme of ["light", "dark"] as const)
         await expect(run).toBeVisible();
         await shot(app, "sheet");
         await root.locator(".batch-results tbody tr").first().click();
-        await root.getByText('"Leeds"').click();
+        await root.locator(".call-detail .tabs").getByRole("button", { name: "Response" }).click();
+        await root.getByRole("listbox", { name: "Answer" }).getByRole("option", { name: "address.city" }).click();
         await root.getByRole("button", { name: "Make a column" }).click();
         await expect(root.locator(".batch-results th.capture-col").first()).toBeVisible();
         await page.waitForTimeout(300);
@@ -66,7 +67,7 @@ for (const theme of ["light", "dark"] as const)
         await shot(app, "typing");
         await app.page.keyboard.press("Escape");
         await sendRows(app).click();
-        await expect(count(app)).toHaveText("7 of 12 sent");
+        await expect(count(app)).toHaveText("7 of 12 rows sent");
         await shot(app, "running");
         wait = 5;
         await app.page.getByRole("button", { name: /^Stop/ }).click();
@@ -85,7 +86,8 @@ for (const theme of ["light", "dark"] as const)
         await shot(app, "column");
       }
       await app.command("Export workspace");
-      await expect(app.page.getByRole("dialog", { name: "Export workspace" })).toBeVisible();
+      // Batch run kept no rows, so its export had nothing to warn of and began at once.
+      if (info.project.name !== "before") await expect(app.page.getByRole("dialog", { name: "Export workspace" })).toBeVisible();
       await app.page.waitForTimeout(300);
       await shot(app, "export");
     });
