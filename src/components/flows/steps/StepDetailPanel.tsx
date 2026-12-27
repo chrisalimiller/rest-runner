@@ -6,6 +6,7 @@ import type { FlowItems } from "../../../lib/flows/items";
 import {
   describeRunInputs,
   describeStepInputs,
+  withSentValues,
   formatResponseBody,
   formatSentLine,
   lastStepForNode,
@@ -118,13 +119,13 @@ export function StepDetailPanel({
     }
     const run = sendJob(job, plan.def, env, {
       vars: () => plan.vars,
-      onAnswer: ({ outcome }) => {
+      onAnswer: ({ outcome, used }) => {
         if (!findFlow(flowId)) return;
         const cur = flowViews.get(flowId).singleResults;
         flowViews.set(flowId, {
           singleResults: {
             ...cur,
-            [node.id]: { sentAt: new Date().toISOString(), outcome, envName: env?.name ?? "", inputs: plan.inputs },
+            [node.id]: { sentAt: new Date().toISOString(), outcome, envName: env?.name ?? "", inputs: withSentValues(plan.inputs, used) },
           },
         });
       },

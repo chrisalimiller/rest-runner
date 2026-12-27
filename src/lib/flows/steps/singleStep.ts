@@ -96,6 +96,16 @@ export function variableSourceLabel(
   return "from earlier run";
 }
 
+const BY_SCRIPT = "set by its script";
+const setByScript = (def: RequestDef | null | undefined) => new Set(detectVarSets(def?.preScript ?? "").map((v) => v.name));
+
+/** The inputs of a send with the values it was filled with, which its own script can have changed. */
+export function withSentValues(inputs: StepInputEntry[], used: Vars): StepInputEntry[] {
+  return inputs.map((entry) =>
+    Object.hasOwn(used, entry.name) && used[entry.name] !== entry.value ? { ...entry, value: used[entry.name], source: BY_SCRIPT, missing: false } : entry,
+  );
+}
+
 /** Describes the inputs going into a Run request step for the right-hand detail panel. */
 export function describeStepInputs(
   node: RunRequestNode,
@@ -131,6 +141,7 @@ export function describeStepInputs(
   }
 
   const def = items.findRequest(node.requestId);
+  const made = setByScript(def);
   const needed = new Set<string>();
   if (def) for (const p of requestPlaceholders(def)) needed.add(p);
   for (const a of node.assertions ?? []) {
@@ -140,11 +151,12 @@ export function describeStepInputs(
     if (seen.has(name)) continue;
     seen.add(name);
     const has = Object.prototype.hasOwnProperty.call(combined, name);
+    const scripted = !has && made.has(name);
     entries.push({
       name,
       value: has ? combined[name] : null,
-      source: has ? sourceOf(name) : "missing",
-      missing: !has,
+      source: has ? sourceOf(name) : scripted ? BY_SCRIPT : "missing",
+      missing: !has && !scripted,
     });
   }
   return entries;
@@ -166,6 +178,7 @@ export function describeRunInputs(
   const taken = new Set(step.notes.flatMap((n) => /^Set \{\{(.+?)\}\} for this step: /.exec(n)?.[1] ?? []));
   const values: Vars = stepLastCall(step)?.vars ?? step.varsBefore;
 
+  const made = setByScript(def);
   const names = new Set(taken);
   if (def) for (const p of requestPlaceholders(def)) names.add(p);
   for (const a of then?.assertions ?? node.assertions ?? []) {
@@ -181,6 +194,7 @@ export function describeRunInputs(
       const number = by ? numbers.get(by.nodeId) : undefined;
       return number === undefined ? "from earlier in that run" : `from step ${number}`;
     }
+    if (made.has(name)) return BY_SCRIPT;
     if (taken.has(name)) return "set on this step";
     return step.row === undefined ? "from environment" : "from the row or environment";
   };
@@ -232,7 +246,7 @@ export function planSingleStepSend(
 
   const sendVars: Vars = { ...runVars, ...resolvedTakes };
   const effective: Vars = { ...envVars, ...sendVars };
-  const made = new Set(detectVarSets(def.preScript ?? "").map((v) => v.name));
+  const made = setByScript(def);
   for (const p of requestPlaceholders(def)) {
     if (!made.has(p) && !Object.prototype.hasOwnProperty.call(effective, p)) addMissing(p);
   }
@@ -248,9 +262,14 @@ export function planSingleStepSend(
     return { ok: false, missing, why, inputs };
   }
   // What is shown for this send is what it sends, also where the run's own value was hidden.
+  const fromEnv = (name: string) => {
+    const take = node.takes?.find((t) => t.name.trim() === name);
+    const refs = take ? findPlaceholders(take.value) : [name];
+    return refs.length === 1 && hidden.includes(refs[0]);
+  };
   const used = inputs.map((entry) =>
     Object.hasOwn(effective, entry.name)
-      ? { ...entry, value: effective[entry.name], missing: false, ...(hidden.includes(entry.name) ? { source: "from environment" } : {}) }
+      ? { ...entry, value: effective[entry.name], missing: false, ...(fromEnv(entry.name) ? { source: "from environment" } : {}) }
       : entry,
   );
   return { ok: true, def, vars: sendVars, inputs: used };
