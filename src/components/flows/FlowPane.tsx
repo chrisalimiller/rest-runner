@@ -8,6 +8,7 @@ import { FLOW_PALETTE_WIDTH } from "../../lib/columnWidth";
 import { useSchedules } from "../../lib/flows/scheduler";
 import { flowJob } from "../../lib/runs/jobs/flow";
 import { onRunSaved, stop } from "../../lib/runs/registry";
+import { isRunClearing } from "../../lib/runs/runStore";
 import { startRun } from "../../lib/runs/startRun";
 import { useRuns } from "../useRuns";
 import { scheduleChip } from "../../lib/flows/scheduleChip";
@@ -137,7 +138,7 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
   const latestRunId = flow && !readOnly ? (runs.find((r) => r.flowId === flow.id && !runDelete.hidden.has(r.id))?.id ?? null) : null;
   const current = flowRuns.find((r) => r.view.flowId === flow?.id);
   const liveRun = current?.view ?? null;
-  const live = liveRun && !liveRun.running && liveRun.runId && runDelete.hidden.has(liveRun.runId) ? null : liveRun;
+  const live = liveRun && !liveRun.running && liveRun.runId && (runDelete.hidden.has(liveRun.runId) || isRunClearing(liveRun.runId)) ? null : liveRun;
 
   useEffect(() => {
     let on = true;

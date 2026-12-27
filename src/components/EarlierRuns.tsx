@@ -3,7 +3,7 @@ import { whenLabel } from "../lib/earlierSends";
 import { flowEndLabel } from "../lib/flows/flowReport";
 import type { FlowRunSummary } from "../lib/flows/types";
 import { formatDateTime } from "../lib/format";
-import { listListings } from "../lib/runs/runStore";
+import { listListings, onRunsRemoved } from "../lib/runs/runStore";
 import { onRunSaved } from "../lib/runs/registry";
 import { sourceLabel, type TestRunSummary } from "../lib/testing/testRun";
 import { CheckIcon, ClockIcon, CrossIcon } from "./shell/Icons";
@@ -64,10 +64,10 @@ export function EarlierRuns({ kind, itemId, hidden, onOpen }: Props) {
         })
         .catch(() => live && setRows([]));
     read();
-    const off = onRunSaved(read);
+    const offs = [onRunSaved(read), onRunsRemoved(read)];
     return () => {
       live = false;
-      off();
+      offs.forEach((off) => off());
     };
   }, [open, kind, itemId]);
   const shown = rows?.filter((r) => !hidden.has(r.id)) ?? [];

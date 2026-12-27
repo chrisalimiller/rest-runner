@@ -28,7 +28,7 @@ import { startScheduler } from "./lib/flows/scheduler";
 import { closeImportDialog, openImportDialog, useImportDialog } from "./lib/importDialog";
 import { watchLastResults } from "./lib/library/lastResults";
 import { navigate, type Target } from "./lib/library/navigate";
-import { oldPage } from "./lib/library/openTabs";
+import { forgetSectionPage, oldPage } from "./lib/library/openTabs";
 import { pageForShortcut, type Page } from "./lib/pages";
 import type { QuickItem } from "./lib/quickOpen";
 import { showRuns, watchFailedRuns } from "./lib/runs/failedRuns";
@@ -112,7 +112,7 @@ export default function Root() {
   const [openRun, setOpenRun] = useState<{ id: string; nonce: number } | null>(null);
   const [panelSlot, setPanelSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    save(PAGE_KEY, page);
+    if (save(PAGE_KEY, page)) forgetSectionPage();
     showRuns(page === "runs");
   }, [page]);
   useKeepFocus(page);

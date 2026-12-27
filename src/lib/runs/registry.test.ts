@@ -1,11 +1,24 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetRunsForTests, running, start, stop, subscribe, unsettled, watch, type RunHandle, type RunJob } from "./registry";
 import { startRun } from "./startRun";
+import type { FlowView } from "./jobs/flow";
 import type { SuiteView } from "./jobs/suite";
 import type { ProductionAsk } from "../productionGuard";
 import type { Environment } from "../environments";
+import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
+import { newSuite } from "../testing/suites";
+import { buildTestRun } from "../testing/testRun";
+import { saveTestRun } from "../testing/testRunStore";
+import { clearRuns, closeRunsForTests, deferDeleteRuns, deleteRuns, setPinned, trimRuns } from "./runStore";
+import { RUNS_DB } from "./trim";
 
 const view = (over: Partial<SuiteView> = {}): SuiteView => ({ suiteId: "s", running: true, planned: 1, iterations: 1, results: [], startedAt: 0, ...over });
+const flowView = (over: Partial<FlowView> = {}): FlowView => ({ flowId: "f1", running: true, steps: [], runningNodeIds: [], startedAt: 0, ...over });
+
+const DAY = 24 * 60 * 60_000;
+const ago = (days: number, ms = 0) => new Date(Date.now() - days * DAY + ms).toISOString();
+const savedSuiteRun = (id: string, startedAt = ago(0)) =>
+  buildTestRun({ id, suite: newSuite("Other"), columns: [], iterations: 1, startedAt, finishedAt: startedAt, end: "completed", results: [] });
 
 function job(item = "suite:s") {
   let handle!: RunHandle<"suite">;
@@ -22,10 +35,42 @@ function job(item = "suite:s") {
   };
   return { job: made, handle: () => handle, settle: () => settle() };
 }
+
+function flowJobStub(item = "flow:f1") {
+  let handle!: RunHandle<"flow">;
+  let settle!: () => void;
+  const made: RunJob<"flow"> = {
+    kind: "flow",
+    item,
+    name: "Nightly flow",
+    view: flowView(),
+    run: (h) => {
+      handle = h;
+      return new Promise((resolve) => (settle = resolve));
+    },
+  };
+  return { job: made, handle: () => handle, settle: () => settle() };
+}
+
 const production: Environment = { id: "e", name: "Live", vars: [], isProduction: true };
 
-afterEach(() => {
+beforeAll(async () => {
+  await installFakeIndexedDb();
+});
+
+beforeEach(() => {
+  const stored = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => stored.get(k) ?? null,
+    setItem: (k: string, v: string) => void stored.set(k, v),
+    removeItem: (k: string) => void stored.delete(k),
+  });
+});
+
+afterEach(async () => {
   resetRunsForTests();
+  await closeRunsForTests();
+  await new Promise((resolve) => (indexedDB.deleteDatabase(RUNS_DB).onsuccess = resolve));
   vi.unstubAllGlobals();
 });
 
@@ -122,4 +167,98 @@ it("still warns when a new run finishes saving before the previous one", async (
   await vi.waitFor(() => expect(unsettled().map((r) => r.id)).toEqual([first]));
   a.settle();
   await vi.waitFor(() => expect(unsettled()).toEqual([]));
+});
+
+describe("ended runs and store changes", () => {
+  async function finishFlow(item = "flow:f1") {
+    const stub = flowJobStub(item);
+    const id = start(stub.job)!;
+    stub.handle().end(flowView({ running: false, runId: id }));
+    stub.settle();
+    await vi.waitFor(() => expect(unsettled()).toEqual([]));
+    return id;
+  }
+
+  async function finishSuite(item = "suite:s", saveError?: string) {
+    const stub = job(item);
+    const id = start(stub.job)!;
+    stub.handle().end(view({ running: false, ...(saveError ? { saveError } : { runId: id }) }));
+    stub.settle();
+    await vi.waitFor(() => expect(unsettled()).toEqual([]));
+    return id;
+  }
+
+  it("(a) pinning or unpinning another run leaves ended flow and suite runs in the registry", async () => {
+    const flowId = await finishFlow("flow:f1");
+    const suiteId = await finishSuite("suite:s1");
+    await saveTestRun(savedSuiteRun("other-run"));
+
+    await setPinned("other-run", true);
+    expect(watch("flow:f1")?.id).toBe(flowId);
+    expect(watch("suite:s1")?.id).toBe(suiteId);
+
+    await setPinned("other-run", false);
+    expect(watch("flow:f1")?.id).toBe(flowId);
+    expect(watch("suite:s1")?.id).toBe(suiteId);
+  });
+
+  it("(b) deleting a run of another suite leaves ended flow runs, and drops only the deleted run", async () => {
+    const flowId = await finishFlow("flow:f1");
+    const otherSuiteId = await finishSuite("suite:other");
+    await saveTestRun(savedSuiteRun(otherSuiteId));
+
+    await deleteRuns([otherSuiteId]);
+    expect(watch("flow:f1")?.id).toBe(flowId);
+    expect(watch("suite:other")).toBeUndefined();
+
+    // Same through deferred delete commit (as used by Runs page).
+    const anotherSuiteId = await finishSuite("suite:another");
+    await saveTestRun(savedSuiteRun(anotherSuiteId));
+    const deferred = deferDeleteRuns([anotherSuiteId], false);
+    // While Undo is open, neither run has been permanently removed from the registry.
+    expect(watch("flow:f1")?.id).toBe(flowId);
+    expect(watch("suite:another")?.id).toBe(anotherSuiteId);
+    await deferred.commit();
+    expect(watch("flow:f1")?.id).toBe(flowId);
+    expect(watch("suite:another")).toBeUndefined();
+  });
+
+  it("(c) a trim removing an old run leaves the run that just ended, and drops any trimmed ended entry", async () => {
+    const oldId = await finishSuite("suite:old");
+    await saveTestRun(savedSuiteRun(oldId, ago(35)));
+    const freshFlowId = await finishFlow("flow:fresh");
+    await saveTestRun(savedSuiteRun(freshFlowId, ago(0)));
+
+    await trimRuns();
+    expect(watch("flow:fresh")?.id).toBe(freshFlowId);
+    expect(watch("suite:old")).toBeUndefined();
+  });
+
+  it("keeps a run that could not be saved, and handles Clear with Undo and Commit", async () => {
+    const failedSaveId = await finishSuite("suite:unsaved", "Storage is full");
+    const flowId = await finishFlow("flow:f1");
+    const pinnedId = await finishSuite("suite:pinned");
+    await saveTestRun(savedSuiteRun(flowId, ago(1)));
+    await saveTestRun(savedSuiteRun(pinnedId, ago(1)));
+
+    const cleared = await clearRuns();
+    // During Undo and after Undo, ended entries remain in the registry.
+    expect(watch("flow:f1")?.id).toBe(flowId);
+    expect(watch("suite:unsaved")?.id).toBe(failedSaveId);
+    cleared.undo();
+    expect(watch("flow:f1")?.id).toBe(flowId);
+    expect(watch("suite:pinned")?.id).toBe(pinnedId);
+
+    // Clear again, pin one before commit, then commit: only the unpinned saved run leaves.
+    const again = await clearRuns();
+    await setPinned(pinnedId, true);
+    await again.commit();
+    expect(watch("flow:f1")).toBeUndefined();
+    expect(watch("suite:pinned")?.id).toBe(pinnedId);
+    expect(watch("suite:unsaved")?.id).toBe(failedSaveId);
+
+    // Even an explicit deleteRuns with the failed-save id keeps saveError in registry.
+    await deleteRuns([failedSaveId]);
+    expect(watch("suite:unsaved")?.id).toBe(failedSaveId);
+  });
 });
