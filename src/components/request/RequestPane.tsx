@@ -159,7 +159,7 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
 
   const onKeyRef = useRef((_e: KeyboardEvent): void => {});
   onKeyRef.current = (e) => {
-    if (!active || openRun !== null) return;
+    if (!active || openRun !== null || document.querySelector('[aria-modal="true"]')) return;
     if (matchesShortcut("send", e)) {
       e.preventDefault();
       requestSend();

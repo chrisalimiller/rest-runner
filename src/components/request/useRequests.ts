@@ -1197,8 +1197,8 @@ export function useRequests({ active }: { /** False while keys belong to somethi
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Tab commands work from anywhere in the Library, including a text field and the batch run view.
-      if (active && dialog === null) handleTabKey.current(e);
+      // Tab commands work from anywhere in the Library, including a text field and the batch run view, but never over an open modal dialog.
+      if (active && dialog === null && !document.querySelector('[aria-modal="true"]')) handleTabKey.current(e);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
