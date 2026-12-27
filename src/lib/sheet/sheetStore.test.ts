@@ -119,8 +119,7 @@ describe("a request with rows", () => {
     await sheetsSaved();
     await restart();
     expect(sheetState("r").at).toBe("none");
-    await openSheet("r");
-    editSheet("r", filled(1));
+    expect(editSheet("r", filled(1))).toBeNull();
     expect(open().sheet.order).toEqual([4]);
   });
 

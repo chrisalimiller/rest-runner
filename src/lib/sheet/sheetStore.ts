@@ -201,7 +201,12 @@ function forEdit(id: string): Opened | string {
   const o = opened.get(id);
   if (o) return o;
   if (!ready) return startProblem ? `The saved rows could not be read: ${startProblem}` : NOT_READ;
-  if (heads.has(id)) return NOT_READ;
+  const head = heads.get(id);
+  if (head) {
+    if (hasRows(head)) return NOT_READ;
+    const sheet: Sheet = { ...head, chunks: new Map() };
+    return { sheet, stored: sheet, past: [], future: [], writing: null };
+  }
   if (locate(libraryStore.get().collections, id)?.kind === "example") return "An example has no rows of its own. Add them to its request.";
   return { sheet: firstSheet(id), stored: null, past: [], future: [], writing: null };
 }
