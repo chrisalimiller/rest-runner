@@ -191,7 +191,7 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
   }, [projectId]);
 
   // An editor that goes takes the focus along. The strip has it then.
-  useKeepFocus(tab.id);
+  useKeepFocus(`${tab.id}:${tabs.tabs.length}`);
 
   const say = (said: Said | null) => said && toast.show(said);
   const show = () => {
