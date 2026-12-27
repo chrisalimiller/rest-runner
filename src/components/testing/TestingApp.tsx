@@ -18,7 +18,7 @@ import { newId } from "../../lib/ids";
 import { saveTextFile } from "../../lib/saveFile";
 import { isString, load, save } from "../../lib/storage";
 import { libraryStore, maskAnswers, updateList, useLibrary } from "../../lib/library/libraryStore";
-import { settleLinks, undoSettled } from "../../lib/library/links";
+import { settleLinks, undoOfDelete } from "../../lib/library/links";
 import { editSuite, requestFinder, resolveSuite } from "../../lib/testing/caseRequest";
 import { plannedCases } from "../../lib/testing/plan";
 import { planIterations, runCase, runUpTo, runSuite } from "../../lib/testing/runner";
@@ -449,16 +449,19 @@ export function TestingApp({ active, shell, command }: Props) {
                 setSuites((list) => list.filter((s) => s.id !== suite.id));
                 setOpenSuiteId(null);
                 const uses = flowsUsingSuiteOrItsCases(flows, suite.id);
+                const links = undoOfDelete();
                 toast.show({
                   message: `Deleted the suite "${suite.name}"${uses.length ? `. ${usedByLabel(uses)}` : ""}`,
                   onUndo: () => {
                     // A request it links to can be deleted by now. The case then keeps it as its own.
                     libraryStore.update((now) => {
                       const { suites: [back], settled } = settleLinks(requests, now.collections, [taken.item]);
-                      return { ...now, suites: undoSettled(now.collections, reinsert(now.suites, back, taken.index), settled) };
+                      const next = { ...now, suites: reinsert(now.suites, back, taken.index) };
+                      return { ...next, suites: links.relink(now, next, settled) };
                     });
                     setOpenSuiteId(taken.item.id);
                   },
+                  onExpire: links.end,
                 });
               }}
               onDuplicate={() => {

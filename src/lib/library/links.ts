@@ -51,18 +51,41 @@ export function relinkSettled(collections: Collection[], suites: SavedSuite[], s
   });
 }
 
-const owed = new Map<string, Settled>();
+type Library = { collections: Collection[]; suites: SavedSuite[] };
 
-// When a suite and its request were both deleted, only the second Undo can link the case again.
-export function undoSettled(collections: Collection[], suites: SavedSuite[], settled: readonly Settled[]): SavedSuite[] {
-  for (const x of settled) owed.set(`${x.suiteId}\n${x.caseId}`, x);
-  const next = relinkSettled(collections, suites, [...owed.values()]);
-  const find = requestFinder(collections);
-  for (const [key, x] of owed) if (find(x.link.requestId) && suites.some((s) => s.id === x.suiteId)) owed.delete(key);
-  return next;
+export interface UndoOfDelete {
+  /** The suites of `next`, which is `now` with the deleted item back, linked again where this Undo makes that possible. `more` holds what the Undo itself settled. */
+  relink(now: Library, next: Library, more?: readonly Settled[]): SavedSuite[];
+  /** Call when the notice goes away without Undo. */
+  end(): void;
 }
 
-export function keepLinked<T extends { collections: Collection[]; suites: SavedSuite[] }>(now: T, next: T): T {
+/** Links that an Undo could not give back yet, for each delete that can still be undone. */
+const undos = new Set<Settled[]>();
+
+/**
+ * For the notice of a delete, with the cases that it settled. When a suite and its request were both deleted, only the second Undo can
+ * link the case again, so the first one leaves its links to the notices that are still up. They go away with those.
+ */
+export function undoOfDelete(settled: readonly Settled[] = []): UndoOfDelete {
+  const left: Settled[] = [];
+  undos.add(left);
+  return {
+    relink(now, next, more = []) {
+      undos.delete(left);
+      const [was, is] = [requestFinder(now.collections), requestFinder(next.collections)];
+      const hasSuite = (list: SavedSuite[], x: Settled) => list.some((s) => s.id === x.suiteId);
+      // What came back in another way, such as an import, is not linked by this Undo.
+      const mine = [...left.filter((x) => !was(x.link.requestId) || !hasSuite(now.suites, x)), ...settled, ...more];
+      const still = mine.filter((x) => !is(x.link.requestId) || !hasSuite(next.suites, x));
+      for (const other of undos) other.push(...still);
+      return relinkSettled(next.collections, next.suites, mine);
+    },
+    end: () => void undos.delete(left),
+  };
+}
+
+export function keepLinked<T extends Library>(now: T, next: T): T {
   const { suites } = settleLinks(now.collections, next.collections, next.suites);
   return suites === next.suites ? next : { ...next, suites };
 }

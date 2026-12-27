@@ -55,6 +55,7 @@ const write = <K extends LibraryList>(list: K, from: LibraryState): boolean => w
 
 export function createLibraryStore(): LibraryStore {
   let state: LibraryState | null = null;
+  let collectionsRead: Collection[] | null = null;
   /** Rewrite initial lists because loading can repair or migrate them. */
   const waiting = new Set<LibraryList>(LISTS);
   const listeners = new Set<() => void>();
@@ -62,12 +63,13 @@ export function createLibraryStore(): LibraryStore {
   // Read at first use, after `upgradeEnvironmentStorage` and the storage redaction are in place.
   const get = () => (state ??= read());
   const read = (): LibraryState => {
-    const collections = loadCollections();
+    const collections = (collectionsRead = loadCollections());
     return { collections, suites: loadSuites(requestFinder(collections)), flows: loadFlows(), tools: loadTools() };
   };
 
   const keep = (list: LibraryList, next: LibraryState): boolean => {
-    const ok = write(list, next);
+    const linksStored = list !== "collections" || next.collections === collectionsRead || storeLinks(next.suites);
+    const ok = linksStored && write(list, next);
     if (ok) waiting.delete(list);
     else waiting.add(list);
     return ok;
@@ -86,7 +88,6 @@ export function createLibraryStore(): LibraryStore {
       if (changed.length === 0) return { stored: also?.() ?? true };
       // An upgrade of old schedules that still waits is not part of this change, so it is stored before the text is kept.
       if (changed.includes("flows")) finishSchedulePin();
-      if (changed.includes("collections")) storeLinks(now.suites);
       const texts = changed.map((list) => readText(KEYS[list]));
       const drafts = readText(TABS_KEY);
       const wasWaiting = [...waiting];

@@ -86,7 +86,7 @@ import { deleteRun, listRuns } from "./lib/runStore";
 import { saveTextFile } from "./lib/saveFile";
 import { toWorkspaceFile } from "./lib/workspace";
 import { openImportDialog } from "./lib/importDialog";
-import { settleLinks, undoSettled } from "./lib/library/links";
+import { settleLinks, undoOfDelete } from "./lib/library/links";
 import { libraryStore, updateList, useLibrary } from "./lib/library/libraryStore";
 import { deleteWarning, idsRemovedBy, toolsUsingRequests } from "./lib/tools/usage";
 import { Modal } from "./components/shell/Modal";
@@ -1256,15 +1256,16 @@ export default function App({ active = true, shell, command }: Props) {
     const orphaned = tabsRef.current.tabs.filter(isOrphaned).length;
     if (orphaned) applyTabs((s) => ({ ...s, tabs: s.tabs.map((t) => isOrphaned(t) ? { ...t, loaded: undefined } : t) }));
     const note = orphaned === 0 ? "" : `. ${orphaned === 1 ? "Its open tab stays" : `${orphaned} open tabs stay`} as unsaved ${orphaned === 1 ? "request" : "requests"}`;
+    const links = undoOfDelete(settled);
     const undo = () => {
       libraryStore.update((now) => {
-        const collections = taken.restore(now.collections);
-        return { ...now, collections, suites: undoSettled(collections, now.suites, settled) };
+        const next = { ...now, collections: taken.restore(now.collections) };
+        return { ...next, suites: links.relink(now, next) };
       });
       // Without room for both, the request comes back alone and the cases keep their copies.
       if (!locate(latestCollections(), a.id)) setCollections((c) => taken.restore(c));
     };
-    toast.show({ message: `Deleted ${a.label}${note}`, onUndo: undo });
+    toast.show({ message: `Deleted ${a.label}${note}`, onUndo: undo, onExpire: links.end });
   };
 
   const addCollection = () => {

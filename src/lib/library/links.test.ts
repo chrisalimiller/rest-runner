@@ -4,13 +4,13 @@ import { newRequest } from "../defaults";
 import { commitImport } from "../importCommit";
 import { defaultChoice, scanText } from "../importFlow";
 import { requestFinder, resolveSuites } from "../testing/caseRequest";
-import { cleanSuites, loadSuites, newSuite, newTestCase, OLD_SUITES_KEY, saveSuites, SUITES_KEY } from "../testing/suites";
+import { cleanSuites, loadSuites, newSuite, newTestCase, OLD_SUITES_KEY, saveSuites, SUITES_KEY, takeRestoredCases } from "../testing/suites";
 import type { SavedSuite, TestSuite } from "../testing/types";
 import type { RequestDef } from "../types";
 import { toWorkspaceFile } from "../workspace";
 import { reinsert, removeById } from "../listUndo";
 import { createLibraryStore, libraryStore, updateList } from "./libraryStore";
-import { relinkSettled, settleLinks, undoSettled } from "./links";
+import { relinkSettled, settleLinks, undoOfDelete } from "./links";
 
 const data = new Map<string, string>();
 let room = Infinity;
@@ -97,25 +97,48 @@ describe("Undo", () => {
       if (what === "suite") {
         const taken = removeById(suites, "s")!;
         store.update((now) => ({ ...now, suites: taken.list }));
+        const links = undoOfDelete();
         undo.suite = () => void store.update((now) => {
           const back = settleLinks(collections, now.collections, [taken.item]);
-          return { ...now, suites: undoSettled(now.collections, reinsert(now.suites, back.suites[0], taken.index), back.settled) };
+          const next = { ...now, suites: reinsert(now.suites, back.suites[0], taken.index) };
+          return { ...next, suites: links.relink(now, next, back.settled) };
         });
       } else {
         const taken = removeWithRestore(collections, "a")!;
         const { settled } = settleLinks(collections, taken.collections, suites);
         store.update((now) => ({ ...now, collections: taken.collections }));
+        const links = undoOfDelete(settled);
         undo.request = () => void store.update((now) => {
-          const restored = taken.restore(now.collections);
-          return { ...now, collections: restored, suites: undoSettled(restored, now.suites, settled) };
+          const next = { ...now, collections: taken.restore(now.collections) };
+          return { ...next, suites: links.relink(now, next) };
         });
       }
     }
     for (const what of undos) undo[what]();
     expect(store.get()).toEqual(before);
-    // A link that was given back once is not given back again.
-    store.update((now) => ({ ...now, suites: now.suites.map((s) => ({ ...s, cases: s.cases.map((c) => ({ ...c, request: { kind: "own", request: req("a") } })) })) }));
-    expect(kinds(undoSettled(store.get().collections, store.get().suites, []))).toEqual(["own"]);
+  });
+
+  /** The suite comes back while its request is gone, so its case has a copy. The request then comes back with an import. */
+  const suiteBackFirst = () => {
+    const here = { collections: cols(req("a"), req("b")), suites: [suiteOf("s", req("a"))] };
+    const gone = { ...here, collections: remove(here.collections, "a"), suites: [] };
+    const { suites, settled } = settleLinks(here.collections, gone.collections, here.suites);
+    return { here, own: { ...here, suites }, back: () => undoOfDelete().relink(gone, { ...gone, suites }, settled) };
+  };
+
+  it("of another delete, later, leaves a case alone that has its own request since", () => {
+    const { own, back } = suiteBackFirst();
+    const request = undoOfDelete();
+    back();
+    request.end();
+    expect(undoOfDelete().relink(own, own)).toEqual(own.suites);
+  });
+
+  it("does not link a case when its request came back with an import instead", () => {
+    const { own, back } = suiteBackFirst();
+    const other = undoOfDelete();
+    back();
+    expect(other.relink(own, own)).toEqual(own.suites);
   });
 });
 
@@ -183,6 +206,34 @@ describe("the first start with suites from 0.3", () => {
   });
 });
 
+describe("a start that reads cases from the old text", () => {
+  const find = requestFinder(cols(req("a"), req("b")));
+
+  it("names them once, for a notice, and names nothing after a start that read all", () => {
+    data.set(SUITES_KEY, JSON.stringify([oldSuite("s", req("a"), req("b"))]));
+    const suites = loadSuites(find);
+    expect(takeRestoredCases()).toEqual([]);
+    // The last one is edited after the first start, and cannot be read by the next.
+    saveSuites(suites.map((s) => ({ ...s, cases: s.cases.map((c, i) => (i === 1 ? { ...c, request: { kind: "linked", requestId: "b", overrides: { url: "https://edited" } } } : c)) })));
+    data.set(SUITES_KEY, data.get(SUITES_KEY)!.replace('"kind":"linked","requestId":"b"', '"kind":"other","requestId":"b"'));
+    const back = loadSuites(find);
+    expect(back).toEqual(suites);
+    expect(takeRestoredCases()).toEqual(["b"]);
+    expect(takeRestoredCases()).toEqual([]);
+    saveSuites(back);
+    loadSuites(find);
+    expect(takeRestoredCases()).toEqual([]);
+  });
+
+  it("names all of them when nothing of the new text can be read", () => {
+    data.set(SUITES_KEY, JSON.stringify([oldSuite("s", req("a"), req("b"))]));
+    loadSuites(find);
+    data.set(SUITES_KEY, data.get(SUITES_KEY)!.slice(0, 100));
+    loadSuites(find);
+    expect(takeRestoredCases()).toEqual(["a", "b"]);
+  });
+});
+
 describe("a first start without room for both texts", () => {
   /** A new start of the app: the modules forget what they knew. */
   const open = async () => {
@@ -202,6 +253,58 @@ describe("a first start without room for both texts", () => {
     expect(store.update((now) => ({ ...now, collections: updateRequest(now.collections, req("a", "v2")) })).stored).toBe(true);
     expect(sent(store)).toEqual(["v2", "b"]);
     expect(sent(await open())).toEqual(["v2", "b"]);
+  });
+
+  describe("and none for the links alone", () => {
+    /** Cases with their own request are longer in the new form. */
+    const begin = () => {
+      const own = oldSuite("o", ...Array.from({ length: 60 }, (_, i) => req(`x${i}`)));
+      data.set(COLLECTIONS_KEY, JSON.stringify(cols(req("a"))));
+      data.set(SUITES_KEY, JSON.stringify([oldSuite("s", req("a")), { ...own, cases: own.cases.map((c) => ({ ...c, sourceRequestId: undefined })) }]));
+      room = [...data.values()].join("").length + 20;
+      return data.get(SUITES_KEY);
+    };
+    const edit = (store: { update: typeof libraryStore.update }, onlyIfStored = false) => store.update((now) => ({ ...now, collections: updateRequest(now.collections, req("a", "b")) }), { onlyIfStored }).stored;
+
+    it.each([
+      ["", false],
+      [", also while an edit of a suite waits", true],
+    ])("refuses an edit of a request, and stores both once there is room%s", async (_, suiteWaits) => {
+      const text = begin();
+      const store = await open();
+      if (suiteWaits) expect(store.update((now) => ({ ...now, suites: now.suites.map((s) => ({ ...s, name: `${s.name}!` })) })).stored).toBe(false);
+      expect(edit(store)).toBe(false);
+      expect(store.store("collections")).toBe(false);
+      expect(sent(store)[0]).toBe("b");
+      expect(data.get(SUITES_KEY)).toBe(text);
+      // A restart now loses the edit, and says so before. It does not turn the old version into the case's own.
+      const copy = new Map(data);
+      const next = await open();
+      expect(sent(next)[0]).toBe("a");
+      expect(next.get().suites[0].cases[0].request).toEqual({ kind: "linked", requestId: "a", overrides: {} });
+      expect(new Map(data)).toEqual(copy);
+    });
+
+    it("stores the links and the edit with the next try that fits", async () => {
+      begin();
+      const store = await open();
+      expect(edit(store, true)).toBe(false);
+      expect(sent(store)[0]).toBe("a");
+      expect(edit(store)).toBe(false);
+      room = Infinity;
+      expect(store.store("collections")).toBe(true);
+      const next = await open();
+      expect(sent(next)[0]).toBe("b");
+      expect(next.get().suites[0].cases[0].request).toEqual({ kind: "linked", requestId: "a", overrides: {} });
+    });
+
+    it("keeps the old text while no request changes", async () => {
+      const text = begin();
+      const store = await open();
+      room = Infinity;
+      expect(store.store("collections")).toBe(true);
+      expect(data.get(SUITES_KEY)).toBe(text);
+    });
   });
 });
 

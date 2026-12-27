@@ -131,8 +131,17 @@ const countCases = (suites: unknown): number => (Array.isArray(suites) ? suites.
 
 const hasOldCases = (stored: unknown): boolean => Array.isArray(stored) && stored.some((s) => Array.isArray(s?.cases) && s.cases.some((c: { request?: unknown } | null) => !!c?.request && !isCaseRequest(c.request)));
 
-/** The suites as this start read them, when their new form could not be stored. The old text says the same, so it stays. */
-let sameAsOldText: SavedSuite[] | null = null;
+/** The old text that is still in storage because its new form did not fit beside it, and the suites this start read from it. */
+let unlinked: { text: string; suites: SavedSuite[] } | null = null;
+const holdsUnlinked = () => unlinked !== null && readText(SUITES_KEY) === unlinked.text;
+
+let restored: string[] = [];
+/** The names of the cases that this start could not read and took from the old text, once. An edit made after the first start is not in them. */
+export function takeRestoredCases(): string[] {
+  const names = restored;
+  restored = [];
+  return names;
+}
 
 /**
  * The first start with suites in the old form stores them in the new one. It keeps the old text until a later start has read the
@@ -141,6 +150,8 @@ let sameAsOldText: SavedSuite[] | null = null;
 export function loadSuites(find: FindRequest): SavedSuite[] {
   const stored = load<unknown>(SUITES_KEY, null);
   const suites = cleanSuites(stored, find);
+  unlinked = null;
+  restored = [];
   if (!hasOldCases(stored)) {
     if (readText(OLD_SUITES_KEY) === null) return suites;
     if (countCases(stored) === countCases(suites)) {
@@ -149,24 +160,28 @@ export function loadSuites(find: FindRequest): SavedSuite[] {
     }
     const old = cleanSuites(load<unknown>(OLD_SUITES_KEY, []), find);
     // Per suite: a copy of a suite has the same case ids.
-    return Array.isArray(stored) ? stored.flatMap((s) => cleanSuites([s], find, old.find((o) => o.id === s?.id)?.cases)) : old;
+    const back = Array.isArray(stored) ? stored.flatMap((s) => cleanSuites([s], find, old.find((o) => o.id === s?.id)?.cases)) : old;
+    const read = new Set(suites.flatMap((s) => s.cases.map((c) => `${s.id}\n${c.id}`)));
+    restored = back.flatMap((s) => s.cases.filter((c) => !read.has(`${s.id}\n${c.id}`)).map((c) => c.name));
+    return back;
   }
-  if (!putBackText(OLD_SUITES_KEY, readText(SUITES_KEY)) || !saveSuites(suites)) {
+  const text = readText(SUITES_KEY)!;
+  if (!putBackText(OLD_SUITES_KEY, text) || !saveSuites(suites)) {
     putBackText(OLD_SUITES_KEY, null);
-    sameAsOldText = suites;
+    unlinked = { text, suites };
   }
   return suites;
 }
 
-/** Before a change of the saved requests: read against the changed ones, the old text would no longer say the same. */
-export function storeLinks(suites: SavedSuite[]): void {
-  if (suites !== sameAsOldText) return;
-  sameAsOldText = null;
-  if (!saveSuites(suites)) sameAsOldText = suites;
-}
+/**
+ * Before changed requests are stored: read against those, the old text would give each case its old request back for good.
+ * False when the links do not fit. The requests must then not be stored either.
+ */
+export const storeLinks = (suites: SavedSuite[]): boolean => !holdsUnlinked() || writeSuites(suites);
 
 /** Leaves out CSV data that is too large. Returns false when storage refused the value. */
-export function saveSuites(suites: SavedSuite[]): boolean {
-  if (suites === sameAsOldText) return true;
+export const saveSuites = (suites: SavedSuite[]): boolean => (suites === unlinked?.suites && holdsUnlinked()) || writeSuites(suites);
+
+function writeSuites(suites: SavedSuite[]): boolean {
   return save(SUITES_KEY, suites.map((s) => (s.data && s.data.text.length > MAX_SAVED_CSV ? { ...s, data: undefined } : s)));
 }
