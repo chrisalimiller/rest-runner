@@ -42,6 +42,7 @@ export const DEFAULT_VISIBLE_CHILDREN = 50;
 export const FILTER_MATCH_LIMIT = 100;
 export const MAX_OBJECT_FIELDS = 12;
 export const MAX_TABLE_COLUMNS = 6;
+export const SECRET_NAME_REASON = "This name holds a secret, so it cannot be added.";
 
 // ---- Call order & replacement -----------------------------------------------
 
@@ -95,6 +96,8 @@ export interface AnswerRow {
   used: boolean;
   /** Number of child entries (for objects/arrays). */
   childCount: number;
+  /** The name, or one on the way to it, holds a known secret: shown masked, never added. */
+  secret?: boolean;
 }
 
 export interface AnswerMoreRow {
@@ -187,12 +190,6 @@ function containerPreview(v: unknown, kind: "object" | "array"): string {
   return n === 1 ? "{1 field}" : `{${n.toLocaleString("en-US")} fields}`;
 }
 
-function childEntries(v: unknown): [string | number, unknown][] {
-  if (Array.isArray(v)) return v.map((item, i) => [i, item]);
-  if (v !== null && typeof v === "object") return Object.entries(v as Record<string, unknown>);
-  return [];
-}
-
 /**
  * Produces the currently visible rows of a parsed JSON answer.
  * Only walks open containers (lazy) and windows long containers to `shownCounts` (default 50),
@@ -205,9 +202,10 @@ export function visibleAnswerRows(
   shownCounts: ReadonlyMap<string, number>,
   filter: string,
   mask: (s: string) => string = (s) => s,
+  matchLimit = FILTER_MATCH_LIMIT,
 ): { items: AnswerListItem[]; truncatedFilter: boolean } {
   const q = filter.trim().toLowerCase();
-  if (q !== "") return filterAnswerRows(value, usedPaths, q, mask);
+  if (q !== "") return filterAnswerRows(value, usedPaths, q, mask, matchLimit);
 
   const items: AnswerListItem[] = [];
   const rootKind = nodeKind(value);
@@ -296,14 +294,18 @@ function pushChildren(
   for (let i = 0; i < shown; i++) {
     const k = keys[i];
     const val = obj[k];
-    const safe = keyIsPathSafe(k);
-    const path = safe ? childPath(parentPath, k) : `${parentPath}.<unsafe:${i}>`;
+    // A name that holds a secret is shown masked and goes no further: not into the page, the tool or the DOM.
+    const written = childPath(parentPath, k);
+    const secret = mask(k) !== k || mask(written) !== written;
+    const safe = !secret && keyIsPathSafe(k);
+    const path = safe ? written : `${parentPath}.<${secret ? "secret" : "unsafe"}:${i}>`;
     const kind = nodeKind(val);
     const count = kind === "array" ? (val as unknown[]).length : kind === "object" ? Object.keys(val as Record<string, unknown>).length : 0;
     const open = safe && kind !== "primitive" && expanded.has(path);
     items.push({
       path,
-      key: k,
+      key: mask(k),
+      ...(secret ? { secret } : {}),
       depth,
       kind,
       preview: kind === "primitive" ? previewPrimitive(val, mask) : containerPreview(val, kind),
@@ -320,76 +322,81 @@ function pushChildren(
   }
 }
 
-/** Bounded breadth-first search for filter text so filtering a 1 MB answer stays instant. */
+interface Visit {
+  val: unknown;
+  path: string;
+  /** The path as it is shown and searched. */
+  label: string;
+  pickable: boolean;
+  /** A name above this one matched, so everything under it does. */
+  under: boolean;
+}
+
+/**
+ * Searches the whole answer, nearest first, and stops only at `matchLimit` matches. A value is searched in full, not by
+ * its shortened preview, and names and values are searched as they are shown, so typing a secret finds nothing.
+ */
 function filterAnswerRows(
   value: unknown,
   usedPaths: ReadonlySet<string>,
   q: string,
   mask: (s: string) => string,
+  matchLimit: number,
 ): { items: AnswerListItem[]; truncatedFilter: boolean } {
   const items: AnswerListItem[] = [];
-  let truncatedFilter = false;
-  const maxVisited = 20_000;
-  let visited = 0;
-  const queue: { val: unknown; path: string; key: string; depth: number }[] = [];
-
+  const has = (text: string) => text.toLowerCase().includes(q);
+  const queue: Visit[] = [];
   const rootKind = nodeKind(value);
-  if (rootKind === "object") {
-    for (const [k, v] of childEntries(value)) {
-      if (typeof k === "string" && keyIsPathSafe(k)) {
-        queue.push({ val: v, path: childPath("$", k), key: k, depth: 0 });
-      }
-    }
-  } else if (rootKind === "array") {
-    queue.push({ val: value, path: "$", key: "items", depth: 0 });
-  } else {
-    queue.push({ val: value, path: "$", key: "value", depth: 0 });
-  }
 
-  let head = 0;
-  while (head < queue.length) {
-    if (items.length >= FILTER_MATCH_LIMIT || visited >= maxVisited) {
-      truncatedFilter = true;
-      break;
+  const children = (of: Visit) => {
+    const { val } = of;
+    if (Array.isArray(val)) {
+      for (let i = 0; i < val.length; i++) {
+        queue.push({ val: val[i], path: `${of.path}[${i}]`, label: `${of.label}[${i}]`, pickable: of.pickable, under: of.under });
+      }
+      return;
     }
-    const cur = queue[head++];
-    visited++;
+    let i = 0;
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      const safe = keyIsPathSafe(k);
+      queue.push({ val: v, path: safe ? childPath(of.path, k) : `${of.path}.<unsafe:${i}>`, label: of.label ? `${of.label}.${k}` : k, pickable: of.pickable && safe, under: of.under });
+      i++;
+    }
+  };
+
+  const root: Visit = { val: value, path: "$", label: "", pickable: true, under: false };
+  if (rootKind === "object") children(root);
+  else queue.push({ ...root, label: rootKind === "array" ? "items" : "value" });
+
+  for (let head = 0; head < queue.length; head++) {
+    const cur = queue[head];
     const kind = nodeKind(cur.val);
-    const preview = kind === "primitive" ? previewPrimitive(cur.val, mask) : containerPreview(cur.val, kind);
-    const labelPath = cur.path.replace(/^\$\.?/, "");
-    const hay = `${cur.key} ${labelPath} ${kind === "primitive" ? preview : ""}`.toLowerCase();
-    const count = kind === "array" ? (cur.val as unknown[]).length : kind === "object" ? Object.keys(cur.val as Record<string, unknown>).length : 0;
-    if (hay.includes(q)) {
+    let match = cur.under || has(cur.label) || (kind === "primitive" && has(String(cur.val)));
+    if (!match && kind === "primitive") continue;
+    const secret = mask(cur.label) !== cur.label;
+    const label = secret ? mask(cur.label) : cur.label;
+    // Matched again on the masked text, so no part of a secret narrows the list.
+    match = match && (cur.under || has(label) || (kind === "primitive" && has(mask(String(cur.val)))));
+    if (match) {
+      if (items.length >= matchLimit) return { items, truncatedFilter: true };
       items.push({
-        path: cur.path,
-        key: labelPath || cur.key,
+        path: secret ? `$.<secret:${head}>` : cur.path,
+        key: label,
         depth: 0,
         kind,
-        preview,
-        pickable: true,
+        preview: kind === "primitive" ? previewPrimitive(cur.val, mask) : containerPreview(cur.val, kind),
+        pickable: !secret && cur.pickable,
         expandable: false,
         expanded: false,
-        used: usedPaths.has(cur.path),
-        childCount: count,
+        used: !secret && usedPaths.has(cur.path),
+        childCount: kind === "array" ? (cur.val as unknown[]).length : kind === "object" ? Object.keys(cur.val as object).length : 0,
+        ...(secret ? { secret } : {}),
       });
     }
-    if (kind === "object" && cur.depth < 12) {
-      for (const [k, v] of Object.entries(cur.val as Record<string, unknown>)) {
-        if (!keyIsPathSafe(k)) continue;
-        queue.push({ val: v, path: childPath(cur.path, k), key: k, depth: cur.depth + 1 });
-        if (queue.length > maxVisited) break;
-      }
-    } else if (kind === "array" && cur.depth < 12) {
-      // Sample up to first 50 items of an array while filtering so nested keys are found quickly.
-      const arr = cur.val as unknown[];
-      const cap = Math.min(arr.length, 50);
-      for (let i = 0; i < cap; i++) {
-        queue.push({ val: arr[i], path: childPath(cur.path, i), key: `[${i}]`, depth: cur.depth + 1 });
-        if (queue.length > maxVisited) break;
-      }
-    }
+    // Nothing under a secret name can be added, and its path would hold the secret.
+    if (kind !== "primitive" && !secret) children(rootKind === "array" && cur.path === "$" ? { ...cur, label: "" } : { ...cur, under: cur.under || (cur.label !== "" && has(label)) });
   }
-  return { items, truncatedFilter };
+  return { items, truncatedFilter: false };
 }
 
 // ---- Tracking what is already on the page & missing fields ------------------
@@ -500,12 +507,16 @@ export interface AddAnswerOptions {
   drop?: { kind: "block"; blockId: string } | { kind: "slot"; target: DropTarget } | null;
   /** Live/saved results so values, object children and table columns can be inspected. */
   results: Record<string, CallResult>;
+  /** Masks known secrets: a name it would change is never written into the tool. */
+  mask?: (s: string) => string;
 }
 
 export interface AddAnswerResult {
   tool: Tool;
   blockId: string;
   description: string;
+  /** Said to the person when something with a secret name was left out, or nothing could be added. */
+  note?: string;
 }
 
 function readAt(root: unknown, path: string): unknown {
@@ -517,31 +528,23 @@ function readAt(root: unknown, path: string): unknown {
   }
 }
 
-function scalarFieldsOf(obj: Record<string, unknown>, basePath: string): BlockField[] {
+/** The values of one object that can be fields or columns, up to `max`, and whether a name was left out for holding a secret. */
+function plainFields(obj: Record<string, unknown>, basePath: string, max: number, mask: (s: string) => string): { fields: BlockField[]; secret: boolean } {
   const fields: BlockField[] = [];
+  let secret = false;
   for (const [k, v] of Object.entries(obj)) {
-    if (fields.length >= MAX_OBJECT_FIELDS) break;
-    if (!keyIsPathSafe(k)) continue;
-    if (v !== null && typeof v === "object") continue;
     const p = childPath(basePath, k);
+    if (mask(k) !== k || mask(p) !== p) {
+      secret = true;
+      continue;
+    }
+    if (fields.length >= max || !keyIsPathSafe(k) || (v !== null && typeof v === "object")) continue;
     fields.push({ path: p, label: labelForPath(p), format: guessFormat(v, p) });
   }
-  return fields;
+  return { fields, secret };
 }
 
-function tableColumnsOf(items: unknown[]): BlockField[] {
-  const first = items.find((item) => item !== null && typeof item === "object" && !Array.isArray(item)) as Record<string, unknown> | undefined;
-  if (!first) return [{ path: "$", label: "Value", format: guessFormat(items[0], "$") }];
-  const cols: BlockField[] = [];
-  for (const [k, v] of Object.entries(first)) {
-    if (cols.length >= MAX_TABLE_COLUMNS) break;
-    if (!keyIsPathSafe(k)) continue;
-    if (v !== null && typeof v === "object") continue;
-    const p = childPath("$", k);
-    cols.push({ path: p, label: labelForPath(p), format: guessFormat(v, p) });
-  }
-  return cols.length > 0 ? cols : [{ path: "$", label: "Item", format: "text" }];
-}
+const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 
 function placeNewBlock(tool: Tool, block: ToolBlock, drop: AddAnswerOptions["drop"]): Tool {
   const sections = tool.layout?.sections;
@@ -563,6 +566,10 @@ function placeNewBlock(tool: Tool, block: ToolBlock, drop: AddAnswerOptions["dro
  */
 export function addAnswerField(tool: Tool, pick: AnswerPick, options: AddAnswerOptions): AddAnswerResult {
   const call = tool.calls.find((c) => c.id === pick.callId);
+  const mask = options.mask ?? ((s: string) => s);
+  const refused = (note: string): AddAnswerResult => ({ tool, blockId: "", description: note, note });
+  if (mask(pick.path) !== pick.path) return refused(SECRET_NAME_REASON);
+  const leftOut = (secret: boolean) => (secret ? { note: "Names that hold a secret were left out." } : {});
   const result = options.results[pick.callId];
   const sample = result?.state === "done" ? callBody(result) : undefined;
   const rawValue = sample !== undefined ? readAt(sample, pick.path) : undefined;
@@ -571,7 +578,11 @@ export function addAnswerField(tool: Tool, pick: AnswerPick, options: AddAnswerO
   // 1. Array -> Table block
   if (pick.kind === "array") {
     const arr = Array.isArray(rawValue) ? rawValue : [];
-    const columns = tableColumnsOf(arr);
+    const first = arr.find(isRecord);
+    const found = first ? plainFields(first, "$", MAX_TABLE_COLUMNS, mask) : { fields: [], secret: false };
+    // The whole item as one column would draw the secret name with it.
+    if (found.fields.length === 0 && found.secret) return refused("Not added: the names in these items hold a secret.");
+    const columns: BlockField[] = found.fields.length > 0 ? found.fields : [{ path: "$", label: first ? "Item" : "Value", format: first ? "text" : guessFormat(arr[0], "$") }];
     let nextTool = tool;
     let listId: string | undefined;
     if (call && pick.path !== "$") {
@@ -583,7 +594,7 @@ export function addAnswerField(tool: Tool, pick: AnswerPick, options: AddAnswerO
           path: pick.path,
           name: label,
           size: arr.length,
-          first: arr[0],
+          first: isRecord(arr[0]) ? Object.fromEntries(Object.entries(arr[0]).filter(([k]) => mask(k) === k)) : arr[0],
           children: [],
         });
         nextTool = added.tool;
@@ -597,22 +608,20 @@ export function addAnswerField(tool: Tool, pick: AnswerPick, options: AddAnswerO
       fields: columns,
     });
     const placed = placeNewBlock(nextTool, block, options.drop);
-    return { tool: placed, blockId: block.id, description: `Added table ${label}.` };
+    return { tool: placed, blockId: block.id, description: `Added table ${label}.`, ...leftOut(found.secret) };
   }
 
   // 2. Nested object -> Fields block with its scalar fields
   if (pick.kind === "object") {
-    const fields =
-      rawValue && typeof rawValue === "object" && !Array.isArray(rawValue)
-        ? scalarFieldsOf(rawValue as Record<string, unknown>, pick.path)
-        : [];
+    const { fields, secret } = isRecord(rawValue) ? plainFields(rawValue, pick.path, MAX_OBJECT_FIELDS, mask) : { fields: [], secret: false };
+    if (fields.length === 0 && secret) return refused(`Not added: the names in ${label} hold a secret.`);
     const block = newBlock("fields", 0, {
       title: label,
       callId: pick.callId,
       fields: fields.length > 0 ? fields : [fieldFor(pick.path, sample)],
     });
     const placed = placeNewBlock(tool, block, options.drop);
-    return { tool: placed, blockId: block.id, description: `Added ${label} block.` };
+    return { tool: placed, blockId: block.id, description: `Added ${label} block.`, ...leftOut(secret) };
   }
 
   // 3. Primitive field

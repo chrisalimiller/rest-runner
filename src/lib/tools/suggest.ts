@@ -1,3 +1,4 @@
+import { maskSecrets, storedSecrets } from "../secrets";
 import type { ResponseResult } from "../types";
 import { childPath, guessFormat, humanize, keyIsPathSafe } from "./builder";
 import { parsedBody, responseImage, type ResponseKind } from "./responseValue";
@@ -270,6 +271,12 @@ export function suggestViews(sample: unknown, kind?: ResponseKind): Suggestion[]
   return run(kind === undefined ? shapeOf(sample as ResponseResult) : { kind, value: sample });
 }
 
+function withoutSecretNames(value: unknown, secret: (name: string) => boolean): unknown {
+  if (Array.isArray(value)) return value.map((v) => withoutSecretNames(v, secret));
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (secret(k) ? [] : [[k, withoutSecretNames(v, secret)]])));
+}
+
 export const TOP_SUGGESTIONS = 3;
 
 /**
@@ -279,7 +286,10 @@ export const TOP_SUGGESTIONS = 3;
  */
 export function suggestionsForCall(call: ToolCall, result: CallResult | undefined, prefer?: BlockType): Suggestion[] {
   if (!result || result.state !== "done" || !result.response || call.write || call.pickRow) return [];
-  const all = suggestViews(result.response);
+  // A view saves the names it shows, so it is made from the answer without the names that hold a secret.
+  const secrets = storedSecrets();
+  const shape = shapeOf(result.response);
+  const all = run(secrets.length === 0 ? shape : { ...shape, value: withoutSecretNames(shape.value, (name) => maskSecrets(name, secrets) !== name) });
   const first = prefer ? all.findIndex((s) => s.type === prefer) : -1;
   const ordered = first > 0 ? [all[first], ...all.slice(0, first), ...all.slice(first + 1)] : all;
   return ordered.slice(0, TOP_SUGGESTIONS);

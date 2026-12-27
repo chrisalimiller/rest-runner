@@ -6,9 +6,11 @@ import { addCall, callGroups, removeCall } from "../../lib/tools/builder";
 import {
   classifyAnswer,
   DEFAULT_VISIBLE_CHILDREN,
+  FILTER_MATCH_LIMIT,
   missingFieldRefs,
   moveCall,
   replaceCallRequest,
+  SECRET_NAME_REASON,
   usedPathsByCall,
   visibleAnswerRows,
   type AnswerPick,
@@ -290,11 +292,14 @@ function CallAnswersSection({
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [shownCounts, setShownCounts] = useState<ReadonlyMap<string, number>>(() => new Map());
   const [rawView, setRawView] = useState(false);
+  // "Show more matches" holds only for the text it was pressed on.
+  const [wider, setWider] = useState({ filter: "", limit: FILTER_MATCH_LIMIT });
+  const matchLimit = wider.filter === filter ? wider.limit : FILTER_MATCH_LIMIT;
 
   const visible = useMemo(() => {
     if (parsed.kind !== "json") return null;
-    return visibleAnswerRows(parsed.value, usedPaths, expanded, shownCounts, filter, mask);
-  }, [parsed, usedPaths, expanded, shownCounts, filter, mask]);
+    return visibleAnswerRows(parsed.value, usedPaths, expanded, shownCounts, filter, mask, matchLimit);
+  }, [parsed, usedPaths, expanded, shownCounts, filter, mask, matchLimit]);
 
   const toggleExpand = (path: string) => {
     setExpanded((cur) => {
@@ -313,7 +318,7 @@ function CallAnswersSection({
     });
   };
 
-  const hasSuggestions = !!def && !call.write && suggestionsForCall(call, result).length > 0;
+  const hasSuggestions = useMemo(() => !!def && !call.write && suggestionsForCall(call, result).length > 0, [def, call, result]);
   const menuItems: MenuItem[] = [
     { label: "Call settings…", onSelect: () => onCallSettings(call.id) },
     ...(parsed.kind === "json" && result?.response
@@ -471,6 +476,7 @@ function CallAnswersSection({
                   <ValuePicker
                     answer={result.response}
                     mask={mask}
+                    blocked={(path) => (mask(path) !== path ? SECRET_NAME_REASON : null)}
                     use={{
                       use: "page",
                       add: (picked) => onAddField({ callId: call.id, path: picked.path, kind: "primitive" }),
@@ -500,7 +506,12 @@ function CallAnswersSection({
                     );
                   })}
                   {visible.truncatedFilter && (
-                    <li className="muted small answers-truncated">Showing first matches. Narrow the filter to see more.</li>
+                    <li className="muted small answers-truncated">
+                      <span role="status">Showing the first {matchLimit.toLocaleString("en-US")} matches.</span>{" "}
+                      <button type="button" className="link-btn small" onClick={() => setWider({ filter, limit: matchLimit + FILTER_MATCH_LIMIT })}>
+                        Show more matches
+                      </button>
+                    </li>
                   )}
                 </ul>
               )}
@@ -511,12 +522,12 @@ function CallAnswersSection({
             <div className="answers-missing-group" role="status">
               {missingFields.map((ref) => (
                 <div key={`${ref.blockId}:${ref.fieldIndex}`} className="answers-missing-row small">
-                  <code className="mono">{ref.path.replace(/^\$\.?/, "")}</code>
+                  <code className="mono">{mask(ref.path.replace(/^\$\.?/, ""))}</code>
                   <span className="tone-warn">not in this answer</span>
                   <button
                     type="button"
                     className="link-btn small"
-                    aria-label={`Remove missing field ${ref.label} from ${ref.blockTitle}`}
+                    aria-label={`Remove missing field ${mask(ref.label)} from ${mask(ref.blockTitle)}`}
                     onClick={() => onRemoveMissingField(ref)}
                   >
                     Remove
@@ -542,8 +553,9 @@ function FieldItemRow({
   onToggleExpand: () => void;
   onAdd: () => void;
 }) {
-  const actionHint =
-    row.kind === "array"
+  const actionHint = row.secret
+    ? `${row.key} from ${call.name}. ${SECRET_NAME_REASON}`
+    : row.kind === "array"
       ? `Add ${row.key} as a table from ${call.name}`
       : row.kind === "object"
         ? `Add ${row.key} as a fields block from ${call.name}`
@@ -575,7 +587,7 @@ function FieldItemRow({
         data-answer-path={row.path}
         data-answer-kind={row.kind}
         aria-label={actionHint}
-        title={row.pickable ? `${actionHint}. Click, press Enter, or drag onto the page.` : "This field name cannot be written as a path."}
+        title={row.pickable ? `${actionHint}. Click, press Enter, or drag onto the page.` : row.secret ? SECRET_NAME_REASON : "This field name cannot be written as a path."}
         onClick={onAdd}
         onDragStart={(e) => {
           if (!row.pickable) return;
@@ -588,7 +600,9 @@ function FieldItemRow({
           <GripIcon size={12} />
         </span>
         <code className="answers-key mono">{row.key}</code>
-        {row.used ? (
+        {row.secret ? (
+          <span className="answers-on-page">secret name</span>
+        ) : row.used ? (
           <span className="answers-on-page">on page</span>
         ) : (
           <code className={`answers-val mono kind-${row.kind}`}>{row.preview}</code>
