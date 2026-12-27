@@ -398,14 +398,14 @@ it("matches the Runs lists, Undo notices and previous passes after each action a
 function rerunFixture(kind: RunKind, mode: string, n: number) {
   const isCsv = kind === "csv";
   const isLookup = kind === "lookup";
-  const template = isCsv || isLookup ? "/{{row}}" : "";
+  const template = isCsv || isLookup || mode === "masked environment" ? "/{{row}}" : "";
   const old = request("original" + template);
   const live = request("edited" + template);
   const deleted = mode === "deleted" || mode === "masked copy" || mode === "missing dependency";
   const masked = mode === "masked copy";
   const withhold = mode === "restore" || mode === "missing value" || mode === "masked environment" || mode === "partial";
   const available = mode === "restore" || mode === "masked environment";
-  const value = mode === "masked environment" ? SECRET_MASK : "restored";
+  const value = mode === "masked environment" ? `prefix-${SECRET_MASK}` : "restored";
   const badRow = n - 1;
   const rows: RunEntry[] = Array.from({ length: n }, (_, index): RunEntry => ({
     index,
@@ -460,7 +460,7 @@ async function checkRerun(kind: RunKind, mode: string, n: number) {
   await appendPieces({ ...write, whole: true });
   const saved = (await readRun("source"))!;
   const plan = planRerun(saved, libraryStore.get(), [environment], environment.id);
-  const disabled = mode === "masked copy" ||
+  const disabled = mode === "masked copy" || mode === "masked environment" ||
     (mode === "missing dependency" && (kind === "flow" || kind === "lookup")) ||
     (mode === "missing value" && withhold && !available && (kind === "lookup" || kind === "csv"));
   // Each enabled job runs through preparation, scripts/engine and history, with only the HTTP transport replaced.
@@ -483,7 +483,7 @@ async function checkRerun(kind: RunKind, mode: string, n: number) {
   };
   expect(plan.canRun, `re-run availability (${plan.disabledReason ?? plan.label}) ${JSON.stringify(saved.run.summary.environment)}`).toBe(!disabled);
   if (disabled) {
-    expect(plan.disabledReason, "disabled reason").toMatch(/missing|deleted|masked|needs|not kept/i);
+    expect(plan.disabledReason, "disabled reason").toMatch(/missing|deleted|masked|needs|not kept|no value/i);
     expect(plan.buildJob).toBeUndefined();
     return;
   }
@@ -527,15 +527,17 @@ it("keeps a pinned run older than 30 days available with no earlier pass to comp
   await replay([{ op: "save" }, { op: "pin" }, { op: "close", ms: 30 * DAY + 1 }]);
 });
 
+// A refused write during close leaves the deleted run intact.
 knownFailure("loses a pending delete when the close journal cannot be written", async () => {
   await replay([{ op: "save" }, { op: "delete" }, { op: "close full" }]);
 });
 
+// A clock rewind within the eight-second Undo window does not warrant a new storage sequence.
 knownFailure("Clear after a clock rewind deletes a run saved after Clear on reopening", async () => {
   await replay([{ op: "save" }, { op: "clear" }, { op: "save", ms: -1 }, { op: "close" }]);
 });
 
-knownFailure.each(["csv", "lookup"] as const)("%s re-run sends the mask when a live environment value is itself a mask", async (kind) => {
+it.each(KINDS)("%s re-run treats a live replacement containing a mask as missing", async (kind) => {
   setupStorage();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(START + DAY);
