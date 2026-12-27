@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { currentMasker, storedSecrets } from "../../lib/secrets";
+import { sentCredentials } from "../../lib/redactStorage";
+import { currentMasker, maskSecrets, storedSecrets } from "../../lib/secrets";
 import { resultsOf, subscribeResults } from "../../lib/sheet/results";
 import { columnsOf, sheetState, subscribeSheets, type SheetState } from "../../lib/sheet/sheetStore";
 
@@ -17,6 +18,12 @@ export function useRowCount(requestId: string): number | null {
 export function useRowColumns(requestId: string): readonly string[] | undefined {
   const columns = useSyncExternalStore(subscribeSheets, () => columnsOf(requestId));
   return useMemo(() => columns?.map((c) => c.name), [columns]);
+}
+
+/** Also masks the credentials in `sent`, such as a key that was typed straight into Auth. */
+export function maskWith(mask: (text: string) => string, sent: unknown): (text: string) => string {
+  const credentials = sentCredentials(sent);
+  return credentials.length ? (text) => maskSecrets(mask(text), credentials) : mask;
 }
 
 /** The same function until a secret changes. */

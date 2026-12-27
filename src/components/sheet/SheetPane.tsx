@@ -14,7 +14,7 @@ import { stop } from "../../lib/runs/registry";
 import { startRun } from "../../lib/runs/startRun";
 import { saveTextFile } from "../../lib/saveFile";
 import type { ScriptExportInput } from "../../lib/scriptExport";
-import { maskSecrets, storedSecrets } from "../../lib/secrets";
+import { maskSecrets, SECRET_MASK, storedSecrets } from "../../lib/secrets";
 import { hasFilters, NO_FILTERS, type LastRunFilter } from "../../lib/rowSelection";
 import { pickFromResults, resultsOf, rowAnswer, type RowResult } from "../../lib/sheet/results";
 import { addColumn, addRows, cellOf, columnNameProblem, deleteColumn, deleteRows, emptySheet, renameColumn, rowOf, setColumnSaved, sizeNote, textOf, withColumns, withheldRows, type RowId, type Sheet } from "../../lib/sheet/sheet";
@@ -44,7 +44,7 @@ import { OptionsDialog } from "./OptionsDialog";
 import { OwnPanel, RowPanel, type Picks } from "./RowPanel";
 import { SheetGrid, type GridHandle } from "./SheetGrid";
 import type { RowFile } from "./useRowFile";
-import { useMask, useResults, useRowHeight, useSheetState } from "./useSheet";
+import { maskWith, useMask, useResults, useRowHeight, useSheetState } from "./useSheet";
 import "./sheet.css";
 
 interface Props {
@@ -128,7 +128,8 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
   const results = useResults(id);
   const run = useRun("csv", csvItem(id));
   const running = !!run?.running;
-  const mask = useMask();
+  const known = useMask();
+  const mask = useMemo(() => maskWith(known, def), [known, def]);
   const rowHeight = useRowHeight();
   const certificates = useCertificates();
   const grid = useRef<GridHandle>(null);
@@ -284,8 +285,10 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
   const secrets = usableSecrets([...(run?.view.secrets ?? []), ...storedSecrets()]);
   const ruleFor = (path: string) => sheet.captures.find((r) => r.path.trim() === path);
   const addRule = (rule: CaptureRule) => {
-    if (running) run!.view.addColumn(rule);
-    void pickFromResults(id, rule, running ? run!.id : undefined).catch((e) => setProblem(`The column could not be filled from the saved answers: ${e instanceof Error ? e.message : String(e)}`));
+    // A run of this session adds it itself, once it is saved. Older ones are saved already.
+    const mine = run && !run.removed ? run : undefined;
+    if (mine && !mine.view.rules.some((r) => r.id === rule.id)) mine.view.addColumn(rule);
+    void pickFromResults(id, rule, mine?.id).catch((e) => setProblem(`The column could not be filled from the saved answers: ${e instanceof Error ? e.message : String(e)}`));
   };
   const pickValue = ({ path, suggestedName }: PickedValue) => {
     const known = ruleFor(path);
@@ -296,7 +299,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
   const forPicks: Picks = {
     add: pickValue,
     blocked: (path) => {
-      if (maskSecrets(path, secrets) !== path) return "A name on the way to this value is a secret, so it cannot be a column.";
+      if (path.includes(SECRET_MASK) || maskSecrets(path, secrets) !== path) return "A name on the way to this value is a secret, so it cannot be a column.";
       if (picks.some((c) => c.path === path)) return "This is already a column.";
       return !ruleFor(path) && sheet.captures.length >= MAX_CAPTURE_RULES ? `There are ${MAX_CAPTURE_RULES} columns, which is the most.` : null;
     },

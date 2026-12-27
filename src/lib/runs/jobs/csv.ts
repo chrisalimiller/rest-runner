@@ -10,7 +10,7 @@ import { buildRun, savedEntry, type RunInput } from "../../run";
 import { captureRunEnvironment, captureRunValues, type RunEnvironment } from "../../runEnvironment";
 import { csvListings } from "../../runStore";
 import { storedSecrets } from "../../secrets";
-import { cellsById, type RowSink } from "../../sheet/results";
+import { cellsById, wholeAnswers, type RowSink } from "../../sheet/results";
 import type { Vars } from "../../template";
 import type { RequestDef } from "../../types";
 import { csvRecord, itemKey, type RunCounts } from "../record";
@@ -112,7 +112,7 @@ export function csvJob(plan: CsvPlan, env: Environment | null, scriptVars: Vars)
       const saveColumn = (rule: CaptureRule) => {
         saving = saving.then(async () => {
           try {
-            const cells = await addRunColumn(id, rule, new Map(plan.sink ? [] : results.map((r) => [r.index, r.outcome])));
+            const cells = await addRunColumn(id, rule, plan.sink ? wholeAnswers(id) : new Map(results.map((r) => [r.index, r.outcome])));
             plan.sink?.column(id, rule.id, cells);
           } catch (e) {
             live.saveError = `The column shows here but could not be added to the saved run: ${messageOf(e)}`;
@@ -167,7 +167,7 @@ export function csvJob(plan: CsvPlan, env: Environment | null, scriptVars: Vars)
           if (plan.sink) {
             const picked = waiting ?? [];
             const late = evaluateCaptures(compileCaptureRules(picked), r.outcome.ok ? r.outcome.response : null, live.secrets);
-            plan.sink.add(id, entry, { ...cellsById(plan.rules, entry.captures), ...cellsById(picked, late) });
+            plan.sink.add(id, entry, { ...cellsById(plan.rules, entry.captures), ...cellsById(picked, late) }, r.outcome);
           }
           writer.add({ key: itemKey.row(r.index), item: entry }, { ...counts });
           show(now);

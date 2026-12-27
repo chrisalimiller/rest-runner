@@ -7,6 +7,7 @@ import type { PreparedRequest, RequestDef, SendOutcome } from "../../lib/types";
 import type { PickedValue } from "../picker/jsonText";
 import { ValuePicker } from "../picker/ValuePicker";
 import { CloseIcon } from "../shell/Icons";
+import { maskWith } from "./useSheet";
 
 /** How a value of an answer becomes a column. */
 export interface Picks {
@@ -113,6 +114,7 @@ interface Shared extends Pick<FrameProps, "waits" | "onSend" | "onClose"> {
 function WouldSend({ def, vars, mask }: Pick<Shared, "def" | "vars" | "mask">) {
   const request = prepareRequest(def, vars());
   if (request.error) return <p className="rs-no-answer">It cannot be sent: {mask(request.error)}</p>;
+  mask = maskWith(mask, [def, request]);
   return (
     <>
       <Sent request={request} mask={mask} />
@@ -140,7 +142,8 @@ export function RowPanel({ number, result, onDetails, ...shared }: Shared & { nu
 }
 
 export function OwnPanel({ outcome, onDetails, ...shared }: Shared & { outcome: SendOutcome | null; onDetails: () => void }) {
-  const { def, vars, picks, mask, ...frame } = shared;
+  const { def, vars, picks, mask: known, ...frame } = shared;
+  const mask = outcome ? maskWith(known, [def, outcome.request]) : known;
   return (
     <Frame
       {...frame}

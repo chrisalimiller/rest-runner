@@ -3,6 +3,7 @@ import { durationOf, statusLabel, type RunEntry } from "../run";
 import { itemKey } from "../runs/record";
 import { addRunColumn, readRunItem, type SavedRun } from "../runs/runStore";
 import type { Vars } from "../template";
+import type { SendOutcome } from "../types";
 import { cellOf, type RowId, type Sheet, type SheetRow } from "./sheet";
 
 /** The last result of each row, by row id. A result has no answer: that is held until it is stored, and read from the run after that. */
@@ -36,6 +37,9 @@ const shown = new Map<string, Results>();
 const coming = new Map<string, Map<RowId, RowResult>>();
 /** Answers that no run has stored yet, by run and item. */
 const answers = new Map<string, Map<string, RunEntry>>();
+/** Answers that are too long to be stored in full. The last ones stay here whole, so that their values can still be picked. */
+const whole = new Map<string, { runId: string; index: number; outcome: SendOutcome; size: number }>();
+const WHOLE_CHARS = 32 * 1024 * 1024;
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -66,6 +70,20 @@ function whyFailed({ outcome, sent, notes }: RunEntry): string {
 /** What the last column says. */
 export const verdictOf = (result: RowResult): string => (result.failed ? (result.why ?? "Failed") : "Passed");
 
+function keepWhole(runId: string, entry: RunEntry, outcome: SendOutcome): void {
+  if (!outcome.ok || !entry.outcome.ok || outcome.response.body.length <= entry.outcome.response.body.length) return;
+  whole.set(`${runId} ${entry.index}`, { runId, index: entry.index, outcome, size: outcome.response.body.length });
+  let size = [...whole.values()].reduce((sum, kept) => sum + kept.size, 0);
+  for (const [key, kept] of whole) {
+    if (size <= WHOLE_CHARS) break;
+    whole.delete(key);
+    size -= kept.size;
+  }
+}
+
+/** The answers of a run that were too long to store, by row. */
+export const wholeAnswers = (runId: string): Map<number, SendOutcome> => new Map([...whole.values()].filter((kept) => kept.runId === runId).map((kept) => [kept.index, kept.outcome]));
+
 /** The row has other values now than the ones that were sent. */
 export function isEdited({ vars, withheld }: RowResult, sheet: Sheet, row: SheetRow): boolean {
   return sheet.columns.some(({ name }, i) => Object.hasOwn(vars, name) && !withheld?.includes(name) && vars[name] !== cellOf(row, i));
@@ -90,7 +108,8 @@ export function rowResult(runId: string, entry: RunEntry, cells: RowResult["cell
 
 /** What a run of rows reports to. */
 export interface RowSink {
-  add(runId: string, entry: RunEntry, cells: RowResult["cells"]): void;
+  /** `outcome` as it came: the one in `entry` is what the run stores. */
+  add(runId: string, entry: RunEntry, cells: RowResult["cells"], outcome: SendOutcome): void;
   /** The run stored these items, so their answers can go. */
   stored(runId: string, keys: readonly string[]): void;
   /** Values of a column that was added to the stored run. */
@@ -106,7 +125,8 @@ export function sinkFor(requestId: string): RowSink {
     timer ??= setTimeout(show, SHOW_MS);
   };
   return {
-    add(runId, entry, cells) {
+    add(runId, entry, cells, outcome) {
+      keepWhole(runId, entry, outcome);
       if (!answers.has(runId)) answers.set(runId, new Map());
       answers.get(runId)!.set(itemKey.row(entry.index), entry);
       put(rowResult(runId, entry, cells));
@@ -131,7 +151,9 @@ export function sinkFor(requestId: string): RowSink {
 /** The whole result of a row with its answer, or undefined when its run is gone. */
 export async function rowAnswer(result: Pick<RowResult, "runId" | "index">): Promise<RunEntry | undefined> {
   const key = itemKey.row(result.index);
-  return answers.get(result.runId)?.get(key) ?? ((await readRunItem(result.runId, key)) as RunEntry | undefined);
+  const entry = answers.get(result.runId)?.get(key) ?? ((await readRunItem(result.runId, key)) as RunEntry | undefined);
+  const kept = whole.get(`${result.runId} ${result.index}`)?.outcome;
+  return entry?.outcome.ok && kept?.ok ? { ...entry, outcome: { ...entry.outcome, response: kept.response } } : entry;
 }
 
 /**
@@ -142,7 +164,7 @@ export async function pickFromResults(requestId: string, rule: CaptureRule, exce
   const [clean] = cleanCaptureRules([rule]);
   if (!clean) return;
   const runs = new Set([...resultsOf(requestId).values()].map((r) => r.runId));
-  for (const runId of runs) if (runId !== except) sinkFor(requestId).column(runId, clean.id, await addRunColumn(runId, clean, new Map()));
+  for (const runId of runs) if (runId !== except) sinkFor(requestId).column(runId, clean.id, await addRunColumn(runId, clean, wholeAnswers(runId)));
 }
 
 /** Shows the rows of a saved run, for a request that has no results yet in this session. */
@@ -164,4 +186,5 @@ export function resetResultsForTests(): void {
   shown.clear();
   coming.clear();
   answers.clear();
+  whole.clear();
 }

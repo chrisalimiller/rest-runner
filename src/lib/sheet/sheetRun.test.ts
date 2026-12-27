@@ -204,11 +204,18 @@ describe("a run", () => {
   });
 });
 
-it("a column picked from an answer that was cut when it was saved says so, instead of a wrong value", async () => {
+it("an answer that is cut when it is saved stays whole until the app closes, and then says so instead of a wrong value", async () => {
   server.size = 1024 * 1024;
-  await run(people(), [id(1)]);
+  const runId = await run(people(), [id(1)]);
   await pickFromResults("r", { id: "late", label: "Id", path: "$.id" });
-  expect(resultsOf("r").get(id(1))!.cells.late).toMatchObject({ status: "too-large" });
+  expect(resultsOf("r").get(id(1))!.cells.late).toEqual({ status: "ok", value: "id of /ann" });
+  const { outcome } = (await rowAnswer(resultsOf("r").get(id(1))!))!;
+  expect(outcome.ok && outcome.response.body.length).toBeGreaterThan(1024 * 1024);
+
+  resetResultsForTests();
+  showSavedRun("r", (await readRun(runId))!);
+  await pickFromResults("r", { id: "later", label: "Id", path: "$.id" });
+  expect(resultsOf("r").get(id(1))!.cells).toMatchObject({ late: { status: "ok", value: "id of /ann" }, later: { status: "too-large" } });
 });
 
 describe("Compare", () => {

@@ -305,7 +305,8 @@ async function check(seed: number, reached: Record<string, number>): Promise<voi
       plan.ids.forEach((id, i) => {
         const failed = pick(2) === 0;
         results.set(id, failed);
-        sink.add(`run${step}`, { index: plan.indices[i], rowId: id, vars: plan.rows[i], failed, notes: [], outcome: { ok: false, request: {}, error: "x", durationMs: 1, sentAt: "" } } as unknown as RunEntry, {});
+        const entry = { index: plan.indices[i], rowId: id, vars: plan.rows[i], failed, notes: [], outcome: { ok: false, request: {}, error: "x", durationMs: 1, sentAt: "" } } as unknown as RunEntry;
+        sink.add(`run${step}`, entry, {}, entry.outcome);
       });
       sink.over();
       expect(new Map([...resultsOf(request)].map(([id, r]) => [id, r.failed]))).toEqual(results);
