@@ -3,9 +3,9 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../check";
 import { API, collections, request, saved } from "../data";
 
-const entry = (id: string, url: string, extra = {}) => {
+const entry = (id: string, url: string, sentAt: string, extra = {}) => {
   const def = request(id, url, { name: id, ...extra });
-  return { id, method: "GET", url, def, status: 200, sentAt: new Date().toISOString(), durationMs: 12 };
+  return { id, method: "GET", url, def, status: 200, sentAt, durationMs: 12 };
 };
 
 async function openSidebar(page: Page) {
@@ -15,7 +15,10 @@ async function openSidebar(page: Page) {
 
 test("history rows that differ at the end of a long path look different", async ({ app }) => {
   const base = `${API}/local/organisations/northern-region/customers/orders`;
-  await app.open({ more: { history: [entry("first", `${base}/1001`), entry("second", `${base}/1002`)] } });
+  await app.open({ more: { history: [
+    entry("first", `${base}/1001`, "2026-12-26T10:01:00.000Z"),
+    entry("second", `${base}/1002`, "2026-12-26T10:00:00.000Z"),
+  ] } });
   await openSidebar(app.page);
   await app.root.getByRole("tab", { name: "History", exact: true }).click();
   await app.shot("history-long-paths");
@@ -30,7 +33,7 @@ test("history rows that differ at the end of a long path look different", async 
 const apiKey = { auth: { type: "apikey", key: "api_key", value: "made-up-key-123", addTo: "query" } as const };
 
 test("history masks an API key typed into Auth", async ({ app }) => {
-  await app.open({ more: { history: [entry("keyed", `${API}/local/a?api_key=made-up-key-123`, apiKey)] } });
+  await app.open({ more: { history: [entry("keyed", `${API}/local/a?api_key=made-up-key-123`, "2026-12-26T10:00:00.000Z", apiKey)] } });
   await openSidebar(app.page);
   await app.root.getByRole("tab", { name: "History", exact: true }).click();
   await app.shot("history-api-key");
