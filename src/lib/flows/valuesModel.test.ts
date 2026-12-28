@@ -368,9 +368,18 @@ describe("random flows model check (keeps, takes, scripts, retries, loops, paral
         const branch2Vars: Vars = { ...vars };
         const ok1 = runStepInModel(b1, {}, branch1Vars);
         const ok2 = runStepInModel(b2, {}, branch2Vars);
-        // Branch 1 finishes before branch 2 (enforced by waitForB1), so branch 2 wins on merge.
-        Object.assign(vars, branch1Vars);
-        Object.assign(vars, branch2Vars);
+        // Branch 1 finishes before branch 2 (enforced by waitForB1); apply each branch's diff in finish order so branch 2 wins on conflicts without clobbering untouched keys.
+        const beforePar: Vars = { ...vars };
+        for (const bVars of [branch1Vars, branch2Vars]) {
+          for (const k of Object.keys(beforePar)) {
+            if (!Object.prototype.hasOwnProperty.call(bVars, k)) delete vars[k];
+          }
+          for (const k of Object.keys(bVars)) {
+            if (!Object.prototype.hasOwnProperty.call(beforePar, k) || beforePar[k] !== bVars[k]) {
+              vars[k] = bVars[k];
+            }
+          }
+        }
         // Join runs only when at least one branch reached it.
         if (ok1 || ok2) {
           const joinBefore = { ...vars };

@@ -497,7 +497,6 @@ describe("Parallel and Join", () => {
         ok: true,
         request: req,
         sentAt: new Date().toISOString(),
-        durationMs: 0,
         response: { status: 200, statusText: "", headers: [["content-type", "application/json"]], body: "{}", sizeBytes: 2, durationMs: 0 },
       } satisfies SendOutcome;
     };
@@ -552,7 +551,6 @@ describe("Parallel and Join", () => {
         ok: true,
         request: req,
         sentAt: new Date().toISOString(),
-        durationMs: 0,
         response: { status: 200, statusText: "", headers: [["content-type", "application/json"]], body: "{}", sizeBytes: 2, durationMs: 0 },
       } satisfies SendOutcome;
     };
@@ -603,7 +601,6 @@ describe("Parallel and Join", () => {
         ok: true,
         request: req,
         sentAt: new Date().toISOString(),
-        durationMs: 0,
         response: { status, statusText: "", headers: [["content-type", "application/json"]], body: JSON.stringify({ attempt: branchACalls }), sizeBytes: 12, durationMs: 0 },
       } satisfies SendOutcome;
     };
@@ -661,7 +658,6 @@ describe("Parallel and Join", () => {
         ok: true,
         request: req,
         sentAt: new Date().toISOString(),
-        durationMs: 0,
         response: { status: 200, statusText: "", headers: [["content-type", "application/json"]], body: "{}", sizeBytes: 2, durationMs: 0 },
       } satisfies SendOutcome;
     };
@@ -707,7 +703,6 @@ describe("Parallel and Join", () => {
         ok: true,
         request: req,
         sentAt: new Date().toISOString(),
-        durationMs: 0,
         response: { status: req.url.endsWith("/a") ? 500 : 200, statusText: "", headers: [["content-type", "application/json"]], body: "{}", sizeBytes: 2, durationMs: 0 },
       } satisfies SendOutcome;
     };
