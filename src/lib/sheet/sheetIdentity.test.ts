@@ -76,6 +76,21 @@ afterEach(async () => {
 });
 
 describe("sheet row identity across delete and reimport", () => {
+  it("keeps an in-flight result when deleting all rows is undone", async () => {
+    editSheet("r", fill(["item"], [["alice"]], null));
+    await sheetsSaved();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    server.gate = () => gate;
+    const sheet = (await openSheet("r"))!;
+    const { job } = sheetRun(sheet, "all", resultsOf("r"), { def: reqDef("r"), env: null, scriptVars: {} });
+    startRun(job!, { ask: false });
+    const imported = await landSheets(new Map(), ["r"]);
+    release();
+    await vi.waitFor(() => view("r").savedRunId ?? expect.fail("not saved yet"));
+    imported.undo(() => true);
+    expect(resultsOf("r").size).toBe(1);
+  });
   it("does not pair unrelated rows after permanent delete, 30-day eviction, and reimport with the same request id", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.now();
