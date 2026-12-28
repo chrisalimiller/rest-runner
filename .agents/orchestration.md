@@ -12,9 +12,9 @@
 ### Spawning
 - Use T3 `delegate_task` for pstack model-routed subagents. Pass the selected entry's `target` object directly, plus the role, isolation, and inherited runtime mode from AGENTS.md. The entry's `vendor` is metadata for judge selection and stays outside the tool call.
 - Use the scenario that matches the step being delegated. This mapping overrides pstack model defaults, global `pstack-models.md`, and the Fable exception. Retry and re-review use the same scenario. Apply the selected effort exactly. An empty `options` object uses the provider default. For Codex use `reasoningEffort`, for Claude Code use `effort`, and for Antigravity use `thought_level` when exposed by the model. Match the provider's exact option key and value.
-- `implementer-tester-alternates` lists optional targets for implementers and testers. Use the scenario target by default. Record an alternate pick and the reason in the trail. If the alternate's work fails review, use the scenario target for the fix round.
+- Rotate through the implementation targets in order across all implementer scenarios. Keep a separate rotation for PR review and another for large-blast-radius verification. Start each rotation at its first entry and advance on each dispatch, including retries and re-reviews. Record the selected target in the trail and resume from the last dispatch when picking up the same task. Panel pools follow the panel rules below.
 - Routing selects targets for delegation authorized by the current task and playbook. Lead-owned steps such as picking up the session, opening a PR, babysitting, shipping, pausing, and worktree cleanup stay with the lead. In mixed workflows, route implementation, verification, and review separately as each step arises.
-- For Arena and Eval judging, pick the first configured vendor different from the lead model's vendor. Identify the lead model's vendor from the actual model, including when `orchestrator` is null. For a Claude model hosted by Antigravity, the vendor is Anthropic. If the lead vendor is unknown or the pool has no eligible seat, report that the cross-judge could not run and follow the playbook's handling for a missing judge.
+- For Arena and Eval judging, use the configured judge even when it shares the lead's vendor. Give the judge an independent brief and follow the playbook's blinding rules.
 
 ### Scenario routing
 | Route | Role file | When to use |
@@ -24,13 +24,15 @@
 | `research` | researcher | Investigation, bug diagnosis, how/why, and other read-only delegates. |
 | `runtime-forensics`, `trace-forensics`, `transcript-analysis` | researcher | Use the matching route for artifact or transcript analysis. |
 | `architecture`, `watcher` | researcher | Design input or event checks when the selected playbook calls for a delegate. |
-| `verification` | tester | Standalone verification, including a single post-fix verifier. Use the same target if eval explicitly delegates dispatch, with a read-only brief. |
+| `verification`, `swarm-verify` | tester | Use for routine verification, including scoped bug fixes and simple features. Use a read-only brief if eval explicitly delegates dispatch. |
+| `verification-large-blast-radius` | tester | Use for broad-impact implementations, including verification in a swarm. Apply this route when a change meets the high-blast-radius criteria under Review tiers. |
 | `swarm-edit`, `swarm-verify`, `swarm-research` | implementer, tester, researcher | Choose according to each lane’s scope. |
 | `review`, `no-comments` | reviewer, researcher | Use review for PR review and re-review. Use no-comments for a delegated cleanup review. |
 | `interrogate` | panel (review) | Run each seat in a separate worktree. |
 | `arena-runners`, `eval-candidates` | panel (design) | One seat per candidate. A generation-bound arena may repeat a seat. Eval keeps its own trial and blinding rules. |
 | `arena-judges`, `eval-judges` | panel (review) | Pick one eligible judge from the configured pool in order. |
-| `judgment-prose` | lead or researcher | Null means the lead drafts and decides. An explicit target delegates analysis or a draft in the return message. The lead owns the decision and final text. |
+| `judgment-reasoning` | researcher | Delegate analysis when the playbook calls for a judgment. The lead owns the decision. |
+| `judgment-prose` | researcher | Delegate drafting from the lead's decision. The lead owns the final text. |
 
 ### Briefs
 Every brief is self-contained, because children get no conversation history. Point to files instead of pasting their contents. In order:
@@ -55,7 +57,7 @@ Every brief is self-contained, because children get no conversation history. Poi
 ### Review tiers
 - **Every change:** before review, run `no-comments` over the diff and reread it to cut slop (pstack's `deslop` fallback). Then delegate the reviewer, after integration. Findings without a run behind them come back labeled unverified. Unverified findings never block.
 - **Contested design, or high blast radius** (public API, data model or migration, concurrency, security, auth, money, or a change spanning several subsystems): also run pstack `interrogate` with the configured interrogate reviewers, each in its own worktree. Only findings a rerun confirms survive.
-- **Implementation admits several valid shapes:** pstack Feature makes **arena** mandatory. Use the configured arena runners and cross-judge pool. For a large or contested design, **architect** first.
+- **Implementation admits several valid shapes:** pstack Feature makes **arena** mandatory. Use the configured arena runners and judge pool. For a large or contested design, **architect** first.
 - Each re-review is a new reviewer delegate that includes the previous findings and your objections.
 - Verdicts are VERIFIED, NOT VERIFIED, or INCONCLUSIVE. Inconclusive is not a pass (**principle-prove-it-works**).
 
