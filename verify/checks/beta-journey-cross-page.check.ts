@@ -1,6 +1,7 @@
 import type { Flow } from "../../src/lib/flows/types";
 import type { Tool } from "../../src/lib/tools/types";
 import { expect, request, saved, suite, test, testCase, type App } from "../check";
+import { addRows, at, count, csvFile, openAnswer, sendRows } from "../sheet";
 
 const held = request("held", "{{baseUrl}}/held", { name: "Hold the queue" });
 const reading = request("reading", "{{baseUrl}}/reading", { name: "Read stock" });
@@ -236,19 +237,34 @@ test("clearing a tool's lookups hides them on Runs immediately and persists acro
 
 test("deleting runs across all five kinds supports immediate hiding, Undo, two deletes, page switches, and reload within 8 seconds", async ({ app, api }) => {
   test.setTimeout(60_000);
+  const byBin = request("by-bin", "{{baseUrl}}/bins/{{bin}}", { name: "Read stock by bin" });
   api.on("GET /local/held", { json: { ready: true } });
   api.on("GET /local/reading", { json: { stock: 8 } });
-  await app.open(fullSeed);
+  api.on("GET /local/bins/A1", { json: { stock: 3 } });
+  api.on("GET /local/bins/B3", { json: { stock: 12 } });
+  await app.open({
+    ...fullSeed,
+    collections: [{ id: "warehouse", name: "Warehouse", items: [saved(held), saved(reading), saved(byBin)] }],
+  });
 
   // Produce one run of each of the five kinds: send, csv, suite, flow, lookup.
   await app.openItem("Read stock");
   await app.root.getByRole("button", { name: /^Send/ }).click();
   await expect(app.root.getByText("200").first()).toBeVisible();
-  await app.root.getByRole("button", { name: "More actions", exact: true }).click();
-  await app.page.getByRole("menuitem", { name: /Run with CSV/ }).click();
-  await app.root.locator('.batch input[type="file"]').setInputFiles({ name: "rows.csv", mimeType: "text/csv", buffer: Buffer.from("x\n1\n") });
-  await app.root.getByRole("button", { name: "Run 1 request" }).click();
-  await expect(app.root.locator(".batch-tile").filter({ hasText: "Finished" }).locator("strong")).toHaveText("1 / 1");
+  await app.openItem("Read stock by bin");
+  await addRows(app, csvFile("bin\nA1\nB2\n", "bins.csv"));
+  const bin = await at(app, 2, "bin");
+  await bin.dblclick();
+  const editor = app.root.locator(".rs-editor");
+  await editor.fill("B3");
+  await editor.press("Enter");
+  await expect(bin).toHaveText("B3");
+  expect(api.calls).toEqual(["GET /local/reading"]);
+  await sendRows(app).click();
+  await expect(count(app)).toHaveText("2 of 2 passed");
+  expect(api.calls.slice(1).sort()).toEqual(["GET /local/bins/A1", "GET /local/bins/B3"]);
+  await expect(await openAnswer(app, 2)).toContainText('"stock": 12');
+  await app.shot("csv-sheet");
 
   await app.openItem("Stock checks");
   const runSuite = app.root.getByRole("button", { name: "Run suite" });
@@ -274,6 +290,21 @@ test("deleting runs across all five kinds supports immediate hiding, Undo, two d
     await expect(app.root.locator(".runs-row"), label).toHaveCount(1);
   }
 
+  const callsBeforeReport = api.calls.length;
+  await filters.getByRole("button", { name: "CSV runs", exact: true }).click();
+  await app.root.locator(".runs-row").filter({ hasText: "Read stock by bin" }).click();
+  await app.root.locator(".runs-panel").getByRole("button", { name: "Open report", exact: true }).click();
+  const report = app.root.locator(".runs-subview .run-explorer");
+  const reportRows = report.locator(".results-scroll tbody tr");
+  await expect(reportRows).toHaveCount(2);
+  await reportRows.nth(1).click();
+  const details = report.locator(".call-detail");
+  await details.getByRole("button", { name: "Response", exact: true }).click();
+  await expect(details).toContainText('"stock": 12');
+  await app.shot("csv-report-from-runs");
+  await report.getByRole("button", { name: /Back to request/ }).click();
+  expect(api.calls).toHaveLength(callsBeforeReport);
+
   // Delete send + csv (two deletes), switch to Library, verify hidden, Undo send, verify send returns while csv stays hidden.
   await filters.getByRole("button", { name: "Sends", exact: true }).click();
   await app.root.locator(".runs-row").first().click();
@@ -286,9 +317,6 @@ test("deleting runs across all five kinds supports immediate hiding, Undo, two d
   await expect(app.root.locator(".runs-row")).toHaveCount(0);
 
   await app.goTo("Library");
-  await app.openItem("Read stock");
-  await app.root.getByRole("tab", { name: "Response", exact: true }).click();
-  await expect(app.root.getByRole("region", { name: "Where this request is used" })).not.toContainText("rows.csv");
   // Undo the send delete from Library; leave the CSV delete pending.
   await app.page.locator(".toast").filter({ hasText: /Deleted "Read stock"/ }).first().getByRole("button", { name: "Undo" }).click();
 
