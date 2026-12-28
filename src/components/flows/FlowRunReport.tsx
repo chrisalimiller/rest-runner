@@ -22,6 +22,7 @@ interface Props {
   currentEnvironment: Environment | undefined;
   runId: string;
   notice?: string | null;
+  backLabel?: string;
   onBack: () => void;
   onDelete: (run: FlowRun) => void;
   /** Show the flow as it was for this run, read-only, with each step's result. */
@@ -120,7 +121,7 @@ function StepDetail({ step, onOpenChild }: { step: FlowStep; onOpenChild: () => 
 }
 
 /** A saved flow run: summary, run log, every step, and each Run step's full test report. */
-export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDelete, onShowCanvas, onRerunFailed, rerunOff }: Props) {
+export function FlowRunReport({ runId, currentEnvironment, notice, backLabel = "Back to flow", onBack, onDelete, onShowCanvas, onRerunFailed, rerunOff }: Props) {
   const [run, setRun] = useState<FlowRun | null | undefined>(undefined);
   const [selected, setSelected] = useState<number | null>(null);
   const [child, setChild] = useState<number | null>(null);
@@ -158,7 +159,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
     return (
       <section className="explorer">
         <button className="link-btn" onClick={onBack}>
-          <ArrowLeftIcon label="←" /> Back to flow
+          <ArrowLeftIcon label="←" /> {backLabel}
         </button>
         <p className="muted">This flow run could not be found. It may have been removed.</p>
       </section>
@@ -188,7 +189,7 @@ export function FlowRunReport({ runId, currentEnvironment, notice, onBack, onDel
       <div className="explorer-head">
         <div>
           <button className="link-btn" onClick={onBack}>
-            <ArrowLeftIcon label="←" /> Back to flow
+            <ArrowLeftIcon label="←" /> {backLabel}
           </button>
           <h2>{run.flowName}</h2>
           <p className="muted small">

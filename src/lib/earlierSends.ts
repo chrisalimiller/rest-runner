@@ -2,7 +2,9 @@ import { maskSentUrl } from "./requestSummary";
 import type { RunSummary } from "./run";
 import { storedSecrets } from "./secrets";
 import type { HistoryEntry, RequestDef } from "./types";
-import { formatDate, formatDateTime, formatTime } from "./format";
+import { formatDate, formatDateTime, formatMs, formatTime } from "./format";
+
+export { formatMs } from "./format";
 
 /** One pill in the "Earlier sends of this request" strip. */
 export type EarlierSend = { kind: "send"; at: string; entry: HistoryEntry } | { kind: "batch"; at: string; run: RunSummary };
@@ -22,13 +24,6 @@ export function earlierSends(
   const sends: EarlierSend[] = history.filter((h) => h.def?.id === def.id).map((entry) => ({ kind: "send", at: entry.sentAt, entry }));
   const batches: EarlierSend[] = runs.filter((r) => runIsForRequest(r, def)).map((run) => ({ kind: "batch", at: run.startedAt, run }));
   return [...sends, ...batches].sort((a, b) => b.at.localeCompare(a.at));
-}
-
-/** "142 ms" under a second, "2.0 s" under a minute, then "1 m 5 s". */
-export function formatMs(ms: number): string {
-  if (ms < 1000) return `${Math.round(ms)} ms`;
-  const s = ms / 1000;
-  return s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} m ${Math.round(s % 60)} s`;
 }
 
 /**

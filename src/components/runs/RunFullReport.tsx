@@ -91,6 +91,7 @@ export function RunFullReport({ saved, currentEnvironment, onBack, onDelete, onO
           <FlowRunReport
             runId={saved.run.id}
             currentEnvironment={currentEnvironment ?? undefined}
+            backLabel="Back to runs"
             onBack={onBack}
             onDelete={(run) => {
               onDelete(run.id);

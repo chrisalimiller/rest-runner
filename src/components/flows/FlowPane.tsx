@@ -8,7 +8,7 @@ import { FLOW_PALETTE_WIDTH } from "../../lib/columnWidth";
 import { useSchedules } from "../../lib/flows/scheduler";
 import { flowItem, flowJob } from "../../lib/runs/jobs/flow";
 import { onRunSaved, stop, watch } from "../../lib/runs/registry";
-import { isRunClearing } from "../../lib/runs/runStore";
+import { isRunClearing, onRunsRemoved } from "../../lib/runs/runStore";
 import { startRun } from "../../lib/runs/startRun";
 import { useRuns } from "../useRuns";
 import { scheduleChip } from "../../lib/flows/scheduleChip";
@@ -21,10 +21,10 @@ import { getActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/active
 
 import { stepStatusCode } from "../../lib/flows/flowReport";
 import { activeEdgeIds } from "../../lib/flows/progress";
-import { deleteFlowRun, getFlowRun, listFlowRuns } from "../../lib/flows/flowRunStore";
+import { getFlowRun, listFlowRuns } from "../../lib/flows/flowRunStore";
 import { nodeLabel, shownSteps } from "../../lib/flows/flows";
 import { readFlowItems } from "../../lib/flows/items";
-import { useLibrary } from "../../lib/library/libraryStore";
+import { libraryStore, useLibrary } from "../../lib/library/libraryStore";
 import type { Flow, FlowNode, FlowRun, FlowRunSummary } from "../../lib/flows/types";
 import { hasErrors, validateFlow } from "../../lib/flows/validate";
 import type { CaseResult } from "../../lib/testing/types";
@@ -129,7 +129,7 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
     refreshRuns();
     return onRunSaved((kind) => kind === "flow" && refreshRuns());
   }, [refreshRuns]);
-  const runDelete = useDeferredDelete(deleteFlowRun, refreshRuns);
+  const runDelete = useDeferredDelete(refreshRuns);
 
   const saved = flows.find((f) => f.id === flowId) ?? null;
   const flow = viewed ? viewed.flow : saved;
@@ -319,6 +319,18 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
     set({ reportId: null });
     if (!saved) onGone();
   };
+
+  useEffect(() => {
+    if (!reportId) return;
+    const check = (removed?: readonly string[]) => {
+      if (isRunClearing(reportId) || removed?.includes(reportId)) {
+        set({ reportId: null });
+        if (!libraryStore.get().flows.some((f) => f.id === flowId)) onGone();
+      }
+    };
+    check();
+    return onRunsRemoved(check);
+  }, [flowId, reportId]);
 
   if (reportId)
     return (

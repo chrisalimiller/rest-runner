@@ -1,0 +1,615 @@
+{
+  "Sign in": [
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/session",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"user\":\"demo\"}"
+    }
+  ],
+  "List orders": [
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/orders?limit=5",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "authorization": "Bearer synthetic-session-token",
+        "origin": "http://127.0.0.1:47631",
+        "x-trace": "saved"
+      },
+      "body": null
+    }
+  ],
+  "Add order": [
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/orders",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"item\":\"lamp\"}"
+    }
+  ],
+  "Find order": [
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/graphql",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\",\"variables\":{\"id\":\"3\"}}"
+    }
+  ],
+  "Send form": [
+    {
+      "method": "PUT",
+      "url": "http://api.example.test/shop/form?key=demo",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/x-www-form-urlencoded",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "a=1"
+    }
+  ],
+  "Send a note": [
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/text",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "authorization": "Basic Zml4dHVyZTpkZW1v",
+        "content-type": "text/plain",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "Order 3"
+    }
+  ],
+  "Retry a reading": [
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/retry",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "origin": "http://127.0.0.1:47631",
+        "x-reading-key": "synthetic-journey-secret"
+      },
+      "body": null
+    }
+  ],
+  "Read the archive": [
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/archive/3",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": null
+    }
+  ],
+  "Second page": [
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/orders?limit=5&page=2",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "authorization": "Bearer synthetic-session-token",
+        "origin": "http://127.0.0.1:47631",
+        "x-trace": "saved"
+      },
+      "body": null
+    }
+  ],
+  "Archive CSV": [
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/archive/4",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": null
+    },
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/archive/5",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": null
+    }
+  ],
+  "Smoke": [
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/session",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"user\":\"demo\"}"
+    },
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/orders?limit=5",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "authorization": "Bearer synthetic-session-token",
+        "origin": "http://127.0.0.1:47631",
+        "x-trace": "saved"
+      },
+      "body": null
+    },
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/orders/open?limit=5",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "authorization": "Bearer synthetic-session-token",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": null
+    },
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/orders?limit=5&page=2",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "authorization": "Bearer synthetic-session-token",
+        "origin": "http://127.0.0.1:47631",
+        "x-trace": "saved"
+      },
+      "body": null
+    },
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/orders?limit=5",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "origin": "http://127.0.0.1:47631",
+        "x-trace": "case"
+      },
+      "body": null
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/orders",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"item\":\"book\",\"count\":2}"
+    },
+    {
+      "method": "PATCH",
+      "url": "http://api.example.test/shop/orders?dry=1",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"item\":\"lamp\"}"
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/graphql",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\"}"
+    },
+    {
+      "method": "PUT",
+      "url": "http://api.example.test/shop/own?key=demo",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/x-www-form-urlencoded",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "a=1"
+    },
+    {
+      "method": "PUT",
+      "url": "http://api.example.test/shop/gone?key=demo",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/x-www-form-urlencoded",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "a=1"
+    }
+  ],
+  "Rows": [
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/orders",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"item\":\"pen\"}"
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/graphql",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\",\"variables\":{\"id\":\"1\"}}"
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/orders",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"item\":\"cup\"}"
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/graphql",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\",\"variables\":{\"id\":\"2\"}}"
+    }
+  ],
+  "Restock and check": [
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/retry",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "origin": "http://127.0.0.1:47631",
+        "x-reading-key": "synthetic-journey-secret"
+      },
+      "body": null
+    },
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/retry",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "origin": "http://127.0.0.1:47631",
+        "x-reading-key": "synthetic-journey-secret"
+      },
+      "body": null
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/text",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "authorization": "Basic Zml4dHVyZTpkZW1v",
+        "content-type": "text/plain",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "Order 3"
+    },
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/archive/3",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": null
+    },
+    {
+      "method": "PUT",
+      "url": "http://api.example.test/shop/form?key=demo",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/x-www-form-urlencoded",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "a=1"
+    },
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/archive/4",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": null
+    },
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/archive/5",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": null
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/orders",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"item\":\"pen\"}"
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/graphql",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\",\"variables\":{\"id\":\"1\"}}"
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/orders",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"item\":\"cup\"}"
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/graphql",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\",\"variables\":{\"id\":\"2\"}}"
+    }
+  ],
+  "Shared recovery path": [
+    {
+      "method": "PUT",
+      "url": "http://api.example.test/shop/form?key=demo",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/x-www-form-urlencoded",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "a=1"
+    },
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/archive/3",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": null
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/text",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "authorization": "Basic Zml4dHVyZTpkZW1v",
+        "content-type": "text/plain",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "Order 3"
+    }
+  ],
+  "Order flow": [
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/session",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"user\":\"demo\"}"
+    },
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/orders?limit=5&page=2",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "authorization": "Bearer synthetic-session-token",
+        "origin": "http://127.0.0.1:47631",
+        "x-trace": "saved"
+      },
+      "body": null
+    },
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/orders/open?limit=5",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "authorization": "Bearer synthetic-session-token",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": null
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/orders",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"item\":\"pen\"}"
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/graphql",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\",\"variables\":{\"id\":\"1\"}}"
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/orders",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"item\":\"cup\"}"
+    },
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/graphql",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\",\"variables\":{\"id\":\"2\"}}"
+    }
+  ],
+  "Order lookup": [
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/graphql",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\",\"variables\":{\"id\":\"7\"}}"
+    },
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/orders?limit=5&page=2",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "authorization": "Bearer typed",
+        "origin": "http://127.0.0.1:47631",
+        "x-trace": "saved"
+      },
+      "body": null
+    }
+  ],
+  "Order lookup action": [
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/orders",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"item\":\"7\"}"
+    }
+  ],
+  "Private order lookup": [
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/graphql",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"query\":\"query Find($id: ID) { order(id: $id) { id } }\",\"variables\":{\"id\":\"7\"}}"
+    },
+    {
+      "method": "GET",
+      "url": "http://api.example.test/shop/orders?limit=5&page=2",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "authorization": "Bearer typed",
+        "origin": "http://127.0.0.1:47631",
+        "x-trace": "saved"
+      },
+      "body": null
+    }
+  ],
+  "Private order lookup action": [
+    {
+      "method": "POST",
+      "url": "http://api.example.test/shop/orders",
+      "headers": {
+        "accept": "*/*",
+        "accept-language": "en-US",
+        "content-type": "application/json",
+        "origin": "http://127.0.0.1:47631"
+      },
+      "body": "{\"item\":\"7\"}"
+    }
+  ]
+}

@@ -4,8 +4,8 @@ import { loadEnvironments } from "../environments";
 import { getRequestTimeoutSeconds, getResponseLimit, sendRequest } from "../http";
 import { createItemState } from "../itemState";
 import { libraryStore, type LibraryState } from "../library/libraryStore";
-import { omitIds } from "../listUndo";
 import { lookupJob } from "../runs/jobs/lookup";
+import { clearRuns } from "../runs/runStore";
 import { startRun } from "../runs/startRun";
 import { requestLookup, type PickableRequest } from "../testing/requestSources";
 import { requestScriptRunner } from "../requestScripts";
@@ -15,7 +15,7 @@ import { CallShare } from "./callShare";
 import type { CallSharing } from "./engine";
 import { environmentDeps, resolveToolEnvironment, type EnvironmentDeps } from "./environment";
 import { clearToolLayoutState } from "./layoutState";
-import { clearLookups, countLookups, listLookups } from "./lookupStore";
+import { clearLookups, listLookups } from "./lookupStore";
 import { alertMessage, metricsRecorder } from "./metrics";
 import { deleteMetrics, metricsSink, notifyMetrics } from "./metricsStore";
 import { buildSessions, toolSessions } from "./session";
@@ -147,35 +147,35 @@ export function discardDraft(id: string, say: Say, onUndo?: () => void): boolean
 
 // ---- Saved lookups ----------------------------------------------------------
 
-/** Lookups that were removed and can still be brought back. Lists read meanwhile leave them out. */
-const pendingRemoval = new Set<string>();
-
 export async function readRecents(toolId: string): Promise<LookupRecord[]> {
-  const recents = omitIds(await listLookups(toolId), pendingRemoval);
+  const recents = await listLookups(toolId);
   toolViews.set(toolId, { recents });
   return recents;
 }
 
 /** `turnedOff`: the keep-lookups switch was just turned off, so Undo turns it back on. */
 export function removeLookupsWithUndo(toolId: string, turnedOff: boolean, say: Say): void {
-  void Promise.all([listLookups(toolId), countLookups(toolId)]).then(([all, count]) => {
-    const list = omitIds(all, pendingRemoval);
-    if (list.length === 0) return;
-    const ids = list.map((r) => r.id);
-    for (const id of ids) pendingRemoval.add(id);
-    const release = () => ids.forEach((id) => pendingRemoval.delete(id));
-    toolViews.set(toolId, { recents: [] });
+  const couldNotClear = () => say({ message: "Could not clear saved lookups." });
+  void clearRuns(`tool:${toolId}`).then((cleared) => {
+    const kept = cleared.pinnedKept === 0 ? "" : ` Kept ${cleared.pinnedKept} pinned ${cleared.pinnedKept === 1 ? "lookup" : "lookups"}.`;
+    if (cleared.count === 0) {
+      if (kept) say({ message: `Removed 0 saved lookups.${kept}` });
+      return;
+    }
+    void readRecents(toolId).catch(() => {});
     say({
-      message: `Removed ${count} saved ${count === 1 ? "lookup" : "lookups"}${turnedOff ? "; this tool keeps none now" : ""}`,
+      message: `Removed ${cleared.count} saved ${cleared.count === 1 ? "lookup" : "lookups"}.${kept}${turnedOff ? " Future lookups won’t be saved." : ""}`,
       onUndo: () => {
-        release();
+        cleared.undo();
         if (turnedOff) patchTool(toolId, (t) => ({ ...t, settings: { ...t.settings, keepHistory: true } }));
-        toolViews.set(toolId, { recents: list });
+        void readRecents(toolId).catch(() => {});
       },
-      // The older ones, which the list does not show, go too.
-      onExpire: () => void clearLookups(toolId, list[0].startedAt).finally(release),
+      onExpire: () => void cleared.commit().catch(() => {
+        void readRecents(toolId).catch(() => {});
+        couldNotClear();
+      }),
     });
-  });
+  }, couldNotClear);
 }
 
 // ---- Lookups ----------------------------------------------------------------

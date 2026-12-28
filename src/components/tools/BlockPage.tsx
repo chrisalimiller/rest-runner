@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { usePageActive } from "../pageActive";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { isBlockDeleteKey } from "../../lib/tools/blockUndo";
 import { blockLabel, filterBlockTypes } from "../../lib/tools/builder";
@@ -742,9 +743,10 @@ function AddBlockBar({
   const listEl = useRef<HTMLUListElement>(null);
   const listId = useId();
   const [place, setPlace] = useState<React.CSSProperties | null>(null);
+  const pageActive = usePageActive();
   const slash = text.startsWith("/");
   const list = filterBlockTypes(slash ? text : "");
-  const shown = open || slash;
+  const shown = pageActive && (open || slash);
 
   useEffect(() => setActive(0), [text]);
   useLayoutEffect(() => {

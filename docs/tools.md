@@ -388,7 +388,7 @@ Press **Edit** and the same page gets handles. There is no separate builder. Edi
 - **Save and finish** saves the tool and goes back to using it. It is off while something must be fixed, and a line says what.
 - The answers go with you to the finished page only while the saved tool still sends and reads the same: the requests, values, **Write call**, lists, picks and the inputs a lookup reads. Otherwise the page is cleared and says to press **Look up**. A new name, label, layout or colour rule keeps the answers, and so does an input that only an Action button uses. Typing another value or switching the environment also keeps them, but an Action button then does not send values from those answers until you look up again.
 - **Discard** drops the edits. A notice offers **Undo**, which brings them back.
-- Switching to another tool or section keeps your edits. Closing the tool's tab asks whether to save, discard or keep editing.
+- Switching to another Library tab or to Runs keeps your edits. Closing the tool's tab asks whether to save, discard or keep editing.
 - **Settings** is at the top right (see [Tool settings](#tool-settings)).
 
 The page starts from the answers on screen, or else the latest saved lookup, so nothing is sent when you press **Edit**. With no saved lookup (or with **Keep recent lookups** off), type the inputs and press **Look up**. Looking up here sends only read calls. Write calls are never sent while editing, and Action buttons do nothing. Nothing looked up here is saved to history. On a coloured environment the button names the environment, and a production environment asks first.

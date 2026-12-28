@@ -1560,7 +1560,6 @@ button.unfilled-dot:hover {
   padding: 6px 10px;
   margin-bottom: 6px;
   border: 1px solid var(--border);
-  border-left: 3px solid var(--warn);
   border-radius: var(--r-sm);
   background: var(--bg-inset);
   font-size: var(--fs-sm);

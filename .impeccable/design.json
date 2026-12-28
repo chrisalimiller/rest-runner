@@ -1,218 +1,78 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-09T02:59:11.435Z",
+  "generatedAt": "2026-12-27T18:41:27.430Z",
   "title": "Design System: REST Runner",
   "extensions": {
     "colorMeta": {
       "canvas": {
         "role": "neutral",
         "displayName": "Primer Night",
-        "canonical": "oklch(17.6% 0.014 258)",
-        "tonalRamp": [
-          "#141619",
-          "#2a2e35",
-          "#43484f",
-          "#5e646b",
-          "#81878f",
-          "#a5abb4",
-          "#cbd1da",
-          "#eceff3"
-        ]
+        "canonical": "#0d1117"
       },
       "surface": {
         "role": "neutral",
         "displayName": "Slate Surface",
-        "canonical": "oklch(22.0% 0.016 257)",
-        "tonalRamp": [
-          "#14161a",
-          "#292e36",
-          "#424850",
-          "#5e646c",
-          "#808790",
-          "#a5abb5",
-          "#cbd2db",
-          "#ebeff4"
-        ]
+        "canonical": "#161b22"
       },
       "surface-inset": {
         "role": "neutral",
         "displayName": "Inkwell Inset",
-        "canonical": "oklch(10.4% 0.019 248)",
-        "tonalRamp": [
-          "#13161a",
-          "#262f37",
-          "#404952",
-          "#5b646e",
-          "#7d8792",
-          "#a2acb7",
-          "#c7d2dd",
-          "#eaeff5"
-        ]
+        "canonical": "#010409"
       },
       "ink": {
         "role": "neutral",
         "displayName": "Cool Daylight Ink",
-        "canonical": "oklch(94.3% 0.011 244)",
-        "tonalRamp": [
-          "#141618",
-          "#292f33",
-          "#43484d",
-          "#5e6469",
-          "#81878c",
-          "#a5acb1",
-          "#cbd2d8",
-          "#ebeff2"
-        ]
+        "canonical": "#e6edf3"
       },
       "muted": {
         "role": "neutral",
         "displayName": "Quiet Steel",
-        "canonical": "oklch(66.9% 0.018 251)",
-        "tonalRamp": [
-          "#13161a",
-          "#272f37",
-          "#414951",
-          "#5c646d",
-          "#7e8791",
-          "#a3acb6",
-          "#c9d2dd",
-          "#eaeff4"
-        ]
+        "canonical": "#8d96a0"
       },
       "accent": {
         "role": "primary",
         "displayName": "Focus Blue",
-        "canonical": "oklch(61.8% 0.193 258)",
-        "tonalRamp": [
-          "#001140",
-          "#00168b",
-          "#003bac",
-          "#005bce",
-          "#3082f8",
-          "#57a8ff",
-          "#7dd0ff",
-          "#c7f1ff"
-        ]
+        "canonical": "#2f81f7"
       },
       "send-green": {
         "role": "secondary",
         "displayName": "Send Green",
-        "canonical": "oklch(54.6% 0.147 146)",
-        "tonalRamp": [
-          "#001e00",
-          "#003e00",
-          "#005a02",
-          "#0b7828",
-          "#3e9d4c",
-          "#66c370",
-          "#8deb96",
-          "#cffdd2"
-        ]
+        "canonical": "#238636"
       },
       "brand": {
         "role": "tertiary",
         "displayName": "Brand Lilac",
-        "canonical": "oklch(73.2% 0.167 302)",
-        "tonalRamp": [
-          "#1e0735",
-          "#3f0071",
-          "#5a2490",
-          "#7644b1",
-          "#9969d9",
-          "#be8eff",
-          "#e5b5ff",
-          "#f8e2ff"
-        ]
+        "canonical": "#bc8cff"
       },
       "brand-strong": {
         "role": "tertiary",
         "displayName": "Brand Violet",
-        "canonical": "oklch(58.4% 0.205 296)",
-        "tonalRamp": [
-          "#1c023e",
-          "#3e0086",
-          "#5612a6",
-          "#713bc8",
-          "#9363f1",
-          "#b889ff",
-          "#deb1ff",
-          "#f4e1ff"
-        ]
+        "canonical": "#8957e5"
       },
       "danger": {
         "role": "secondary",
         "displayName": "Signal Red",
-        "canonical": "oklch(66.5% 0.205 27)",
-        "tonalRamp": [
-          "#380000",
-          "#750000",
-          "#990000",
-          "#bc0012",
-          "#e8413b",
-          "#ff6b60",
-          "#ff9385",
-          "#ffd4ca"
-        ]
+        "canonical": "#f85149"
       },
       "warn": {
         "role": "secondary",
         "displayName": "Amber Flag",
-        "canonical": "oklch(72.0% 0.140 80)",
-        "tonalRamp": [
-          "#261000",
-          "#501d00",
-          "#6e3a00",
-          "#8c5600",
-          "#b27a00",
-          "#d99f2c",
-          "#ffc65a",
-          "#ffeaba"
-        ]
+        "canonical": "#d29922"
       },
       "canvas-light": {
         "role": "neutral",
         "displayName": "Mist Slate",
-        "canonical": "oklch(94.4% 0.008 254)",
-        "tonalRamp": [
-          "#151618",
-          "#2b2e32",
-          "#45484c",
-          "#606468",
-          "#83868b",
-          "#a7abb0",
-          "#cdd1d6",
-          "#edeff1"
-        ]
+        "canonical": "#e9edf2"
       },
       "accent-light": {
         "role": "primary",
         "displayName": "Mist Blue",
-        "canonical": "oklch(51.5% 0.187 261)",
-        "tonalRamp": [
-          "#00103f",
-          "#001688",
-          "#003aa9",
-          "#1a5acb",
-          "#3f80f4",
-          "#64a7ff",
-          "#89cfff",
-          "#cbf0ff"
-        ]
+        "canonical": "#1f5fd0"
       },
       "brand-light": {
         "role": "tertiary",
         "displayName": "Mist Violet",
-        "canonical": "oklch(50.4% 0.201 294)",
-        "tonalRamp": [
-          "#1b043e",
-          "#3b0085",
-          "#5417a6",
-          "#6e3ec8",
-          "#9065f1",
-          "#b48cff",
-          "#dab3ff",
-          "#f1e2ff"
-        ]
+        "canonical": "#6f3fc9"
       }
     },
     "typographyMeta": {
@@ -230,7 +90,7 @@
       },
       "label": {
         "displayName": "Label",
-        "purpose": "11px uppercase section titles, method labels, chips, kbd and badges."
+        "purpose": "12px sentence-case labels for controls, field names and sections. Methods, chips and shortcut hints use 11px."
       },
       "code": {
         "displayName": "Code",
@@ -328,16 +188,24 @@
     ],
     "breakpoints": [
       {
-        "name": "requests-main container",
-        "value": "max-width: 1000px (container query; request and response stack)"
+        "name": "Library sidebar",
+        "value": "Below 1100px of window width, the sidebar overlays the editor."
       },
       {
-        "name": "wide",
-        "value": "max-width: 1200px (runbook and flows drop a column)"
+        "name": "Request and response",
+        "value": "Below 1000px of pane width, the request and response stack."
       },
       {
-        "name": "narrow",
-        "value": "max-width: 800px (runbook nav becomes a select); flows also at 1000px; first-run at 760px"
+        "name": "Suite",
+        "value": "Below 960px of pane width, the suite and its last run stack."
+      },
+      {
+        "name": "Runs",
+        "value": "The details panel narrows at 1080px and 760px of pane width."
+      },
+      {
+        "name": "Tool editor",
+        "value": "Below 720px of pane width, Answers and Page switch to tabs."
       }
     ]
   },
@@ -367,18 +235,18 @@
       "css": ".ds-url{display:flex;align-items:center;height:40px;padding:5px;border-radius:12px;background:var(--bg-inset, #010409);box-shadow:inset 0 0 0 1px var(--border, #30363d);min-width:360px}.ds-url:focus-within{box-shadow:inset 0 0 0 1px var(--accent, #2f81f7)}.ds-url-method{display:inline-flex;align-items:center;width:92px;height:30px;padding:0 10px;border-radius:8px;background:color-mix(in srgb,var(--get, #3fb950) 14%,transparent);color:var(--get, #3fb950);font:700 12px var(--sans, sans-serif);letter-spacing:.04em}.ds-url-input{flex:1;min-width:0;border:0;outline:0;background:transparent;padding:0 12px;color:var(--text, #e6edf3);font:13px var(--mono, monospace)}"
     },
     {
-      "name": "Request Tab",
+      "name": "Library Tab",
       "kind": "nav",
       "refersTo": "request-tab",
-      "description": "28px tab with method label; the active tab gets surface fill and a 1px ring.",
-      "html": "<div class=\"ds-tabs\"><div class=\"ds-tab on\"><span class=\"ds-tab-m\">GET</span><span>List users</span></div><div class=\"ds-tab\"><span class=\"ds-tab-m\" style=\"color:var(--post,#d29922)\">POST</span><span>Create user</span></div></div>",
+      "description": "One strip for requests, suites, flows and tools. A preview tab can be replaced by the next preview.",
+      "html": "<div class=\"ds-tabs\"><div class=\"ds-tab on\"><span class=\"ds-tab-m\">GET</span><span>List users</span></div><div class=\"ds-tab\"><span class=\"ds-tab-m\" style=\"color:var(--post,#d29922)\">Suite</span><span>People checks</span></div></div>",
       "css": ".ds-tabs{display:flex;gap:4px;padding:8px;background:var(--bg-inset, #010409)}.ds-tab{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;color:var(--muted, #8d96a0);font:12px var(--sans, sans-serif);transition:background-color 100ms cubic-bezier(.16,1,.3,1)}.ds-tab:hover{background:var(--bg-soft, #161b22)}.ds-tab.on{background:var(--bg-soft, #161b22);box-shadow:0 0 0 1px var(--border, #30363d);color:var(--text, #e6edf3);font-weight:600}.ds-tab-m{font:700 11px var(--sans, sans-serif);letter-spacing:.04em;color:var(--get, #3fb950)}"
     },
     {
-      "name": "Collection Tree Row",
+      "name": "Library Tree Row",
       "kind": "nav",
       "refersTo": "tree-row",
-      "description": "28px row; active rows get hover fill and a 2px blue inset stripe.",
+      "description": "Projects group collections, suites, flows and tools. The active item has a hover fill and an inset marker.",
       "html": "<div class=\"ds-tree\"><div class=\"ds-row\">List users</div><div class=\"ds-row active\">Create user</div></div>",
       "css": ".ds-tree{width:220px;padding:8px;background:var(--bg-inset, #010409)}.ds-row{display:flex;align-items:center;min-height:28px;padding:4px 8px;border-radius:6px;color:var(--text, #e6edf3);font:13px var(--sans, sans-serif)}.ds-row:hover{background:var(--bg-hover, #1c2128)}.ds-row.active{background:var(--bg-hover, #1c2128);box-shadow:inset 2px 0 0 var(--accent, #2f81f7)}"
     },
@@ -415,12 +283,19 @@
       "css": ".ds-toast{display:inline-flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border:1px solid var(--border, #30363d);border-radius:8px;background:var(--bg-overlay, #161b22);box-shadow:0 8px 24px var(--shadow-md, rgba(1,4,9,.6));color:var(--text, #e6edf3);font:13px var(--sans, sans-serif)}.ds-undo{border:0;background:none;color:var(--accent-fg, #4493f8);font-weight:600;padding:2px 6px;cursor:pointer}.ds-undo:hover{text-decoration:underline}"
     },
     {
-      "name": "Flow Node",
+      "name": "Flow Map Node",
       "kind": "card",
       "refersTo": "flow-node",
-      "description": "220px canvas node; the dot and kind label take the node-type colour.",
+      "description": "220px Map node with an 8px kind dot and a sentence-case label.",
       "html": "<div class=\"ds-node\"><div class=\"ds-node-kind\">Run request</div><div class=\"ds-node-label\">List users</div></div>",
-      "css": ".ds-node{width:220px;padding:8px 10px 6px 12px;border:1px solid var(--border, #30363d);border-radius:8px;background:var(--bg-soft, #161b22);color:var(--text, #e6edf3);font:12px var(--sans, sans-serif);box-shadow:0 1px 0 var(--shadow-xs, rgba(1,4,9,.4));--c:var(--post, #d29922)}.ds-node-kind{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--c)}.ds-node-kind::before{content:\"\";width:8px;height:8px;border-radius:50%;background:var(--c)}.ds-node-label{margin-top:4px}"
+      "css": ".ds-node{width:220px;padding:8px 10px 6px 12px;border:1px solid var(--border, #30363d);border-radius:8px;background:var(--bg-soft, #161b22);color:var(--text, #e6edf3);font:12px var(--sans, sans-serif);box-shadow:0 1px 0 var(--shadow-xs, rgba(1,4,9,.4));--c:var(--post, #d29922)}.ds-node-kind{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--c)}.ds-node-kind::before{content:\"\";width:8px;height:8px;border-radius:50%;background:var(--c)}.ds-node-label{margin-top:4px}"
+    },
+    {
+      "name": "Flow Step Branch",
+      "kind": "card",
+      "description": "The heading names the route. Every branch uses the same plain 1px border.",
+      "html": "<section class=\"ds-side\" aria-label=\"If step 1 failed\"><strong>If step 1 failed</strong><div>Wait 5 s</div></section>",
+      "css": ".ds-side{display:grid;gap:4px;padding:8px 12px;border:1px solid var(--border-muted,#21262d);border-radius:var(--r-md,8px);background:color-mix(in srgb,var(--bg-soft,#161b22) 55%,var(--bg,#0d1117));color:var(--text-soft,#c9d1d9);font:12px var(--sans,sans-serif)}"
     }
   ],
   "narrative": {

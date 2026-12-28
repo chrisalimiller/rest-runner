@@ -12,6 +12,8 @@ Write the request with `{{column name}}` placeholders anywhere: URL, params, hea
 
 **Rows**, above the response, shows the sheet. **Edit request**, above the sheet, shows params, auth, headers and scripts. A request whose rows are all deleted opens as a normal request again.
 
+Open the parent request to add rows for a saved example. CSV runs made from saved examples in older versions are still in **Runs**.
+
 A file that is dropped on a request with rows asks whether to **replace** the rows or **add** them below. Columns are matched by name when they are added. Undo takes back either choice. The file itself is only read, never changed.
 
 ### The CSV file
@@ -65,7 +67,7 @@ An export of the workspace has the rows in it, and says so first. **Export › R
 - **Send 12 rows** sends all of them.
 - **Your own row** is the first line. It starts with the values of the environment, is sent alone with `Mod + Enter`, and is not part of the rows. A cell that you emptied says **empty** when the environment has a value: it is sent empty, and Delete brings that value back.
 - **Run again** in Runs sends your own row with the values you typed then. A secret, or a value of a column that is not saved, was not kept. Run again then names it and sends nothing.
-- **Run 3 failed rows** in Runs follows the same rule for each row. A value that was not kept is never taken from the environment, even when it has one of that name, because the row may have had another. Such a row is not sent, and the text names the row and the column. Send it from the sheet, where the value still is or can be typed. The other rows are sent.
+- **Run 3 failed rows** in Runs uses the saved row values and options with the current request. If you deleted the original request, Runs uses the saved request. A value that was not kept is never taken from the environment, even when it has one of that name, because the row may have had another. Runs skips that row and names the row and column. Send it from the sheet, where you can enter the value again.
 - **Send 1 failed row again** sends the rows that failed, with the request and values as they are **now**.
 - **Send row 3 again** in an open row sends that one.
 - Select rows, or filter them, to send only those.
@@ -116,26 +118,6 @@ An import that replaces a collection also replaces the rows of its requests, or 
 **Where this request is used** is one line under the rows, folded until you open it. Open, it takes at most a third of the pane. It lists suites, flows and tools, and CSV runs that older versions made. The rows are part of the request, so sending them is not a use of it: their results are beside them, and in **Runs**.
 
 The save bar and its **Used by** work here as well. **Undo** of a save brings back the request and leaves the rows alone. Deleting a request says how many rows go with it, and **Undo** brings them back.
-
-## Where Batch run went
-
-| Batch run | Now |
-| --- | --- |
-| Choose CSV, Change CSV | Drop it, or **Choose a file…**. The rows stay with the request |
-| The placeholder list | The names of the columns, and a line above the rows for what is missing |
-| Checkboxes and the row range | Select rows, or filter them, then **Send 3 rows** |
-| The choice of rows, remembered per file | Not kept. The rows themselves are |
-| Preview of the first three rows | Open any row: it shows what will be sent |
-| Options | One line under the rows, with **Change** |
-| Tiles with done, passed, failed and time | Above the rows. The average time is in the run report |
-| Re-run failed, with the request of that run | **Send failed rows again** uses the current request and row values. **Run 3 failed rows** in Runs uses the saved row values and options with the current request. Runs only uses the saved request if the original has been deleted |
-| Capture response values | Click a value, or **Change** |
-| Export script | **Export › Script…** |
-| Filled from CSV, from the environment, from scripts, and unused columns | The name of a column that the request uses is drawn as a placeholder, and any other column only comes along. Your own row shows the values of the environment and of scripts. A name without a value is above the rows |
-| The note that scripts run for every row | An open row that was not sent yet says so. See [Scripts and rows](#scripts-and-rows) |
-| The address of each row in the list | Open the row: **Sent** starts with it. For all rows at once, **Export › Run report…** |
-| Open in run explorer | **Export › Run report…** |
-| A CSV run of a saved example | An example has no rows of its own. Open its request, and add them there. Runs made from an example before are still in **Runs** |
 
 ## Scripts and rows
 

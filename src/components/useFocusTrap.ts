@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import { usePageActive } from "./pageActive";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -7,11 +8,17 @@ export const NOTICES_ID = "notices";
 
 /** Open traps, oldest first. Only the last one acts, and it owns the notices. */
 const traps: HTMLElement[] = [];
+const isVisible = (el: HTMLElement) => el.isConnected && el.getClientRects().length > 0 && !el.closest("[inert]");
+function topTrap(): HTMLElement | undefined {
+  for (let i = traps.length - 1; i >= 0; i--) {
+    if (isVisible(traps[i])) return traps[i];
+  }
+}
 
 /** `aria-modal` hides everything outside a dialog from a screen reader, so the top one has to own the notices. */
 function ownNotices() {
   for (const trap of traps) trap.removeAttribute("aria-owns");
-  traps[traps.length - 1]?.setAttribute("aria-owns", NOTICES_ID);
+  topTrap()?.setAttribute("aria-owns", NOTICES_ID);
 }
 
 /** Where Tab or Shift+Tab goes next in a list of `count` focusable things, wrapping at the ends. -1 means leave it to the browser. */
@@ -30,8 +37,8 @@ const entryOf = (root: HTMLElement) => root.querySelector<HTMLElement>("[data-au
 
 /** Sends focus from a notice back to where it came from, or into the dialog on top when that is gone. */
 export function leaveNotices(cameFrom: HTMLElement | null): void {
-  const top = traps[traps.length - 1];
-  const back = cameFrom?.isConnected && (!top || top.contains(cameFrom)) ? cameFrom : top && entryOf(top);
+  const top = topTrap();
+  const back = cameFrom && isVisible(cameFrom) && (!top || top.contains(cameFrom)) ? cameFrom : top && entryOf(top);
   if (back) back.focus({ preventScroll: true });
   else (document.activeElement as HTMLElement | null)?.blur();
 }
@@ -44,14 +51,13 @@ export function leaveNotices(cameFrom: HTMLElement | null): void {
  * Pair it with `useEscape`, which puts focus back where it was when the modal closes.
  */
 export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true): void {
+  const pageActive = usePageActive();
   useEffect(() => {
     const root = ref.current;
     if (!active || !root) return;
-    if (!root.contains(document.activeElement)) entryOf(root).focus({ preventScroll: true });
     traps.push(root);
-    ownNotices();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Tab" || e.defaultPrevented || traps[traps.length - 1] !== root) return;
+      if (e.key !== "Tab" || e.defaultPrevented || topTrap() !== root) return;
       const notices = document.getElementById(NOTICES_ID);
       const items = [...visibleFocusables(root), ...(notices ? visibleFocusables(notices) : [])];
       const next = nextFocusIndex(items.length, items.indexOf(document.activeElement as HTMLElement), e.shiftKey);
@@ -74,4 +80,13 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true):
       ownNotices();
     };
   }, [ref, active]);
+
+  useEffect(() => {
+    const root = ref.current;
+    if (!active || !root) return;
+    ownNotices();
+    if (topTrap() === root && !root.contains(document.activeElement)) {
+      entryOf(root).focus({ preventScroll: true });
+    }
+  }, [ref, active, pageActive]);
 }

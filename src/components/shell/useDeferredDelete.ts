@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { onRunsRemoved } from "../../lib/runs/runStore";
+import { deferDeleteRuns, onRunsRemoved } from "../../lib/runs/runStore";
 import { useToast } from "./Toast";
 
 /** The runs whose delete can still be undone. Outside React, so a page opened meanwhile leaves them out too. */
@@ -21,7 +21,12 @@ const subscribe = (l: () => void) => {
  * removed for good when the Undo toast goes away. `hidden` holds the ids to leave out of lists.
  * `refresh` also runs when saved runs were removed elsewhere, such as by Clear in Settings.
  */
-export function useDeferredDelete(remove: (id: string) => Promise<void>, refresh: () => void) {
+const deferRun = (id: string) => {
+  const deletion = deferDeleteRuns([id]);
+  return deletion.count > 0 ? deletion : undefined;
+};
+
+export function useDeferredDelete(refresh: () => void, defer: (id: string) => { undo: () => void; commit: () => Promise<void> } | undefined = deferRun) {
   const toast = useToast();
   const ids = useSyncExternalStore(subscribe, () => hidden);
 
@@ -29,19 +34,24 @@ export function useDeferredDelete(remove: (id: string) => Promise<void>, refresh
 
   const request = useCallback(
     (id: string, message: string) => {
+      const deletion = defer(id);
+      if (!deletion) return;
       change((s) => s.add(id));
       const settle = () => change((s) => s.delete(id));
       toast.show({
         message,
-        onUndo: settle,
+        onUndo: () => {
+          settle();
+          deletion.undo();
+        },
         onExpire: () =>
-          void remove(id).finally(() => {
+          void deletion.commit().catch(() => toast.show({ message: "Could not delete the saved run." })).finally(() => {
             refresh();
             settle();
           }),
       });
     },
-    [toast, remove, refresh],
+    [toast, defer, refresh],
   );
 
   return { hidden: ids, request };

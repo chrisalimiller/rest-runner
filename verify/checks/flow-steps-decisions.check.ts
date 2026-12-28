@@ -83,6 +83,25 @@ test("a handled failure on the last step has no link to a next step", async ({ a
   await expect(app.root.getByRole("button", { name: "Go on to the next step instead" })).toHaveCount(0);
 });
 
+for (const theme of ["light", "dark"] as const) {
+  test(`Steps names the failed side and uses plain borders in ${theme}`, async ({ app }) => {
+    const flow = flowOf(
+      [run("request", "plain"), wait("passed", 1000), wait("failed", 2000), wait("end", 3000)],
+      [["start", "next", "request"], ["request", "passed", "passed"], ["request", "failed", "failed"], ["passed", "next", "end"], ["failed", "next", "end"]],
+    );
+    await app.open({ section: "flows", theme, collections, flows: [flow], more: { "flow-open": flow.id, "flow-views": {} } });
+    const passed = app.root.getByRole("region", { name: "If step 1 passed" });
+    const failed = app.root.getByRole("region", { name: "If step 1 failed" });
+    await expect(passed.locator(".step-side-head")).toContainText("If step 1 passed");
+    await expect(failed.locator(".step-side-head")).toContainText("If step 1 failed");
+    await app.shot(`step-sides-${theme}`);
+    for (const side of [passed, failed]) {
+      await expect(side).toHaveCSS("border-left-width", "1px");
+      expect(await side.evaluate((el) => getComputedStyle(el).borderLeftColor)).toBe(await side.evaluate((el) => getComputedStyle(el).borderTopColor));
+    }
+  });
+}
+
 test("long names nested at 900x600 give no sideways scroll, also with Variables docked", async ({ app }) => {
   await app.page.setViewportSize({ width: 900, height: 600 });
   const long = run("deep", "long", {

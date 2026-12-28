@@ -5,6 +5,7 @@ import { CertificatesPanel } from "./components/CertificatesPanel";
 import { EnvironmentEditor } from "./components/EnvironmentEditor";
 import { ImportDialog } from "./components/ImportDialog";
 import { LibraryPage, type LibraryHandle } from "./components/library/LibraryPage";
+import { PageActiveContext } from "./components/pageActive";
 import { RunsPage } from "./components/runs/RunsPage";
 import { FirstRun } from "./components/shell/FirstRun";
 import { rememberFocus, useKeepFocus } from "./components/shell/focusHome";
@@ -243,11 +244,15 @@ export default function Root() {
           <div className={`root-sections ${switched ? "switched" : ""}`}>
             <TopBar page={page} onPage={setPage} onQuickOpen={() => setQuickOpen(true)} envUnused={page === "library" && openTab.envUnused} />
             <div className="root-section" hidden={page !== "library"}>
-              <LibraryPage ref={library} onScreen={page === "library"} keys={page === "library" && !quickOpen && !environmentsOpen} onShow={showLibrary} onOpenRun={showRun} onOpenTab={setOpenTab} />
+              <PageActiveContext.Provider value={page === "library"}>
+                <LibraryPage ref={library} onScreen={page === "library"} keys={page === "library" && !quickOpen && !environmentsOpen} onShow={showLibrary} onOpenRun={showRun} onOpenTab={setOpenTab} />
+              </PageActiveContext.Provider>
             </div>
             {runsMounted && (
               <div className="root-section" hidden={page !== "runs"}>
-                <RunsPage active={page === "runs"} openRun={openRun} onEditEnvironments={openEnvironments} onOpenItem={navigate} />
+                <PageActiveContext.Provider value={page === "runs"}>
+                  <RunsPage active={page === "runs"} openRun={openRun} onEditEnvironments={openEnvironments} onOpenItem={navigate} />
+                </PageActiveContext.Provider>
               </div>
             )}
           </div>

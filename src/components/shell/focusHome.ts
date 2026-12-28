@@ -39,7 +39,7 @@ export function useKeepFocus(shown: string): void {
 export function keepFocus(): void {
   window.setTimeout(() => {
     const root = page();
-    if (!root || !isLost() || document.querySelector('[aria-modal="true"]')) return;
+    if (!root || !isLost() || [...document.querySelectorAll('[aria-modal="true"]')].some((el) => el.getClientRects().length > 0)) return;
     const was = left.get(root);
     const candidates = [was, ...HOMES.map((home) => root.querySelector<HTMLElement>(home))];
     candidates.find((el) => el?.isConnected && el.getClientRects().length > 0 && !el.closest("[inert]"))?.focus({ preventScroll: true });

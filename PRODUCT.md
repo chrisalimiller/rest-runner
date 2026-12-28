@@ -39,8 +39,8 @@ Evidenced mechanisms: everything is local (no account, server or sync; requests 
 - Desktop window used for sustained, repeated work, with requests, suites, flows and tools open side by side as tabs, and batches, suites and flows running whatever is on screen.
 - Two pages, switched at the top left: Library and Runs (Ctrl/Cmd + 1 and 2). The Library lists every request, suite, flow and tool by project in one sidebar on the left (Ctrl/Cmd + B) and opens each in one strip of tabs. Runs lists what was sent and run. The top bar also holds the quick open (Ctrl/Cmd + K) and the environment switch. The status bar holds what is running, and the Variables and Certificates panels, which dock on the right.
 - Keyboard-driven (many shortcuts, see docs/shortcuts.md); system, light and dark appearance options.
-- Works offline; fonts are bundled. Data lives in the web view's local storage; builds are unsigned for now; updates are manual (never automatic).
-- Runs that may hit real environments: environments can be coloured, and Prod-style environments are marked red on Send and Run buttons.
+- Works offline with bundled fonts. The web view stores definitions in local storage and runs and metrics in IndexedDB. Environment secrets use the operating system keychain. Builds are unsigned for now, and updates are manual.
+- Environments can be coloured and marked as production. Sends, runs and tool actions that require production confirmation show the destination before sending.
 
 ## Capabilities and Constraints
 - Methods GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS; auth: bearer, basic, API key.

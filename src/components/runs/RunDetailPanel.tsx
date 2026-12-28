@@ -144,7 +144,14 @@ export function RunDetailPanel({
   }, [panelFocusRef]);
 
   useLayoutEffect(() => {
-    const inPanel = hadFocusInPanel.current || Boolean(panelRef.current?.contains(document.activeElement));
+    const activeEl = document.activeElement;
+    // Never pull focus away from another control (e.g. an Undo toast, a dialog, or Library).
+    if (activeEl instanceof HTMLElement && activeEl !== document.body && !panelRef.current?.contains(activeEl)) {
+      hadFocusInPanel.current = false;
+      wantsActionFocus.current = false;
+      return;
+    }
+    const inPanel = hadFocusInPanel.current || Boolean(panelRef.current?.contains(activeEl));
     if (!inPanel && !wantsActionFocus.current) return;
     if (selectedLive && firstActionRef.current) {
       wantsActionFocus.current = true;
@@ -152,10 +159,10 @@ export function RunDetailPanel({
     } else if (pendingRun && backBtnRef.current) {
       wantsActionFocus.current = true;
       backBtnRef.current.focus();
-    } else if (detail && firstActionRef.current && (wantsActionFocus.current || !panelRef.current?.contains(document.activeElement))) {
+    } else if (detail && firstActionRef.current && (wantsActionFocus.current || !panelRef.current?.contains(activeEl))) {
       wantsActionFocus.current = false;
       firstActionRef.current.focus();
-    } else if (backBtnRef.current && (!document.activeElement || document.activeElement === document.body)) {
+    } else if (backBtnRef.current && (!activeEl || activeEl === document.body)) {
       wantsActionFocus.current = true;
       backBtnRef.current.focus();
     }
@@ -250,6 +257,13 @@ export function RunDetailPanel({
     }
   };
 
+  const onPanelBlur = (e: React.FocusEvent<HTMLElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null) && e.relatedTarget !== null) {
+      hadFocusInPanel.current = false;
+      wantsActionFocus.current = false;
+    }
+  };
+
   if (selectedLive) {
     const prog = liveProgress(selectedLive);
     return (
@@ -260,11 +274,7 @@ export function RunDetailPanel({
         onFocus={() => {
           hadFocusInPanel.current = true;
         }}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null) && e.relatedTarget !== null) {
-            hadFocusInPanel.current = false;
-          }
-        }}
+        onBlur={onPanelBlur}
         onKeyDown={onPanelKeyDown}
       >
         <div className="runs-panel-head">
@@ -304,11 +314,7 @@ export function RunDetailPanel({
         onFocus={() => {
           hadFocusInPanel.current = true;
         }}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null) && e.relatedTarget !== null) {
-            hadFocusInPanel.current = false;
-          }
-        }}
+        onBlur={onPanelBlur}
         onKeyDown={onPanelKeyDown}
       >
         <div className="runs-panel-head">
@@ -352,11 +358,7 @@ export function RunDetailPanel({
       onFocus={() => {
         hadFocusInPanel.current = true;
       }}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null) && e.relatedTarget !== null) {
-          hadFocusInPanel.current = false;
-        }
-      }}
+      onBlur={onPanelBlur}
       onKeyDown={onPanelKeyDown}
     >
       <div className="runs-panel-head">

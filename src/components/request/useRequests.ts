@@ -41,7 +41,7 @@ import { HISTORY_KEY, redactForStorage } from "../../lib/redactStorage";
 import type { Vars } from "../../lib/template";
 import type { ScriptOutput } from "../../lib/testing/types";
 import type { RunSummary } from "../../lib/run";
-import { deleteRun, listRuns } from "../../lib/runStore";
+import { listRuns } from "../../lib/runStore";
 import { deletedNotice, notDeletedNotice, savedAgainNotice } from "../../lib/library/deleted";
 import { settleLinks, undoOfDelete } from "../../lib/library/links";
 import { libraryStore, openProjectOf, updateList, useLibrary } from "../../lib/library/libraryStore";
@@ -751,7 +751,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     refreshRuns();
     return onRunSaved((kind) => kind === "csv" && refreshRuns());
   }, [refreshRuns]);
-  const runDelete = useDeferredDelete(deleteRun, refreshRuns);
+  const runDelete = useDeferredDelete(refreshRuns);
   /** The same list between renders, so Where this request is used does not index it at each key press. */
   const shownRuns = useMemo(() => runs.filter((r) => !runDelete.hidden.has(r.id)), [runs, runDelete.hidden]);
 

@@ -56,6 +56,11 @@
   grid-template-columns: minmax(380px, 40%) 1fr;
 }
 
+.compare-body .results-toolbar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
 table.compare-table th:nth-child(1) { width: 48px; }
 table.compare-table th:nth-child(2),
 table.compare-table th:nth-child(3) { width: 58px; }

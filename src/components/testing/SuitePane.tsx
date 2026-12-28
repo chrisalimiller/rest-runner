@@ -11,7 +11,7 @@ import { startRun } from "../../lib/runs/startRun";
 import { editSuite, requestFinder, resolveSuite } from "../../lib/testing/caseRequest";
 import { forgetTries, isTrying, suiteViews, tryCase, tryUpTo } from "../../lib/testing/suiteView";
 import type { TestRun } from "../../lib/testing/testRun";
-import { deleteTestRun, lastTestRunOf } from "../../lib/testing/testRunStore";
+import { lastTestRunOf } from "../../lib/testing/testRunStore";
 import type { TestCase, TestSuite } from "../../lib/testing/types";
 import { useProductionConfirm } from "../shell/ConfirmProductionDialog";
 import { CloseIcon } from "../shell/Icons";
@@ -60,7 +60,7 @@ export function SuitePane({ suiteId, active, environments, prepareRunEnvironment
   const [saves, setSaves] = useState(0);
   const again = useMemo(() => () => setSaves((n) => n + 1), []);
   useEffect(() => onRunSaved(again), [again]);
-  const { hidden } = useDeferredDelete(deleteTestRun, again);
+  const { hidden } = useDeferredDelete(again);
   // Load the latest saved run of the open suite directly from `suite:<id>`, not the newest 500 of all suites.
   useEffect(() => {
     let live = true;

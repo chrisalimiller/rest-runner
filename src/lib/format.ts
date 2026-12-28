@@ -29,6 +29,13 @@ export function statusClass(status: number): string {
   return "bad";
 }
 
+/** "142 ms" under a second, "2.0 s" under a minute, then "1 m 5 s". */
+export function formatMs(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  const s = ms / 1000;
+  return s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} m ${Math.round(s % 60)} s`;
+}
+
 // ---- times and dates ----
 // One clock style and one date style for the whole interface, in the system locale. Stored values and exports keep their own.
 
