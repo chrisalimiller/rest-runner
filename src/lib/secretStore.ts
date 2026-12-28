@@ -337,6 +337,22 @@ export function getEnvSecrets(envId: string): Record<string, string> {
   return Object.fromEntries(cache.get(envId) ?? []);
 }
 
+/** Read an incoming environment even if it is absent from the keychain index. */
+export async function readIncomingSecrets(envId: string): Promise<void> {
+  if (!loaded || browser) return;
+  let stored: Record<string, string>;
+  try {
+    stored = parseEnv(await backend.readEnv(envId));
+  } catch {
+    throw new Error("this import changes secret values, and the system keychain could not be read. Unlock it or allow access to it, then import again");
+  }
+  // Edits or deletes made while the read was in flight take precedence.
+  if (deleted.has(envId)) return;
+  const m = envMap(envId);
+  for (const [key, value] of Object.entries(stored)) if (!m.has(key)) m.set(key, value);
+  persisted.set(envId, new Map(Object.entries(stored)));
+}
+
 /** One character was added, removed or changed: someone is typing. */
 function isKeystroke(from: string, to: string): boolean {
   if (Math.abs(from.length - to.length) > 1) return false;

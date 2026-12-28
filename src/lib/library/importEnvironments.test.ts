@@ -284,3 +284,32 @@ it("review: Undo preserves an unindexed orphan", async () => {
   expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-backup" });
 });
 
+it("refuses an import when an incoming keychain item cannot be read, then permits retry", async () => {
+  keychain.data.set("restored", JSON.stringify({ "restored-tok": "synthetic-backup" }));
+  keychain.listEnvs = async () => ["dev"];
+  await restart(false);
+  keychain.failReads = true;
+  await expect(commitImport(choices([env("restored", "Restored", "synthetic-import")]))).rejects.toThrow(UNREAD);
+  expect(loadEnvironments().map((e) => e.id)).toEqual(["dev"]);
+  expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-backup" });
+  keychain.failReads = false;
+  const done = await commitImport(choices([env("restored", "Restored", "synthetic-import")]));
+  refused = [ENVIRONMENTS_KEY];
+  expect(done.undo()).toBe(false);
+  refused = [];
+  expect(done.undo()).toBe(true);
+  await whenFlushed();
+  expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-backup" });
+});
+
+it("keeps later edits to an imported environment with an unindexed orphan", async () => {
+  keychain.data.set("restored", JSON.stringify({ "restored-tok": "synthetic-backup" }));
+  keychain.listEnvs = async () => ["dev"];
+  await restart(false);
+  const done = await commitImport(choices([env("restored", "Restored", "synthetic-import")]));
+  saveEnvironments(loadEnvironments().map((e) => e.id === "restored" ? env("restored", "Restored", "synthetic-later") : e));
+  expect(done.undo()).toBe(true);
+  await whenFlushed();
+  expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-later" });
+});
+
