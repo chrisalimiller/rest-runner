@@ -539,6 +539,36 @@ describe("Parallel and Join", () => {
     expect(attempts).toBe(2);
   });
 
+  it("carries nested parallel writes through both joins in branch finish order", async () => {
+    const release = deferred();
+    const outerDone = deferred();
+    const send: SendFn = async (req) => {
+      if (req.url.endsWith("/nested")) await release.promise;
+      return { ok: true, request: req, sentAt: new Date().toISOString(), response: { status: 200, statusText: "", headers: [], body: "", sizeBytes: 0, durationMs: 0 } };
+    };
+    const initial = node("set-var", { name: "shared", value: "before" });
+    const outer = node("parallel");
+    const inner = node("parallel");
+    const innerJoin = node("join");
+    const outerJoin = node("join");
+    const other = savedRequest("Other", "https://{{host}}/other", { preScript: 'rr.vars.set("shared", "other"); rr.vars.set("absent", "added");' });
+    const nested = savedRequest("Nested", "https://{{host}}/nested", { preScript: 'rr.vars.set("shared", "before"); rr.vars.unset("absent");' });
+    const sibling = node("set-var", { name: "nestedOnly", value: "yes" });
+    const a = runRequestNode(other);
+    const b = runRequestNode(nested);
+    const flow = flowOf([initial, outer, inner, innerJoin, outerJoin, a, b, sibling], [
+      [initial, "next", outer], [outer, "branches", a], [outer, "branches", inner],
+      [a, "passed", outerJoin], [inner, "branches", b], [inner, "branches", sibling],
+      [b, "passed", innerJoin], [sibling, "next", innerJoin], [innerJoin, "passed", outerJoin],
+    ]);
+    const run = runFlow(flow, { ...ctxOf(send, [], [other, nested]), onStep: (step) => { if (step.nodeId === a.id) outerDone.resolve(); } });
+    await outerDone.promise;
+    release.resolve();
+    const result = await run;
+    expect(result.end).toBe("passed");
+    expect(result.vars).toEqual({ shared: "before", nestedOnly: "yes" });
+  });
+
   it("preserves a branch's update and unset of pre-existing variables when another branch finishes later without touching them", async () => {
     const releaseB = deferred();
     const sent: string[] = [];
