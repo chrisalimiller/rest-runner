@@ -28,11 +28,13 @@ export function useEscape(onEscape: () => void, active = true): void {
     if (!active) entry.current = null;
   }, [active]);
   // Taken while rendering: an `autoFocus` inside the overlay moves focus during the commit, before any effect runs.
-  const opener = useRef<HTMLElement | null | undefined>(undefined);
-  if (!active || opener.current === undefined) {
+  const opener = useRef<HTMLElement | null>(null);
+  const wasActive = useRef(false);
+  if (active && !wasActive.current) {
     const el = typeof document === "undefined" || typeof HTMLElement === "undefined" ? null : document.activeElement;
-    opener.current = el && el !== document.body ? (el as HTMLElement) : null;
+    opener.current = el && el instanceof HTMLElement && el !== document.body ? el : null;
   }
+  wasActive.current = active;
 
   useEffect(() => {
     if (!live) return;
