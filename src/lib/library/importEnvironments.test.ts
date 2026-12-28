@@ -129,6 +129,23 @@ describe("environments around an import and its Undo", () => {
     expect(secretsOf("restored")).toEqual({ "restored-tok": "tok-backup", other: "tok-other" });
   });
 
+  it("restores an orphaned keychain item after a refused Undo is retried", async () => {
+    keychain.data.set("restored", JSON.stringify({ "restored-tok": "tok-backup", other: "tok-other" }));
+    await restart(false);
+    const done = await commitImport(choices([env("restored", "Restored", "tok-imported")]));
+    await whenFlushed();
+    expect(secretsOf("restored")["restored-tok"]).toBe("tok-imported");
+    refused = [ENVIRONMENTS_KEY];
+    expect(done.undo()).toBe(false);
+    await whenFlushed();
+    expect(secretsOf("restored")["restored-tok"]).toBe("tok-imported");
+    refused = [];
+    expect(done.undo()).toBe(true);
+    await whenFlushed();
+    expect(loadEnvironments().some((e) => e.id === "restored")).toBe(false);
+    expect(secretsOf("restored")).toEqual({ "restored-tok": "tok-backup", other: "tok-other" });
+  });
+
   it("are left as they were on disk, letter for letter, when storage refuses the import", async () => {
     const old = '[ { "id": "dev", "name": "Dev", "vars": [] } ]';
     data.set(ENVIRONMENTS_KEY, old);
