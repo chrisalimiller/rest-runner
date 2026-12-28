@@ -421,9 +421,25 @@ function where(lane: Lane): string {
   return parts.length ? ` (${parts.join(", ")})` : "";
 }
 
-/** Merges branch variables into the lane: branches are applied in the order they finished, so the last one wins. */
+/**
+ * Merges branch variables into the lane by applying each branch's diff against the
+ * pre-parallel snapshot in finish order, so untouched variables never overwrite another
+ * branch's write or unset, while conflicting writes keep last-finisher-wins semantics.
+ */
 function mergeBranches(lane: Lane, finished: Lane[]): void {
-  for (const b of finished) Object.assign(lane.vars, b.vars);
+  const before = lane.vars;
+  const merged: Vars = { ...before };
+  for (const b of finished) {
+    for (const k of Object.keys(before)) {
+      if (!Object.prototype.hasOwnProperty.call(b.vars, k)) delete merged[k];
+    }
+    for (const k of Object.keys(b.vars)) {
+      if (!Object.prototype.hasOwnProperty.call(before, k) || before[k] !== b.vars[k]) {
+        merged[k] = b.vars[k];
+      }
+    }
+  }
+  replaceVars(lane.vars, merged);
   const last = finished[finished.length - 1];
   if (last) lane.lastResponse = last.lastResponse ?? lane.lastResponse;
 }
