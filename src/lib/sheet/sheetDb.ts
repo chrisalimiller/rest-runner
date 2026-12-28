@@ -132,6 +132,20 @@ export async function deleteSheets(db: IDBDatabase, requestIds: readonly string[
   });
 }
 
+/** Deletes a request's sheet only when the stored head still belongs to `sheetId` (including `undefined` for legacy sheets). */
+export async function deleteSheetIfMatches(db: IDBDatabase, requestId: string, sheetId: string | undefined): Promise<boolean> {
+  const tx = db.transaction([HEADS, CHUNKS], "readwrite");
+  let deleted = false;
+  await allOrNothing(tx, async () => {
+    const head = cleanHead(await result(tx.objectStore(HEADS).get(requestId)));
+    if (!head || head.sheetId !== sheetId) return;
+    await result(tx.objectStore(CHUNKS).delete(chunksOf(requestId)));
+    await result(tx.objectStore(HEADS).delete(requestId));
+    deleted = true;
+  });
+  return deleted;
+}
+
 /** Takes the secrets known now out of a stored sheet, one chunk in each transaction. Safe to stop anywhere and start again. */
 export async function withholdStored(db: IDBDatabase, requestId: string): Promise<void> {
   const hide = withholder();

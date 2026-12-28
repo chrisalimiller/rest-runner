@@ -120,14 +120,17 @@ export interface RowSink {
   over(): void;
 }
 
-export function sinkFor(requestId: string): RowSink {
+export function sinkFor(requestId: string, matches?: () => boolean): RowSink {
+  const allowed = () => matches?.() ?? true;
   const put = (result: RowResult) => {
+    if (!allowed()) return;
     if (!coming.has(requestId)) coming.set(requestId, new Map());
     coming.get(requestId)!.set(result.rowId, result);
     timer ??= setTimeout(show, SHOW_MS);
   };
   return {
     add(runId, entry, cells, outcome = entry.outcome) {
+      if (!allowed()) return;
       keepWhole(runId, entry, outcome);
       if (!answers.has(runId)) answers.set(runId, new Map());
       answers.get(runId)!.set(itemKey.row(entry.index), entry);
@@ -139,6 +142,7 @@ export function sinkFor(requestId: string): RowSink {
       if (held?.size === 0) answers.delete(runId);
     },
     column(runId, ruleId, cells) {
+      if (!allowed()) return;
       show();
       for (const result of resultsOf(requestId).values()) {
         const cell = result.runId === runId ? cells.get(result.index) : undefined;
@@ -146,7 +150,9 @@ export function sinkFor(requestId: string): RowSink {
       }
       show();
     },
-    over: show,
+    over: () => {
+      if (allowed()) show();
+    },
   };
 }
 
@@ -170,13 +176,15 @@ export async function pickFromResults(requestId: string, rule: CaptureRule, exce
 }
 
 /** Shows the rows of a saved run, for a request that has no results yet in this session. */
-export function showSavedRun(requestId: string, { run, head, items }: SavedRun): void {
-  if (head.kind !== "csv") return;
+export function showSavedRun(requestId: string, { run, head, items }: SavedRun, expected?: { sheetId?: string }): boolean {
+  if (head.kind !== "csv") return false;
+  if (expected && head.run.sheetId !== expected.sheetId) return false;
   const columns = head.run.capture?.columns ?? [];
   const rows = (items as RunEntry[]).filter((e) => e.rowId !== undefined);
   const results = rows.map((e) => rowResult(run.id, e, Object.fromEntries(columns.flatMap((c, i) => (e.captures?.[i] ? [[c.ruleId, e.captures[i]]] : [])))));
   coming.set(requestId, new Map([...results.map((r) => [r.rowId, r] as const), ...resultsOf(requestId), ...(coming.get(requestId) ?? [])]));
   show();
+  return true;
 }
 
 export const cellsById = (rules: readonly CaptureRule[], cells: readonly CaptureCell[] = []): RowResult["cells"] =>

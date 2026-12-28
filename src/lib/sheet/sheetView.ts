@@ -8,6 +8,7 @@ import type { Vars } from "../template";
 import type { RequestDef } from "../types";
 import { resultsOf, showSavedRun, type RowResult } from "./results";
 import type { RowId } from "./sheet";
+import { hasMatchingSheet } from "./sheetStore";
 import type { RowSort } from "./view";
 
 /** What a sheet shows that is not in its rows. It is kept by request while the app is open, so another tab in between changes nothing. */
@@ -94,30 +95,38 @@ interface LastRun {
 
 const LOOK_BACK = 5;
 const looked = new Map<string, Promise<LastRun | null>>();
+const lookKey = (requestId: string, sheetId: string | undefined) => `${requestId}\0${sheetId === undefined ? "legacy:" : `id:${sheetId}`}`;
 
 /**
- * After a restart: the last results of the rows, from the newest saved runs until every row has one. It is done once for each request.
+ * After a restart: the last results of the rows, from the newest saved runs until every row has one. It is done once for each sheet instance.
  * Resolves with the newest run that has rows of this sheet.
  */
-export function loadLastResults(requestId: string, rows: number): Promise<LastRun | null> {
-  const known = looked.get(requestId) ?? readLastResults(requestId, rows);
-  looked.set(requestId, known);
+export function loadLastResults(requestId: string, rows: number, sheetId?: string): Promise<LastRun | null> {
+  const key = lookKey(requestId, sheetId);
+  const known = looked.get(key) ?? readLastResults(requestId, rows, sheetId);
+  looked.set(key, known);
   return known;
 }
 
-async function readLastResults(requestId: string, rows: number): Promise<LastRun | null> {
+async function readLastResults(requestId: string, rows: number, sheetId?: string): Promise<LastRun | null> {
   let newest: LastRun | null = null;
   try {
     const mine = (await listRuns()).filter((r) => r.requestId === requestId).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
     for (const { id, startedAt, finishedAt } of mine.slice(0, LOOK_BACK)) {
-      if (resultsOf(requestId).size >= rows) break;
+      if (resultsOf(requestId).size >= rows || !hasMatchingSheet(requestId, sheetId)) break;
       const saved = await readRun(id);
-      if (!saved || !saved.items.some((i) => "rowId" in i)) continue;
-      showSavedRun(requestId, saved);
-      newest ??= { runId: id, tookMs: Date.parse(finishedAt) - Date.parse(startedAt) };
+      if (!hasMatchingSheet(requestId, sheetId)) break;
+      if (!saved || saved.head.kind !== "csv" || saved.head.run.sheetId !== sheetId || !saved.items.some((i) => "rowId" in i)) continue;
+      if (showSavedRun(requestId, saved, { sheetId })) {
+        newest ??= { runId: id, tookMs: Date.parse(finishedAt) - Date.parse(startedAt) };
+      }
     }
   } catch {
     // The rows are there without them.
   }
   return newest;
+}
+
+export function resetLastResultsForTests(): void {
+  looked.clear();
 }

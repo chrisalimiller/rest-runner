@@ -14,11 +14,11 @@ import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import type { PreparedRequest, RequestDef, SendOutcome } from "../types";
 import { resetResultsForTests, resultsOf } from "./results";
 import { replaceRows, setCell, type RowId, type Sheet } from "./sheet";
-import { SHEETS_DB } from "./sheetDb";
+import { SHEETS_DB, deleteSheetIfMatches, openSheets } from "./sheetDb";
 import { toFileSheet } from "./sheetFile";
 import { sheetRun } from "./sheetRun";
 import { closeSheetsForTests, editSheet, landSheets, openSheet, sheetsSaved, startSheets } from "./sheetStore";
-import { loadLastResults } from "./sheetView";
+import { loadLastResults, resetLastResultsForTests } from "./sheetView";
 
 const server = vi.hoisted(() => ({ status: (_path: string): number => 200, gate: undefined as (() => Promise<void>) | undefined }));
 vi.mock("../http", async (original) => ({
@@ -69,6 +69,7 @@ afterEach(async () => {
   await closeSheetsForTests();
   resetRunsForTests();
   resetResultsForTests();
+  resetLastResultsForTests();
   await closeRunsForTests();
   await new Promise((resolve) => (indexedDB.deleteDatabase(SHEETS_DB).onsuccess = resolve));
   await new Promise((resolve) => (indexedDB.deleteDatabase(RUNS_DB).onsuccess = resolve));
@@ -233,11 +234,36 @@ describe("sheet row identity across delete and reimport", () => {
     setLibrary("r");
     const landed = await landSheets(new Map([["r", fill(["item"], [["order-100"], ["order-200"]], { fileName: "orders.csv", csvId: "v1:orders" })]]));
     expect(await landed.stored).toBe(true);
+    const recreated = (await openSheet("r"))!;
     resetResultsForTests();
 
-    const restored = await loadLastResults("r", 2);
+    const restored = await loadLastResults("r", 2, recreated.sheetId);
     expect(restored).toBeNull();
     expect(resultsOf("r").size).toBe(0);
+  });
+
+  it("restores saved results for the same sheet instance via loadLastResults and deletes only matching sheetId in IndexedDB", async () => {
+    editSheet("r", fill(["item"], [["alice"], ["bob"]], { fileName: "people.csv", csvId: "v1:people" }));
+    await sheetsSaved();
+    const sheet = (await openSheet("r"))!;
+    const runId = await sendSheet("r");
+    resetResultsForTests();
+
+    const restored = await loadLastResults("r", 2, sheet.sheetId);
+    expect(restored?.runId).toBe(runId);
+    expect(resultsOf("r").size).toBe(2);
+
+    const db = await openSheets(() => {});
+    try {
+      expect(await deleteSheetIfMatches(db, "r", "different-sheet-id")).toBe(false);
+      expect(await deleteSheetIfMatches(db, "r", undefined)).toBe(false);
+      expect((await openSheet("r"))?.sheetId).toBe(sheet.sheetId);
+      expect(await deleteSheetIfMatches(db, "r", sheet.sheetId)).toBe(true);
+    } finally {
+      db.close();
+    }
+    await restartSheets();
+    expect(await openSheet("r")).toBeNull();
   });
 
   it("does not let an in-flight run write late results into a recreated sheet", async () => {
