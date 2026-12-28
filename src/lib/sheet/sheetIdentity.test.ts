@@ -5,6 +5,7 @@ import { libraryStore } from "../library/libraryStore";
 import { compareAnyRuns, compareRuns } from "../runCompare";
 import { getRun } from "../runStore";
 import { csvItem, type CsvView } from "../runs/jobs/csv";
+import { planRerun } from "../runs/rerun";
 import { resetRunsForTests, watch } from "../runs/registry";
 import { closeRunsForTests, readRun } from "../runs/runStore";
 import { startRun } from "../runs/startRun";
@@ -17,13 +18,15 @@ import { SHEETS_DB } from "./sheetDb";
 import { toFileSheet } from "./sheetFile";
 import { sheetRun } from "./sheetRun";
 import { closeSheetsForTests, editSheet, landSheets, openSheet, sheetsSaved, startSheets } from "./sheetStore";
+import { loadLastResults } from "./sheetView";
 
-const server = vi.hoisted(() => ({ status: (_path: string): number => 200 }));
+const server = vi.hoisted(() => ({ status: (_path: string): number => 200, gate: undefined as (() => Promise<void>) | undefined }));
 vi.mock("../http", async (original) => ({
   ...(await original<object>()),
   sendRequest: async (request: PreparedRequest): Promise<SendOutcome> => {
     const sentAt = "2026-01-01T00:00:00.000Z";
     const status = server.status(decodeURIComponent(new URL(request.url).pathname));
+    await server.gate?.();
     const body = JSON.stringify({ ok: status < 400 });
     return { ok: true, request, sentAt, response: { status, statusText: "", headers: [["content-type", "application/json"]], body, sizeBytes: body.length, durationMs: 1 } };
   },
@@ -55,6 +58,7 @@ beforeEach(async () => {
   vi.stubGlobal("localStorage", { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) });
   data.set("rest-runner.tabs", "{}");
   server.status = () => 200;
+  server.gate = undefined;
   setLibrary("r");
   await startSheets();
 });
@@ -174,5 +178,110 @@ describe("sheet row identity across delete and reimport", () => {
     expect(compared.compared).toBe(2);
     expect(compared.warnings).toContain(warning);
     expect(compared.warnings).toContain("The runs were made with different request URLs or methods, so differences may come from the request itself.");
+  });
+
+  it("does not write old-run rerun results into a recreated sheet with recycled row IDs", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = Date.now();
+
+    editSheet("r", fill(["item"], [["alice"], ["bob"]], { fileName: "people.csv", csvId: "v1:people" }));
+    await sheetsSaved();
+    server.status = () => 500;
+    const oldRunId = await sendSheet("r");
+    const oldSaved = (await readRun(oldRunId))!;
+    const oldRun = (await getRun(oldRunId))!;
+
+    // Permanently delete and recreate the same request id with unrelated rows.
+    libraryStore.update((now) => ({ ...now, collections: remove(now.collections, "r") }));
+    await restartSheets();
+    vi.setSystemTime(start + 31 * DAY);
+    await restartSheets();
+    setLibrary("r");
+    const landed = await landSheets(new Map([["r", fill(["item"], [["order-100"], ["order-200"]], { fileName: "orders.csv", csvId: "v1:orders" })]]));
+    expect(await landed.stored).toBe(true);
+    resetResultsForTests();
+    resetRunsForTests();
+
+    const plan = planRerun(oldSaved, libraryStore.get(), [], null);
+    expect(plan.canRun).toBe(true);
+    server.status = () => 200;
+    startRun(plan.buildJob!(), { ask: false });
+    const rerunId = await vi.waitFor(() => view("r").savedRunId ?? expect.fail(view("r").saveError ?? "not saved yet"), { timeout: 4000 });
+    const rerun = (await getRun(rerunId))!;
+
+    // The rerun itself still belongs to the old sheet instance and compares cleanly with the old run,
+    // but must NOT populate the recreated sheet's live results map.
+    expect(rerun.sheetId).toBe(oldRun.sheetId);
+    expect(compareRuns(oldRun, rerun).compared).toBe(2);
+    expect(resultsOf("r").size).toBe(0);
+  });
+
+  it("does not restore old sheet results onto a recreated sheet via loadLastResults", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = Date.now();
+
+    editSheet("r", fill(["item"], [["alice"], ["bob"]], { fileName: "people.csv", csvId: "v1:people" }));
+    await sheetsSaved();
+    server.status = () => 200;
+    await sendSheet("r");
+
+    // Delete, expire, and recreate with unrelated rows.
+    libraryStore.update((now) => ({ ...now, collections: remove(now.collections, "r") }));
+    await restartSheets();
+    vi.setSystemTime(start + 31 * DAY);
+    await restartSheets();
+    setLibrary("r");
+    const landed = await landSheets(new Map([["r", fill(["item"], [["order-100"], ["order-200"]], { fileName: "orders.csv", csvId: "v1:orders" })]]));
+    expect(await landed.stored).toBe(true);
+    resetResultsForTests();
+
+    const restored = await loadLastResults("r", 2);
+    expect(restored).toBeNull();
+    expect(resultsOf("r").size).toBe(0);
+  });
+
+  it("does not let an in-flight run write late results into a recreated sheet", async () => {
+    const landed = await landSheets(new Map([["r", fill(["item"], [["alice"]], { fileName: "people.csv", csvId: "v1:people" })]]));
+    expect(await landed.stored).toBe(true);
+
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => (release = resolve));
+    server.gate = () => wait;
+    const oldSheet = (await openSheet("r"))!;
+    const { job } = sheetRun(oldSheet, "all", resultsOf("r"), { def: reqDef("r"), env: null, scriptVars: {} });
+    startRun(job!, { ask: false });
+
+    // Remove the first sheet via import Undo and recreate a brand new sheet with the same request id.
+    landed.undo(() => false);
+    const recreated = await landSheets(new Map([["r", fill(["item"], [["order-100"]], { fileName: "orders.csv", csvId: "v1:orders" })]]));
+    expect(await recreated.stored).toBe(true);
+    const newSheet = (await openSheet("r"))!;
+    expect(newSheet.sheetId).not.toBe(oldSheet.sheetId);
+
+    // Let the old in-flight run finish and save.
+    release();
+    await vi.waitFor(() => view("r").savedRunId ?? expect.fail(view("r").saveError ?? "not saved yet"), { timeout: 4000 });
+    expect(resultsOf("r").size).toBe(0);
+  });
+
+  it("does not lose a newly recreated sheet when an earlier import Undo removal runs concurrently", async () => {
+    const landed = await landSheets(new Map([["r", fill(["item"], [["alice"]], { fileName: "people.csv", csvId: "v1:people" })]]));
+    expect(await landed.stored).toBe(true);
+    const oldSheet = (await openSheet("r"))!;
+
+    // Trigger Undo removal (fire-and-forget async delete) and immediately recreate the sheet for the same request id.
+    landed.undo(() => false);
+    const recreated = await landSheets(new Map([["r", fill(["item"], [["order-100"]], { fileName: "orders.csv", csvId: "v1:orders" })]]));
+    expect(await recreated.stored).toBe(true);
+    const newSheet = (await openSheet("r"))!;
+    expect(newSheet.sheetId).not.toBe(oldSheet.sheetId);
+
+    // Flush and restart: the recreated sheet must still exist in IndexedDB.
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    await sheetsSaved();
+    await restartSheets();
+    const after = await openSheet("r");
+    expect(after?.sheetId).toBe(newSheet.sheetId);
+    expect(after?.order).toEqual([1]);
   });
 });
