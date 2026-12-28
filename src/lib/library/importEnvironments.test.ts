@@ -370,3 +370,24 @@ it("review: rejects a timed out incoming read without altering stored data", asy
   expect(loadEnvironments().map((e) => e.id)).toEqual(["dev"]);
   expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-backup" });
 });
+
+it("review: a later incoming read failure leaves every orphan intact and permits retry", async () => {
+  keychain.data.set("first", JSON.stringify({ "first-tok": "synthetic-first" }));
+  keychain.data.set("second", JSON.stringify({ "second-tok": "synthetic-second" }));
+  keychain.listEnvs = async () => ["dev"];
+  await restart(false);
+  const read = keychain.readEnv.bind(keychain);
+  keychain.readEnv = async (id) => { if (id === "second") throw new Error("denied"); return read(id); };
+  const incoming = choices([env("first", "First", "synthetic-import-first"), env("second", "Second", "synthetic-import-second")]);
+  await expect(commitImport(incoming)).rejects.toThrow(UNREAD);
+  await whenFlushed();
+  expect(loadEnvironments().map((e) => e.id)).toEqual(["dev"]);
+  expect(secretsOf("first")).toEqual({ "first-tok": "synthetic-first" });
+  expect(secretsOf("second")).toEqual({ "second-tok": "synthetic-second" });
+  keychain.readEnv = read;
+  const done = await commitImport(incoming);
+  expect(done.undo()).toBe(true);
+  await whenFlushed();
+  expect(secretsOf("first")).toEqual({ "first-tok": "synthetic-first" });
+  expect(secretsOf("second")).toEqual({ "second-tok": "synthetic-second" });
+});
