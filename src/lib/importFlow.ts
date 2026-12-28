@@ -1,6 +1,6 @@
 import { countRequests, listRequests, type Collection } from "./collections";
 import { defaultEnvColor, newEnvironment, type Environment } from "./environments";
-import { describeKept, idsIn, landCarried, landNodes, linkImportedFlow, linkImportedSuite, linkImportedTool, mergeNodes, newFileIds, usesOf, type ExportedRequest, type FileIds } from "./library/importLinks";
+import { describeKept, idsIn, landCarried, landNodes, linkImportedFlow, linkImportedSuite, linkImportedTool, mergeNodes, newFileIds, requestsForFile, usesOf, type ExportedRequest, type FileIds } from "./library/importLinks";
 import { settleLinks, type Settled } from "./library/links";
 import { landProject, MAX_PROJECTS, projectName, withoutHome, type Project } from "./library/projects";
 import { requestFinder, resolveCase } from "./testing/caseRequest";
@@ -446,6 +446,7 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
   const projectLines: string[] = [];
   const homes = new Map<string, string>();
   const replacedCollections = new Set<string>();
+  const importedCollections = new Map<string, { landing: FileLanding; source: Collection }>();
   let intoOpen = 0;
   /** The new item in its project. Without one the library store puts it into the open one. */
   const housed = <T extends { projectId?: string }>(x: T, { project, fileKey, file }: ImportItem): T => {
@@ -533,6 +534,14 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
         counts.merged += 1;
         lines.push(`Merged requests into collection "${finalName}".`);
       } else if (mode === "replace") {
+        const earlier = importedCollections.get(old!.id);
+        if (earlier && earlier.landing !== landingOf(item)) {
+          earlier.landing.requests.push(...requestsForFile(idsIn([earlier.source]), [earlier.source]));
+          const removed = idsIn([old!]);
+          for (const [source, target] of earlier.landing.ids.requests) {
+            if (removed.has(target)) earlier.landing.ids.requests.delete(source);
+          }
+        }
         ws = { ...ws, collections: ws.collections.map((c) => (c === old ? { ...c, items: landNodes(col.items, used, ids) } : c)) };
         replacedCollections.add(old!.id);
         counts.replaced += 1;
@@ -545,6 +554,8 @@ export function computeImport(current: Workspace, choices: readonly ImportChoice
         counts.added += 1;
         lines.push(`Added ${label} (${plural(countRequests(next.items), "request")}).`);
       }
+      const landedCollection = ws.collections.find((c) => norm(c.name) === norm(finalName));
+      if (landedCollection) importedCollections.set(landedCollection.id, { landing: landingOf(item), source: col });
     } else if (item.kind === "suite") {
       const suite: SavedSuite = { ...item.suite!, name: finalName, cases: [] };
       const landing = landingOf(item);

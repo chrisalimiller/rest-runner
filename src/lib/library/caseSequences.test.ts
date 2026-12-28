@@ -341,7 +341,6 @@ it("models 40 seeded sequences of 64 library actions", async () => {
   }
 }, 9000);
 
-// The two below are older faults, also in 0.3.10. Each states the right result, so a fix makes it fail until `.fails` goes.
 it("a later workspace Replace preserves the first file's flow and tool sends", async () => {
   const { commit, libraryStore } = await start();
   const first = fixture("first");
@@ -363,6 +362,7 @@ it("a later workspace Replace preserves the first file's flow and tool sends", a
   expect(libraryStore.get().tools).toHaveLength(0);
 });
 
+// Older fault, also in 0.3.10. A fix makes this fail until `.fails` goes.
 it.fails("a refused import leaves the same cases after reopening, also when storage refuses to put the old text back", async () => {
   const { commit, libraryStore, createLibraryStore, refuse } = await start();
   libraryStore.update(() => fixture("before"));
