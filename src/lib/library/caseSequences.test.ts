@@ -388,3 +388,26 @@ it.fails("a refused import leaves the same cases after reopening, also when stor
   await commit(choices(incoming, "workspace", "replace")).catch(() => {});
   expect(sends(createLibraryStore().get())).toEqual(before);
 });
+
+it("review: two files and replacement survive reload with preexisting references", async () => {
+  const session = await start();
+  const before = fixture("existing", "existing-r");
+  before.collections[0].name = "Existing";
+  before.suites[0].name = "Existing suite";
+  before.flows[0].name = "Existing flow";
+  before.tools[0].name = "Existing tool";
+  session.libraryStore.update(() => before);
+  const first = fixture("first");
+  const middle = fixture("middle", "middle-r");
+  middle.suites[0].name = "Middle suite";
+  middle.flows[0].name = "Middle flow";
+  middle.tools[0].name = "Middle tool";
+  const last = { ...fixture("last"), suites: [], flows: [], tools: [] };
+  await session.commit([...choices(first, "workspace", "replace", "first"), ...choices(middle, "workspace", "merge", "middle"), ...choices(last, "workspace", "replace", "last")]);
+  const expected = sends(session.libraryStore.get());
+  expect(expected.flows.map((x) => x[1])).toEqual([wire("existing", "existing-r"), wire("first"), wire("middle", "middle-r")]);
+  expect(expected.tools.map((x) => x[1])).toEqual([wire("existing", "existing-r"), wire("first"), wire("middle", "middle-r")]);
+  expect(expected.cases.map((x) => x[1])).toEqual([wire("existing", "existing-r"), wire("first"), wire("middle", "middle-r")]);
+  session.reload();
+  expect(sends(session.libraryStore.get())).toEqual(expected);
+});
