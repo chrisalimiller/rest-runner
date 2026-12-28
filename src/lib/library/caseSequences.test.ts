@@ -362,6 +362,21 @@ it("a later workspace Replace preserves the first file's flow and tool sends", a
   expect(libraryStore.get().tools).toHaveLength(0);
 });
 
+it("preserves earlier file links when a merged collection is then replaced", async () => {
+  const { commit, libraryStore } = await start();
+  const first = fixture("first");
+  const middle = { ...fixture("middle", "middle-r"), suites: [], flows: [], tools: [] };
+  const last = { ...fixture("last"), suites: [], flows: [], tools: [] };
+  const result = await commit([
+    ...choices(first, "workspace", "replace", "first"),
+    ...choices(middle, "workspace", "merge", "middle"),
+    ...choices(last, "workspace", "replace", "last"),
+  ]);
+  expect(sends(libraryStore.get())).toEqual({ cases: [["Suite", wire("first")]], flows: [["Flow", wire("first")]], tools: [["Tool", wire("first")]] });
+  expect(result.undo()).toBe(true);
+  expect(libraryStore.get().collections).toEqual([]);
+});
+
 // Older fault, also in 0.3.10. A fix makes this fail until `.fails` goes.
 it.fails("a refused import leaves the same cases after reopening, also when storage refuses to put the old text back", async () => {
   const { commit, libraryStore, createLibraryStore, refuse } = await start();
