@@ -124,14 +124,18 @@ for (const theme of ["dark", "light"] as const) {
     await expect(lacks).toHaveCount(0);
     await app.shot(theme === "dark" ? "U04" : "U04-light");
     await app.root.getByRole("button", { name: "Edit request" }).click();
+    const send = app.root.getByRole("button", { name: "Send", exact: true });
     const warning = app.root.locator(".unfilled-dot");
-    await expect(app.root.getByRole("button", { name: "Send", exact: true })).toHaveAttribute("title", /Single send.*id/);
+    await expect(send).toHaveAttribute("title", /Single send.*id/);
+    await expect(send.locator("svg")).toBeVisible();
     await expect(app.page.getByRole("button", { name: "Variables", exact: true })).toBeVisible();
-    await expect(warning).toBeVisible();
+    await expect(warning).toHaveCount(0);
     await app.root.getByRole("tab", { name: "Rows 2" }).filter({ visible: true }).click();
     await app.page.locator(".rs-file").setInputFiles(csvFile("unused\na\n", "unrelated.csv"));
     await app.page.getByRole("button", { name: "Replace the 2 rows" }).click();
     await expect(lacks).toContainText("No column or variable gives a value for {{id}}.");
+    await app.root.getByRole("button", { name: "Edit request" }).click();
+    await expect(warning).toHaveAttribute("title", /No value for \{\{id\}\}/);
   });
 }
 
