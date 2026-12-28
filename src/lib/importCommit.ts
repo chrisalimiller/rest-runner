@@ -8,7 +8,7 @@ import { relinkSettled, settleLinks } from "./library/links";
 import { isEmptyProject } from "./library/projects";
 import { reinsert } from "./listUndo";
 import { requireStoredWrites } from "./pendingWrites";
-import { getEnvSecrets, holdSecrets, readIncomingSecrets, readKeychain, setSecrets } from "./secretStore";
+import { getEnvSecrets, holdSecrets, isHydrated, keepSecrets, readIncomingSecrets, readKeychain, setSecrets } from "./secretStore";
 import type { LandedSheets } from "./sheet/sheetStore";
 import { requestFinder } from "./testing/caseRequest";
 import { deleteLookups, saveLookup } from "./tools/lookupStore";
@@ -116,7 +116,13 @@ async function writeImport(choices: readonly ImportChoice[]): Promise<CommittedI
   const added = outcome.workspace.environments.filter((e) => !before.environments.some((x) => x.id === e.id));
   for (const e of added) await readIncomingSecrets(e.id);
   const orphaned = new Map(added.map((e) => [e.id, getEnvSecrets(e.id)]));
-  if (!writeWorkspace(outcome.workspace)) throw new Error("local storage is full");
+  const heldOrphans = new Map(added.map((e) => [e.id, holdSecrets(e.id)]));
+  try {
+    if (!writeWorkspace(outcome.workspace)) throw new Error("local storage is full");
+  } catch (e) {
+    heldOrphans.forEach((h) => h.release());
+    throw e;
+  }
   const landed = libraryStore.get();
   const environments = environmentsUndo(before.environments);
   // As they landed, so an item the import left alone is the same in both.
@@ -147,12 +153,16 @@ async function writeImport(choices: readonly ImportChoice[]): Promise<CommittedI
       const reverted = environments.revert(now);
       if (!replaceEnvironments(reverted, now)) return false;
       for (const [id, secrets] of orphaned) {
-        if (now.some((e) => e.id === id) && !reverted.some((e) => e.id === id)) setSecrets(id, secrets);
+        if (now.some((e) => e.id === id) && !reverted.some((e) => e.id === id)) {
+          if (!isHydrated()) keepSecrets(id, []);
+          else setSecrets(id, { ...heldOrphans.get(id)?.entries(), ...secrets });
+        }
       }
       return true;
     };
     if (!libraryStore.update(revert, { also }).stored) return false;
     environments?.release();
+    heldOrphans.forEach((h) => h.release());
     rows?.undo((id) => locate(collectionsBefore, id) === null && locate(libraryStore.get().collections, id) !== null);
     saveCertificates(certificatesBefore);
     if (sampleIds.length > 0) void deleteLookups(sampleIds).catch(() => {});

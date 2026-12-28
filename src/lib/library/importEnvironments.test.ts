@@ -313,3 +313,15 @@ it("keeps later edits to an imported environment with an unindexed orphan", asyn
   expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-later" });
 });
 
+it.each(["before", "after"])("preserves an unindexed orphan when Undo is %s unlocking the keychain", async (when) => {
+  keychain.data.set("restored", JSON.stringify({ "restored-tok": "synthetic-backup" }));
+  keychain.listEnvs = async () => ["dev"];
+  await restart(true);
+  const done = await commitImport(choices([env("restored", "Restored", "")]));
+  if (when === "after") await unlock();
+  expect(done.undo()).toBe(true);
+  if (when === "before") await unlock();
+  await whenFlushed();
+  expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-backup" });
+});
+

@@ -341,10 +341,14 @@ export function getEnvSecrets(envId: string): Record<string, string> {
 export async function readIncomingSecrets(envId: string): Promise<void> {
   if (!loaded || browser) return;
   let stored: Record<string, string>;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    stored = parseEnv(await backend.readEnv(envId));
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Keychain read timed out")), timeoutMs); });
+    stored = parseEnv(await Promise.race([backend.readEnv(envId), timeout]));
   } catch {
     throw new Error("this import changes secret values, and the system keychain could not be read. Unlock it or allow access to it, then import again");
+  } finally {
+    clearTimeout(timer);
   }
   // Edits or deletes made while the read was in flight take precedence.
   if (deleted.has(envId)) return;
@@ -423,6 +427,7 @@ export function keepSecrets(envId: string, varIds: readonly string[]): void {
 /** What a delete made before the keychain was read can give back to its Undo. */
 export interface HeldSecrets {
   get(varId: string): string;
+  entries(): Record<string, string>;
   /** Call once the Undo is used or gone. */
   release(): void;
 }
@@ -437,6 +442,7 @@ export function holdSecrets(envId: string, varId?: string): HeldSecrets {
   if (!loaded && !browser) holds.add(hold);
   return {
     get: (id) => hold.values.get(id) ?? "",
+    entries: () => Object.fromEntries(hold.values),
     release: () => {
       holds.delete(hold);
       hold.values.clear();
