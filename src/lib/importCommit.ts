@@ -109,12 +109,25 @@ export async function commitImport(choices: readonly ImportChoice[], answers: Re
  * the workspace and certificate list back as they were, without losing what was changed since.
  */
 async function writeImport(choices: readonly ImportChoice[]): Promise<CommittedImport> {
-  const before = readWorkspace();
+  const read = new Set<string>();
+  let before: ReturnType<typeof readWorkspace>;
+  let outcome: ImportOutcome;
+  let added: Environment[];
+  for (;;) {
+    before = readWorkspace();
+    const project = openProjectOf(libraryStore.get());
+    outcome = computeImport(before, choices, project);
+    if (!canImport(choices, outcome)) throw new Error("Resolve every name clash and check something to import.");
+    added = outcome.workspace.environments.filter((e) => !before.environments.some((x) => x.id === e.id));
+    for (const e of added) {
+      if (read.has(e.id)) continue;
+      await readIncomingSecrets(e.id);
+      read.add(e.id);
+    }
+    // Recompute only after a change: generated IDs must stay stable across the reads.
+    if (same(before, readWorkspace()) && project === openProjectOf(libraryStore.get())) break;
+  }
   const certificatesBefore = loadCertificates();
-  const outcome = computeImport(before, choices, openProjectOf(libraryStore.get()));
-  if (!canImport(choices, outcome)) throw new Error("Resolve every name clash and check something to import.");
-  const added = outcome.workspace.environments.filter((e) => !before.environments.some((x) => x.id === e.id));
-  for (const e of added) await readIncomingSecrets(e.id);
   const orphaned = new Map(added.map((e) => [e.id, getEnvSecrets(e.id)]));
   const heldOrphans = new Map(added.map((e) => [e.id, holdSecrets(e.id)]));
   try {

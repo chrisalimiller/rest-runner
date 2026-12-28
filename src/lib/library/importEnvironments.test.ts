@@ -325,7 +325,6 @@ it.each(["before", "after"])("preserves an unindexed orphan when Undo is %s unlo
   expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-backup" });
 });
 
-
 it("review: preserves workspace edits made while incoming keychain read waits", async () => {
   let release!: () => void;
   let started!: () => void;
@@ -338,8 +337,27 @@ it("review: preserves workspace edits made while incoming keychain read waits", 
   await entered;
   saveEnvironments([...loadEnvironments(), env("concurrent", "Concurrent", "synthetic-later")]);
   release();
-  await importing;
+  const done = await importing;
   expect(loadEnvironments().map((e) => e.id)).toContain("concurrent");
+  expect(done.undo()).toBe(true);
+  expect(loadEnvironments().map((e) => e.id)).toEqual(["dev", "concurrent"]);
+});
+
+it("refuses a new name clash introduced while an incoming read waits", async () => {
+  let release!: () => void;
+  let started!: () => void;
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  const entered = new Promise<void>((resolve) => { started = resolve; });
+  const read = keychain.readEnv.bind(keychain);
+  keychain.readEnv = async (id) => { if (id === "restored") { started(); await waiting; } return read(id); };
+  configureSecretStore({ timeoutMs: 2000 });
+  const importing = commitImport(choices([env("restored", "Restored", "synthetic-import")]));
+  await entered;
+  saveEnvironments([...loadEnvironments(), env("concurrent", "Restored", "synthetic-later")]);
+  release();
+  await expect(importing).rejects.toThrow("Resolve every name clash");
+  expect(loadEnvironments().map((e) => e.id)).toEqual(["dev", "concurrent"]);
+  expect(libraryStore.get().suites).toEqual([]);
 });
 
 it("review: rejects a timed out incoming read without altering stored data", async () => {
