@@ -5,7 +5,7 @@ import type { LibraryState } from "../library/libraryStore";
 import { requestFinder, resolveSuite } from "../testing/caseRequest";
 import type { TestSuite } from "../testing/types";
 import type { Tool } from "../tools/types";
-import type { RunValues } from "./record";
+import { verdictOf, type RunValues } from "./record";
 import type { SavedRun } from "./runStore";
 import { RUN_LIMITS } from "./trim";
 
@@ -192,7 +192,9 @@ export function changesSinceLastPassed(
   if (!lastPassed || lastPassed.head.kind !== current.head.kind) {
     return {
       hasPassedBefore: false,
-      headline: "It has not passed in the last 30 days.",
+      headline: verdictOf(current.run.summary) === "passed"
+        ? "This is its first pass in the last 30 days."
+        : "It has not passed in the last 30 days.",
       rows: [],
     };
   }

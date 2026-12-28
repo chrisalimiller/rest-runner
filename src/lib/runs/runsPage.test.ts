@@ -329,6 +329,11 @@ describe("changes.ts", () => {
     expect(report.headline).toBe("It has not passed in the last 30 days.");
   });
 
+  it("describes a passed run without an earlier pass as its first pass", () => {
+    const report = changesSinceLastPassed(makeCsv("c1", false, T1, nextEnv), null, new Date(T1));
+    expect(report.headline).toBe("This is its first pass in the last 30 days.");
+  });
+
   it("reports variable value diffs as old → new and withheld variables as not kept, so not compared", () => {
     const prev = makeCsv("c0", false, T0, prevEnv);
     const cur = makeCsv("c1", true, T1, nextEnv);
