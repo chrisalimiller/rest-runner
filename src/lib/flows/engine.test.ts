@@ -478,6 +478,273 @@ describe("Parallel and Join", () => {
     ]);
     expect(validateFlow(f, [], () => null).filter((p) => p.level === "error")).toEqual([]);
   });
+
+  function deferred<T = void>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  }
+
+  it("preserves a branch's update and unset of pre-existing variables when another branch finishes later without touching them", async () => {
+    const releaseB = deferred();
+    const sent: string[] = [];
+    const send: SendFn = async (req) => {
+      sent.push(req.url);
+      if (req.url.endsWith("/b")) await releaseB.promise;
+      return {
+        ok: true,
+        request: req,
+        sentAt: new Date().toISOString(),
+        durationMs: 0,
+        response: { status: 200, statusText: "", headers: [["content-type", "application/json"]], body: "{}", sizeBytes: 2, durationMs: 0 },
+      } satisfies SendOutcome;
+    };
+    const setShared = node("set-var", { name: "shared", value: "before" });
+    const setTemp = node("set-var", { name: "temp", value: "stale" });
+    const reqA = savedRequest("Branch A", "https://{{host}}/a", {
+      preScript: `rr.vars.set("shared", "from-a"); rr.vars.unset("temp"); rr.vars.set("a", "1");`,
+    });
+    const reqB = savedRequest("Branch B", "https://{{host}}/b", {
+      preScript: `rr.vars.set("b", "2");`,
+    });
+    const after = savedRequest("After", "https://{{host}}/after?shared={{shared}}&temp={{temp}}&a={{a}}&b={{b}}");
+    const par = node("parallel");
+    const join = node("join");
+    const a = runRequestNode(reqA);
+    const b = runRequestNode(reqB);
+    const c = runRequestNode(after);
+    const flow = flowOf(
+      [setShared, setTemp, par, a, b, join, c],
+      [
+        [setShared, "next", setTemp],
+        [setTemp, "next", par],
+        [par, "branches", a],
+        [par, "branches", b],
+        [a, "passed", join],
+        [b, "passed", join],
+        [join, "passed", c],
+      ],
+    );
+    const runPromise = runFlow(flow, ctxOf(send, [], [reqA, reqB, after]));
+    // Wait until both branches have sent, then let Branch B finish after Branch A.
+    await new Promise((r) => setTimeout(r, 10));
+    releaseB.resolve();
+    const run = await runPromise;
+
+    expect(run.end).toBe("passed");
+    expect(sent).toHaveLength(3);
+    expect(run.vars).toEqual({ shared: "from-a", a: "1", b: "2" });
+    expect("temp" in run.vars).toBe(false);
+    expect(sent.at(-1)).toBe("https://api.test/after?shared=from-a&temp={{temp}}&a=1&b=2");
+    const joinStep = run.stepList.find((s) => s.nodeType === "join")!;
+    expect(joinStep.varsBefore).toEqual({ shared: "from-a", a: "1", b: "2" });
+  });
+
+  it("keeps last-finisher-wins for conflicting writes to the same variable while keeping distinct writes", async () => {
+    const releaseB = deferred();
+    const sent: string[] = [];
+    const send: SendFn = async (req) => {
+      sent.push(req.url);
+      if (req.url.endsWith("/b")) await releaseB.promise;
+      return {
+        ok: true,
+        request: req,
+        sentAt: new Date().toISOString(),
+        durationMs: 0,
+        response: { status: 200, statusText: "", headers: [["content-type", "application/json"]], body: "{}", sizeBytes: 2, durationMs: 0 },
+      } satisfies SendOutcome;
+    };
+    const setShared = node("set-var", { name: "shared", value: "before" });
+    const reqA = savedRequest("Branch A", "https://{{host}}/a", {
+      preScript: `rr.vars.set("shared", "from-a"); rr.vars.set("a", "1");`,
+    });
+    const reqB = savedRequest("Branch B", "https://{{host}}/b", {
+      preScript: `rr.vars.set("shared", "from-b"); rr.vars.set("b", "2");`,
+    });
+    const after = savedRequest("After", "https://{{host}}/after?shared={{shared}}&a={{a}}&b={{b}}");
+    const par = node("parallel");
+    const join = node("join");
+    const a = runRequestNode(reqA);
+    const b = runRequestNode(reqB);
+    const c = runRequestNode(after);
+    const flow = flowOf(
+      [setShared, par, a, b, join, c],
+      [
+        [setShared, "next", par],
+        [par, "branches", a],
+        [par, "branches", b],
+        [a, "passed", join],
+        [b, "passed", join],
+        [join, "passed", c],
+      ],
+    );
+    const runPromise = runFlow(flow, ctxOf(send, [], [reqA, reqB, after]));
+    await new Promise((r) => setTimeout(r, 10));
+    releaseB.resolve();
+    const run = await runPromise;
+
+    expect(run.end).toBe("passed");
+    expect(sent).toHaveLength(3);
+    expect(run.vars).toEqual({ shared: "from-b", a: "1", b: "2" });
+    expect(sent.at(-1)).toBe("https://api.test/after?shared=from-b&a=1&b=2");
+  });
+
+  it("merges only the winning retry's changes from a retried parallel branch", async () => {
+    const releaseB = deferred();
+    const sent: string[] = [];
+    let branchACalls = 0;
+    const send: SendFn = async (req) => {
+      sent.push(req.url);
+      if (req.url.endsWith("/b")) await releaseB.promise;
+      const status = req.url.endsWith("/a") && ++branchACalls === 1 ? 500 : 200;
+      return {
+        ok: true,
+        request: req,
+        sentAt: new Date().toISOString(),
+        durationMs: 0,
+        response: { status, statusText: "", headers: [["content-type", "application/json"]], body: JSON.stringify({ attempt: branchACalls }), sizeBytes: 12, durationMs: 0 },
+      } satisfies SendOutcome;
+    };
+    const setShared = node("set-var", { name: "shared", value: "before" });
+    const reqA = savedRequest("Branch A", "https://{{host}}/a", {
+      postScript: `
+        if (rr.response.status >= 400) {
+          rr.vars.set("leak", "bad");
+          rr.vars.set("shared", "from-failed-try");
+        } else {
+          rr.vars.set("a", "ok");
+        }
+      `,
+    });
+    const reqB = savedRequest("Branch B", "https://{{host}}/b", {
+      preScript: `rr.vars.set("b", "2");`,
+    });
+    const after = savedRequest("After", "https://{{host}}/after?shared={{shared}}&a={{a}}&b={{b}}&leak={{leak}}");
+    const par = node("parallel");
+    const join = node("join");
+    const a = { ...runRequestNode(reqA), retry: { times: 1, delayMs: 0 } } as FlowNode;
+    const b = runRequestNode(reqB);
+    const c = runRequestNode(after);
+    const flow = flowOf(
+      [setShared, par, a, b, join, c],
+      [
+        [setShared, "next", par],
+        [par, "branches", a],
+        [par, "branches", b],
+        [a, "passed", join],
+        [b, "passed", join],
+        [join, "passed", c],
+      ],
+    );
+    const runPromise = runFlow(flow, ctxOf(send, [], [reqA, reqB, after]));
+    await new Promise((r) => setTimeout(r, 10));
+    releaseB.resolve();
+    const run = await runPromise;
+
+    expect(run.end).toBe("passed");
+    expect(sent).toHaveLength(4);
+    expect(run.vars).toEqual({ shared: "before", a: "ok", b: "2" });
+    expect("leak" in run.vars).toBe(false);
+    expect(sent.at(-1)).toBe("https://api.test/after?shared=before&a=ok&b=2&leak={{leak}}");
+  });
+
+  it("preserves parallel branch updates across loop rows when another branch finishes later", async () => {
+    const sent: string[] = [];
+    const send: SendFn = async (req) => {
+      sent.push(req.url);
+      if (req.url.endsWith("/b/1") || req.url.endsWith("/b/2")) {
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      return {
+        ok: true,
+        request: req,
+        sentAt: new Date().toISOString(),
+        durationMs: 0,
+        response: { status: 200, statusText: "", headers: [["content-type", "application/json"]], body: "{}", sizeBytes: 2, durationMs: 0 },
+      } satisfies SendOutcome;
+    };
+    const loop = node("loop", { data: { name: "rows.csv", text: "id\n1\n2" } });
+    const reqA = savedRequest("Branch A", "https://{{host}}/a/{{id}}", {
+      preScript: `rr.vars.set("shared", "row-" + rr.data.id); rr.vars.set("fromA" + rr.data.id, "yes");`,
+    });
+    const reqB = savedRequest("Branch B", "https://{{host}}/b/{{id}}", {
+      preScript: `rr.vars.set("fromB" + rr.data.id, "yes");`,
+    });
+    const after = savedRequest("After", "https://{{host}}/after?shared={{shared}}");
+    const par = node("parallel");
+    const join = node("join");
+    const a = runRequestNode(reqA);
+    const b = runRequestNode(reqB);
+    const c = runRequestNode(after);
+    const flow = flowOf(
+      [loop, par, a, b, join, c],
+      [
+        [loop, "row", par],
+        [par, "branches", a],
+        [par, "branches", b],
+        [a, "passed", join],
+        [b, "passed", join],
+        [loop, "done", c],
+      ],
+    );
+    const run = await runFlow(flow, ctxOf(send, [], [reqA, reqB, after]));
+
+    expect(run.end).toBe("passed");
+    expect(sent).toHaveLength(5);
+    expect(run.vars).toEqual({ shared: "row-2", fromA1: "yes", fromB1: "yes", fromA2: "yes", fromB2: "yes" });
+    expect(sent.at(-1)).toBe("https://api.test/after?shared=row-2");
+  });
+
+  it("merges branch updates before following a Join failed wire", async () => {
+    const releaseB = deferred();
+    const sent: string[] = [];
+    const send: SendFn = async (req) => {
+      sent.push(req.url);
+      if (req.url.endsWith("/b")) await releaseB.promise;
+      return {
+        ok: true,
+        request: req,
+        sentAt: new Date().toISOString(),
+        durationMs: 0,
+        response: { status: req.url.endsWith("/a") ? 500 : 200, statusText: "", headers: [["content-type", "application/json"]], body: "{}", sizeBytes: 2, durationMs: 0 },
+      } satisfies SendOutcome;
+    };
+    const setShared = node("set-var", { name: "shared", value: "before" });
+    const reqA = savedRequest("Branch A", "https://{{host}}/a", {
+      preScript: `rr.vars.set("shared", "from-failed");`,
+    });
+    const reqB = savedRequest("Branch B", "https://{{host}}/b", {
+      preScript: `rr.vars.set("b", "2");`,
+    });
+    const cleanup = savedRequest("Cleanup", "https://{{host}}/cleanup?shared={{shared}}&b={{b}}");
+    const par = node("parallel");
+    const join = node("join");
+    const a = runRequestNode(reqA);
+    const b = runRequestNode(reqB);
+    const c = runRequestNode(cleanup);
+    const flow = flowOf(
+      [setShared, par, a, b, join, c],
+      [
+        [setShared, "next", par],
+        [par, "branches", a],
+        [par, "branches", b],
+        [a, "passed", join],
+        [b, "passed", join],
+        [join, "failed", c],
+      ],
+    );
+    const runPromise = runFlow(flow, ctxOf(send, [], [reqA, reqB, cleanup]));
+    await new Promise((r) => setTimeout(r, 10));
+    releaseB.resolve();
+    const run = await runPromise;
+
+    expect(run.end).toBe("passed-handled");
+    expect(sent).toHaveLength(3);
+    expect(run.vars).toEqual({ shared: "from-failed", b: "2" });
+    expect(sent.at(-1)).toBe("https://api.test/cleanup?shared=from-failed&b=2");
+  });
 });
 
 describe("Loop over CSV", () => {
