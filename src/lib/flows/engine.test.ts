@@ -539,6 +539,34 @@ describe("Parallel and Join", () => {
     expect(attempts).toBe(2);
   });
 
+  it("tracks only the last retry of an entire suite in a later branch", async () => {
+    const release = deferred();
+    const firstDone = deferred();
+    let attempts = 0;
+    const send: SendFn = async (req) => {
+      if (req.url.endsWith("/b")) await release.promise;
+      const status = req.url.endsWith("/b") && ++attempts === 1 ? 500 : 200;
+      return { ok: true, request: req, sentAt: new Date().toISOString(), response: { status, statusText: "", headers: [], body: "", sizeBytes: 0, durationMs: 0 } };
+    };
+    const initial = node("set-var", { name: "shared", value: "before" });
+    const reqA = savedRequest("A", "https://{{host}}/a", { preScript: 'rr.vars.set("shared", "changed"); rr.vars.set("leak", "good");' });
+    const tc = makeCase("B", "https://{{host}}/b", {
+      retry: { times: 0, delayMs: 0 },
+      postScript: 'if (rr.response.status === 500) rr.vars.set("leak", "bad"); else rr.vars.set("shared", "before");',
+    });
+    const suite = suiteOf([tc]);
+    const par = node("parallel");
+    const join = node("join");
+    const a = runRequestNode(reqA);
+    const b: FlowNode = { ...newNode("run-suite"), type: "run-suite", suiteId: suite.id, retry: { times: 1, delayMs: 0 } };
+    const flow = flowOf([initial, par, a, b, join], [[initial, "next", par], [par, "branches", a], [par, "branches", b], [a, "passed", join], [b, "passed", join]]);
+    const run = runFlow(flow, { ...ctxOf(send, [suite], [reqA]), onStep: (step) => { if (step.nodeId === a.id) firstDone.resolve(); } });
+    await firstDone.promise;
+    release.resolve();
+    expect((await run).vars).toEqual({ shared: "before", leak: "good" });
+    expect(attempts).toBe(2);
+  });
+
   it("carries nested parallel writes through both joins in branch finish order", async () => {
     const release = deferred();
     const outerDone = deferred();
