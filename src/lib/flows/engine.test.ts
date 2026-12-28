@@ -729,6 +729,99 @@ describe("Parallel and Join", () => {
     expect(sent.at(-1)).toBe("https://api.test/after?shared=before&a=ok&b=2&leak={{leak}}");
   });
 
+  it("keeps setup and the last parallel suite iteration's writes and unsets through a joined branch", async () => {
+    const releaseOther = deferred();
+    const releaseLastIteration = deferred();
+    const otherFinished = deferred();
+    const lastIterationRetry = deferred();
+    const rowOneFinished = deferred();
+    const sent: string[] = [];
+    let rowTwoAttempts = 0;
+    const send: SendFn = async (req) => {
+      sent.push(req.url);
+      if (req.url.endsWith("/other")) await releaseOther.promise;
+      if (req.url.endsWith("/row/2")) {
+        rowTwoAttempts++;
+        if (rowTwoAttempts === 1) {
+          return {
+            ok: true,
+            request: req,
+            sentAt: new Date().toISOString(),
+            response: { status: 500, statusText: "", headers: [], body: "{}", sizeBytes: 2, durationMs: 0 },
+          } satisfies SendOutcome;
+        }
+        lastIterationRetry.resolve();
+        await releaseLastIteration.promise;
+      }
+      return {
+        ok: true,
+        request: req,
+        sentAt: new Date().toISOString(),
+        response: { status: 200, statusText: "", headers: [], body: "{}", sizeBytes: 2, durationMs: 0 },
+      } satisfies SendOutcome;
+    };
+    const initial = node("set-var", { name: "removeMe", value: "stale" });
+    const setup = makeCase("Setup", "https://{{host}}/setup", {
+      runs: "before",
+      postScript: 'rr.vars.set("fromSetup", "ready"); rr.vars.unset("removeMe");',
+    });
+    const iteration = makeCase("Iteration", "https://{{host}}/row/{{id}}", {
+      retry: { times: 1, delayMs: 0 },
+      postScript: `
+        if (rr.response.status >= 400) rr.vars.set("retryLeak", "bad");
+        else rr.vars.set("row" + rr.data.id, "done");
+      `,
+    });
+    const suite = suiteOf([setup, iteration], {
+      data: { name: "rows.csv", text: "id\n1\n2" },
+      options: { ...DEFAULT_SUITE_OPTIONS, mode: "parallel-iterations", concurrency: 2 },
+    });
+    const other = savedRequest("Other", "https://{{host}}/other", {
+      preScript: 'rr.vars.set("fromOther", "done");',
+    });
+    const after = savedRequest("After join", "https://{{host}}/after?setup={{fromSetup}}&row1={{row1}}&row2={{row2}}&other={{fromOther}}&removed={{removeMe}}&leak={{retryLeak}}");
+    const par = node("parallel");
+    const join = node("join");
+    const otherNode = runRequestNode(other);
+    const suiteNode: FlowNode = { ...newNode("run-suite"), type: "run-suite", suiteId: suite.id, retry: { times: 0, delayMs: 0 } };
+    const afterNode = runRequestNode(after);
+    const flow = flowOf(
+      [initial, par, otherNode, suiteNode, join, afterNode],
+      [
+        [initial, "next", par],
+        [par, "branches", otherNode],
+        [par, "branches", suiteNode],
+        [otherNode, "passed", join],
+        [suiteNode, "passed", join],
+        [join, "passed", afterNode],
+      ],
+    );
+    const runPromise = runFlow(flow, {
+      ...ctxOf(send, [suite], [other, after]),
+      onSuiteCase: (_step, _attempt, result) => {
+        if (result.caseId === iteration.id && result.rowIndex === 0) rowOneFinished.resolve();
+      },
+      onStep: (step) => {
+        if (step.nodeId === otherNode.id) otherFinished.resolve();
+      },
+    });
+
+    await Promise.all([rowOneFinished.promise, lastIterationRetry.promise]);
+    releaseOther.resolve();
+    await otherFinished.promise;
+    releaseLastIteration.resolve();
+    const run = await runPromise;
+
+    expect(run.end).toBe("passed");
+    expect(sent).toHaveLength(6);
+    expect(rowTwoAttempts).toBe(2);
+    expect(run.vars).toEqual({ fromSetup: "ready", row2: "done", fromOther: "done" });
+    expect("row1" in run.vars).toBe(false);
+    expect("removeMe" in run.vars).toBe(false);
+    expect("retryLeak" in run.vars).toBe(false);
+    expect(sent.at(-1)).toBe("https://api.test/after?setup=ready&row1={{row1}}&row2=done&other=done&removed={{removeMe}}&leak={{retryLeak}}");
+  });
+
   it("preserves parallel branch updates across loop rows when another branch finishes later", async () => {
     const sent: string[] = [];
     const send: SendFn = async (req) => {
