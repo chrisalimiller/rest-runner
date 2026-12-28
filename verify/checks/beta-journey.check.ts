@@ -4,6 +4,7 @@ import type { Locator, Request } from "@playwright/test";
 import type { FlowEdge, FlowNode, FlowOutput } from "../../src/lib/flows/types";
 import { API, expect, request, saved, test, type Api, type App } from "../check";
 import original from "../fixtures/0310/workspace.json" with { type: "json" };
+import { count, csvFile, sendCsv } from "../sheet";
 
 // Record the released app with:
 // $env:RR_RECORD_JOURNEY = '1'; node verify/cli.mjs beta-journey --base v0.3.10 --fresh
@@ -168,7 +169,7 @@ async function restoreOld(app: App, theme: "light" | "dark" = "dark"): Promise<S
   return origins.flatMap((entry) => entry.indexedDB ?? []);
 }
 
-async function replay(app: App, api: Api, expected?: Trace): Promise<Trace> {
+async function replay(app: App, api: Api, version: "0.3.10" | "beta", expected?: Trace): Promise<Trace> {
   answers(api);
   const requests: WireCall[] = [];
   app.page.on("request", capture(requests));
@@ -195,9 +196,15 @@ async function replay(app: App, api: Api, expected?: Trace): Promise<Trace> {
   await phase("Archive CSV", async () => {
     await quick(app, "Read the archive", "Requests");
     await expect(app.root.getByRole("textbox", { name: "URL" })).toHaveValue("{{baseUrl}}/archive/{{id}}");
+    const file = csvFile("id\n4\n5\n", "archive.csv");
+    if (version === "beta") {
+      await sendCsv(app, file);
+      await expect(count(app)).toHaveText("2 of 2 passed");
+      return;
+    }
     await app.root.getByRole("button", { name: "More actions", exact: true }).click();
     await app.page.getByRole("menuitem", { name: /Run with CSV/ }).click();
-    await app.root.locator('.batch input[type="file"]').setInputFiles({ name: "archive.csv", mimeType: "text/csv", buffer: Buffer.from("id\n4\n5\n") });
+    await app.root.locator('.batch input[type="file"]').setInputFiles(file);
     await app.root.getByRole("button", { name: "Run 2 requests" }).click();
     await expect(app.root.locator(".batch-tile").filter({ hasText: "Finished" }).locator("strong")).toHaveText("2 / 2");
   }, 2, (calls) => calls.sort(byUrl));
@@ -243,7 +250,7 @@ for (const entry of ["stored data", "workspace import"] as const) {
       await openOld(app);
       if (entry === "workspace import") return;
       await expect(app.page.getByRole("complementary", { name: "Collections and history" })).toBeVisible();
-      const trace = await replay(app, api);
+      const trace = await replay(app, api, "0.3.10");
       if (recording) {
         await exportFile(app, path.join(fixtureDir, "workspace.json"));
         await writeFile(path.join(fixtureDir, "calls.json"), JSON.stringify(trace, null, 2) + "\n");
@@ -287,7 +294,7 @@ for (const entry of ["stored data", "workspace import"] as const) {
     expect(schedule).toMatchObject({ enabled: entry === "stored data", environmentId: "e-live" });
     const savedSuites = await app.stored<{ cases: { id: string }[] }[]>("test-suites");
     expect(savedSuites.map((suite) => suite.cases.map((item) => item.id))).toEqual(suites.map((suite) => suite.cases.map((item) => item.id)));
-    await replay(app, api, JSON.parse(await readFile(path.join(fixtureDir, "calls.json"), "utf8")) as Trace);
+    await replay(app, api, "beta", JSON.parse(await readFile(path.join(fixtureDir, "calls.json"), "utf8")) as Trace);
     await app.goTo("Runs");
     await app.root.getByRole("toolbar", { name: "Filter runs" }).getByRole("button", { name: "Lookups", exact: true }).click();
     const lookups = app.root.locator(".runs-row");
@@ -468,7 +475,7 @@ for (const theme of ["light", "dark"] as const) {
       if (legacy) await restoreOld(app, theme);
       else {
         await importOld(app, theme);
-        await replay(app, api, JSON.parse(await readFile(path.join(fixtureDir, "calls.json"), "utf8")) as Trace);
+        await replay(app, api, "beta", JSON.parse(await readFile(path.join(fixtureDir, "calls.json"), "utf8")) as Trace);
       }
       const shot = (view: string) => app.shot(`${view}-${theme}-${width}x${height}`);
       await quick(app, "List orders", "Requests");
