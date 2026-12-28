@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { listRequests, locate, move, newFolder, removeWithRestore, requestNode, updateRequest } from "../collections";
 import { newRequest } from "../defaults";
 import { toFlowsFile } from "../flows/flowFile";
+import { runFlow } from "../flows/engine";
 import { newEdge, newFlow, newNode } from "../flows/flows";
 import type { RunRequestNode } from "../flows/types";
 import { defaultChoice, resolutionsFor, scanText, type Resolution } from "../importFlow";
@@ -10,9 +11,11 @@ import { prepareRequest } from "../request";
 import { editCase, requestFinder, resolveSuites } from "../testing/caseRequest";
 import { toSuitesFile } from "../testing/suiteFile";
 import { newSuite, newTestCase } from "../testing/suites";
+import { inlineScriptRunner } from "../testing/scriptTestHelper";
+import { runLookup } from "../tools/engine";
 import { newCall, newTool } from "../tools/tools";
 import { toToolsFile } from "../tools/toolsFile";
-import type { RequestDef } from "../types";
+import type { PreparedRequest, RequestDef, SendOutcome } from "../types";
 import { toWorkspaceFile } from "../workspace";
 import type { LibraryState, LibraryStore } from "./libraryStore";
 import { settleLinks, undoOfDelete } from "./links";
@@ -339,12 +342,25 @@ it("models 40 seeded sequences of 64 library actions", async () => {
 }, 9000);
 
 // The two below are older faults, also in 0.3.10. Each states the right result, so a fix makes it fail until `.fails` goes.
-it.fails("a later workspace Replace preserves the first file's flow and tool sends", async () => {
+it("a later workspace Replace preserves the first file's flow and tool sends", async () => {
   const { commit, libraryStore } = await start();
   const first = fixture("first");
   const second = { ...fixture("second"), suites: [], flows: [], tools: [] };
-  await commit([...choices(first, "workspace", "replace", "first"), ...choices(second, "workspace", "replace", "second")]);
-  expect(sends(libraryStore.get())).toEqual({ cases: [["Suite", wire("first")]], flows: [["Flow", wire("first")]], tools: [["Tool", wire("first")]] });
+  const imported = await commit([...choices(first, "workspace", "replace", "first"), ...choices(second, "workspace", "replace", "second")]);
+  const state = libraryStore.get();
+  const sent: PreparedRequest[] = [];
+  const send = async (r: PreparedRequest): Promise<SendOutcome> => {
+    sent.push(r);
+    return { ok: true, request: r, sentAt: "", response: { status: 200, statusText: "OK", headers: [], body: "{}", sizeBytes: 2, durationMs: 0 } };
+  };
+  const ctx = { findRequest: lookup(state.collections), envVars: {}, send, scripts: inlineScriptRunner, signal: new AbortController().signal };
+  await runFlow(state.flows[0], { ...ctx, suites: resolveSuites(state.suites, state.collections), environmentName: "", maxSteps: 100 });
+  await runLookup(state.tools[0], {}, ctx);
+  expect(sent.map((r) => [r.method, r.url, r.body])).toEqual([wire("first"), wire("first")]);
+  expect(sends(state)).toEqual({ cases: [["Suite", wire("first")]], flows: [["Flow", wire("first")]], tools: [["Tool", wire("first")]] });
+  expect(imported.undo()).toBe(true);
+  expect(libraryStore.get().flows).toHaveLength(0);
+  expect(libraryStore.get().tools).toHaveLength(0);
 });
 
 it.fails("a refused import leaves the same cases after reopening, also when storage refuses to put the old text back", async () => {
