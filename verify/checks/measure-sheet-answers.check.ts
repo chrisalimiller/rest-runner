@@ -29,7 +29,8 @@ test("ten open rows with answers of 1 MB", async ({ app, measure }) => {
       }
     }),
     times: 3,
-    limits: { frameMs: 33, longTaskMs: 200 },
+    // Two 60 Hz refresh intervals take 33.33 ms. Allow clock rounding and still catch a third interval.
+    limits: { frameMs: 34, longTaskMs: 200 },
   });
   await grid(app).evaluate((el) => void (el.scrollTop = 0));
   await (await at(app, 1, "item")).click();
