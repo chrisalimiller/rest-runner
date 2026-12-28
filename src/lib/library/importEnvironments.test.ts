@@ -273,3 +273,14 @@ describe("while the keychain has not been read", () => {
     expect(secretsOf("dev")).toEqual({ "dev-tok": "tok-mine" });
   });
 });
+
+it("review: Undo preserves an unindexed orphan", async () => {
+  keychain.data.set("restored", JSON.stringify({ "restored-tok": "synthetic-backup" }));
+  keychain.listEnvs = async () => ["dev"];
+  await restart(false);
+  const done = await commitImport(choices([env("restored", "Restored", "synthetic-import")]));
+  expect(done.undo()).toBe(true);
+  await whenFlushed();
+  expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-backup" });
+});
+
