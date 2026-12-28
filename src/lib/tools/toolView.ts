@@ -155,19 +155,27 @@ export async function readRecents(toolId: string): Promise<LookupRecord[]> {
 
 /** `turnedOff`: the keep-lookups switch was just turned off, so Undo turns it back on. */
 export function removeLookupsWithUndo(toolId: string, turnedOff: boolean, say: Say): void {
+  const couldNotClear = () => say({ message: "Could not clear saved lookups." });
   void clearRuns(`tool:${toolId}`).then((cleared) => {
-    if (cleared.count === 0) return;
+    const kept = cleared.pinnedKept === 0 ? "" : ` Kept ${cleared.pinnedKept} pinned ${cleared.pinnedKept === 1 ? "lookup" : "lookups"}.`;
+    if (cleared.count === 0) {
+      if (kept) say({ message: `Removed 0 saved lookups.${kept}` });
+      return;
+    }
     void readRecents(toolId).catch(() => {});
     say({
-      message: `Removed ${cleared.count} saved ${cleared.count === 1 ? "lookup" : "lookups"}${turnedOff ? "; this tool keeps none now" : ""}`,
+      message: `Removed ${cleared.count} saved ${cleared.count === 1 ? "lookup" : "lookups"}.${kept}${turnedOff ? " Future lookups won’t be saved." : ""}`,
       onUndo: () => {
         cleared.undo();
         if (turnedOff) patchTool(toolId, (t) => ({ ...t, settings: { ...t.settings, keepHistory: true } }));
         void readRecents(toolId).catch(() => {});
       },
-      onExpire: () => void cleared.commit(),
+      onExpire: () => void cleared.commit().catch(() => {
+        void readRecents(toolId).catch(() => {});
+        couldNotClear();
+      }),
     });
-  });
+  }, couldNotClear);
 }
 
 // ---- Lookups ----------------------------------------------------------------

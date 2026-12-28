@@ -132,6 +132,7 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
   const [subview, setSubview] = useState<{ kind: "report" | "compare"; saved: SavedRun } | null>(null);
 
   const listFocusRef = useRef<(() => void) | null>(null);
+  const runsRef = useRef<HTMLDivElement>(null);
   const panelFocusRef = useRef<(() => void) | null>(null);
   const filterBarRef = useRef<HTMLDivElement>(null);
   const loadGen = useRef(0);
@@ -478,6 +479,9 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
     });
   };
 
+  const commitDelete = (commit: () => Promise<void>) =>
+    commit().catch(() => toast.show({ message: "Could not delete the saved run." })).finally(refreshPinnedCount);
+
   const handleTogglePin = async (stored: StoredRun) => {
     const isPinned = Boolean(stored.pinnedAt);
     if (!isPinned) {
@@ -505,7 +509,7 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
           void setPinned(stored.id, false)
             .catch(() => {})
             .finally(() => {
-              void deferred.commit().finally(refreshPinnedCount);
+              void commitDelete(deferred.commit);
             });
         },
       });
@@ -540,9 +544,13 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
     toast.show({
       message,
       onUndo: deferred.undo,
-      onExpire: () => {
-        void deferred.commit().finally(refreshPinnedCount);
+      undoFocus: () => {
+        const root = runsRef.current;
+        if (!root?.getClientRects().length) return;
+        return root.querySelector<HTMLElement>('.runs-row[tabindex="0"]')
+          ?? filterBarRef.current?.querySelector<HTMLButtonElement>("button");
       },
+      onExpire: () => void commitDelete(deferred.commit),
     });
   };
 
@@ -601,7 +609,7 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
   const isEmptyList = !loading && visibleLive.length === 0 && visibleSaved.length === 0;
 
   return (
-    <div className="mode runs-mode" onKeyDownCapture={preventRepeatedButtonActivation}>
+    <div className="mode runs-mode" ref={runsRef} onKeyDownCapture={preventRepeatedButtonActivation}>
       {subview ? (
         subview.kind === "compare" ? (
           <RunCompareView

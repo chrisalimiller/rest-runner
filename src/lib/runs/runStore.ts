@@ -879,18 +879,21 @@ export function deferDeleteListing(runId: string, step: number): Pick<ClearedRun
 }
 
 /** Hides every ended run that is not pinned (or only those in `list`), until `undo` or `commit`. */
-export async function clearRuns(list?: string): Promise<ClearedRuns> {
+export async function clearRuns(list?: string): Promise<ClearedRuns & { pinnedKept: number }> {
   const db = await openRuns();
   const before = new Date().toISOString();
   const wanted = list ? new Set(await runIdsOf(list)) : null;
   const runs = (await removable(db)).filter((c) => !clearing.has(c.id) && (!wanted || wanted.has(c.id)));
   const running = await result(db.transaction(RUNS).objectStore(RUNS).index(BY_STATE).getAllKeys("running"));
-  const keep = [...new Set([...(running as string[]), ...(await pinned(db)).map((c) => c.id), ...clearing])];
-  return deferDeleteRuns(
+  const pins = await pinned(db);
+  const pinnedKept = pins.filter((c) => !clearing.has(c.id) && (!wanted || wanted.has(c.id))).length;
+  const keep = [...new Set([...(running as string[]), ...pins.map((c) => c.id), ...clearing])];
+  const deletion = deferDeleteRuns(
     runs.map((c) => c.id),
     true,
     { ...(list ? { list } : {}), before, keep },
   );
+  return { ...deletion, pinnedKept };
 }
 
 let scrubbing: Promise<number> | null = null;

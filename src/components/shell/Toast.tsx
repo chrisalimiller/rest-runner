@@ -13,6 +13,8 @@ export interface ToastOptions {
   message: string;
   /** Shows an Undo button; clicking it runs this and dismisses the toast, unless it answers false: nothing was restored. */
   onUndo?: () => unknown;
+  /** Where to resume keyboard navigation after Undo on the current page. */
+  undoFocus?: () => HTMLElement | null | undefined;
   /** A second button beside Undo; clicking it runs this and dismisses the toast. */
   action?: { label: string; onAction: () => void };
   /** Runs when the toast goes away without Undo (use it for deletes that must wait, such as saved runs). */
@@ -206,7 +208,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     // The button that had focus is about to go.
-    if (region.current?.contains(document.activeElement)) leaveNotices(cameFrom.current);
+    if (region.current?.contains(document.activeElement)) {
+      leaveNotices((undone ? item.undoFocus?.() : null) ?? cameFrom.current);
+    }
     setShown(shown.current.filter((i) => i.id !== id));
     if (!undone) item.onExpire?.();
   }, [setShown]);

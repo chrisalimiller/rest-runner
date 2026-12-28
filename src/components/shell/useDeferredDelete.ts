@@ -45,7 +45,7 @@ export function useDeferredDelete(refresh: () => void, defer: (id: string) => { 
           deletion.undo();
         },
         onExpire: () =>
-          void deletion.commit().finally(() => {
+          void deletion.commit().catch(() => toast.show({ message: "Could not delete the saved run." })).finally(() => {
             refresh();
             settle();
           }),

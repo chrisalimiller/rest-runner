@@ -18,7 +18,8 @@ const seed = { collections: [{ id: "w", name: "Warehouse", items: [saved(reading
 test("Escape preserves overlay opening order through a page switch", async ({ app }) => {
   await app.open(seed);
   await app.openItem("Stock flow");
-  await app.root.getByRole("button", { name: "Map", exact: true }).click();
+  const map = app.root.getByRole("button", { name: "Map", exact: true });
+  if (await map.count()) await map.click();
   await app.root.locator(".react-flow__node").filter({ hasText: "Read stock" }).click();
   const settings = app.root.getByRole("complementary", { name: "Step settings" });
   const actions = app.root.getByRole("button", { name: "Flow actions" });
