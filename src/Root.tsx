@@ -184,7 +184,7 @@ export default function Root() {
     const page = library.current;
     if (!page) return;
     if (action.type === "send") page.send();
-    else if (action.type === "open-batch") page.openBatch();
+    else if (action.type === "open-rows") page.openRows();
     else if (action.type === "new") page.make(action.what);
     else if (action.type === "export-workspace") page.exportWorkspace();
     else if (action.type === "clear-history") page.clearHistory();

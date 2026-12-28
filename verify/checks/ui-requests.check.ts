@@ -1,5 +1,6 @@
 import { expect, test } from "../check";
 import { API, collections, environments, request, saved } from "../data";
+import { addRows, csvFile, sendRows } from "../sheet";
 
 test.beforeEach(async ({ app }) => {
   await app.page.setViewportSize({ width: 1280, height: 850 });
@@ -11,10 +12,10 @@ test("U35 uses the short URL placeholder", async ({ app }) => {
   await expect(app.root.getByRole("textbox", { name: "URL" })).toHaveAttribute("placeholder", "https://api.example.com/users");
 });
 
-test("R09 makes Batch run available before any send", async ({ app }) => {
+test("R09 makes Rows available before any send", async ({ app }) => {
   await app.open();
   await app.shot("R09");
-  await expect(app.root.getByRole("tab", { name: "Batch run", exact: true })).toBeVisible();
+  await expect(app.root.getByRole("tab", { name: "Rows", exact: true }).filter({ visible: true })).toBeVisible();
 });
 
 for (const theme of ["dark", "light"] as const) {
@@ -63,10 +64,10 @@ test("R01-U03 leaves the script editor usable at minimum window size", async ({ 
   expect(visible).toBeGreaterThan(140);
   await app.root.getByRole("tab", { name: "Response", exact: true }).click();
   await expect(app.root.locator(".response-body.state")).toBeVisible();
-  await expect(app.root.getByRole("tab", { name: "Batch run", exact: true })).toBeVisible();
+  await expect(app.root.getByRole("tab", { name: "Rows", exact: true }).filter({ visible: true })).toBeVisible();
   await app.root.getByRole("tab", { name: "Request", exact: true }).click();
-  await app.command("Run with CSV");
-  await expect(app.root.getByRole("tab", { name: "Batch run", exact: true })).toHaveAttribute("aria-selected", "true");
+  await app.command("Add rows or a CSV");
+  await expect(app.root.getByRole("grid")).toBeVisible();
 });
 
 test("U22 shows Unsaved changes once", async ({ app }) => {
@@ -114,27 +115,23 @@ test("R07 navigates and expands the collection tree with arrows", async ({ app }
 });
 
 for (const theme of ["dark", "light"] as const) {
-  test("U04 marks only supplied CSV columns and preserves the single Send warning in " + theme, async ({ app }) => {
+  test("U04 names what the rows lack, and what a single send lacks, in " + theme, async ({ app }) => {
     await app.open({ theme });
     await app.page.getByText("Get person", { exact: true }).click();
-    await app.command("Run with CSV");
-    const csv = app.root.locator(".batch input[type=file]");
-    await csv.setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
-    await expect(app.root.getByRole("button", { name: "Run 2 requests" })).toBeVisible();
+    await addRows(app, csvFile("id\n1\n2\n"));
+    const lacks = app.root.locator(".rs-notice");
+    await expect(sendRows(app)).toHaveText("Send 2 rows");
+    await expect(lacks).toHaveCount(0);
+    await app.shot(theme === "dark" ? "U04" : "U04-light");
+    await app.root.getByRole("button", { name: "Edit request" }).click();
     const warning = app.root.locator(".unfilled-dot");
-    try {
-      await expect(warning).toHaveCount(0);
-    } finally {
-      await app.shot(theme === "dark" ? "U04" : "U04-light");
-    }
     await expect(app.root.getByRole("button", { name: "Send", exact: true })).toHaveAttribute("title", /Single send.*id/);
     await expect(app.page.getByRole("button", { name: "Variables", exact: true })).toBeVisible();
-    await app.root.getByRole("tab", { name: "Response", exact: true }).click();
     await expect(warning).toBeVisible();
-    await app.root.getByRole("tab", { name: "Batch run", exact: true }).click();
-    await expect(warning).toHaveCount(0);
-    await csv.setInputFiles({ name: "unrelated.csv", mimeType: "text/csv", buffer: Buffer.from("unused\na\n") });
-    await expect(warning).toBeVisible();
+    await app.root.getByRole("tab", { name: "Rows 2" }).filter({ visible: true }).click();
+    await app.page.locator(".rs-file").setInputFiles(csvFile("unused\na\n", "unrelated.csv"));
+    await app.page.getByRole("button", { name: "Replace the 2 rows" }).click();
+    await expect(lacks).toContainText("No column or variable gives a value for {{id}}.");
   });
 }
 

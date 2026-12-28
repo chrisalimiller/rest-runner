@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { dropdownOptions, filterRows, fromRanges, isContiguous, loadSelection, matchingRuns, NO_FILTERS, latestOnly, marksFor, marksKey, saveSelection, rangeIndices, selectionChangeNotice, selectionSpan, toRanges, type RowStatus } from "./rowSelection";
+import { describe, expect, it } from "vitest";
+import { dropdownOptions, filterRows, fromRanges, isContiguous, NO_FILTERS, latestOnly, rangeIndices, selectionSpan, toRanges, type RowStatus } from "./rowSelection";
 
 const rows = [
   { name: "Ada", plan: "Pro" },
@@ -54,77 +54,6 @@ describe("dropdownOptions", () => {
   it("offers a dropdown only for few distinct values", () => {
     expect(dropdownOptions(rows, "plan")).toEqual(["Free", "Pro", "Team"]);
     expect(dropdownOptions(rows, "name", 2)).toBeNull();
-  });
-});
-
-describe("matchingRuns", () => {
-  const run = (csvId: string | undefined, requestId: string | undefined, startedAt: string, csvName = "a.csv") => ({ csvId, csvName, requestId, startedAt });
-  it("keeps runs of the same data and request, whatever the file was called, oldest first", () => {
-    const got = matchingRuns([run("v1:a", "r1", "2", "renamed.csv"), run("v1:b", "r1", "1"), run("v1:a", "r2", "1"), run("v1:a", "r1", "0")], "v1:a", "r1");
-    expect(got.map((r) => r.startedAt)).toEqual(["0", "2"]);
-  });
-  it("gives no marks from a run saved without an identity", () => {
-    expect(matchingRuns([run(undefined, "r1", "1")], "v1:a", "r1")).toEqual([]);
-  });
-});
-
-it("updates the change notice after the user deselects rows", () => {
-  const picker = { name: "data.csv", rowCount: 5 };
-  expect(selectionChangeNotice({ ...picker, selectedCount: 5 })).toMatch(/all rows are selected/i);
-  expect(selectionChangeNotice({ ...picker, selectedCount: 2 })).not.toMatch(/all rows are selected/i);
-});
-
-describe("remembered selection", () => {
-  const store = new Map<string, string>();
-  beforeEach(() => {
-    store.clear();
-    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
-  });
-  const picked = (id: string, name: string, count = 5) => {
-    const got = loadSelection(id, name, count);
-    return [[...got.selected], got.changed];
-  };
-  const all = [0, 1, 2, 3, 4];
-
-  it("selects every row of a file never seen, without saying it changed", () => {
-    expect(picked("v1:a", "data.csv")).toEqual([all, false]);
-  });
-  it("is used when the contents match, whatever the file is called", () => {
-    saveSelection("v1:a", "data.csv", new Set([1, 2]));
-    expect(picked("v1:a", "data.csv")).toEqual([[1, 2], false]);
-    expect(picked("v1:a", "copy of data.csv")).toEqual([[1, 2], false]);
-  });
-  it("selects every row and says so when a remembered file has other contents, and keeps the original's", () => {
-    saveSelection("v1:a", "data.csv", new Set([1, 2]));
-    expect(picked("v1:b", "data.csv")).toEqual([all, true]);
-    expect(picked("v1:b", "data.csv")).toEqual([all, false]);
-    saveSelection("v1:b", "data.csv", new Set([4]));
-    expect(picked("v1:a", "data.csv")).toEqual([[1, 2], false]);
-    expect(picked("v1:b", "data.csv")).toEqual([[4], false]);
-  });
-  it("treats an entry saved before identities existed as changed once, even without a selection edit", () => {
-    store.set("rest-runner.batch-selection", JSON.stringify({ "data.csv": { rows: 5, ranges: [[1, 2]] } }));
-    expect(picked("v1:a", "data.csv")).toEqual([all, true]);
-    expect(picked("v1:a", "data.csv")).toEqual([all, false]);
-    expect(picked("v1:a", "data.csv")).toEqual([all, false]);
-    saveSelection("v1:a", "data.csv", new Set([3]));
-    expect(Object.keys(JSON.parse(store.get("rest-runner.batch-selection")!))).toEqual(["v1:a"]);
-    expect(picked("v1:a", "data.csv")).toEqual([[3], false]);
-  });
-  it("remembers the last 50 files", () => {
-    for (let i = 0; i < 51; i++) saveSelection(`v1:${i}`, `${i}.csv`, new Set([0]));
-    expect(picked("v1:0", "0.csv")).toEqual([all, false]);
-    expect(picked("v1:50", "50.csv")).toEqual([[0], false]);
-  });
-});
-
-describe("marksFor", () => {
-  const loaded = { key: marksKey("v1:a", "r1"), statuses: new Map<number, RowStatus>([[0, "failed"]]) };
-  it("shows marks only for the data and request they were read for", () => {
-    expect(marksFor(loaded, marksKey("v1:a", "r1")).size).toBe(1);
-    expect(marksFor(loaded, marksKey("v1:b", "r1")).size).toBe(0);
-    expect(marksFor(loaded, marksKey("v1:a", "r2")).size).toBe(0);
-    expect(marksFor(null, marksKey("v1:a", "r1")).size).toBe(0);
   });
 });
 

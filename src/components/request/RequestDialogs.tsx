@@ -97,7 +97,7 @@ export function RequestDialogs({ requests }: { requests: Requests }) {
             <h3>Delete {dialog.action.label}?</h3>
           </div>
           <div className="dialog-body">
-            <p>{formatDeleteUsedWarning(dialog.uses)}</p>
+            <p>{formatDeleteUsedWarning(dialog.uses, dialog.rows)}</p>
             <ul className="delete-used-list">
               {distinctUsedItems(dialog.uses).map((item) => (
                 <li key={`${item.kind}:${item.id}`}>

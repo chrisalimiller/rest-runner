@@ -22,7 +22,7 @@ The app is a desktop window around a web view, and it keeps its data in that web
 | `rest-runner.environments` | Environments and their variables. Values of variables marked secret are not kept here: they live in the operating system keychain (blank in this key), and older plain-text values are moved there on launch ([details](#secret-variables-and-the-system-keychain)) |
 | `rest-runner.active-environment` | The environment selected for the whole app |
 | `rest-runner.script-vars` | [Script variables](scripting.md#variable-scoping) set by request scripts |
-| `rest-runner.batch-options` | Your batch run options |
+| `rest-runner.batch-options` | How rows were sent last, for the next sheet |
 | `rest-runner.request-details`, `rest-runner.case-request-details`, `rest-runner.split` | The selected request tab (Params, Auth, Headers, Body or Scripts), and the column split |
 | `rest-runner.page` | Whether the Library or Runs was open |
 | `rest-runner.runs-seen` | When Runs was last opened, for the number of failed runs beside it |
@@ -47,7 +47,8 @@ The app is a desktop window around a web view, and it keeps its data in that web
 
 | Database | Contents | Limit |
 | --- | --- | --- |
-| `rest-runner-runs` | Every saved run: single sends (the history), batch runs, test runs, flow runs and tool lookups (none for a tool with Keep recent lookups off) | 30 days, and about 1 GB in total; response bodies cut at 1 MB, those of single sends at 32 KB |
+| `rest-runner-runs` | Every saved run: single sends (the history), runs of rows, test runs, flow runs and tool lookups (none for a tool with Keep recent lookups off) | 30 days, and about 1 GB in total; response bodies cut at 1 MB, those of single sends at 32 KB |
+| `rest-runner-sheets` | The [rows of requests](batch-runs.md), without known secrets and without the columns that are not saved. The rows of a deleted request are kept for 30 days, so that an Undo or a restored file finds them | None |
 | `rest-runner-tool-metrics` | The numbers a [tool](tools.md#trends-and-alerts) keeps for fields with **Keep history**: one small record per value per lookup or refresh (tool, which value, time, number). A value is named by its block, field, list item or table row, and the tool's input values (as a hash), so each subscriber looked up has its own. No response bodies | Per value at most 1,000 readings; per tool at most 100 values (twice what its latest run wrote, if more), the ones written longest ago going first; in the whole store nothing older than 90 days; a table column keeps its first 50 rows |
 
 **Saved runs.** A run is removed 30 days after it started. When all of them together take more than about 1 GB, the oldest go first. This happens at the start of the app and after each run, never while a run is going on. If the disk has no room for a new run, the oldest tenth of the saved runs is removed to make place, and only if the new run then fits. **Settings** > **General** > **Saved runs** shows how much they take and has **Clear saved runs**. Use **Pin** on the Runs page to keep a run longer. Pinned runs sit outside the 1 GB limit. Unpinning restores the original expiry date.
@@ -96,7 +97,7 @@ The banner appears only when some variable is marked secret, and can be dismisse
 
 **Redaction at write time.** Known secret values are masked in the copies of data the app stores, so they do not leak into other local storage:
 
-- **History and saved runs** (batch, test and flow runs): every stored string, such as the resolved URL, response, errors and script output, has known secret values replaced with the mask. History keeps the request as you typed it (with its `{{placeholders}}`) unchanged. Open and closed tabs hold only requests as typed, so they pass through unchanged.
+- **History and saved runs** (of rows, tests and flows): every stored string, such as the resolved URL, response, errors and script output, has known secret values replaced with the mask. History keeps the request as you typed it (with its `{{placeholders}}`) unchanged. Open and closed tabs hold only requests as typed, so they pass through unchanged.
 - **Saved example responses** in collections (headers and body) are masked the same way when saved and in workspace exports (unless you include secrets); request definitions are never changed.
 - **Changed secrets.** A value that was a secret when a run started, or at any time since the app was opened, stays masked in that run, also when you change or remove it, or its environment, while the run goes on. When a secret is added or changed, saved runs are masked again with the new list once the secrets have been left alone for 10 seconds, one piece at a time. If the app closes before that, the next start does it with the values it finds then.
 - **Credentials as they were sent.** A token, a password, a Basic header or an API key in the URL is masked in the results of the run that sent it, also when it was typed into the request. When a later result shows that a text is a credential, the earlier results of that run are masked again before the later one is saved. This covers up to 50 different credentials in one run; with more, for example a token for each row, each is masked in its own row. The request in the run is kept as typed. One shorter than 8 characters is left as it is, because it is often an ordinary word or number too, and so is an `Idempotency-Key`.
@@ -120,7 +121,7 @@ The banner appears only when some variable is marked secret, and can be dismisse
 - **GraphQL:** a file that holds a GraphQL request is written with a newer file version (workspace 5, flows 2, tools 4) so older apps refuse it instead of dropping the query. Files without GraphQL are unchanged. See [GraphQL](graphql.md#files-and-older-versions).
 - **Everything at once:** **Export workspace…** in the ⋯ menu of the library sidebar writes projects, collections, environments, test suites (with their CSV data), flows and tools to one file, and **Import** reads it on the other computer. See [Export and import](collections.md#export-and-import). A file with projects is version 8, which older apps refuse.
 - **Suites, flows and tools** also export on their own, from the menu of their row or the ⋯ menu of the sidebar, with the saved requests they use. See [Testing](testing.md#exporting-suites) and [Tools](tools.md#export-and-import).
-- **Run history** (batch runs, test runs) and the numbers kept by tools are not part of those exports. Export the HTML or CSV report of a run if you want to keep it.
+- **Run history** (runs of rows, test runs) and the numbers kept by tools are not part of those exports. Export the HTML or CSV report of a run if you want to keep it.
 
 ## Clearing data
 
@@ -134,7 +135,7 @@ From inside the app:
 - **Test cases, flows and flow steps:** in the ⋯ menu of the case or flow (a step has **Delete step** in its settings).
 - **Tools:** **Delete tool** in the tool's ⋯ menu (its recent lookups and kept numbers go when the Undo toast goes away, unless a tool with that id is back by then). **Clear history** removes only the lookups. Untick **Keep history** on a field to stop storing it; what it stored goes once it is older than 90 days, at the next write of any tool.
 - **All saved runs and lookups:** **Settings** > **General** > **Clear saved runs**. Pinned runs stay.
-- **Batch runs, test runs and flow runs:** open one and use **Delete** (in the ⋯ menu for test and flow runs).
+- **Runs of rows, test runs and flow runs:** open one and use **Delete** (in the ⋯ menu for test and flow runs).
 
 Deleting any of these does not ask first. A toast at the bottom left offers **Undo** for 8 seconds. A saved run is only removed from storage when the toast goes away. In a flow, **Ctrl/Cmd + Z** also undoes edits to the flow (see [Flows](flows.md#undo)).
 

@@ -11,7 +11,7 @@ export type Target =
   /** A flow showing the report of one of its runs. */
   | { kind: "flow-run"; id: string }
   | { kind: "tool"; id: string; editing?: boolean }
-  /** The CSV run of a request that is going on, also when its tab was closed. */
+  /** The rows of a request that are being sent, also when its tab was closed. */
   | { kind: "csv"; requestId: string }
   /** A saved or running run of any kind, in Runs. */
   | { run: string };

@@ -5,9 +5,9 @@
 <p align="center">Send a request. Send it for every row of a CSV. Test it. Chain it.<br>A lightweight, local desktop app for macOS and Windows.</p>
 
 <p align="center">
-  <a href="#get-it">Get it</a> ·
-  <a href="docs/README.md">User guide</a> ·
-  <a href="docs/getting-started.md">Getting started</a> ·
+  <a href="#get-it">Get it</a> Â·
+  <a href="docs/README.md">User guide</a> Â·
+  <a href="docs/getting-started.md">Getting started</a> Â·
   <a href="docs/shortcuts.md">Shortcuts</a>
 </p>
 
@@ -20,12 +20,13 @@ The window has two pages, switched at the top or with `Ctrl/Cmd + 1` and `2`. Th
 ### Requests
 Build a request with params, auth, headers, a body and optional scripts (one row of tabs under the URL), with `{{placeholders}}`, and read the response next to it, including the exact request that was sent. The response is Pretty or Raw, with a Beautify button for Raw. A Save bar appears when a request has unsaved changes. Keep requests in collections and folders, open several as tabs, import a cURL command, or collections and environments from Postman, Insomnia, Bruno or a .env file.
 
-See where a saved request is used and open its suite case, flow step or tool call from there. Use **Use this request in…** to add another link.
+See where a saved request is used and open its suite case, flow step or tool call from there. Use **Use this request inâ€¦** to add another link.
 
-### Batch runs from a CSV
-Write the request once with `{{column}}` placeholders, pick a CSV, choose how many run at once and how long to pause, and results stream in as they arrive. Export an HTML or CSV report, or a Python/Bash script to run it without the app.
+### Rows: one request, many values
+Write the request once with `{{column}}` placeholders, then drop a CSV, paste from a spreadsheet or type the rows. They stay with the request, and results stream in beside them. Failed rows open by themselves, and a click on a value makes it a column. Export an HTML or CSV report, or a Python/Bash script to run it without the app.
 
-<p align="center"><img src="docs/images/batch.png" alt="A batch run: five CSV rows sent, all passed, with the selected row's values shown on the right" width="760"></p>
+
+<p align="center"><img src="docs/images/batch.png" alt="A request with twelve rows: eleven passed, and the one that failed is open with its answer" width="760"></p>
 
 ### Test suites
 Ordered test cases with no-code assertions (status, time, headers, JSON paths) and optional JavaScript scripts using the `rr` API. A case can have its own request or link to a saved one and override individual parts. A suite can run once per CSV row. See [docs/testing.md](docs/testing.md).
@@ -60,7 +61,7 @@ A GraphQL body type with Query and Variables boxes, `{{placeholders}}` and CSV c
 - Requests are sent from the Rust side, so browser CORS rules do not apply.
 - Secret variables are kept in the macOS Keychain or Windows Credential Manager and masked on screen and in reports.
 - Works offline; fonts are bundled.
-- Environments can be coloured; Prod-style ones turn Send red, and an environment marked as production asks before a send, batch run, test suite, case, flow, or tool action you start by hand (switch this off in Settings, opened from the gear button in the top bar).
+- Environments can be coloured; Prod-style ones turn Send red, and an environment marked as production asks before a send, a send of rows, test suite, case, flow, or tool action you start by hand (switch this off in Settings, opened from the gear button in the top bar).
 
 ## Get it
 
@@ -102,4 +103,4 @@ docs/                User guide (start at docs/README.md)
 
 ## License
 
-[MIT](LICENSE) © 2026 Chris Miller
+[MIT](LICENSE) Â© 2026 Chris Miller

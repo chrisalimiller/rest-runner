@@ -20,6 +20,7 @@ import { csvItem } from "../../lib/runs/jobs/csv";
 import { watch } from "../../lib/runs/registry";
 import { hasSecretVars } from "../../lib/secretsUi";
 import { matchesShortcut } from "../../lib/shortcuts";
+import { copySheet } from "../../lib/sheet/sheetStore";
 import { openSidePanel } from "../../lib/sidePanels";
 import { resolveOpenTarget } from "../../lib/testing/openTarget";
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
@@ -35,7 +36,7 @@ import { FlowPane } from "../flows/FlowPane";
 import { requestActions, RequestPane } from "../request/RequestPane";
 import { RequestDialogs } from "../request/RequestDialogs";
 import { SaveFailureNotice } from "../request/SaveFailureNotice";
-import { INITIAL_RUNTIME, useRequests } from "../request/useRequests";
+import { useRequests } from "../request/useRequests";
 import { preventRepeatedButtonActivation } from "../shell/ConfirmProductionDialog";
 import { keepFocus, useKeepFocus } from "../shell/focusHome";
 import { SecretStatusBanner } from "../shell/SecretStatusBanner";
@@ -69,7 +70,7 @@ const SIDEBAR_WIDTH = 264;
 /** What the commands of quick open ask of the Library. */
 export interface LibraryHandle {
   send: () => void;
-  openBatch: () => void;
+  openRows: () => void;
   make: (what: NewThing) => void;
   importCurl: (text?: string) => void;
   exportWorkspace: () => void;
@@ -342,7 +343,7 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
   };
   useImperativeHandle(ref, () => ({
     send: () => requestActions.current?.send(),
-    openBatch: () => requestActions.current?.openBatch(),
+    openRows: () => requestActions.current?.openRows(),
     make,
     importCurl: (text = "") => {
       show();
@@ -480,6 +481,13 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
   const tool = item?.kind === "tool" ? library.tools.find((t) => t.id === item.itemId) : undefined;
   const envUnused = !!tool && resolveToolEnvironment(tool, environments, appEnvironmentId).locked;
   const isRequest = item === null;
+  /** The copy of a request gets a copy of its rows. */
+  const duplicate = (id: string) => {
+    const from = tabs.tabs.find((t) => t.id === id);
+    const next = applyTabs((s) => duplicateTab(s, id));
+    const made = next.tabs.find((t) => t.id === next.activeId);
+    if (from && made && isRequestTab(from) && isRequestTab(made) && made !== from) copySheet(from.def.id, made.def.id);
+  };
   useEffect(() => onOpenTab({ isRequest, envUnused }), [isRequest, envUnused]);
   const openRequest = (id: string) => void go({ kind: "request", id }, true);
   const goneFlow = useItemState(flowViews, item?.kind === "flow" ? item.itemId : "");
@@ -487,7 +495,6 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
 
   const panel = () => {
     if (isRequestTab(tab)) {
-      const rt = runtime[tab.id] ?? INITIAL_RUNTIME;
       return (
         <VariablesProvider
           environments={environments}
@@ -497,7 +504,7 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
           setActiveEnvId={setActiveEnvironmentId}
           changeScriptVar={changeScriptVar}
           onShowInSidebar={openVariables}
-          batchColumns={rt.pane === "batch" ? rt.batchColumns : undefined}
+          rowsOf={tab.def.id}
         >
           <div className="requests-main">
             <RequestPane key={tab.id} requests={requests} tab={tab} active={keys && requests.dialog === null} onScreen={onScreen} onOpenVariables={openVariables} />
@@ -585,7 +592,7 @@ export function LibraryPage({ ref, onScreen, keys, onShow, onOpenRun, onOpenTab 
               onNewItem={(kind) => newItem(kind)}
               onPin={(id) => applyTabs((s) => pin(s, id))}
               onUnpin={(id) => applyTabs((s) => unpin(s, id))}
-              onDuplicate={(id) => applyTabs((s) => duplicateTab(s, id))}
+              onDuplicate={duplicate}
               onReveal={requests.revealTab}
               onCloseOthers={requests.closeOtherTabs}
               onCloseSaved={requests.closeSavedTabs}

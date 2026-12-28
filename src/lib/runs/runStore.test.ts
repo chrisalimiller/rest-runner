@@ -598,6 +598,22 @@ describe("secrets", () => {
     expect(run.summary).toMatchObject({ subject: { name: SECRET_MASK, url: `https://api.test/${SECRET_MASK}` }, cause: `no ${SECRET_MASK}` });
   });
 
+  it("the values of your own row are withheld by the rule for rows, also for a secret that came later", async () => {
+    await desktop();
+    setSecrets("env", { token: secret });
+    const def = { ...newRequest(), url: "https://api.test/{{id}}" };
+    const later = "a-later-made-up-secret";
+    const entry: HistoryEntry = { id: "own", sentAt: ago(0), status: 200, method: "GET", url: "https://api.test/1", def, inputs: { id: "1", key: secret, second: later }, withheld: ["note"] };
+    await appendPieces({ head: { kind: "send", entry }, items: [], listings: () => [] });
+    const read = async () => ((await readRun("own"))!.head as { entry: HistoryEntry }).entry;
+    expect(await read()).toMatchObject({ inputs: { id: "1", second: later }, withheld: ["note", "key"] });
+    setSecrets("env", { token: secret, second: later });
+    rememberSecrets();
+    await scrubRuns();
+    expect((await read()).inputs).toEqual({ id: "1" });
+    expect((await read()).withheld).toEqual(["note", "key", "second"]);
+  });
+
   it("does not mask ids and times, which the app needs to find things again", async () => {
     await desktop();
     setSecrets("env", { token: ago(0).slice(0, 4), other: "suite-one" });

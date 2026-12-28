@@ -1,8 +1,9 @@
 // Review 08b (second pass on 32258870): only ended runs that are really gone leave the registry.
 import type { Page } from "@playwright/test";
 import type { Flow, FlowNode } from "../../src/lib/flows/types";
-import { assertion, expect, suite, test, testCase } from "../check";
+import { assertion, expect, suite, test, testCase, type App } from "../check";
 import { copyRun } from "../runs";
+import { addRows, count, rows, sendRows } from "../sheet";
 
 const smoke = suite("smoke", "Smoke checks", [
   testCase("get", "Echo a GET", "{{baseUrl}}/people", [
@@ -22,20 +23,19 @@ const flow: Flow = {
   edges: [{ id: "e1", source: "start", sourceHandle: "next", target: "w" }],
 };
 
-async function runBatchOnGetPerson(app: { page: Page; root: Page["locator"] extends never ? never : ReturnType<Page["locator"]>; command(name: string): Promise<void> }) {
+async function sendRowsOfGetPerson(app: App) {
   await app.page.locator(".library-sidebar .tree-main").filter({ hasText: "Get person" }).click();
-  await app.command("Run with CSV");
-  await app.page.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2") });
-  await app.root.getByRole("button", { name: "Run 2 requests" }).click();
-  await expect(app.root.locator(".batch-results tbody tr")).toHaveCount(2);
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2") });
+  await sendRows(app).click();
+  await expect(count(app)).toHaveText("2 of 2 passed");
 }
 
-async function reopenBatchTab(app: { page: Page; root: ReturnType<Page["locator"]>; command(name: string): Promise<void> }) {
+async function reopenRows(app: App) {
   const close = app.root.getByRole("button", { name: "Close Get person" });
   await app.root.getByRole("tab", { name: /Get person/ }).hover();
   await close.click();
   await app.page.locator(".library-sidebar .tree-main").filter({ hasText: "Get person" }).click();
-  await app.command("Run with CSV");
+  await expect(rows(app)).toHaveCount(2);
 }
 
 async function runIdsInDb(page: Page): Promise<string[]> {
@@ -50,7 +50,7 @@ async function runIdsInDb(page: Page): Promise<string[]> {
   });
 }
 
-test("(a) pinning or unpinning another run on Runs keeps ended flow and batch results", async ({ app, api }) => {
+test("(a) pinning or unpinning another run on Runs keeps ended flow results and rows", async ({ app, api }) => {
   api.on("GET /local/people", { json: { args: { name: "Ada" } } });
   api.on("GET /local/people/1", { json: { id: 1 } });
   api.on("GET /local/people/2", { json: { id: 2 } });
@@ -61,7 +61,7 @@ test("(a) pinning or unpinning another run on Runs keeps ended flow and batch re
   await expect(app.root.getByRole("complementary", { name: "Last run" }).getByRole("button", { name: "Open report" })).toBeVisible();
 
   // Finish a CSV batch run and a flow run.
-  await runBatchOnGetPerson(app);
+  await sendRowsOfGetPerson(app);
   await app.sidebar.locator(".tree-main").filter({ hasText: "Nightly flow" }).click();
   await app.root.getByRole("button", { name: "Run", exact: true }).click();
   await expect(app.root.locator(".flow-steps .flow-step")).toHaveCount(2);
@@ -77,14 +77,14 @@ test("(a) pinning or unpinning another run on Runs keeps ended flow and batch re
   await app.root.getByRole("button", { name: "Unpin", exact: true }).click();
   await expect(app.root.getByRole("button", { name: "Pin", exact: true })).toBeVisible();
 
-  // Back in Library: the flow still shows its step results, and reopening the request's batch pane still shows its results.
+  // Back in Library: the flow still shows its step results, and reopening the request's rows still shows its results.
   await app.goTo("Library");
   await expect(app.root.locator(".flow-steps .flow-step")).toHaveCount(2);
-  await reopenBatchTab(app);
-  await expect(app.root.locator(".batch-results tbody tr")).toHaveCount(2);
+  await reopenRows(app);
+  await expect(count(app)).toHaveText("2 of 2 passed");
 });
 
-test("(b) deleting a run of another suite keeps ended flow and batch results", async ({ app, api }) => {
+test("(b) deleting a run of another suite keeps ended flow results and rows", async ({ app, api }) => {
   api.on("GET /local/people", { json: { args: { name: "Ada" } } });
   api.on("GET /local/people/1", { json: { id: 1 } });
   api.on("GET /local/people/2", { json: { id: 2 } });
@@ -93,7 +93,7 @@ test("(b) deleting a run of another suite keeps ended flow and batch results", a
   await app.root.getByRole("button", { name: "Run suite" }).click();
   await expect(app.root.getByRole("complementary", { name: "Last run" }).getByRole("button", { name: "Open report" })).toBeVisible();
 
-  await runBatchOnGetPerson(app);
+  await sendRowsOfGetPerson(app);
   await app.sidebar.locator(".tree-main").filter({ hasText: "Nightly flow" }).click();
   await app.root.getByRole("button", { name: "Run", exact: true }).click();
   await expect(app.root.locator(".flow-steps .flow-step")).toHaveCount(2);
@@ -108,11 +108,11 @@ test("(b) deleting a run of another suite keeps ended flow and batch results", a
   await expect(app.page.getByText(/Deleted "Smoke checks"/)).toBeVisible();
   await expect(app.page.getByText(/Deleted "Smoke checks"/)).toHaveCount(0, { timeout: 15_000 });
 
-  // Back in Library: the flow still shows its step results, and reopening the request's batch pane still shows its results.
+  // Back in Library: the flow still shows its step results, and reopening the request's rows still shows its results.
   await app.goTo("Library");
   await expect(app.root.locator(".flow-steps .flow-step")).toHaveCount(2);
-  await reopenBatchTab(app);
-  await expect(app.root.locator(".batch-results tbody tr")).toHaveCount(2);
+  await reopenRows(app);
+  await expect(count(app)).toHaveText("2 of 2 passed");
 });
 
 test("(c) a trim removing an old run leaves the results of the run that just ended", async ({ app, api }) => {
@@ -128,12 +128,12 @@ test("(c) a trim removing an old run leaves the results of the run that just end
   expect(await runIdsInDb(app.page)).toContain("expired-0");
 
   // Run the CSV batch: when it finishes, trimRuns() removes expired-0 in the background.
-  await runBatchOnGetPerson(app);
+  await sendRowsOfGetPerson(app);
   await expect.poll(() => runIdsInDb(app.page)).not.toContain("expired-0");
 
   // Reopening the batch tab still finds the run that just ended in the registry.
-  await reopenBatchTab(app);
-  await expect(app.root.locator(".batch-results tbody tr")).toHaveCount(2);
+  await reopenRows(app);
+  await expect(count(app)).toHaveText("2 of 2 passed");
 
   // Seed another expired run and finish a flow run: trim removes expired-0 again and the flow keeps its step results.
   await copyRun(app.page, { count: 1, daysAgo: 35, prefix: "expired-flow" });

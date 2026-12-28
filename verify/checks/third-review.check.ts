@@ -2,6 +2,7 @@
 import type { Locator } from "@playwright/test";
 import { expect, test } from "../check";
 import { API, request } from "../data";
+import { addRows, ended, rows, sendRows } from "../sheet";
 
 /** The characters of each cell that are inside it, before its own ellipsis. */
 const readable = (cells: Locator) =>
@@ -36,21 +37,20 @@ test("history rows for two orders of two customers with long ids look different"
 });
 
 for (const [width, height] of [[900, 600], [1100, 800], [1280, 850]])
-  test(`batch rows can be told apart by their URL at ${width}x${height} with Variables open`, async ({ app, api }) => {
+  test(`rows can be told apart at ${width}x${height} with Variables open`, async ({ app, api }) => {
     for (const id of [1, 2, 3]) api.on(`GET /local/people/${id}`, { json: { id } });
     await app.open();
     await app.root.locator(".tree-main").filter({ hasText: "Get person" }).click();
-    await app.command("Run with CSV");
-    await app.page.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n3") });
-    await app.root.getByRole("button", { name: "Run 3 requests" }).click();
-    await expect(app.root.getByText("Finished").first()).toBeVisible();
+    await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n3") });
+    await sendRows(app).click();
+    await ended(app);
     await app.page.setViewportSize({ width, height });
     await app.page.locator('footer button[title^="Variables"]').click();
     await expect(app.page.getByPlaceholder("Filter by name")).toBeVisible();
     await app.page.waitForTimeout(400);
-    const cells = app.root.locator(".batch-results td.url-cell");
+    const cells = rows(app).locator(".rs-first");
     await cells.first().scrollIntoViewIfNeeded();
-    await app.shot(`batch-urls-${width}`);
+    await app.shot(`rows-${width}`);
     const seen = await readable(cells);
     expect(new Set(seen).size, seen.join("  ")).toBe(3);
   });

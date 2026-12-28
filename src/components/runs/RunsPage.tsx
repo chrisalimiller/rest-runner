@@ -469,7 +469,7 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
     const askWhat = action?.askWhat ?? plan.askWhat;
     const job = buildJob();
     startRun(job, {
-      ask: confirmRun.askFor(plan.env, askWhat, plan.targetName),
+      ask: confirmRun.askFor(plan.env, askWhat, plan.targetName, action ? undefined : plan.target),
       onStarted: (runId) => {
         selectionSource.current = "auto";
         setPendingSelectId(runId);

@@ -31,7 +31,6 @@ import { environmentVars, type Environment } from "../../lib/environments";
 import { useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { useEnvironments } from "../useEnvironments";
 import { setPendingWrites } from "../../lib/pendingWrites";
-import { csvItem } from "../../lib/runs/jobs/csv";
 import { sendItem, sendJob, type SendAnswer } from "../../lib/runs/jobs/send";
 import { onRunSaved, running, runSaved, subscribe as subscribeRuns, watch } from "../../lib/runs/registry";
 import { onRunsRemoved } from "../../lib/runs/runStore";
@@ -46,6 +45,7 @@ import { listRuns } from "../../lib/runStore";
 import { deletedNotice, notDeletedNotice, savedAgainNotice } from "../../lib/library/deleted";
 import { settleLinks, undoOfDelete } from "../../lib/library/links";
 import { libraryStore, openProjectOf, updateList, useLibrary } from "../../lib/library/libraryStore";
+import { rowsAmong } from "../../lib/sheet/sheetStore";
 import { formatUsedBySummary, idsRemovedBy, usedBy, usedByAny, type RequestUses } from "../../lib/library/usedBy";
 import {
 activate,
@@ -98,7 +98,6 @@ import { adoptSections, findItem, forgetSections, hasItem, isBatchRunning, isTab
 import { dirtyTools, isToolDirty, toolViews } from "../../lib/tools/toolView";
 import { rowKey, rowsAbove, rowsOf } from "../../lib/library/libraryTree";
 import { expand, reveal, setRenaming, startTree, storeTree, useTreeView } from "../../lib/library/treeView";
-import { batchViewIds, dropBatchView } from "../../lib/batchView";
 /** What a cURL import did to a tab, kept in memory (not saved) so the banner can offer Undo. */
 export interface CurlBannerState {
   /** The tab's request before, or null when the import created the tab. */
@@ -126,10 +125,11 @@ const TABS_KEY = "rest-runner.tabs";
 const LEGACY_DRAFT_KEY = "rest-runner.draft";
 /** Variables set by request scripts (rr.vars.set), kept between sends. */
 
-type LowerPane = "response" | "batch";
+/** "auto": the rows when the request has some, and otherwise its response. */
+type LowerPane = "auto" | "response" | "rows";
 type CompactPane = "request" | "response";
 
-/** What belongs to one open request but is not saved: its response, pane and batch state. */
+/** What belongs to one open request but is not saved: its response and what is on screen. */
 export interface TabRuntime {
   productionAsk?: ProductionAsk & { target: RequestTarget; environment: Environment | null; def: RequestDef };
   /** The saved run on screen in place of the request. */
@@ -149,10 +149,6 @@ export interface TabRuntime {
   pane: LowerPane;
   /** Which pane this tab shows where only one fits. */
   compactPane: CompactPane;
-  batchVisited: boolean;
-  batchColumns?: readonly string[];
-  /** A batch is running or its results are on screen: the request column folds into a summary bar. */
-  batchWide: boolean;
 }
 
 export const INITIAL_RUNTIME: TabRuntime = {
@@ -162,10 +158,8 @@ export const INITIAL_RUNTIME: TabRuntime = {
   outcomeIsSample: false,
   sampleLabel: undefined,
   shownHistoryId: null,
-  pane: "response",
+  pane: "auto",
   compactPane: "request",
-  batchVisited: false,
-  batchWide: false,
 };
 
 function readTabs(): TabsState {
@@ -226,7 +220,7 @@ export type RequestDialog =
   | { type: "save"; tabId: string; def: RequestDef; dest: Destination | null }
   | { type: "move"; id: string; name: string }
   /** Deleting something flows or tools use: asks first, in the same words as the save bar. */
-  | { type: "delete-used"; action: Extract<TreeAction, { type: "delete" }>; uses: RequestUses }
+  | { type: "delete-used"; action: Extract<TreeAction, { type: "delete" }>; uses: RequestUses; rows: number }
   | { type: "delete-many"; action: Extract<TreeAction, { type: "delete" }>; kind: "folder" | "collection"; count: number }
   | { type: "example"; requestId: string; requestName: string; exampleName: string; base: RequestDef; choice: ExampleChoice };
 
@@ -318,7 +312,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     return next;
   }, []);
   /**
-   * A patch that names the lower pane puts something in it (a send, a saved response, a batch), so a window with room for one pane
+   * A patch that names the lower pane puts something in it (a send, a saved response, rows), so a window with room for one pane
    * turns to it. A response arriving later names no pane, so it leaves the user where they are.
    */
   const patchRuntime = useCallback(
@@ -326,14 +320,10 @@ export function useRequests({ active }: { /** False while keys belong to somethi
       setRuntime((r) => ({ ...r, [id]: { ...(r[id] ?? INITIAL_RUNTIME), ...(p.pane ? { compactPane: "response" as const } : {}), ...p } })),
     [],
   );
-  /** The tab's request is what the user asked for. Batch results that fold the request away step aside. */
+  /** The tab's request is what the user asked for. `edit`: its fields, also when it shows rows. */
   const showRequest = useCallback(
-    (id: string) =>
-      setRuntime((r) => {
-        const tab = r[id] ?? INITIAL_RUNTIME;
-        return { ...r, [id]: { ...tab, compactPane: "request", pane: tab.batchWide ? "response" : tab.pane } };
-      }),
-    [],
+    (id: string, edit = false) => patchRuntime(id, { ...(edit ? { pane: "response" as const } : {}), compactPane: "request" }),
+    [patchRuntime],
   );
 
   /** Leaves the saved run a tab shows for its request. */
@@ -460,10 +450,10 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     const dirty = isUnsaved(t);
     applyTabs((s) => closeTab(s, id, orderOf(s), isUnsaved));
     if (dirty) toast.show({
-      message: `Closed ${tabName(t)} with unsaved changes${goesOn ? ". The CSV run goes on." : ""}`,
+      message: `Closed ${tabName(t)} with unsaved changes${goesOn ? ". Its rows are still being sent." : ""}`,
       onUndo: () => applyTabs((s) => reopenClosed(s, id, t.def)),
     });
-    else if (goesOn) toast.show({ message: `The CSV run of ${tabName(t)} goes on`, action: { label: "Show", onAction: () => applyTabs((s) => reopenClosed(s, id)) } });
+    else if (goesOn) toast.show({ message: `Rows of ${tabName(t)} are still being sent`, action: { label: "Show", onAction: () => applyTabs((s) => reopenClosed(s, id)) } });
   };
   /** Applies a bulk close and returns the ids it removed with the way to put them back. */
   const bulkClose = (change: (s: TabsState) => TabsState) => {
@@ -775,7 +765,6 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     const current = tabsRef.current;
     const open = new Set(current.tabs.map((t) => t.id));
     const keep = new Set([...open, ...current.closed.map((t) => t.id)]);
-    batchViewIds().filter((id) => !keep.has(id)).forEach(dropBatchView);
     setRuntime((r) => {
       const stale = Object.keys(r).filter((id) => !keep.has(id));
       const closedAsks = Object.keys(r).filter((id) => keep.has(id) && !open.has(id) && r[id].productionAsk);
@@ -810,7 +799,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
   }, []);
 
   /** Send, after asking first when the active environment is flagged production (and the setting is on). */
-  const send = (tabId: string, ask: (question: ProductionAsk | null) => void) => {
+  const send = (tabId: string, ask: (question: ProductionAsk | null) => void, own?: { row: Vars; unsaved: string[] }) => {
     const def = requestTab(tabId)?.def;
     if (!def || def.url.trim() === "") return;
     // Everything below belongs to the tab the send started in, even if the user switches tabs meanwhile.
@@ -819,6 +808,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     const scriptsOf = scriptValues.forSend();
     const job = sendJob(tabId, def, activeEnv, {
       vars: scriptsOf.vars,
+      ...own,
       onAnswer: ({ outcome, entry, context, vars, changes }: SendAnswer) => {
         scriptsOf.keep(changes);
         const scripts = entry.preScript || entry.postScript ? { pre: entry.preScript, post: entry.postScript } : null;
@@ -841,7 +831,8 @@ export function useRequests({ active }: { /** False while keys belong to somethi
       },
       onStarted: () => {
         applyTabs((s) => promote(s, tabId));
-        patchRuntime(tabId, { pane: "response" });
+        // Your own row of a sheet shows its answer in the sheet.
+        if (!own) patchRuntime(tabId, { pane: "response" });
       },
     });
   };
@@ -976,20 +967,19 @@ export function useRequests({ active }: { /** False while keys belong to somethi
   }, []);
   /**
    * Opens a request in a tab: a preview tab (single click) unless `permanent`. `load` replaces the working copy
-   * of a tab that is already open (history, batch run). Returns the tab and whether it starts with a clean slate.
+   * of a tab that is already open (history, a saved run). Returns the tab and whether it starts with a clean slate.
    */
   const openTab = (d: RequestDef, o: { permanent?: boolean; load?: boolean } = {}) => {
     const before = tabsRef.current;
     const next = applyTabs((s) => openInTab(s, d, { preview: !o.permanent, load: o.load, hasWork, mayReplaceBlank }));
     const isNew = !before.tabs.some((t) => t.id === next.activeId);
-    // The CSV run of a tab that was closed goes on, so its request opens on it.
-    if (isNew) setRuntime((r) => ({ ...r, [next.activeId]: watch(csvItem(d.id))?.running ? { ...INITIAL_RUNTIME, pane: "batch", batchVisited: true } : INITIAL_RUNTIME }));
+    if (isNew) setRuntime((r) => ({ ...r, [next.activeId]: INITIAL_RUNTIME }));
     else if (o.load)
       patchRuntime(next.activeId, { outcome: null, scriptRun: null, scriptVarsAfter: undefined, outcomeIsSample: false, sampleLabel: undefined, shownHistoryId: null });
-    // Clicking a request that is already open must not take away what its tab is showing, a running batch above all.
+    // Clicking a request that is already open must not take away what its tab is showing, rows being sent above all.
     const shown = runtimeRef.current[next.activeId];
     const nowOpen = next.tabs.find((t) => t.id === next.activeId);
-    const showsResults = !!shown && ((!!nowOpen && isBusy(nowOpen)) || !!shown.outcome || shown.pane === "batch");
+    const showsResults = !!shown && ((!!nowOpen && isBusy(nowOpen)) || !!shown.outcome || shown.pane === "rows");
     if (isNew || o.load || !showsResults) showRequest(next.activeId);
     leaveRun();
     return { id: next.activeId, isNew };
@@ -1028,7 +1018,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
 
   const openDef = (d: RequestDef, permanent = false) => openTab(d, { permanent });
 
-  /** Shows the CSV run of a request that is going on, in its tab, or in a new one when that was closed. */
+  /** Shows the rows of a request that are being sent, in its tab, or in a new one when that was closed. */
   const showCsvRun = (request: RequestDef) => {
     const open = requestTabs(tabsRef.current).find((t) => t.def.id === request.id);
     const gone = requestTabs({ tabs: tabsRef.current.closed }).find((t) => t.def.id === request.id);
@@ -1039,13 +1029,13 @@ export function useRequests({ active }: { /** False while keys belong to somethi
       openDef(found?.kind === "request" || found?.kind === "example" ? found.node.request : request, true);
     }
     leaveRun();
-    patchRuntime(tabsRef.current.activeId, { pane: "batch", batchVisited: true });
+    patchRuntime(tabsRef.current.activeId, { pane: "rows" });
   };
 
   const openExample = (ex: RequestExample, permanent = false) => {
     const { id, isNew } = openTab(ex.request, { permanent });
     if (isNew && ex.response) patchRuntime(id, { outcome: sampleOutcome(ex, ex.response, envVars), outcomeIsSample: true, runEnvironment: undefined, pane: "response" });
-    // An open example goes back to its response, unless its tab is on a batch run.
+    // An open example goes back to its response, unless its tab is on its rows.
     else if (ex.response && runtimeRef.current[id]?.outcome && runtimeRef.current[id]?.pane === "response") patchRuntime(id, { pane: "response" });
   };
 
@@ -1099,19 +1089,19 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     });
   };
 
-  /** Loads the request a batch run was made from, and shows the Batch run pane. */
+  /** Loads the request a saved run was made from. */
   const openRunRequest = (run: { id: string; request: RequestDef; csvName: string }) => {
-    const showBatch: Partial<TabRuntime> = { pane: "batch", batchVisited: true };
+    const shown: Partial<TabRuntime> = { pane: "auto", compactPane: "request" };
     const aside = openAside({ kind: "run", id: run.id }, run.request, false);
     if (aside) {
-      patchRuntime(aside.tabId, showBatch);
-      notify(`Showing the request from the batch run of ${run.csvName} in its own tab.`);
+      patchRuntime(aside.tabId, shown);
+      notify(`Showing the request from the run of ${run.csvName} in its own tab.`);
       return;
     }
     const { id } = openTab(run.request, { permanent: true, load: true });
     applyTabs((s) => promote(s, id));
-    patchRuntime(id, showBatch);
-    notify(`Loaded the request from the batch run of ${run.csvName}.`);
+    patchRuntime(id, shown);
+    notify(`Loaded the request from the run of ${run.csvName}.`);
   };
 
   const startExample = (requestId: string) => {
@@ -1176,6 +1166,12 @@ export function useRequests({ active }: { /** False while keys belong to somethi
    * Deleting a folder or collection that holds more than one request asks first; then a request a tool uses warns;
    * then it goes (with Undo either way).
    */
+  /** The rows that go with these requests. One that is open keeps its tab, and its rows with it. */
+  const rowsLost = (ids: readonly string[]) => {
+    const open = new Set(tabsRef.current.tabs.filter(isRequestTab).map((t) => t.def.id));
+    return rowsAmong(ids.filter((id) => !open.has(id)));
+  };
+
   const requestDelete = (a: Extract<TreeAction, { type: "delete" }>, countConfirmed = false) => {
     if (!countConfirmed) {
       const found = locate(collections, a.id);
@@ -1186,9 +1182,10 @@ export function useRequests({ active }: { /** False while keys belong to somethi
         return;
       }
     }
-    const uses = usedByAny(libraryStore.get(), idsRemovedBy(collections, a.id));
+    const ids = idsRemovedBy(collections, a.id);
+    const uses = usedByAny(libraryStore.get(), ids);
     if (uses.counts.flows > 0 || uses.counts.tools > 0) {
-      setDialog({ type: "delete-used", action: a, uses });
+      setDialog({ type: "delete-used", action: a, uses, rows: rowsLost(ids) });
       return;
     }
     deleteNow(a);
@@ -1221,7 +1218,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
       if (!locate(latestCollections(), a.id)) setCollections((c) => taken.restore(c));
       if (again.length > 0) notify(savedAgainNotice(a.label, again.includes(a.id), again.length));
     };
-    toast.show({ message: deletedNotice(a.label, settled.length, orphaned, usedSummary), onUndo: undo, onExpire: links.end });
+    toast.show({ message: deletedNotice(a.label, settled.length, orphaned, usedSummary, rowsLost(deletedIds)), onUndo: undo, onExpire: links.end });
   };
 
   /** Without a name it is asked for in the tree. Without a project it goes into the open one. */
@@ -1237,7 +1234,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Tab commands work from anywhere in the Library, including a text field and the batch run view, but never over an open modal dialog.
+      // Tab commands work from anywhere in the Library, including a text field and the rows, but never over an open modal dialog.
       if (active && dialog === null && !document.querySelector('[aria-modal="true"]')) handleTabKey.current(e);
     };
     window.addEventListener("keydown", onKey);
@@ -1272,15 +1269,16 @@ export function useRequests({ active }: { /** False while keys belong to somethi
       applyTabs((st) => ({ ...st, tabs: st.tabs.map((t) => (isRequestTab(t) && t.def.id === def.id ? { ...t, def: { ...t.def, name } } : t)) }));
     } else applyTabs((s) => updateTabDef(s, tabId, { name }));
   };
-  const openBatch = (tabId: string) => {
-    // A batch belongs to its tab, so the tab must not be replaced as a preview.
-    applyTabs((s) => promote(s, tabId));
-    patchRuntime(tabId, { pane: "batch", batchVisited: true });
+  /** Rows are work, so the tab must not be replaced as a preview. */
+  const keepTab = (tabId: string) => void applyTabs((s) => promote(s, tabId));
+  const openRows = (tabId: string) => {
+    keepTab(tabId);
+    patchRuntime(tabId, { pane: "rows" });
   };
   const openRun = (tabId: string, runId: string) => patchRuntime(tabId, { openRun: runId });
   const deleteRunWithUndo = (id: string) => {
     const name = runs.find((r) => r.id === id)?.csvName;
-    runDelete.request(id, `Deleted the batch run${name ? ` of ${name}` : ""}`);
+    runDelete.request(id, `Deleted the run${name ? ` of ${name}` : ""}`);
   };
 
   return {
@@ -1289,7 +1287,7 @@ export function useRequests({ active }: { /** False while keys belong to somethi
     environments, setEnvironments, activeEnvId, activeEnv, envVars, sendVars, scriptVars, changeScriptVar,
     openItem, bringBack, patchPlace, guardTool, leavingTool, setLeavingTool,
     dirtyIds, busyIds, dropTab, activeTabId: () => tabsRef.current.activeId, activateTab, openNewTab, closeTabById, closeOtherTabs, closeSavedTabs, reopenLast, revealTab,
-    send, saveOrAsk, setSample, startExample, discardChanges, renameTab, openBatch,
+    send, saveOrAsk, setSample, startExample, discardChanges, renameTab, keepTab, openRows,
     openTab, openDef, openExample, openRunRequest, showCsvRun,
     dialog, setDialog, attemptSave, cancelSave, notSaved, commitCollections, requestDelete, deleteNow, onTreeAction, addCollection,
     curlDialog, setCurlDialog, openCurlDialog, activeDest, importCurl, createFromCurl, curlBanners, dropCurlBanner, undoCurl, certificateList,

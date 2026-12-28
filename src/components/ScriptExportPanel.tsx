@@ -11,7 +11,7 @@ interface Props {
   input: ScriptExportInput;
 }
 
-/** The batch as a Python or Bash script: shown in the app to copy, or saved to a file. */
+/** The rows as a Python or Bash script: shown in the app to copy, or saved to a file. */
 export function ScriptExportPanel({ input }: Props) {
   const [language, setLanguage] = useState<ScriptLanguage>(() => {
     const saved = load<ScriptLanguage>(LANGUAGE_KEY, "python", isString);
@@ -60,7 +60,7 @@ export function ScriptExportPanel({ input }: Props) {
   return (
     <div className="batch-export" aria-label="Export script">
       <p className="small">
-        Run this batch in a terminal without the app. Copy the script below, or save it to a file. It sends the request once per row of a CSV you
+        Send these rows in a terminal without the app. Copy the script below, or save it to a file. It sends the request once per row of a CSV you
         give it, with the options above, and writes a results CSV like the app's CSV report. Python needs Python 3.8 or newer. Bash needs curl;
         on Windows run it in Git Bash or WSL.
       </p>

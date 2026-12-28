@@ -20,7 +20,7 @@ export interface HoverTarget {
 interface Props {
   api: VariablesApi;
   target: HoverTarget;
-  batchColumns?: readonly string[];
+  rowColumns?: readonly string[];
   onEnter: () => void;
   onLeave: () => void;
   onPin: () => void;
@@ -31,7 +31,7 @@ const WIDTH = 300;
 const MARGIN = 8;
 
 /** Value and source of a {{variable}}, editable in place. */
-export function VariableHoverCard({ api, target, batchColumns, onEnter, onLeave, onPin, onClose }: Props) {
+export function VariableHoverCard({ api, target, rowColumns, onEnter, onLeave, onPin, onClose }: Props) {
   const { name } = target;
   const resolved = api.resolve(name);
   const { winner, shadowed } = resolved;
@@ -184,7 +184,7 @@ export function VariableHoverCard({ api, target, batchColumns, onEnter, onLeave,
           Hides <s className="mono">{l.kind === "env" && l.secret ? "••••••" : masked(l.value)}</s> from {l.kind === "env" ? `Env · ${l.envName || "(unnamed)"}` : "Script"}
         </div>
       ))}
-      {batchColumns?.includes(name) && <div className="muted small">In the batch run, a CSV column named {name} wins.</div>}
+      {rowColumns?.includes(name) && <div className="muted small">In the rows, the column {name} wins.</div>}
       <div className="hint small muted">{winner ? `Enter saves · Esc cancels · edits the ${winner.kind === "script" ? "script variable" : `value in ${winner.envName || "(unnamed)"}`}` : "Not set by a script or the active environment"}</div>
       <div className="variable-card-links">
         <button className="link-btn small" onClick={() => { api.showInSidebar(name); onClose(false); }}>

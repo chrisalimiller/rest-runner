@@ -1,5 +1,7 @@
+import type { Locator } from "@playwright/test";
 import { expect, test, type App } from "../check";
 import { csvRuns } from "../runs";
+import { addRows, count, ended, openAnswer, openReport, panel, pickCells, picks, sendRows } from "../sheet";
 
 const runs = (app: App) => csvRuns(app.page);
 const columns = async (app: App) => (await runs(app)).map((r) => r.capture?.columns.map((c) => c.label) ?? []);
@@ -8,20 +10,29 @@ async function start(app: App, count: number, concurrency = 5) {
   await app.page.setViewportSize({ width: 1280, height: 820 });
   await app.open({ more: { "batch-options": { concurrency } } });
   await app.page.getByText("Get person", { exact: true }).click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n" + Array.from({ length: count }, (_, i) => i + 1).join("\n")) });
-  await app.root.getByRole("button", { name: `Run ${count} requests` }).click();
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n" + Array.from({ length: count }, (_, i) => i + 1).join("\n")) });
+  await sendRows(app).click();
 }
 async function pickCity(app: App) {
-  if (!(await app.root.locator(".call-detail").count())) {
-    await app.root.locator(".batch-results tbody tr").first().click();
-    await app.root.locator(".call-detail .tabs").getByRole("button", { name: "Response" }).click();
-  }
-  await app.root.getByRole("listbox", { name: "Answer" }).getByRole("option", { name: "city" }).click();
+  await openAnswer(app, 1);
+  await panel(app, 1).getByRole("listbox", { name: "Answer" }).getByRole("option", { name: "city" }).click();
   return app.root.getByRole("button", { name: "Make a column" });
 }
-const finished = (app: App) => expect(app.root.getByRole("button", { name: /run explorer/ })).toBeVisible();
-const shown = (app: App) => app.root.locator(".batch-results th.capture-col");
+const finished = ended;
+const shown = picks;
+const options = (app: App) => app.page.getByRole("dialog", { name: "How rows are sent" });
+/** Changes the columns by their paths, as a person who knows them does. */
+async function changeColumns(app: App, change: (dialog: Locator) => Promise<void>) {
+  await app.page.getByRole("button", { name: "Change how rows are sent" }).click();
+  await change(options(app));
+  await options(app).getByRole("button", { name: "Done" }).click();
+  await expect(options(app)).toHaveCount(0);
+}
+async function typeColumn(dialog: Locator, name: string, path: string) {
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  await dialog.getByLabel("Column name").last().fill(name);
+  await dialog.getByLabel("Response path").last().fill(path);
+}
 const person = (id: number) => ({ city: `City ${id}`, name: `Name ${id}` });
 
 test("a pick while rows still arrive is saved for every row", async ({ app, api }) => {
@@ -66,19 +77,19 @@ test("a pick while the finished run is being saved is saved for every row", asyn
 test("a pick does not bring a deleted run back", async ({ app, api }) => {
   for (const id of [1, 2]) api.on(`GET /local/people/${id}`, { json: person(id) });
   await start(app, 2);
-  await app.root.getByRole("button", { name: /run explorer/ }).click();
+  await finished(app);
+  await openReport(app);
   await app.root.getByRole("button", { name: "Delete", exact: true }).click();
   await expect.poll(async () => (await runs(app)).length, { timeout: 20_000 }).toBe(0);
-  await (await pickCity(app)).click();
+  // The status and the values stay on screen until the app closes. The answer went with the run, and says so.
+  await expect(count(app)).toHaveText("2 of 2 passed");
+  await expect(await openAnswer(app, 1)).toContainText("This answer was deleted with its run. Send the row again to get a new one.");
+  await changeColumns(app, (dialog) => typeColumn(dialog, "City", "$.city"));
   await expect(shown(app)).toHaveText(["City"]);
   await app.page.waitForTimeout(500);
   expect(await runs(app)).toEqual([]);
-  // The tab that showed it keeps it. One opened again starts without the deleted run.
-  await app.page.keyboard.press("Control+w");
-  await app.openItem("Get person");
-  await app.command("Run with CSV");
-  await expect(app.root.locator(".batch")).toBeVisible();
-  await expect(app.root.locator(".batch-results tbody tr")).toHaveCount(0);
+  await app.start();
+  await expect(count(app)).toHaveText("2 rows");
 });
 
 test("a run deleted between the read and the write of a pick stays deleted", async ({ app, api }) => {
@@ -128,64 +139,49 @@ test("the results, the saved run and a re-run have the same columns", async ({ a
   await same([["City"]]);
 
   // Taken out of the editor and picked again: once in the run, as before.
-  await app.root.getByRole("button", { name: "Edit setup" }).click();
-  await app.root.getByRole("button", { name: "Remove column City" }).click();
+  await app.root.getByRole("button", { name: "Column City" }).click();
+  await app.page.getByRole("menuitem", { name: "Remove column" }).click();
+  await expect(shown(app)).toHaveCount(0);
   await (await pickCity(app)).click();
-  await expect(app.root.getByLabel("Column name")).toHaveValue("City");
   await same([["City"]]);
 
-  // Typed after the run: for the next run, not for this one or its re-run.
-  await app.root.getByRole("button", { name: "Add column" }).click();
-  await app.root.getByLabel("Column name").last().fill("Typed");
-  await app.root.getByLabel("Response path").last().fill("$.name");
-  await same([["City"]]);
-  await app.root.getByRole("button", { name: /^Re-run 1 failed/ }).click();
-  await same([["City"], ["City"]]);
-  await app.root.getByRole("button", { name: "Run 2 requests" }).click();
-  await same([["City"], ["City"], ["City", "Typed"]]);
+  // Typed after the run: read from the answers that are there, and part of every next run.
+  await changeColumns(app, (dialog) => typeColumn(dialog, "Typed", "$.name"));
+  await same([["City", "Typed"]]);
+  await expect(pickCells(app, 1)).toHaveText(["City 1", "Name 1"]);
+  await app.root.getByRole("button", { name: "Send 1 failed row again" }).click();
+  await same([["City", "Typed"], ["City", "Typed"]]);
+  await sendRows(app).click();
+  await same([["City", "Typed"], ["City", "Typed"], ["City", "Typed"]]);
   await app.shot("typed-next-run");
 });
 
-test("a column typed after the run is added to it by picking its value, once", async ({ app, api }) => {
+test("a column typed after the run is not made twice by picking its value", async ({ app, api }) => {
   for (const id of [1, 2]) api.on(`GET /local/people/${id}`, { json: person(id) });
   await start(app, 2);
   await finished(app);
   await (await pickCity(app)).click();
-  await app.root.getByRole("button", { name: "Edit setup" }).click();
-  await app.root.getByRole("button", { name: "Add column" }).click();
-  await app.root.getByLabel("Column name").last().fill("Typed");
-  await app.root.getByLabel("Response path").last().fill("$.name");
-
-  const box = app.root.getByRole("listbox", { name: "Answer" });
-  await box.getByRole("option", { name: "name" }).click();
-  await app.root.getByRole("button", { name: "Make a column" }).click();
+  await changeColumns(app, (dialog) => typeColumn(dialog, "Typed", "$.name"));
   await expect(shown(app)).toHaveText(["City", "Typed"]);
-  await expect(app.root.getByLabel("Column name")).toHaveCount(2);
+
+  const box = panel(app, 1).getByRole("listbox", { name: "Answer" });
   await box.getByRole("option", { name: "name" }).click();
   await expect(app.root.locator(".vp-said")).toContainText("This is already a column.");
 
-  // The editor's rule now reads something else than the column the run made from it.
-  await app.root.getByLabel("Response path").first().fill("$.other");
-  await app.root.getByLabel("Response path").last().fill("$.city");
-  await app.root.getByLabel("Response path").first().fill("$.id");
-  await app.root.getByLabel("Column name").first().fill("Number");
-  await box.getByRole("option", { name: "city" }).click();
-  await expect(app.root.locator(".vp-said")).toContainText("This is already a column.");
   await expect.poll(() => columns(app)).toEqual([["City", "Typed"]]);
 });
 
-test("a rule the run already has under another path can be picked into it", async ({ app, api }) => {
+test("a column that gets another path reads that one, and the first path can be picked again", async ({ app, api }) => {
   for (const id of [1, 2]) api.on(`GET /local/people/${id}`, { json: person(id) });
   await start(app, 2);
   await finished(app);
   await (await pickCity(app)).click();
-  await app.root.getByRole("button", { name: "Edit setup" }).click();
-  await app.root.getByLabel("Response path").fill("$.name");
-  await app.root.getByRole("listbox", { name: "Answer" }).getByRole("option", { name: "name" }).click();
-  await app.root.getByRole("button", { name: "Make a column" }).click();
+  await changeColumns(app, (dialog) => dialog.getByLabel("Response path").fill("$.name"));
+  await expect(shown(app)).toHaveText(["City"]);
+  await expect(pickCells(app, 1)).toHaveText(["Name 1"]);
+  await (await pickCity(app)).click();
   await expect(shown(app)).toHaveText(["City", "City (2)"]);
-  await expect(app.root.getByLabel("Column name")).toHaveCount(1);
-  await expect.poll(() => columns(app)).toEqual([["City", "City"]]);
+  await expect(pickCells(app, 1)).toHaveText(["Name 1", "City 1"]);
 });
 
 test("the limit of columns holds for a typed path that the run does not have", async ({ app, api }) => {
@@ -200,10 +196,11 @@ test("the limit of columns holds for a typed path that the run does not have", a
     await app.root.getByRole("button", { name: "Make a column" }).click();
   }
   await expect(shown(app)).toHaveCount(20);
-  // One rule makes way in the editor for a path the full run does not have.
-  await app.root.getByRole("button", { name: "Edit setup" }).click();
-  await app.root.getByLabel("Response path").last().fill("$.f20");
+  // One column makes way for a path that was typed.
+  await changeColumns(app, (dialog) => dialog.getByLabel("Response path").last().fill("$.f20"));
   await box.getByRole("option", { name: /^f20:/ }).click();
+  await expect(app.root.locator(".vp-said")).toContainText("This is already a column.");
+  await box.getByRole("option", { name: /^f21:/ }).click();
   await expect(app.root.locator(".vp-said")).toContainText("There are 20 columns, which is the most.");
   await expect(app.root.getByRole("button", { name: "Make a column" })).toHaveCount(0);
 });

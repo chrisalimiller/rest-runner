@@ -1,98 +1,149 @@
-# CSV batch runs and reports
+# Rows: one request, many values
 
-A batch run sends the open request once per row of a CSV file, filling `{{column}}` placeholders from that row.
+A request with rows is a sheet. Each row sends the request once, with its own values in the `{{column}}` placeholders. The rows are saved with the request, and it opens as a sheet the next time.
 
-## Running a batch
+## Adding rows
 
-1. Write the request with `{{column name}}` placeholders anywhere: URL, params, headers, body, form fields or auth.
-2. Choose **Batch run** above the response. Select **Response** to return to the single-send response.
-3. Click **Choose CSV…** (file types `.csv`, `.tsv` and `.txt`).
-4. Check the placeholder list, then **Preview**, then **Run**. These buttons stay at the bottom of the pane while the rest scrolls.
+Write the request with `{{column name}}` placeholders anywhere: URL, params, headers, body, form fields or auth. Then do one of these:
+
+- **Drop a CSV** on the request, or choose **Add rows or a CSV…** (in the ⋯ menu beside Send, or in Quick open) and then **Choose a file…**.
+- **Paste** cells from a spreadsheet.
+- **Type** in the last line of the sheet.
+
+**Rows**, above the response, shows the sheet. **Edit request**, above the sheet, shows params, auth, headers and scripts. A request whose rows are all deleted opens as a normal request again.
+
+A file that is dropped on a request with rows asks whether to **replace** the rows or **add** them below. Columns are matched by name when they are added. Undo takes back either choice. The file itself is only read, never changed.
 
 ### The CSV file
 
-- The first line must be the column names.
+- File types are `.csv`, `.tsv` and `.txt`. The first line must be the column names.
 - Comma, semicolon, tab and pipe separators are detected automatically from the first line.
-- Quoted fields, `""` escapes, line breaks inside quotes, and a leading byte-order mark are handled. Blank lines are skipped.
+- Quoted fields, `""` escapes, line breaks inside quotes, and a leading byte-order mark are handled. Blank lines are skipped. In a file with one column, `""` on a line is a row with an empty value, and exports write it that way.
 - Blank header names become `column1`, `column2`, and so on. A repeated header gets a suffix (`name_2`) and a warning.
 - Rows with more or fewer values than the header produce a warning. Missing values are empty and extra values are ignored.
+- The sheet is made for 10,000 rows with about 20 columns. A larger file opens with a note that it can be slower.
 
-### Which rows are selected, and the last-run marks
+### Editing with the keyboard
 
-A file is known by what it holds: the column names and every row value, in order. The file name, quoting, separator and line endings do not matter.
+| Keys | What they do |
+| --- | --- |
+| Arrow keys, Page Up and Down, Home, End | Move. With `Mod`, to the edge |
+| Enter, F2, or typing | Edits the cell. Enter goes down, Tab goes right, Escape drops the change |
+| Delete | Empties the cells, or deletes the selected rows |
+| Shift and arrow keys | Selects a block |
+| `Mod + C`, `Mod + X`, `Mod + V` | Copies, cuts and pastes a block, also to and from a spreadsheet. One value fills the whole selection |
+| `Mod + Z`, `Mod + Y` | Undo and Redo |
+| Shift + Space, `Mod + A` | Selects the row, or every row that is shown |
+| Insert, Alt + Up, Alt + Down | Adds a row, moves the selected rows |
+| Space on a result | Opens or closes the answer. Enter goes into it, and Escape comes back |
+| `Mod + Enter` | Sends your own row |
+| Escape, then Tab | Leaves the sheet |
 
-- The rows you select are remembered for those contents. Load the same data again, even from a renamed copy, and the selection comes back.
-- If a file of the same name now holds something else (an edited value, another column name, rows added, removed or reordered), every row is selected and the pane says the file changed, so the earlier selection was cleared. After you change the selection, the notice only explains why the earlier selection was cleared. Loading the original contents again brings its selection back.
-- A selection saved by an older version of the app cannot be checked against the file, so all rows are selected. Loading the same contents again skips the change notice, even if you kept all rows selected. The same applies after loading a changed file.
-
-The **last run** column and **Select rows not yet run** / **Select failed rows** use only saved runs of the same contents and the same request. Runs saved by an older version give no marks. Their reports open and read as before.
+The menu of a column sorts, filters, renames, adds and deletes it, and can keep its values out of storage.
 
 ### The placeholder check
 
-Once a file is loaded you see where each placeholder in the request will get its value:
+- A column that the request asks for has its name drawn as a placeholder. Any other column only comes along.
+- A column with the same name as an environment variable wins.
+- A name that no column, variable or script gives a value is named above the rows, with **Add the column**. Without a value it is sent as written.
+- If the request has no placeholders at all, you are told that every row sends the same request.
 
-- Green, **Filled from CSV**: a column has that name.
-- Blue, **From &lt;environment&gt;**: the selected environment defines it.
-- Blue, **From scripts**: a pre-request script sets it with `rr.vars.set("name", …)` (found by reading the script, without running it), or an earlier send's script left that variable behind.
-- Red, **No column or environment value**: nothing fills it, so it is sent as written.
-- Grey, **Unused columns**: CSV columns the request does not use.
+### What is saved, and what is not
 
-A CSV column with the same name as an environment variable wins. If the request has no placeholders at all, you are warned that every row sends the same request.
+Rows are saved on this computer as you type. If they cannot be saved, the sheet says that the changes are only on screen, with **Try again**.
 
-### Preview
+Known secrets, and columns with a name such as `password` or `token`, are not written. After a restart their cells say **Type it again**, and the rows that need them are named and not sent until you do. **Do not save its values** and **Save its values** in the menu of a column change this for one column.
 
-**Preview** scrolls to and focuses the first three selected requests exactly as they will be sent. It does not run scripts, so values a pre-request script would set are not filled in yet (the preview says so).
+The setting also counts for what is saved of a run. A value of such a column is masked in the saved request and its answer, and in columns picked from it. A value of 4 characters or more is masked wherever it appears. A shorter one is masked where it stands alone: a whole JSON value, a header, a query or form value, or a part of a path. Inside a longer text, such as a sentence or an HTML page, it stays readable, because masking every `7` would damage ordinary answers.
+
+A known secret that is used as the name of a column is masked on screen and in exported results. It still fills its placeholder.
+
+An export of the workspace has the rows in it, and says so first. **Export › Rows…** saves the edited rows as a CSV of their own.
+
+## Sending
+
+- **Send 12 rows** sends all of them.
+- **Your own row** is the first line. It starts with the values of the environment, is sent alone with `Mod + Enter`, and is not part of the rows. A cell that you emptied says **empty** when the environment has a value: it is sent empty, and Delete brings that value back.
+- **Run again** in Runs sends your own row with the values you typed then. A secret, or a value of a column that is not saved, was not kept. Run again then names it and sends nothing.
+- **Run 3 failed rows** in Runs follows the same rule for each row. A value that was not kept is never taken from the environment, even when it has one of that name, because the row may have had another. Such a row is not sent, and the text names the row and the column. Send it from the sheet, where the value still is or can be typed. The other rows are sent.
+- **Send 1 failed row again** sends the rows that failed, with the request and values as they are **now**.
+- **Send row 3 again** in an open row sends that one.
+- Select rows, or filter them, to send only those.
+
+An environment marked as production asks first, and names the request and the number of rows. While rows are being sent you can go on editing: the run sends what was there when it started. **Stop** ends it. Requests already sent are kept.
 
 ### Options
+
+The line under the rows says how they are sent. **Change** opens the options:
 
 | Option | Meaning |
 | --- | --- |
 | **Concurrent requests** | How many are in flight at once, 1 to 50 (default 5). |
 | **Delay between requests (ms)** | A pause before each request after the first, per worker. With 1 concurrent request this is the gap between requests, useful for rate-limited APIs. |
-| **Count 4xx/5xx as failures** | On by default. Connection errors always count as failures. |
-| **Stop on first failure** | No new requests start after a failure. Requests already in flight finish. |
+| **Count 4xx and 5xx as failures** | On by default. Connection errors always count as failures. |
+| **Stop at the first failure** | No new requests start after a failure. Requests already in flight finish. |
 
-Your option choices are remembered.
+They are saved with the rows. A new sheet starts with the ones you used last.
 
-### Progress and results
+## Results
 
-Once a run starts, and while its results are on screen, the request column folds into a one-line bar (method, name, URL, **Edit request**) and the results use the full width. **Edit request** brings the request back; the **Response / Batch run** switch still works, and the results stay put. Before a run, the chosen CSV is shown as a small grid of its first rows.
+Each row shows its status, its time, the columns you picked, and in the last column what the check said: **Passed**, **Expected a status below 400**, or why it was not sent. A row that was edited after it was sent says so.
 
-The progress bar shows the passed share in green and the failed share in red. The remaining share stays empty. The tiles show done / total, passed, failed, elapsed time and average response time. **Stop** cancels the run; requests already sent are kept in the results.
+The first 10 failed rows open by themselves, and **Open all 312** opens the rest. An open row shows what was sent and the answer. **Details** shows everything: notes, headers, body and script output. A row that was not sent yet shows what will be sent. It does not run scripts, so values that a pre-request script would set are not filled in.
 
-The result table shows Row, Status, Time and URL, then the values the run captured. The URL column shows the path and query, or the CSV values that differ when the paths alone would not tell rows apart; hover over a cell for the full URL. It can be filtered to **All** or **Failed**, shows 500 rows at a time (there is a control to show more), and clicking a row opens the same call detail as the run explorer: notes and CSV values, the request, the response, headers and script output. Results arrive as they complete, not in row order, and are sorted by row.
+**Show** lists all, failed, passed or not sent rows. **Export** saves the rows, the results, only the failed rows, a script, or opens the report of the last run.
 
-When a run ends, the CSV setup folds to one line so there is more room for results. **Edit setup** brings the CSV, row selection and options back into view. The run is saved automatically, and a link **Open in run explorer and export reports →** appears.
-
-If something unexpected goes wrong inside the app during a run, the run ends as **Stopped by an error** with the message. Requests in flight are cancelled, and the results received up to then are kept and saved. A cancelled request may already have reached the server.
-
-### Re-running failed rows
-
-When a run has ended, **Re-run N failed** (next to the All / Failed filter) sends only the rows that failed, including rows with no response and rows that failed before sending. It uses the request, rows, options (concurrency, delay, count 4xx/5xx, stop on first failure) and capture columns of the run on screen, as they were when that run started, not what is in the editor now. The text under the button and in the production question describes these saved inputs. Both messages name the current environment and say that the retry uses the current script variables. If the environment changed, both messages also name the previous one. The new run's notes about placeholders with no value are worked out from those same things. It is disabled, with the reason as its tooltip, while a run is going or when nothing failed.
-
-The re-run is saved as a **new run**; the original is not changed. Row numbers stay the CSV row numbers (a re-run of rows 3 and 7 shows rows 3 and 7), and `rr.iteration` is the original 0-based row number. The new run records `rerunOf`, the id of the run it re-ran, and its run explorer header links back to it. You can re-run the failures of a re-run again. The rows come from the saved results, so the CSV file does not need to be on disk.
-
-Rows that were never sent because a run was stopped are not re-run by this button.
+Each send of rows is also a run in **Runs**, with its reports and comparisons. The results of the last runs are shown again after a restart. If something unexpected goes wrong inside the app during a run, the run ends with the message, and the results received up to then are kept.
 
 ### Capturing response values
 
-**Capture response values** (below the options) saves a value from each response into the run. Click **Add column**, name it (for example **Account status**) and enter a path into the response body, such as `$.data.account.status` or `$.items[0].id`. The path syntax is the one used in checks and Tools: dots, `[0]` indexes, `["quoted names"]`. Wildcards, headers and paths that end on an object or list are not supported. Up to 20 columns per request; the columns are remembered per request on this computer.
+Open a row, click a value in its answer, or press Tab to reach the answer, move with the arrow keys and press Enter. Then press **Make a column**. The column shows for every row at once and is added to the saved runs on screen. Its path is the exact place, so an item of a list is named by its number, such as **Total, item 2**. Objects, whole lists, numbers with more digits than the app can keep, and values under a name that is a secret cannot be picked; the line under the answer says why. Text can still be selected and copied.
 
-**Make a column** does the same from an answer. During or after a run, click a row, open **Response** and click a value, or press Tab to reach the answer, move with the arrow keys and press Enter. Then press **Make a column**. The column shows for every row at once and is added to the saved run. Its path is the exact place, so an item of a list is named by its number, such as **Total, item 2**. Objects, whole lists, numbers with more digits than the app can keep, and values under a name that is a secret cannot be picked; the line under the answer says why. Text can still be selected and copied.
+**Change** has the same columns as a list, where you can type a path, such as `$.data.account.status` or `$.items[0].id`. The path syntax is the one used in checks and Tools: dots, `[0]` indexes, `["quoted names"]`. Wildcards, headers and paths that end on an object or list are not supported. **Pick from sample** shows a saved answer as a tree to click in. It sends nothing. A request can have 20 of these columns.
 
-**Pick from sample** shows a response of the same request as a tree: the row on screen, else the newest saved run. Click a value to use its path. It sends nothing. A saved body that was cut at 1 MB may not be valid JSON; type the path instead.
+Values are read from each answer before it is cut for saving, so a value past the 1 MB cut is still captured. Each cell records what it found: a value (string, number, true/false), JSON `null`, or one of **Not in the response**, **An object or list**, **Not JSON**, **Response too large** (over 8 MB), **No response**, **Invalid path**. Text over 2,000 characters is cut, and known secrets are masked before the cut. A column never changes whether a row passed. An answer over 1 MB is whole until the app closes, and cut after that.
 
-Values are read from each live response, before the body is cut for saving, so a value past the 1 MB cut is still captured and the saved run keeps it with no stored body. Each cell records what it found: a value (string, number, true/false), JSON `null`, or one of **Not in the response**, **An object or list**, **Not JSON**, **Response too large** (over 8 MB), **No response**, **Invalid path**. Text over 2,000 characters is cut, and known secrets are masked before the cut. A capture never changes whether a call passed. **Re-run N failed** captures with the same columns as the run on screen. A column you add or change by hand after a run is for the next run.
+The run explorer shows one column per capture, and both reports carry them (see Reports).
 
-The run explorer shows one column per capture, and both reports carry them (see Reports). A run with no columns, and runs saved before this feature, open and export exactly as before.
+## When the rows cannot be read
 
-### Scripts in a batch
+The app waits up to 3 seconds for the saved rows when it starts. After that it opens without them, says so above each request, and shows them when they are there. **Try again** reads them again. Until then nothing is written or deleted for them, and **Send** sends the request alone.
+
+An import that replaces a collection also replaces the rows of its requests, or removes them when the file has none. **Undo import** brings them back. **Merge** keeps the rows that the file has nothing for.
+
+## Where the request is used
+
+**Where this request is used** is one line under the rows, folded until you open it. Open, it takes at most a third of the pane. It lists suites, flows and tools, and CSV runs that older versions made. The rows are part of the request, so sending them is not a use of it: their results are beside them, and in **Runs**.
+
+The save bar and its **Used by** work here as well. **Undo** of a save brings back the request and leaves the rows alone. Deleting a request says how many rows go with it, and **Undo** brings them back.
+
+## Where Batch run went
+
+| Batch run | Now |
+| --- | --- |
+| Choose CSV, Change CSV | Drop it, or **Choose a file…**. The rows stay with the request |
+| The placeholder list | The names of the columns, and a line above the rows for what is missing |
+| Checkboxes and the row range | Select rows, or filter them, then **Send 3 rows** |
+| The choice of rows, remembered per file | Not kept. The rows themselves are |
+| Preview of the first three rows | Open any row: it shows what will be sent |
+| Options | One line under the rows, with **Change** |
+| Tiles with done, passed, failed and time | Above the rows. The average time is in the run report |
+| Re-run failed, with the request of that run | **Send failed rows again** uses the current request and row values. **Run 3 failed rows** in Runs uses the saved row values and options with the current request. Runs only uses the saved request if the original has been deleted |
+| Capture response values | Click a value, or **Change** |
+| Export script | **Export › Script…** |
+| Filled from CSV, from the environment, from scripts, and unused columns | The name of a column that the request uses is drawn as a placeholder, and any other column only comes along. Your own row shows the values of the environment and of scripts. A name without a value is above the rows |
+| The note that scripts run for every row | An open row that was not sent yet says so. See [Scripts and rows](#scripts-and-rows) |
+| The address of each row in the list | Open the row: **Sent** starts with it. For all rows at once, **Export › Run report…** |
+| Open in run explorer | **Export › Run report…** |
+| A CSV run of a saved example | An example has no rows of its own. Open its request, and add them there. Runs made from an example before are still in **Runs** |
+
+## Scripts and rows
 
 If the request has scripts they run for every row. See [Scripting](scripting.md#csv-batch-runs). In short: `rr.data` is the row, `rr.iteration` is the 0-based row number, each row starts with its own copy of the script variables, and a row fails if its script errors or one of its `rr.test` checks fails. If the pre-request script fails the row is shown as not sent.
 
 ## Exporting a batch as a script
 
-**Export script…** (next to **Preview**) turns the batch into a short Python or Bash script that runs in a terminal without the app. The script holds the request, the run settings, and the values of the selected environment. It reads a CSV file you give it, sends one request per row, one at a time, prints a line per result, and writes a results CSV.
+**Export › Script…** turns the request and its rows into a short Python or Bash script that runs in a terminal without the app. The script holds the request, the run settings, and the values of the selected environment. It reads a CSV file you give it, sends one request per row, one at a time, prints a line per result, and writes a results CSV.
 
 The panel shows the script in the app, highlighted like other code. Pick **Python** or **Bash** at the top (the app remembers your choice), then either:
 
@@ -107,7 +158,7 @@ Both give the same script. The view updates as you change the request, the optio
 | macOS | `python3 my-request-batch.py data.csv` | `bash my-request-batch.sh data.csv` |
 | Windows | `py my-request-batch.py data.csv` | Git Bash (comes with Git for Windows) or WSL: `bash my-request-batch.sh data.csv` |
 
-If a CSV was loaded when you exported, its file name is the default, so the script finds it when it sits in the same folder.
+The script reads a CSV. Save the rows with **Export › Rows…** into the same folder.
 
 The script reads like this, top to bottom:
 
@@ -144,7 +195,7 @@ Differences from a run in the app:
 
 ## The run explorer
 
-Open a saved run from **Quick open → Batch runs**, from the earlier sends picker in the response band, or the link after a run. It shows:
+Open a saved run from **Runs**, from Quick open, from the earlier sends picker in the response band, or with **Export › Run report…** above the rows. It shows:
 
 - **Totals**: sent, passed, failed, total time, average, and 95th percentile response time. The sent count includes only requests that went out and shows how many selected rows were not sent.
 - **Status code chips**: counts per status code (`Error` for no response, `Not sent` for rows that were not sent). Click one to filter the list.
@@ -156,7 +207,7 @@ Each call gets plain-language **notes** when something is worth knowing: a place
 Buttons at the top of the explorer:
 
 - **← Back to request**
-- **Load this request**: opens the request as it was when the run started, on the Batch run tab. If the tab for that request has unsaved changes or something running, it opens in a tab of its own instead.
+- **Load this request**: opens the request as it was when the run started. If the tab for that request has unsaved changes or something running, it opens in a tab of its own instead.
 - **Compare with…**: see [Comparing two runs](#comparing-two-runs).
 - **Export HTML report**, **Export CSV report**
 - **Delete**: removes the run (exported reports are not affected).
@@ -167,8 +218,8 @@ Runs are [kept for 30 days](data-and-storage.md#what-is-saved-and-where), and th
 
 **Compare with…** (in the run explorer) shows what changed between this run and another saved run, for example before and after a deploy.
 
-1. Pick the baseline in **Compare this run with**. The list holds other saved runs of the same request first (matched by request, or by method, URL and name for older runs), then runs of a different request that used the same CSV (same contents or file name). Within each group, runs over the same CSV data come first, and one of them is suggested. With no other candidate you see a message instead; run the batch again and come back.
-2. Rows are matched by **row number**. If the two runs used different CSV data, or it is not known because one was saved by an older version, the first note above the results says so. Notes also appear for different row counts, a different URL, or a run that did not finish. Rows that exist in only one run are listed as **New row** or **Not in this run**.
+1. Pick the baseline in **Compare this run with**. The list holds other saved runs of the same request first (matched by request, or by method, URL and name for older runs), then runs of a different request that used the same CSV (same contents or file name). Within each group, runs over the same CSV data come first, and one of them is suggested. With no other candidate you see a message instead; send the rows again and come back.
+2. Runs from the same sheet match each row even after a move or edit. Reopening the same CSV matches by row number when the rows have new identities. Replacing the sheet with different rows leaves those rows unmatched. Older CSV runs match by row number, and a note explains when the data differs or is unknown. Notes also appear for different row counts, a different URL, or a run that did not finish. Rows that exist in only one run are listed as **New row** or **Not in this run**.
 3. The summary shows passed, failed, average, median and 95th percentile time in this run, each with the change from the baseline (green is better, red is worse).
 4. The table lists only rows that changed, with the filters **All changes**, **Regressions**, **Fixes** and **Slower**:
    - **Regression**: passed before and fails now, or the status class got worse (for example 4xx to 5xx).

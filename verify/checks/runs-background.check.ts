@@ -5,6 +5,7 @@ import type { Flow, FlowNode } from "../../src/lib/flows/types";
 import type { KeyedItem, StoredPiece, StoredRun } from "../../src/lib/runs/record";
 import type { Tool } from "../../src/lib/tools/types";
 import { assertion, expect, request, saved, suite, test, testCase, type App, type Seed } from "../check";
+import { addRows, sendRows, verdict } from "../sheet";
 
 const CLOSED = "The app closed during this run. The last results may be missing.";
 const ROWS = Array.from({ length: 50 }, (_, i) => i + 1);
@@ -48,9 +49,8 @@ const another = (app: App) => app.page.getByText("Add person", { exact: true }).
 async function startCsv(app: App, numbers = ROWS) {
   await another(app);
   await app.page.getByText("Get person", { exact: true }).first().click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from(["id", ...numbers].join("\n")) });
-  await app.root.getByRole("button", { name: `Run ${numbers.length} requests` }).click();
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from(["id", ...numbers].join("\n")) });
+  await sendRows(app).click();
 }
 const closeTab = (app: App, name: string) => tab(app, name).click({ button: "middle" });
 const tab = (app: App, name: string) => app.root.getByRole("tab", { name: new RegExp(name) });
@@ -74,12 +74,12 @@ test("50 slow rows go on after their tab is closed, and are all saved", async ({
   await startCsv(app);
   await expect.poll(() => calls(api).length).toBeGreaterThan(4);
   await closeTab(app, "Get person");
-  await expect(app.page.getByText("The CSV run of Get person goes on")).toBeVisible();
+  await expect(app.page.getByText("Rows of Get person are still being sent")).toBeVisible();
   await expect(bar(app)).toContainText("Get person running");
   await bar(app).getByRole("button").click();
   await expect(tab(app, "Get person")).toBeVisible();
-  await expect(app.root.locator(".batch-send")).toContainText("Stop");
-  await expect(app.root.locator(".results-scroll tbody tr").first()).toBeVisible();
+  await expect(sendRows(app)).toContainText("Stop");
+  await expect(verdict(app, 1)).toBeVisible();
   await closeTab(app, "Get person");
   await expect(bar(app)).toContainText("Nothing running", { timeout: 15_000 });
   await expect.poll(async () => (await storedRuns(app.page, "csv"))[0]?.summary.state.at).toBe("ended");
@@ -97,9 +97,9 @@ test("a request opened from the list during its CSV run shows the run live", asy
   await expect.poll(() => calls(api).length).toBeGreaterThan(4);
   await closeTab(app, "Get person");
   await app.page.getByText("Get person", { exact: true }).first().click();
-  await expect(app.root.locator(".batch-send")).toContainText("Stop");
-  await app.root.locator(".batch-send").click();
-  await expect(app.root.getByText("Stopped").first()).toBeVisible();
+  await expect(sendRows(app)).toContainText("Stop");
+  await sendRows(app).click();
+  await expect(sendRows(app)).toContainText("Send 20 rows");
   const sent = calls(api).length;
   await app.page.waitForTimeout(1500);
   expect(calls(api)).toHaveLength(sent);
@@ -317,7 +317,7 @@ for (const { theme } of LOOKS)
       await app.page.waitForTimeout(400);
       await app.shot(name("tab-closed"));
       await bar(app).getByRole("button").first().click();
-      await expect(app.root.locator(".results-scroll tbody tr").first()).toBeVisible();
+      await expect(verdict(app, 1)).toBeVisible();
       await app.page.waitForTimeout(400);
       await app.shot(name("back"));
       await expect.poll(() => calls(api).length, { timeout: 15_000 }).toBeGreaterThan(34);

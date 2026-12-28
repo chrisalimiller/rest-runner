@@ -1,5 +1,5 @@
-import type { CaptureRule } from "../capture";
-import { done, openDatabase, result } from "../idb";
+import type { CaptureCell, CaptureRule } from "../capture";
+import { allOrNothing, done, isFull, openDatabase, result } from "../idb";
 import { knownSecrets, redactRunForStorage, rememberSecrets, sentCredentials, usableSecrets, withEncodedForms, withhold } from "../redactStorage";
 import { withCaptureColumn, type RunEntry } from "../run";
 import { beforeSecretsAreSaved, hydrationEpoch, isHydrated, keychainAnswered, secretChanges, subscribe } from "../secretStore";
@@ -258,6 +258,10 @@ function maskItem(kind: RunKind, item: RunItem, needles: Needles): RunItem {
 function maskHead(head: RunHead, needles: Needles): { head: RunHead; definitionMasked: boolean } {
   const secrets = needles.all;
   // The request stays as typed, as in the history.
+  if (head.kind === "send" && head.entry.inputs) {
+    const { values, withheld } = withhold(head.entry.inputs, secrets, head.entry.withheld);
+    head = { kind: "send", entry: { ...head.entry, inputs: values, ...(withheld.length ? { withheld } : {}) } };
+  }
   if (head.kind === "send") return { head: { kind: "send", entry: { ...redactRunForStorage({ ...head.entry, def: null }, secrets), def: head.entry.def } }, definitionMasked: false };
   if (head.kind === "lookup") {
     const { values, withheld } = withhold(head.run.inputs, secrets, head.run.withheld);
@@ -323,19 +327,6 @@ interface Append {
 
 /** The credentials each running run has sent so far, and the names under which it sends an API key. */
 const sentBy = new Map<string, { used: ReadonlySet<string>; keyNames: ReadonlySet<string> }>();
-
-/** Does all of `work` in one transaction, or none of it. When the database refused a request, the transaction has the reason. */
-async function allOrNothing(tx: IDBTransaction, work: () => Promise<void>): Promise<void> {
-  const committed = done(tx);
-  const guarded = work().catch(async (e) => {
-    if (!tx.error) tx.abort();
-    await committed.catch(() => {});
-    throw tx.error ?? e;
-  });
-  await Promise.all([guarded, committed.catch(() => guarded.then(() => committed))]);
-}
-
-const isFull = (e: unknown) => e instanceof Error && e.name === "QuotaExceededError";
 
 /** The only writer of new run data: everything a run stores is masked here. All of it is written, or nothing. */
 export async function appendPieces(append: Append): Promise<void> {
@@ -425,8 +416,10 @@ export async function appendPieces(append: Append): Promise<void> {
  * Adds a column to a saved CSV run. It reads and writes in one transaction, so a run that was deleted stays deleted.
  * `outcomes` are the run's answers as they came, by row: the saved ones may be cut. They show which credentials the run
  * sent, and the new cells are masked with those and with every secret known in this session. The rest is stored as it was.
+ * A row that is not among `outcomes` is read from its saved answer. Returns the new cells by row.
  */
-export async function addRunColumn(id: string, rule: CaptureRule, outcomes: ReadonlyMap<number, SendOutcome>): Promise<void> {
+export async function addRunColumn(id: string, rule: CaptureRule, outcomes: ReadonlyMap<number, SendOutcome>): Promise<Map<number, CaptureCell>> {
+  const cells = new Map<number, CaptureCell>();
   const db = await openRuns();
   await keychainAnswered();
   const tx = db.transaction([RUNS, PIECES], "readwrite");
@@ -444,7 +437,13 @@ export async function addRunColumn(id: string, rule: CaptureRule, outcomes: Read
     const needles = needlesFor(used.size <= MAX_SHARED_CREDENTIALS ? used : typed, keyNames);
     const widen = (entries: RunEntry[]) => withCaptureColumn({ ...head.run, entries }, rule, outcomes, (outcome) => secretsIn(outcome, needles));
     const { capture } = widen([]);
-    if (capture === head.run.capture) return;
+    if (capture === head.run.capture) {
+      // It has this column, perhaps from before it was taken off the screen.
+      const at = capture?.columns.findIndex((c) => c.ruleId === rule.id) ?? -1;
+      for (let seq = 1; at >= 0 && seq < run.nextSeq; seq++)
+        for (const { item } of decode<{ item: RunEntry }[]>(await result(pieces.get([id, seq]) as IDBRequest<StoredPiece>))) if (item.captures?.[at]) cells.set(item.index, item.captures[at]);
+      return;
+    }
 
     // The rest of a piece keeps its older mask, so its version stays too.
     const put = (piece: StoredPiece, value: unknown) => {
@@ -458,6 +457,7 @@ export async function addRunColumn(id: string, rule: CaptureRule, outcomes: Read
       const piece = await result(pieces.get([id, seq]) as IDBRequest<StoredPiece>);
       const items = decode<{ key: string; item: RunEntry }[]>(piece);
       const { entries } = widen(items.map((i) => i.item));
+      for (const { index, captures } of entries) cells.set(index, captures![captures!.length - 1]);
       bytes += put(piece, items.map(({ key }, i) => ({ key, item: entries[i] })));
     }
     runs.put({ ...run, bytes, headBytes, maskedAt: Math.min(run.maskedAt, maskedAt) } satisfies StoredRun);
@@ -465,6 +465,7 @@ export async function addRunColumn(id: string, rule: CaptureRule, outcomes: Read
   await allOrNothing(tx, add).catch((e) => {
     throw isFull(e) ? new Error(FULL) : e;
   });
+  return cells;
 }
 
 export class RunWriter {
@@ -479,6 +480,8 @@ export class RunWriter {
     private head: RunHead,
     private counts: RunCounts,
     private readonly options: Pick<Append, "listings" | "environment">,
+    /** These items are in the database now. */
+    private readonly onStored: (keys: string[]) => void = () => {},
   ) {
     rememberSecrets();
     // Every write carries the head, so a later one makes up for a failed one, and `finish` reports what stays wrong.
@@ -523,6 +526,7 @@ export class RunWriter {
     try {
       await appendPieces({ ...this.options, head: this.head, items, state, ...(state && state.at !== "ended" ? { counts: this.counts } : {}), ...(this.saved ? { continues: true } : {}) });
       this.saved = true;
+      this.onStored(items.map((i) => i.key));
     } catch (e) {
       this.waiting = [...items, ...this.waiting];
       throw e;
@@ -552,6 +556,17 @@ export async function readRun(id: string): Promise<SavedRun | undefined> {
   const items = new Map<string, RunItem>();
   for (const piece of pieces.slice(1)) for (const { key, item } of decode<KeyedItem[]>(piece)) items.set(key, item);
   return { run, head: decode<RunHead>(pieces[0]), items: [...items.values()] };
+}
+
+/** One item of a run, read piece by piece so that a large run is not in memory as a whole. */
+export async function readRunItem(id: string, key: string): Promise<RunItem | undefined> {
+  const db = await openRuns();
+  for (let seq = 1; ; seq++) {
+    const piece = await result(db.transaction(PIECES).objectStore(PIECES).get([id, seq]) as IDBRequest<StoredPiece | undefined>);
+    if (!piece) return undefined;
+    const found = decode<KeyedItem[]>(piece).find((i) => i.key === key);
+    if (found) return found.item;
+  }
 }
 
 /** Up to `limit` records of an index, the last key first. */

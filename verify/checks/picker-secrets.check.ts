@@ -1,6 +1,7 @@
 import { collections, environments, expect, request, saved, test, type App } from "../check";
 import { test as alone } from "../measure";
 import { everyStoredByte } from "../runs";
+import { addRows, ended, openAnswer, panel, pickCells, row, sendRows } from "../sheet";
 
 const secrets = (values: string[]) => [{ ...environments[0], vars: [...environments[0].vars, ...values.map((value, i) => ({ id: `s${i}`, key: `secret${i}`, value, enabled: true, secret: true }))] }];
 
@@ -8,12 +9,10 @@ async function runTwo(app: App, values: string[]) {
   await app.page.setViewportSize({ width: 1280, height: 820 });
   await app.open({ environments: secrets(values), collections: [{ ...collections[0], items: [saved(request("get-person", "{{baseUrl}}/people/{{id}}", { name: "Get person" }))] }] });
   await app.page.getByText("Get person", { exact: true }).click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
-  await app.root.getByRole("button", { name: "Run 2 requests" }).click();
-  await expect(app.root.getByRole("button", { name: /run explorer/ })).toBeVisible();
-  await app.root.locator(".batch-results tbody tr").nth(1).click();
-  await app.root.locator(".call-detail .tabs").getByRole("button", { name: "Response" }).click();
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
+  await sendRows(app).click();
+  await ended(app);
+  await openAnswer(app, 2);
 }
 
 // Alone, as every check with a time in it: beside others it takes up to twice as long.
@@ -23,18 +22,18 @@ alone("a 1 MB answer opens fast with 20 secrets saved", async ({ app, api }) => 
   api.on("GET /local/people/1", { body, headers: { "content-type": "application/json" } });
   api.on("GET /local/people/2", { json: { a: 1 } });
   await runTwo(app, Array.from({ length: 20 }, (_, i) => `made-up-secret-value-${i}-abcdef`));
-  const ms = await app.root.locator(".batch-results tbody tr").first().evaluate(
+  const ms = await row(app, 1).locator(".rs-status").evaluate(
     (row) =>
       new Promise<number>((done) => {
         const t0 = performance.now();
         (row as HTMLElement).click();
-        const look = () => (document.querySelector(".call-detail-body")?.textContent?.includes("Person 0") ? requestAnimationFrame(() => done(performance.now() - t0)) : requestAnimationFrame(look));
+        const look = () => (document.querySelector(".rs-panel .rs-answer")?.textContent?.includes("Person 0") ? requestAnimationFrame(() => done(performance.now() - t0)) : requestAnimationFrame(look));
         look();
       }),
   );
   console.log(`1 MB answer (${body.length} characters), 20 secrets: drawn in ${Math.round(ms)} ms`);
   expect(ms).toBeLessThan(300);
-  const text = await app.root.getByRole("listbox", { name: "Answer" }).evaluate((el) => el.textContent!);
+  const text = await panel(app, 1).getByRole("listbox", { name: "Answer" }).evaluate((el) => el.textContent!);
   expect(text).toContain('"token": "••••••"');
   expect(text).not.toContain("made-up-secret-value-7");
 });
@@ -43,11 +42,11 @@ const SECRET = "tokmadeup9911zz";
 const PIN = "99118822";
 const answer = { echo: `Bearer ${SECRET}`, [SECRET]: "under a secret name", pin: Number(PIN) };
 
-/** Where a secret stands in the batch pane, attributes and other letter cases included. */
+/** Where a secret stands in the sheet, attributes and other letter cases included. */
 const onScreen = (app: App) =>
   app.page.evaluate((known) => {
     const hits: string[] = [];
-    for (const el of document.querySelectorAll(".batch *")) {
+    for (const el of document.querySelectorAll(".rs *")) {
       const own = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent);
       const parts = [own.join(""), ...[...el.attributes].map((a) => `${a.name}=${a.value}`), el instanceof HTMLInputElement ? el.value : ""];
       hits.push(...parts.filter((text) => known.some((s) => text.toLowerCase().includes(s))));
@@ -69,7 +68,7 @@ test("a secret in an answer is masked on screen, in names for a screen reader, w
     await box.getByRole("option", { name: new RegExp(`^${name}:`) }).click();
     await app.root.getByRole("button", { name: "Make a column" }).click();
   }
-  await expect(app.root.locator(".batch-results tbody tr").first().locator("td.capture-cell")).toHaveText(["Bearer ••••••", "••••••"]);
+  await expect(pickCells(app, 1)).toHaveText(["Bearer ••••••", "••••••"]);
   const copied = await box.evaluate((el) => {
     getSelection()!.selectAllChildren(el);
     return getSelection()!.toString();

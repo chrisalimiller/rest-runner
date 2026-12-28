@@ -15,14 +15,16 @@ export function preventRepeatedButtonActivation(event: KeyboardEvent) {
 /** Asks before something is sent to an environment flagged as production. `what` is e.g. "Send" or "Run 12 requests". */
 export function ConfirmProductionDialog({ envName, what, targetName, note, requestTarget, onConfirm, onCancel }: { envName: string; what: string; targetName?: string; note?: string; requestTarget?: RequestTarget; onConfirm: () => void; onCancel: () => void }) {
   const single = what === "Send";
-  const relation = single ? "to" : "on";
-  const target = targetName ? ` “${targetName}”` : "";
+  const rows = /^Send .*rows?\b/.test(what);
+  const relation = single || rows ? "to" : "on";
+  const of = rows ? " of" : "";
+  const target = targetName ? `${of} “${targetName}”` : "";
   const label = `${what}${target} ${relation} ${envName}?`;
   return (
     <Modal label={label} onClose={onCancel} className="production-confirm">
       <div className="production-confirm-content">
         <p className="production-confirm-label"><span aria-hidden="true" />Production environment</p>
-        <h3>{what}{targetName && <> “<bdi>{targetName}</bdi>”</>} {relation} <bdi>{envName}</bdi>?</h3>
+        <h3>{what}{targetName && <>{of} “<bdi>{targetName}</bdi>”</>} {relation} <bdi>{envName}</bdi>?</h3>
         <p className="production-confirm-description">{single ? "This sends a real request to your production environment." : "This sends real requests to your production environment."}</p>
         {requestTarget && ("error" in requestTarget
           ? <p className="production-confirm-description">{requestTarget.error}</p>
@@ -32,9 +34,7 @@ export function ConfirmProductionDialog({ envName, what, targetName, note, reque
             </p>
         )}
         {note && <p className="production-confirm-description">{note}</p>}
-        {/^Run \d+ requests?$/.test(what) && (
-          <p className="production-confirm-description">CSV values are applied per request. The batch preview shows sample targets.</p>
-        )}
+        {rows && <p className="production-confirm-description">Each row fills in its own values. Open a row to see what it sends.</p>}
         <p className="muted small">You can turn this prompt off in Settings, under General.</p>
         <div className="production-confirm-actions">
           <button className="secondary" onClick={onCancel} autoFocus>
@@ -55,19 +55,20 @@ export function ConfirmProductionDialog({ envName, what, targetName, note, reque
  * use the `env` passed here. Leaving the page or the tab (`active` false) drops an unanswered question, so nothing runs.
  */
 export function useProductionConfirm(active: boolean) {
-  const [ask, setAsk] = useState<(ProductionAsk & { targetName: string }) | null>(null);
+  const [ask, setAsk] = useState<(ProductionAsk & { targetName: string; requestTarget?: RequestTarget }) | null>(null);
   useEffect(() => {
     if (!active) setAsk(null);
   }, [active]);
-  const show = (targetName: string) => (question: ProductionAsk | null) => setAsk(question && { ...question, targetName: targetName.trim() || "(unnamed)" });
+  const show = (targetName: string, requestTarget?: RequestTarget) => (question: ProductionAsk | null) => setAsk(question && { ...question, targetName: targetName.trim() || "(unnamed)", requestTarget });
   const startOrAsk = (env: Environment | null, what: string, targetName: string, start: () => void) =>
     show(targetName)(askBeforeProduction(env, what, loadConfirmProduction(), start));
-  const askFor = (env: Environment | null, what: string, targetName: string): AskFirst => ({ env, what, show: show(targetName) });
+  const askFor = (env: Environment | null, what: string, targetName: string, requestTarget?: RequestTarget): AskFirst => ({ env, what, show: show(targetName, requestTarget) });
   const dialog = ask && (
     <ConfirmProductionDialog
       envName={ask.envName}
       what={ask.what}
       targetName={ask.targetName}
+      requestTarget={ask.requestTarget}
       onCancel={() => setAsk(null)}
       onConfirm={() => {
         setAsk(null);

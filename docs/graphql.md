@@ -53,7 +53,7 @@ How each part of the app applies the rule:
 | Where | What happens |
 | --- | --- |
 | Requests | The strip is shown above the response body, and the call's notes say whether the errors count as a failure |
-| [CSV batch runs](batch-runs.md) | The row fails and its notes quote the first messages. **Re-run N failed** includes it. Stop on first failure applies |
+| [CSV batch runs](batch-runs.md) | The row fails and its notes quote the first messages. **Send 3 failed rows again** includes it. **Stop at the first failure** applies |
 | [Testing](testing.md) | A check **No GraphQL errors** is added to the case (unless the request accepts errors), next to "Status is below 400". It applies even when the case has its own status assertion. For finer checks, `$.errors` with "does not exist" and `$.data…` JSON-path assertions work as for any JSON |
 | [Flows](flows.md) | Steps that run a case, suite or saved request fail and follow the **failed** wire, with retries as usual |
 | [Tools](tools.md) | A block shows **GraphQL errors** with the messages in the failure state, like an error status, instead of an empty result |
@@ -70,7 +70,7 @@ HTML reports (batch and flow) show the errors strip under each GraphQL call. CSV
 
 ## Exporting as a script
 
-[Export script…](batch-runs.md#exporting-a-batch-as-a-script) on a GraphQL batch builds the same JSON body in the Python or Bash script and applies the same error rule, controlled by a **`GRAPHQL_ERRORS_FAIL`** setting at the top of the script next to the HTTP error setting. It is `True` unless the request accepts errors. The export notes explain it. Two limits in the **Bash** script: it shows the error messages only when `jq` is installed (without it, errors still fail the row but no message is printed), and it does not check that the variables are valid JSON, so the server answers with its own error.
+[Export script…](batch-runs.md#exporting-a-batch-as-a-script) for a GraphQL request with rows builds the same JSON body in the Python or Bash script and applies the same error rule, controlled by a **`GRAPHQL_ERRORS_FAIL`** setting at the top of the script next to the HTTP error setting. It is `True` unless the request accepts errors. The export notes explain it. Two limits in the **Bash** script: it shows the error messages only when `jq` is installed (without it, errors still fail the row but no message is printed), and it does not check that the variables are valid JSON, so the server answers with its own error.
 
 ## Files and older versions
 

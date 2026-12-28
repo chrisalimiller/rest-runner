@@ -195,29 +195,6 @@
   transform: scale(0.98);
 }
 
-/* ---------- Batch progress: the runner stands at the progress ---------- */
-.batch-track {
-  position: relative;
-  padding-top: 22px;
-  container-type: inline-size;
-}
-
-.batch-track .runner {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 16px;
-  height: 18px;
-  transform: translateX(calc((100cqw - 16px) * var(--p, 0)));
-  transition:
-    transform var(--dur-base) var(--ease-out),
-    opacity var(--dur-base) var(--ease-out);
-}
-
-.batch-track .runner.idle {
-  opacity: 0.5;
-}
-
 /* ---------- Tabs ---------- */
 /* One underline slides between the tabs (see useSlidingUnderline). */
 .tabs.slide {
@@ -273,9 +250,5 @@
   .runner.live .pose-b,
   .runner.live svg {
     animation: none;
-  }
-
-  .batch-track .runner {
-    transition: opacity var(--dur-base) linear;
   }
 }

@@ -1,0 +1,721 @@
+/* A request with rows. The grid draws only the rows near the view: see SheetGrid.tsx. */
+.rs {
+  --rs-line: var(--border-muted);
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.rs-top {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.rs-top .request-crumb {
+  flex: 1;
+  border-bottom: 0;
+}
+
+.rs-edit-request {
+  flex: none;
+  padding: 0 14px 0 8px;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.rs-line {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  padding: 10px 12px 0;
+}
+
+.rs-url {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: calc(40px * var(--ui-scale));
+  padding: 0 14px;
+  border-radius: var(--r-lg);
+  background: var(--bg-inset);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.rs-url-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One height for Send and Stop, so the rows below do not move when a run ends. */
+.rs-line .send {
+  box-sizing: border-box;
+  height: calc(40px * var(--ui-scale));
+  max-width: 46%;
+  padding: 0 18px;
+  border-radius: var(--r-md);
+  white-space: nowrap;
+}
+
+.rs-line .send > span:not(.send-size) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rs-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: calc(46px * var(--ui-scale));
+  padding: 0 12px;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.rs-tools .icon-btn + .icon-btn {
+  margin-left: -10px;
+}
+
+.rs-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.rs-gap {
+  flex: 1;
+}
+
+.rs-bar {
+  display: flex;
+  flex: 0 1 340px;
+  gap: 2px;
+  min-width: 40px;
+  height: 6px;
+  border-radius: var(--r-xs);
+  background: var(--border-muted);
+  overflow: hidden;
+}
+
+.rs-bar-ok {
+  background: var(--ok);
+}
+
+.rs-bar-bad {
+  background: var(--bad);
+}
+
+.rs-took {
+  color: var(--muted);
+}
+
+.rs-again {
+  font-weight: 600;
+}
+
+.rs-env {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rs-menu-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: calc(28px * var(--ui-scale));
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+}
+
+.rs-filters {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 0 12px 8px;
+  font-size: var(--fs-sm);
+}
+
+.rs-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rs-filter input,
+.rs-filter select {
+  width: 150px;
+  min-height: calc(26px * var(--ui-scale));
+  padding: 0 8px;
+  font-size: var(--fs-sm);
+}
+
+.rs-notices {
+  flex: none;
+  max-height: 30%;
+  overflow-y: auto;
+}
+
+.rs-notice {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 12px;
+  border-top: 1px solid var(--border-muted);
+  background: var(--bg-soft);
+  font-size: var(--fs-sm);
+}
+
+.rs-notice > svg {
+  flex: none;
+  align-self: center;
+  color: var(--warn);
+}
+
+.rs-notice.bad > svg {
+  color: var(--bad);
+}
+
+.rs-notice > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rs-notice .link-btn {
+  flex: none;
+}
+
+/* The editor of a request, or its rows. Files can be dropped anywhere on it. */
+.request-root {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The grid */
+.rs-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  border-block: 1px solid var(--border);
+  outline: none;
+  font-size: var(--fs-sm);
+  /* What stands in view at the sides is not under a cell that is scrolled to. */
+  scrollbar-gutter: stable;
+}
+
+.rs-sizer {
+  position: relative;
+}
+
+.rs-row {
+  --rs-bg: var(--bg);
+  display: grid;
+  grid-template-columns: var(--rs-columns);
+  width: 100%;
+  height: var(--rs-row);
+  background: var(--rs-bg);
+}
+
+.rs-body {
+  position: relative;
+}
+
+.rs-body > .rs-row {
+  position: absolute;
+  left: 0;
+  contain: layout style;
+}
+
+.rs-head {
+  --rs-bg: var(--bg-soft);
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  font-weight: 600;
+}
+
+.rs-row.failed {
+  --rs-bg: color-mix(in srgb, var(--bg) 90%, var(--bad));
+}
+
+.rs-row.picked {
+  --rs-bg: color-mix(in srgb, var(--bg) 82%, var(--accent));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rs-body > .rs-row:not(.failed, .picked):hover {
+    --rs-bg: var(--bg-hover);
+  }
+}
+
+/* The row being typed in is above the others: a value with more lines covers the rows below it. */
+.rs-row.editing {
+  z-index: 3;
+  contain: none;
+}
+
+.rs-num,
+.rs-cell {
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--rs-row);
+  line-height: calc(var(--rs-row) - 1px);
+  border-bottom: 1px solid var(--rs-line);
+  background: var(--rs-bg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
+  user-select: none;
+}
+
+.rs-cell {
+  padding: 0 11px;
+  border-left: 1px solid var(--rs-line);
+  font-family: var(--mono);
+}
+
+.rs-check,
+.rs-head .rs-cell:not(.rs-pick) {
+  font-family: var(--sans);
+}
+
+.rs-cell.used {
+  background: color-mix(in srgb, var(--rs-bg) 93%, var(--placeholder-fg));
+}
+
+.rs-num {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 0 11px 0 4px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rs-first,
+.rs-status,
+.rs-time {
+  position: sticky;
+  z-index: 1;
+}
+
+.rs-first {
+  left: var(--rs-first);
+}
+
+.rs-cell.rs-status {
+  left: var(--rs-status);
+  right: var(--rs-time-width);
+}
+
+.rs-cell.rs-time {
+  left: var(--rs-time);
+  right: 0;
+  color: var(--muted);
+}
+
+.rs-head .rs-time {
+  color: inherit;
+}
+
+.rs-toggle {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--muted);
+}
+
+.rs-toggle:hover {
+  background: var(--btn-hover);
+  color: var(--text);
+}
+
+.rs-head .rs-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rs-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+
+.rs-name.ph {
+  font-family: var(--mono);
+  font-weight: 500;
+}
+
+.rs-unsaved {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+.rs-head .overflow-menu {
+  margin-left: auto;
+}
+
+.rs-menu {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--muted);
+}
+
+.rs-menu:hover,
+.rs-menu[aria-expanded="true"] {
+  background: var(--btn-hover);
+  color: var(--text);
+}
+
+.rs-cell.in {
+  background: color-mix(in srgb, var(--rs-bg) 78%, var(--accent));
+}
+
+/* Where the arrow keys are: faint while the focus is somewhere else, so it can be found again. */
+.rs-cell.active {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.rs-grid:focus .rs-cell.active {
+  box-shadow: inset 0 0 0 2px var(--accent-fg);
+}
+
+.rs-row.editing .rs-cell.active {
+  z-index: 3;
+  padding: 0;
+  overflow: visible;
+  box-shadow: none;
+}
+
+.rs-editor {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 100%;
+  min-height: var(--rs-row);
+  padding: calc((var(--rs-row) - 1.45em) / 2) 11px;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: var(--bg-input);
+  box-shadow: inset 0 0 0 2px var(--accent-fg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.45;
+  resize: none;
+  user-select: text;
+}
+
+.rs-passed {
+  color: var(--ok);
+}
+
+.rs-failed {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.rs-edited {
+  color: var(--muted);
+}
+
+.rs-lacking {
+  color: var(--warn);
+  font-family: var(--sans);
+}
+
+.rs-add {
+  position: relative;
+}
+
+.rs-add .rs-cell {
+  border-left-color: transparent;
+}
+
+.rs-add .rs-num {
+  justify-content: center;
+  padding-left: 11px;
+}
+
+.rs-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  line-height: calc(var(--rs-row) - 1px);
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.rs-hint-in {
+  position: sticky;
+  left: 0;
+  width: max-content;
+  padding-left: calc(var(--rs-first) + 12px);
+}
+
+.rs-hint .link-btn {
+  margin-left: 10px;
+  min-height: 0;
+  pointer-events: auto;
+}
+
+.rs-add.editing .rs-hint {
+  visibility: hidden;
+}
+
+/* An open row */
+.rs-panel {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--rs-line);
+  background: var(--bg-soft);
+}
+
+/* In view also when the sheet is scrolled sideways. */
+.rs-panel-cell {
+  position: sticky;
+  left: 0;
+  height: 100%;
+  outline: none;
+}
+
+.rs-panel-cell:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent-fg);
+}
+
+.rs-own-panel {
+  position: relative;
+}
+
+.rs-panel-in {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  gap: 16px;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 10px 14px 10px 60px;
+}
+
+.rs-panel-part {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.rs-panel h4 {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.rs-sent {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rs-script-note {
+  margin: 4px 0 0;
+}
+
+.rs-answer .value-picker {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.rs-no-answer {
+  margin: 0;
+  overflow: auto;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.rs-panel-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.rs-panel-actions .rs-close {
+  order: -1;
+}
+
+.rs-panel button[aria-disabled="true"],
+.rs-tools button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.rs-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: calc(32px * var(--ui-scale));
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.rs-foot > span:first-child,
+.rs-keys {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rs-keys {
+  flex: 0 1 auto;
+}
+
+.rs-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+
+.rs-state p {
+  max-width: 60ch;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.rs-problem svg {
+  color: var(--bad);
+  vertical-align: -2px;
+}
+
+.rs-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent-fg);
+  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.modal.rs-options {
+  width: min(680px, calc(100vw - 32px));
+  height: auto;
+  max-height: 86vh;
+}
+
+.modal.rs-script,
+.modal.rs-detail {
+  width: min(900px, calc(100vw - 32px));
+}
+
+.rs-detail {
+  display: flex;
+  flex-direction: column;
+  height: min(640px, calc(100vh - 64px));
+}
+
+.rs-detail .call-detail {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The tab with the sheet and its sidebar can be much narrower than the window. */
+@container requests-main (width < 900px) {
+  .rs-edit-request .muted,
+  .rs-keys,
+  .rs-env {
+    display: none;
+  }
+
+  .rs-tools {
+    gap: 6px 10px;
+  }
+}
+
+@container requests-main (width < 640px) {
+  .rs-panel-in {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 6px 12px;
+    padding-left: 14px;
+  }
+
+  .rs-panel-actions {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .rs-panel-actions .rs-close {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .rs-took {
+    display: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .rs {
+    --rs-line: var(--border-strong);
+  }
+}

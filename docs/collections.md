@@ -20,7 +20,7 @@ The tree lives in the library sidebar: show it with the button at the left of th
 
 - **+ New**: a request (not saved until you save it), **From cURL…** (a request from a pasted curl command, see [Paste a cURL command](curl-import.md)), a collection, a suite, a flow, a tool, a tool from a request, or a project.
 - **Import**: opens the [Import dialog](#the-import-dialog). The ⋯ menu beside the filter exports: see [below](#export-and-import).
-- The tree itself, with a **Filter** over every kind. Click a request to open it. If it is already open and its tab is showing a running batch, the Batch run pane or a response, the tab keeps showing it.
+- The tree itself, with a **Filter** over every kind. Click a request to open it. If it is already open and its tab is showing its rows or a response, the tab keeps showing it.
 
 Right-click a row, or use its **⋯** button, for the actions:
 

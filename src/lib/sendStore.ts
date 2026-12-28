@@ -13,7 +13,7 @@ export const MAX_HISTORY = 50;
 export const EARLIER_SENDS_PAGE = 500;
 
 /** What a list needs of a send. The answer and the script output are read when it is opened. */
-function rowOf({ response: _r, preScript: _pre, postScript: _post, ...entry }: HistoryEntry): HistoryEntry {
+function rowOf({ response: _r, preScript: _pre, postScript: _post, inputs: _in, withheld: _w, ...entry }: HistoryEntry): HistoryEntry {
   return { ...entry, listed: true };
 }
 

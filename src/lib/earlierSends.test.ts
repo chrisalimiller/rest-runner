@@ -83,7 +83,7 @@ describe("labels", () => {
     expect(earlierSendLabel({ ...dev, entry: { ...dev.entry, environmentName: undefined } }, now, "SIT")).toBe("201 · 2.0 s · 18m ago");
     expect(earlierSendTone(send)).toBe("bad");
     const b = { kind: "batch" as const, at: new Date(2026, 9, 22, 11, 52).toISOString(), run: run("b", new Date(2026, 9, 22, 11, 52).toISOString()) };
-    expect(earlierSendLabel(b, now)).toBe(`Batch · 48/50 · ${formatClock("11:52")}`);
+    expect(earlierSendLabel(b, now)).toBe(`Rows · 48/50 · ${formatClock("11:52")}`);
     const yest = { kind: "send" as const, at: new Date(2026, 9, 21, 9, 5).toISOString(), entry: entry("y", "r1", new Date(2026, 9, 21, 9, 5).toISOString(), 200, 12) };
     expect(earlierSendLabel(yest, now)).toBe(`200 · 12 ms · Yesterday, ${formatClock("09:05")}`);
     expect(earlierSendTone({ ...send, entry: { ...send.entry, status: 422 } })).toBe("warn");

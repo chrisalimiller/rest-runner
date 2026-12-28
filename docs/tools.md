@@ -446,6 +446,8 @@ A tools file that uses expandable rows is written as version 2, and one with a h
 
 ## History and privacy
 
+**Look up again** in Runs uses the inputs kept with that lookup. If a value was not kept, the button is off and names the input. Type the named values again in the tool and press **Look up** there. Runs never substitutes an environment value for an input that was not kept.
+
 Lookups are kept for 30 days. The **newest 20** of a tool are listed under **Recent lookups** on the left. Click one to see its answers and the inputs it was made with. Below 1100 px, switch tools from the title in the top bar and open **Recent** there for saved lookups, **Keep recent lookups**, or **Clear history**, which also removes the ones the list does not show. Lookups are stored on your computer in the same database as all saved runs. Response bodies are cut at 1 MB and secret environment values are masked with the same rules as other saved runs; the request is stored without its headers, so credentials do not end up in history.
 
 - **Clear history** removes all of the open tool's saved lookups. A toast says "Removed N saved lookups" with **Undo**; the lookups are deleted for good when it goes away.

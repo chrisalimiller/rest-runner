@@ -12,7 +12,7 @@ import type { RequestDef } from "../types";
  * "preview": the next single-click open replaces it, and editing it makes it permanent.
  */
 
-/** The past request a snapshot tab shows: a history entry or a saved batch run. */
+/** The past request a snapshot tab shows: a history entry or a saved run of its rows. */
 export interface SnapshotKey {
   kind: "history" | "run";
   id: string;
@@ -28,7 +28,7 @@ export interface RequestTab {
   preview: boolean;
   /** Set on a snapshot tab: what it was opened from, and the definition as it was then. Not persisted. */
   snapshot?: { key: SnapshotKey; original: RequestDef };
-  /** The working copy last loaded from history or a batch run. Not persisted. */
+  /** The working copy last loaded from history or a saved run. Not persisted. */
   loaded?: RequestDef;
 }
 

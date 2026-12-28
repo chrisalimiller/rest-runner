@@ -2,6 +2,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../check";
 import { API, collections, request, saved } from "../data";
+import { addRows, sendRows } from "../sheet";
 
 const small = { width: 900, height: 600 };
 
@@ -40,14 +41,13 @@ test("examples, a pasted cURL command and a closed tab show the pane they fill",
   await expect(url).toHaveValue(`${API}/other/pasted`);
 });
 
-test("a batch that ends, and a window that changes size, leave the pane the user chose", async ({ app, api }) => {
+test("rows that are all sent, and a window that changes size, leave the pane the user chose", async ({ app, api }) => {
   for (const id of [1, 2, 3]) api.on(`GET /local/people/${id}`, { json: { id }, delayMs: 700 });
   await app.page.setViewportSize(small);
   await app.open();
   await tree(app.page, "Get person");
-  await app.command("Run with CSV");
-  await app.page.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n3") });
-  await app.root.getByRole("button", { name: "Run 3 requests" }).click();
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n3") });
+  await sendRows(app).click();
   const url = app.root.getByRole("textbox", { name: "URL" });
   await expect(app.root.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await app.root.getByRole("button", { name: "Edit request" }).click();
@@ -59,7 +59,7 @@ test("a batch that ends, and a window that changes size, leave the pane the user
   await app.page.setViewportSize(small);
   await expect(url).toBeVisible();
   await expect(app.root.locator(".response-main")).toBeHidden();
-  await app.root.getByRole("tab", { name: "Batch run", exact: true }).click();
+  await app.root.getByRole("tab", { name: "Rows 3" }).filter({ visible: true }).click();
   await app.page.keyboard.press("F2");
   await expect(app.root.locator(".request-crumb input")).toBeVisible();
 });

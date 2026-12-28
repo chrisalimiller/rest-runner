@@ -27,7 +27,7 @@ Quick open is also a command palette. Type `>` first (as in VS Code) to see only
 | --- | --- |
 | **Go to Library / Runs** | Change the page |
 | **Send request** | Send the open request (when a request is open; says so if the URL is empty) |
-| **Run with CSV…** | Open the batch pane of the open request, where you pick the file |
+| **Add rows or a CSV…** | Open the rows of the open request, where you type, paste or drop them. See [the keys in the sheet](batch-runs.md#editing-with-the-keyboard) |
 | **New request** | Open a new Untitled tab |
 | **New collection / suite / flow / tool** | Add one to the open project, and open it or start renaming it |
 | **New project** | Add a [project](collections.md#projects) and start renaming it |

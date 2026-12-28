@@ -254,7 +254,7 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
                   <label className="dlg-check">
                     <input type="checkbox" checked={selected.isProduction === true} onChange={(e) => update({ ...selected, isProduction: e.target.checked })} />
                     <span>
-                      Production environment <span className="dlg-hint">Asks before a send, batch, test suite, case, flow or tool action is started by hand (Settings, General). You set this yourself; the name is not checked.</span>
+                      Production environment <span className="dlg-hint">Asks before a send, rows, a test suite, case, flow or tool action is started by hand (Settings, General). You set this yourself; the name is not checked.</span>
                       {looksUnprotected(selected) && <span className="dlg-hint envdlg-suggest"> This one looks like production but will send without asking. Turn this on to be asked first.</span>}
                     </span>
                   </label>
@@ -290,7 +290,7 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
                     )}
                     <EnvVarsTable envId={selected.id} rows={selected.vars} onChange={(vars) => update({ ...selected, vars })} onRemove={(rowId) => removeVariable(selected.id, rowId)} duplicates={duplicates} revealed={revealed} onToggleReveal={toggleReveal} />
                     <p className="dlg-hint">
-                      Use these anywhere in a request as {"{{name}}"}. In a batch run, a CSV column with the same name wins. Lock a value to mask it on screen and leave it out of exports. The eye shows one value in this environment until you close this dialog.
+                      Use these anywhere in a request as {"{{name}}"}. In a request with rows, a column with the same name wins. Lock a value to mask it on screen and leave it out of exports. The eye shows one value in this environment until you close this dialog.
                     </p>
                   </>
                 ) : (

@@ -56,7 +56,7 @@ The Library holds everything you save. The sidebar on the left lists it by [proj
 
 What you open gets a tab above the editor, whatever its kind, and one item has one tab. A single click opens a preview tab (its name is in italics) that the next one replaces; a double-click, or editing it, keeps it. Tabs come back when you start the app again. Closing a tab does not stop what runs in it. See [Tabs](requests.md#working-with-tabs).
 
-- **A request** has the URL row with **Send** and a ⋯ menu, a row of tabs for Params, Auth, Headers, Body and Scripts, and the response at the right. Save as example, Run with CSV and cURL are in the ⋯ menu next to Send, and a bar with **Save** appears over the bottom of the column whenever the request has unsaved changes. The request and response are flat panes divided by a 1px line: drag it to resize (your split is remembered; double-click it to reset; arrow keys move it when it has focus). Below 1000 px of room the panes stack and share the height.
+- **A request** has the URL row with **Send** and a ⋯ menu, a row of tabs for Params, Auth, Headers, Body and Scripts, and the response at the right. Save as example, Add rows or a CSV and cURL are in the ⋯ menu next to Send, and a bar with **Save** appears over the bottom of the column whenever the request has unsaved changes. The request and response are flat panes divided by a 1px line: drag it to resize (your split is remembered; double-click it to reset; arrow keys move it when it has focus). Below 1000 px of room the panes stack and share the height.
 - **A suite** has its cases, and the latest run at the right. See [Testing](testing.md).
 - **A flow** shows its steps as Steps or on the Map, with the chosen step or the latest run at the right. See [Flows](flows.md).
 - **A tool** has its page, where you use it and edit it, and its recent lookups. See [Tools](tools.md).
@@ -109,7 +109,7 @@ Updates only work in installed builds, not in `npm run tauri dev`. Versions befo
 
 ## Where to go next
 
-- Batch the request over a spreadsheet: [CSV batch runs](batch-runs.md).
+- Send the request once for each row of a spreadsheet: [Rows](batch-runs.md).
 - Add checks and run several requests in order: [Testing](testing.md).
 - Chain cases, suites and saved requests with branches and retries: [Flows](flows.md).
 - Turn saved requests into a lookup page: [Tools](tools.md).
