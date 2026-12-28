@@ -91,6 +91,42 @@ describe("sheet row identity across delete and reimport", () => {
     imported.undo(() => true);
     expect(resultsOf("r").size).toBe(1);
   });
+
+  it("keeps the result when storage refuses the temporary empty sheet", async () => {
+    editSheet("r", fill(["item"], [["alice"]], null));
+    expect(await sheetsSaved()).toBe(true);
+    let release!: () => void;
+    server.gate = () => new Promise<void>((resolve) => { release = resolve; });
+    const sheet = (await openSheet("r"))!;
+    const { job } = sheetRun(sheet, "all", resultsOf("r"), { def: reqDef("r"), env: null, scriptVars: {} });
+    startRun(job!, { ask: false });
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+    const refusal = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+    const imported = await landSheets(new Map(), ["r"]);
+    expect(await imported.stored).toBe(false);
+    refusal.mockRestore();
+    release();
+    await vi.waitFor(() => view("r").savedRunId ?? expect.fail("not saved yet"));
+    imported.undo(() => true);
+    expect(resultsOf("r").size).toBe(1);
+    expect(await sheetsSaved()).toBe(true);
+  });
+
+  it("does not resurrect results after an imported sheet is removed while its run is in flight", async () => {
+    const imported = await landSheets(new Map([["r", fill(["item"], [["alice"]], null)]]));
+    expect(await imported.stored).toBe(true);
+    let release!: () => void;
+    server.gate = () => new Promise<void>((resolve) => { release = resolve; });
+    const sheet = (await openSheet("r"))!;
+    const { job } = sheetRun(sheet, "all", resultsOf("r"), { def: reqDef("r"), env: null, scriptVars: {} });
+    startRun(job!, { ask: false });
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+    imported.undo(() => false);
+    release();
+    await vi.waitFor(() => view("r").savedRunId ?? expect.fail("not saved yet"));
+    expect(resultsOf("r").size).toBe(0);
+    expect(await openSheet("r")).toBeNull();
+  });
   it("does not pair unrelated rows after permanent delete, 30-day eviction, and reimport with the same request id", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.now();

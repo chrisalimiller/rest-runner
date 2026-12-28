@@ -149,7 +149,7 @@ export function hasMatchingSheet(requestId: string, sheetId: string | undefined)
  */
 export function matchesLiveSheet(requestId: string, sheetId: string | undefined): boolean {
   const head = opened.get(requestId)?.sheet ?? heads.get(requestId);
-  if (head) return hasRows(head) && head.sheetId === sheetId;
+  if (head) return head.sheetId === sheetId;
   return !ready;
 }
 
