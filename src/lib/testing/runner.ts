@@ -40,7 +40,7 @@ export interface SuiteRunContext {
   /** Variables each iteration starts with (a flow passes its variables in here). Empty when missing. */
   startVars?: Vars;
   /** Called with an iteration's variables once its cases are done. Not called in the parallel-cases mode. */
-  onIterationDone?: (iteration: Iteration, runVars: Vars) => void;
+  onIterationDone?: (iteration: Iteration, runVars: Vars, changes: VarChange[]) => void;
 }
 
 /** Runs fn over items with at most `concurrency` at once. Stops handing out items once shouldStop() is true. */
@@ -84,8 +84,10 @@ interface CaseRun {
 export async function runCase(run: CaseRun, options: SuiteRunOptions, ctx: Omit<SuiteRunContext, "rows" | "onResult">): Promise<CaseResult | null> {
   const retry = run.testCase.retry;
   if (!retry || retry.times <= 0 || run.testCase.blocked) return runCaseOnce(run, options, ctx);
+  let changes: VarChange[] = [];
   const { last, attempts } = await runWithRetry(retry, run.runVars, ctx.signal, async () => {
-    const result = await runCaseOnce(run, options, ctx);
+    changes = [];
+    const result = await runCaseOnce({ ...run, onVarChanges: run.onVarChanges ? (c) => changes.push(...c) : undefined }, options, ctx);
     const failed = result?.checks.find((c) => !c.passed);
     return {
       result,
@@ -94,6 +96,7 @@ export async function runCase(run: CaseRun, options: SuiteRunOptions, ctx: Omit<
       reason: result?.passed ? undefined : failed ? `${failed.name}${failed.message ? `: ${failed.message}` : ""}` : result?.notes[0],
     };
   });
+  run.onVarChanges?.(changes);
   const result = last?.result;
   if (!result) return null;
   const note = retryNote(attempts, result.passed, retry.times);
@@ -258,20 +261,20 @@ export async function runSuite(suite: TestSuite, ctx: SuiteRunContext): Promise<
   let stopped = false;
   const shouldStop = () => ctx.signal.aborted || stopped;
 
-  const runOne = async (c: CaseSlot, iter: Iteration, runVars: Vars) => {
-    const result = await runCase({ ...c, iter, runVars }, options, ctx);
+  const runOne = async (c: CaseSlot, iter: Iteration, runVars: Vars, changes?: VarChange[]) => {
+    const result = await runCase({ ...c, iter, runVars, onVarChanges: changes ? (c) => changes.push(...c) : undefined }, options, ctx);
     if (!result) return;
     if (!result.passed && options.stopOnFailure) stopped = true;
     ctx.onResult(result);
   };
 
   /** Setup or teardown: once, in suite order, one at a time. Returns false when a case failed or Stop was pressed. */
-  const runOnce = async (slots: CaseSlot[], phase: "before" | "after", runVars: Vars): Promise<boolean> => {
+  const runOnce = async (slots: CaseSlot[], phase: "before" | "after", runVars: Vars, changes?: VarChange[]): Promise<boolean> => {
     const iter = phaseIteration(phase, ctx.rows, iterations.length);
     let ok = true;
     for (const c of slots) {
       if (ctx.signal.aborted) return false;
-      const result = await runCase({ ...c, iter, runVars }, options, ctx);
+      const result = await runCase({ ...c, iter, runVars, onVarChanges: changes ? (c) => changes.push(...c) : undefined }, options, ctx);
       if (!result) return false;
       ctx.onResult({ ...result, phase });
       if (!result.passed) ok = false;
@@ -282,8 +285,9 @@ export async function runSuite(suite: TestSuite, ctx: SuiteRunContext): Promise<
 
   // Setup runs first. What it sets is what every iteration (and teardown) starts with.
   const startVars: Vars = { ...ctx.startVars };
+  const setupChanges: VarChange[] | undefined = ctx.onIterationDone ? [] : undefined;
   if (before.length) {
-    const ok = await runOnce(before, "before", startVars);
+    const ok = await runOnce(before, "before", startVars, setupChanges);
     if (ctx.signal.aborted) return "cancelled";
     if (!ok) return "stopped-on-failure";
   }
@@ -316,11 +320,12 @@ export async function runSuite(suite: TestSuite, ctx: SuiteRunContext): Promise<
       chains[w] ??= makeChain();
       // Variables carry from case to case within an iteration; each iteration starts from the same start values.
       const runVars: Vars = { ...setupVars };
+      const changes = setupChanges ? [...setupChanges] : undefined;
       for (const c of cases) {
         if (shouldStop()) break;
-        await chains[w](() => runOne(c, iter, runVars));
+        await chains[w](() => runOne(c, iter, runVars, changes));
       }
-      ctx.onIterationDone?.(iter, runVars);
+      ctx.onIterationDone?.(iter, runVars, changes ?? []);
     });
   }
 
