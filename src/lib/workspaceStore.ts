@@ -3,6 +3,8 @@ import { FLOWS_KEY, holdSchedulePin, loadFlows, pinFollowingSchedules } from "./
 import { libraryStore, maskAnswers } from "./library/libraryStore";
 import { deleteEnv, getEnvSecrets, isHydrated, setSecrets } from "./secretStore";
 import { isString, load, putBackText, readText, save } from "./storage";
+import { landSheets } from "./sheet/sheetStore";
+import { fromFileSheet, type FileSheet } from "./sheet/sheetFile";
 import type { Workspace } from "./workspace";
 
 export const ONBOARDED_KEY = "rest-runner.onboarded";
@@ -40,12 +42,20 @@ function requireReadKeychain(now: Environment[], next: Environment[]): void {
   if (writes || removes) throw new Error("this import changes secret values, and the system keychain could not be read. Unlock it or allow access to it, then import again");
 }
 
-/** Saves every part, or none when storage refuses one of them. Throws when it changes secrets and the keychain has not been read. */
-export function writeWorkspace({ environments, ...items }: Workspace): boolean {
+/** Rows from a file by request, for `landSheets`. Those in `emptied` lose theirs. */
+export const landFileSheets = (sheets: ReadonlyMap<string, FileSheet>, emptied?: Iterable<string>) => landSheets(new Map([...sheets].map(([id, file]) => [id, fromFileSheet(file)])), emptied);
+
+/**
+ * Saves every part, or none when storage refuses one of them. Throws when it changes secrets and the keychain has not been read.
+ * Rows follow: they are shown as soon as they are there, and say so themselves when storage refuses them.
+ */
+export function writeWorkspace({ environments, sheets, ...items }: Workspace & { sheets?: ReadonlyMap<string, FileSheet> }): boolean {
   const before = loadEnvironments();
   const collections = maskAnswers(items.collections);
   requireReadKeychain(before, environments);
-  return libraryStore.update((now) => ({ ...now, ...items, projects: items.projects ?? now.projects, collections }), { also: () => replaceEnvironments(environments, before) }).stored;
+  const { stored } = libraryStore.update((now) => ({ ...now, ...items, projects: items.projects ?? now.projects, collections }), { also: () => replaceEnvironments(environments, before) });
+  if (stored && sheets?.size) void landFileSheets(sheets).catch((e) => console.error("The rows of an import could not be added", e));
+  return stored;
 }
 
 /** True for a fresh install: nothing saved yet and the first-run screen has not been dealt with. */

@@ -87,8 +87,8 @@ const makeCsv = (id: string, failedRow: boolean, at: string, env: RunSummary["en
     finishedAt: new Date(Date.parse(at) + 400).toISOString(),
     end: "completed",
     results: [
-      { index: 0, vars: { id: "1" }, outcome: okOutcome("https://api.test/people/1", 200), failed: false },
-      { index: 1, vars: { id: "2" }, outcome: okOutcome("https://api.test/people/2", failedRow ? 404 : 200, failedRow ? '{"error":"not found"}' : '{"ok":true}', 93), failed: failedRow },
+      { index: 0, vars: { id: "1", apiKey: "k1" }, outcome: okOutcome("https://api.test/people/1", 200), failed: false },
+      { index: 1, vars: { id: "2", apiKey: "k2" }, outcome: okOutcome("https://api.test/people/2", failedRow ? 404 : 200, failedRow ? '{"error":"not found"}' : '{"ok":true}', 93), failed: failedRow },
     ],
     missingPlaceholders: [],
     environmentName: env.environmentName,
@@ -364,12 +364,24 @@ describe("rerun.ts", () => {
     expect(plan.disabledReason).toContain("secretCol");
   });
 
-  it("allows re-running a withheld CSV column when the live environment provides it, without sending SECRET_MASK", () => {
-    const csv = makeCsv("c1", true, T1, env, ["apiKey"]);
-    const plan = planRerun(csv, emptyLib(), [sampleEnv], sampleEnv.id);
-    expect(plan.canRun).toBe(true);
-    expect(plan.label).toBe("Run 1 failed row");
-    expect(plan.secondary?.label).toBe("Run all 2 rows");
+  it.each([
+    ["withheld", { vars: { id: "2" }, withheld: ["apiKey"] }],
+    ["masked, from an older version", { vars: { id: "2", apiKey: SECRET_MASK } }],
+    ["part of it masked", { vars: { id: "2", apiKey: `x-${SECRET_MASK}` } }],
+    ["left out without a word", { vars: { id: "2" } }],
+  ])("never takes the value of a CSV row from the environment: %s", (_, row) => {
+    const csv = makeCsv("c1", true, T1, env);
+    const [first, second] = csv.items as RunEntry[];
+    const plan = planRerun({ ...csv, items: [first, { ...second, ...row }] }, emptyLib(), [sampleEnv], sampleEnv.id);
+    expect(plan.canRun).toBe(false);
+    expect(plan.buildJob).toBeUndefined();
+    expect(plan.disabledReason).toBe("Row 2 is not sent: the value of apiKey was not kept (a secret, or a column that is not saved). Send it from the sheet, where the value still is or can be typed.");
+  });
+
+  it("does not name a sheet when the request of the run is gone", () => {
+    const plan = planRerun(makeCsv("c1", true, T1, env, ["apiKey"]), { ...emptyLib(), collections: [] }, [sampleEnv], sampleEnv.id);
+    expect(plan.disabledReason).toMatch(/^Row 2 is not sent: the value of apiKey was not kept/);
+    expect(plan.disabledReason).not.toContain("sheet");
   });
 
   it("refuses a deleted flow or suite when something it reaches is missing, and uses saved copy when intact", () => {
@@ -421,6 +433,22 @@ describe("rerun.ts", () => {
     expect(plan(tok("environment")).canRun).toBe(true);
   });
 
+  it("sends your own row again with what was typed in it, never with the environment's value", () => {
+    const lib = emptyLib();
+    lib.collections[0].items = [{ kind: "request", id: "r1", request: reqDef("r1", "https://api.test/people?t={{tok}}"), examples: [] }];
+    const withTok = { ...sampleEnv, vars: [...sampleEnv.vars, { id: "t", key: "tok", value: "default", enabled: true }] };
+    const plan = (extra: Partial<HistoryEntry> = {}, environment: Environment = withTok) => planRerun(makeSend("s1", 200, T1, env, extra), lib, [environment], sampleEnv.id);
+    expect(plan({ inputs: { tok: "typed" } })).toMatchObject({ canRun: true, target: { url: "https://api.test/people?t=typed" } });
+    expect(plan({ inputs: { tok: "" } })).toMatchObject({ canRun: true, target: { url: "https://api.test/people?t=" } });
+    expect(plan({ inputs: { tok: "typed" } }, sampleEnv).canRun).toBe(true);
+    // Older sends say nothing about it, and read as before.
+    expect(plan()).toMatchObject({ canRun: true, target: { url: "https://api.test/people?t=default" } });
+    expect(plan({}, sampleEnv).disabledReason).toContain("{{tok}} has no value");
+    const lost = plan({ inputs: {}, withheld: ["tok"] });
+    expect(lost).toMatchObject({ canRun: false, disabledReason: expect.stringContaining("The value of tok in your own row was not kept") });
+    expect(plan({ inputs: { tok: SECRET_MASK, note: SECRET_MASK } }).disabledReason).toContain("The values of tok, note in your own row were not kept");
+  });
+
   it("keeps the production environment on the plan so startRun asks first", () => {
     const prodSummaryEnv = { environmentId: "env-prod", environmentName: "Production", values: {} };
     // With no item in the collection the saved copy is sent, which has no variable without a value.
@@ -431,11 +459,29 @@ describe("rerun.ts", () => {
     expect(plan.env?.isProduction).toBe(true);
   });
 
-  it("refuses a lookup with a withheld input not present in the environment", () => {
+  it("names the withheld lookup input and tells the user to type it in the tool", () => {
     const lookup = makeLookupRun("l1", true, T1, env, ["token"]);
     const plan = planRerun(lookup, emptyLib(), [sampleEnv], sampleEnv.id);
     expect(plan.canRun).toBe(false);
-    expect(plan.disabledReason).toContain("token");
+    expect(plan.disabledReason).toBe("The value of token in this lookup was not kept (it was a secret). Type it again in the tool and look up there.");
+  });
+
+  it("never fills withheld or masked lookup inputs from the environment", () => {
+    const lookup = makeLookupRun("l1", true, T1, env, ["token"]);
+    if (lookup.head.kind !== "lookup") throw new Error("Expected a lookup");
+    lookup.head.run.inputs.subscriber = SECRET_MASK;
+    const withInputs = {
+      ...sampleEnv,
+      vars: [
+        ...sampleEnv.vars,
+        { id: "token", key: "token", value: "default-token", enabled: true },
+        { id: "subscriber", key: "subscriber", value: "default-subscriber", enabled: true },
+      ],
+    };
+    const plan = planRerun(lookup, emptyLib(), [withInputs], sampleEnv.id);
+    expect(plan.canRun).toBe(false);
+    expect(plan.buildJob).toBeUndefined();
+    expect(plan.disabledReason).toBe("The values of token, subscriber in this lookup were not kept (they were secrets). Type them again in the tool and look up there.");
   });
 
   it("Point 4: Look up again does not overwrite what the user typed in Tools when building the job", () => {
@@ -450,10 +496,10 @@ describe("rerun.ts", () => {
 
   it("Point 5: CSV re-run label and askWhat report only the rows that will be sent", () => {
     const base = makeCsv("c-partial", true, T1, env);
-    // 3 rows: row 0 passed, row 1 failed + blocked (missing withheld col), row 2 failed + usable (withheld col in env)
+    // 3 rows: row 0 passed, row 1 failed and its value was not kept, though the environment has one, row 2 failed
     const e0 = (base.items as RunEntry[])[0];
-    const e1: RunEntry = { ...(base.items as RunEntry[])[1], index: 1, failed: true, vars: { id: "2" }, withheld: ["rowOnlySecret"] };
-    const e2: RunEntry = { ...(base.items as RunEntry[])[1], index: 2, failed: true, vars: { id: "3" }, withheld: ["apiKey"] };
+    const e1: RunEntry = { ...(base.items as RunEntry[])[1], index: 1, failed: true, vars: { id: "2" }, withheld: ["apiKey"] };
+    const e2: RunEntry = { ...(base.items as RunEntry[])[1], index: 2, failed: true, vars: { id: "3", apiKey: "k3" } };
     const saved: SavedRun = { ...base, items: [e0, e1, e2] };
     const plan = planRerun(saved, emptyLib(), [sampleEnv], sampleEnv.id);
     expect(plan.canRun).toBe(true);
@@ -461,6 +507,10 @@ describe("rerun.ts", () => {
     expect(plan.askWhat).toBe("Run 1 failed row");
     expect(plan.secondary?.label).toBe("Run 2 of 3 rows");
     expect(plan.secondary?.askWhat).toBe("Run 2 requests");
+    expect(plan.note).toMatch(/^Row 2 is not sent: the value of apiKey was not kept/);
+
+    const five = [1, 2, 3, 4, 5].map((index) => ({ ...e1, index }));
+    expect(planRerun({ ...base, items: [e0, ...five, { ...e2, index: 6 }] }, emptyLib(), [sampleEnv], sampleEnv.id).note).toContain("5 rows are not sent, because values were not kept (secrets, or columns that are not saved): row 2 (apiKey), row 3 (apiKey), row 4 (apiKey) and 2 more.");
   });
 });
 
@@ -564,6 +614,15 @@ describe("re-running a saved CSV run", () => {
 });
 
 describe("exporting a send as cURL", () => {
+  it("has what was typed in your own row, and a placeholder for what was not kept", async () => {
+    const def = reqDef("r1", "https://api.test/{{id}}?t={{tok}}");
+    const entry = { id: "s", method: "GET", url: def.url, def, status: 200, sentAt: T1, inputs: { id: "typed" }, withheld: ["tok"] } as HistoryEntry;
+    const saved = storedOf({ kind: "send", entry }, [], { environment: { environmentId: "e", environmentName: "E", values: { id: "default", tok: "default" } } });
+    const { content } = await buildRunExports(saved, emptyLib(), []).find((o) => o.id === "send-curl-bash")!.run();
+    expect(content).toContain("/typed?");
+    expect(content).not.toContain("default");
+  });
+
   it("does not carry a secret password inside the Basic header", async () => {
     const secret = "made up secret 9";
     const def = { ...newRequest(), url: "https://api.test/a", auth: { type: "basic", username: "u", password: secret } } as RequestDef;

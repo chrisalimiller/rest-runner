@@ -20,8 +20,8 @@ Jobs evidenced in the repo:
 - Build and send a single request (params, headers, auth, JSON/text/form body) and inspect the response and the exact request sent.
 - Turn a cURL command or Postman collection into a request.
 - Organise requests in collections and folders, with named examples and environments (for example Dev and Prod, with secret variables), and group collections, suites, flows and tools into projects.
-- Run a request in bulk from a CSV with concurrency and delay controls, then review results and export HTML/CSV reports or a standalone Python/Bash script.
-- Click a value in a batch answer (or reach it by keyboard) and make it a column of the results, without typing its path.
+- Give a request rows (drop a CSV, paste or type) and it becomes a sheet that sends each row, with concurrency and delay controls. Review the results beside the rows and export HTML/CSV reports or a standalone Python/Bash script.
+- Click a value in the answer to a row (or reach it by keyboard) and make it a column of the results, without typing its path.
 - Verify behaviour with test suites (no-code assertions plus `rr` JavaScript scripts), including per-CSV-row iterations.
 - Chain steps in flows with branches, loops, retries and schedules (scheduled while the app is open), keeping values from a Run request step's answer as flow variables (by typing a path or choosing from the last answer with the shared value picker) and setting per-step placeholder values without writing a script.
 - Build lookup tools from saved requests and edit them live on the tool's page using real values from the latest saved lookup.
@@ -47,7 +47,7 @@ Evidenced mechanisms: everything is local (no account, server or sync; requests 
 - Terminology to preserve: Library, Runs, projects, requests, collections, examples, environments, variables, placeholders `{{name}}`, suites, cases, assertions, flows, steps, tools, lookups, `rr` scripting object.
 - Limits: sends, saved runs and lookups 30 days and about 1 GB together, pinned ones longer; response bodies cut at 32 KB in sends and 1 MB in saved runs; suite CSV up to 2 MB.
 - Secrets are masked on screen, in cURL panel and reports, and left out of workspace export by default.
-- A saved request lists where it is used (suite cases, flow steps, tool calls, the newest CSV run of each input), each with its own last result, and "Use this request in…" adds it to a new or existing suite, flow or tool, with Undo. A flow step is only added where the flow will run it.
+- A saved request lists where it is used (suite cases, flow steps, tool calls, and CSV runs that older versions made), each with its own last result, and "Use this request in…" adds it to a new or existing suite, flow or tool, with Undo. A flow step is only added where the flow will run it.
 - Scripts run in a background worker with a time limit (5 s default).
 - Platforms: macOS (universal) and Windows (x64) only. No sync, accounts or telemetry.
 
@@ -65,7 +65,7 @@ From BRAND.md: the name is "REST Runner", set in monospace as `rest-runner` with
 ## Product Principles
 Derived from repo behaviour; confirmed correct and complete by the owner.
 1. Local first: nothing leaves the machine except the requests the user sends.
-2. Show exactly what will be and was sent (URL preview, Preview of batch rows, the request actually sent, notes on every call).
+2. Show exactly what will be and was sent (URL preview, each row before it is sent, the request actually sent, notes on every call).
 3. Guard against costly mistakes: warn on unfilled placeholders, mark production environments, mask secrets, undo instead of confirm on deletes.
 4. One set of ideas across the app: placeholders, environments and scripts work the same in requests, suites, flows and tools.
 5. Results stay portable: HTML/CSV reports, workspace JSON, standalone scripts.

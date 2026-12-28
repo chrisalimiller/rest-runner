@@ -15,7 +15,7 @@ interface Props {
   sheet?: boolean;
 }
 
-/** A modal dialog: backdrop click and Escape close it, Tab stays inside, focus goes back to where it was. */
+/** A modal dialog: a click on the backdrop and Escape close it (not the second click of a double click that opened it), Tab stays inside, focus goes back to where it was. */
 export function Modal({ label, onClose, onChange, children, className = "", sheet = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
@@ -23,7 +23,7 @@ export function Modal({ label, onClose, onChange, children, className = "", shee
   useEscape(onClose);
   useFocusTrap(box);
   return (
-    <div ref={backdrop} data-state="open" className={sheet ? "sheet-backdrop" : "modal-backdrop"} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={backdrop} data-state="open" className={sheet ? "sheet-backdrop" : "modal-backdrop"} onMouseDown={(e) => e.target === e.currentTarget && e.detail < 2 && onClose()}>
       <div ref={box} className={`${sheet ? "sheet" : "modal"} ${className}`.trim()} role="dialog" aria-modal="true" aria-label={label} onChange={onChange}>
         {children}
       </div>

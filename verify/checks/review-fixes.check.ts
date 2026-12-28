@@ -2,6 +2,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../check";
 import { API, collections, request, saved } from "../data";
+import { addRows, ended, openAnswer, sendRows } from "../sheet";
 
 const entry = (id: string, url: string, sentAt: string, extra = {}) => {
   const def = request(id, url, { name: id, ...extra });
@@ -40,33 +41,34 @@ test("history masks an API key typed into Auth", async ({ app }) => {
   expect(await row.evaluate((el) => el.outerHTML)).not.toContain("made-up-key");
 });
 
-test("the bar above batch results masks an API key typed into Auth", async ({ app, api }) => {
+test("rows show an API key typed into Auth masked, before and after they are sent", async ({ app, api }) => {
   api.on("GET /local/people/1", { json: {} });
   const keyed = saved(request("keyed", "{{baseUrl}}/people/{{id}}", { name: "Keyed person", ...apiKey }));
   await app.open({ collections: [{ ...collections[0], items: [keyed] }] });
   await app.root.locator(".tree-main").filter({ hasText: "Keyed person" }).click();
-  await app.command("Run with CSV");
-  await app.page.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1") });
-  await app.root.getByRole("button", { name: "Run 1 request" }).click();
-  const bar = app.root.locator(".request-summary-url");
-  await expect(bar).toContainText("api_key=");
-  await app.shot("batch-bar-api-key");
-  await expect(bar).not.toContainText("made-up-key");
-  await expect(bar).not.toHaveAttribute("title", /made-up-key/);
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1") });
+  const sent = (await openAnswer(app, 1)).getByLabel("Sent");
+  await expect(app.root.locator(".rs")).toContainText("api_key=");
+  expect(await app.root.locator(".rs").evaluate((el) => el.outerHTML)).not.toContain("made-up-key");
+  await sendRows(app).click();
+  await ended(app);
+  await expect(sent).toContainText("api_key=");
+  await app.shot("rows-api-key");
+  expect(await app.root.locator(".rs").evaluate((el) => el.outerHTML)).not.toContain("made-up-key");
 });
 
-test("the variable card says a CSV column wins", async ({ app }) => {
+test("the variable card says a column of the rows wins", async ({ app }) => {
   await app.open();
   await app.root.locator(".tree-main").filter({ hasText: "Get person" }).click();
-  await app.command("Run with CSV");
-  await app.page.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1") });
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1") });
+  await app.root.getByRole("button", { name: "Edit request" }).click();
   // The input takes the pointer and finds the placeholder drawn behind it.
   const at = (await app.root.locator(".url-var").filter({ hasText: "id" }).boundingBox())!;
   await app.page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
   const card = app.page.getByRole("dialog", { name: "Variable id" });
   await expect(card).toBeVisible();
   await app.shot("variable-card-csv");
-  await expect(card).toContainText("a CSV column named id wins");
+  await expect(card).toContainText("In the rows, the column id wins");
 });
 
 test("a very long URL leaves the production question's method and host on screen", async ({ app }) => {
@@ -127,12 +129,11 @@ test("row detail tabs with Scripts need no scrollbar at 900x600", async ({ app, 
   const scripted = saved(request("scripted", "{{baseUrl}}/people/{{id}}", { name: "Scripted person", postScript: 'rr.test("ok", () => {})' }));
   await app.open({ collections: [{ ...collections[0], items: [scripted] }] });
   await app.root.locator(".tree-main").filter({ hasText: "Scripted person" }).click();
-  await app.command("Run with CSV");
-  await app.page.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1") });
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1") });
   await app.page.setViewportSize({ width: 900, height: 600 });
-  await app.root.getByRole("button", { name: "Run 1 request" }).click();
-  await app.root.locator(".batch-results tbody tr").click();
-  const tabs = app.root.locator(".call-detail .tabs");
+  await sendRows(app).click();
+  await (await openAnswer(app, 1)).getByRole("button", { name: "Details" }).click();
+  const tabs = app.page.locator(".call-detail .tabs");
   await expect(tabs.getByRole("button", { name: /Scripts|Tests/ })).toBeVisible();
   await tabs.scrollIntoViewIfNeeded();
   await app.shot("row-detail-tabs");

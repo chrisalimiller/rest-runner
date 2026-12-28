@@ -754,7 +754,7 @@ body.dragging-split {
   display: none;
 }
 
-/* A batch run is on screen: the request folds into a bar and the results take the full width,
+/* A run is on screen: the request folds into a bar and the results take the full width,
    and the full height too when a narrow window stacks the panes. */
 .inspector.request-folded {
   grid-template-columns: minmax(0, 1fr);
@@ -802,37 +802,6 @@ body.dragging-split {
 
 .compact-pane-switch.can-reveal + .inspector .pane-switch {
   display: none;
-}
-
-.request-summary-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 24px;
-  background: var(--bg-inset);
-  min-width: 0;
-}
-
-.request-summary-bar .method {
-  width: auto;
-}
-
-.request-summary-name {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.request-summary-url {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: var(--fs-sm);
 }
 
 /* Two flat panes on the canvas, divided by the 1px splitter. Each opens with a 60px band (the URL row, or the
@@ -1037,13 +1006,15 @@ body.dragging-split {
   white-space: nowrap;
 }
 
-.url-row .send.cancel {
+.url-row .send.cancel,
+.rs-line .send.cancel {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--danger);
   color: var(--danger);
 }
 
-.url-row .send.cancel:hover {
+.url-row .send.cancel:hover,
+.rs-line .send.cancel:hover {
   background: var(--bad-subtle);
 }
 
@@ -1073,7 +1044,8 @@ body.dragging-split {
   /* Not overflow: hidden, which would clip the method list that drops below the bar. */
 }
 
-.url-row .send.cancel {
+.url-row .send.cancel,
+.rs-line .send.cancel {
   display: inline-grid;
   /* The hidden label sets the width; past the button's maximum it must not widen the column Cancel is centred in. */
   grid-template-columns: minmax(0, 1fr);
@@ -1082,7 +1054,8 @@ body.dragging-split {
 }
 
 /* The guarded button has a border, so its Cancel keeps one too, or it would be 2px narrower. */
-.url-row .send.cancel.was-guarded {
+.url-row .send.cancel.was-guarded,
+.rs-line .send.cancel.was-guarded {
   border: 1px solid transparent;
 }
 
@@ -1682,16 +1655,14 @@ button.unfilled-dot:hover {
   border-bottom: 1px solid var(--border-muted);
 }
 
-.response-main,
-.batch-main {
+.response-main {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
-.response-main[hidden],
-.batch-main[hidden] {
+.response-main[hidden] {
   display: none;
 }
 
@@ -2172,19 +2143,6 @@ button.unfilled-dot:hover {
 
 .earlier-more.active {
   background: var(--bg-hover);
-}
-
-/* Batch pane inside the response column. The flat pane has no card around it, so it brings its own 16px inset
-   (the bands above it use 12px, so the options read as set inside the pane). */
-.batch-main .batch {
-  min-height: 0;
-  padding: 16px;
-  box-sizing: border-box;
-}
-
-/* Folded to full width, the pane sits under the request summary bar, whose text starts 24px in. Match it. */
-.inspector.request-folded .batch-main .batch {
-  padding: 16px 24px;
 }
 
 .inspector.request-folded .pane-switch {

@@ -134,7 +134,7 @@ export interface UsedItemSummary {
 export interface UsedByOptions {
   /** Also include uses of the request's examples (tagged with `viaExample`). */
   includeExamples?: boolean;
-  /** Saved CSV run summaries (newest first). */
+  /** Saved CSV run summaries (newest first). Those of a request's own rows are no use of it. */
   csvRuns?: readonly RunSummary[];
   /** Maximum distinct newest CSV runs to include. Defaults to 5. */
   maxCsvRuns?: number;
@@ -354,7 +354,8 @@ function indexCsvRuns(runs: readonly RunSummary[]): Map<string, RunSummary[]> {
   const map = new Map<string, RunSummary[]>();
   const sorted = [...runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   for (const run of sorted) {
-    if (!run.requestId) continue;
+    // The rows of a sheet are part of the request, and their results are beside them.
+    if (!run.requestId || run.ofSheet) continue;
     const list = map.get(run.requestId);
     if (list) list.push(run);
     else map.set(run.requestId, [run]);
@@ -508,7 +509,7 @@ function collectForTargets(
 
 /**
  * Every place in the library that uses a saved request or example: linked test cases with overrides,
- * flow steps with what they take and keep, tool calls, optionally uses of its examples, and its newest CSV runs.
+ * flow steps with what they take and keep, tool calls, optionally uses of its examples, and its newest runs over CSV files (older versions made those).
  * Indexed per list with WeakMaps so typing in a request does not walk the library.
  */
 export function usedBy(library: LibrarySlice, requestId: string, options: UsedByOptions = {}): RequestUses {
@@ -619,8 +620,11 @@ export function formatCaseOverrides(overrides: readonly RequestPart[]): string {
   return `Overrides ${overrides.map((p) => PART_NAMES[p]).join(", ")}.`;
 }
 
+/** What a delete says of the rows of the requests it takes. */
+export const rowsGo = (rows: number): string => `${rows.toLocaleString("en-US")} ${rows === 1 ? "row goes" : "rows go"} with it`;
+
 /** Delete confirmation copy using the same "Used by ..." words as the save bar. */
-export function formatDeleteUsedWarning(uses: RequestUses): string {
+export function formatDeleteUsedWarning(uses: RequestUses, rows = 0): string {
   const summary = formatUsedBySummary(uses.counts);
   const sentences: string[] = [];
   if (summary) sentences.push(`${summary}.`);
@@ -638,5 +642,6 @@ export function formatDeleteUsedWarning(uses: RequestUses): string {
   if (missing.length > 0) {
     sentences.push(`After deleting, ${missing.join(" and ")} will need another request.`);
   }
+  if (rows > 0) sentences.push(`${rowsGo(rows)}.`);
   return sentences.join(" ");
 }

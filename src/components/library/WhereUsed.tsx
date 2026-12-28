@@ -23,6 +23,8 @@ import "./whereUsed.css";
 interface Props {
   requestId: string;
   csvRuns: readonly RunSummary[];
+  /** Docked under the rows of the request: folded until a person opens it, and a third of the pane at most. */
+  underRows?: boolean;
 }
 
 const COMPACT_WIDTH = 960;
@@ -45,10 +47,16 @@ const ABOVE_ANSWER = 150;
  * How high the list may be so that the answer keeps two thirds of the height it has with the list folded. The panes
  * above share what the list takes, so this measures them and follows their size.
  */
-function useListRoom(section: RefObject<HTMLElement | null>, list: RefObject<HTMLDivElement | null>): { room: number; twoFit: boolean } {
+function useListRoom(section: RefObject<HTMLElement | null>, list: RefObject<HTMLDivElement | null>, underRows: boolean): { room: number; twoFit: boolean } {
   const [size, setSize] = useState({ room: 0, twoFit: false });
   const measure = () => {
     const self = section.current;
+    const all = self?.parentElement;
+    if (underRows && self && all) {
+      const room = Math.max(0, Math.floor(all.clientHeight / 3 - (self.offsetHeight - (list.current?.offsetHeight ?? 0))));
+      setSize((cur) => (cur.room === room ? cur : { room, twoFit: false }));
+      return;
+    }
     const panes = self?.previousElementSibling as HTMLElement | null | undefined;
     if (!self || !panes) return;
     const scale = Number(getComputedStyle(self).getPropertyValue("--ui-scale")) || 1;
@@ -65,7 +73,7 @@ function useListRoom(section: RefObject<HTMLElement | null>, list: RefObject<HTM
   };
   useLayoutEffect(measure);
   useLayoutEffect(() => {
-    const panes = section.current?.previousElementSibling;
+    const panes = underRows ? section.current?.parentElement : section.current?.previousElementSibling;
     if (!panes) return;
     const observer = new ResizeObserver(measure);
     observer.observe(panes);
@@ -158,8 +166,9 @@ function openLabel(item: RequestUse): string {
 /**
  * Collapsible panel under a saved request showing every suite case, flow step, tool call and newest CSV run
  * that uses it, with its latest result and an Open link. Starts folded where two rows do not fit beside the answer.
+ * The CSV runs are those of older versions: a request has rows of its own now.
  */
-export const WhereUsed = memo(function WhereUsed({ requestId, csvRuns }: Props) {
+export const WhereUsed = memo(function WhereUsed({ requestId, csvRuns, underRows = false }: Props) {
   const library = useSyncExternalStore(libraryStore.subscribe, libraryStore.get);
   const busyText = useSyncExternalStore(subscribeRuns, () => running().map((r) => r.item).join("\n"));
   const busy = useMemo(() => new Set(busyText ? busyText.split("\n") : []), [busyText]);
@@ -174,8 +183,8 @@ export const WhereUsed = memo(function WhereUsed({ requestId, csvRuns }: Props) 
   }, []);
   const section = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const { room, twoFit } = useListRoom(section, list);
-  const open = chosen ?? (!compact && twoFit);
+  const { room, twoFit } = useListRoom(section, list, underRows);
+  const open = chosen ?? (!underRows && !compact && twoFit);
   const panelId = useId();
   const uses = useMemo(() => usedBy(library, requestId, { includeExamples: true, csvRuns }), [library, requestId, csvRuns]);
   const showProjects = library.projects.length > 1;

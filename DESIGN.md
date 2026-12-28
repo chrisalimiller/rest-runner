@@ -314,11 +314,16 @@ Quiet and compact. Every interactive element has a hover, a keyboard focus ring 
 ### Response tile and body
 - **Style:** the status code (22px mono 600) and reason (15px Display 600) sit in an inline 12px-radius tile tinted 10% by status (ok, warn, bad, redirect); timing and size are `hero-meta` pills. The body is a soft code block (12px radius, inset background, 1px muted ring, 38px header strip). Empty and sending states sit in the same block; sending shows a 180 by 3px indeterminate bar.
 
+### Sheet
+- **Style:** the rows of a request fill the page under one line with the URL and Send. Rows are 30px high (times the display density), with 1px muted lines and no cards. Columns that the request asks for have their name drawn as a placeholder and a faint warm ground. Status, time and picked columns are results: mono for values, `--ok` and `--bad` for the status and the check. The number, the first column, status and time stay in view when it scrolls sideways.
+- **Active cell:** a 2px `--accent-fg` outline, muted while the focus is elsewhere. A selection is a flat tint. A failed row has a faint `--bad` ground and opens a 240px panel with what was sent and the answer.
+- **Never moves by itself:** results that come in, and rows that open, keep the row a person looks at or types in where it is.
+
 ### Answer picker
-- **Style:** the Response tab of a batch row shows the whole answer as formatted, unwrapped mono text (`--fs-sm`, 20px lines) on the inset ground with a 1px muted border and 8px radius. Keys and values use the syntax colours and null is muted; rainbow brackets and indent colours are not applied. A value takes the selection ground under the pointer (numbers, booleans and null then use `--text`), a 1.5px accent ring when picked and a 2px `--accent-fg` outline under the keyboard. A line below names the pick, with a secondary **Make a column** button.
+- **Style:** an open row of a sheet shows the whole answer as formatted, unwrapped mono text (`--fs-sm`, 20px lines) on the inset ground with a 1px muted border and 8px radius. Keys and values use the syntax colours and null is muted; rainbow brackets and indent colours are not applied. A value takes the selection ground under the pointer (numbers, booleans and null then use `--text`), a 1.5px accent ring when picked and a 2px `--accent-fg` outline under the keyboard. A line below names the pick, with a secondary **Make a column** button.
 
 ### List of uses
-- **Where this request is used:** a foldable strip docked under a saved request's panes: one row per use (icon, name, project chip, detail, result, Open link). The list takes at most a third of the answer's folded height and scrolls inside that; it starts folded where two rows do not fit. "Use this request in…" is a small secondary button in the request's header that opens a popover with a filter, the suites, flows and tools, and the places in a flow.
+- **Where this request is used:** a foldable strip docked under a saved request's panes: one row per use (icon, name, project chip, detail, result, Open link). The list takes at most a third of the answer's folded height and scrolls inside that; it starts folded where two rows do not fit. Under a sheet it is always folded at first, and takes at most a third of the pane. "Use this request in…" is a small secondary button in the request's header that opens a popover with a filter, the suites, flows and tools, and the places in a flow.
 
 ### Chips and badges
 - **Style:** pill, 11px, 1px border, 10% neutral fill. Variants: ok (green tint), bad (red tint), env (blue tint), source chips (script: brand; env: blue; unset: red). Earlier sends are listed in a dropdown, with a status-coloured dot for each.

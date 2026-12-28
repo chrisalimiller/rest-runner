@@ -1,6 +1,6 @@
 import { newId } from "./ids";
-import { maskSecrets } from "./secrets";
-import { isPlainObject, load, save } from "./storage";
+import { maskSecrets, SECRET_MASK } from "./secrets";
+import { isPlainObject, load } from "./storage";
 import { parsePath, readSteps } from "./testing/jsonPath";
 
 /**
@@ -190,6 +190,24 @@ function scalarCell(value: unknown, secrets: readonly string[]): CaptureCell {
   return { status: "not-scalar" };
 }
 
+/** A string, or a number with a secret in it, which a saved answer holds as a bare mask. */
+const STRING_OR_MASK = new RegExp(`"(?:[^"\\\\]|\\\\.)*"|[-+.\\w]*${SECRET_MASK}[-+.\\w${SECRET_MASK[0]}]*`, "g");
+
+/** Null when `body` is not JSON. `text` is `body`, or what makes it JSON again after a secret number in it was masked. */
+export function readJson(body: string): { text: string; value: unknown } | null {
+  try {
+    return { text: body, value: JSON.parse(body) };
+  } catch {
+    if (!body.includes(SECRET_MASK)) return null;
+  }
+  try {
+    const text = body.replace(STRING_OR_MASK, (part) => (part.startsWith('"') ? part : `"${SECRET_MASK}"`));
+    return { text, value: JSON.parse(text) };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Reads every rule from one response, parsing it at most once. With no response every cell is
  * `no-response`. A capture never throws and never changes the call it came from.
@@ -202,11 +220,9 @@ export function evaluateCaptures(compiled: readonly CompiledCapture[], response:
   let parsed: unknown;
   let parseable = response.bodyBase64 === undefined && response.body.trim() !== "";
   if (parseable) {
-    try {
-      parsed = JSON.parse(response.body);
-    } catch {
-      parseable = false;
-    }
+    const read = readJson(response.body);
+    if (read) parsed = read.value;
+    else parseable = false;
   }
   return compiled.map((c): CaptureCell => {
     if (c.steps === null) return { status: "bad-path" };
@@ -222,12 +238,10 @@ export function parseSample(response: CaptureSource): { ok: true; value: unknown
   if (response.bodyBase64 !== undefined) return { ok: false, reason: "The sample is not text." };
   if (response.body.trim() === "") return { ok: false, reason: "The sample has an empty body." };
   if (response.body.length > MAX_CAPTURE_PARSE_CHARS) return { ok: false, reason: "The sample is too large to browse." };
-  try {
-    return { ok: true, value: JSON.parse(response.body) };
-  } catch {
-    const cut = response.sizeBytes !== undefined && response.sizeBytes > response.body.length;
-    return { ok: false, reason: cut ? "The saved sample was cut short, so it is not valid JSON. Type the path instead." : "The sample is not JSON." };
-  }
+  const read = readJson(response.body);
+  if (read) return { ok: true, value: read.value };
+  const cut = response.sizeBytes !== undefined && response.sizeBytes > response.body.length;
+  return { ok: false, reason: cut ? "The saved sample was cut short, so it is not valid JSON. Type the path instead." : "The sample is not JSON." };
 }
 
 /* ---------- Reading saved data ---------- */
@@ -316,9 +330,3 @@ export function loadRequestCaptures(requestId: string): CaptureRule[] {
   return loadAll().find(([id]) => id === requestId)?.[1] ?? [];
 }
 
-/** Saves a request's rules, most recently used first. No rules removes the entry. */
-export function saveRequestCaptures(requestId: string, rules: readonly CaptureRule[]): boolean {
-  const rest = loadAll().filter(([id]) => id !== requestId);
-  const next: RequestCaptures = rules.length ? [[requestId, cleanCaptureRules(rules)], ...rest] : rest;
-  return save(REQUEST_CAPTURES_KEY, next.slice(0, MAX_CAPTURE_REQUESTS));
-}

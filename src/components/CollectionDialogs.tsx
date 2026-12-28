@@ -250,6 +250,8 @@ export function ExampleDialog({ requestName, initialName, choice, responseLabel,
 }
 
 interface ExportProps {
+  /** What to know about the rows of data in the file, or null when it has none. */
+  rows: string | null;
   /** How many environment variables are marked secret and have a value. */
   secretCount: number;
   /** How many imported certificates could have their files and passphrases put in the file. */
@@ -259,7 +261,7 @@ interface ExportProps {
 }
 
 /** Asks whether secret environment values go into the exported file. Leaving them out is the default. */
-export function ExportWorkspaceDialog({ secretCount, certificateFileCount = 0, onExport, onClose }: ExportProps) {
+export function ExportWorkspaceDialog({ rows, secretCount, certificateFileCount = 0, onExport, onClose }: ExportProps) {
   const [include, setInclude] = useState(false);
   const [includeCertFiles, setIncludeCertFiles] = useState(false);
   return (
@@ -271,6 +273,12 @@ export function ExportWorkspaceDialog({ secretCount, certificateFileCount = 0, o
           onExport(include, includeCertFiles);
         }}
       >
+        {rows && (
+          <div className="export-rows">
+            <h4>Rows</h4>
+            <p>{rows}</p>
+          </div>
+        )}
         {secretCount > 0 && (
           <fieldset className="field radio-group">
             <legend>Include secret values?</legend>

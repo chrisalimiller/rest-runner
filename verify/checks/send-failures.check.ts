@@ -96,25 +96,3 @@ test("R14-U05 a send with an unfilled placeholder says so beside its status", as
   await expect(app.root.getByText(/200\s*OK/).first()).toBeVisible();
   await expect(app.root.getByText(/unfilled placeholder/)).toHaveCount(0);
 });
-
-for (const size of [review, { width: 900, height: 600 }])
-  test(`R27-U12 the row range stays on one line and Run in view at ${size.width}x${size.height}`, async ({ app, shots }) => {
-    const rows = Array.from({ length: 10 }, (_, i) => `${i + 1},customer ${i + 1}`);
-    await app.open({ ...light, collections: [{ id: "c", name: "People", items: [saved(request("get", "{{baseUrl}}/people/{{id}}", { name: "Get person", preScript: 'rr.log("next")' }))] }] });
-    await app.page.getByText("Get person", { exact: true }).click();
-    // The sidebar with the requests folds away in the small window.
-    await app.page.setViewportSize(size);
-    await app.command("Run with CSV");
-    await app.root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from(["id,label", ...rows].join("\n")) });
-    const run = app.root.getByRole("button", { name: "Run 10 requests" });
-    await expect(run).toBeAttached();
-    if (size === review) await crop(app.page, path.join(shots, "R27-U12.png"), app.root.locator(".response-col"), size.height);
-
-    const middle = async (label: string) => {
-      const box = (await app.root.getByLabel(label, { exact: true }).boundingBox())!;
-      return box.y + box.height / 2;
-    };
-    expect(Math.abs((await middle("From row")) - (await middle("First row"))), "the first number is beside the slider").toBeLessThan(3);
-    expect(Math.abs((await middle("To row")) - (await middle("First row"))), "the last number is beside the slider").toBeLessThan(3);
-    await expect(run).toBeInViewport({ ratio: 1 });
-  });

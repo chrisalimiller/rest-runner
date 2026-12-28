@@ -5,6 +5,8 @@ import type { Flow } from "../../src/lib/flows/types";
 import type { SavedSuite } from "../../src/lib/testing/types";
 import type { Tool } from "../../src/lib/tools/types";
 import { expect, request, saved, suite, test, type Api, type App, type Seed } from "../check";
+import { asCsvRuns } from "../runs";
+import { csvFile, ended, sendCsv } from "../sheet";
 
 const projects = [{ id: "alpha", name: "Alpha" }, { id: "beta", name: "Beta" }];
 const echo = request("echo", "{{baseUrl}}/echo", { name: "Echo" });
@@ -100,14 +102,14 @@ test("a use whose last run failed says why", async ({ app, api }) => {
   await app.shot("failed-use");
 });
 
-test("the newest CSV run of the request is listed, and opens", async ({ app, api }) => {
+test("a CSV run of an older version is listed, and opens", async ({ app, api }) => {
   answers(api);
   await app.open(seed);
   await openRequest(app);
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
-  await app.root.getByRole("button", { name: "Run 2 requests" }).click();
-  await expect.poll(() => api.calls.length).toBe(2);
+  await sendCsv(app, csvFile("id\n1\n2\n"));
+  await ended(app);
+  await asCsvRuns(app.page);
+  await app.start();
   await app.root.getByRole("button", { name: "Edit request" }).click();
   const row = region(app).getByRole("listitem").filter({ hasText: "people.csv" });
   await expect(row).toContainText("Run over 2 rows on Local. Passed today");

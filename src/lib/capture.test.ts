@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  readJson,
   alignCells,
   captureCsvCells,
   captureCsvHeaders,
@@ -13,7 +14,7 @@ import {
   MAX_CAPTURE_VALUE_CHARS,
   type CaptureRule,
 } from "./capture";
-import { redactReport } from "./secrets";
+import { maskSecrets, redactReport } from "./secrets";
 
 const rule = (id: string, path: string, label = id): CaptureRule => ({ id, label, path });
 const run = (rules: CaptureRule[], body: string, secrets: string[] = []) => evaluateCaptures(compileCaptureRules(rules), { body }, secrets);
@@ -120,5 +121,20 @@ describe("paths and rules", () => {
     expect(displayLabels(columns)).toEqual(["Same", "Same (2)"]);
     expect(alignCells(columns, [{ status: "ok", value: 1 }, { status: "weird" }])).toEqual([{ status: "ok", value: 1 }, { status: "missing" }]);
     expect(alignCells(columns, undefined)).toEqual([{ status: "missing" }, { status: "missing" }]);
+  });
+});
+
+describe("an answer that was saved with a secret number masked", () => {
+  const body = JSON.stringify({ pin: 99118822, list: [99118822, 7], text: "a, ••••••, b \" ", long: 1991188225 });
+  it("is still JSON, with a mask where the number was", () => {
+    const saved = maskSecrets(body, ["99118822"]);
+    expect(() => JSON.parse(saved)).toThrow();
+    expect(readJson(saved)?.value).toEqual({ pin: "••••••", list: ["••••••", 7], text: 'a, ••••••, b " ', long: "••••••" });
+    expect(evaluateCaptures(compileCaptureRules([rule("a", "$.pin"), rule("b", "$.list[1]")]), { body: saved })).toEqual([{ status: "ok", value: "••••••" }, { status: "ok", value: 7 }]);
+  });
+  it("is not made JSON when it never was", () => {
+    expect(readJson("<p>••••••</p>")).toBeNull();
+    expect(readJson("{")).toBeNull();
+    expect(readJson('{"a":1}')).toEqual({ text: '{"a":1}', value: { a: 1 } });
   });
 });

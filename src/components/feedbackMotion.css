@@ -109,39 +109,6 @@ button.copy-split-main {
   opacity: 1;
 }
 
-/* ---------- Batch Run / Stop ---------- */
-.batch-send {
-  position: relative;
-  display: inline-grid;
-  overflow: hidden;
-}
-
-.batch-send-a,
-.batch-send-b {
-  grid-area: 1 / 1;
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transition:
-    transform var(--dur-base) var(--ease-out),
-    opacity var(--dur-base) var(--ease-out);
-}
-
-.batch-send-b {
-  opacity: 0;
-  transform: translateY(8px);
-}
-
-.batch-send.running .batch-send-a {
-  opacity: 0;
-  transform: translateY(-8px);
-}
-
-.batch-send.running .batch-send-b {
-  opacity: 1;
-  transform: none;
-}
-
 /* ---------- Reduced motion: keep opacity/color, drop travel and scale ---------- */
 @media (prefers-reduced-motion: reduce) {
   button.secondary:active:not(:disabled),
@@ -161,12 +128,6 @@ button.copy-split-main {
   .icon-swap-item.b,
   .icon-swap[data-active="b"] .icon-swap-item.a,
   .icon-swap[data-active="b"] .icon-swap-item.b {
-    transform: none;
-  }
-
-  .batch-send-b,
-  .batch-send.running .batch-send-a,
-  .batch-send.running .batch-send-b {
     transform: none;
   }
 }

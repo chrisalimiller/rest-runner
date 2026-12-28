@@ -420,7 +420,6 @@ export function RunCompare({ run, onClose }: { run: Run; onClose: () => void }) 
       comparison
         ? filterChanges(comparison.changes, filter).map((c): RowChange & CompareRow => ({
             ...c,
-            key: String(c.index),
             label: String(c.index + 1),
           }))
         : [],
@@ -433,7 +432,7 @@ export function RunCompare({ run, onClose }: { run: Run; onClose: () => void }) 
 
   // Kept while the runs are the same ones: the table goes back to the top when this changes.
   const shownComparison = useMemo(
-    () => comparison && { ...comparison, changes: comparison.changes.map((c) => ({ ...c, key: String(c.index), label: String(c.index + 1) })) },
+    () => comparison && { ...comparison, changes: comparison.changes.map((c) => ({ ...c, label: String(c.index + 1) })) },
     [comparison],
   );
 
@@ -451,7 +450,7 @@ export function RunCompare({ run, onClose }: { run: Run; onClose: () => void }) 
           <p className="muted">Loading saved runs…</p>
         ) : choices.length === 0 ? (
           <p className="muted" role="status">
-            There is no other saved run of this request to compare with. Run the batch again, then come back here. Saved runs with the same CSV file name also qualify.
+            There is no other saved run of this request to compare with. Send its rows again, then come back here. Saved runs with the same CSV file name also qualify.
           </p>
         ) : (
           <div className="compare-pick">

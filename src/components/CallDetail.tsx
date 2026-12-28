@@ -85,7 +85,7 @@ export function CallDetail({ entry, answer }: { entry: RunEntry; answer?: (respo
               <p className="muted small">Nothing unusual.</p>
             )}
             <h4>CSV values</h4>
-            <HeaderTable headers={Object.entries(entry.vars).map(([k, v]) => [k, mask(String(v))])} />
+            <HeaderTable headers={[...Object.entries(entry.vars).filter(([k]) => !entry.withheld?.includes(k)).map(([k, v]): [string, string] => [k, mask(String(v))]), ...(entry.withheld ?? []).map((k): [string, string] => [k, "Not kept in saved runs"])]} />
             <h4>Timing</h4>
             <p className="small">
               {entry.sent === false ? "Preparation failed" : "Sent"} {formatDateTime(o.sentAt, { seconds: true })} · took {res ? res.durationMs : o.ok ? 0 : o.durationMs} ms

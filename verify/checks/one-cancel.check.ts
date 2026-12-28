@@ -1,6 +1,7 @@
-// While a request or a batch runs, there is one way to stop it on screen, whatever happens to the window, the panes and the tabs.
+// While a request or its rows are being sent, there is one way to stop it on screen, whatever happens to the window, the panes and the tabs.
 import type { Page } from "@playwright/test";
 import { expect, test } from "../check";
+import { addRows, sendRows } from "../sheet";
 
 const SIZES = [[900, 600], [1000, 700], [1280, 850], [1920, 1080]] as const;
 
@@ -8,7 +9,7 @@ const SIZES = [[900, 600], [1000, 700], [1280, 850], [1920, 1080]] as const;
 const stops = (page: Page) =>
   page.locator(".root-section:not([hidden]) .requests-main").evaluate((main) =>
     [...main.querySelectorAll("button")].flatMap((button) => {
-      // The batch button keeps its other label in the page, hidden.
+      // The button of the rows keeps its other label in the page, hidden.
       const label = button.getAttribute("aria-label") ?? [...button.childNodes].filter((n) => (n as Element).ariaHidden !== "true").map((n) => n.textContent).join("").trim();
       if (!["Cancel", "Stop"].includes(label) || !button.checkVisibility()) return [];
       const box = button.getBoundingClientRect();
@@ -66,15 +67,15 @@ for (const [width, height] of SIZES) {
 /** The columns on screen. */
 const shown = (page: Page) =>
   page.locator(".root-section:not([hidden]) .requests-main").evaluate((main) => {
-    const parts = { Request: ".request-col", Response: ".response-main", "Batch run": ".batch-main:not([hidden])" };
+    const parts = { Request: ".request-col", Response: ".response-main", Rows: ".rs" };
     return Object.entries(parts).flatMap(([name, selector]) => (main.querySelector(selector)?.checkVisibility() ? [name] : []));
   });
 
 // The four sizes, and both sides of the lines between one pane, two stacked and two side by side.
 const ALL = [...SIZES, [900, 701], [1000, 701], [1261, 700], [1262, 700]] as const;
 
-for (const run of ["request", "batch"] as const)
-  for (const pane of ["Request", "Response", "Batch run"] as const)
+for (const run of ["request", "rows"] as const)
+  for (const pane of ["Request", "Response", "Rows"] as const)
     test(`a running ${run} with ${pane} chosen keeps its pane and one way to stop it, at every size and after another tab`, async ({ app, api }) => {
       test.setTimeout(60_000);
       api.on("GET /local/people", { json: [], delayMs: 100_000 });
@@ -87,13 +88,12 @@ for (const run of ["request", "batch"] as const)
       await page.setViewportSize({ width: 900, height: 600 });
       if (run === "request") await app.root.getByRole("button", { name: "Send", exact: true }).click();
       else {
-        await app.command("Run with CSV");
-        await page.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2") });
-        await app.root.getByRole("button", { name: "Run 2 requests" }).click();
+        await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2") });
+        await sendRows(app).click();
       }
       await expect.poll(() => stops(page)).toEqual([run === "request" ? "Cancel" : "Stop"]);
-      if (pane === "Request" && run === "batch") await app.root.getByRole("button", { name: "Edit request" }).click();
-      else await app.root.locator(".compact-pane-switch, .pane-switch").getByRole("tab", { name: pane }).filter({ visible: true }).click();
+      if (pane !== "Rows" && run === "rows") await app.root.getByRole("button", { name: "Edit request" }).click();
+      if ((await shown(page)).join() !== pane) await app.root.locator(".compact-pane-switch, .pane-switch").getByRole("tab", { name: pane }).filter({ visible: true }).click();
       await expect.poll(() => shown(page)).toEqual([pane]);
 
       for (const variables of ["closed", "open"]) {
@@ -105,7 +105,7 @@ for (const run of ["request", "batch"] as const)
           await page.waitForTimeout(150);
           const before = await look();
           expect(before.shown, at).toContain(pane);
-          const stop = run === "request" ? (before.shown.some((p) => p !== "Batch run") ? ["Cancel"] : []) : before.shown.includes("Batch run") ? ["Stop"] : [];
+          const stop = run === "request" ? (before.shown.some((p) => p !== "Rows") ? ["Cancel"] : []) : before.shown.includes("Rows") ? ["Stop"] : [];
           expect(before.stops, at).toEqual(stop);
           await app.root.locator(".rtab").filter({ hasText: "Add person" }).click();
           await expect.poll(() => stops(page), `${at}, a tab with nothing running`).toEqual([]);

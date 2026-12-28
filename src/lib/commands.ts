@@ -33,7 +33,7 @@ export interface CommandActions {
 
 export type LibraryAction =
   | { type: "send" }
-  | { type: "open-batch" }
+  | { type: "open-rows" }
   | { type: "new"; what: "request" | "collection" | "suite" | "flow" | "tool" | "project" }
   | { type: "export-workspace" }
   | { type: "clear-history" }
@@ -108,7 +108,7 @@ export function buildCommands(ctx: Pick<CommandCtx, "environments" | "activeEnvI
     goTo("library"),
     goTo("runs"),
     { id: "send", title: "Send request", keywords: "run request send", shortcut: shortcutKeys("send"), group: "Library", enabled: onRequest, run: (c) => c.actions.library({ type: "send" }) },
-    { id: "run-csv", title: "Run with CSV…", keywords: "batch csv rows data run", group: "Library", enabled: onRequest, run: (c) => c.actions.library({ type: "open-batch" }) },
+    { id: "run-csv", title: "Add rows or a CSV…", keywords: "batch csv sheet data run with", group: "Library", enabled: onRequest, run: (c) => c.actions.library({ type: "open-rows" }) },
     make("request", "tab untitled", shortcutKeys("new-request")),
     make("collection", "folder"),
     make("suite", "test tests testing"),

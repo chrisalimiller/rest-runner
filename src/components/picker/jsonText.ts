@@ -1,5 +1,5 @@
 // Lay out the source text to preserve numbers, escapes and repeated names.
-import { checkCapturePath, MAX_CAPTURE_PARSE_CHARS, type CaptureSource } from "../../lib/capture";
+import { checkCapturePath, MAX_CAPTURE_PARSE_CHARS, readJson, type CaptureSource } from "../../lib/capture";
 import { childPath, keyIsPathSafe, labelForPath } from "../../lib/tools/builder";
 import { MAX_CAPTURE_LABEL } from "../../lib/capture";
 import { parsePath, readSteps } from "../../lib/testing/jsonPath";
@@ -46,14 +46,12 @@ export function layoutJson(answer: CaptureSource): Layout {
   if (Math.max(body.length, answer.sizeBytes ?? 0) > MAX_CAPTURE_PARSE_CHARS) return { ok: false, reason: "This answer is too large to read values from." };
   if (answer.bodyBase64 !== undefined) return { ok: false, reason: "This answer is not text, so no value can be picked." };
   if (body.trim() === "") return { ok: false, reason: "This answer is empty." };
-  let value: unknown;
-  try {
-    value = JSON.parse(body);
-  } catch {
+  const read = readJson(body);
+  if (!read) {
     const cut = answer.sizeBytes !== undefined && answer.sizeBytes > new TextEncoder().encode(body).length;
     return { ok: false, reason: cut ? "This answer was cut short, so no value can be picked." : "This answer is not JSON, so no value can be picked." };
   }
-  return { ok: true, value, lines: layoutLines(body) };
+  return { ok: true, value: read.value, lines: layoutLines(read.text) };
 }
 
 interface Frame {

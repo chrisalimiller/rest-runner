@@ -2,6 +2,8 @@ import type { Flow, FlowEdge, FlowNode, RunRequestNode } from "../../src/lib/flo
 import type { SavedSuite } from "../../src/lib/testing/types";
 import type { Tool } from "../../src/lib/tools/types";
 import { environments, expect, request, saved, suite, test, type App, type Seed } from "../check";
+import { asCsvRuns } from "../runs";
+import { addRows, csvFile, ended, sendRows } from "../sheet";
 
 const position = { x: 80, y: 160 };
 const step = (id: string, requestId = id): RunRequestNode => ({ id, label: id, type: "run-request", position, requestId, retry: { times: 0, delayMs: 0 }, httpErrorsFail: true });
@@ -177,18 +179,21 @@ test("two CSV inputs appear as two uses, with the newest run for a reused input"
   await app.open(seed);
   await open(app);
   const run = async (csv?: string) => {
-    await app.command("Run with CSV");
-    if (csv) {
-      await app.root.locator(".batch input[type=file]").setInputFiles({ name: csv, mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
-    }
+    if (csv) await addRows(app, csvFile("id\n1\n2\n", csv));
+    else await app.command("Add rows or a CSV");
     const from = api.calls.length;
-    await app.root.getByRole("button", { name: "Run 2 requests" }).click();
+    await sendRows(app).click();
     await expect.poll(() => api.calls.slice(from)).toEqual(["GET /local/source", "GET /local/source"]);
+    await ended(app);
     await app.root.getByRole("button", { name: "Edit request" }).click();
   };
   await run("first.csv");
   await run();
   await run("second.csv");
+  // As a version that sent CSV files left them.
+  await asCsvRuns(app.page);
+  await app.start();
+  await app.root.getByRole("button", { name: "Edit request" }).click();
   const rows = region(app).getByRole("listitem");
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText("second.csv");

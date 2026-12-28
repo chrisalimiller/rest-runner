@@ -50,7 +50,9 @@ export function buildRunExports(saved: SavedRun, library: LibraryState, secrets:
   switch (saved.head.kind) {
     case "send": {
       const { entry } = saved.head;
-      const envValues = saved.run.summary.environment.values ?? {};
+      // What was typed in your own row won over the environment. A value that was not kept stays a placeholder.
+      const envValues = { ...saved.run.summary.environment.values, ...entry.inputs };
+      for (const name of entry.withheld ?? []) delete envValues[name];
       const stem = safeStem(entry.def.name, "request");
       const hasBody = !!entry.response?.body;
       const isJson = entry.response?.headers.some(([k, v]) => k.toLowerCase() === "content-type" && /json/i.test(v)) ?? false;

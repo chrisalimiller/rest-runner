@@ -1,6 +1,7 @@
 import type { Locator } from "@playwright/test";
 import { expect, test, type App } from "../check";
 import type { Tool } from "../../src/lib/tools/types";
+import { addRows, ended, grid, openAnswer, openReport, panel, picks, row, sendRows } from "../sheet";
 
 const person = (id: number) => ({
   person: { id, name: id === 1 ? "Ada Lovelace" : "Grace Hopper", city: id === 1 ? "London" : "New York", note: "", middle: null },
@@ -10,12 +11,10 @@ const person = (id: number) => ({
 async function runTwo(app: App, theme: "dark" | "light" = "dark") {
   await app.open({ theme });
   await app.page.getByText("Get person", { exact: true }).click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
-  await app.root.getByRole("button", { name: "Run 2 requests" }).click();
-  await expect(app.root.getByRole("button", { name: /run explorer/ })).toBeVisible();
-  await app.root.locator(".batch-results tbody tr").first().click();
-  await app.root.locator(".call-detail .tabs").getByRole("button", { name: "Response" }).click();
+  await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
+  await sendRows(app).click();
+  await ended(app);
+  await openAnswer(app, 1);
 }
 
 async function on(answer: Locator, value: Locator) {
@@ -23,7 +22,7 @@ async function on(answer: Locator, value: Locator) {
   await expect(answer).toHaveAttribute("aria-activedescendant", (await value.getAttribute("id"))!);
 }
 
-const column = (app: App, i: number) => app.root.locator(".batch-results tbody tr").locator(`td.capture-cell:nth-child(${5 + i})`);
+const column = async (app: App, i: number) => app.root.locator(`.rs-body .rs-row [data-col="${3 + i}"]`);
 
 for (const theme of ["dark", "light"] as const) {
   test(`a column by mouse and one by keyboard, ${theme}`, async ({ app, api }) => {
@@ -33,7 +32,7 @@ for (const theme of ["dark", "light"] as const) {
     // Capture both sizes before using picker-only elements so `--base` works.
     await app.shot(`answer-${theme}`);
     await app.page.setViewportSize({ width: 900, height: 600 });
-    await app.root.locator(".call-detail-body").scrollIntoViewIfNeeded();
+    await app.root.locator(".rs-panel").first().scrollIntoViewIfNeeded();
     await app.shot(`small-answer-${theme}`);
     await app.page.setViewportSize({ width: 1280, height: 820 });
     const answer = app.root.getByRole("listbox", { name: "Answer" });
@@ -45,8 +44,8 @@ for (const theme of ["dark", "light"] as const) {
     await city.click();
     await app.shot(`chosen-${theme}`);
     await app.root.getByRole("button", { name: "Make a column" }).click();
-    await expect(column(app, 0)).toHaveText(["London", "New York"]);
-    await expect(app.root.locator("th.capture-col")).toHaveText(["City"]);
+    await expect(await column(app, 0)).toHaveText(["London", "New York"]);
+    await expect(picks(app)).toHaveText(["City"]);
 
     await on(answer, city);
     for (let i = 0; i < 4; i++) await app.page.keyboard.press("ArrowDown");
@@ -58,8 +57,8 @@ for (const theme of ["dark", "light"] as const) {
     await expect(app.root.locator(".vp-said")).toContainText("Total, item 2");
     await app.page.keyboard.press("Enter");
     await on(answer, total);
-    await expect(column(app, 1)).toHaveText(["12", "12"]);
-    await expect(app.root.locator("th.capture-col")).toHaveText(["City", "Total, item 2"]);
+    await expect(await column(app, 1)).toHaveText(["12", "12"]);
+    await expect(picks(app)).toHaveText(["City", "Total, item 2"]);
     await app.shot(`columns-${theme}`);
 
     await app.page.keyboard.press("Enter");
@@ -83,15 +82,17 @@ for (const theme of ["dark", "light"] as const) {
     await app.shot(`small-hover-${theme}`);
     await app.page.keyboard.press("ArrowDown");
     await app.shot(`small-focus-${theme}`);
-    await app.root.locator(".batch-results .results-scroll").evaluate((el) => (el.scrollLeft = el.scrollWidth));
-    await expect(app.root.locator(".batch-results th.capture-col").last()).toBeInViewport({ ratio: 1 });
+    await grid(app).evaluate((el) => (el.scrollLeft = el.scrollWidth));
+    await expect(picks(app).last()).toBeInViewport({ ratio: 1 });
     await app.shot(`small-columns-${theme}`);
 
-    await app.root.getByRole("button", { name: /run explorer/ }).click();
+    await openReport(app);
     await expect(app.root.locator(".run-explorer th.capture-col")).toHaveText(["City", "Total, item 2"]);
     await expect(app.root.locator(".run-explorer tbody tr").first().locator("td.capture-cell")).toHaveText(["London", "12"]);
-    const rules = await app.stored<[string, { label: string; path: string }[]][]>("batch-captures");
-    expect(rules[0][1].map((r) => r.path)).toEqual(["$.person.city", "$.orders[1].total"]);
+    // The columns stay with the request.
+    await app.start();
+    await expect(picks(app)).toHaveText(["City", "Total, item 2"]);
+    await expect(await column(app, 1)).toHaveText(["12", "12"]);
   });
 }
 
@@ -134,16 +135,17 @@ test("a drag across values copies the text as shown and picks nothing", async ({
 });
 
 test("a 1 MB answer opens fast, scrolls, and copies as a whole", async ({ app, api }) => {
-  const rows = Array.from({ length: 14000 }, (_, i) => ({ id: i, name: `Person ${i}`, tags: ["a", "b"], active: i % 2 === 0, note: null }));
-  const big = { big: "9007199254740993", items: rows, long: "x".repeat(3000), wide: "漢".repeat(300) };
+  const items = Array.from({ length: 14000 }, (_, i) => ({ id: i, name: `Person ${i}`, tags: ["a", "b"], active: i % 2 === 0, note: null }));
+  const big = { big: "9007199254740993", items, long: "x".repeat(3000), wide: "漢".repeat(300) };
   const body = JSON.stringify(big).replace('"9007199254740993"', "9007199254740993");
   expect(body.length).toBeGreaterThan(1_000_000);
   api.on("GET /local/people/1", { body, headers: { "content-type": "application/json" } });
   api.on("GET /local/people/2", { body: "<p>not json</p>" });
   await app.page.setViewportSize({ width: 1280, height: 820 });
   await runTwo(app);
-  await app.root.locator(".batch-results tbody tr").nth(1).click();
-  const rowOne = app.root.locator(".batch-results tbody tr").filter({ has: app.page.locator("td:first-child", { hasText: /^1$/ }) });
+  await panel(app, 1).getByRole("button", { name: "Close row 1" }).click();
+  await openAnswer(app, 2);
+  const rowOne = row(app, 1).locator(".rs-status");
   await expect(app.root.locator(".vp-why")).toContainText("not JSON");
   await app.shot("not-json");
 
@@ -207,7 +209,7 @@ test("a 1 MB answer opens fast, scrolls, and copies as a whole", async ({ app, a
   await expect(answer.getByRole("option", { name: /^long:/ })).toHaveText(`"${"x".repeat(3000)}"`);
   expect(await clipped()).toBe(0);
   await app.root.getByRole("button", { name: "Make a column" }).click();
-  await expect(app.root.locator("th.capture-col")).toHaveText(["Long"]);
+  await expect(picks(app)).toHaveText(["Long"]);
 });
 
 test("Tools still picks a field from its sample tree", async ({ app, api }) => {

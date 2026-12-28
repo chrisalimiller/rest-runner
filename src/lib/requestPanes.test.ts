@@ -16,13 +16,3 @@ describe("Requests panes with one column hidden", () => {
     expect(rule(css, selector)).toContain("grid-template-rows: minmax(0, 1fr);");
   });
 });
-
-// In a short window the options and totals above the results use up the pane, so the pane scrolls instead of squeezing the list.
-it("keeps a readable height for batch results in a short window", () => {
-  const css = readFileSync("src/styles.css", "utf8");
-  const start = css.indexOf("@media (height < 760px)");
-  const block = start < 0 ? "" : css.slice(start, css.indexOf("\n}", start));
-  expect(block).toMatch(/\.batch\.wide \{\s*overflow-y: auto;/);
-  expect(block).toMatch(/\.batch\.wide \.batch-setup \{\s*flex: none;/);
-  expect(block).toMatch(/\.batch\.wide \.batch-results \{\s*min-height: 240px;/);
-});

@@ -151,6 +151,12 @@ function makeFixture(): { library: LibrarySlice; runs: RunSummary[] } {
 }
 
 describe("usedBy", () => {
+  it("lists runs over a CSV file, but not those of the request's own rows", () => {
+    const { library, runs } = makeFixture();
+    expect(usedBy(library, "r-echo", { csvRuns: runs.map((r) => ({ ...r, ofSheet: true as const })) }).csvRuns).toEqual([]);
+    expect(usedBy(library, "r-echo", { csvRuns: runs }).csvRuns).toHaveLength(1);
+  });
+
   it("finds direct cases, flow steps with takes and keeps, tool calls, and newest CSV runs across projects", () => {
     const { library, runs } = makeFixture();
     const res = usedBy(library, "r-echo", { csvRuns: runs });

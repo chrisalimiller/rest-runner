@@ -1,5 +1,6 @@
 import { collections, environments, expect, request, saved, test, type App } from "../check";
 import { csvRuns, everyStoredByte } from "../runs";
+import { addRows, ended, openAnswer, pickCells, sendRows } from "../sheet";
 
 const OLD = "tokmadeup7733qq";
 const local = { ...environments[0], vars: [...environments[0].vars, { id: "t", key: "token", value: OLD, enabled: true, secret: true }] };
@@ -24,19 +25,17 @@ for (const [how, change] of Object.entries(changes)) {
     await app.page.setViewportSize({ width: 1280, height: 820 });
     await app.open({ environments: [local], collections: [{ ...collections[0], items: [saved(request("get-person", "{{baseUrl}}/people/{{id}}", { name: "Get person" }))] }] });
     await app.page.getByText("Get person", { exact: true }).click();
-    await app.command("Run with CSV");
-    await app.root.locator(".batch input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
-    await app.root.getByRole("button", { name: "Run 2 requests" }).click();
-    await expect(app.root.getByRole("button", { name: /run explorer/ })).toBeVisible();
+    await addRows(app, { name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("id\n1\n2\n") });
+    await sendRows(app).click();
+    await ended(app);
     expect(await stored(app)).not.toContain(OLD);
 
     await app.root.getByRole("button", { name: "Edit environments" }).click();
     await change(app);
     await app.page.getByRole("dialog", { name: "Environments" }).getByRole("button", { name: "Done" }).click();
 
-    await app.root.locator(".batch-results tbody tr").first().click();
-    await app.root.locator(".call-detail .tabs").getByRole("button", { name: "Response" }).click();
-    const box = app.root.getByRole("listbox", { name: "Answer" });
+    await openAnswer(app, 1);
+      const box = app.root.getByRole("listbox", { name: "Answer" });
     // A name that is the old secret would be stored as the column's path.
     await box.locator(".vp-string", { hasText: "named by the secret" }).click();
     await expect.soft(app.root.locator(".vp-said")).toContainText("is a secret, so it cannot be a column");
@@ -47,7 +46,7 @@ for (const [how, change] of Object.entries(changes)) {
     await expect.poll(async () => (await csvRuns(app.page))[0].capture?.columns.length).toBe(3);
     expect((await csvRuns(app.page))[0].entries[0].captures?.[2]).toEqual({ status: "ok", value: "Leeds" });
     expect.soft(await stored(app)).not.toContain(OLD);
-    for (const row of [0, 1]) await expect.soft(app.root.locator(".batch-results tbody tr").nth(row).locator("td.capture-cell")).toHaveText(["Bearer ••••••", "••••••", "Leeds"]);
+    for (const n of [1, 2]) await expect.soft(pickCells(app, n)).toHaveText(["Bearer ••••••", "••••••", "Leeds"]);
     await app.shot(`secret-${how}`);
   });
 }

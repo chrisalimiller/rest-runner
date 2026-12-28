@@ -9,7 +9,7 @@ REST Runner is a desktop app (macOS and Windows) for sending REST requests, runn
 | [GraphQL](graphql.md) | The GraphQL body type: query and variables boxes, placeholders and CSV columns, errors in a 200 response counted as failures, import, script export, what is not supported |
 | [Paste a cURL command](curl-import.md) | Turn a `curl` command (Chrome/Edge Copy as cURL, API docs) into a request: where to paste, what is read, what is left out, how variables are matched |
 | [Projects, collections, examples and import/export](collections.md) | Grouping your work in projects, saving requests in folders, saved examples, moving data between computers |
-| [CSV batch runs and reports](batch-runs.md) | Run a request once per CSV row, export it as a Python or Bash script, the run explorer, HTML and CSV reports |
+| [Rows, runs and reports](batch-runs.md) | Send a request once for each row of a sheet, export it as a Python or Bash script, the run explorer, HTML and CSV reports |
 | [Testing](testing.md) | Test suites, cases, assertions, run modes, CSV data, test reports |
 | [Flows](flows.md) | Chaining test cases, suites and saved requests into one run, with branches and retries |
 | [Tools](tools.md) | Small lookup pages: type an ID, see the answers of several saved requests side by side. using and editing a tool, inputs and derived values, dashboard layout, charts and history trends, response reuse, Action buttons, privacy, sharing, export and import |

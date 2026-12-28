@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 interface Props {
   label: string;
@@ -23,6 +23,8 @@ export function PresetField({ label, value, onChange, presets, min, max, step, f
   // A non-empty text means the custom slot is the active one. It starts that way when the saved value is not a preset.
   const [text, setText] = useState(() => (presets.includes(value) ? "" : String(value)));
   const custom = text !== "";
+  // The name of the setting has spaces, which an id must not have.
+  const labelId = useId();
 
   const set = (v: number) => {
     setText(String(v));
@@ -31,8 +33,8 @@ export function PresetField({ label, value, onChange, presets, min, max, step, f
 
   return (
     <div className="preset-field">
-      <span id={`pf-${label}`}>{label}</span>
-      <span className="seg" role="group" aria-labelledby={`pf-${label}`}>
+      <span id={labelId}>{label}</span>
+      <span className="seg" role="group" aria-labelledby={labelId}>
         {presets.map((p) => (
           <button
             key={p}

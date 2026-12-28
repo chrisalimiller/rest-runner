@@ -7,6 +7,7 @@ import { ToastProvider } from "./components/shell/Toast";
 import { installStorageRedaction } from "./lib/redactStorage";
 import { startRunStore } from "./lib/runs/runStore";
 import { initSecretStore } from "./lib/secretStore";
+import { hasUnsavedSheets, startSheets } from "./lib/sheet/sheetStore";
 import { runSecretsMigration } from "./lib/secretsMigration";
 import { installAutocorrectOff } from "./lib/disableAutocorrect";
 import { initTheme } from "./lib/theme";
@@ -27,6 +28,9 @@ initTheme();
 initDensity();
 setupWindowChrome();
 showWindowWhenReady();
+window.addEventListener("beforeunload", (event) => {
+  if (hasUnsavedSheets()) event.preventDefault();
+});
 
 function render() {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
@@ -46,6 +50,5 @@ function render() {
 
 // Load secrets from the keychain first (bounded by an internal timeout) so the first render has them.
 // If that ever throws, the app still renders (without secrets) instead of showing a blank screen.
-void initSecretStore()
-  .catch(() => undefined)
-  .then(render);
+// Which requests are sheets is read beside it (it never rejects), so none first opens without its rows.
+void Promise.all([initSecretStore().catch(() => undefined), startSheets()]).then(render);

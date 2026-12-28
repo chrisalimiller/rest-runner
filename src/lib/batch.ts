@@ -28,6 +28,8 @@ export const DEFAULT_BATCH_OPTIONS: BatchOptions = {
 export interface BatchItemResult {
   /** 0-based position of the CSV data row. */
   index: number;
+  /** The row of a sheet, which keeps its id when rows are moved, added or deleted. */
+  rowId?: number;
   vars: Vars;
   outcome: SendOutcome;
   failed: boolean;
@@ -46,28 +48,12 @@ export interface BatchScripts {
   timeoutMs?: number;
 }
 
-interface BatchProgressCounts {
-  passed: number;
-  failed: number;
-  total: number;
-}
-
-/** Each segment is a share of the scheduled rows, including when a run stops early. */
-export function batchProgress({ passed, failed, total }: BatchProgressCounts) {
-  if (total === 0) return { passed: 0, failed: 0, completed: 0 };
-  return {
-    passed: (passed / total) * 100,
-    failed: (failed / total) * 100,
-    completed: Math.round(((passed + failed) / total) * 100),
-  };
-}
-
 export type BatchEnd = "completed" | "cancelled" | "stopped-on-failure";
 
 export type SendFn = (req: PreparedRequest, signal?: AbortSignal) => Promise<SendOutcome>;
 
 /** Leftover script variables give way to the row's own CSV columns; the row's scripts can still override them. */
-function withoutColumns(vars: Vars, row: Vars): Vars {
+export function withoutColumns(vars: Vars, row: Vars): Vars {
   const out: Vars = {};
   for (const [k, v] of Object.entries(vars)) if (!Object.prototype.hasOwnProperty.call(row, k)) out[k] = v;
   return out;
@@ -188,15 +174,4 @@ export function buildRerunInput(results: (Pick<BatchItemResult, "index" | "faile
     }
   }
   return input;
-}
-
-export function rerunLabel(count: number): string {
-  return `Re-run ${count} failed`;
-}
-
-/** Why the re-run action is unavailable, or null when it can be used. */
-export function rerunDisabledReason(count: number, running: boolean): string | null {
-  if (running) return "Wait for the run to end";
-  if (count === 0) return "No failed rows to re-run";
-  return null;
 }

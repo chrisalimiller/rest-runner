@@ -137,6 +137,10 @@ export interface HistoryEntry extends RunEnvironment {
   retention?: HistoryRetention;
   /** Why no response came back. */
   error?: string;
+  /** What was typed in your own row of a request with rows. These values won over the environment. */
+  inputs?: Record<string, string>;
+  /** Those of them whose value was not kept, by name. */
+  withheld?: string[];
   /** Recorded when preparation failed before sending the request. */
   notSent?: true;
   /** What the request's scripts did on this send. */

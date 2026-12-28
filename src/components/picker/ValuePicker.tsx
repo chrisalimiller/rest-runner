@@ -50,7 +50,8 @@ const cells = (text: string) => text.length + (text.match(/[\u1100-\uffff]/g)?.l
 function reveal(el: HTMLElement) {
   for (let pane = el.parentElement; pane; pane = pane.parentElement) {
     if (pane.scrollHeight <= pane.clientHeight || !/auto|scroll/.test(getComputedStyle(pane).overflowY)) continue;
-    const over = el.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom;
+    // Not to its outer edge: a scrollbar at the bottom would cover the element.
+    const over = el.getBoundingClientRect().bottom - (pane.getBoundingClientRect().top + pane.clientTop + pane.clientHeight);
     if (over > 0) pane.scrollTop += over;
   }
 }
@@ -118,6 +119,9 @@ const Chunk = memo(function Chunk({ lines, start, rich, active, chosen, opened, 
   );
 });
 
+/** How wide the lines are with this mask. */
+const widths = new WeakMap<readonly Line[], { mask: Props["mask"]; width: number }>();
+
 function Answer({ layout, use, mask, blocked, named }: Omit<Props, "answer"> & { layout: Extract<Layout, { ok: true }> }) {
   const { lines } = layout;
   const values = useMemo(() => lines.flatMap((line, i) => (isValue(line) ? [i] : [])), [lines]);
@@ -125,14 +129,16 @@ function Answer({ layout, use, mask, blocked, named }: Omit<Props, "answer"> & {
   const [active, setActive] = useState(() => values[0] ?? -1);
   const [chosen, setChosen] = useState(-1);
   const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set());
-  const width = useMemo(
-    () =>
-      lines.reduce((max, line, i) => {
-        const v = shown(line, opened.has(i), mask);
-        return Math.max(max, cells(mask(line.pre)) + cells(v.text) + cells(v.more) + 2);
-      }, 0),
-    [lines, opened, mask],
-  );
+  const width = useMemo(() => {
+    const known = widths.get(lines);
+    if (opened.size === 0 && known?.mask === mask) return known.width;
+    const width = lines.reduce((max, line, i) => {
+      const v = shown(line, opened.has(i), mask);
+      return Math.max(max, cells(mask(line.pre)) + cells(v.text) + cells(v.more) + 2);
+    }, 0);
+    if (opened.size === 0) widths.set(lines, { mask, width });
+    return width;
+  }, [lines, opened, mask]);
   const [added, setAdded] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
   const action = useRef<HTMLButtonElement>(null);
@@ -319,14 +325,31 @@ function Answer({ layout, use, mask, blocked, named }: Omit<Props, "answer"> & {
 }
 
 let layouts = 0;
+interface Made {
+  answer: Props["answer"];
+  layout: Layout;
+  id: number;
+}
+/** The answers laid out last. In a sheet they scroll out and in again, and one of 1 MB takes a while. */
+let recent: Made[] = [];
+const RECENT_CHARS = 12_000_000;
+
+function made(answer: Props["answer"]): Made {
+  const known = recent.find((m) => m.answer === answer);
+  const now = known ?? { answer, layout: layoutJson(answer), id: ++layouts };
+  let chars = 0;
+  recent = [now, ...recent.filter((m) => m !== now)].filter((m) => (chars += m.answer.body.length + 1000) <= RECENT_CHARS);
+  return now;
+}
 
 export function ValuePicker({ answer, ...rest }: Props) {
   const { body, bodyBase64, sizeBytes } = answer;
-  const made = useMemo(() => ({ layout: layoutJson({ body, bodyBase64, sizeBytes }), id: ++layouts }), [body, bodyBase64, sizeBytes]);
-  if (made.layout.ok) return <Answer key={made.id} layout={made.layout} {...rest} />;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const { layout, id } = useMemo(() => made(answer), [body, bodyBase64, sizeBytes]);
+  if (layout.ok) return <Answer key={id} layout={layout} {...rest} />;
   return (
     <div className="value-picker">
-      <p className="vp-why small muted">{made.layout.reason}</p>
+      <p className="vp-why small muted">{layout.reason}</p>
       {body !== "" && (
         <pre className="vp-scroll vp-plain" tabIndex={0} aria-label="Answer">
           {/* The inner span lets Chrome extend a selection drag. */}

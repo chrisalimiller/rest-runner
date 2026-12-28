@@ -3,6 +3,7 @@
 import type { Page } from "@playwright/test";
 import type { StoredListing, StoredPiece, StoredRun } from "../../src/lib/runs/record";
 import { assertion, expect, suite, test, testCase } from "../measure";
+import { addRows, ended, sendRows } from "../sheet";
 
 const TOTAL_RUNS = 43_000;
 
@@ -178,14 +179,13 @@ test("Point 7: moving through 50 rows with 10,000-row runs stays under 100 ms pe
   api.on("GET /local/people/1", { status: 200, json: { id: 1, name: "Ada" } });
   await app.open({ section: "requests" });
   await app.page.getByText("Get person", { exact: true }).first().click();
-  await app.command("Run with CSV");
-  await app.root.locator(".batch input[type=file]").setInputFiles({
+  await addRows(app, {
     name: "big.csv",
     mimeType: "text/csv",
     buffer: Buffer.from("id\n1"),
   });
-  await app.root.getByRole("button", { name: /^Run 1 request$/ }).click();
-  await expect(app.root.getByRole("button", { name: /^Run 1 request$/ })).toBeVisible({ timeout: 10_000 });
+  await sendRows(app).click();
+  await ended(app);
 
   // Seed 55 CSV runs, each with 10,000 rows in its piece!
   await app.page.evaluate(async () => {
