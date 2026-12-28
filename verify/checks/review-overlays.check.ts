@@ -27,8 +27,9 @@ test("Escape preserves overlay opening order through a page switch", async ({ ap
   await actions.click();
   await expect(menu).toBeVisible();
   await expect(settings).toBeVisible();
-  await app.goTo("Runs");
-  await app.goTo("Library");
+  await app.page.keyboard.press("Control+2");
+  await expect(app.root.getByRole("toolbar", { name: "Filter runs" })).toBeVisible();
+  await app.page.keyboard.press("Control+1");
   await expect(menu).toBeVisible();
   await app.page.keyboard.press("Escape");
   await expect(menu).toBeHidden();

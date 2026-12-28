@@ -99,17 +99,24 @@ async function deleteChunked(db: IDBDatabase, ids: readonly string[], keepPinned
     const tx = db.transaction(ALL_STORES, "readwrite");
     const committed = done(tx);
     const batch: string[] = [];
-    for (const id of chunk) {
-      if (!keepPinned) {
+    const remove = (id: string) => {
+      try {
         deleteRunIn(tx, id);
         batch.push(id);
+        return true;
+      } catch {
+        // Roll back earlier requests in this chunk and let the caller handle the rejected transaction.
+        tx.abort();
+        return false;
+      }
+    };
+    for (const id of chunk) {
+      if (!keepPinned) {
+        if (!remove(id)) break;
       } else {
         const req = tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>;
         req.onsuccess = () => {
-          if (req.result && !req.result.pinnedAt) {
-            deleteRunIn(tx, id);
-            batch.push(id);
-          }
+          if (req.result && !req.result.pinnedAt) remove(id);
         };
       }
     }
