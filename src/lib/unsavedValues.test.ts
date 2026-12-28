@@ -55,9 +55,55 @@ describe("values of columns that are not saved", () => {
     });
   });
 
-  it("masks a longer one anywhere, also beside a short one", () => {
+  it("masks a longer one anywhere, also beside a short one, keeping JSON valid", () => {
     expect(unsavedHider(["ab", "private-note"])!({ body: '{"a":"ab","b":"my private-note here","c":1234}' })).toEqual({ body: `{"a":"${M}","b":"my ${M} here","c":1234}` });
-    expect(unsavedHider(["7", "1234"])!({ body: '{"a":7,"c":1234}' })).toEqual({ body: `{"a":"${M}","c":${M}}` });
+    expect(unsavedHider(["7", "1234"])!({ body: '{"a":7,"c":1234,"d":12345}' })).toEqual({ body: `{"a":"${M}","c":"${M}","d":"${M}"}` });
+    expect(JSON.parse(body("true", '{"ok":true,"text":"true","other":false}'))).toEqual({ ok: M, text: M, other: false });
+    expect(JSON.parse(body("0x1", '{"n":1,"s":"0x1"}'))).toEqual({ n: 1, s: M });
+  });
+
+  it("masks short values in XML and multipart bodies without damaging ordinary prose", () => {
+    expect(body("ab", `<root><val>ab</val><item attr="ab" single='ab'>keep</item><p>ab is about</p></root>`)).toBe(
+      `<root><val>${M}</val><item attr="${M}" single='${M}'>keep</item><p>ab is about</p></root>`,
+    );
+    const mp = '--bound\r\nContent-Disposition: form-data; name="pin"\r\n\r\nab\r\n--bound\r\nContent-Disposition: form-data; name="note"\r\n\r\nab is ordinary\r\n--bound--';
+    expect(body("ab", mp)).toBe(`--bound\r\nContent-Disposition: form-data; name="pin"\r\n\r\n${M}\r\n--bound\r\nContent-Disposition: form-data; name="note"\r\n\r\nab is ordinary\r\n--bound--`);
+  });
+
+  it("masks Basic auth at any length, Bearer with spaces, and cookies with quotes", () => {
+    for (const v of ["1", "ab", "true", "1234", "secret-value-12345678", "☃"]) {
+      const basic = "Basic " + btoa(Array.from(new TextEncoder().encode(`user:${v}`), (b) => String.fromCharCode(b)).join(""));
+      expect(hide(v, { headers: [["Authorization", basic]] })).toEqual({ headers: [["Authorization", `Basic ${M}`]] });
+    }
+    expect(hide("a b", { headers: [["Authorization", "Bearer a b"]] })).toEqual({ headers: [["Authorization", `Bearer ${M}`]] });
+    expect(hide('a"b', { headers: [["Cookie", 'sid=xyz; note=a"b; other=1']] })).toEqual({ headers: [["Cookie", `sid=xyz; note=${M}; other=1`]] });
+  });
+
+  it("leaves capture ruleId and label alone while still masking scriptVars of any name", () => {
+    expect(hide("a", { captures: [{ ruleId: "a", label: "a", value: "a", status: "ok" }], scriptVars: { label: "a", status: "a" } })).toEqual({
+      captures: [{ ruleId: "a", label: "a", value: M, status: "ok" }],
+      scriptVars: { label: M, status: M },
+    });
+  });
+
+  it("keeps random JSON answers valid JSON after masking", () => {
+    let seed = 42;
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const pick = <T,>(arr: T[]) => arr[Math.floor(rand() * arr.length)];
+    const values = ["1", "a", "200", "true", "1234", 'x"y', "a/b", "a&b", "☃", "secret-long-value-9999"];
+    const gen = (depth: number): unknown => {
+      if (depth > 3) return pick([1, 200, 1234, 12345, true, false, null, "a", "true", "1234", 'x"y', "ordinary 1 200 true", "http://x.test/a/b?q=1&t=true"]);
+      const kind = Math.floor(rand() * 4);
+      if (kind === 0) return Array.from({ length: Math.floor(rand() * 4) }, () => gen(depth + 1));
+      if (kind === 1) return Object.fromEntries(Array.from({ length: Math.floor(rand() * 4) }, (_, i) => [`k${i}`, gen(depth + 1)]));
+      return gen(depth + 1);
+    };
+    for (let i = 0; i < 200; i++) {
+      const root = i % 2 === 0 ? { a: gen(1), b: gen(1) } : [gen(1), gen(1)];
+      const raw = JSON.stringify(root);
+      const masked = (unsavedHider([pick(values), pick(values)])!({ body: raw }) as { body: string }).body;
+      expect(() => JSON.parse(masked)).not.toThrow();
+    }
   });
 
   it("takes a long text in its stride", () => {
