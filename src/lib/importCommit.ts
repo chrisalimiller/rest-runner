@@ -8,7 +8,7 @@ import { relinkSettled, settleLinks } from "./library/links";
 import { isEmptyProject } from "./library/projects";
 import { reinsert } from "./listUndo";
 import { requireStoredWrites } from "./pendingWrites";
-import { holdSecrets, readKeychain } from "./secretStore";
+import { getEnvSecrets, holdSecrets, readKeychain, setSecrets } from "./secretStore";
 import type { LandedSheets } from "./sheet/sheetStore";
 import { requestFinder } from "./testing/caseRequest";
 import { deleteLookups, saveLookup } from "./tools/lookupStore";
@@ -113,6 +113,7 @@ async function writeImport(choices: readonly ImportChoice[]): Promise<CommittedI
   const certificatesBefore = loadCertificates();
   const outcome = computeImport(before, choices, openProjectOf(libraryStore.get()));
   if (!canImport(choices, outcome)) throw new Error("Resolve every name clash and check something to import.");
+  const orphaned = new Map(outcome.workspace.environments.filter((e) => !before.environments.some((x) => x.id === e.id)).map((e) => [e.id, getEnvSecrets(e.id)]));
   if (!writeWorkspace(outcome.workspace)) throw new Error("local storage is full");
   const landed = libraryStore.get();
   const environments = environmentsUndo(before.environments);
@@ -141,7 +142,12 @@ async function writeImport(choices: readonly ImportChoice[]): Promise<CommittedI
     const also = () => {
       if (!environments) return true;
       const now = loadEnvironments();
-      return replaceEnvironments(environments.revert(now), now);
+      const reverted = environments.revert(now);
+      if (!replaceEnvironments(reverted, now)) return false;
+      for (const [id, secrets] of orphaned) {
+        if (now.some((e) => e.id === id) && !reverted.some((e) => e.id === id)) setSecrets(id, secrets);
+      }
+      return true;
     };
     if (!libraryStore.update(revert, { also }).stored) return false;
     environments?.release();
