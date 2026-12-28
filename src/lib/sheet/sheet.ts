@@ -28,6 +28,8 @@ export interface SheetRow {
 
 export interface SheetHead {
   requestId: string;
+  /** Identifies one sheet instance; missing on heads created before this field existed. */
+  sheetId?: string;
   source: { fileName: string; csvId: string } | null;
   columns: readonly SheetColumn[];
   captures: readonly CaptureRule[];

@@ -2,6 +2,7 @@ import type { BatchOptions } from "../batch";
 import { loadRequestCaptures, type CaptureRule } from "../capture";
 import { COLLECTIONS_KEY, listRequests, locate, takeCopySource } from "../collections";
 import { isFull } from "../idb";
+import { newId } from "../ids";
 import { libraryStore } from "../library/libraryStore";
 import { knownSecrets, rememberSecrets, TABS_KEY } from "../redactStorage";
 import { hydrationEpoch, isHydrated, keychainAnswered, secretChanges, subscribe as onSecrets } from "../secretStore";
@@ -243,7 +244,7 @@ function track(id: string, read: () => Promise<Sheet | null>): Promise<Sheet | n
 }
 
 /** The first rows of a request come with the columns and options it used in Batch run. */
-const firstSheet = (id: string): Sheet => emptySheet(id, cleanOptions(load(OPTIONS_KEY, {}, isPlainObject)), loadRequestCaptures(id));
+const firstSheet = (id: string): Sheet => ({ ...emptySheet(id, cleanOptions(load(OPTIONS_KEY, {}, isPlainObject)), loadRequestCaptures(id)), sheetId: newId() });
 
 /** The rows to change, or why they cannot be. */
 function forEdit(id: string): Opened | string {
@@ -314,7 +315,7 @@ export function redoSheet(requestId: string): boolean {
 
 /** Gives request `to` a copy of the rows of `from`, also of the values that are only in memory. */
 export function copySheet(from: string, to: string): void {
-  const copy = (sheet: Sheet): Sheet => ({ ...sheet, requestId: to });
+  const copy = (sheet: Sheet): Sheet => ({ ...sheet, requestId: to, sheetId: newId() });
   const o = opened.get(from);
   if (o) return put(to, { sheet: o.sheet, stored: null, past: [], future: [], writing: null }, { sheet: copy(o.sheet) });
   claim(from);

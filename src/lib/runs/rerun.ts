@@ -389,7 +389,7 @@ export function planRerun(
             rows,
             indices,
             // The rows of a sheet show what this run says as well.
-            ...(rowIds.length === rows.length ? { rowIds, sink: sinkFor(def.id) } : {}),
+            ...(rowIds.length === rows.length ? { rowIds, ...(csvRun.sheetId ? { sheetId: csvRun.sheetId } : {}), sink: sinkFor(def.id) } : {}),
             ...(isFailedRerun ? { rerunOf: run.id } : {}),
             missing,
           },

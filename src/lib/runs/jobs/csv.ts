@@ -56,6 +56,8 @@ export interface CsvPlan {
   indices?: number[];
   /** The id of each row, when they are rows of a sheet. */
   rowIds?: readonly number[];
+  /** Identifies the sheet instance whose row ids are recorded. */
+  sheetId?: string;
   /** Sheet columns marked unsaved: never written to saved runs either. */
   unsavedColumns?: readonly string[];
   /** Gets each result as it comes. The run then keeps no answers itself: they leave memory once they are stored. */
@@ -151,6 +153,7 @@ export function csvJob(plan: CsvPlan, env: Environment | null, scriptVars: Vars)
         environmentName: environment.environmentName,
         rerunOf: plan.rerunOf,
         ofSheet: plan.rowIds !== undefined,
+        ...(plan.sheetId ? { sheetId: plan.sheetId } : {}),
         captureRules: plan.rules,
         captureSecrets: live.secrets,
       });

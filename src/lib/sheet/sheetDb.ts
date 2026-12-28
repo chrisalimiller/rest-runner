@@ -54,6 +54,7 @@ function cleanHead(x: unknown): SheetHead | null {
   const order = x.order.filter((id): id is RowId => Number.isSafeInteger(id) && id > 0);
   return {
     requestId: x.requestId,
+    ...(typeof x.sheetId === "string" && x.sheetId !== "" ? { sheetId: x.sheetId } : {}),
     source: isPlainObject(source) && typeof source.fileName === "string" && typeof source.csvId === "string" ? { fileName: source.fileName, csvId: source.csvId } : null,
     columns: cleanColumns(x.columns),
     captures: cleanCaptureRules(x.captures),
@@ -98,7 +99,7 @@ function headOf({ chunks: _chunks, ...head }: Sheet): SheetHead {
   return head;
 }
 
-const HEAD_FIELDS = ["source", "columns", "captures", "options", "order", "nextId"] as const satisfies (keyof SheetHead)[];
+const HEAD_FIELDS = ["sheetId", "source", "columns", "captures", "options", "order", "nextId"] as const satisfies (keyof SheetHead)[];
 
 /** The only writer of rows. `before`: what the database holds now, or null to write all of it. */
 export async function saveSheet(db: IDBDatabase, before: Sheet | null, sheet: Sheet): Promise<void> {

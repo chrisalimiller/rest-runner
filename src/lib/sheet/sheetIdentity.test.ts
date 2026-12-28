@@ -12,8 +12,9 @@ import { RUNS_DB } from "../runs/trim";
 import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
 import type { PreparedRequest, RequestDef, SendOutcome } from "../types";
 import { resetResultsForTests, resultsOf } from "./results";
-import { replaceRows, type Sheet } from "./sheet";
+import { replaceRows, setCell, type RowId, type Sheet } from "./sheet";
 import { SHEETS_DB } from "./sheetDb";
+import { toFileSheet } from "./sheetFile";
 import { sheetRun } from "./sheetRun";
 import { closeSheetsForTests, editSheet, landSheets, openSheet, sheetsSaved, startSheets } from "./sheetStore";
 
@@ -129,5 +130,41 @@ describe("sheet row identity across delete and reimport", () => {
     expect(cmp.compared).toBe(0);
     expect(cmp.changes.map((c) => c.kind).sort()).toEqual(["missing", "new"]);
     expect(cmp.warnings).toContain("The rows were replaced between these runs, so they are not matched.");
+  });
+
+  it("preserves valid comparisons across edits, legacy runs, and same-CSV reimport, and omits sheetId from file export", async () => {
+    editSheet("r", fill(["item"], [["alice"], ["bob"]], { fileName: "people.csv", csvId: "v1:people" }));
+    await sheetsSaved();
+    await restartSheets();
+    const sheet = (await openSheet("r"))!;
+    expect(sheet.sheetId).toBeTruthy();
+    expect(toFileSheet(sheet)).not.toHaveProperty("sheetId");
+
+    server.status = (p) => (p === "/bob" ? 500 : 200);
+    const firstId = await sendSheet("r");
+    const first = (await getRun(firstId))!;
+    expect(first.sheetId).toBe(sheet.sheetId);
+
+    editSheet("r", (s) => setCell(s, 2 as RowId, 0, "bobby"));
+    await sheetsSaved();
+    server.status = () => 200;
+    const editedId = await sendSheet("r");
+    const edited = (await getRun(editedId))!;
+    expect(edited.sheetId).toBe(sheet.sheetId);
+    const editedCmp = compareRuns(first, edited);
+    expect(editedCmp.compared).toBe(2);
+    expect(editedCmp.changes.map((c) => [c.key, c.kind])).toEqual([["2", "fix"]]);
+
+    // Legacy pre-fix run without sheetId: compares with another legacy run by rowId,
+    // but does NOT pair recycled rowIds with a newly recreated sheet that has a sheetId.
+    const legacyBase = { ...first, sheetId: undefined };
+    const legacyCur = { ...edited, sheetId: undefined };
+    expect(compareRuns(legacyBase, legacyCur).compared).toBe(2);
+    const otherSheetRun = { ...edited, sheetId: "new-sheet-after-eviction", csvId: "v1:orders" };
+    expect(compareRuns(legacyBase, otherSheetRun).compared).toBe(0);
+
+    // Same CSV identity on a recreated sheet falls back to row number without a mismatch warning.
+    const sameCsvRecreated = { ...first, id: "recreated", sheetId: "new-sheet-same-csv" };
+    expect(compareRuns(first, sameCsvRecreated)).toMatchObject({ compared: 2, changes: [], warnings: [] });
   });
 });
