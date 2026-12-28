@@ -9,16 +9,28 @@
       }
     }
   },
-  "judgment-prose": {
-    "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-haiku-5-5",
-      "options": {
-        "effort": "low"
+  "judgment-prose": [
+    {
+      "vendor": "anthropic",
+      "target": {
+        "providerInstanceId": "claudeAgent",
+        "model": "claude-haiku-5-5",
+        "options": {
+          "effort": "low"
+        }
+      }
+    },
+    {
+      "vendor": "openai",
+      "target": {
+        "providerInstanceId": "codex",
+        "model": "gpt-6-luna",
+        "options": {
+          "reasoningEffort": "low"
+        }
       }
     }
-  },
+  ],
   "implementation": [
     {
       "vendor": "anthropic",
@@ -275,96 +287,204 @@
       }
     }
   ],
-  "research": {
-    "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-haiku-5-5",
-      "options": {
-        "effort": "medium"
+  "research": [
+    {
+      "vendor": "anthropic",
+      "target": {
+        "providerInstanceId": "claudeAgent",
+        "model": "claude-haiku-5-5",
+        "options": {
+          "effort": "medium"
+        }
+      }
+    },
+    {
+      "vendor": "openai",
+      "target": {
+        "providerInstanceId": "codex",
+        "model": "gpt-6-luna",
+        "options": {
+          "reasoningEffort": "medium"
+        }
       }
     }
-  },
-  "runtime-forensics": {
-    "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-haiku-5-5",
-      "options": {
-        "effort": "medium"
+  ],
+  "runtime-forensics": [
+    {
+      "vendor": "anthropic",
+      "target": {
+        "providerInstanceId": "claudeAgent",
+        "model": "claude-haiku-5-5",
+        "options": {
+          "effort": "medium"
+        }
+      }
+    },
+    {
+      "vendor": "openai",
+      "target": {
+        "providerInstanceId": "codex",
+        "model": "gpt-6-luna",
+        "options": {
+          "reasoningEffort": "medium"
+        }
       }
     }
-  },
-  "trace-forensics": {
-    "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-haiku-5-5",
-      "options": {
-        "effort": "medium"
+  ],
+  "trace-forensics": [
+    {
+      "vendor": "anthropic",
+      "target": {
+        "providerInstanceId": "claudeAgent",
+        "model": "claude-haiku-5-5",
+        "options": {
+          "effort": "medium"
+        }
+      }
+    },
+    {
+      "vendor": "openai",
+      "target": {
+        "providerInstanceId": "codex",
+        "model": "gpt-6-luna",
+        "options": {
+          "reasoningEffort": "medium"
+        }
       }
     }
-  },
-  "transcript-analysis": {
-    "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-haiku-5-5",
-      "options": {
-        "effort": "medium"
+  ],
+  "transcript-analysis": [
+    {
+      "vendor": "anthropic",
+      "target": {
+        "providerInstanceId": "claudeAgent",
+        "model": "claude-haiku-5-5",
+        "options": {
+          "effort": "medium"
+        }
+      }
+    },
+    {
+      "vendor": "openai",
+      "target": {
+        "providerInstanceId": "codex",
+        "model": "gpt-6-luna",
+        "options": {
+          "reasoningEffort": "medium"
+        }
       }
     }
-  },
-  "architecture": {
-    "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-haiku-5-5",
-      "options": {
-        "effort": "medium"
+  ],
+  "architecture": [
+    {
+      "vendor": "anthropic",
+      "target": {
+        "providerInstanceId": "claudeAgent",
+        "model": "claude-haiku-5-5",
+        "options": {
+          "effort": "medium"
+        }
+      }
+    },
+    {
+      "vendor": "openai",
+      "target": {
+        "providerInstanceId": "codex",
+        "model": "gpt-6-luna",
+        "options": {
+          "reasoningEffort": "medium"
+        }
       }
     }
-  },
-  "watcher": {
-    "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-haiku-5-5",
-      "options": {
-        "effort": "medium"
+  ],
+  "watcher": [
+    {
+      "vendor": "anthropic",
+      "target": {
+        "providerInstanceId": "claudeAgent",
+        "model": "claude-haiku-5-5",
+        "options": {
+          "effort": "medium"
+        }
+      }
+    },
+    {
+      "vendor": "openai",
+      "target": {
+        "providerInstanceId": "codex",
+        "model": "gpt-6-luna",
+        "options": {
+          "reasoningEffort": "medium"
+        }
       }
     }
-  },
-  "verification": {
-    "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-haiku-5-5",
-      "options": {
-        "effort": "medium"
+  ],
+  "verification": [
+    {
+      "vendor": "anthropic",
+      "target": {
+        "providerInstanceId": "claudeAgent",
+        "model": "claude-haiku-5-5",
+        "options": {
+          "effort": "medium"
+        }
+      }
+    },
+    {
+      "vendor": "openai",
+      "target": {
+        "providerInstanceId": "codex",
+        "model": "gpt-6-luna",
+        "options": {
+          "reasoningEffort": "medium"
+        }
       }
     }
-  },
-  "swarm-verify": {
-    "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-haiku-5-5",
-      "options": {
-        "effort": "medium"
+  ],
+  "swarm-verify": [
+    {
+      "vendor": "anthropic",
+      "target": {
+        "providerInstanceId": "claudeAgent",
+        "model": "claude-haiku-5-5",
+        "options": {
+          "effort": "medium"
+        }
+      }
+    },
+    {
+      "vendor": "openai",
+      "target": {
+        "providerInstanceId": "codex",
+        "model": "gpt-6-luna",
+        "options": {
+          "reasoningEffort": "medium"
+        }
       }
     }
-  },
-  "swarm-research": {
-    "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-haiku-5-5",
-      "options": {
-        "effort": "medium"
+  ],
+  "swarm-research": [
+    {
+      "vendor": "anthropic",
+      "target": {
+        "providerInstanceId": "claudeAgent",
+        "model": "claude-haiku-5-5",
+        "options": {
+          "effort": "medium"
+        }
+      }
+    },
+    {
+      "vendor": "openai",
+      "target": {
+        "providerInstanceId": "codex",
+        "model": "gpt-6-luna",
+        "options": {
+          "reasoningEffort": "medium"
+        }
       }
     }
-  },
+  ],
   "review": [
     {
       "vendor": "anthropic",
@@ -387,16 +507,28 @@
       }
     }
   ],
-  "no-comments": {
-    "vendor": "anthropic",
-    "target": {
-      "providerInstanceId": "claudeAgent",
-      "model": "claude-haiku-5-5",
-      "options": {
-        "effort": "medium"
+  "no-comments": [
+    {
+      "vendor": "anthropic",
+      "target": {
+        "providerInstanceId": "claudeAgent",
+        "model": "claude-haiku-5-5",
+        "options": {
+          "effort": "medium"
+        }
+      }
+    },
+    {
+      "vendor": "openai",
+      "target": {
+        "providerInstanceId": "codex",
+        "model": "gpt-6-luna",
+        "options": {
+          "reasoningEffort": "medium"
+        }
       }
     }
-  },
+  ],
   "interrogate": [
     {
       "vendor": "anthropic",
