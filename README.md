@@ -75,7 +75,7 @@ Builds are not signed with a paid certificate yet:
 
 The beta does not update itself: install a newer beta build by hand. The rest of this section is about REST Runner.
 
-Updating is manual and never automatic. Click the gear button in the top bar (Settings), open **About & updates** and press **Check for updates**; **Download and install** installs the newer release and restarts the app, and your saved data stays. Updates work in installed builds only, and versions before v0.3.0 need one manual install first. Details: [Updating](docs/getting-started.md#updating-rest-runner).
+In REST Runner 0.3.10, open Settings using the info button in the top bar. In **About & updates**, press **Check for updates**. **Download and install** installs the newer release and restarts the app with your saved data. Updates work in installed builds only, and versions before v0.3.0 need one manual install first. Details: [Updating](docs/getting-started.md#updating-rest-runner).
 
 ## Build from source
 
