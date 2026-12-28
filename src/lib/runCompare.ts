@@ -191,12 +191,13 @@ const sameValues = (a: RunEntry["vars"], b: RunEntry["vars"]) => {
   return names.length === Object.keys(b).length && names.every((n) => a[n] === b[n]);
 };
 
+const CROSS_SHEET = "These runs used different sheet instances. Their row identities are not shared, so rows are matched by row number even though the CSV data matches.";
 const REPLACED = "The rows were replaced between these runs, so they are not matched.";
 const editedWarning = (count: number) => `${count} ${count === 1 ? "row has" : "rows have"} other values than in the earlier run, so differences may come from those.`;
 
 /** Compares two saved runs row by row. `base` is the reference run. */
 export function compareRuns(base: Run, current: Run): Comparison {
-  const { byId, pairs, edited, replaced } = pairRows(base, current);
+  const { byId, sameSheet, pairs, edited, replaced } = pairRows(base, current);
   const changes: RowChange[] = [];
   let compared = 0;
   for (const { key, base: b, current: c } of pairs) {
@@ -231,6 +232,7 @@ export function compareRuns(base: Run, current: Run): Comparison {
   } else if (base.csvId !== current.csvId) {
     warnings.push(`The runs used different CSV data${names}. ${byRow}`);
   }
+  if (!byId && !sameSheet && base.csvId && base.csvId === current.csvId) warnings.push(CROSS_SHEET);
   const differentRowCounts = base.totalRows !== current.totalRows || bs.completed !== cs.completed;
   if (differentRowCounts || bs.sent !== cs.sent) {
     warnings.push(
@@ -614,6 +616,7 @@ export function compareAnyRuns(base: SavedRun, current: SavedRun): GenericCompar
     } else if (bRun.csvId !== cRun.csvId) {
       warnings.push(`The runs used different CSV data${names}. ${byRow}`);
     }
+    if (rows && !rows.byId && !rows.sameSheet && bRun.csvId && bRun.csvId === cRun.csvId) warnings.push(CROSS_SHEET);
     if (bRun.method !== cRun.method || bRun.urlTemplate !== cRun.urlTemplate) {
       warnings.push("The runs were made with different request URLs or methods, so differences may come from the request itself.");
     }

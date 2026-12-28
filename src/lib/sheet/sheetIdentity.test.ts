@@ -163,8 +163,16 @@ describe("sheet row identity across delete and reimport", () => {
     const otherSheetRun = { ...edited, sheetId: "new-sheet-after-eviction", csvId: "v1:orders" };
     expect(compareRuns(legacyBase, otherSheetRun).compared).toBe(0);
 
-    // Same CSV identity on a recreated sheet falls back to row number without a mismatch warning.
+    // Same CSV identity on a recreated sheet falls back to row number, with a warning.
     const sameCsvRecreated = { ...first, id: "recreated", sheetId: "new-sheet-same-csv" };
-    expect(compareRuns(first, sameCsvRecreated)).toMatchObject({ compared: 2, changes: [], warnings: [] });
+    const warning = "These runs used different sheet instances. Their row identities are not shared, so rows are matched by row number even though the CSV data matches.";
+    expect(compareRuns(first, sameCsvRecreated)).toMatchObject({ compared: 2, changes: [], warnings: [warning] });
+    const saved = (await readRun(firstId))!;
+    if (saved.head.kind !== "csv") throw new Error("Expected CSV run");
+    const recreated = { ...saved, head: { ...saved.head, run: { ...saved.head.run, sheetId: "new-sheet-same-csv", urlTemplate: "https://other.test/{{item}}" } } };
+    const compared = compareAnyRuns(saved, recreated);
+    expect(compared.compared).toBe(2);
+    expect(compared.warnings).toContain(warning);
+    expect(compared.warnings).toContain("The runs were made with different request URLs or methods, so differences may come from the request itself.");
   });
 });
