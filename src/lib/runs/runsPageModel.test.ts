@@ -465,7 +465,7 @@ async function checkRerun(kind: RunKind, mode: string, n: number) {
     (mode === "missing dependency" && (kind === "flow" || kind === "lookup")) ||
     // What a row had is never taken from the environment, also when it has a value of that name.
     (kind === "csv" && withhold && mode !== "partial") ||
-    (mode === "missing value" && kind === "lookup");
+    (kind === "lookup" && withhold);
   // Each enabled job runs through preparation, scripts/engine and history, with only the HTTP transport replaced.
   const send = async (action: Pick<RerunAction, "buildJob" | "askWhat" | "label">, expected: string[]) => {
     wire.sent = [];
@@ -500,7 +500,7 @@ async function checkRerun(kind: RunKind, mode: string, n: number) {
       await send(plan.secondary!, paths);
     }
   } else {
-    await send({ ...plan, buildJob: plan.buildJob! }, [kind === "lookup" ? base + (withhold ? "/restored" : "/saved") : base]);
+    await send({ ...plan, buildJob: plan.buildJob! }, [kind === "lookup" ? base + "/saved" : base]);
   }
 }
 
