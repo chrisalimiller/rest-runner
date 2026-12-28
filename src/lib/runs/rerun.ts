@@ -104,7 +104,12 @@ function resolveRunEnvironment(
 const noValueReason = (names: string[]) =>
   `${names.map((name) => `{{${name}}}`).join(", ")} ${names.length === 1 ? "has" : "have"} no value in this environment.`;
 
-const lostInputs = (names: string[]) =>
+function lostInputNames(inputs: Vars, withheld: readonly string[] = []): string[] {
+  const masked = Object.entries(inputs).filter(([, value]) => containsMask(value)).map(([name]) => name);
+  return [...new Set([...withheld, ...masked])];
+}
+
+const lostRowInputs = (names: string[]) =>
   names.length === 1
     ? `The value of ${names[0]} in your own row was not kept (it was a secret, or its column is not saved). Type it again in the sheet and send it there.`
     : `The values of ${names.join(", ")} in your own row were not kept (they were secrets, or their columns are not saved). Type them again in the sheet and send them there.`;
@@ -188,30 +193,16 @@ export function planRerun(
     const env = resolvedEnv.environment;
     const { envVars, masked, jobEnv } = rerunEnvironment(env);
 
-    const inputs: Record<string, string> = {};
-    const withheld = new Set(record.withheld ?? []);
-    const missingInputs: string[] = [];
-    for (const [key, val] of Object.entries(record.inputs)) {
-      if (withheld.has(key) || val.includes(SECRET_MASK)) {
-        if (Object.hasOwn(envVars, key)) inputs[key] = envVars[key];
-        else missingInputs.push(key);
-      } else {
-        inputs[key] = val;
-      }
-    }
-    for (const key of withheld) {
-      if (!(key in record.inputs)) {
-        if (Object.hasOwn(envVars, key)) inputs[key] = envVars[key];
-        else missingInputs.push(key);
-      }
-    }
-    if (missingInputs.length > 0) {
+    const lost = lostInputNames(record.inputs, record.withheld);
+    if (lost.length > 0) {
       return disabledPlan(
         "Look up again",
         "Look up",
         targetName,
         env,
-        `Input ${missingInputs.map((k) => `"${k}"`).join(", ")} was not kept (it held a secret) and is not in the environment.`,
+        lost.length === 1
+          ? `The value of ${lost[0]} in this lookup was not kept (it was a secret). Type it again in the tool and look up there.`
+          : `The values of ${lost.join(", ")} in this lookup were not kept (they were secrets). Type them again in the tool and look up there.`,
       );
     }
 
@@ -254,7 +245,7 @@ export function planRerun(
             findRequest,
             record: recordMetrics,
           },
-          inputs,
+          record.inputs,
         );
       },
     };
@@ -284,8 +275,8 @@ export function planRerun(
       const now = sendValues(envVars, masked);
       // What was typed in your own row won over the environment then, so its value never comes from there now.
       const { inputs = {}, withheld = [] } = head.entry;
-      const lost = [...new Set([...withheld, ...Object.entries(inputs).filter((pair) => containsMask(pair)).map(([name]) => name)])];
-      if (lost.length) return disabledPlan("Send again", "Send", targetName, env, lostInputs(lost));
+      const lost = lostInputNames(inputs, withheld);
+      if (lost.length) return disabledPlan("Send again", "Send", targetName, env, lostRowInputs(lost));
       const values: Vars = { ...now.values, ...inputs };
       const unset = unresolvedPlaceholders(def, values).filter((name) => (now.masked.has(name) && !Object.hasOwn(inputs, name)) || !def.preScript?.trim());
       if (unset.length) return disabledPlan("Send again", "Send", targetName, env, noValueReason(unset));
@@ -330,8 +321,7 @@ export function planRerun(
           // The row's own value won over the environment when it was sent, so one that was not kept never comes from there.
           const lost = new Set([
             ...columns.filter((name) => !Object.hasOwn(e.vars, name)),
-            ...(e.withheld ?? []),
-            ...Object.entries(e.vars).filter((pair) => containsMask(pair)).map(([name]) => name),
+            ...lostInputNames(e.vars, e.withheld),
           ]);
           if (lost.size > 0) blocked.push({ rowNumber: e.index + 1, columns: [...lost] });
           else usable.push({ index: e.index, rowId: e.rowId, row: { ...e.vars } });

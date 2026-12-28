@@ -459,11 +459,29 @@ describe("rerun.ts", () => {
     expect(plan.env?.isProduction).toBe(true);
   });
 
-  it("refuses a lookup with a withheld input not present in the environment", () => {
+  it("names the withheld lookup input and tells the user to type it in the tool", () => {
     const lookup = makeLookupRun("l1", true, T1, env, ["token"]);
     const plan = planRerun(lookup, emptyLib(), [sampleEnv], sampleEnv.id);
     expect(plan.canRun).toBe(false);
-    expect(plan.disabledReason).toContain("token");
+    expect(plan.disabledReason).toBe("The value of token in this lookup was not kept (it was a secret). Type it again in the tool and look up there.");
+  });
+
+  it("never fills withheld or masked lookup inputs from the environment", () => {
+    const lookup = makeLookupRun("l1", true, T1, env, ["token"]);
+    if (lookup.head.kind !== "lookup") throw new Error("Expected a lookup");
+    lookup.head.run.inputs.subscriber = SECRET_MASK;
+    const withInputs = {
+      ...sampleEnv,
+      vars: [
+        ...sampleEnv.vars,
+        { id: "token", key: "token", value: "default-token", enabled: true },
+        { id: "subscriber", key: "subscriber", value: "default-subscriber", enabled: true },
+      ],
+    };
+    const plan = planRerun(lookup, emptyLib(), [withInputs], sampleEnv.id);
+    expect(plan.canRun).toBe(false);
+    expect(plan.buildJob).toBeUndefined();
+    expect(plan.disabledReason).toBe("The values of token, subscriber in this lookup were not kept (they were secrets). Type them again in the tool and look up there.");
   });
 
   it("Point 4: Look up again does not overwrite what the user typed in Tools when building the job", () => {
