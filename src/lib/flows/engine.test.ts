@@ -487,6 +487,30 @@ describe("Parallel and Join", () => {
     return { promise, resolve };
   }
 
+  it.each([
+    ["restores an explicitly written initial value", 'rr.vars.set("shared", "before");', { shared: "before", added: "yes" }],
+    ["honors an explicit unset of an initially absent value", 'rr.vars.unset("added");', { shared: "changed" }],
+  ])("%s in the last finishing branch", async (_label, script, expected) => {
+    const release = deferred();
+    const firstDone = deferred();
+    const send: SendFn = async (req) => {
+      if (req.url.endsWith("/b")) await release.promise;
+      return { ok: true, request: req, sentAt: new Date().toISOString(), response: { status: 200, statusText: "", headers: [], body: "", sizeBytes: 0, durationMs: 0 } };
+    };
+    const initial = node("set-var", { name: "shared", value: "before" });
+    const reqA = savedRequest("A", "https://{{host}}/a", { preScript: 'rr.vars.set("shared", "changed"); rr.vars.set("added", "yes");' });
+    const reqB = savedRequest("B", "https://{{host}}/b", { preScript: script });
+    const par = node("parallel");
+    const join = node("join");
+    const a = runRequestNode(reqA);
+    const b = runRequestNode(reqB);
+    const flow = flowOf([initial, par, a, b, join], [[initial, "next", par], [par, "branches", a], [par, "branches", b], [a, "passed", join], [b, "passed", join]]);
+    const run = runFlow(flow, { ...ctxOf(send, [], [reqA, reqB]), onStep: (step) => { if (step.nodeId === a.id) firstDone.resolve(); } });
+    await firstDone.promise;
+    release.resolve();
+    expect((await run).vars).toEqual(expected);
+  });
+
   it("preserves a branch's update and unset of pre-existing variables when another branch finishes later without touching them", async () => {
     const releaseB = deferred();
     const sent: string[] = [];
