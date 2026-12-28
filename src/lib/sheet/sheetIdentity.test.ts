@@ -1,0 +1,133 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { remove, type Collection } from "../collections";
+import { newRequest } from "../defaults";
+import { libraryStore } from "../library/libraryStore";
+import { compareAnyRuns, compareRuns } from "../runCompare";
+import { getRun } from "../runStore";
+import { csvItem, type CsvView } from "../runs/jobs/csv";
+import { resetRunsForTests, watch } from "../runs/registry";
+import { closeRunsForTests, readRun } from "../runs/runStore";
+import { startRun } from "../runs/startRun";
+import { RUNS_DB } from "../runs/trim";
+import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
+import type { PreparedRequest, RequestDef, SendOutcome } from "../types";
+import { resetResultsForTests, resultsOf } from "./results";
+import { replaceRows, type Sheet } from "./sheet";
+import { SHEETS_DB } from "./sheetDb";
+import { sheetRun } from "./sheetRun";
+import { closeSheetsForTests, editSheet, landSheets, openSheet, sheetsSaved, startSheets } from "./sheetStore";
+
+const server = vi.hoisted(() => ({ status: (_path: string): number => 200 }));
+vi.mock("../http", async (original) => ({
+  ...(await original<object>()),
+  sendRequest: async (request: PreparedRequest): Promise<SendOutcome> => {
+    const sentAt = "2026-01-01T00:00:00.000Z";
+    const status = server.status(decodeURIComponent(new URL(request.url).pathname));
+    const body = JSON.stringify({ ok: status < 400 });
+    return { ok: true, request, sentAt, response: { status, statusText: "", headers: [["content-type", "application/json"]], body, sizeBytes: body.length, durationMs: 1 } };
+  },
+}));
+
+const DAY = 24 * 60 * 60_000;
+const data = new Map<string, string>();
+const reqDef = (id: string, name = "People"): RequestDef => ({ ...newRequest(), id, name, url: `https://api.test/{{item}}` });
+const setLibrary = (...ids: string[]) => {
+  const items = ids.map((i) => ({ kind: "request" as const, id: i, request: reqDef(i), examples: [] }));
+  libraryStore.update((now) => ({ ...now, collections: [{ id: "c", name: "C", items }] as Collection[] }));
+};
+const fill = (columns: string[], rows: string[][], source: { fileName: string; csvId: string } | null) => (now: Sheet) => replaceRows(now, { columns, rows, source });
+const view = (id: string) => watch(csvItem(id))!.view as CsvView;
+async function sendSheet(id: string): Promise<string> {
+  const sheet = (await openSheet(id))!;
+  const { job } = sheetRun(sheet, "all", resultsOf(id), { def: reqDef(id), env: null, scriptVars: {} });
+  startRun(job!, { ask: false });
+  return vi.waitFor(() => view(id).savedRunId ?? expect.fail(view(id).saveError ?? "not saved yet"), { timeout: 4000 });
+}
+const restartSheets = async () => {
+  await closeSheetsForTests();
+  await startSheets();
+};
+
+beforeAll(installFakeIndexedDb);
+beforeEach(async () => {
+  data.clear();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) });
+  data.set("rest-runner.tabs", "{}");
+  server.status = () => 200;
+  setLibrary("r");
+  await startSheets();
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await sheetsSaved();
+  await closeSheetsForTests();
+  resetRunsForTests();
+  resetResultsForTests();
+  await closeRunsForTests();
+  await new Promise((resolve) => (indexedDB.deleteDatabase(SHEETS_DB).onsuccess = resolve));
+  await new Promise((resolve) => (indexedDB.deleteDatabase(RUNS_DB).onsuccess = resolve));
+});
+
+describe("sheet row identity across delete and reimport", () => {
+  it("does not pair unrelated rows after permanent delete, 30-day eviction, and reimport with the same request id", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = Date.now();
+
+    editSheet("r", fill(["item"], [["alice"], ["bob"]], { fileName: "people.csv", csvId: "v1:people" }));
+    await sheetsSaved();
+    server.status = () => 200;
+    const oldRunId = await sendSheet("r");
+    const oldRun = (await getRun(oldRunId))!;
+    const oldSaved = (await readRun(oldRunId))!;
+    expect(oldRun.entries.map((e) => e.rowId)).toEqual([1, 2]);
+
+    // Permanently delete the request and let its 30-day sheet retention expire.
+    libraryStore.update((now) => ({ ...now, collections: remove(now.collections, "r") }));
+    await restartSheets();
+    vi.setSystemTime(start + 31 * DAY);
+    await restartSheets();
+
+    // Reimport the same request id with completely unrelated rows.
+    setLibrary("r");
+    const landed = await landSheets(new Map([["r", fill(["item"], [["order-100"], ["order-200"]], { fileName: "orders.csv", csvId: "v1:orders" })]]));
+    expect(await landed.stored).toBe(true);
+    server.status = () => 500;
+    const newRunId = await sendSheet("r");
+    const newRun = (await getRun(newRunId))!;
+    const newSaved = (await readRun(newRunId))!;
+
+    const cmp = compareRuns(oldRun, newRun);
+    expect(cmp.compared).toBe(0);
+    expect(cmp.changes.filter((c) => c.kind === "missing")).toHaveLength(2);
+    expect(cmp.changes.filter((c) => c.kind === "new")).toHaveLength(2);
+    expect(cmp.warnings).toContain("The rows were replaced between these runs, so they are not matched.");
+
+    const any = compareAnyRuns(oldSaved, newSaved);
+    expect(any.compared).toBe(0);
+    expect(any.changes.filter((c) => c.kind === "missing")).toHaveLength(2);
+    expect(any.changes.filter((c) => c.kind === "new")).toHaveLength(2);
+    expect(any.warnings).toContain("The rows were replaced between these runs, so they are not matched.");
+  });
+
+  it("does not pair unrelated rows after import Undo removes a brand-new sheet and new rows are added later", async () => {
+    const landed = await landSheets(new Map([["r", fill(["item"], [["alice"]], { fileName: "people.csv", csvId: "v1:people" })]]));
+    expect(await landed.stored).toBe(true);
+    server.status = () => 200;
+    const oldRunId = await sendSheet("r");
+
+    landed.undo(() => false);
+    await sheetsSaved();
+    await restartSheets();
+
+    const again = await landSheets(new Map([["r", fill(["item"], [["order-100"]], { fileName: "orders.csv", csvId: "v1:orders" })]]));
+    expect(await again.stored).toBe(true);
+    server.status = () => 500;
+    const newRunId = await sendSheet("r");
+
+    const cmp = compareRuns((await getRun(oldRunId))!, (await getRun(newRunId))!);
+    expect(cmp.compared).toBe(0);
+    expect(cmp.changes.map((c) => c.kind).sort()).toEqual(["missing", "new"]);
+    expect(cmp.warnings).toContain("The rows were replaced between these runs, so they are not matched.");
+  });
+});
