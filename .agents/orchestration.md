@@ -1,21 +1,21 @@
-# Orchestration (pstack + Orca)
+# Orchestration (pstack + T3 Code)
 
 ## Start
 1. Read `$PSTACK_HOME/poteto-mode/SKILL.md` in full, including Principles, and follow it. Where it conflicts with this file, this file wins.
 2. Run the wiki session start (below), which is pstack's **Session pickup**: the handoff is authoritative, so don't redo finished work.
 3. Restate the goal and the smallest change that meets it. Route the task to a pstack playbook in `$PSTACK_HOME/poteto-mode/playbooks/` (Feature, Bug fix, Investigation, Refactoring, Prototype, Perf issue, Multi-phase plan, and the rest). Use **figure-it-out** if none fits. Copy the playbook's steps into your todo list.
-4. Read `.agents/model-routing.json`. Keep the current lead thread when `orchestrator` is null. For an explicit lead selection, start the lead with the configured agent, model, and effort before kickoff. If the active thread differs, surface the mismatch before starting work. The routing file cannot switch an active thread.
-5. Before the first delegation, load the live guide with `orca skills get orchestration` (once per session) and follow it for general mechanics. Then run `orca status --environment local`, `orca agent installed --environment local`, and `orca agent models --agent <id> --json --environment local` for each agent in the selected routes. Check each selected model and effort against that catalog. If a selected agent, model, or effort is unavailable, name the scenario and ask for a replacement.
+4. Read `.agents/model-routing.json`. Keep the current lead thread when `orchestrator` is null. For an explicit lead selection, use the configured model and effort in the T3 thread picker before kickoff. If the active thread differs, surface the mismatch before starting work. The routing file cannot switch an active thread.
+5. Call T3 `orchestrator_capabilities` once before the first delegation. Validate selected targets and option values against that environment’s catalog. Use model search for an exact ID missing from the short list. If a selected target or setting is unavailable, name the scenario and ask for a replacement.
 
-## Orca overrides to pstack and the Orca guide
+## T3 overrides to pstack
 
 ### Spawning
-- Use Orca supervised workers for pstack model-routed subagents. The selected entry's `agent`, `model`, and `effort` map to `--agent`, `--model`, and `--effort`. The entry's `vendor` is metadata for judge selection and stays outside the command. Placement follows the role's isolation in AGENTS.md (see Worktrees and integration).
-- The committed routing is the user's standing choice of model, so always pass `--model`, even though the Orca guide adds it only when the user names one. A model or effort the user names for a session overrides the file for that session; don't edit the file.
-- Use the scenario that matches the step being delegated. This mapping overrides pstack model defaults, global `pstack-models.md`, and the Fable exception. Retry and re-review use the same scenario. Apply the selected effort exactly. An entry without `effort` uses the provider default: omit `--effort`. `--effort` requires `--model`.
-- `implementer-tester-alternates` lists targets the lead may use instead of the route's own entry when the role is implementer or tester. The route's entry stays the default. Record the pick and the reason in the trail. A fix round goes back to the route's entry if the alternate's work failed review.
+- Use T3 `delegate_task` for pstack model-routed subagents. Pass the selected entry's `target` object directly, plus the role, isolation, and inherited runtime mode from AGENTS.md. The entry's `vendor` is metadata for judge selection and stays outside the tool call.
+- Use the scenario that matches the step being delegated. This mapping overrides pstack model defaults, global `pstack-models.md`, and the Fable exception. Retry and re-review use the same scenario. Apply the selected effort exactly. An empty `options` object uses the provider default. For Codex use `reasoningEffort`, for Claude Code use `effort`, and for Antigravity use `thought_level` when exposed by the model. Match the provider's exact option key and value.
+- Rotate through the implementation targets in order across all implementer scenarios. Keep a separate rotation for PR review and another for large-blast-radius verification. Start each rotation at its first entry and advance on each dispatch, including retries and re-reviews. Record the selected target in the trail and resume from the last dispatch when picking up the same task. Panel pools follow the panel rules below.
+- Rotate between Haiku and Luna in the order listed in the routing file. Keep separate rotations for all researcher scenarios that list the pair, routine verification (including swarm verification), and judgment prose. Judgment prose uses its own rotation even though it delegates to the researcher role. The same dispatch and trail rules apply.
 - Routing selects targets for delegation authorized by the current task and playbook. Lead-owned steps such as picking up the session, opening a PR, babysitting, shipping, pausing, and worktree cleanup stay with the lead. In mixed workflows, route implementation, verification, and review separately as each step arises.
-- For Arena and Eval judging, pick the first configured vendor different from the lead model's vendor. Identify the lead model's vendor from the actual model, including when `orchestrator` is null. For a Claude model hosted by Antigravity, the vendor is Anthropic. If the lead vendor is unknown or the pool has no eligible seat, report that the cross-judge could not run and follow the playbook's handling for a missing judge.
+- For Arena and Eval judging, use the configured judge even when it shares the lead's vendor. Give the judge an independent brief and follow the playbook's blinding rules.
 
 ### Scenario routing
 | Route | Role file | When to use |
@@ -25,19 +25,18 @@
 | `research` | researcher | Investigation, bug diagnosis, how/why, and other read-only delegates. |
 | `runtime-forensics`, `trace-forensics`, `transcript-analysis` | researcher | Use the matching route for artifact or transcript analysis. |
 | `architecture`, `watcher` | researcher | Design input or event checks when the selected playbook calls for a delegate. |
-| `verification` | tester | Standalone verification, including a single post-fix verifier. Use the same target if eval explicitly delegates dispatch, with a read-only brief. |
+| `verification`, `swarm-verify` | tester | Use for routine verification, including scoped bug fixes and simple features. Use a read-only brief if eval explicitly delegates dispatch. |
+| `verification-large-blast-radius` | tester | Use for broad-impact implementations, including verification in a swarm. Apply this route when a change meets the high-blast-radius criteria under Review tiers. |
 | `swarm-edit`, `swarm-verify`, `swarm-research` | implementer, tester, researcher | Choose according to each lane’s scope. |
 | `review`, `no-comments` | reviewer, researcher | Use review for PR review and re-review. Use no-comments for a delegated cleanup review. |
-| `interrogate` | panel (adversary) | Run each seat in a separate worktree. |
-| `arena-runners`, `eval-candidates` | panel (runner for `arena-runners`, candidate for `eval-candidates`) | One seat per candidate. A generation-bound arena may repeat a seat. Eval keeps its own trial and blinding rules. |
-| `arena-judges`, `eval-judges` | panel (judge) | Pick one eligible judge from the configured pool in order. |
-| `judgment-prose` | lead or researcher | Null means the lead drafts and decides. An explicit target delegates analysis or a draft in the return message. The lead owns the decision and final text. |
-
-### Bots
-- Workers deliver the item. Suggest a bot only when at least two are true: the job recurs, it benefits from memory across sessions, the user wants to talk to it directly. Create one upon confirmation from the user. A bot chat can show Orca's Create card (`orca bot create --offer`); from any other chat, give the user the name and purpose to create it in Orca.
+| `interrogate` | panel (review) | Run each seat in a separate worktree. |
+| `arena-runners`, `eval-candidates` | panel (design) | One seat per candidate. A generation-bound arena may repeat a seat. Eval keeps its own trial and blinding rules. |
+| `arena-judges`, `eval-judges` | panel (review) | Pick one eligible judge from the configured pool in order. |
+| `judgment-reasoning` | researcher | Delegate analysis when the playbook calls for a judgment. The lead owns the decision. |
+| `judgment-prose` | researcher | Delegate drafting from the lead's decision. The lead owns the final text. |
 
 ### Briefs
-Children get no conversation history. Point to files instead of pasting their contents. Write each brief to a file outside the repo's tracked files and pass it with `--spec-file`. Always pass `--task-title`; otherwise the first line becomes the Task title. In order:
+Every brief is self-contained, because children get no conversation history. Point to files instead of pasting their contents. In order:
 1. `Read $PSTACK_HOME/poteto-mode/worker.md before anything else.`
 2. Name the concrete role file, for example `Then read AGENTS.md, .agents/roles/panel.md, and .agents/wiki.md.`
 3. The goal.
@@ -47,23 +46,19 @@ Children get no conversation history. Point to files instead of pasting their co
 7. Wiki pages to read (absolute paths) and the exact inbox filename to write.
 8. For worktree roles: the base commit, an instruction to run `npm ci` first when its checks need npm (a new child worktree has no `node_modules`), and an instruction to report its branch name and head SHA.
 
-**Fresh children by default** (pstack): a fix round, a re-review, or a retry with a changed brief is a new `worker-start` with a full new spec: the original brief, later directives, and the prior report and branch. This wins over the Orca guide's advice to continue a finished worker with `send`; use `send` only to steer a live worker or for a small clarification of a report. To retry an unchanged brief, follow the Orca recovery reference (see Lifecycle) with the route's agent, model, and effort; a retry in a new child also needs `--name` and `--base-branch`. You own every child's work: review the diff yourself before integrating.
-
-### Lifecycle
-Starting, messaging, reading and stopping workers follow the Orca guide. For failures and retries, load `orca skills get orchestration --reference references/recovery-and-cleanup.md`.
+**Fresh children by default** (pstack): a fix round, retry, or re-review is a new `delegate_task` with the original brief, later directives, and the prior report and branch. You own every child's work: review the diff yourself before integrating.
 
 ### Worktrees and integration
-- When a bot coordinates, `current` is the bot's home, not this repo: give a current-worktree role a rest-runner workspace selector, and add `--repo name:rest-runner` to a new child.
-- New child worktree roles use `--worktree new-child --name <slug> --base-branch <task-branch>`; current worktree roles use `--worktree current` with neither `--name` nor `--base-branch`. Always pass `--base-branch` for a new child, so it starts from the task branch's commits rather than the repo default base. Uncommitted edits don't carry over, so commit before delegating. A fix round that needs the prior worker's branch passes that branch as `--base-branch`.
+- T3 `isolation: worktree` starts a child from your current commit, and uncommitted edits don't carry over. Commit before delegating to a worktree role.
 - Verification is shared through `npm run verify` (`verify/README.md`). The tester runs what is missing and commits its checks. The reviewer reuses those passes and adds checks nobody ran. Merge the checks worth keeping. Never brief a worker to start a browser or to repeat a stored pass.
 - After an implementer or tester finishes: review its diff, then merge its branch into the task branch. Only then delegate the next worktree role (tester or reviewer), so it sees the change.
 - Parallel implementers only on disjoint files (**principle-separate-before-serializing-shared-state**). Otherwise run them one after another.
-- New child workers are normally kept open. Once a child worktree worker has settled (reviewers, panel seats, and failed or superseded workers included) and nothing else will use its worktree, integrate or deliberately discard its result and keep any proof you need. Then release it with `orca orchestration worker-release --dispatch <dispatch_id>` and remove its worktree with `orca worktree rm --worktree <selector>`, per the pstack **Worktree cleanup** playbook. Never remove one with uncommitted work without asking me.
+- After the task lands, clean up finished worktrees per the pstack **Worktree cleanup** playbook. Never remove one with uncommitted work without asking me.
 
 ### Review tiers
 - **Every change:** before review, run `no-comments` over the diff and reread it to cut slop (pstack's `deslop` fallback). Then delegate the reviewer, after integration. Findings without a run behind them come back labeled unverified. Unverified findings never block.
 - **Contested design, or high blast radius** (public API, data model or migration, concurrency, security, auth, money, or a change spanning several subsystems): also run pstack `interrogate` with the configured interrogate reviewers, each in its own worktree. Only findings a rerun confirms survive.
-- **Implementation admits several valid shapes:** pstack Feature makes **arena** mandatory. Use the configured arena runners and cross-judge pool. For a large or contested design, **architect** first.
+- **Implementation admits several valid shapes:** pstack Feature makes **arena** mandatory. Use the configured arena runners and judge pool. For a large or contested design, **architect** first.
 - Each re-review is a new reviewer delegate that includes the previous findings and your objections.
 - Verdicts are VERIFIED, NOT VERIFIED, or INCONCLUSIVE. Inconclusive is not a pass (**principle-prove-it-works**).
 
@@ -105,7 +100,7 @@ The rules for everyone are in `.agents/wiki.md`. Your extra duties:
 2. **Decision trail:** for every orchestrated task, keep `rest-runner/trails/YYYY-MM-DD-<task-slug>.tsv` in pstack **show-me-your-work** format (`ts  phase  decision  why  evidence  result`, append-only, a `start` row when resuming). Use `$PSTACK_HOME/show-me-your-work/scripts/log.sh` if bash is available; otherwise append rows by hand with the same rules. You are the trail's only writer. Copy key decisions from children's inbox notes into it. Audit the trail against what actually happened before handing back.
 3. **Merge** after children finish: apply each inbox note's proposed updates to the canonical pages, using your own judgment (reject wrong or duplicate content). Update `index.md` for new pages. Set the note to `status: merged` and move it to `sessions/`. Promote lessons useful beyond this project to `_shared/learnings/`.
 4. **Handoff** (pstack **Pause safely** plus the wiki), automatically at the end of every orchestrated task and whenever I say "handoff":
-   - Stop at a safe boundary. If pausing mid-task, stop running workers with `orca orchestration worker-stop` and commit uncommitted work as one `wip:` commit.
-   - Copy the current `handoff.md` to `handoffs/`, then rewrite it with: Goal · Current state · What changed (commits, PRs) · Verified vs unverified · Next steps (the first action on resume) · Blockers / risks · Pointers (wiki pages, trail, branches, worktrees, open workers).
+   - Stop at a safe boundary. If pausing mid-task, cancel running delegates and commit uncommitted work as one `wip:` commit.
+   - Copy the current `handoff.md` to `handoffs/`, then rewrite it with: Goal · Current state · What changed (commits, PRs) · Verified vs unverified · Next steps (the first action on resume) · Blockers / risks · Pointers (wiki pages, trail, branches, worktrees, open delegates).
    - Append an entry to `log.md` and update `backlog.md`.
 5. **Hygiene:** re-read a page right before editing it, since another session may have changed it. Keep `index.md` accurate. Mark stale knowledge `superseded` instead of deleting it.

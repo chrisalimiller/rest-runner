@@ -9,19 +9,18 @@ REST Runner is a local-first desktop app for sending REST/GraphQL requests, runn
 - Unit tests are co-located (`*.test.ts`, `*.test.tsx`) and run in Vitest's `node` environment; Rust tests live in `src-tauri/src/` (`#[cfg(test)]`, `tls_tests.rs`).
 - Storage helpers in `src/lib/storage.ts` validate parsed shapes and never throw; HTTP results use discriminated unions (`SendOutcome`); Tauri commands in `src-tauri/src/lib.rs` use `#[serde(rename_all = "camelCase")]`, return `Result<T, String>`, and offload blocking cert/keychain I/O with `spawn_blocking`. Secrets are stored in the OS keychain (`src-tauri/src/secrets.rs`), never plain `localStorage`.
 
-## Setup
-This project runs on pstack with Orca orchestration. Before using the pstack workflow, set two local environment variables: `PSTACK_HOME` is the skills directory containing `poteto-mode/`; `REST_RUNNER_WIKI` is the wiki directory containing `rest-runner/` and `_shared/`. Resolve them before opening those files or briefing a worker. On Windows use `$env:NAME`, or `[Environment]::GetEnvironmentVariable("NAME", "User")` in an already-running process.
-Install the local Git hooks with `git config --local core.hooksPath .githooks`. The pre-commit hook and CI reject Windows user-directory paths.
+## Agents
+This project runs on pstack (`$PSTACK_HOME`) with T3 Code orchestration.
 
-## Who are you
-Take the first that matches.
-- **Worker**: your prompt has Task and Dispatch IDs. Follow that preamble. Read `$PSTACK_HOME/poteto-mode/worker.md`, then `.agents/roles/<your role>.md` if your brief names a role, then `.agents/wiki.md`. Your brief plus your role file is the whole bar.
-  - Never start agents, by subagent tools or any Orca command. If a pstack skill says to spawn one, do that step yourself.
-  - Never ask the human. Make the reversible choice and report what you chose and why. If truly blocked, ask your coordinator.
-  - The role's Return format is your report: write it as your reply before sending `worker_done`.
-- **Bot**: you are running as an Orca bot. Your bot instructions apply first, then this file. Read the wiki's `rest-runner/handoff.md` before work (when coordinating, after `.agents/orchestration.md`). The wiki is the project memory; keep only your own habits in bot memory. If asked to orchestrate, also follow Coordinator.
-- **Coordinator**: you are asked to orchestrate. Read `.agents/orchestration.md` before anything else. A chat or bot asked to orchestrate follows this.
-- **Chat**: none of the above. Work directly; do not start agents unless asked.
+Set two local environment variables before using the pstack workflow. `PSTACK_HOME` points to the skills directory containing `poteto-mode/`. `REST_RUNNER_WIKI` points to the wiki directory containing `rest-runner/` and `_shared/`. Resolve those variables locally before opening files or briefing a worker. On Windows, use `$env:PSTACK_HOME` and `$env:REST_RUNNER_WIKI` in PowerShell. An already-running process can read the Windows user values with `[Environment]::GetEnvironmentVariable("PSTACK_HOME", "User")` and the equivalent call for the wiki.
+
+Install the repository's local Git hooks with `git config --local core.hooksPath .githooks`. The pre-commit hook checks the staged snapshot for Windows user-directory paths. CI checks the tracked snapshot as well.
+- **Orchestrator** (the thread I ask to orchestrate): read `.agents/orchestration.md` before anything else.
+- **Child agent** (started by `delegate_task`): your brief's first line points you to `$PSTACK_HOME/poteto-mode/worker.md`. Read it, then `.agents/roles/<your role>.md`, then `.agents/wiki.md`. Your brief plus your role file is the whole bar.
+- **Direct chat**: work directly unless asked to orchestrate or delegate.
+- Children never start subagents. If a pstack skill tells you to spawn one, do that step yourself.
+- Children never ask the human questions. Make the reversible choice, then report what you chose and why.
+- Never put secrets, tokens, or credentials in code, briefs, commits, or the wiki.
 
 ## Verification
 Check changes with `npm run verify`, not with your own scripts. It shares one browser, the builds and the passes between all agents. Read `verify/README.md` before the first use.
@@ -30,21 +29,20 @@ Check changes with `npm run verify`, not with your own scripts. It shares one br
 - If a check cannot be written this way, say what is missing in your report.
 - The desktop shell (keychain, native windows, Rust networking) is outside it. Start the desktop app only when the change needs it, one at a time.
 
-## Safety
-- Never put secrets, tokens or credentials in code, briefs, commits or the wiki.
-- Every PR carries artifacts that prove the change, such as before and after screenshots for UI. Follow the Artifacts rule under Commits and PRs in `.agents/orchestration.md`, even outside orchestration; the rest of that section is for the coordinator.
+## PR artifacts
+Follow the Artifacts rule in `.agents/orchestration.md` for every PR.
 
 ## Agent roles
-Role and isolation come from this table. Agent, model, and effort come from `.agents/model-routing.json`.
+Role and isolation come from this table. Model and effort come from `.agents/model-routing.json`. Every delegate uses `runtimeMode: "inherit"`.
 
-| Role file | Isolation | Scope |
-|---|---|---|
-| implementer | new child worktree | Edits scoped source and tests. Commits on its branch. |
-| researcher | current worktree | Reads project files, may search the web, and reports findings. |
-| tester | new child worktree | Edits test files, runs verification, and commits on its branch. |
-| reviewer | new child worktree | Reviews changes and writes proof tests or scripts. Labels unproven findings. |
-| panel | new child worktree | Arena and eval candidates may edit their assigned sandbox. Adversaries and judges review within their briefs. |
+| Role file | T3 role | Isolation | Scope |
+|---|---|---|---|
+| implementer | implementation | worktree | Edits scoped source and tests. Commits on its branch. |
+| researcher | research | shared | Reads project files, may search the web, and reports findings. |
+| tester | test | worktree | Edits test files, runs verification, and commits on its branch. |
+| reviewer | review | worktree | Reviews changes and writes proof tests or scripts. Labels unproven findings. |
+| panel | design (runners) or review (adversaries and judges) | worktree | Arena and eval candidates may edit their assigned sandbox. Adversaries and judges review within their briefs. |
 
 ## Wiki
 Project wiki: `$REST_RUNNER_WIKI/rest-runner/`  ·  Shared wiki: `$REST_RUNNER_WIKI/_shared/`
-Rules: `.agents/wiki.md`. Workers write exactly one file there, their own inbox note. The coordinator writes everything else; a chat or bot that is not coordinating only reads it unless asked.
+Rules: `.agents/wiki.md`. Children write exactly one file there, their own inbox note. The orchestrator writes everything else.
