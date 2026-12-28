@@ -4,7 +4,7 @@ import { classifyPlaceholders } from "../../lib/batchContext";
 import { captureColumns, checkCaptureLabel, compileCaptureRules, displayLabels, evaluateCaptures, MAX_CAPTURE_RULES, newCaptureRule, parseSample, type CaptureRule } from "../../lib/capture";
 import { put } from "../../lib/csv";
 import { guardFor, guardStyle, type Environment } from "../../lib/environments";
-import { formatDateTime } from "../../lib/format";
+import { formatDateTime, formatMs } from "../../lib/format";
 import { usableSecrets } from "../../lib/redactStorage";
 import { requestPlaceholders } from "../../lib/request";
 import { durationOf, statusLabel, type RunEntry } from "../../lib/run";
@@ -75,12 +75,6 @@ const many = (count: number, one = "row") => `${count.toLocaleString("en-US")} $
 const count = (n: number) => n.toLocaleString("en-US");
 /** The second click of a double click sends nothing. */
 const once = (go: () => void) => (e: React.MouseEvent) => void (e.detail < 2 && go());
-
-function timeText(ms: number): string {
-  const s = ms / 1000;
-  if (s < 1) return `${Math.round(ms)} ms`;
-  return s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} m ${Math.round(s % 60)} s`;
-}
 
 /** A request with rows: each row sends the request once with its own values. */
 export function SheetPane(props: Props) {
@@ -565,7 +559,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
                   <span className="rs-bar-ok" style={{ width: `${(bar.ok / Math.max(1, bar.of)) * 100}%` }} />
                   <span className="rs-bar-bad" style={{ width: `${(bar.bad / Math.max(1, bar.of)) * 100}%` }} />
                 </div>
-                {took !== null && <span className="rs-took mono">{timeText(took)}</span>}
+                {took !== null && <span className="rs-took mono">{formatMs(took)}</span>}
               </>
             )}
             {live && liveFailed > 0 && <span className="rs-failed">{count(liveFailed)} failed</span>}
