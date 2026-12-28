@@ -146,6 +146,27 @@ test("Escape on Runs is not stolen by a hidden Library panel, and Library popove
   ).toBe(true);
 });
 
+test("returning to Library preserves Escape order for a flow panel and its menu", async ({ app }) => {
+  await app.open(fullSeed);
+  await app.openItem("Stock flow");
+  await app.root.locator(".react-flow__node").filter({ hasText: "Read stock" }).click();
+  const settings = app.root.getByRole("complementary", { name: "Step settings" });
+  await expect(settings).toBeVisible();
+  await app.root.getByRole("button", { name: "Flow actions" }).click();
+  const menu = app.root.getByRole("menu", { name: "Flow actions" });
+  await expect(menu).toBeVisible();
+
+  await app.page.keyboard.press("Control+2");
+  await expect(app.root.getByRole("toolbar", { name: "Filter runs" })).toBeVisible();
+  await app.page.keyboard.press("Control+1");
+  await expect(menu).toBeVisible();
+  await app.page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(settings).toBeVisible();
+  await app.page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+});
+
 test("deleting a run on one page closes its open report on the other page", async ({ app, api }) => {
   api.on("GET /local/held", { json: { ready: true } });
   api.on("GET /local/reading", { json: { stock: 8 } });
