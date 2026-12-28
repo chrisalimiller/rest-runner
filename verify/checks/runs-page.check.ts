@@ -192,7 +192,7 @@ test("all five kinds (passed and failed): cause first, since it last passed, re-
     // 2) Passed run (oldest, last row)
     await app.root.locator(".runs-row").last().click();
     await expect(panel.locator(".runs-cause-card.passed")).toBeVisible();
-    await expect(panel.locator(".runs-changes")).toContainText("It has not passed in the last 30 days.");
+    await expect(panel.locator(".runs-changes")).toContainText("This is its first pass in the last 30 days.");
   }
 });
 
