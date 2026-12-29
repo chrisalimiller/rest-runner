@@ -84,7 +84,8 @@ it("saving, masking, pinning, clearing, trimming and deleting at the same time l
           jobs.push(clearRuns().then((c) => cleared.push(c)));
           break;
         case 7:
-          cleared.pop()?.undo();
+          const next = cleared.pop();
+          if (next) jobs.push(next.undo());
           break;
         default:
           jobs.push(cleared.pop()?.commit() ?? Promise.resolve());

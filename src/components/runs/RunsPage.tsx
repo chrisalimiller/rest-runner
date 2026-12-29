@@ -498,13 +498,26 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
     // Unpinning a run older than 30 days warns that it will be removed, with Undo (correction 50).
     const olderThan30d = Date.parse(stored.keptFrom) < Date.now() - RUN_LIMITS.ageMs;
     if (olderThan30d) {
-      const deferred = deferDeleteRuns([stored.id], false);
+      let deferred: Awaited<ReturnType<typeof deferDeleteRuns>>;
+      try {
+        deferred = await deferDeleteRuns([stored.id], false);
+      } catch {
+        toast.show({ message: "Could not unpin this run because deletion could not be saved." });
+        return;
+      }
       if (deferred.count === 0) return;
       const name = currentMasker()(stored.summary.subject.name || "Run");
       setPages((prev) => prev.filter((r) => r.id !== stored.id));
+      const undoUnpin = () =>
+        void deferred.undo().catch(() =>
+          toast.show({
+            message: "Could not undo deletion. The run is still hidden.",
+            action: { label: "Retry", onAction: undoUnpin },
+          }),
+        );
       toast.show({
         message: `Unpinned "${name}". It is older than 30 days and will be removed.`,
-        onUndo: deferred.undo,
+        onUndo: undoUnpin,
         onExpire: () => {
           void setPinned(stored.id, false)
             .catch(() => {})
@@ -537,13 +550,26 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
       ? `Deleted flow run "${name}" and its suite results`
       : `Deleted "${name}"`;
 
-    const deferred = deferDeleteRuns([stored.id], false);
+    let deferred: Awaited<ReturnType<typeof deferDeleteRuns>>;
+    try {
+      deferred = await deferDeleteRuns([stored.id], false);
+    } catch {
+      toast.show({ message: "Could not delete the saved run." });
+      return;
+    }
     if (deferred.count === 0) return;
     setPages((prev) => prev.filter((r) => r.id !== stored.id));
     if (subview?.saved.run.id === stored.id) setSubview(null);
+    const undoDelete = () =>
+      void deferred.undo().catch(() =>
+        toast.show({
+          message: "Could not undo deletion. The run is still hidden.",
+          action: { label: "Retry", onAction: undoDelete },
+        }),
+      );
     toast.show({
       message,
-      onUndo: deferred.undo,
+      onUndo: undoDelete,
       undoFocus: () => {
         const root = runsRef.current;
         if (!root?.getClientRects().length) return;

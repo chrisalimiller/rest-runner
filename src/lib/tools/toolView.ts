@@ -99,7 +99,7 @@ export function patchTool(id: string, patch: (tool: Tool) => Tool, options?: { o
   return stored;
 }
 
-export type Say = (toast: { message: string; onUndo?: () => void; onExpire?: () => void; ms?: number }) => void;
+export type Say = (toast: { message: string; onUndo?: () => void; action?: { label: string; onAction: () => void }; onExpire?: () => void; ms?: number }) => void;
 
 /** Saves the tool. Turning "Keep recent lookups" off removes what was kept, after an Undo notice. */
 export function saveTool(next: Tool, say: Say): boolean {
@@ -163,13 +163,22 @@ export function removeLookupsWithUndo(toolId: string, turnedOff: boolean, say: S
       return;
     }
     void readRecents(toolId).catch(() => {});
+    const undoClear = () => {
+      void cleared.undo().then(
+        () => {
+          if (turnedOff) patchTool(toolId, (t) => ({ ...t, settings: { ...t.settings, keepHistory: true } }));
+          void readRecents(toolId).catch(() => {});
+        },
+        () =>
+          say({
+            message: "Could not undo clearing saved lookups. They are still hidden.",
+            action: { label: "Retry", onAction: undoClear },
+          }),
+      );
+    };
     say({
       message: `Removed ${cleared.count} saved ${cleared.count === 1 ? "lookup" : "lookups"}.${kept}${turnedOff ? " Future lookups won’t be saved." : ""}`,
-      onUndo: () => {
-        cleared.undo();
-        if (turnedOff) patchTool(toolId, (t) => ({ ...t, settings: { ...t.settings, keepHistory: true } }));
-        void readRecents(toolId).catch(() => {});
-      },
+      onUndo: undoClear,
       onExpire: () => void cleared.commit().catch(() => {
         void readRecents(toolId).catch(() => {});
         couldNotClear();

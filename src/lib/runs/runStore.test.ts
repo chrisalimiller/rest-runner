@@ -4,6 +4,7 @@ import { buildRerunInput, DEFAULT_BATCH_OPTIONS, runBatch, type BatchItemResult,
 import { newRequest } from "../defaults";
 import type { FlowRun, FlowStep } from "../flows/types";
 import { deleteFlowRun, flowListings, getFlowRun, listFlowRuns, saveFlowRun } from "../flows/flowRunStore";
+import { result } from "../idb";
 import { forgetSecretsForTests, rememberSecrets } from "../redactStorage";
 import { buildRun, type Run } from "../run";
 import { captureRunEnvironment, captureRunValues } from "../runEnvironment";
@@ -158,11 +159,11 @@ describe("saving and reading", () => {
     // What FlowsApp does after it saved the flow run.
     await saveTestRun(report!);
     expect(await listTestRuns()).toHaveLength(4);
-    const deletion = deferDeleteTestRun("old-flow:2")!;
+    const deletion = (await deferDeleteTestRun("old-flow:2"))!;
     expect((await listTestRuns())[0].id).toBe("old-flow:1");
-    deletion.undo();
+    await deletion.undo();
     expect((await listTestRuns())[0].id).toBe("old-flow:2");
-    await deferDeleteTestRun("old-flow:2")!.commit();
+    await (await deferDeleteTestRun("old-flow:2"))!.commit();
     expect((await listTestRuns())[0].id).toBe("old-flow:1");
     expect((await getFlowRun("old-flow"))!.stepList).toHaveLength(3);
     await deleteFlowRun("old-flow");
@@ -307,7 +308,7 @@ describe("30 days, 1 GB and pins", () => {
     expect(cleared.count).toBe(3);
     expect((await listTestRuns()).map((r) => r.id)).toEqual(["pinned"]);
     expect((await runUsage()).runs).toBe(1);
-    cleared.undo();
+    await cleared.undo();
     expect(await listTestRuns()).toHaveLength(4);
     const again = await clearRuns();
     await saveTestRun(suiteRun("new"));
@@ -686,12 +687,20 @@ describe("Runs page queries, pending deletes on close, and lastTestRunOf", () =>
     await setPinned("pin-me", true);
 
     // Start a deferred delete and a clear, then close the window before either commits.
-    deferDeleteRuns(["drop-me"], false);
+    await deferDeleteRuns(["drop-me"], false);
     await clearRuns();
     handlers.get("pagehide")?.();
-    expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeTruthy();
+    expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeNull();
+    const journalBefore = await openRaw().then(async (db) => {
+      try {
+        return await result(db.transaction("pending-deletes").objectStore("pending-deletes").getAll());
+      } finally {
+        db.close();
+      }
+    });
+    expect(journalBefore).toHaveLength(2);
 
-    // Simulate restart (fresh connection, same IndexedDB + localStorage).
+    // Simulate restart (fresh connection, same IndexedDB).
     await closeRunsForTests();
     const after = await listRunPage();
     expect(after.map((r) => r.id)).toEqual(["pin-me"]);
@@ -704,28 +713,93 @@ describe("Runs page queries, pending deletes on close, and lastTestRunOf", () =>
       addEventListener: (name: string, fn: () => void) => handlers.set(name, fn),
       removeEventListener: (name: string) => handlers.delete(name),
     });
-    // Seed 200 real runs + simulate tight localStorage quota (2 KB max for new writes).
+    // Seed 200 real runs + simulate tight localStorage quota (every write throws).
     for (let i = 0; i < 200; i++) {
       await saveTestRun(suiteRun(`bulk-${i}`, ago(1, -i * 1000), [caseResult("c1")], "s-bulk"));
     }
     await setPinned("bulk-0", true);
-    const origSetItem = localStorage.setItem.bind(localStorage);
-    const quotaSpy = vi.spyOn(localStorage, "setItem").mockImplementation((k: string, v: string) => {
-      if (v.length > 2048) throw new DOMException("Quota exceeded", "QuotaExceededError");
-      return origSetItem(k, v);
+    const quotaSpy = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("Quota exceeded", "QuotaExceededError");
     });
     try {
       await clearRuns();
       handlers.get("pagehide")?.();
-      const raw = localStorage.getItem(PENDING_DELETES_KEY);
-      expect(raw).toBeTruthy();
-      expect(raw!.length).toBeLessThan(1024);
+      // Journal lives in IndexedDB, so localStorage is never written at all.
+      expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeNull();
     } finally {
       quotaSpy.mockRestore();
     }
     await closeRunsForTests();
     const after = await listRunPage();
     expect(after.map((r) => r.id)).toEqual(["bulk-0"]);
+  });
+
+  it("refuses deferred delete without hiding when IndexedDB journal write fails", async () => {
+    await saveTestRun(suiteRun("keep-me", ago(0)));
+    const put = IDBObjectStore.prototype.put;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === "pending-deletes") throw new DOMException("Quota exceeded", "QuotaExceededError");
+      return put.apply(this, args);
+    });
+    try {
+      await expect(deferDeleteRuns(["keep-me"], false)).rejects.toThrow();
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await listRunPage()).map((r) => r.id)).toEqual(["keep-me"]);
+  });
+
+  it("keeps run hidden and journal active when Undo cancellation fails, and allows retry", async () => {
+    await saveTestRun(suiteRun("undo-me", ago(0)));
+    const deletion = await deferDeleteRuns(["undo-me"], false);
+    expect(await listRunPage()).toEqual([]);
+
+    const del = IDBObjectStore.prototype.delete;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === "pending-deletes") throw new DOMException("Disk I/O error", "AbortError");
+      return del.apply(this, args);
+    });
+    try {
+      await expect(deletion.undo()).rejects.toThrow();
+    } finally {
+      spy.mockRestore();
+    }
+    // Still hidden because the durable delete intent was not cancelled.
+    expect(await listRunPage()).toEqual([]);
+
+    // Retry succeeds once storage accepts cancellation again.
+    await deletion.undo();
+    expect((await listRunPage()).map((r) => r.id)).toEqual(["undo-me"]);
+    await closeRunsForTests();
+    expect((await listRunPage()).map((r) => r.id)).toEqual(["undo-me"]);
+  });
+
+  it("replays legacy localStorage pending delete entries on startup and clears them", async () => {
+    await saveTestRun(suiteRun("legacy-drop", ago(1)));
+    await saveTestRun(suiteRun("legacy-keep", ago(0)));
+    await closeRunsForTests();
+    localStorage.setItem(PENDING_DELETES_KEY, JSON.stringify([{ token: "old-1", ids: ["legacy-drop"], keepPinned: false }]));
+    expect((await listRunPage()).map((r) => r.id)).toEqual(["legacy-keep"]);
+    expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeNull();
+  });
+
+  it("keeps journal active when delete commit aborts after prepare and finishes on restart", async () => {
+    await saveTestRun(suiteRun("abort-commit", ago(0)));
+    const deletion = await deferDeleteRuns(["abort-commit"], false);
+    const del = IDBObjectStore.prototype.delete;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === RUNS) throw new DOMException("Disk I/O error", "AbortError");
+      return del.apply(this, args);
+    });
+    try {
+      await expect(deletion.commit()).rejects.toThrow();
+    } finally {
+      spy.mockRestore();
+    }
+    // Still hidden and journaled; next startup retries and removes it.
+    expect(await listRunPage()).toEqual([]);
+    await closeRunsForTests();
+    expect(await listRunPage()).toEqual([]);
   });
 
   it("Point 11b: failed deleteRuns cleans up its pending entry so the run does not vanish on next start", async () => {
@@ -762,8 +836,7 @@ describe("closing the app during Clear", () => {
     for (let i = 0; i < 1200; i++) await saveTestRun(suiteRun(`r${i}`, ago(0, i - 100_000)));
     const commit = (await clearRuns()).commit();
     close();
-    const survives = localStorage.getItem(PENDING_DELETES_KEY)!;
-    // The process is gone: nothing more reaches the database, and local storage stays as it was.
+    // The process is gone: nothing more reaches the database, and the IDB journal survives.
     const raw = await openRaw();
     raw.close();
     const dead = vi.spyOn(Object.getPrototypeOf(raw) as IDBDatabase, "transaction").mockImplementation(() => {
@@ -772,7 +845,6 @@ describe("closing the app during Clear", () => {
     await commit.catch(() => {});
     dead.mockRestore();
     await closeRunsForTests();
-    localStorage.setItem(PENDING_DELETES_KEY, survives);
     expect(await left()).toEqual([]);
   }, 60_000);
 });
@@ -837,26 +909,26 @@ describe("deferred delete across all five run kinds", () => {
     expect((await listRunPage()).map((r) => r.id).sort()).toEqual([...allIds].sort());
 
     // Defer deleting a pinned send: runUsage must exclude it during the Undo window.
-    const dSend = deferDeleteRuns(["send-1"], false);
+    const dSend = await deferDeleteRuns(["send-1"], false);
     expect((await runUsage()).pinnedRuns).toBe(0);
     expect((await runUsage()).runs).toBe(4);
     expect((await listRunPageByKind("send")).map((r) => r.id)).toEqual([]);
-    dSend.undo();
+    await dSend.undo();
     expect((await runUsage()).pinnedRuns).toBe(1);
     expect((await listRunPageByKind("send")).map((r) => r.id)).toEqual(["send-1"]);
 
     // Two concurrent deletes (csv + suite), undo one, keep the other across pagehide + restart.
-    const dCsv = deferDeleteRuns(["csv-1"], false);
-    deferDeleteRuns(["suite-1"], false);
+    const dCsv = await deferDeleteRuns(["csv-1"], false);
+    await deferDeleteRuns(["suite-1"], false);
     expect((await listRunPage()).map((r) => r.id).sort()).toEqual(["flow-1", "lookup-1", "send-1"]);
-    dCsv.undo();
+    await dCsv.undo();
     expect((await listRunPage()).map((r) => r.id).sort()).toEqual(["csv-1", "flow-1", "lookup-1", "send-1"]);
 
     // Also defer deleting flow + lookup + suite-in-flow listing, then close before Undo expires.
-    deferDeleteRuns(["flow-1"], false);
-    deferDeleteRuns(["lookup-1"], false);
+    await deferDeleteRuns(["flow-1"], false);
+    await deferDeleteRuns(["lookup-1"], false);
     handlers.get("pagehide")?.();
-    expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeTruthy();
+    expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeNull();
 
     await closeRunsForTests();
     expect((await listRunPage()).map((r) => r.id).sort()).toEqual(["csv-1", "send-1"]);
@@ -872,17 +944,16 @@ describe("deferred delete across all five run kinds", () => {
     await saveFlowRun(flowRun("flow-s", ago(0), [{ suiteId: "s1", startedAt: ago(0) }]));
     expect((await listTestRuns()).map((r) => r.id)).toEqual(["flow-s:1"]);
 
-    const d = deferDeleteTestRun("flow-s:1")!;
+    const d = (await deferDeleteTestRun("flow-s:1"))!;
     expect(await listTestRuns()).toEqual([]);
-    d.undo();
+    await d.undo();
     expect((await listTestRuns()).map((r) => r.id)).toEqual(["flow-s:1"]);
 
-    const d2 = deferDeleteTestRun("flow-s:1")!;
+    const d2 = (await deferDeleteTestRun("flow-s:1"))!;
     // Simulate ToastProvider firing commit() before runStore's pagehide handler.
     const commit = d2.commit();
     handlers.get("pagehide")?.();
-    const pendingRaw = localStorage.getItem(PENDING_DELETES_KEY);
-    if (pendingRaw) expect(JSON.parse(pendingRaw)).toHaveLength(1);
+    expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeNull();
     await commit;
     expect(await listTestRuns()).toEqual([]);
     expect((await getFlowRun("flow-s"))?.id).toBe("flow-s");
