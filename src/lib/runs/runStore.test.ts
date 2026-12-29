@@ -961,6 +961,18 @@ describe("deferred delete across all five run kinds", () => {
 });
 
 describe("review: durable deletion failure boundaries", () => {
+  it("refuses listing Undo during and after commit through the suite store", async () => {
+    await saveFlowRun(flowRun("listing-race", ago(0), [{ suiteId: "s1", startedAt: ago(0) }]));
+    await setPinned("listing-race", true);
+    const deletion = (await deferDeleteTestRun("listing-race:1"))!;
+    const commit = deletion.commit();
+    await expect(deletion.undo()).rejects.toThrow(/cannot be undone/);
+    await commit;
+    await expect(deletion.undo()).rejects.toThrow(/cannot be undone/);
+    expect(await listTestRuns()).toEqual([]);
+    expect((await listPinnedRuns()).map((run) => run.id)).toContain("listing-race");
+    expect((await getFlowRun("listing-race"))?.id).toBe("listing-race");
+  });
   it("refuses to open when the legacy snapshot cannot be journaled, then retries safely", async () => {
     await saveTestRun(suiteRun("legacy-journal", ago(0)));
     await closeRunsForTests();
