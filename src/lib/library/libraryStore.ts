@@ -8,6 +8,7 @@ import { requestFinder } from "../testing/caseRequest";
 import { loadSuites, saveSuites, storeLinks, SUITES_KEY } from "../testing/suites";
 import { loadTools, saveTools, TOOLS_KEY } from "../tools/tools";
 import { keepLinked } from "./links";
+import { hasActiveRecovery } from "../importJournal";
 import { loadProjects, PROJECTS_KEY, saveProjects, settleHomes, type LibraryState, type Project } from "./projects";
 
 export type { LibraryState };
@@ -27,7 +28,7 @@ export interface LibraryStore {
    *
    * Every item ends up in one project that exists: see `settleHomes`. Only a change with `move` puts an item in another project.
    */
-  update(change: (now: LibraryState) => LibraryState, options?: { onlyIfStored?: boolean; also?: () => boolean; move?: boolean }): { stored: boolean };
+  update(change: (now: LibraryState) => LibraryState, options?: { onlyIfStored?: boolean; also?: () => boolean; move?: boolean }): { stored: boolean; rollbackFailedKeys?: string[]; blockedByRecovery?: boolean };
   /** Writes a list again if storage does not have it as it is now. False when it is still refused. */
   store(list: LibraryList): boolean;
 }
@@ -82,6 +83,7 @@ export function createLibraryStore(): LibraryStore {
       return () => void listeners.delete(listener);
     },
     update(change, { onlyIfStored = false, also, move } = {}) {
+      if (hasActiveRecovery()) return { stored: false, blockedByRecovery: true };
       const now = get();
       const next = settleHomes(now, keepLinked(now, change(now)), { open: openProjectId, move });
       const changed = LISTS.filter((list) => next[list] !== now[list]);
@@ -96,10 +98,16 @@ export function createLibraryStore(): LibraryStore {
       if (!complete && (onlyIfStored || also || changed.length > 1)) {
         waiting.clear();
         for (const list of wasWaiting) waiting.add(list);
+        const rollbackFailedKeys: string[] = [];
         // Last one first: storage goes back through sizes that fitted on the way. Then the closed drafts that made room for collections.
-        for (let i = (refused === -1 ? changed.length : refused) - 1; i >= 0; i--) if (!putBackText(KEYS[changed[i]], texts[i])) waiting.add(changed[i]);
-        putBackText(TABS_KEY, drafts);
-        return { stored: false };
+        for (let i = (refused === -1 ? changed.length : refused) - 1; i >= 0; i--) {
+          if (!putBackText(KEYS[changed[i]], texts[i])) {
+            waiting.add(changed[i]);
+            rollbackFailedKeys.push(KEYS[changed[i]]);
+          }
+        }
+        if (!putBackText(TABS_KEY, drafts)) rollbackFailedKeys.push(TABS_KEY);
+        return rollbackFailedKeys.length > 0 ? { stored: false, rollbackFailedKeys } : { stored: false };
       }
       state = next;
       for (const listener of [...listeners]) listener();

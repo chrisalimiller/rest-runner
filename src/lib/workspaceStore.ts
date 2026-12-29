@@ -49,13 +49,24 @@ export const landFileSheets = (sheets: ReadonlyMap<string, FileSheet>, emptied?:
  * Saves every part, or none when storage refuses one of them. Throws when it changes secrets and the keychain has not been read.
  * Rows follow: they are shown as soon as they are there, and say so themselves when storage refuses them.
  */
-export function writeWorkspace({ environments, sheets, ...items }: Workspace & { sheets?: ReadonlyMap<string, FileSheet> }): boolean {
+export function writeWorkspaceDetailed({ environments, sheets, ...items }: Workspace & { sheets?: ReadonlyMap<string, FileSheet> }): { stored: boolean; rollbackFailedKeys: string[]; blockedByRecovery?: boolean } {
   const before = loadEnvironments();
+  const envBeforeText = readText(ENVIRONMENTS_KEY);
   const collections = maskAnswers(items.collections);
   requireReadKeychain(before, environments);
-  const { stored } = libraryStore.update((now) => ({ ...now, ...items, projects: items.projects ?? now.projects, collections }), { also: () => replaceEnvironments(environments, before) });
-  if (stored && sheets?.size) void landFileSheets(sheets).catch((e) => console.error("The rows of an import could not be added", e));
-  return stored;
+  const result = libraryStore.update((now) => ({ ...now, ...items, projects: items.projects ?? now.projects, collections }), { also: () => replaceEnvironments(environments, before) });
+  const rollbackFailedKeys = [...(result.rollbackFailedKeys ?? [])];
+  if (!result.stored && readText(ENVIRONMENTS_KEY) !== envBeforeText && !rollbackFailedKeys.includes(ENVIRONMENTS_KEY)) {
+    rollbackFailedKeys.push(ENVIRONMENTS_KEY);
+  }
+  if (result.stored && sheets?.size) void landFileSheets(sheets).catch((e) => console.error("The rows of an import could not be added", e));
+  return result.blockedByRecovery
+    ? { stored: result.stored, rollbackFailedKeys, blockedByRecovery: true }
+    : { stored: result.stored, rollbackFailedKeys };
+}
+
+export function writeWorkspace(workspace: Workspace & { sheets?: ReadonlyMap<string, FileSheet> }): boolean {
+  return writeWorkspaceDetailed(workspace).stored;
 }
 
 /** True for a fresh install: nothing saved yet and the first-run screen has not been dealt with. */
@@ -68,7 +79,7 @@ export function markOnboarded(): void {
 }
 
 /** The old Flows key can be absent when the selection was "None", so use a separate upgrade marker. */
-const SCHEDULES_PINNED_KEY = "rest-runner.schedule-environments-saved";
+export const SCHEDULES_PINNED_KEY = "rest-runner.schedule-environments-saved";
 /** Testing and Flows each had a selection of their own before the app had one. */
 const OLD_TEST_ENV_KEY = "rest-runner.test-environment";
 const OLD_FLOW_ENV_KEY = "rest-runner.flow-environment";
