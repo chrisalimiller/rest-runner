@@ -60,3 +60,69 @@ test("an import with a secret is refused while the keychain is locked, and works
   await dialog.getByRole("button", { name: "Import 1" }).click();
   await expect(dialog.getByRole("heading", { name: "Import finished" })).toBeVisible();
 });
+
+test("storage refusal leaves the keychain alone on import and Undo", async ({ app }) => {
+  await asWindows(app.page, { keychain: { incoming: { token: "sample-orphan" } } });
+  await app.open({ environments: [] });
+  const keychainWrites = () => app.page.evaluate(() =>
+    (window as unknown as { __calls: string[] }).__calls.filter((cmd) => /^secrets_(write|delete)_env$/.test(cmd)),
+  );
+  const keychainValue = () => app.page.evaluate(() =>
+    JSON.parse((window as unknown as { __keychain: Map<string, string> }).__keychain.get("incoming") ?? "null"),
+  );
+  await app.page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Object.defineProperty(window, "__refuseEnvironments", { value: true, writable: true });
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "rest-runner.environments" && (window as unknown as { __refuseEnvironments: boolean }).__refuseEnvironments) {
+        throw new DOMException("Storage full", "QuotaExceededError");
+      }
+      original.call(this, key, value);
+    };
+  });
+  const refuse = (value: boolean) => app.page.evaluate((refused) => {
+    (window as unknown as { __refuseEnvironments: boolean }).__refuseEnvironments = refused;
+  }, value);
+
+  await app.command("Import…");
+  const dialog = app.page.getByRole("dialog", { name: "Import" });
+  const workspace = {
+    app: "rest-runner", version: 4, collections: [], suites: [], flows: [],
+    environments: [{
+      id: "incoming", name: "Imported environment",
+      vars: [{ id: "token", key: "token", value: "sample-import", enabled: true, secret: true }],
+    }],
+  };
+  await dialog.locator("input[type=file]").setInputFiles({
+    name: "environment.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(workspace)),
+  });
+  await dialog.getByRole("button", { name: "Review", exact: true }).click();
+  const save = dialog.getByRole("button", { name: "Import 1" });
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText("local storage is full");
+  expect(await app.stored("environments")).toEqual([]);
+  expect(await keychainWrites()).toEqual([]);
+  expect(await keychainValue()).toEqual({ token: "sample-orphan" });
+
+  await refuse(false);
+  await save.click();
+  await expect(dialog.getByRole("heading", { name: "Import finished" })).toBeVisible();
+  await expect.poll(keychainValue).toEqual({ token: "sample-import" });
+  const writes = await keychainWrites();
+  const stored = await app.stored("environments");
+  expect(stored).toMatchObject([{ id: "incoming", vars: [{ value: "" }] }]);
+
+  await refuse(true);
+  const undo = dialog.getByRole("button", { name: "Undo import" });
+  await undo.click();
+  await expect(dialog.getByRole("alert")).toContainText("local storage refused the write");
+  expect(await app.stored("environments")).toEqual(stored);
+  expect(await keychainWrites()).toEqual(writes);
+  expect(await keychainValue()).toEqual({ token: "sample-import" });
+
+  await refuse(false);
+  await undo.click();
+  await expect(dialog.getByRole("heading", { name: "Import undone" })).toBeVisible();
+  expect(await app.stored("environments")).toEqual([]);
+  await expect.poll(keychainValue).toEqual({ token: "sample-orphan" });
+});

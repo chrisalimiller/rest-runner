@@ -1,8 +1,8 @@
-import { ENVIRONMENTS_KEY, loadEnvironments, saveEnvironments, type Environment } from "./environments";
+import { loadEnvironments, saveEnvironments, type Environment } from "./environments";
 import { FLOWS_KEY, holdSchedulePin, loadFlows, pinFollowingSchedules } from "./flows/flows";
 import { libraryStore, maskAnswers } from "./library/libraryStore";
-import { deleteEnv, getEnvSecrets, isHydrated, setSecrets } from "./secretStore";
-import { isString, load, putBackText, readText, save } from "./storage";
+import { isHydrated } from "./secretStore";
+import { isString, load, save } from "./storage";
 import { landSheets } from "./sheet/sheetStore";
 import { fromFileSheet, type FileSheet } from "./sheet/sheetFile";
 import type { Workspace } from "./workspace";
@@ -13,22 +13,9 @@ export function readWorkspace(): Workspace {
   return { ...libraryStore.get(), environments: loadEnvironments() };
 }
 
-/** Writes environments that differ from `now`. When storage refuses them, storage and keychain go back to what they held. */
+/** Writes environments that differ from `now`. A refused metadata write leaves the keychain untouched. */
 export function replaceEnvironments(next: Environment[], now: Environment[]): boolean {
-  if (JSON.stringify(next) === JSON.stringify(now)) return true;
-  const text = readText(ENVIRONMENTS_KEY);
-  // The keychain can hold secrets for an environment that is not in the list, for example one that comes back from an export.
-  const added = next.filter((e) => !now.some((x) => x.id === e.id)).map(({ id }) => ({ id, had: getEnvSecrets(id) }));
-  if (saveEnvironments(next)) return true;
-  // The keychain takes secrets even when local storage refuses the rest. While it is unread it was given none.
-  saveEnvironments(now);
-  putBackText(ENVIRONMENTS_KEY, text);
-  if (!isHydrated()) return false;
-  for (const { id, had } of added) {
-    deleteEnv(id);
-    if (Object.keys(had).length > 0) setSecrets(id, had);
-  }
-  return false;
+  return JSON.stringify(next) === JSON.stringify(now) || saveEnvironments(next);
 }
 
 /** While the keychain is unread, nobody knows which secrets it holds, so an import may not write or remove any. */
@@ -46,7 +33,8 @@ function requireReadKeychain(now: Environment[], next: Environment[]): void {
 export const landFileSheets = (sheets: ReadonlyMap<string, FileSheet>, emptied?: Iterable<string>) => landSheets(new Map([...sheets].map(([id, file]) => [id, fromFileSheet(file)])), emptied);
 
 /**
- * Saves every part, or none when storage refuses one of them. Throws when it changes secrets and the keychain has not been read.
+ * Saves Library items and environments. A refused write triggers the Library store's rollback.
+ * Throws when it changes secrets and the keychain has not been read.
  * Rows follow: they are shown as soon as they are there, and say so themselves when storage refuses them.
  */
 export function writeWorkspace({ environments, sheets, ...items }: Workspace & { sheets?: ReadonlyMap<string, FileSheet> }): boolean {
