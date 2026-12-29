@@ -8,6 +8,7 @@ import { csvItem, type CsvView } from "../runs/jobs/csv";
 import { planRerun } from "../runs/rerun";
 import { resetRunsForTests, watch } from "../runs/registry";
 import { closeRunsForTests, readRun } from "../runs/runStore";
+import * as runStorage from "../runs/runStore";
 import { startRun } from "../runs/startRun";
 import { RUNS_DB } from "../runs/trim";
 import { installFakeIndexedDb } from "../tools/fakeIndexedDbHelper";
@@ -76,6 +77,31 @@ afterEach(async () => {
 });
 
 describe("sheet row identity across delete and reimport", () => {
+  it("retries restoring saved results after an import temporarily empties the sheet", async () => {
+    editSheet("r", fill(["item"], [["alice"]], null));
+    await sheetsSaved();
+    const sheet = (await openSheet("r"))!;
+    const runId = await sendSheet("r");
+    resetResultsForTests();
+    let release!: () => void;
+    let entered!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const reading = new Promise<void>((resolve) => { entered = resolve; });
+    const original = runStorage.readRun;
+    vi.spyOn(runStorage, "readRun").mockImplementation(async (id) => {
+      entered();
+      await gate;
+      return original(id);
+    });
+    const first = loadLastResults("r", 1, sheet.sheetId);
+    await reading;
+    const imported = await landSheets(new Map(), ["r"]);
+    release();
+    expect(await first).toBeNull();
+    imported.undo(() => true);
+    expect((await loadLastResults("r", 1, sheet.sheetId))?.runId).toBe(runId);
+    expect(resultsOf("r").size).toBe(1);
+  });
   it("keeps an in-flight result when deleting all rows is undone", async () => {
     editSheet("r", fill(["item"], [["alice"]], null));
     await sheetsSaved();
