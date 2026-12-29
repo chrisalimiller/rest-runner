@@ -68,7 +68,7 @@ for (const [what, remove] of [
     expect(inKeychain()).toEqual(secrets);
   });
 
-it("Undo of an environment while the keychain's index is being read, and does not list it, keeps the secret", async () => {
+it.each([false, true])("Undo of an environment during an incomplete keychain index read keeps the secret (storage full: %s)", async (storageFull) => {
   keychain.failReads = true;
   await initSecretStore();
   const requests = section();
@@ -84,6 +84,7 @@ it("Undo of an environment while the keychain's index is being read, and does no
   });
   const reading = retry();
   await asked;
+  full = storageFull;
   requests.undo(deleted);
   answer();
   await reading;

@@ -29,6 +29,8 @@ const dirty = new Set<string>();
 const deleted = new Set<string>();
 /** Deletes and clears made before the first successful load: applied right after it (never written before). */
 const pendingDeletes = new Set<string>();
+// Undo can cancel a delete while the index is being read. Still read that environment by ID.
+const restoredBeforeLoad = new Set<string>();
 const pendingClears = new Map<string, Set<string>>();
 /** Undos waiting for the values the first load is about to drop for them (see `holdSecrets`). */
 const holds = new Set<{ envId: string; varId?: string; values: Map<string, string> }>();
@@ -143,7 +145,7 @@ async function load(): Promise<void> {
     // A deleted environment is no longer in local storage, so ask for it by name: its secrets must still leave.
     // Deletes and Undo go on while this reads, so look again each time for one that is still unread.
     const stored = new Map<string, Record<string, string>>();
-    const unread = () => [...indexed, ...known, ...knownEnvIds(), ...pendingDeletes, ...pendingClears.keys()].find((id) => !stored.has(id));
+    const unread = () => [...indexed, ...known, ...knownEnvIds(), ...pendingDeletes, ...restoredBeforeLoad, ...pendingClears.keys()].find((id) => !stored.has(id));
     for (let id = unread(); id !== undefined; id = unread()) stored.set(id, parseEnv(await backend.readEnv(id)));
     // Hydrate: stored values fill in, values edited this session win.
     for (const [id, vars] of stored) {
@@ -166,6 +168,7 @@ async function load(): Promise<void> {
       if (stored.has(id)) deleted.add(id);
     }
     pendingDeletes.clear();
+    restoredBeforeLoad.clear();
     for (const [id, keys] of pendingClears) {
       const m = cache.get(id);
       if (!m) continue;
@@ -371,8 +374,7 @@ function isKeystroke(from: string, to: string): boolean {
 export function setSecrets(envId: string, entries: Record<string, string>): void {
   const m = envMap(envId);
   let changed = false;
-  pendingDeletes.delete(envId);
-  for (const k of Object.keys(entries)) pendingClears.get(envId)?.delete(k);
+  keepSecrets(envId, Object.keys(entries));
   for (const [k, v] of Object.entries(entries)) {
     const old = m.get(k);
     if (old !== v) {
@@ -420,7 +422,7 @@ export function removeSecrets(envId: string, varIds?: string[]): void {
 
 /** The environment and these variables are (still) in use: drops a delete or clear waiting for the first load, such as after Undo. */
 export function keepSecrets(envId: string, varIds: readonly string[]): void {
-  pendingDeletes.delete(envId);
+  if (pendingDeletes.delete(envId)) restoredBeforeLoad.add(envId);
   for (const k of varIds) pendingClears.get(envId)?.delete(k);
 }
 
@@ -548,6 +550,7 @@ export function resetSecretStoreForTests(): void {
   dirty.clear();
   deleted.clear();
   pendingDeletes.clear();
+  restoredBeforeLoad.clear();
   pendingClears.clear();
   holds.clear();
   persisted.clear();
