@@ -100,9 +100,11 @@ test("storage refusal leaves the keychain alone on import and Undo", async ({ ap
   const save = dialog.getByRole("button", { name: "Import 1" });
   await save.click();
   await expect(dialog.getByRole("alert")).toContainText("local storage is full");
-  expect(await app.stored("environments")).toEqual([]);
-  expect(await keychainWrites()).toEqual([]);
-  expect(await keychainValue()).toEqual({ token: "sample-orphan" });
+  const refusedImport = { environments: await app.stored("environments"), writes: await keychainWrites(), keychain: await keychainValue() };
+  app.proof("keychain-refused-import", refusedImport);
+  expect(refusedImport.environments).toEqual([]);
+  expect(refusedImport.writes).toEqual([]);
+  expect(refusedImport.keychain).toEqual({ token: "sample-orphan" });
 
   await refuse(false);
   await save.click();
@@ -110,12 +112,14 @@ test("storage refusal leaves the keychain alone on import and Undo", async ({ ap
   await expect.poll(keychainValue).toEqual({ token: "sample-import" });
   const writes = await keychainWrites();
   const stored = await app.stored("environments");
+  app.proof("keychain-import-committed", { environments: stored, writes, keychain: await keychainValue() });
   expect(stored).toMatchObject([{ id: "incoming", vars: [{ value: "" }] }]);
 
   await refuse(true);
   const undo = dialog.getByRole("button", { name: "Undo import" });
   await undo.click();
   await expect(dialog.getByRole("alert")).toContainText("local storage refused the write");
+  app.proof("keychain-refused-undo", { environments: await app.stored("environments"), writes: await keychainWrites(), keychain: await keychainValue() });
   expect(await app.stored("environments")).toEqual(stored);
   expect(await keychainWrites()).toEqual(writes);
   expect(await keychainValue()).toEqual({ token: "sample-import" });
@@ -123,6 +127,7 @@ test("storage refusal leaves the keychain alone on import and Undo", async ({ ap
   await refuse(false);
   await undo.click();
   await expect(dialog.getByRole("heading", { name: "Import undone" })).toBeVisible();
+  app.proof("keychain-undo-committed", { environments: await app.stored("environments"), writes: await keychainWrites(), keychain: await keychainValue() });
   expect(await app.stored("environments")).toEqual([]);
   await expect.poll(keychainValue).toEqual({ token: "sample-orphan" });
 });

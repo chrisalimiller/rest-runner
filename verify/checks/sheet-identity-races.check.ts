@@ -77,6 +77,21 @@ async function controlNextSavedRunRead(page: Page, mode: "hold" | "fail-once") {
 
 const waitForRead = (page: Page) => page.evaluate(() => (window as unknown as { waitForSavedRunRead: () => Promise<void> }).waitForSavedRunRead());
 const releaseRead = (page: Page) => page.evaluate(() => (window as unknown as { releaseSavedRunRead: () => void }).releaseSavedRunRead());
+const savedSheetState = (page: Page) => page.evaluate(async () => {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open("rest-runner-runs");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  const tx = db.transaction(["runs", "pieces", "listings"], "readonly");
+  const values = await Promise.all(["runs", "pieces", "listings"].map((name) => new Promise<unknown[]>((resolve, reject) => {
+    const req = tx.objectStore(name).getAll();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  })));
+  db.close();
+  return { runs: values[0], pieces: values[1], listings: values[2] };
+});
 
 test("a delayed saved result read stays tied to its sheet through import and Undo", async ({ app, api }) => {
   api.on("GET /local/people/ann", { json: { person: "Ann" } });
@@ -84,6 +99,10 @@ test("a delayed saved result read stays tied to its sheet through import and Und
   await openWithRows(app);
   await sendRows(app).click();
   await expect(count(app)).toHaveText("2 of 2 passed");
+  app.proof("sheet-results-before-restore", {
+    persisted: await savedSheetState(app.page),
+    visible: { row1: await verdict(app, 1).innerText(), row2: await verdict(app, 2).innerText() },
+  });
 
   await controlNextSavedRunRead(app.page, "hold");
   await app.start();
@@ -98,6 +117,10 @@ test("a delayed saved result read stays tied to its sheet through import and Und
   await releaseRead(app.page);
   await expect(verdict(app, 1)).toHaveText("Passed");
   await expect(verdict(app, 2)).toHaveText("Passed");
+  app.proof("sheet-results-after-restore", {
+    persisted: await savedSheetState(app.page),
+    visible: { row1: await verdict(app, 1).innerText(), row2: await verdict(app, 2).innerText() },
+  });
   await app.shot("saved-read-after-import-undo");
 });
 

@@ -87,14 +87,29 @@ test("workspace merge then Replace keeps imported flow and tool provenance", asy
   await app.open({ collections: [], environments: [environments[0]], suites: [], flows: [], tools: [] });
 
   const firstImport = await importThreeFiles(app);
+  app.proof("workspace-before-undo", {
+    collections: await app.stored("collections"),
+    flows: await app.stored("flows"),
+    tools: await app.stored("tools"),
+  });
   await firstImport.getByRole("button", { name: "Undo import" }).click();
   await expect(firstImport.getByRole("heading", { name: "Import undone" })).toBeVisible();
   expect(await app.stored("collections")).toEqual([]);
   expect(await app.stored("flows")).toEqual([]);
   expect(await app.stored("tools")).toEqual([]);
+  app.proof("workspace-after-undo", {
+    collections: await app.stored("collections"),
+    flows: await app.stored("flows"),
+    tools: await app.stored("tools"),
+  });
   await firstImport.getByRole("button", { name: "Done", exact: true }).click();
 
   const importAgain = await importThreeFiles(app);
+  app.proof("workspace-after-replace", {
+    collections: await app.stored("collections"),
+    flows: await app.stored("flows"),
+    tools: await app.stored("tools"),
+  });
   await importAgain.getByRole("button", { name: "Done", exact: true }).click();
   await app.page.reload();
   await expect(app.root).toBeVisible();
