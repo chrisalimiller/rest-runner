@@ -923,15 +923,16 @@ export async function deferDeleteListing(runId: string, step: number): Promise<P
 
   let state: "pending" | "undoing" | "committing" | "settled" = "pending";
   let inFlight: Promise<void> | null = null;
+  let committed = false;
   const finish = () => {
     state = "settled";
     clearingListings.delete(key);
     changed();
   };
   const undo = (): Promise<void> => {
-    if (state === "settled") return Promise.resolve();
+    if (state === "settled") return committed ? Promise.reject(new Error("Deletion has already started and cannot be undone.")) : Promise.resolve();
     if (state === "undoing" && inFlight) return inFlight;
-    if (state === "committing") return inFlight ?? Promise.resolve();
+    if (state === "committing") return Promise.reject(new Error("Deletion has already started and cannot be undone."));
     state = "undoing";
     inFlight = (async () => {
       try {
@@ -959,6 +960,7 @@ export async function deferDeleteListing(runId: string, step: number): Promise<P
         tx.objectStore(LISTINGS).delete([runId, step]);
         tx.objectStore(PENDING_DELETES).delete(token);
         await done(tx);
+        committed = true;
         finish();
       } catch (e) {
         state = "pending";
