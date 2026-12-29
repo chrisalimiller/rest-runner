@@ -21,7 +21,7 @@ import type { HistoryEntry, RequestDef } from "../types";
 import { flowRecord, itemKey, listing, OWN_STEP, suiteRecord, verdictOf, type KeyedItem, type RunCounts, type RunItems, type StoredRun } from "./record";
 import { readLastPassed } from "./lastPassed";
 import { addRunColumn, appendPieces, clearRuns, closeRunsForTests, deferDeleteRuns, deleteRuns, findLastPassedRun, hasSuiteListings, listListings, listPinnedRuns, listRunPage, listRunPageByKind, listRunsForItem, onRunsRemoved, PENDING_DELETES_KEY, readRun, RunWriter, runUsage, scrubRuns, setPinned, trimRuns } from "./runStore";
-import { ALL_STORES, overLimits, PIECES, removable, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB } from "./trim";
+import { ALL_STORES, overLimits, PENDING_DELETES, PIECES, removable, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB } from "./trim";
 
 const DAY = 24 * 60 * 60_000;
 const ago = (days: number, ms = 0) => new Date(Date.now() - days * DAY + ms).toISOString();
@@ -958,4 +958,78 @@ describe("deferred delete across all five run kinds", () => {
     expect(await listTestRuns()).toEqual([]);
     expect((await getFlowRun("flow-s"))?.id).toBe("flow-s");
   });
+});
+
+describe("review: durable deletion failure boundaries", () => {
+  it("refuses to open when the legacy snapshot cannot be journaled, then retries safely", async () => {
+    await saveTestRun(suiteRun("legacy-journal", ago(0)));
+    await closeRunsForTests();
+    localStorage.setItem(PENDING_DELETES_KEY, JSON.stringify([{ token: "legacy", ids: ["legacy-journal"] }]));
+    const put = IDBObjectStore.prototype.put;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === PENDING_DELETES) throw new DOMException("Disk I/O error", "AbortError");
+      return put.apply(this, args);
+    });
+    await expect(listTestRuns()).rejects.toThrow();
+    spy.mockRestore();
+    expect(await listTestRuns()).toEqual([]);
+  });
+
+  it("refuses Undo after a completed deletion", async () => {
+    await saveTestRun(suiteRun("finished-delete", ago(0)));
+    const deletion = await deferDeleteRuns(["finished-delete"]);
+    await deletion.commit();
+    await expect(deletion.undo()).rejects.toThrow(/cannot be undone/);
+  });
+
+  it("does not replay a legacy clear against runs saved after recovery", async () => {
+    await saveTestRun(suiteRun("old", ago(2)));
+    await closeRunsForTests();
+    localStorage.setItem(PENDING_DELETES_KEY, JSON.stringify([{ token: "legacy", clear: { before: ago(0), keep: [] }, keepPinned: true }]));
+    const remove = vi.spyOn(localStorage, "removeItem").mockImplementation(() => { throw new Error("refused"); });
+    expect(await listTestRuns()).toHaveLength(0);
+    await saveTestRun(suiteRun("new-after-recovery", ago(1)));
+    // A clock rollback makes its saved time precede the legacy cutoff.
+    const db = await openRaw();
+    const tx = db.transaction(RUNS, "readwrite");
+    const store = tx.objectStore(RUNS);
+    const entry = await result(store.get("new-after-recovery") as IDBRequest<StoredRun>);
+    store.put({ ...entry, savedAt: ago(1), keptFrom: ago(1), trimAt: ago(1) });
+    await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onabort = () => reject(tx.error); });
+    db.close();
+    await closeRunsForTests();
+    const remaining = (await listTestRuns()).map((r) => r.id);
+    remove.mockRestore();
+    expect(remaining).toEqual(["new-after-recovery"]);
+  });
+
+  it("does not expose a legacy deletion when its recovery is refused", async () => {
+    await saveTestRun(suiteRun("legacy-pending", ago(0)));
+    await closeRunsForTests();
+    localStorage.setItem(PENDING_DELETES_KEY, JSON.stringify([{ token: "legacy", ids: ["legacy-pending"] }]));
+    const del = IDBObjectStore.prototype.delete;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === RUNS) throw new DOMException("Disk I/O error", "AbortError");
+      return del.apply(this, args);
+    });
+    await expect(listTestRuns()).rejects.toThrow();
+    spy.mockRestore();
+    expect(await listTestRuns()).toEqual([]);
+  });
+
+  it("does not claim Undo succeeds after a partial commit", async () => {
+    for (let i = 0; i < 501; i++) await saveTestRun(suiteRun(`partial-${i}`, ago(0, i)));
+    const deletion = await clearRuns();
+    const del = IDBObjectStore.prototype.delete;
+    let count = 0;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === RUNS && ++count === 501) throw new DOMException("Disk I/O error", "AbortError");
+      return del.apply(this, args);
+    });
+    await expect(deletion.commit()).rejects.toThrow();
+    spy.mockRestore();
+    await expect(deletion.undo()).rejects.toThrow(/cannot be undone/);
+    await closeRunsForTests();
+    expect(await listTestRuns()).toHaveLength(0);
+  }, 60000);
 });
