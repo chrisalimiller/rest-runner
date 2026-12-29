@@ -264,7 +264,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
   };
 
   // The end of a run opens the first failed rows. While a person types in a cell that waits.
-  const endedRows = useMemo(() => new Set(stored?.order), [stored?.order]);
+  const endedRows = useMemo(() => new Set<number>(stored?.order), [stored?.order]);
   const ended = run && !run.running && !run.removed && stored && run.view.sheetId === stored.sheetId && run.view.rowIds?.some((row) => endedRows.has(row)) ? run : null;
   const afterRun = (runId: string, tookMs: number | null) => {
     const now = resultsOf(id);
