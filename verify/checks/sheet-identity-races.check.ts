@@ -131,7 +131,9 @@ test("a run that finishes after replacement rows are created does not mark them 
   await sendRows(app).click();
   await expect.poll(() => api.calls.length).toBe(2);
 
-  await importReplacingRows(app);
+  const dialog = await importReplacingRows(app);
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(row(app, 1)).toHaveCount(0);
   await addRows(app, csvFile("name\nnew-person", "new.csv"));
   await expect(row(app, 1)).toBeVisible();
