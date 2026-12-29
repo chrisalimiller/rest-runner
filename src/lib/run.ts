@@ -46,6 +46,8 @@ export interface RunSummary extends RunCut {
   rerunOf?: string;
   /** The rows were those of the request's sheet. Missing on runs of a CSV file, which older versions made. */
   ofSheet?: boolean;
+  /** Identifies the sheet instance whose row ids this run recorded. Missing on older runs and CSV file runs. */
+  sheetId?: string;
   requestName: string;
   method: string;
   urlTemplate: string;
@@ -249,6 +251,8 @@ export interface RunInput {
   rerunOf?: string;
   /** The rows are those of a sheet, not of a CSV file. */
   ofSheet?: boolean;
+  /** Identifies the sheet instance whose row ids this run recorded. */
+  sheetId?: string;
   /** Values to read from each live response, before its body is cut for saving. */
   captureRules?: readonly CaptureRule[];
   /** Secret values to mask in captured values. */
@@ -355,6 +359,7 @@ export function buildRun(input: RunInput): Run {
     requestId: input.request.id,
     ...(input.rerunOf ? { rerunOf: input.rerunOf } : {}),
     ...(input.ofSheet ? { ofSheet: true } : {}),
+    ...(input.sheetId ? { sheetId: input.sheetId } : {}),
     requestName: input.request.name,
     method: input.request.method,
     urlTemplate: input.request.url,

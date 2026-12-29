@@ -214,7 +214,7 @@ describe("ended runs and store changes", () => {
     // Same through deferred delete commit (as used by Runs page).
     const anotherSuiteId = await finishSuite("suite:another");
     await saveTestRun(savedSuiteRun(anotherSuiteId));
-    const deferred = deferDeleteRuns([anotherSuiteId], false);
+    const deferred = await deferDeleteRuns([anotherSuiteId], false);
     // While Undo is open, neither run has been permanently removed from the registry.
     expect(watch("flow:f1")?.id).toBe(flowId);
     expect(watch("suite:another")?.id).toBe(anotherSuiteId);
@@ -245,7 +245,7 @@ describe("ended runs and store changes", () => {
     // During Undo and after Undo, ended entries remain in the registry.
     expect(watch("flow:f1")?.id).toBe(flowId);
     expect(watch("suite:unsaved")?.id).toBe(failedSaveId);
-    cleared.undo();
+    await cleared.undo();
     expect(watch("flow:f1")?.id).toBe(flowId);
     expect(watch("suite:pinned")?.id).toBe(pinnedId);
 

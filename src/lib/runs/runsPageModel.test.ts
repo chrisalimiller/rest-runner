@@ -25,7 +25,7 @@ import {
   listListings, listPinnedRuns, listRunPage, listRunPageByKind, PENDING_DELETES_KEY, readRun,
   setPinned, trimRuns, type ClearedRuns,
 } from "./runStore";
-import { PIECES, RUNS_DB } from "./trim";
+import { PENDING_DELETES, PIECES, RUNS_DB } from "./trim";
 
 const wire = vi.hoisted(() => ({ sent: [] as PreparedRequest[] }));
 vi.mock("../http", async (original) => ({
@@ -179,6 +179,29 @@ function setupStorage() {
   };
 }
 
+async function readPendingJournal(): Promise<unknown[]> {
+  const db = await result(indexedDB.open(RUNS_DB));
+  try {
+    return await result(db.transaction(PENDING_DELETES).objectStore(PENDING_DELETES).getAll());
+  } finally {
+    db.close();
+  }
+}
+
+async function clearPendingJournal(): Promise<void> {
+  const db = await result(indexedDB.open(RUNS_DB));
+  try {
+    const tx = db.transaction(PENDING_DELETES, "readwrite");
+    tx.objectStore(PENDING_DELETES).clear();
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
 const pick = <T>(values: T[], n: number) => values.length ? values[n % values.length] : undefined;
 
 async function replay(actions: readonly Action[], fault?: Fault, covered?: Set<string>) {
@@ -260,7 +283,7 @@ async function replay(actions: readonly Action[], fault?: Fault, covered?: Set<s
       }
     } else if ((op === "pin" || op === "unpin") && selected) {
       if (op === "unpin" && selected.pinned && selected.at < now - 30 * DAY) {
-        addNotice([selected.id], deferDeleteRuns([selected.id]), false, selected.id);
+        addNotice([selected.id], await deferDeleteRuns([selected.id]), false, selected.id);
         covered?.add("old unpin");
       } else {
         await setPinned(selected.id, op === "pin" && fault !== "ignore pin");
@@ -269,7 +292,7 @@ async function replay(actions: readonly Action[], fault?: Fault, covered?: Set<s
       }
     } else if (op === "delete" || op === "delete many") {
       const ids = (op === "delete" ? (selected ? [selected] : []) : ended.filter((_, i) => (i + n) % 2 === 0)).map((r) => r.id);
-      addNotice(ids, deferDeleteRuns(ids));
+      addNotice(ids, await deferDeleteRuns(ids));
       if (ids.length) covered?.add(op);
     } else if (op === "clear") {
       const ids = ended.filter((row) => !row.pinned).map((row) => row.id);
@@ -279,14 +302,14 @@ async function replay(actions: readonly Action[], fault?: Fault, covered?: Set<s
       if (notices.length > 1) {
         covered?.add(n % notices.length === 0 ? "undo oldest" : "undo out of order");
       }
-      notices.splice(n % notices.length, 1)[0].store.undo();
+      await notices.splice(n % notices.length, 1)[0].store.undo();
       covered?.add(op);
     } else if (op === "close" || op === "close full") {
-      await storage.close(op === "close full");
-      if (notices.length && op === "close" && fault !== "lose close journal") {
-        expect(localStorage.getItem(PENDING_DELETES_KEY), "close journal").toBeTruthy();
+      if (notices.length && fault !== "lose close journal") {
+        expect((await readPendingJournal()).length, "close journal").toBeGreaterThan(0);
       }
-      if (fault === "lose close journal") localStorage.removeItem(PENDING_DELETES_KEY);
+      if (fault === "lose close journal") await clearPendingJournal();
+      await storage.close(op === "close full");
       covered?.add(notices.length ? "close during Undo" : "close without Undo");
       if (expired) covered?.add("close after expiry");
       for (const notice of notices.splice(0)) remove(notice);
@@ -308,7 +331,10 @@ async function replay(actions: readonly Action[], fault?: Fault, covered?: Set<s
     const pins = expected.filter((row) => row.pinned).map((row) => row.id);
     expect((await listPinnedRuns()).map((run) => run.id), "pinned runs").toEqual(pins);
     expect(await countPinnedRuns(), "pinned count").toBe(pins.length);
-    if (op === "close" || op === "close full") expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeNull();
+    if (op === "close" || op === "close full") {
+      expect(localStorage.getItem(PENDING_DELETES_KEY)).toBeNull();
+      expect(await readPendingJournal()).toEqual([]);
+    }
 
     for (const kind of KINDS) {
       const ofKind = expected.filter((r) => r.kind === kind);
@@ -523,20 +549,15 @@ it("agrees with the wire for seeded re-run plans and names the reason for disabl
   }
 }, 10_000);
 
-// Set RR_RUNS_PAGE_REPRO=1 on a focused run to print the application mismatches.
-const knownFailure = process.env.RR_RUNS_PAGE_REPRO === "1" ? it : it.fails;
-
 it("keeps a pinned run older than 30 days available with no earlier pass to compare", async () => {
   await replay([{ op: "save" }, { op: "pin" }, { op: "close", ms: 30 * DAY + 1 }]);
 });
 
-// A refused write during close leaves the deleted run intact.
-knownFailure("loses a pending delete when the close journal cannot be written", async () => {
+it("keeps a pending delete durable when localStorage cannot be written at close", async () => {
   await replay([{ op: "save" }, { op: "delete" }, { op: "close full" }]);
 });
 
-// A clock rewind within the eight-second Undo window does not warrant a new storage sequence.
-knownFailure("Clear after a clock rewind deletes a run saved after Clear on reopening", async () => {
+it("Clear after a clock rewind keeps a run saved after Clear on reopening", async () => {
   await replay([{ op: "save" }, { op: "clear" }, { op: "save", ms: -1 }, { op: "close" }]);
 });
 

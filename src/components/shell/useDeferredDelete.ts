@@ -21,12 +21,12 @@ const subscribe = (l: () => void) => {
  * removed for good when the Undo toast goes away. `hidden` holds the ids to leave out of lists.
  * `refresh` also runs when saved runs were removed elsewhere, such as by Clear in Settings.
  */
-const deferRun = (id: string) => {
-  const deletion = deferDeleteRuns([id]);
+const deferRun = async (id: string) => {
+  const deletion = await deferDeleteRuns([id]);
   return deletion.count > 0 ? deletion : undefined;
 };
 
-export function useDeferredDelete(refresh: () => void, defer: (id: string) => { undo: () => void; commit: () => Promise<void> } | undefined = deferRun) {
+export function useDeferredDelete(refresh: () => void, defer: (id: string) => Promise<{ undo: () => Promise<void>; commit: () => Promise<void> } | undefined> = deferRun) {
   const toast = useToast();
   const ids = useSyncExternalStore(subscribe, () => hidden);
 
@@ -34,22 +34,35 @@ export function useDeferredDelete(refresh: () => void, defer: (id: string) => { 
 
   const request = useCallback(
     (id: string, message: string) => {
-      const deletion = defer(id);
-      if (!deletion) return;
-      change((s) => s.add(id));
-      const settle = () => change((s) => s.delete(id));
-      toast.show({
-        message,
-        onUndo: () => {
-          settle();
-          deletion.undo();
+      void defer(id).then(
+        (deletion) => {
+          if (!deletion) return;
+          change((s) => s.add(id));
+          const settle = () => change((s) => s.delete(id));
+          const undoDelete = () =>
+            void deletion.undo().then(
+              () => {
+                settle();
+                refresh();
+              },
+              () =>
+                toast.show({
+                  message: "Could not undo deletion. The run is still hidden.",
+                  action: { label: "Retry", onAction: undoDelete },
+                }),
+            );
+          toast.show({
+            message,
+            onUndo: undoDelete,
+            onExpire: () =>
+              void deletion.commit().then(
+                () => settle(),
+                () => toast.show({ message: "Could not finish deleting the saved run. It stays hidden and will be retried on restart." }),
+              ).finally(refresh),
+          });
         },
-        onExpire: () =>
-          void deletion.commit().catch(() => toast.show({ message: "Could not delete the saved run." })).finally(() => {
-            refresh();
-            settle();
-          }),
-      });
+        () => toast.show({ message: "Could not delete the saved run." }),
+      );
     },
     [toast, defer, refresh],
   );

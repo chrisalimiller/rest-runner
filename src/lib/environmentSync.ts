@@ -72,7 +72,6 @@ export class EnvironmentCopy {
     const merged = mergeEnvironments(this.base, mine, loadEnvironments());
     const list = same(merged, mine) ? mine : merged;
     const saved = saveEnvironments(list);
-    // The keychain takes secrets even when local storage refuses the rest, so read what is stored now.
     this.base = saved ? list : loadEnvironments();
     return { saved, list };
   }

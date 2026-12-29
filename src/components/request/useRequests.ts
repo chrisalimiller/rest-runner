@@ -997,15 +997,23 @@ export function useRequests({ active }: { /** False while keys belong to somethi
       const unsaved = waiting.filter(([id]) => !cleared.ids.has(id)).map(([, w]) => w);
       const total = cleared.count + unsaved.length;
       if (total === 0) return notify("History is already empty.");
+      const undoClear = () =>
+        void cleared.undo().then(
+          () => {
+            for (const w of unsaved) keepSend(w.entry, w.context);
+            setHistory((now) => [...unsaved.map((w) => w.entry), ...now]);
+            runSaved("send");
+          },
+          () =>
+            toast.show({
+              message: "Could not undo clearing history. The sends are still hidden.",
+              action: { label: "Retry", onAction: undoClear },
+            }),
+        );
       toast.show({
         message: `Cleared ${total} ${total === 1 ? "send" : "sends"} from history`,
-        onUndo: () => {
-          for (const w of unsaved) keepSend(w.entry, w.context);
-          setHistory((now) => [...unsaved.map((w) => w.entry), ...now]);
-          cleared.undo();
-          runSaved("send");
-        },
-        onExpire: () => void cleared.commit().catch(() => notify("Could not clear all sends from history. The rest are back in the list.")),
+        onUndo: undoClear,
+        onExpire: () => void cleared.commit().catch(() => notify("Could not clear all sends from history. The rest remain pending until restart.")),
       });
     } catch {
       for (const [id, send] of waiting) unsavedSends.current.set(id, send);

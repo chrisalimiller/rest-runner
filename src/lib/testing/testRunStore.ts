@@ -41,10 +41,10 @@ export async function getTestRun(id: string): Promise<TestRun | undefined> {
   return testRunFromSaved(await readRun(id));
 }
 
-export function deferDeleteTestRun(id: string) {
+export async function deferDeleteTestRun(id: string) {
   const inFlow = parseFlowSuiteRunId(id);
   if (inFlow) return deferDeleteListing(inFlow.flowRunId, inFlow.step);
-  const deletion = deferDeleteRuns([id]);
+  const deletion = await deferDeleteRuns([id]);
   return deletion.count > 0 ? deletion : undefined;
 }
 

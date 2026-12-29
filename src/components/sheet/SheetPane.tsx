@@ -133,6 +133,8 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
   const [picked, setPicked] = useState<ReadonlySet<RowId>>(() => new Set());
   const [said, setSaid] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const [restoreError, setRestoreError] = useState(false);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [dialog, setDialog] = useState<"options" | "script" | { row: RunEntry } | null>(null);
   const [typing, setTyping] = useState(false);
 
@@ -149,6 +151,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
   const stored = state.at === "open" ? state.sheet : null;
   const nothing = useMemo(() => emptySheet(id, { concurrency: 5, delayMs: 0, httpErrorsFail: true, stopOnFailure: false }), [id]);
   const sheet: Sheet = stored ?? nothing;
+  useEffect(() => { setSaid(""); }, [id, stored?.sheetId, !!stored]);
   const real = sheet.columns.length > 0;
   const total = sheet.order.length;
   const edit = (change: (now: Sheet) => Sheet): boolean => {
@@ -261,7 +264,8 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
   };
 
   // The end of a run opens the first failed rows. While a person types in a cell that waits.
-  const ended = run && !run.running && !run.removed ? run : null;
+  const endedRows = useMemo(() => new Set<number>(stored?.order), [stored?.order]);
+  const ended = run && !run.running && !run.removed && stored && run.view.sheetId === stored.sheetId && run.view.rowIds?.some((row) => endedRows.has(row)) ? run : null;
   const afterRun = (runId: string, tookMs: number | null) => {
     const now = resultsOf(id);
     show(({ failedOpen }) => ({ seenRun: runId, tookMs, failedOpen: failedToOpen(ids.length === total ? ids : sheet.order, now, failedOpen, runId) }));
@@ -276,13 +280,14 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ended, typing, view.seenRun]);
   useEffect(() => {
-    if (!stored || run) return;
+    setRestoreError(false);
+    if (!stored || !total || run) return;
     let live = true;
-    void loadLastResults(id, total).then((newest) => live && newest && sheetViews.get(id).seenRun === null && afterRun(newest.runId, newest.tookMs));
+    void loadLastResults(id, total, sheet.sheetId, () => { if (live) setRestoreError(true); }).then((newest) => live && newest && sheetViews.get(id).seenRun === null && afterRun(newest.runId, newest.tookMs));
     return () => void (live = false);
-    // Once for a request, when its rows are there.
+    // Once for a sheet instance, when its rows are there.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, !stored]);
+  }, [id, !stored, sheet.sheetId, total === 0, restoreAttempt]);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!running) return;
@@ -634,6 +639,7 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
       )}
 
       <Notices>
+        {restoreError && <Notice alert action={{ label: "Try again", go: () => setRestoreAttempt((n) => n + 1) }}>Saved results could not be read.</Notice>}
         {state.at === "open" && state.saveError && (
           <Notice alert action={{ label: "Try again", go: () => saveAgain(id) }}>
             {state.saveError}

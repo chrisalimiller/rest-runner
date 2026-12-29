@@ -404,7 +404,10 @@ it("replays 16 seeded retention traces against a model, tracking the explicit qu
         chosen.state = "ended";
       } else if (op === "crash") {
         await closeRunsForTests();
-        clear = undefined;
+        if (clear) {
+          for (const id of clear.ids) if (!model.get(id)?.pinned) model.delete(id);
+          clear = undefined;
+        }
         for (const row of rows) if (row.state === "running") row.state = "broken";
       } else if ((op === "pin" || op === "unpin") && chosen) {
         await setPinned(chosen.id, op === "pin");
@@ -419,7 +422,7 @@ it("replays 16 seeded retention traces against a model, tracking the explicit qu
         expect(saved.count).toBe(ids.length);
         clear = { saved, ids };
       } else if (op === "undo" && clear) {
-        clear.saved.undo();
+        await clear.saved.undo();
         clear = undefined;
       } else if (op === "commit" && clear) {
         await clear.saved.commit();
@@ -442,7 +445,7 @@ it("replays 16 seeded retention traces against a model, tracking the explicit qu
         expect((saved?.items[0] as CaseResult).notes, `seed ${seed}, step ${i}, ${op}, ${chosen.id}`).toEqual([chosen.note]);
       }
     }
-    clear?.saved.undo();
+    await clear?.saved.undo();
     await closeRunsForTests();
     await result(indexedDB.deleteDatabase(RUNS_DB));
   }

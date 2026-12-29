@@ -4,9 +4,11 @@ import type { StoredRun } from "./record";
 /** The run database, and which saved runs leave it: after 30 days, or the oldest above about 1 GB. Pinned and running ones stay. */
 
 export const RUNS_DB = "rest-runner-runs";
+export const RUNS_DB_VERSION = 2;
 export const RUNS = "runs";
 export const PIECES = "pieces";
 export const LISTINGS = "listings";
+export const PENDING_DELETES = "pending-deletes";
 export const ALL_STORES = [RUNS, PIECES, LISTINGS];
 /** One number under MASK_VERSION: it goes up with every added or changed secret, and says nothing about them. */
 export const META = "meta";
@@ -21,16 +23,21 @@ export const BY_STATE = "state";
 export const BY_MASK = "mask";
 export const BY_LIST = "list";
 
-export function upgradeRuns(db: IDBDatabase): void {
-  const runs = db.createObjectStore(RUNS, { keyPath: "id" });
-  runs.createIndex(BY_START, ["startedAt", "id"]);
-  runs.createIndex(BY_TRIM, ["trimAt", "bytes"]);
-  runs.createIndex(BY_PIN, ["pinnedAt", "bytes"]);
-  runs.createIndex(BY_STATE, "summary.state.at");
-  runs.createIndex(BY_MASK, "maskedAt");
-  db.createObjectStore(META);
-  db.createObjectStore(PIECES, { keyPath: ["runId", "seq"] }).createIndex(BY_MASK, ["runId", "maskedAt"]);
-  db.createObjectStore(LISTINGS, { keyPath: ["runId", "step"] }).createIndex(BY_LIST, "lists", { multiEntry: true });
+export function upgradeRuns(db: IDBDatabase, _tx?: IDBTransaction, oldVersion = 0): void {
+  if (oldVersion < 1) {
+    const runs = db.createObjectStore(RUNS, { keyPath: "id" });
+    runs.createIndex(BY_START, ["startedAt", "id"]);
+    runs.createIndex(BY_TRIM, ["trimAt", "bytes"]);
+    runs.createIndex(BY_PIN, ["pinnedAt", "bytes"]);
+    runs.createIndex(BY_STATE, "summary.state.at");
+    runs.createIndex(BY_MASK, "maskedAt");
+    db.createObjectStore(META);
+    db.createObjectStore(PIECES, { keyPath: ["runId", "seq"] }).createIndex(BY_MASK, ["runId", "maskedAt"]);
+    db.createObjectStore(LISTINGS, { keyPath: ["runId", "step"] }).createIndex(BY_LIST, "lists", { multiEntry: true });
+  }
+  if (oldVersion < 2 && !db.objectStoreNames.contains(PENDING_DELETES)) {
+    db.createObjectStore(PENDING_DELETES, { keyPath: "token" });
+  }
 }
 
 export interface RunLimits {

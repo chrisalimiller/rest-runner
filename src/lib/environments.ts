@@ -212,7 +212,7 @@ export function blankSecrets(envs: readonly Environment[]): Environment[] {
 }
 
 /** Plain copies left on disk because the keychain has not confirmed the value yet: "env\0var" -> value awaited. */
-const awaiting = new Map<string, string>();
+let awaiting = new Map<string, string>();
 let unsubAwaiting: (() => void) | null = null;
 
 /** Blanks plain copies on disk once the keychain confirms the value that replaced them. */
@@ -241,15 +241,6 @@ function reconcileDisk() {
   }
 }
 
-function settleAwaiting() {
-  unsubAwaiting?.();
-  unsubAwaiting = null;
-  if (awaiting.size > 0) {
-    unsubAwaiting = subscribe(reconcileDisk);
-    void whenFlushed().then(reconcileDisk);
-  }
-}
-
 /**
  * The only way to write environments. Secret values go to the secret store (keychain); local storage gets a copy
  * with them blanked, but only once the keychain has confirmed that exact value. Until then a plain copy already on
@@ -263,6 +254,30 @@ export function saveEnvironments(envs: readonly Environment[]): boolean {
   const previous = rawEnvironments();
   const browser = isBrowserFallback();
   const hydrated = !browser && isHydrated() && stateEpoch === hydrationEpoch();
+  const nextAwaiting = new Map<string, string>();
+  const stored = browser ? envs : blankSecrets(envs);
+  if (!browser) {
+    stored.forEach((env, index) => {
+      const old = previous.find((p) => p.id === env.id);
+      if (!old) return;
+      env.vars = env.vars.map((v, i) => {
+        if (!v.secret) return v;
+        const cur = envs[index].vars[i].value;
+        const prior = old.vars.find((x) => x.id === v.id);
+        if (!prior?.secret || prior.value === "") return v;
+        if (cur !== "" && isPersisted(env.id, v.id, cur)) return v;
+        if (cur === "" && hydrated) return v;
+        if (cur !== "") nextAwaiting.set(`${env.id}\0${v.id}`, cur);
+        return { ...v, value: prior.value };
+      });
+    });
+  }
+  // A refused metadata write must leave both the keychain and any earlier migration alone.
+  if (!save(ENVIRONMENTS_KEY, stored)) return false;
+  unsubAwaiting?.();
+  unsubAwaiting = null;
+  awaiting = nextAwaiting;
+
   const ids = new Set(envs.map((e) => e.id));
   for (const old of previous) if (!ids.has(old.id)) deleteEnv(old.id);
   for (const env of envs) {
@@ -285,24 +300,9 @@ export function saveEnvironments(envs: readonly Environment[]): boolean {
     if (stale.length) removeSecrets(env.id, stale);
     if (Object.keys(keep).length) setSecrets(env.id, keep);
   }
-  if (browser) return save(ENVIRONMENTS_KEY, envs as Environment[]);
-  awaiting.clear();
-  const out = blankSecrets(envs);
-  for (const env of out) {
-    const old = previous.find((p) => p.id === env.id);
-    const src = envs.find((e) => e.id === env.id);
-    if (!old || !src) continue;
-    env.vars = env.vars.map((v) => {
-      if (!v.secret) return v;
-      const cur = src.vars.find((x) => x.id === v.id)?.value ?? "";
-      const o = old.vars.find((x) => x.id === v.id);
-      if (!o?.secret || o.value === "") return v; // nothing on disk to protect
-      if (cur !== "" && isPersisted(env.id, v.id, cur)) return v; // confirmed: blank
-      if (cur === "" && hydrated) return v; // cleared on purpose
-      if (cur !== "") awaiting.set(`${env.id}\0${v.id}`, cur);
-      return { ...v, value: o.value };
-    });
+  if (awaiting.size > 0) {
+    unsubAwaiting = subscribe(reconcileDisk);
+    void whenFlushed().then(reconcileDisk);
   }
-  settleAwaiting();
-  return save(ENVIRONMENTS_KEY, out);
+  return true;
 }

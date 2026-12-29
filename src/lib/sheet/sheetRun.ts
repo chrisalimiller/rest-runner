@@ -8,6 +8,7 @@ import type { Vars } from "../template";
 import type { RequestDef } from "../types";
 import { sinkFor, type RowResult } from "./results";
 import { cellOf, rowOf, rowsOf, textOf, type RowId, type Sheet, type SheetRow } from "./sheet";
+import { matchesLiveSheet } from "./sheetStore";
 
 /** Sends rows of a sheet through the CSV run. Rows are never changed in place, so a run sends them as they were at its start. */
 
@@ -86,8 +87,9 @@ export function sheetRun(sheet: Sheet, which: Which, results: ReadonlyMap<RowId,
       rows: rows.rows,
       indices: rows.indices,
       rowIds: rows.ids,
+      ...(sheet.sheetId ? { sheetId: sheet.sheetId } : {}),
       unsavedColumns: sheet.columns.filter((c) => !c.saved).map((c) => c.name),
-      sink: sinkFor(def.id),
+      sink: sinkFor(def.id, () => matchesLiveSheet(def.id, sheet.sheetId)),
       missing: classifyPlaceholders(def, headers, environmentVars(env), scriptVars).missing,
     },
     env,

@@ -45,6 +45,7 @@ export class App {
   constructor(
     readonly page: Page,
     private readonly shots: string,
+    private readonly build: string,
   ) {}
 
   /** The top bar and the page on screen, without the side panels, the status bar and the dialogs of the window. */
@@ -186,6 +187,13 @@ export class App {
   async shot(name: string) {
     await this.page.screenshot({ path: path.join(this.shots, `${name}.png`), animations: "disabled" });
   }
+  /** Writes a synthetic state sample outside the repository for PR evidence. */
+  proof(name: string, value: unknown) {
+    const dir = process.env.RR_PROOF_DIR;
+    if (!dir) throw new Error("RR_PROOF_DIR is required for proof samples");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${name}-${this.build.slice(0, 8)}.json`), `${JSON.stringify(value, null, 2)}\n`);
+  }
 }
 
 /** Connects a session to its build and the fake API, and collects what must not happen. */
@@ -256,7 +264,7 @@ export const test = base.extend<Fixtures & { build: string; out: string }>({
   ],
   app: async ({ turn: _turn, context, build, api, shots }, use) => {
     const problems = await prepare(context, build, api);
-    await use(new App(await context.newPage(), shots));
+    await use(new App(await context.newPage(), shots, build));
     expect(problems).toEqual([]);
   },
   separate: [
@@ -270,7 +278,7 @@ export const test = base.extend<Fixtures & { build: string; out: string }>({
         async launch() {
           context = await chromium.launchPersistentContext(dir, { ignoreDefaultArgs: ["--hide-scrollbars"], viewport: { width: 1280, height: 800 }, colorScheme: "dark", locale: "en-US", timezoneId: "UTC" });
           problems.push(await prepare(context, build, api));
-          return new App(context.pages()[0] ?? (await context.newPage()), shots);
+          return new App(context.pages()[0] ?? (await context.newPage()), shots, build);
         },
         async crash() {
           if (!context) throw new Error("Launch the browser first.");

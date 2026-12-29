@@ -161,25 +161,29 @@ interface RowPair {
  * so a comparison never lands on another row. Runs without ids, or of different requests, go by row number, and so does the
  * same file that was loaded again: then no id is shared, but the data is the same.
  */
-function pairRows(base: { requestId?: string; csvId?: string; entries: readonly RunEntry[] }, current: { requestId?: string; csvId?: string; entries: readonly RunEntry[] }): { byId: boolean; pairs: RowPair[]; edited: number; replaced: boolean } {
+function pairRows(
+  base: { requestId?: string; sheetId?: string; csvId?: string; entries: readonly RunEntry[] },
+  current: { requestId?: string; sheetId?: string; csvId?: string; entries: readonly RunEntry[] },
+): { byId: boolean; sameSheet: boolean; pairs: RowPair[]; edited: number; replaced: boolean } {
+  const sameSheet = base.sheetId === current.sheetId;
   const haveIds = !!base.requestId && base.requestId === current.requestId && [...base.entries, ...current.entries].every((e) => e.rowId !== undefined);
   const ids = new Set(base.entries.map((e) => e.rowId));
   const places = new Set(base.entries.map((e) => e.index));
-  const share = current.entries.some((e) => ids.has(e.rowId));
+  const share = sameSheet && current.entries.some((e) => ids.has(e.rowId));
   const byId = haveIds && (share || !base.csvId || base.csvId !== current.csvId);
   // Two runs of other rows of the same sheet share no place either.
   const replaced = byId && !share && current.entries.some((e) => places.has(e.index));
   const pairs = new Map<string, RowPair>();
-  const at = (e: RunEntry) => {
-    const key = String(byId ? e.rowId : e.index);
+  const at = (side: "base" | "current", e: RunEntry) => {
+    const key = byId ? (sameSheet ? String(e.rowId) : `${side}:${e.rowId}`) : String(e.index);
     if (!pairs.has(key)) pairs.set(key, { key, base: null, current: null });
     return pairs.get(key)!;
   };
-  for (const e of base.entries) at(e).base = e;
-  for (const e of current.entries) at(e).current = e;
+  for (const e of base.entries) at("base", e).base = e;
+  for (const e of current.entries) at("current", e).current = e;
   const place = (p: RowPair) => (p.current ?? p.base)!.index;
   const sorted = [...pairs.values()].sort((a, b) => place(a) - place(b));
-  return { byId, replaced, pairs: sorted, edited: byId ? sorted.filter((p) => p.base && p.current && !sameValues(p.base.vars, p.current.vars)).length : 0 };
+  return { byId, sameSheet, replaced, pairs: sorted, edited: byId ? sorted.filter((p) => p.base && p.current && !sameValues(p.base.vars, p.current.vars)).length : 0 };
 }
 
 const sameValues = (a: RunEntry["vars"], b: RunEntry["vars"]) => {
@@ -187,12 +191,13 @@ const sameValues = (a: RunEntry["vars"], b: RunEntry["vars"]) => {
   return names.length === Object.keys(b).length && names.every((n) => a[n] === b[n]);
 };
 
+const CROSS_SHEET = "These runs used different sheet instances. Their row identities are not shared, so rows are matched by row number even though the CSV data matches.";
 const REPLACED = "The rows were replaced between these runs, so they are not matched.";
 const editedWarning = (count: number) => `${count} ${count === 1 ? "row has" : "rows have"} other values than in the earlier run, so differences may come from those.`;
 
 /** Compares two saved runs row by row. `base` is the reference run. */
 export function compareRuns(base: Run, current: Run): Comparison {
-  const { byId, pairs, edited, replaced } = pairRows(base, current);
+  const { byId, sameSheet, pairs, edited, replaced } = pairRows(base, current);
   const changes: RowChange[] = [];
   let compared = 0;
   for (const { key, base: b, current: c } of pairs) {
@@ -227,6 +232,7 @@ export function compareRuns(base: Run, current: Run): Comparison {
   } else if (base.csvId !== current.csvId) {
     warnings.push(`The runs used different CSV data${names}. ${byRow}`);
   }
+  if (!byId && !sameSheet && base.csvId && base.csvId === current.csvId) warnings.push(CROSS_SHEET);
   const differentRowCounts = base.totalRows !== current.totalRows || bs.completed !== cs.completed;
   if (differentRowCounts || bs.sent !== cs.sent) {
     warnings.push(
@@ -558,8 +564,8 @@ export function compareAnyRuns(base: SavedRun, current: SavedRun): GenericCompar
   const currentItems = extractCompareItems(current);
   const rows = base.head.kind === "csv" && current.head.kind === "csv" ? pairRows({ ...base.head.run, entries: base.items as RunEntry[] }, { ...current.head.run, entries: current.items as RunEntry[] }) : null;
   if (rows?.byId) {
-    for (const [list, saved] of [[baseItems, base], [currentItems, current]] as const) {
-      const ids = new Map((saved.items as RunEntry[]).map((e) => [String(e.index), String(e.rowId)]));
+    for (const [side, list, saved] of [["base", baseItems, base], ["current", currentItems, current]] as const) {
+      const ids = new Map((saved.items as RunEntry[]).map((e) => [String(e.index), rows.sameSheet ? String(e.rowId) : `${side}:${e.rowId}`]));
       for (const item of list) item.key = ids.get(item.key)!;
     }
   }
@@ -610,6 +616,7 @@ export function compareAnyRuns(base: SavedRun, current: SavedRun): GenericCompar
     } else if (bRun.csvId !== cRun.csvId) {
       warnings.push(`The runs used different CSV data${names}. ${byRow}`);
     }
+    if (rows && !rows.byId && !rows.sameSheet && bRun.csvId && bRun.csvId === cRun.csvId) warnings.push(CROSS_SHEET);
     if (bRun.method !== cRun.method || bRun.urlTemplate !== cRun.urlTemplate) {
       warnings.push("The runs were made with different request URLs or methods, so differences may come from the request itself.");
     }

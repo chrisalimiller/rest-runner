@@ -94,6 +94,7 @@ interface CaptureFrame {
  */
 interface Lane {
   vars: Vars;
+  writes: Set<string>;
   /** Values of the current CSV row (and of outer loops' rows), for {{column}} placeholders. */
   data: Vars;
   lastResult: "passed" | "failed" | null;
@@ -153,7 +154,7 @@ async function tryCase(
       caseIndex: 0,
       iter: { iteration: lane.row ?? 0, rowIndex: lane.row ?? null, repeatIndex: 0, data: lane.data },
       runVars: options?.runVars ?? lane.vars,
-      ...(options?.onVarChanges ? { onVarChanges: options.onVarChanges } : {}),
+      onVarChanges: options?.onVarChanges ?? ((changes) => { for (const change of changes) lane.writes.add(change.name); }),
     },
     suite.options,
     { envVars: e.ctx.envVars, send: e.ctx.send, scripts: e.ctx.scripts, signal: e.ctx.signal },
@@ -187,6 +188,7 @@ async function trySuite(e: Engine, lane: Lane, suite: TestSuite, step: number, a
   const rows = csv ? csv.rows : null;
   const results: CaseResult[] = [];
   let finalVars: Vars | null = null;
+  let finalChanges: VarChange[] = [];
   const id = newId();
   const report = (end: SuiteRunEnd) =>
     buildTestRun({
@@ -216,11 +218,15 @@ async function trySuite(e: Engine, lane: Lane, suite: TestSuite, step: number, a
       e.ctx.onSuiteCase?.(step, attempt, r);
     },
     // With several iterations, the one that finished last decides what later steps see.
-    onIterationDone: (_iter, runVars) => {
+    onIterationDone: (_iter, runVars, changes) => {
       finalVars = { ...runVars };
+      finalChanges = changes;
     },
   });
-  if (finalVars) replaceVars(lane.vars, finalVars);
+  if (finalVars) {
+    replaceVars(lane.vars, finalVars);
+    for (const change of finalChanges) lane.writes.add(change.name);
+  }
   const child = report(end);
   const passed = end === "completed" && results.length > 0 && results.every((r) => r.passed);
   return { passed, cancelled: end === "cancelled", child, lastResponse: lastResponseOf(results), reason: passed ? undefined : firstFailure(results, end) };
@@ -273,6 +279,7 @@ async function tryRunNode(e: Engine, lane: Lane, node: RunNode, step: number, at
     res = await tryCase(e, lane, suite, tc, { runVars: own, onVarChanges: (c) => changes.push(...c) });
     // Also after Stop: a step without takes keeps what its scripts did by then.
     for (const ch of changes) {
+      lane.writes.add(ch.name);
       if (ch.op === "set") lane.vars[ch.name] = ch.value;
       else delete lane.vars[ch.name];
     }
@@ -287,7 +294,10 @@ async function tryRunNode(e: Engine, lane: Lane, node: RunNode, step: number, at
     if (!evaluated.ok) {
       return { ...res, passed: false, notKept: true, reason: evaluated.reason, ...withTaken };
     }
-    for (const k of evaluated.kept) lane.vars[k.name] = k.value;
+    for (const k of evaluated.kept) {
+      lane.vars[k.name] = k.value;
+      lane.writes.add(k.name);
+    }
     return { ...res, kept: evaluated.kept, ...withTaken };
   }
   return { ...res, ...withTaken };
@@ -331,6 +341,7 @@ async function runSimpleNode(e: Engine, lane: Lane, node: FlowNode, step: number
       const name = node.name.trim();
       const value = applyTemplate(node.value, templateVars(e, lane));
       lane.vars[name] = value;
+      lane.writes.add(name);
       return { status: "done", output: "next", notes: [`Set ${name} to ${JSON.stringify(value)}.`] };
     }
     case "if": {
@@ -348,7 +359,13 @@ async function runSimpleNode(e: Engine, lane: Lane, node: FlowNode, step: number
     case "run-request": {
       const notes: string[] = [];
       let attempt = 0;
-      const { last, attempts } = await runWithRetry(node.retry, lane.vars, e.ctx.signal, () => tryRunNode(e, lane, node, step, attempt++));
+      const previousWrites = lane.writes;
+      const { last, attempts } = await runWithRetry(node.retry, lane.vars, e.ctx.signal, () => {
+        lane.writes = new Set();
+        return tryRunNode(e, lane, node, step, attempt++);
+      });
+      for (const name of lane.writes) previousWrites.add(name);
+      lane.writes = previousWrites;
       if (e.ctx.signal.aborted || !last || last.cancelled) {
         return { status: "cancelled", notes: ["Stopped before this step finished."], attempts, child: last?.child };
       }
@@ -421,9 +438,15 @@ function where(lane: Lane): string {
   return parts.length ? ` (${parts.join(", ")})` : "";
 }
 
-/** Merges branch variables into the lane: branches are applied in the order they finished, so the last one wins. */
+/** Apply each branch's explicit writes in finish order. */
 function mergeBranches(lane: Lane, finished: Lane[]): void {
-  for (const b of finished) Object.assign(lane.vars, b.vars);
+  for (const branch of finished) {
+    for (const name of branch.writes) {
+      if (Object.hasOwn(branch.vars, name)) lane.vars[name] = branch.vars[name];
+      else delete lane.vars[name];
+      lane.writes.add(name);
+    }
+  }
   const last = finished[finished.length - 1];
   if (last) lane.lastResponse = last.lastResponse ?? lane.lastResponse;
 }
@@ -436,7 +459,7 @@ async function runParallel(e: Engine, lane: Lane, node: FlowNode, wc: WalkContex
   if (targets.length === 0) return { end: { kind: "end", failed: false } };
 
   const finishOrder: number[] = [];
-  const lanes: Lane[] = targets.map((_, i) => ({ ...lane, vars: { ...lane.vars }, branch: lane.branch ? `${lane.branch}.${i + 1}` : String(i + 1) }));
+  const lanes: Lane[] = targets.map((_, i) => ({ ...lane, vars: { ...lane.vars }, writes: new Set<string>(), branch: lane.branch ? `${lane.branch}.${i + 1}` : String(i + 1) }));
   const ends = await Promise.all(
     targets.map((t, i) =>
       walk(e, t, lanes[i], { inParallel: true, loopId: wc.loopId }).then((end) => {
@@ -668,7 +691,7 @@ export async function runFlow(flow: Flow, ctx: FlowRunContext): Promise<FlowRun>
     ],
     maxSteps: ctx.maxSteps ?? MAX_FLOW_STEPS,
   };
-  const lane: Lane = { vars: {}, data: {}, lastResult: null, lastResponse: null, branch: "" };
+  const lane: Lane = { vars: {}, writes: new Set(), data: {}, lastResult: null, lastResponse: null, branch: "" };
   const trigger = ctx.trigger ? e.byId.get(ctx.trigger) : undefined;
   const id = ctx.id ?? newId();
   const report = (end: FlowRunEnd, endReason?: string): FlowRun => {

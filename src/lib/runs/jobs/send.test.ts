@@ -137,7 +137,7 @@ it("hides cleared sends until commit, and Undo brings them back without rewritin
   const cleared = await clearSends();
   expect(cleared.count).toBe(2);
   expect(await listRunPage()).toEqual([]);
-  cleared.undo();
+  await cleared.undo();
   await trimRuns();
   expect(await listSends()).toEqual(before);
   const again = await clearSends();
@@ -163,13 +163,13 @@ it("clears only what was there: sends that end or start under the notice stay, w
   server.hold = false;
   await send("t3", def());
   await first.commit();
-  again.undo();
-  settings.undo();
+  await again.undo();
+  await settings.undo();
   expect(await listed()).toHaveLength(2);
   expect(await listed()).toContain(second);
 });
 
-it("brings back what a failed commit could not remove", async () => {
+it("keeps a failed commit hidden with its journal active so retry or Undo can finish", async () => {
   await send("t1", def());
   const cleared = await clearSends();
   expect(await listed()).toEqual([]);
@@ -178,6 +178,8 @@ it("brings back what a failed commit could not remove", async () => {
   });
   await expect(cleared.commit()).rejects.toThrow();
   remove.mockRestore();
+  expect(await listed()).toEqual([]);
+  await cleared.undo();
   expect(await listed()).toHaveLength(1);
 });
 

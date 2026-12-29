@@ -428,7 +428,7 @@ for (const input of ["mouse", "keyboard"] as const) {
     await expect.poll(() => api.calls.slice(23).sort()).toEqual(lookupCalls);
     await expect(panel.getByRole("button", { name: "Delete", exact: true })).toBeEnabled();
     await activate(panel.getByRole("button", { name: "Delete", exact: true }));
-    await undo();
+    await activate(app.page.locator(".toast").filter({ hasText: 'Deleted "Order lookup"' }).getByRole("button", { name: "Undo" }));
     await expect(app.root.locator(".runs-row").filter({ hasText: "Order lookup" })).toHaveCount(2);
 
     if (key) await app.page.keyboard.press("Control+1");

@@ -6,7 +6,7 @@ import { beforeSecretsAreSaved, hydrationEpoch, isHydrated, keychainAnswered, se
 import { holdsSecret, maskSecrets } from "../secrets";
 import type { HistoryEntry, SendOutcome } from "../types";
 import { itemListOf, OWN_STEP, runIdOf, summarize, verdictOf, type RunCut, type KeyedItem, type RunCounts, type RunHead, type RunItem, type RunItems, type RunKind, type RunState, type RunSummary, type StoredListing, type StoredPiece, type StoredRun } from "./record";
-import { ALL_STORES, BY_LIST, BY_MASK, BY_PIN, BY_START, BY_STATE, deleteRunIn, LISTINGS, MASK_VERSION, META, overLimits, pause, pinned, PIECES, removable, removeCandidates, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB, upgradeRuns, type Candidate, type RunLimits } from "./trim";
+import { ALL_STORES, BY_LIST, BY_MASK, BY_PIN, BY_START, BY_STATE, deleteRunIn, LISTINGS, MASK_VERSION, META, overLimits, pause, PENDING_DELETES, pinned, PIECES, removable, removeCandidates, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB, RUNS_DB_VERSION, upgradeRuns, type Candidate, type RunLimits } from "./trim";
 
 /**
  * Every saved run of every kind, in one IndexedDB database. Only one copy of the app runs (see src-tauri/src/lib.rs),
@@ -24,17 +24,17 @@ const SECRETS_SETTLE_MS = 10_000;
 
 const CLOSED = "The app closed during this run. The last results may be missing.";
 const FULL = "there is no room left for it on this computer.";
+/** Legacy localStorage key retained only to recover pending deletes created before the IndexedDB journal existed. */
 export const PENDING_DELETES_KEY = "rest-runner.pending-run-deletes";
 
 interface PendingClearRule {
   list?: string;
-  /** When Clear was chosen. Only what was last saved by then goes, so a run that ended later stays. */
+  /** Legacy cutoff from pre-fix localStorage entries. New operations always persist exact run IDs. */
   before: string;
-  /** Saved by then, and not part of the clear: running, pinned, or hidden by another delete. */
   keep: string[];
 }
 
-interface PendingDeleteEntry {
+export interface PendingDeleteEntry {
   token: string;
   ids?: string[];
   clear?: PendingClearRule;
@@ -45,52 +45,18 @@ interface PendingDeleteEntry {
 let pendingTokenSeq = 1;
 const nextPendingToken = () => `del-${Date.now()}-${pendingTokenSeq++}`;
 
-function readPendingDeletes(): PendingDeleteEntry[] {
-  try {
-    const raw = localStorage.getItem(PENDING_DELETES_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? parsed.filter((x): x is PendingDeleteEntry => !!x && typeof x === "object" && typeof (x as PendingDeleteEntry).token === "string") : [];
-  } catch {
-    return [];
-  }
+const LEGACY_IMPORTED = "legacy-pending-deletes-imported";
+
+async function putPendingDelete(db: IDBDatabase, entry: PendingDeleteEntry): Promise<void> {
+  const tx = db.transaction(PENDING_DELETES, "readwrite");
+  tx.objectStore(PENDING_DELETES).put(entry);
+  await done(tx);
 }
 
-function writePendingDeletes(entries: readonly PendingDeleteEntry[]): void {
-  try {
-    if (entries.length === 0) localStorage.removeItem(PENDING_DELETES_KEY);
-    else localStorage.setItem(PENDING_DELETES_KEY, JSON.stringify(entries));
-  } catch {
-    /* storage unavailable or full */
-  }
-}
-
-function addPendingDelete(entry: PendingDeleteEntry): void {
-  const existing = readPendingDeletes().filter((e) => e.token !== entry.token);
-  writePendingDeletes([...existing, entry]);
-}
-
-function removePendingDelete(token: string): void {
-  const existing = readPendingDeletes();
-  if (!existing.some((e) => e.token === token)) return;
-  writePendingDeletes(existing.filter((e) => e.token !== token));
-}
-
-const deferredBatches = new Map<string, PendingDeleteEntry>();
-let pagehideInstalled = false;
-
-function flushDeferredDeletes(): void {
-  if (deferredBatches.size === 0) return;
-  const existing = readPendingDeletes();
-  const byToken = new Map(existing.map((e) => [e.token, e]));
-  for (const [token, batch] of deferredBatches) byToken.set(token, batch);
-  writePendingDeletes([...byToken.values()]);
-}
-
-function ensurePagehideListener(): void {
-  if (pagehideInstalled || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
-  pagehideInstalled = true;
-  window.addEventListener("pagehide", flushDeferredDeletes);
+async function removePendingDelete(db: IDBDatabase, token: string): Promise<void> {
+  const tx = db.transaction(PENDING_DELETES, "readwrite");
+  tx.objectStore(PENDING_DELETES).delete(token);
+  await done(tx);
 }
 
 async function deleteChunked(db: IDBDatabase, ids: readonly string[], keepPinned: boolean, removed: string[] = []): Promise<string[]> {
@@ -139,22 +105,48 @@ async function clearedIds(db: IDBDatabase, { list, before, keep }: PendingClearR
   }
 }
 
+async function drainLegacyLocalStorageDeletes(db: IDBDatabase): Promise<void> {
+  const raw = localStorage.getItem(PENDING_DELETES_KEY);
+  if (!raw) return;
+  const imported = await result(db.transaction(META).objectStore(META).get(LEGACY_IMPORTED) as IDBRequest<string | undefined>);
+  if (imported !== raw) {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) throw new Error("Invalid legacy pending deletions");
+    const entries: PendingDeleteEntry[] = [];
+    for (const entry of parsed as PendingDeleteEntry[]) {
+      if (!entry || typeof entry.token !== "string") throw new Error("Invalid legacy pending deletion");
+      if (entry.listing) entries.push({ token: nextPendingToken(), listing: entry.listing });
+      if (entry.clear) entries.push({ token: nextPendingToken(), ids: await clearedIds(db, entry.clear), keepPinned: entry.keepPinned !== false });
+      if (entry.ids?.length) entries.push({ token: nextPendingToken(), ids: entry.ids, keepPinned: Boolean(entry.keepPinned) });
+    }
+    // The snapshot and receipt must commit together before any deletion or cleanup.
+    const tx = db.transaction([META, PENDING_DELETES], "readwrite");
+    await allOrNothing(tx, async () => {
+      for (const entry of entries) tx.objectStore(PENDING_DELETES).put(entry);
+      tx.objectStore(META).put(raw, LEGACY_IMPORTED);
+    });
+  }
+  try { localStorage.removeItem(PENDING_DELETES_KEY); } catch { /* receipt prevents replay */ }
+}
+
 async function drainPendingDeletes(db: IDBDatabase): Promise<void> {
-  const pending = readPendingDeletes();
+  await drainLegacyLocalStorageDeletes(db);
+  const pending = await result(db.transaction(PENDING_DELETES).objectStore(PENDING_DELETES).getAll() as IDBRequest<PendingDeleteEntry[]>);
   if (pending.length === 0) return;
-  const tokens = new Set(pending.map((p) => p.token));
   for (const entry of pending) {
     if (entry.listing) {
-      const tx = db.transaction(LISTINGS, "readwrite");
+      const tx = db.transaction([LISTINGS, PENDING_DELETES], "readwrite");
       tx.objectStore(LISTINGS).delete(entry.listing);
+      tx.objectStore(PENDING_DELETES).delete(entry.token);
       await done(tx);
+      continue;
     }
     if (entry.clear) await deleteChunked(db, await clearedIds(db, entry.clear), entry.keepPinned !== false);
     if (entry.ids?.length) {
       await deleteChunked(db, entry.ids, Boolean(entry.keepPinned));
     }
+    await removePendingDelete(db, entry.token);
   }
-  writePendingDeletes(readPendingDeletes().filter((e) => !tokens.has(e.token)));
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -182,12 +174,17 @@ async function saveVersion(): Promise<void> {
 beforeSecretsAreSaved(saveVersion);
 
 function openRuns(): Promise<IDBDatabase> {
-  dbPromise ??= openDatabase(indexedDB, RUNS_DB, 1, upgradeRuns, () => (dbPromise = null))
+  dbPromise ??= openDatabase(indexedDB, RUNS_DB, RUNS_DB_VERSION, upgradeRuns, () => (dbPromise = null))
     .then(async (db) => {
-      if (!recovered) {
-        versionAtStart = versionSaved = (await result(db.transaction(META).objectStore(META).get(MASK_VERSION) as IDBRequest<number | undefined>)) ?? 1;
-        await markBroken(db);
-        await drainPendingDeletes(db);
+      try {
+        if (!recovered) {
+          versionAtStart = versionSaved = (await result(db.transaction(META).objectStore(META).get(MASK_VERSION) as IDBRequest<number | undefined>)) ?? 1;
+          await markBroken(db);
+          await drainPendingDeletes(db);
+        }
+      } catch (error) {
+        db.close();
+        throw error;
       }
       recovered = true;
       return db;
@@ -726,46 +723,34 @@ export async function runIdsOf(list: string, upTo: string | [] = [], opened?: ID
 
 export async function deleteRuns(ids: readonly string[], keepPinned = false): Promise<void> {
   if (ids.length === 0) return;
-  const token = nextPendingToken();
-  addPendingDelete({ token, ids: [...ids], keepPinned });
   const removed: string[] = [];
-  try {
-    const db = await openRuns();
-    const tx = db.transaction(ALL_STORES, "readwrite");
-    const committed = done(tx);
-    for (const id of ids) {
-      if (!keepPinned) {
-        deleteRunIn(tx, id);
-        removed.push(id);
-      } else {
-        const req = tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>;
-        req.onsuccess = () => {
-          if (req.result && !req.result.pinnedAt) {
-            deleteRunIn(tx, id);
-            removed.push(id);
-          }
-        };
-      }
+  const db = await openRuns();
+  const tx = db.transaction(ALL_STORES, "readwrite");
+  const committed = done(tx);
+  for (const id of ids) {
+    if (!keepPinned) {
+      deleteRunIn(tx, id);
+      removed.push(id);
+    } else {
+      const req = tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>;
+      req.onsuccess = () => {
+        if (req.result && !req.result.pinnedAt) {
+          deleteRunIn(tx, id);
+          removed.push(id);
+        }
+      };
     }
-    await committed;
-  } finally {
-    removePendingDelete(token);
   }
+  await committed;
   changed(removed);
 }
 
 /** Takes one suite of a flow run out of the lists. The flow run keeps its results. */
 export async function deleteListing(runId: string, step: number): Promise<void> {
-  const token = nextPendingToken();
-  addPendingDelete({ token, listing: [runId, step] });
-  try {
-    const db = await openRuns();
-    const tx = db.transaction(LISTINGS, "readwrite");
-    tx.objectStore(LISTINGS).delete([runId, step]);
-    await done(tx);
-  } finally {
-    removePendingDelete(token);
-  }
+  const db = await openRuns();
+  const tx = db.transaction(LISTINGS, "readwrite");
+  tx.objectStore(LISTINGS).delete([runId, step]);
+  await done(tx);
   changed();
 }
 
@@ -818,7 +803,9 @@ export async function runUsage(): Promise<RunUsage> {
 
 /** Runs that were cleared and can still be brought back. No list shows them. */
 const clearing = new Set<string>();
+const preparing = new Set<string>();
 const clearingListings = new Set<string>();
+const preparingListings = new Set<string>();
 const listingKey = (runId: string, step: number) => `${runId}:${step}`;
 const listeners = new Set<(removed?: readonly string[]) => void>();
 
@@ -838,83 +825,163 @@ export function onRunsRemoved(listener: (removed?: readonly string[]) => void): 
 export interface ClearedRuns {
   count: number;
   ids: ReadonlySet<string>;
-  undo: () => void;
+  /** Removes the durable delete intent before restoring visibility. Rejects if storage refuses cancellation. */
+  undo: () => Promise<void>;
   /** Removes them for good, except one that was pinned in between. */
   commit: () => Promise<void>;
 }
 
-/** Hides `ids` from every list until `undo` or `commit`. If the app closes before Undo ends, the delete still holds on next start. */
-export function deferDeleteRuns(ids: readonly string[], keepPinned = false, clear?: PendingClearRule): ClearedRuns {
-  ensurePagehideListener();
-  const hidden = [...new Set(ids)].filter((id) => !clearing.has(id));
+/**
+ * Durably records the delete intent in IndexedDB BEFORE hiding `ids` from lists or offering Undo.
+ * Rejects without hiding rows if the journal write fails.
+ */
+export async function deferDeleteRuns(ids: readonly string[], keepPinned = false): Promise<ClearedRuns> {
+  const hidden = [...new Set(ids)].filter((id) => !clearing.has(id) && !preparing.has(id));
+  if (hidden.length === 0) {
+    return { count: 0, ids: new Set(), undo: async () => {}, commit: async () => {} };
+  }
   const token = nextPendingToken();
+  for (const id of hidden) preparing.add(id);
+  try {
+    const db = await openRuns();
+    await putPendingDelete(db, { token, ids: hidden, keepPinned });
+  } finally {
+    for (const id of hidden) preparing.delete(id);
+  }
   for (const id of hidden) clearing.add(id);
-  if (hidden.length > 0) deferredBatches.set(token, { token, ...(clear ? { clear } : { ids: hidden }), keepPinned });
   changed();
-  const settle = (removed?: readonly string[]) => {
-    deferredBatches.delete(token);
-    removePendingDelete(token);
+
+  let state: "pending" | "undoing" | "committing" | "settled" = "pending";
+  let inFlight: Promise<void> | null = null;
+  let partiallyCommitted = false;
+  let committed = false;
+  const finish = (removed?: readonly string[]) => {
+    state = "settled";
     for (const id of hidden) clearing.delete(id);
     changed(removed);
   };
-  const commit = async () => {
-    deferredBatches.delete(token);
-    const removed: string[] = [];
-    try {
-      if (!hidden.length) return;
-      // Noted until the last one is gone: the app may close in the middle of thousands.
-      addPendingDelete(clear ? { token, clear, keepPinned } : { token, ids: hidden, keepPinned });
-      await deleteChunked(await openRuns(), hidden, keepPinned, removed);
-    } finally {
-      settle(removed);
-    }
+  const undo = (): Promise<void> => {
+    if (state === "settled") return committed ? Promise.reject(new Error("Deletion has already started and cannot be undone.")) : Promise.resolve();
+    if (state === "undoing" && inFlight) return inFlight;
+    if (state === "committing" || partiallyCommitted) return Promise.reject(new Error("Deletion has already started and cannot be undone."));
+    state = "undoing";
+    inFlight = (async () => {
+      try {
+        const db = await openRuns();
+        await removePendingDelete(db, token);
+        finish();
+      } catch (e) {
+        state = "pending";
+        throw e;
+      } finally {
+        inFlight = null;
+      }
+    })();
+    return inFlight;
   };
-  return { count: hidden.length, ids: new Set(hidden), undo: () => settle(), commit };
+  const commit = (): Promise<void> => {
+    if (state === "settled") return Promise.resolve();
+    if (state === "committing" && inFlight) return inFlight;
+    if (state === "undoing") return inFlight ?? Promise.resolve();
+    state = "committing";
+    inFlight = (async () => {
+      const removed: string[] = [];
+      try {
+        const db = await openRuns();
+        await deleteChunked(db, hidden, keepPinned, removed);
+        await removePendingDelete(db, token);
+        committed = true;
+        finish(removed);
+      } catch (e) {
+        // Keep the durable journal entry and hidden state so retry or next startup completes deletion.
+        if (removed.length) partiallyCommitted = true;
+        state = "pending";
+        throw e;
+      } finally {
+        inFlight = null;
+      }
+    })();
+    return inFlight;
+  };
+  return { count: hidden.length, ids: new Set(hidden), undo, commit };
 }
 
-/** Hides a suite's listing without hiding the flow that ran it. */
-export function deferDeleteListing(runId: string, step: number): Pick<ClearedRuns, "undo" | "commit"> | undefined {
+/** Durably journals deleting a suite's listing before hiding it without hiding the flow that ran it. */
+export async function deferDeleteListing(runId: string, step: number): Promise<Pick<ClearedRuns, "undo" | "commit"> | undefined> {
   const key = listingKey(runId, step);
-  if (clearingListings.has(key)) return;
-  ensurePagehideListener();
+  if (clearingListings.has(key) || preparingListings.has(key)) return;
   const token = nextPendingToken();
-  deferredBatches.set(token, { token, listing: [runId, step] });
+  preparingListings.add(key);
+  try {
+    const db = await openRuns();
+    await putPendingDelete(db, { token, listing: [runId, step] });
+  } finally {
+    preparingListings.delete(key);
+  }
   clearingListings.add(key);
   changed();
-  const undo = () => {
-    deferredBatches.delete(token);
-    removePendingDelete(token);
+
+  let state: "pending" | "undoing" | "committing" | "settled" = "pending";
+  let inFlight: Promise<void> | null = null;
+  let committed = false;
+  const finish = () => {
+    state = "settled";
     clearingListings.delete(key);
     changed();
   };
-  return {
-    undo,
-    commit: async () => {
-      deferredBatches.delete(token);
+  const undo = (): Promise<void> => {
+    if (state === "settled") return committed ? Promise.reject(new Error("Deletion has already started and cannot be undone.")) : Promise.resolve();
+    if (state === "undoing" && inFlight) return inFlight;
+    if (state === "committing") return Promise.reject(new Error("Deletion has already started and cannot be undone."));
+    state = "undoing";
+    inFlight = (async () => {
       try {
-        await deleteListing(runId, step);
+        const db = await openRuns();
+        await removePendingDelete(db, token);
+        finish();
+      } catch (e) {
+        state = "pending";
+        throw e;
       } finally {
-        undo();
+        inFlight = null;
       }
-    },
+    })();
+    return inFlight;
   };
+  const commit = (): Promise<void> => {
+    if (state === "settled") return Promise.resolve();
+    if (state === "committing" && inFlight) return inFlight;
+    if (state === "undoing") return inFlight ?? Promise.resolve();
+    state = "committing";
+    inFlight = (async () => {
+      try {
+        const db = await openRuns();
+        const tx = db.transaction([LISTINGS, PENDING_DELETES], "readwrite");
+        tx.objectStore(LISTINGS).delete([runId, step]);
+        tx.objectStore(PENDING_DELETES).delete(token);
+        await done(tx);
+        committed = true;
+        finish();
+      } catch (e) {
+        state = "pending";
+        throw e;
+      } finally {
+        inFlight = null;
+      }
+    })();
+    return inFlight;
+  };
+  return { undo, commit };
 }
 
 /** Hides every ended run that is not pinned (or only those in `list`), until `undo` or `commit`. */
 export async function clearRuns(list?: string): Promise<ClearedRuns & { pinnedKept: number }> {
   const db = await openRuns();
-  const before = new Date().toISOString();
-  const wanted = list ? new Set(await runIdsOf(list)) : null;
-  const runs = (await removable(db)).filter((c) => !clearing.has(c.id) && (!wanted || wanted.has(c.id)));
-  const running = await result(db.transaction(RUNS).objectStore(RUNS).index(BY_STATE).getAllKeys("running"));
+  const wanted = list ? new Set(await runIdsOf(list, [], db)) : null;
+  const runs = (await removable(db)).filter((c) => !clearing.has(c.id) && !preparing.has(c.id) && (!wanted || wanted.has(c.id)));
   const pins = await pinned(db);
   const pinnedKept = pins.filter((c) => !clearing.has(c.id) && (!wanted || wanted.has(c.id))).length;
-  const keep = [...new Set([...(running as string[]), ...pins.map((c) => c.id), ...clearing])];
-  const deletion = deferDeleteRuns(
-    runs.map((c) => c.id),
-    true,
-    { ...(list ? { list } : {}), before, keep },
-  );
+  const deletion = await deferDeleteRuns(runs.map((c) => c.id), true);
   return { ...deletion, pinnedKept };
 }
 
@@ -1012,7 +1079,6 @@ let stopWatching: (() => void) | null = null;
 
 /** Call once when the app has started: tidies up what the last session left, and masks saved runs again when secrets change. */
 export function startRunStore(): void {
-  ensurePagehideListener();
   if (stopWatching) return;
   let seen = `${secretChanges()} ${hydrationEpoch()}`;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1043,12 +1109,9 @@ export async function closeRunsForTests(): Promise<void> {
   recovered = false;
   sentBy.clear();
   clearing.clear();
+  preparing.clear();
   clearingListings.clear();
-  deferredBatches.clear();
-  if (pagehideInstalled && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
-    window.removeEventListener("pagehide", flushDeferredDeletes);
-  }
-  pagehideInstalled = false;
+  preparingListings.clear();
   stopWatching?.();
   stopWatching = null;
 }

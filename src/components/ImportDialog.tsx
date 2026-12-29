@@ -144,7 +144,7 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
       onChanged();
       setDone({ kind: "done", result });
     } catch (e) {
-      setError(`Could not import: ${e instanceof Error ? e.message : String(e)}. Nothing was changed.`);
+      setError(`Could not import: ${e instanceof Error ? e.message : String(e)}. Some changes may have been saved; check your workspace before retrying.`);
     } finally {
       importing.current = false;
       setBusy(false);

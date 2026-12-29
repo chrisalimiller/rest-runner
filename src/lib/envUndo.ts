@@ -1,6 +1,6 @@
 import { removeVar, restoreVar } from "./envVars";
 import type { Environment } from "./environments";
-import { holdSecrets, type HeldSecrets } from "./secretStore";
+import { holdSecrets, keepSecrets, type HeldSecrets } from "./secretStore";
 import type { KeyValue } from "./types";
 
 /** A delete in the Environments dialog, held until its Undo is used or runs out. In memory only. */
@@ -36,6 +36,7 @@ export function deleteEnvironment(envs: readonly Environment[], envId: string): 
       const env = { ...entry.env, vars: entry.env.vars.map((v) => withSecret(v, secrets)) };
       expire();
       if (current.some((e) => e.id === envId)) return current;
+      keepSecrets(envId, env.vars.filter((v) => v.secret).map((v) => v.id));
       return [...current.slice(0, index), env, ...current.slice(index)];
     },
   };
@@ -52,6 +53,7 @@ export function deleteVariable(envs: readonly Environment[], envId: string, rowI
       const removed = { ...out.removed, row: withSecret(out.removed.row, secrets) };
       if (current.some((e) => e.id === envId)) {
         secrets.release();
+        if (removed.row.secret) keepSecrets(envId, [rowId]);
         return restoreVar(current, removed);
       }
       // Its environment was deleted too. The row goes into the copy that Undo would bring back, and this one stays.

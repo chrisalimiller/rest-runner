@@ -8,7 +8,7 @@ import { relinkSettled, settleLinks } from "./library/links";
 import { isEmptyProject } from "./library/projects";
 import { reinsert } from "./listUndo";
 import { requireStoredWrites } from "./pendingWrites";
-import { holdSecrets, readKeychain } from "./secretStore";
+import { getEnvSecrets, holdSecrets, isHydrated, keepSecrets, readIncomingSecrets, readKeychain, setSecrets } from "./secretStore";
 import type { LandedSheets } from "./sheet/sheetStore";
 import { requestFinder } from "./testing/caseRequest";
 import { deleteLookups, saveLookup } from "./tools/lookupStore";
@@ -109,11 +109,33 @@ export async function commitImport(choices: readonly ImportChoice[], answers: Re
  * the workspace and certificate list back as they were, without losing what was changed since.
  */
 async function writeImport(choices: readonly ImportChoice[]): Promise<CommittedImport> {
-  const before = readWorkspace();
+  const read = new Set<string>();
+  let before: ReturnType<typeof readWorkspace>;
+  let outcome: ImportOutcome;
+  let added: Environment[];
+  for (;;) {
+    before = readWorkspace();
+    const project = openProjectOf(libraryStore.get());
+    outcome = computeImport(before, choices, project);
+    if (!canImport(choices, outcome)) throw new Error("Resolve every name clash and check something to import.");
+    added = outcome.workspace.environments.filter((e) => !before.environments.some((x) => x.id === e.id));
+    for (const e of added) {
+      if (read.has(e.id)) continue;
+      await readIncomingSecrets(e.id);
+      read.add(e.id);
+    }
+    // Recompute only after a change: generated IDs must stay stable across the reads.
+    if (same(before, readWorkspace()) && project === openProjectOf(libraryStore.get())) break;
+  }
   const certificatesBefore = loadCertificates();
-  const outcome = computeImport(before, choices, openProjectOf(libraryStore.get()));
-  if (!canImport(choices, outcome)) throw new Error("Resolve every name clash and check something to import.");
-  if (!writeWorkspace(outcome.workspace)) throw new Error("local storage is full");
+  const orphaned = new Map(added.map((e) => [e.id, getEnvSecrets(e.id)]));
+  const heldOrphans = new Map(added.map((e) => [e.id, holdSecrets(e.id)]));
+  try {
+    if (!writeWorkspace(outcome.workspace)) throw new Error("local storage is full");
+  } catch (e) {
+    heldOrphans.forEach((h) => h.release());
+    throw e;
+  }
   const landed = libraryStore.get();
   const environments = environmentsUndo(before.environments);
   // As they landed, so an item the import left alone is the same in both.
@@ -141,10 +163,19 @@ async function writeImport(choices: readonly ImportChoice[]): Promise<CommittedI
     const also = () => {
       if (!environments) return true;
       const now = loadEnvironments();
-      return replaceEnvironments(environments.revert(now), now);
+      const reverted = environments.revert(now);
+      if (!replaceEnvironments(reverted, now)) return false;
+      for (const [id, secrets] of orphaned) {
+        if (now.some((e) => e.id === id) && !reverted.some((e) => e.id === id)) {
+          if (!isHydrated()) keepSecrets(id, []);
+          else setSecrets(id, { ...heldOrphans.get(id)?.entries(), ...secrets });
+        }
+      }
+      return true;
     };
     if (!libraryStore.update(revert, { also }).stored) return false;
     environments?.release();
+    heldOrphans.forEach((h) => h.release());
     rows?.undo((id) => locate(collectionsBefore, id) === null && locate(libraryStore.get().collections, id) !== null);
     saveCertificates(certificatesBefore);
     if (sampleIds.length > 0) void deleteLookups(sampleIds).catch(() => {});

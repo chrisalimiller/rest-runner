@@ -54,6 +54,7 @@ function cleanHead(x: unknown): SheetHead | null {
   const order = x.order.filter((id): id is RowId => Number.isSafeInteger(id) && id > 0);
   return {
     requestId: x.requestId,
+    ...(typeof x.sheetId === "string" && x.sheetId !== "" ? { sheetId: x.sheetId } : {}),
     source: isPlainObject(source) && typeof source.fileName === "string" && typeof source.csvId === "string" ? { fileName: source.fileName, csvId: source.csvId } : null,
     columns: cleanColumns(x.columns),
     captures: cleanCaptureRules(x.captures),
@@ -98,7 +99,7 @@ function headOf({ chunks: _chunks, ...head }: Sheet): SheetHead {
   return head;
 }
 
-const HEAD_FIELDS = ["source", "columns", "captures", "options", "order", "nextId"] as const satisfies (keyof SheetHead)[];
+const HEAD_FIELDS = ["sheetId", "source", "columns", "captures", "options", "order", "nextId"] as const satisfies (keyof SheetHead)[];
 
 /** The only writer of rows. `before`: what the database holds now, or null to write all of it. */
 export async function saveSheet(db: IDBDatabase, before: Sheet | null, sheet: Sheet): Promise<void> {
@@ -129,6 +130,20 @@ export async function deleteSheets(db: IDBDatabase, requestIds: readonly string[
       await result(tx.objectStore(HEADS).delete(id));
     }
   });
+}
+
+/** Deletes a request's sheet only when the stored head still belongs to `sheetId` (including `undefined` for legacy sheets). */
+export async function deleteSheetIfMatches(db: IDBDatabase, requestId: string, sheetId: string | undefined): Promise<boolean> {
+  const tx = db.transaction([HEADS, CHUNKS], "readwrite");
+  let deleted = false;
+  await allOrNothing(tx, async () => {
+    const head = cleanHead(await result(tx.objectStore(HEADS).get(requestId)));
+    if (!head || head.sheetId !== sheetId) return;
+    await result(tx.objectStore(CHUNKS).delete(chunksOf(requestId)));
+    await result(tx.objectStore(HEADS).delete(requestId));
+    deleted = true;
+  });
+  return deleted;
 }
 
 /** Takes the secrets known now out of a stored sheet, one chunk in each transaction. Safe to stop anywhere and start again. */

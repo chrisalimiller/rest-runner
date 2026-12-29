@@ -329,8 +329,10 @@ describe("random flows model check (keeps, takes, scripts, retries, loops, paral
         expectedSteps.push({ nodeId, status, varsBefore: { ...varsBefore }, varsAfter: { ...varsAfter } });
       };
 
-      const runStepInModel = (spec: StepSpec, data: Vars, laneVars: Vars): boolean => {
+      const runStepInModel = (spec: StepSpec, data: Vars, laneVars: Vars, writes?: Set<string>): boolean => {
         const out = modelRunStep(spec, laneVars, data, env, modelCalls);
+        for (const op of [...spec.preOps, ...spec.postOps]) writes?.add(op.name);
+        if (out.passed) for (const keep of spec.keeps) writes?.add(keep.name);
         record(spec.id, out.passed ? "passed" : "failed", out.varsBefore, out.varsAfter);
         return out.passed;
       };
@@ -366,11 +368,17 @@ describe("random flows model check (keeps, takes, scripts, retries, loops, paral
         record(par.id, "done", vars, vars);
         const branch1Vars: Vars = { ...vars };
         const branch2Vars: Vars = { ...vars };
-        const ok1 = runStepInModel(b1, {}, branch1Vars);
-        const ok2 = runStepInModel(b2, {}, branch2Vars);
-        // Branch 1 finishes before branch 2 (enforced by waitForB1), so branch 2 wins on merge.
-        Object.assign(vars, branch1Vars);
-        Object.assign(vars, branch2Vars);
+        const writes1 = new Set<string>();
+        const writes2 = new Set<string>();
+        const ok1 = runStepInModel(b1, {}, branch1Vars, writes1);
+        const ok2 = runStepInModel(b2, {}, branch2Vars, writes2);
+        // Apply each branch's explicit writes in finish order.
+        for (const [branchVars, writes] of [[branch1Vars, writes1], [branch2Vars, writes2]] as const) {
+          for (const name of writes) {
+            if (Object.hasOwn(branchVars, name)) vars[name] = branchVars[name];
+            else delete vars[name];
+          }
+        }
         // Join runs only when at least one branch reached it.
         if (ok1 || ok2) {
           const joinBefore = { ...vars };

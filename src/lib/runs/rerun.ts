@@ -1,4 +1,5 @@
 import { sinkFor } from "../sheet/results";
+import { hasMatchingSheet } from "../sheet/sheetStore";
 import { classifyPlaceholders } from "../batchContext";
 import { locate } from "../collections";
 import { environmentVars, type Environment } from "../environments";
@@ -388,8 +389,14 @@ export function planRerun(
             },
             rows,
             indices,
-            // The rows of a sheet show what this run says as well.
-            ...(rowIds.length === rows.length ? { rowIds, sink: sinkFor(def.id) } : {}),
+            // The rows of a sheet show what this run says as well, only while the same sheet instance is live.
+            ...(rowIds.length === rows.length
+              ? {
+                  rowIds,
+                  ...(csvRun.sheetId ? { sheetId: csvRun.sheetId } : {}),
+                  ...(hasMatchingSheet(def.id, csvRun.sheetId) ? { sink: sinkFor(def.id, () => hasMatchingSheet(def.id, csvRun.sheetId)) } : {}),
+                }
+              : {}),
             ...(isFailedRerun ? { rerunOf: run.id } : {}),
             missing,
           },

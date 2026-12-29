@@ -2,13 +2,14 @@ import type { BatchOptions } from "../batch";
 import { loadRequestCaptures, type CaptureRule } from "../capture";
 import { COLLECTIONS_KEY, listRequests, locate, takeCopySource } from "../collections";
 import { isFull } from "../idb";
+import { newId } from "../ids";
 import { libraryStore } from "../library/libraryStore";
 import { knownSecrets, rememberSecrets, TABS_KEY } from "../redactStorage";
 import { hydrationEpoch, isHydrated, keychainAnswered, secretChanges, subscribe as onSecrets } from "../secretStore";
 import { isPlainObject, load, readText, save } from "../storage";
 import { clearResults } from "./results";
 import { emptySheet, hasRows, MAX_ROWS, tooManyRows, type Sheet, type SheetColumn, type SheetHead } from "./sheet";
-import { cleanOptions, deleteSheets, openSheets, readHeads, readSheet, saveSheet, withholdStored } from "./sheetDb";
+import { cleanOptions, deleteSheetIfMatches, deleteSheets, openSheets, readHeads, readSheet, saveSheet, withholdStored } from "./sheetDb";
 
 /**
  * The rows of every request that has some: the one owner of them, in memory and in storage. An edit shows at once and is
@@ -135,6 +136,23 @@ export function isSheet(requestId: string): boolean {
   return !!head && hasRows(head);
 }
 
+/** True when `startSheets` is ready and the request currently has a sheet with rows belonging to `sheetId`. */
+export function hasMatchingSheet(requestId: string, sheetId: string | undefined): boolean {
+  if (!ready) return false;
+  const head = opened.get(requestId)?.sheet ?? heads.get(requestId);
+  return !!head && hasRows(head) && head.sheetId === sheetId;
+}
+
+/**
+ * True when the request's live sheet matches `sheetId`. Before `startSheets` has run, only an
+ * explicit sheet mismatch can be rejected; once ready, a removed or replaced sheet returns false.
+ */
+export function matchesLiveSheet(requestId: string, sheetId: string | undefined): boolean {
+  const head = opened.get(requestId)?.sheet ?? heads.get(requestId);
+  if (head) return head.sheetId === sheetId;
+  return !ready;
+}
+
 /** How many rows these requests have. None while that is not known. */
 export function rowsAmong(requestIds: Iterable<string>): number {
   let rows = 0;
@@ -243,7 +261,7 @@ function track(id: string, read: () => Promise<Sheet | null>): Promise<Sheet | n
 }
 
 /** The first rows of a request come with the columns and options it used in Batch run. */
-const firstSheet = (id: string): Sheet => emptySheet(id, cleanOptions(load(OPTIONS_KEY, {}, isPlainObject)), loadRequestCaptures(id));
+const firstSheet = (id: string): Sheet => ({ ...emptySheet(id, cleanOptions(load(OPTIONS_KEY, {}, isPlainObject)), loadRequestCaptures(id)), sheetId: newId() });
 
 /** The rows to change, or why they cannot be. */
 function forEdit(id: string): Opened | string {
@@ -314,7 +332,7 @@ export function redoSheet(requestId: string): boolean {
 
 /** Gives request `to` a copy of the rows of `from`, also of the values that are only in memory. */
 export function copySheet(from: string, to: string): void {
-  const copy = (sheet: Sheet): Sheet => ({ ...sheet, requestId: to });
+  const copy = (sheet: Sheet): Sheet => ({ ...sheet, requestId: to, sheetId: newId() });
   const o = opened.get(from);
   if (o) return put(to, { sheet: o.sheet, stored: null, past: [], future: [], writing: null }, { sheet: copy(o.sheet) });
   claim(from);
@@ -359,28 +377,36 @@ export async function landSheets(files: ReadonlyMap<string, (now: Sheet) => Shee
     const o = opened.get(id) ?? { sheet: firstSheet(id), stored: null, past: [], future: [], writing: null };
     put(id, o, { sheet: change(o.sheet), past: [], future: [] });
   };
-  for (const [id, change] of changes) place(id, change);
+  const created = new Map<string, string | undefined>();
+  for (const [id, change] of changes) {
+    place(id, change);
+    if (!before.get(id)) created.set(id, opened.get(id)?.sheet.sheetId);
+  }
   return {
     emptied: ready ? [...changes.keys()].filter((id) => !files.has(id)) : null,
     stored: sheetsSaved(changes.keys()),
     undo(exists) {
       for (const [id, was] of before) {
         if (was) place(id, (now) => ({ ...was, nextId: Math.max(was.nextId, now.nextId) }));
-        else if (!exists(id)) void removeSheet(id).catch(() => {});
+        else if (!exists(id)) void removeSheet(id, created.get(id)).catch(() => {});
       }
     },
   };
 }
 
-async function removeSheet(id: string): Promise<void> {
-  const writing = opened.get(id)?.writing;
+async function removeSheet(id: string, expectedSheetId?: string): Promise<void> {
+  const current = opened.get(id);
+  if (current && expectedSheetId !== undefined && current.sheet.sheetId !== expectedSheetId) return;
+  const writing = current?.writing;
+  const sheetId = expectedSheetId ?? current?.sheet.sheetId ?? heads.get(id)?.sheetId;
   opened.delete(id);
   heads.delete(id);
   clearResults(id);
   changed(id);
   await writing;
+  const db = await database();
   // It came back in the meantime, and writes all of itself.
-  if (!opened.has(id)) await deleteSheets(await database(), [id]);
+  if (!opened.has(id)) await deleteSheetIfMatches(db, id, sheetId);
 }
 
 /**

@@ -29,6 +29,8 @@ const dirty = new Set<string>();
 const deleted = new Set<string>();
 /** Deletes and clears made before the first successful load: applied right after it (never written before). */
 const pendingDeletes = new Set<string>();
+// Undo can cancel a delete while the index is being read. Still read that environment by ID.
+const restoredBeforeLoad = new Set<string>();
 const pendingClears = new Map<string, Set<string>>();
 /** Undos waiting for the values the first load is about to drop for them (see `holdSecrets`). */
 const holds = new Set<{ envId: string; varId?: string; values: Map<string, string> }>();
@@ -143,7 +145,7 @@ async function load(): Promise<void> {
     // A deleted environment is no longer in local storage, so ask for it by name: its secrets must still leave.
     // Deletes and Undo go on while this reads, so look again each time for one that is still unread.
     const stored = new Map<string, Record<string, string>>();
-    const unread = () => [...indexed, ...known, ...knownEnvIds(), ...pendingDeletes, ...pendingClears.keys()].find((id) => !stored.has(id));
+    const unread = () => [...indexed, ...known, ...knownEnvIds(), ...pendingDeletes, ...restoredBeforeLoad, ...pendingClears.keys()].find((id) => !stored.has(id));
     for (let id = unread(); id !== undefined; id = unread()) stored.set(id, parseEnv(await backend.readEnv(id)));
     // Hydrate: stored values fill in, values edited this session win.
     for (const [id, vars] of stored) {
@@ -166,6 +168,7 @@ async function load(): Promise<void> {
       if (stored.has(id)) deleted.add(id);
     }
     pendingDeletes.clear();
+    restoredBeforeLoad.clear();
     for (const [id, keys] of pendingClears) {
       const m = cache.get(id);
       if (!m) continue;
@@ -337,6 +340,26 @@ export function getEnvSecrets(envId: string): Record<string, string> {
   return Object.fromEntries(cache.get(envId) ?? []);
 }
 
+/** Read an incoming environment even if it is absent from the keychain index. */
+export async function readIncomingSecrets(envId: string): Promise<void> {
+  if (!loaded || browser) return;
+  let stored: Record<string, string>;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Keychain read timed out")), timeoutMs); });
+    stored = parseEnv(await Promise.race([backend.readEnv(envId), timeout]));
+  } catch {
+    throw new Error("this import changes secret values, and the system keychain could not be read. Unlock it or allow access to it, then import again");
+  } finally {
+    clearTimeout(timer);
+  }
+  // Edits or deletes made while the read was in flight take precedence.
+  if (deleted.has(envId)) return;
+  const m = envMap(envId);
+  for (const [key, value] of Object.entries(stored)) if (!m.has(key)) m.set(key, value);
+  persisted.set(envId, new Map(Object.entries(stored)));
+}
+
 /** One character was added, removed or changed: someone is typing. */
 function isKeystroke(from: string, to: string): boolean {
   if (Math.abs(from.length - to.length) > 1) return false;
@@ -351,8 +374,7 @@ function isKeystroke(from: string, to: string): boolean {
 export function setSecrets(envId: string, entries: Record<string, string>): void {
   const m = envMap(envId);
   let changed = false;
-  pendingDeletes.delete(envId);
-  for (const k of Object.keys(entries)) pendingClears.get(envId)?.delete(k);
+  keepSecrets(envId, Object.keys(entries));
   for (const [k, v] of Object.entries(entries)) {
     const old = m.get(k);
     if (old !== v) {
@@ -400,13 +422,14 @@ export function removeSecrets(envId: string, varIds?: string[]): void {
 
 /** The environment and these variables are (still) in use: drops a delete or clear waiting for the first load, such as after Undo. */
 export function keepSecrets(envId: string, varIds: readonly string[]): void {
-  pendingDeletes.delete(envId);
+  if (pendingDeletes.delete(envId)) restoredBeforeLoad.add(envId);
   for (const k of varIds) pendingClears.get(envId)?.delete(k);
 }
 
 /** What a delete made before the keychain was read can give back to its Undo. */
 export interface HeldSecrets {
   get(varId: string): string;
+  entries(): Record<string, string>;
   /** Call once the Undo is used or gone. */
   release(): void;
 }
@@ -421,6 +444,7 @@ export function holdSecrets(envId: string, varId?: string): HeldSecrets {
   if (!loaded && !browser) holds.add(hold);
   return {
     get: (id) => hold.values.get(id) ?? "",
+    entries: () => Object.fromEntries(hold.values),
     release: () => {
       holds.delete(hold);
       hold.values.clear();
@@ -526,6 +550,7 @@ export function resetSecretStoreForTests(): void {
   dirty.clear();
   deleted.clear();
   pendingDeletes.clear();
+  restoredBeforeLoad.clear();
   pendingClears.clear();
   holds.clear();
   persisted.clear();

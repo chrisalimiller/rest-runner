@@ -30,10 +30,17 @@ export function SavedRunsSetting() {
     try {
       const cleared = await clearRuns();
       if (!cleared.count) return;
+      const undoClear = () =>
+        void cleared.undo().catch(() =>
+          toast.show({
+            message: "Could not undo clearing saved runs. They are still hidden.",
+            action: { label: "Retry", onAction: undoClear },
+          }),
+        );
       toast.show({
         message: `Cleared ${runs(cleared.count)}`,
-        onUndo: cleared.undo,
-        onExpire: () => void cleared.commit().catch(() => toast.show({ message: "Could not clear all saved runs. The rest are back in the lists." })),
+        onUndo: undoClear,
+        onExpire: () => void cleared.commit().catch(() => toast.show({ message: "Could not clear all saved runs. The rest remain pending until restart." })),
       });
     } catch {
       setError("Could not clear the saved runs.");

@@ -68,7 +68,7 @@ for (const [what, remove] of [
     expect(inKeychain()).toEqual(secrets);
   });
 
-it("Undo of an environment while the keychain's index is being read, and does not list it, keeps the secret", async () => {
+it.each([false, true])("Undo of an environment during an incomplete keychain index read keeps the secret (storage full: %s)", async (storageFull) => {
   keychain.failReads = true;
   await initSecretStore();
   const requests = section();
@@ -84,7 +84,39 @@ it("Undo of an environment while the keychain's index is being read, and does no
   });
   const reading = retry();
   await asked;
+  full = storageFull;
   requests.undo(deleted);
+  answer();
+  await reading;
+  await whenFlushed();
+  expect(requests.token(), "on screen").toBe("synthetic-dev");
+  expect(inKeychain()).toEqual(secrets);
+});
+
+it.each(["environment", "variable"] as const)("repeated %s deletes and restores during a partial read keep the secret", async (what) => {
+  keychain.failReads = true;
+  await initSecretStore();
+  const requests = section();
+  const remove = () => what === "environment"
+    ? deleteEnvironment(requests.list(), "dev")!
+    : deleteVariable(requests.list(), "dev", "tok")!;
+  const first = remove();
+  requests.store(first.environments);
+  keychain.failReads = false;
+  let answer = () => {};
+  const asked = new Promise<void>((go) => {
+    keychain.listEnvs = () => {
+      go();
+      return new Promise((done) => (answer = () => done(["prod"])));
+    };
+  });
+  const reading = retry();
+  await asked;
+  full = true;
+  requests.undo(first);
+  const second = remove();
+  requests.store(second.environments);
+  requests.undo(second);
   answer();
   await reading;
   await whenFlushed();

@@ -129,6 +129,33 @@ describe("environments around an import and its Undo", () => {
     expect(secretsOf("restored")).toEqual({ "restored-tok": "tok-backup", other: "tok-other" });
   });
 
+  it("restores an orphaned keychain item after a refused Undo is retried", async () => {
+    keychain.data.set("restored", JSON.stringify({ "restored-tok": "tok-backup", other: "tok-other" }));
+    await restart(false);
+    const done = await commitImport(choices([env("restored", "Restored", "tok-imported")]));
+    await whenFlushed();
+    expect(secretsOf("restored")["restored-tok"]).toBe("tok-imported");
+    refused = [ENVIRONMENTS_KEY];
+    expect(done.undo()).toBe(false);
+    await whenFlushed();
+    expect(secretsOf("restored")["restored-tok"]).toBe("tok-imported");
+    refused = [];
+    expect(done.undo()).toBe(true);
+    await whenFlushed();
+    expect(loadEnvironments().some((e) => e.id === "restored")).toBe(false);
+    expect(secretsOf("restored")).toEqual({ "restored-tok": "tok-backup", other: "tok-other" });
+  });
+
+  it("keeps later edits to an imported environment instead of restoring its orphaned item", async () => {
+    keychain.data.set("restored", JSON.stringify({ "restored-tok": "tok-backup" }));
+    await restart(false);
+    const done = await commitImport(choices([env("restored", "Restored", "tok-imported")]));
+    saveEnvironments(loadEnvironments().map((e) => e.id === "restored" ? env("restored", "Restored", "tok-later") : e));
+    expect(done.undo()).toBe(true);
+    await whenFlushed();
+    expect(secretsOf("restored")).toEqual({ "restored-tok": "tok-later" });
+  });
+
   it("are left as they were on disk, letter for letter, when storage refuses the import", async () => {
     const old = '[ { "id": "dev", "name": "Dev", "vars": [] } ]';
     data.set(ENVIRONMENTS_KEY, old);
@@ -245,4 +272,122 @@ describe("while the keychain has not been read", () => {
     expect(shown()).toEqual([["Dev", "tok-mine", "mine"]]);
     expect(secretsOf("dev")).toEqual({ "dev-tok": "tok-mine" });
   });
+});
+
+it("review: Undo preserves an unindexed orphan", async () => {
+  keychain.data.set("restored", JSON.stringify({ "restored-tok": "synthetic-backup" }));
+  keychain.listEnvs = async () => ["dev"];
+  await restart(false);
+  const done = await commitImport(choices([env("restored", "Restored", "synthetic-import")]));
+  expect(done.undo()).toBe(true);
+  await whenFlushed();
+  expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-backup" });
+});
+
+it("refuses an import when an incoming keychain item cannot be read, then permits retry", async () => {
+  keychain.data.set("restored", JSON.stringify({ "restored-tok": "synthetic-backup" }));
+  keychain.listEnvs = async () => ["dev"];
+  await restart(false);
+  keychain.failReads = true;
+  await expect(commitImport(choices([env("restored", "Restored", "synthetic-import")]))).rejects.toThrow(UNREAD);
+  expect(loadEnvironments().map((e) => e.id)).toEqual(["dev"]);
+  expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-backup" });
+  keychain.failReads = false;
+  const done = await commitImport(choices([env("restored", "Restored", "synthetic-import")]));
+  refused = [ENVIRONMENTS_KEY];
+  expect(done.undo()).toBe(false);
+  refused = [];
+  expect(done.undo()).toBe(true);
+  await whenFlushed();
+  expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-backup" });
+});
+
+it("keeps later edits to an imported environment with an unindexed orphan", async () => {
+  keychain.data.set("restored", JSON.stringify({ "restored-tok": "synthetic-backup" }));
+  keychain.listEnvs = async () => ["dev"];
+  await restart(false);
+  const done = await commitImport(choices([env("restored", "Restored", "synthetic-import")]));
+  saveEnvironments(loadEnvironments().map((e) => e.id === "restored" ? env("restored", "Restored", "synthetic-later") : e));
+  expect(done.undo()).toBe(true);
+  await whenFlushed();
+  expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-later" });
+});
+
+it.each(["before", "after"])("preserves an unindexed orphan when Undo is %s unlocking the keychain", async (when) => {
+  keychain.data.set("restored", JSON.stringify({ "restored-tok": "synthetic-backup" }));
+  keychain.listEnvs = async () => ["dev"];
+  await restart(true);
+  const done = await commitImport(choices([env("restored", "Restored", "")]));
+  if (when === "after") await unlock();
+  expect(done.undo()).toBe(true);
+  if (when === "before") await unlock();
+  await whenFlushed();
+  expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-backup" });
+});
+
+it("review: preserves workspace edits made while incoming keychain read waits", async () => {
+  let release!: () => void;
+  let started!: () => void;
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  const entered = new Promise<void>((resolve) => { started = resolve; });
+  const read = keychain.readEnv.bind(keychain);
+  keychain.readEnv = async (id) => { if (id === "restored") { started(); await waiting; } return read(id); };
+  configureSecretStore({ timeoutMs: 2000 });
+  const importing = commitImport(choices([env("restored", "Restored", "synthetic-import")]));
+  await entered;
+  saveEnvironments([...loadEnvironments(), env("concurrent", "Concurrent", "synthetic-later")]);
+  release();
+  const done = await importing;
+  expect(loadEnvironments().map((e) => e.id)).toContain("concurrent");
+  expect(done.undo()).toBe(true);
+  expect(loadEnvironments().map((e) => e.id)).toEqual(["dev", "concurrent"]);
+});
+
+it("refuses a new name clash introduced while an incoming read waits", async () => {
+  let release!: () => void;
+  let started!: () => void;
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  const entered = new Promise<void>((resolve) => { started = resolve; });
+  const read = keychain.readEnv.bind(keychain);
+  keychain.readEnv = async (id) => { if (id === "restored") { started(); await waiting; } return read(id); };
+  configureSecretStore({ timeoutMs: 2000 });
+  const importing = commitImport(choices([env("restored", "Restored", "synthetic-import")]));
+  await entered;
+  saveEnvironments([...loadEnvironments(), env("concurrent", "Restored", "synthetic-later")]);
+  release();
+  await expect(importing).rejects.toThrow("Resolve every name clash");
+  expect(loadEnvironments().map((e) => e.id)).toEqual(["dev", "concurrent"]);
+  expect(libraryStore.get().suites).toEqual([]);
+});
+
+it("review: rejects a timed out incoming read without altering stored data", async () => {
+  keychain.data.set("restored", JSON.stringify({ "restored-tok": "synthetic-backup" }));
+  keychain.listEnvs = async () => ["dev"];
+  await restart(false);
+  const read = keychain.readEnv.bind(keychain);
+  keychain.readEnv = async (id) => id === "restored" ? new Promise<string | null>(() => {}) : read(id);
+  await expect(commitImport(choices([env("restored", "Restored", "synthetic-import")]))).rejects.toThrow(UNREAD);
+  expect(loadEnvironments().map((e) => e.id)).toEqual(["dev"]);
+  expect(secretsOf("restored")).toEqual({ "restored-tok": "synthetic-backup" });
+});
+
+it("review: a later incoming read failure leaves every orphan intact and permits retry", async () => {
+  keychain.data.set("first", JSON.stringify({ "first-tok": "synthetic-first" }));
+  keychain.data.set("second", JSON.stringify({ "second-tok": "synthetic-second" }));
+  keychain.listEnvs = async () => ["dev"];
+  await restart(false);
+  const read = keychain.readEnv.bind(keychain);
+  keychain.readEnv = async (id) => { if (id === "second") throw new Error("denied"); return read(id); };
+  const incoming = choices([env("first", "First", "synthetic-import-first"), env("second", "Second", "synthetic-import-second")]);
+  await expect(commitImport(incoming)).rejects.toThrow(UNREAD);
+  await whenFlushed();
+  expect(loadEnvironments().map((e) => e.id)).toEqual(["dev"]);
+  expect(secretsOf("first")).toEqual({ "first-tok": "synthetic-first" });
+  expect(secretsOf("second")).toEqual({ "second-tok": "synthetic-second" });
+  keychain.readEnv = read;
+  const done = await commitImport(incoming);
+  expect(done.undo()).toBe(true);
+  await whenFlushed();
+  expect(secretsOf("first")).toEqual({ "first-tok": "synthetic-first" });
+  expect(secretsOf("second")).toEqual({ "second-tok": "synthetic-second" });
 });
