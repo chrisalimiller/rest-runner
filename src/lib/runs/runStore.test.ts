@@ -961,6 +961,27 @@ describe("deferred delete across all five run kinds", () => {
 });
 
 describe("review: durable deletion failure boundaries", () => {
+  it("refuses to open when the legacy snapshot cannot be journaled, then retries safely", async () => {
+    await saveTestRun(suiteRun("legacy-journal", ago(0)));
+    await closeRunsForTests();
+    localStorage.setItem(PENDING_DELETES_KEY, JSON.stringify([{ token: "legacy", ids: ["legacy-journal"] }]));
+    const put = IDBObjectStore.prototype.put;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === PENDING_DELETES) throw new DOMException("Disk I/O error", "AbortError");
+      return put.apply(this, args);
+    });
+    await expect(listTestRuns()).rejects.toThrow();
+    spy.mockRestore();
+    expect(await listTestRuns()).toEqual([]);
+  });
+
+  it("refuses Undo after a completed deletion", async () => {
+    await saveTestRun(suiteRun("finished-delete", ago(0)));
+    const deletion = await deferDeleteRuns(["finished-delete"]);
+    await deletion.commit();
+    await expect(deletion.undo()).rejects.toThrow(/cannot be undone/);
+  });
+
   it("does not replay a legacy clear against runs saved after recovery", async () => {
     await saveTestRun(suiteRun("old", ago(2)));
     await closeRunsForTests();
@@ -978,7 +999,6 @@ describe("review: durable deletion failure boundaries", () => {
     db.close();
     await closeRunsForTests();
     const remaining = (await listTestRuns()).map((r) => r.id);
-    console.log("legacy replay remaining:", JSON.stringify(remaining));
     remove.mockRestore();
     expect(remaining).toEqual(["new-after-recovery"]);
   });
@@ -992,10 +1012,9 @@ describe("review: durable deletion failure boundaries", () => {
       if (this.name === RUNS) throw new DOMException("Disk I/O error", "AbortError");
       return del.apply(this, args);
     });
-    const visible = (await listTestRuns()).map((r) => r.id);
-    console.log("visible after refused legacy recovery:", JSON.stringify(visible));
+    await expect(listTestRuns()).rejects.toThrow();
     spy.mockRestore();
-    expect(visible).toEqual([]);
+    expect(await listTestRuns()).toEqual([]);
   });
 
   it("does not claim Undo succeeds after a partial commit", async () => {
@@ -1009,9 +1028,8 @@ describe("review: durable deletion failure boundaries", () => {
     });
     await expect(deletion.commit()).rejects.toThrow();
     spy.mockRestore();
-    await deletion.undo();
-    const remaining = (await listTestRuns()).length;
-    console.log("after partial commit and successful Undo:", remaining, "of", deletion.count);
-    expect(remaining).toBe(deletion.count);
+    await expect(deletion.undo()).rejects.toThrow(/cannot be undone/);
+    await closeRunsForTests();
+    expect(await listTestRuns()).toHaveLength(0);
   }, 60000);
 });

@@ -45,25 +45,7 @@ export interface PendingDeleteEntry {
 let pendingTokenSeq = 1;
 const nextPendingToken = () => `del-${Date.now()}-${pendingTokenSeq++}`;
 
-function readLegacyPendingDeletes(): PendingDeleteEntry[] {
-  try {
-    const raw = localStorage.getItem(PENDING_DELETES_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? parsed.filter((x): x is PendingDeleteEntry => !!x && typeof x === "object" && typeof (x as PendingDeleteEntry).token === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLegacyPendingDeletes(entries: readonly PendingDeleteEntry[]): void {
-  try {
-    if (entries.length === 0) localStorage.removeItem(PENDING_DELETES_KEY);
-    else localStorage.setItem(PENDING_DELETES_KEY, JSON.stringify(entries));
-  } catch {
-    /* legacy cleanup is best-effort when localStorage refuses */
-  }
-}
+const LEGACY_IMPORTED = "legacy-pending-deletes-imported";
 
 async function putPendingDelete(db: IDBDatabase, entry: PendingDeleteEntry): Promise<void> {
   const tx = db.transaction(PENDING_DELETES, "readwrite");
@@ -124,25 +106,27 @@ async function clearedIds(db: IDBDatabase, { list, before, keep }: PendingClearR
 }
 
 async function drainLegacyLocalStorageDeletes(db: IDBDatabase): Promise<void> {
-  const pending = readLegacyPendingDeletes();
-  if (pending.length === 0) return;
-  const remaining: PendingDeleteEntry[] = [];
-  for (const entry of pending) {
-    try {
-      if (entry.listing) {
-        const tx = db.transaction(LISTINGS, "readwrite");
-        tx.objectStore(LISTINGS).delete(entry.listing);
-        await done(tx);
-      }
-      if (entry.clear) await deleteChunked(db, await clearedIds(db, entry.clear), entry.keepPinned !== false);
-      if (entry.ids?.length) {
-        await deleteChunked(db, entry.ids, Boolean(entry.keepPinned));
-      }
-    } catch {
-      remaining.push(entry);
+  const raw = localStorage.getItem(PENDING_DELETES_KEY);
+  if (!raw) return;
+  const imported = await result(db.transaction(META).objectStore(META).get(LEGACY_IMPORTED) as IDBRequest<string | undefined>);
+  if (imported !== raw) {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) throw new Error("Invalid legacy pending deletions");
+    const entries: PendingDeleteEntry[] = [];
+    for (const entry of parsed as PendingDeleteEntry[]) {
+      if (!entry || typeof entry.token !== "string") throw new Error("Invalid legacy pending deletion");
+      if (entry.listing) entries.push({ token: nextPendingToken(), listing: entry.listing });
+      if (entry.clear) entries.push({ token: nextPendingToken(), ids: await clearedIds(db, entry.clear), keepPinned: entry.keepPinned !== false });
+      if (entry.ids?.length) entries.push({ token: nextPendingToken(), ids: entry.ids, keepPinned: Boolean(entry.keepPinned) });
     }
+    // The snapshot and receipt must commit together before any deletion or cleanup.
+    const tx = db.transaction([META, PENDING_DELETES], "readwrite");
+    await allOrNothing(tx, async () => {
+      for (const entry of entries) tx.objectStore(PENDING_DELETES).put(entry);
+      tx.objectStore(META).put(raw, LEGACY_IMPORTED);
+    });
   }
-  writeLegacyPendingDeletes(remaining);
+  try { localStorage.removeItem(PENDING_DELETES_KEY); } catch { /* receipt prevents replay */ }
 }
 
 async function drainPendingDeletes(db: IDBDatabase): Promise<void> {
@@ -192,10 +176,15 @@ beforeSecretsAreSaved(saveVersion);
 function openRuns(): Promise<IDBDatabase> {
   dbPromise ??= openDatabase(indexedDB, RUNS_DB, RUNS_DB_VERSION, upgradeRuns, () => (dbPromise = null))
     .then(async (db) => {
-      if (!recovered) {
-        versionAtStart = versionSaved = (await result(db.transaction(META).objectStore(META).get(MASK_VERSION) as IDBRequest<number | undefined>)) ?? 1;
-        await markBroken(db);
-        await drainPendingDeletes(db);
+      try {
+        if (!recovered) {
+          versionAtStart = versionSaved = (await result(db.transaction(META).objectStore(META).get(MASK_VERSION) as IDBRequest<number | undefined>)) ?? 1;
+          await markBroken(db);
+          await drainPendingDeletes(db);
+        }
+      } catch (error) {
+        db.close();
+        throw error;
       }
       recovered = true;
       return db;
@@ -864,15 +853,17 @@ export async function deferDeleteRuns(ids: readonly string[], keepPinned = false
 
   let state: "pending" | "undoing" | "committing" | "settled" = "pending";
   let inFlight: Promise<void> | null = null;
+  let partiallyCommitted = false;
+  let committed = false;
   const finish = (removed?: readonly string[]) => {
     state = "settled";
     for (const id of hidden) clearing.delete(id);
     changed(removed);
   };
   const undo = (): Promise<void> => {
-    if (state === "settled") return Promise.resolve();
+    if (state === "settled") return committed ? Promise.reject(new Error("Deletion has already started and cannot be undone.")) : Promise.resolve();
     if (state === "undoing" && inFlight) return inFlight;
-    if (state === "committing") return inFlight ?? Promise.resolve();
+    if (state === "committing" || partiallyCommitted) return Promise.reject(new Error("Deletion has already started and cannot be undone."));
     state = "undoing";
     inFlight = (async () => {
       try {
@@ -899,9 +890,11 @@ export async function deferDeleteRuns(ids: readonly string[], keepPinned = false
         const db = await openRuns();
         await deleteChunked(db, hidden, keepPinned, removed);
         await removePendingDelete(db, token);
+        committed = true;
         finish(removed);
       } catch (e) {
         // Keep the durable journal entry and hidden state so retry or next startup completes deletion.
+        if (removed.length) partiallyCommitted = true;
         state = "pending";
         throw e;
       } finally {
