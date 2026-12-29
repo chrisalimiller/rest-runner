@@ -4,7 +4,7 @@ export async function installFakeIndexedDb(): Promise<boolean> {
   await import("fake-indexeddb/auto");
   if (typeof globalThis.localStorage === "undefined") {
     const values = new Map<string, string>();
-    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, writable: true, value: {
       get length() { return values.size; },
       key: (index: number) => [...values.keys()][index] ?? null,
       getItem: (key: string) => values.get(key) ?? null,
