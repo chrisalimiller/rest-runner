@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { collections, expect, request, saved, test } from "../check";
-import { addRows, count, csvFile, grid, row, sendRows, verdict } from "../sheet";
+import { addRows, count, csvFile, row, sendRows, verdict } from "../sheet";
 
 const item = saved(request("get-person", "{{baseUrl}}/people/{{name}}", { name: "Get person" }));
 const seed = { collections: [{ ...collections[0], items: [item] }] };
@@ -101,7 +101,7 @@ test("a delayed saved result read stays tied to its sheet through import and Und
   await app.shot("saved-read-after-import-undo");
 });
 
-test("a transient saved-result read failure is silent until the sheet is reopened", async ({ app, api }) => {
+test("a transient saved-result read failure can be retried without reopening", async ({ app, api }) => {
   api.on("GET /local/people/ann", { json: { person: "Ann" } });
   api.on("GET /local/people/bo", { json: { person: "Bo" } });
   await openWithRows(app);
@@ -114,12 +114,10 @@ test("a transient saved-result read failure is silent until the sheet is reopene
   await waitForRead(app.page);
   await expect(row(app, 1)).toBeVisible();
   await expect(verdict(app, 1)).toBeEmpty();
-  await expect(app.page.getByRole("alert").filter({ hasText: /saved.*result|read.*result/i })).toHaveCount(0);
   await app.shot("saved-read-transient-failure");
-
-  await app.page.keyboard.press("Control+w");
-  await expect(grid(app)).toHaveCount(0);
-  await app.openItem("Get person");
+  const notice = app.page.getByRole("alert").filter({ hasText: /saved.*result|read.*result/i });
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "Try again" }).click();
   await expect(verdict(app, 1)).toHaveText("Passed");
   await app.shot("saved-read-recovered-on-reopen");
 });
@@ -140,7 +138,8 @@ test("a run that finishes after replacement rows are created does not mark them 
   await expect(verdict(app, 1)).toBeEmpty();
   await app.shot("new-sheet-before-old-run-finishes");
 
-  await expect(app.page.getByText("2 of 2 rows passed.", { exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(sendRows(app)).toBeVisible({ timeout: 10_000 });
+  await expect(app.page.getByText("2 of 2 rows passed.", { exact: true })).toHaveCount(0, { timeout: 10_000 });
   await expect(verdict(app, 1)).toBeEmpty();
   await expect(row(app, 1)).toContainText("new-person");
   await app.shot("new-sheet-after-old-run-finishes");
