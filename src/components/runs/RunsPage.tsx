@@ -480,7 +480,7 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
   };
 
   const commitDelete = (commit: () => Promise<void>) =>
-    commit().catch(() => toast.show({ message: "Could not delete the saved run." })).finally(refreshPinnedCount);
+    commit().catch(() => toast.show({ message: "Could not finish deleting the saved run. It stays hidden and will be retried on restart." })).finally(refreshPinnedCount);
 
   const handleTogglePin = async (stored: StoredRun) => {
     const isPinned = Boolean(stored.pinnedAt);

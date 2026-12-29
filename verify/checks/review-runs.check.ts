@@ -34,6 +34,35 @@ async function refuseRunDeletes(app: App) {
   });
 }
 
+async function deletionCounts(app: App) {
+  return app.page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("rest-runner-runs");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = db.transaction(["runs", "pending-deletes"]);
+      const count = (name: string) => new Promise<number>((resolve, reject) => {
+        const request = tx.objectStore(name).count();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      return await Promise.all([count("runs"), count("pending-deletes")]);
+    } finally {
+      db.close();
+    }
+  });
+}
+
+async function expectRecovery(app: App) {
+  expect(await deletionCounts(app)).toEqual([1, 1]);
+  await app.page.reload();
+  await app.goTo("Runs");
+  await expect.poll(() => deletionCounts(app)).toEqual([0, 0]);
+  await expect(runRows(app)).toHaveCount(0);
+}
+
 test("a refused Runs delete stays hidden and recovers after restart", async ({ app, api }) => {
   api.on("GET /local/reading", { json: { stock: 8 } });
   await openLookup(app);
@@ -47,9 +76,7 @@ test("a refused Runs delete stays hidden and recovers after restart", async ({ a
   await expect(app.page.getByText("Could not finish deleting the saved run. It stays hidden and will be retried on restart.")).toBeVisible({ timeout: 15_000 });
   await expect(row).toHaveCount(0);
   await app.shot("refused-delete");
-  await app.page.reload();
-  await app.goTo("Runs");
-  await expect(runRows(app)).toHaveCount(0);
+  await expectRecovery(app);
 });
 
 test("a refused Library flow run delete stays hidden and recovers after restart", async ({ app, api }) => {
@@ -76,9 +103,7 @@ test("a refused Library flow run delete stays hidden and recovers after restart"
   await expect(runRows(app)).toHaveCount(0);
   await expect(app.page.getByText("Could not finish deleting the saved run. It stays hidden and will be retried on restart.")).toBeVisible({ timeout: 15_000 });
   await expect(runRows(app)).toHaveCount(0);
-  await app.page.reload();
-  await app.goTo("Runs");
-  await expect(runRows(app)).toHaveCount(0);
+  await expectRecovery(app);
 });
 
 test("a refused tool history clear stays hidden and recovers after restart", async ({ app, api }) => {
@@ -93,9 +118,7 @@ test("a refused tool history clear stays hidden and recovers after restart", asy
   await expect(app.page.getByText("Could not finish clearing saved lookups. They stay hidden and will be retried on restart.")).toBeVisible();
   await app.goTo("Runs");
   await expect(runRows(app)).toHaveCount(0);
-  await app.page.reload();
-  await app.goTo("Runs");
-  await expect(runRows(app)).toHaveCount(0);
+  await expectRecovery(app);
 });
 
 test("Undo from the keyboard resumes arrow navigation in the Runs list", async ({ app, api }) => {

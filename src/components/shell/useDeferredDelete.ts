@@ -57,7 +57,7 @@ export function useDeferredDelete(refresh: () => void, defer: (id: string) => Pr
             onExpire: () =>
               void deletion.commit().then(
                 () => settle(),
-                () => toast.show({ message: "Could not delete the saved run." }),
+                () => toast.show({ message: "Could not finish deleting the saved run. It stays hidden and will be retried on restart." }),
               ).finally(refresh),
           });
         },

@@ -181,7 +181,7 @@ export function removeLookupsWithUndo(toolId: string, turnedOff: boolean, say: S
       onUndo: undoClear,
       onExpire: () => void cleared.commit().catch(() => {
         void readRecents(toolId).catch(() => {});
-        couldNotClear();
+        say({ message: "Could not finish clearing saved lookups. They stay hidden and will be retried on restart." });
       }),
     });
   }, couldNotClear);
