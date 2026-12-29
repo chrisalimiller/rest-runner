@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ENVIRONMENTS_KEY, loadEnvironments, saveEnvironments, type Environment } from "./environments";
 import { redactReport, storedSecrets } from "./secrets";
-import { configureSecretStore, createFakeBackend, getSecret, initSecretStore, resetSecretStoreForTests, retry, setBackend, whenFlushed, type FakeBackend } from "./secretStore";
+import { commitImport } from "./importCommit";
+import { defaultChoice, scanText } from "./importFlow";
+import { configureSecretStore, createFakeBackend, getSecret, initSecretStore, resetSecretStoreForTests, retry, secretChanges, setBackend, whenFlushed, type FakeBackend } from "./secretStore";
 import { getMigrationResult, resetMigrationForTests, runSecretsMigration, SECRETS_MIGRATED_KEY, subscribeMigration } from "./secretsMigration";
 import { exportEnvironments, importWorkspaceFile } from "./workspace";
 import { writeWorkspace } from "./workspaceStore";
@@ -112,6 +114,66 @@ describe("environments with the secret store", () => {
 });
 
 describe("export and import with hydrated environments", () => {
+  const incoming = env("incoming", [row("a", "token", "sample-incoming", true)]);
+  const choices = () => scanText("workspace.json", JSON.stringify({
+    app: "rest-runner", version: 4, collections: [], environments: [incoming], suites: [], flows: [],
+  }), "environment").items.map(defaultChoice);
+
+  function refuseEnvironmentWrites() {
+    const setItem = localStorage.setItem;
+    localStorage.setItem = (key, value) => {
+      if (key === ENVIRONMENTS_KEY) throw new Error("full");
+      setItem(key, value);
+    };
+    return () => { localStorage.setItem = setItem; };
+  }
+
+  it("never changes the keychain when storage refuses an environment import", async () => {
+    putRaw([env("existing", [row("a", "token", "", true)])]);
+    fake.data.set("existing", JSON.stringify({ a: "sample-existing" }));
+    fake.data.set(incoming.id, JSON.stringify({ a: "sample-orphan" }));
+    await initSecretStore();
+    const before = raw();
+    const changes = secretChanges();
+    refuseEnvironmentWrites();
+
+    await expect(commitImport(choices())).rejects.toThrow("local storage is full");
+    await whenFlushed();
+    expect(raw()).toBe(before);
+    expect(fake.writes).toEqual([]);
+    expect(secretChanges()).toBe(changes);
+    expect(getSecret(incoming.id, "a")).toBe("sample-orphan");
+    resetSecretStoreForTests();
+    setBackend(fake);
+    await initSecretStore();
+    expect(loadEnvironments()[0].vars[0].value).toBe("sample-existing");
+  });
+
+  it("leaves an imported secret in place when Undo is refused, then restores it on retry", async () => {
+    fake.data.set(incoming.id, JSON.stringify({ a: "sample-orphan" }));
+    await initSecretStore();
+    const imported = await commitImport(choices());
+    await whenFlushed();
+    const landed = raw();
+    const writes = [...fake.writes];
+    const changes = secretChanges();
+    const allow = refuseEnvironmentWrites();
+
+    expect(imported.undo()).toBe(false);
+    await whenFlushed();
+    expect(raw()).toBe(landed);
+    expect(fake.writes).toEqual(writes);
+    expect(secretChanges()).toBe(changes);
+    expect(loadEnvironments()[0].vars[0].value).toBe("sample-incoming");
+
+    allow();
+    expect(imported.undo()).toBe(true);
+    await whenFlushed();
+    expect(loadEnvironments()).toEqual([]);
+    expect(JSON.parse(fake.data.get(incoming.id)!)).toEqual({ a: "sample-orphan" });
+    expect(raw()).toBe("[]");
+  });
+
   it("exports without secrets unless asked", () => {
     const envs = [env("e1", [row("a", "a", "S", true), row("b", "b", "P")])];
     expect(exportEnvironments(envs, false)[0].vars.map((v) => v.value)).toEqual(["", "P"]);
