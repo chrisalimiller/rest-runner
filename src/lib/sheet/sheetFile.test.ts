@@ -151,10 +151,8 @@ describe("an import", () => {
     const text = await exported();
     libraryStore.update((now) => ({ ...now, collections: [collection("Other", "o")] }));
     await sheetsSaved();
-    const origPut = IDBObjectStore.prototype.put;
-    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
-      if (this.name === "heads" || this.name === "chunks") throw new DOMException("full", "QuotaExceededError");
-      return origPut.apply(this, args);
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
     });
     await expect(commitImport(choicesFor(text))).rejects.toThrow("there is no room for its rows");
     expect(only()).toEqual([["r", true], ["plain", false]]);

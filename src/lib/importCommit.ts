@@ -1,45 +1,19 @@
-import { CERTIFICATES_KEY, loadCertificates, saveCertificates } from "./certificates";
+import { loadCertificates, saveCertificates } from "./certificates";
 import { describeCertificateImport, importCertificates } from "./certificatesFile";
-import { ENVIRONMENTS_KEY, loadEnvironments, type Environment } from "./environments";
-import { COLLECTIONS_KEY, locate } from "./collections";
-import { FLOWS_KEY } from "./flows/flows";
+import { loadEnvironments, type Environment } from "./environments";
+import { locate } from "./collections";
 import { canImport, computeImport, type ImportChoice, type ImportOutcome } from "./importFlow";
-import {
-  beginImportJournal,
-  clearImportJournal,
-  ImportRecoveryError,
-  markImportRollbackFailed,
-  snapshotKeyText,
-  type ImportJournalEntry,
-} from "./importJournal";
 import { libraryStore, maskAnswers, openProjectOf, type LibraryState } from "./library/libraryStore";
 import { relinkSettled, settleLinks } from "./library/links";
-import { isEmptyProject, PROJECTS_KEY } from "./library/projects";
+import { isEmptyProject } from "./library/projects";
 import { reinsert } from "./listUndo";
 import { requireStoredWrites } from "./pendingWrites";
-import { TABS_KEY } from "./redactStorage";
 import { getEnvSecrets, holdSecrets, isHydrated, keepSecrets, readIncomingSecrets, readKeychain, setSecrets } from "./secretStore";
 import type { LandedSheets } from "./sheet/sheetStore";
-import { putBackText, readText } from "./storage";
 import { requestFinder } from "./testing/caseRequest";
-import { SUITES_KEY } from "./testing/suites";
 import { deleteLookups, saveLookup } from "./tools/lookupStore";
-import { TOOLS_KEY } from "./tools/tools";
 import { changeTools, dirtyTools, saveDraft, savedTool, setDraft, toolViews, type Say } from "./tools/toolView";
-import { landFileSheets, readWorkspace, replaceEnvironments, SCHEDULES_PINNED_KEY, writeWorkspaceDetailed } from "./workspaceStore";
-
-/** Every localStorage key that an import or its Undo can mutate or trigger migration on. */
-export const IMPORT_JOURNAL_KEYS = [
-  PROJECTS_KEY,
-  SUITES_KEY,
-  FLOWS_KEY,
-  TOOLS_KEY,
-  COLLECTIONS_KEY,
-  TABS_KEY,
-  ENVIRONMENTS_KEY,
-  CERTIFICATES_KEY,
-  SCHEDULES_PINNED_KEY,
-] as const;
+import { landFileSheets, readWorkspace, replaceEnvironments, writeWorkspace } from "./workspaceStore";
 
 export interface CommittedImport {
   outcome: ImportOutcome;
@@ -116,45 +90,25 @@ export async function commitImport(choices: readonly ImportChoice[], answers: Re
   const open = replaced.find((id) => !answers.has(id));
   if (open) throw new Error(`the tool "${savedTool(open)?.name ?? ""}" has unsaved changes`);
   const edited = replaced.filter((id) => answers.get(id) === "save").map((id) => ({ tool: savedTool(id)!, draft: toolViews.get(id).draft }));
-  const toolsBeforeText = readText(TOOLS_KEY);
-  const journal = await beginImportJournal("import", IMPORT_JOURNAL_KEYS);
   try {
     for (const { tool } of edited) if (!saveDraft(tool.id, say)) throw new Error(`the changes to "${tool.name}" cannot be saved yet`);
     if (edited.length > 0 && !libraryStore.store("tools")) throw new Error("local storage is full");
-    return await writeImport(choices, journal);
+    return await writeImport(choices);
   } catch (e) {
-    let draftRollbackFailed = false;
-    if (edited.length > 0) {
-      for (const { tool, draft } of edited) {
-        changeTools((now) => ({ ...now, tools: now.tools.map((t) => (t.id === tool.id ? tool : t)) }));
-        setDraft(tool.id, draft);
-      }
-      if (!putBackText(TOOLS_KEY, toolsBeforeText)) {
-        draftRollbackFailed = true;
-      }
+    for (const { tool, draft } of edited) {
+      changeTools((now) => ({ ...now, tools: now.tools.map((t) => (t.id === tool.id ? tool : t)) }));
+      setDraft(tool.id, draft);
     }
-    if (e instanceof ImportRecoveryError) throw e;
-    if (draftRollbackFailed) {
-      const msg = e instanceof Error ? e.message : String(e);
-      const entry = await markImportRollbackFailed(journal, [TOOLS_KEY], msg);
-      throw new ImportRecoveryError(
-        `${msg}. Could not restore saved tool drafts in local storage. Free storage space and restart or retry recovery.`,
-        { rollbackFailed: true, failedKeys: [TOOLS_KEY], entry },
-      );
-    }
-    if (journal) await clearImportJournal(journal.txnId);
     throw e;
   }
 }
 
 /**
  * Writes an import to storage. The import is worked out on a copy first (`computeImport`); nothing is
- * written until it is complete. A durable secret-free before-snapshot journal is written before any
- * mutation so failed rollback can be recovered on retry or restart.
- * Auxiliary stores (sheets, sample lookups, certificates) are NOT atomic with localStorage; if one fails
- * after the core write, rollback is attempted and its result is checked and reported explicitly.
+ * written until it is complete, and nothing at all when storage refuses a part of it. The returned `undo` puts
+ * the workspace and certificate list back as they were, without losing what was changed since.
  */
-async function writeImport(choices: readonly ImportChoice[], journal: ImportJournalEntry | null): Promise<CommittedImport> {
+async function writeImport(choices: readonly ImportChoice[]): Promise<CommittedImport> {
   const read = new Set<string>();
   let before: ReturnType<typeof readWorkspace>;
   let outcome: ImportOutcome;
@@ -177,27 +131,7 @@ async function writeImport(choices: readonly ImportChoice[], journal: ImportJour
   const orphaned = new Map(added.map((e) => [e.id, getEnvSecrets(e.id)]));
   const heldOrphans = new Map(added.map((e) => [e.id, holdSecrets(e.id)]));
   try {
-    const written = writeWorkspaceDetailed(outcome.workspace);
-    if (!written.stored) {
-      if (written.blockedByRecovery) {
-        throw new ImportRecoveryError(
-          "A previous import or undo did not finish recovering. Free storage space and retry recovery first.",
-          { rollbackFailed: true, entry: journal },
-        );
-      }
-      if (written.rollbackFailedKeys.length > 0) {
-        const entry = await markImportRollbackFailed(
-          journal,
-          written.rollbackFailedKeys,
-          `local storage is full; rollback failed for ${written.rollbackFailedKeys.join(", ")}`,
-        );
-        throw new ImportRecoveryError(
-          `local storage is full, and rolling back ${written.rollbackFailedKeys.join(", ")} also failed. Free storage space and restart or retry recovery.`,
-          { rollbackFailed: true, failedKeys: written.rollbackFailedKeys, entry },
-        );
-      }
-      throw new Error("local storage is full");
-    }
+    if (!writeWorkspace(outcome.workspace)) throw new Error("local storage is full");
   } catch (e) {
     heldOrphans.forEach((h) => h.release());
     throw e;
@@ -212,8 +146,6 @@ async function writeImport(choices: readonly ImportChoice[], journal: ImportJour
   const suitesBefore = before.suites.map((s) => (lostRequest.has(s.id) ? landed.suites.find((x) => x.id === s.id)! : s));
   let rows: LandedSheets | undefined;
   const undo = () => {
-    const undoSnapshots: Record<string, string | null> = {};
-    for (const key of IMPORT_JOURNAL_KEYS) undoSnapshots[key] = snapshotKeyText(key);
     const revert = (now: LibraryState): LibraryState => {
       const collections = revertList(collectionsBefore, landed.collections, now.collections);
       const suites = relinkSettled(collections, revertList(suitesBefore, landed.suites, now.suites), outcome.settled);
@@ -241,26 +173,7 @@ async function writeImport(choices: readonly ImportChoice[], journal: ImportJour
       }
       return true;
     };
-    const res = libraryStore.update(revert, { also });
-    if (!res.stored) {
-      if (res.rollbackFailedKeys && res.rollbackFailedKeys.length > 0) {
-        void markImportRollbackFailed(
-          {
-            id: "active",
-            txnId: `undo-${Date.now()}`,
-            phase: "failed-rollback",
-            op: "undo",
-            createdAt: new Date().toISOString(),
-            snapshots: undoSnapshots,
-            failedKeys: res.rollbackFailedKeys,
-            auxiliaryNotes: [],
-          },
-          res.rollbackFailedKeys,
-          `Undo failed and rolling back ${res.rollbackFailedKeys.join(", ")} also failed.`,
-        );
-      }
-      return false;
-    }
+    if (!libraryStore.update(revert, { also }).stored) return false;
     environments?.release();
     heldOrphans.forEach((h) => h.release());
     rows?.undo((id) => locate(collectionsBefore, id) === null && locate(libraryStore.get().collections, id) !== null);
@@ -269,42 +182,24 @@ async function writeImport(choices: readonly ImportChoice[], journal: ImportJour
     return true;
   };
   let certificates: string | null = null;
-  const auxiliaryNotes: string[] = [];
   try {
     if (outcome.sheets.size > 0 || outcome.emptied.length > 0) {
-      auxiliaryNotes.push("sheets");
       rows = await landFileSheets(outcome.sheets, outcome.emptied);
       if (!(await rows.stored)) throw new Error("there is no room for its rows on this computer");
       if (!rows.emptied) outcome.warnings.push("The saved rows could not be read, so requests that were replaced keep any rows they had.");
       for (const id of rows.emptied ?? []) outcome.lines.push(`Removed the rows of "${requestFinder(landed.collections)(id)?.name ?? ""}". The file has none for it.`);
     }
     // Sample answers of an imported tool become its saved lookup, so its blocks show something before the first real one.
-    if (outcome.samples.length > 0) auxiliaryNotes.push("lookups");
     for (const record of outcome.samples) await saveLookup(record);
     const rules = choices.filter((c) => c.checked && c.item.kind === "certificates").flatMap((c) => c.item.certificates ?? []);
     if (rules.length > 0) {
-      auxiliaryNotes.push("certificates");
       const r = await importCertificates(rules, certificatesBefore);
       if (r.added + r.updated > 0) saveCertificates(r.entries);
       certificates = describeCertificateImport(r);
     }
   } catch (e) {
-    const reverted = undo();
-    if (!reverted) {
-      const msg = e instanceof Error ? e.message : String(e);
-      const entry = await markImportRollbackFailed(
-        journal,
-        [],
-        `${msg}; reverting the workspace also failed`,
-        auxiliaryNotes,
-      );
-      throw new ImportRecoveryError(
-        `${msg}, and rolling back the workspace also failed. Free storage space and restart or retry recovery.`,
-        { rollbackFailed: true, partialState: true, auxiliaryNotes, entry },
-      );
-    }
+    undo();
     throw e;
   }
-  if (journal) await clearImportJournal(journal.txnId);
   return { outcome, certificates, undo };
 }

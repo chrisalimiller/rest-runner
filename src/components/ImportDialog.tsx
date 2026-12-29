@@ -6,7 +6,6 @@ import { RevealButton } from "./shell/RevealButton";
 import { Segmented } from "./shell/Segmented";
 import { getActiveEnvironmentId } from "../lib/activeEnvironment";
 import { commitImport, draftsReplacedBy, type CommittedImport, type DraftAnswer } from "../lib/importCommit";
-import { hasActiveRecovery, isImportRecoveryError, recoverImportJournal } from "../lib/importJournal";
 import { revealKey } from "../lib/envVars";
 import { ENV_COLOR_VARS, type Environment } from "../lib/environments";
 import { markSecretLooking } from "../lib/importFormats";
@@ -145,32 +144,9 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
       onChanged();
       setDone({ kind: "done", result });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      if (isImportRecoveryError(e) && (e.rollbackFailed || e.partialState)) {
-        setError(`Could not import: ${msg}`);
-      } else {
-        setError(`Could not import: ${msg}. Nothing was changed.`);
-      }
+      setError(`Could not import: ${e instanceof Error ? e.message : String(e)}. Some changes may have been saved; check your workspace before retrying.`);
     } finally {
       importing.current = false;
-      setBusy(false);
-    }
-  };
-
-  const retryRecovery = async () => {
-    setBusy(true);
-    try {
-      const res = await recoverImportJournal();
-      if (res.status === "clean" || res.status === "recovered") {
-        onChanged();
-        setError(null);
-        toast.show({ message: "Previous changes were restored." });
-      } else if (res.status === "blocked") {
-        setError(res.error);
-      } else {
-        setError(`Could not open the recovery journal: ${res.error}`);
-      }
-    } finally {
       setBusy(false);
     }
   };
@@ -183,7 +159,6 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
     const ok = result.undo();
     onChanged();
     if (ok) setDone({ kind: "undone" });
-    else if (hasActiveRecovery()) setError("Could not undo, and local storage refused to restore everything. Free storage space and retry recovery.");
     else setError("Could not restore everything: local storage refused the write.");
   };
 
@@ -307,14 +282,9 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
           </>
         )}
         {error && (
-          <div className="import-error" role="alert" ref={bringIntoView}>
-            <p>{error}</p>
-            {hasActiveRecovery() && (
-              <button className="secondary" disabled={busy} onClick={() => void retryRecovery()}>
-                Retry recovery
-              </button>
-            )}
-          </div>
+          <p className="import-error" role="alert" ref={bringIntoView}>
+            {error}
+          </p>
         )}
       </>
     );
@@ -474,14 +444,9 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
           />
         )}
         {error && (
-          <div className="import-error" role="alert" ref={bringIntoView}>
-            <p>{error}</p>
-            {hasActiveRecovery() && (
-              <button className="secondary" disabled={busy} onClick={() => void retryRecovery()}>
-                Retry recovery
-              </button>
-            )}
-          </div>
+          <p className="import-error" role="alert" ref={bringIntoView}>
+            {error}
+          </p>
         )}
       </>
     );

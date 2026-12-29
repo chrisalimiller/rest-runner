@@ -1,26 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { COLLECTIONS_KEY, requestNode } from "./collections";
-import { newRequest } from "./defaults";
+import { COLLECTIONS_KEY } from "./collections";
 import { ENVIRONMENTS_KEY } from "./environments";
-import { FLOWS_KEY, newEdge, newFlow, newNode } from "./flows/flows";
-import type { RunRequestNode } from "./flows/types";
 import { commitImport } from "./importCommit";
 import { defaultChoice, resolutionsFor, scanText, type Resolution } from "./importFlow";
-import {
-  buildRecoveryExport,
-  hasActiveRecovery,
-  IMPORT_RECOVERY_DB,
-  IMPORT_RECOVERY_STORE,
-  isImportRecoveryError,
-  recoverImportJournal,
-  redactEnvironmentsText,
-  resetImportJournalCache,
-} from "./importJournal";
+import { newRequest } from "./defaults";
+import { newEdge, newFlow, newNode } from "./flows/flows";
+import type { RunRequestNode } from "./flows/types";
 import { createLibraryStore, libraryStore, type LibraryState } from "./library/libraryStore";
-import { newSuite, newTestCase, SUITES_KEY } from "./testing/suites";
-import { installFakeIndexedDb } from "./tools/fakeIndexedDbHelper";
+import { newSuite, newTestCase } from "./testing/suites";
 import { newCall, newTool } from "./tools/tools";
 import { toWorkspaceFile } from "./workspace";
+import { requestNode } from "./collections";
+import { SUITES_KEY } from "./testing/suites";
+import { FLOWS_KEY } from "./flows/flows";
+import { installFakeIndexedDb } from "./tools/fakeIndexedDbHelper";
 
 function makeFixture(body: string, suiteName: string, reqId = "r"): LibraryState {
   const req = {
@@ -61,44 +54,20 @@ function makeChoices(state: LibraryState, mode: Resolution = "replace") {
   }));
 }
 
-async function readActiveJournal(): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(IMPORT_RECOVERY_DB);
-    req.onerror = () => reject(req.error);
-    req.onsuccess = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(IMPORT_RECOVERY_STORE)) {
-        db.close();
-        resolve(undefined);
-        return;
-      }
-      const get = db.transaction(IMPORT_RECOVERY_STORE, "readonly").objectStore(IMPORT_RECOVERY_STORE).get("active");
-      get.onsuccess = () => {
-        db.close();
-        resolve(get.result);
-      };
-      get.onerror = () => {
-        db.close();
-        reject(get.error);
-      };
-    };
-  });
-}
-
-describe("import recovery: durable journal and restart gate", () => {
+describe("import recovery: failed import + failed rollback", () => {
   const data = new Map<string, string>();
   const refused = new Set<string>();
   let refuseCount = 0;
 
-  const installStorage = (setItemOverride?: (key: string, value: string) => void) => {
+  beforeEach(async () => {
+    await installFakeIndexedDb();
+    data.clear();
+    refused.clear();
+    refuseCount = 0;
     vi.stubGlobal("localStorage", {
       getItem: (key: string) => data.get(key) ?? null,
       removeItem: (key: string) => void data.delete(key),
       setItem: (key: string, value: string) => {
-        if (setItemOverride) {
-          setItemOverride(key, value);
-          return;
-        }
         if (refused.has(key)) {
           refuseCount += 1;
           throw new Error("QuotaExceededError");
@@ -106,156 +75,44 @@ describe("import recovery: durable journal and restart gate", () => {
         data.set(key, value);
       },
     });
-  };
-
-  beforeEach(async () => {
-    await installFakeIndexedDb();
-    resetImportJournalCache();
-    await new Promise<void>((resolve) => {
-      const del = indexedDB.deleteDatabase(IMPORT_RECOVERY_DB);
-      del.onsuccess = () => resolve();
-      del.onerror = () => resolve();
-      del.onblocked = () => resolve();
-    });
-    data.clear();
-    refused.clear();
-    refuseCount = 0;
-    installStorage();
     libraryStore.update(() => makeFixture("before", "Suite before"));
-    data.set(
-      ENVIRONMENTS_KEY,
-      JSON.stringify([
-        { id: "e1", name: "Dev", vars: [{ id: "v1", key: "token", value: "top-secret-value", enabled: true, secret: true }] },
-      ]),
-    );
+    data.set(ENVIRONMENTS_KEY, JSON.stringify([{ id: "e1", name: "Dev", vars: [{ id: "v1", key: "token", value: "top-secret-value", enabled: true, secret: true }] }]));
   });
 
   afterEach(() => {
-    resetImportJournalCache();
     vi.unstubAllGlobals();
   });
 
-  it("recovers across restart when flow write and suite rollback both refuse, and blocks while still full", async () => {
+  it("does not leave partial imported state on disk after restart when flow write and suite rollback both refuse", async () => {
     const incoming = makeFixture("incoming", "Unexpected suite");
+    // Write 1: suites (succeeds). Write 2: flows (refused). Rollback writes suites (refused too).
     let suitesWrites = 0;
-    installStorage((key, value) => {
-      if (key === FLOWS_KEY) {
-        refuseCount += 1;
-        throw new Error("QuotaExceededError");
-      }
-      if (key === SUITES_KEY) {
-        suitesWrites += 1;
-        if (suitesWrites >= 2) {
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => data.get(key) ?? null,
+      removeItem: (key: string) => void data.delete(key),
+      setItem: (key: string, value: string) => {
+        if (key === FLOWS_KEY) {
           refuseCount += 1;
           throw new Error("QuotaExceededError");
         }
-      }
-      data.set(key, value);
+        if (key === SUITES_KEY) {
+          suitesWrites += 1;
+          if (suitesWrites >= 2) {
+            refuseCount += 1;
+            throw new Error("QuotaExceededError");
+          }
+        }
+        data.set(key, value);
+      },
     });
 
-    let thrown: unknown;
-    try {
-      await commitImport(makeChoices(incoming));
-    } catch (e) {
-      thrown = e;
-    }
-    expect(isImportRecoveryError(thrown)).toBe(true);
-    expect(isImportRecoveryError(thrown) && thrown.rollbackFailed).toBe(true);
+    await expect(commitImport(makeChoices(incoming))).rejects.toThrow();
     expect(refuseCount).toBeGreaterThanOrEqual(2);
-    expect(hasActiveRecovery()).toBe(true);
 
-    // Normal writes are gated while recovery is unresolved.
-    const blockedWrite = libraryStore.update((now) => ({ ...now, suites: [] }));
-    expect(blockedWrite.stored).toBe(false);
-    expect(blockedWrite.blockedByRecovery).toBe(true);
-
-    // Secret plaintext must NEVER appear in the IndexedDB journal or diagnostic export.
-    const rawJournal = await readActiveJournal();
-    expect(rawJournal).toBeTruthy();
-    expect(JSON.stringify(rawJournal)).not.toContain("top-secret-value");
-    const exported = buildRecoveryExport(rawJournal as Parameters<typeof buildRecoveryExport>[0]);
-    expect(exported).not.toContain("top-secret-value");
-
-    // Simulate restart while storage STILL refuses SUITES_KEY restore -> startup gate stays blocked.
-    resetImportJournalCache();
-    refused.add(SUITES_KEY);
-    installStorage();
-    const stillBlocked = await recoverImportJournal();
-    expect(stillBlocked.status).toBe("blocked");
-    if (stillBlocked.status === "blocked") {
-      expect(stillBlocked.failedKeys).toContain(SUITES_KEY);
-    }
-
-    // Free space and retry recovery -> replays snapshot, clears journal, and reopening sees exact before state.
-    refused.clear();
-    const recovered = await recoverImportJournal();
-    expect(recovered.status).toBe("recovered");
-    expect(hasActiveRecovery()).toBe(false);
-    expect(await readActiveJournal()).toBeUndefined();
-
+    // Simulate app restart with storage still full or just reopened:
+    // Reopening the library store must NOT silently serve "Unexpected suite" paired with old body "before".
     const reopened = createLibraryStore().get();
     expect(reopened.suites.map((s) => s.name)).toEqual(["Suite before"]);
     expect(JSON.parse(data.get(COLLECTIONS_KEY) ?? "[]")).toHaveLength(1);
-  });
-
-  it("aborts before mutating localStorage when the recovery journal cannot be opened", async () => {
-    const beforeSuites = data.get(SUITES_KEY);
-    vi.stubGlobal("indexedDB", {
-      open: () => {
-        const req = {
-          onerror: null as null | (() => void),
-          onsuccess: null as null | (() => void),
-          onupgradeneeded: null as null | (() => void),
-          onblocked: null as null | (() => void),
-          error: new Error("IndexedDB unavailable"),
-        };
-        queueMicrotask(() => req.onerror?.());
-        return req;
-      },
-    });
-    const incoming = makeFixture("incoming", "Should never land");
-    await expect(commitImport(makeChoices(incoming))).rejects.toThrow("recovery journal");
-    expect(data.get(SUITES_KEY)).toBe(beforeSuites);
-  });
-
-  it("blanks secret values and drops unparseable environments text", () => {
-    const redacted = redactEnvironmentsText(
-      JSON.stringify([{ id: "e", name: "Prod", vars: [{ id: "1", key: "k", value: "plain", secret: false }, { id: "2", key: "s", value: "hunter2", secret: true }] }]),
-    );
-    expect(redacted).toContain('"plain"');
-    expect(redacted).not.toContain("hunter2");
-    expect(redactEnvironmentsText("{not-json")).toBeNull();
-    expect(redactEnvironmentsText(null)).toBeNull();
-  });
-
-  it("marks recovery active when Undo fails and rolling back the Undo also refuses", async () => {
-    const incoming = makeFixture("incoming", "Imported suite");
-    const committed = await commitImport(makeChoices(incoming));
-    expect(await readActiveJournal()).toBeUndefined();
-
-    // Refuse FLOWS_KEY write during Undo, then refuse SUITES_KEY rollback.
-    let suitesWrites = 0;
-    installStorage((key, value) => {
-      if (key === FLOWS_KEY) throw new Error("QuotaExceededError");
-      if (key === SUITES_KEY) {
-        suitesWrites += 1;
-        if (suitesWrites >= 2) throw new Error("QuotaExceededError");
-      }
-      data.set(key, value);
-    });
-
-    expect(committed.undo()).toBe(false);
-    expect(hasActiveRecovery()).toBe(true);
-    // Allow async best-effort journal persistence to finish.
-    await new Promise((r) => setTimeout(r, 20));
-    const entry = await readActiveJournal();
-    expect(entry).toBeTruthy();
-
-    // Simulate restart with space freed -> recovers pre-undo state cleanly.
-    resetImportJournalCache();
-    installStorage();
-    const res = await recoverImportJournal();
-    expect(res.status).toBe("recovered");
-    expect(createLibraryStore().get().suites.map((s) => s.name)).toContain("Imported suite");
   });
 });
