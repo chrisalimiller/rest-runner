@@ -146,3 +146,19 @@ test("a run that finishes after replacement rows are created does not mark them 
   await expect(row(app, 1)).toContainText("new-person");
   await app.shot("new-sheet-after-old-run-finishes");
 });
+
+test("Stop cancels the old run after replacement rows are created", async ({ app, api }) => {
+  api.on("GET /local/people/ann", { json: {}, delayMs: 10000 });
+  api.on("GET /local/people/bo", { json: {}, delayMs: 10000 });
+  await openWithRows(app);
+  await sendRows(app).click();
+  await expect.poll(() => api.calls.length).toBe(2);
+  const dialog = await importReplacingRows(app);
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await addRows(app, csvFile("name\nnew-person", "new.csv"));
+  await expect(sendRows(app)).toHaveAttribute("aria-label", "Stop");
+  await sendRows(app).click();
+  await expect(sendRows(app)).toHaveAttribute("aria-label", /^Send/, { timeout: 5000 });
+  await expect(verdict(app, 1)).toBeEmpty();
+  await expect(row(app, 1)).toContainText("new-person");
+});
