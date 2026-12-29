@@ -117,14 +117,15 @@ test("a transient saved-result read failure can be retried without reopening", a
   await app.shot("saved-read-transient-failure");
   const notice = app.page.getByRole("alert").filter({ hasText: /saved.*result|read.*result/i });
   await expect(notice).toBeVisible();
+  await app.shot("saved-read-retry-notice");
   await notice.getByRole("button", { name: "Try again" }).click();
   await expect(verdict(app, 1)).toHaveText("Passed");
   await app.shot("saved-read-recovered-on-reopen");
 });
 
 test("a run that finishes after replacement rows are created does not mark them with its result", async ({ app, api }) => {
-  api.on("GET /local/people/ann", { json: { person: "Old Ann" }, delayMs: 800 });
-  api.on("GET /local/people/bo", { json: { person: "Old Bo" }, delayMs: 800 });
+  api.on("GET /local/people/ann", { json: { person: "Old Ann" }, delayMs: 3000 });
+  api.on("GET /local/people/bo", { json: { person: "Old Bo" }, delayMs: 3000 });
   await openWithRows(app);
   await sendRows(app).click();
   await expect.poll(() => api.calls.length).toBe(2);
@@ -136,10 +137,11 @@ test("a run that finishes after replacement rows are created does not mark them 
   await addRows(app, csvFile("name\nnew-person", "new.csv"));
   await expect(row(app, 1)).toBeVisible();
   await expect(verdict(app, 1)).toBeEmpty();
+  await expect(sendRows(app)).toHaveAttribute("aria-label", "Stop");
   await app.shot("new-sheet-before-old-run-finishes");
 
-  await expect(sendRows(app)).toBeVisible({ timeout: 10_000 });
-  await expect(app.page.getByText("2 of 2 rows passed.", { exact: true })).toHaveCount(0, { timeout: 10_000 });
+  await expect(sendRows(app)).toHaveAttribute("aria-label", /^Send/, { timeout: 10_000 });
+  await expect(app.page.getByText("2 of 2 rows passed.", { exact: true })).toHaveCount(0);
   await expect(verdict(app, 1)).toBeEmpty();
   await expect(row(app, 1)).toContainText("new-person");
   await app.shot("new-sheet-after-old-run-finishes");

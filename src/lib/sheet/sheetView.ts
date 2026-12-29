@@ -94,7 +94,7 @@ interface LastRun {
 }
 
 const LOOK_BACK = 5;
-type Lookup = { newest: LastRun | null; complete: boolean };
+type Lookup = { newest: LastRun | null; complete: boolean; error?: boolean };
 const looked = new Map<string, Promise<Lookup>>();
 const lookKey = (requestId: string, sheetId: string | undefined) => `${requestId}\0${sheetId === undefined ? "legacy:" : `id:${sheetId}`}`;
 
@@ -102,17 +102,17 @@ const lookKey = (requestId: string, sheetId: string | undefined) => `${requestId
  * After a restart: the last results of the rows, from the newest saved runs until every row has one. It is done once for each sheet instance.
  * Resolves with the newest run that has rows of this sheet.
  */
-export function loadLastResults(requestId: string, rows: number, sheetId?: string): Promise<LastRun | null> {
+export function loadLastResults(requestId: string, rows: number, sheetId?: string, onError?: () => void): Promise<LastRun | null> {
   const key = lookKey(requestId, sheetId);
   const known = looked.get(key);
   if (known) return known.then(({ newest, complete }) =>
-    !complete && hasMatchingSheet(requestId, sheetId) ? loadLastResults(requestId, rows, sheetId) : newest);
+    !complete && hasMatchingSheet(requestId, sheetId) ? loadLastResults(requestId, rows, sheetId, onError) : newest);
   const pending = readLastResults(requestId, rows, sheetId).then((result) => {
     if (!result.complete && looked.get(key) === pending) looked.delete(key);
     return result;
   });
   looked.set(key, pending);
-  return pending.then(({ newest }) => newest);
+  return pending.then(({ newest, error }) => { if (error) onError?.(); return newest; });
 }
 
 async function readLastResults(requestId: string, rows: number, sheetId?: string): Promise<Lookup> {
@@ -130,8 +130,7 @@ async function readLastResults(requestId: string, rows: number, sheetId?: string
       }
     }
   } catch {
-    // The rows are there without them.
-    return { newest, complete: false };
+    return { newest, complete: false, error: true };
   }
   return { newest, complete: hasMatchingSheet(requestId, sheetId) };
 }

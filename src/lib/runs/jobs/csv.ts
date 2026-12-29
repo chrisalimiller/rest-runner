@@ -26,6 +26,8 @@ export interface CsvFile {
 
 export interface CsvView {
   running: boolean;
+  sheetId?: string;
+  rowIds?: readonly number[];
   /** The request, options and columns of this run, not the ones in the editor. */
   def: RequestDef;
   options: BatchOptions;
@@ -91,6 +93,8 @@ export function csvJob(plan: CsvPlan, env: Environment | null, scriptVars: Vars)
   const environment = captureRunEnvironment(env);
   const view: CsvView = {
     running: true,
+    sheetId: plan.sheetId,
+    rowIds: plan.rowIds,
     def,
     options,
     rules: plan.rules,
