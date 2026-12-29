@@ -278,7 +278,7 @@ export const test = base.extend<Fixtures & { build: string; out: string }>({
         async launch() {
           context = await chromium.launchPersistentContext(dir, { ignoreDefaultArgs: ["--hide-scrollbars"], viewport: { width: 1280, height: 800 }, colorScheme: "dark", locale: "en-US", timezoneId: "UTC" });
           problems.push(await prepare(context, build, api));
-          return new App(context.pages()[0] ?? (await context.newPage()), shots);
+          return new App(context.pages()[0] ?? (await context.newPage()), shots, build);
         },
         async crash() {
           if (!context) throw new Error("Launch the browser first.");
