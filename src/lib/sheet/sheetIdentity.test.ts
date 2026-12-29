@@ -102,6 +102,65 @@ describe("sheet row identity across delete and reimport", () => {
     expect((await loadLastResults("r", 1, sheet.sheetId))?.runId).toBe(runId);
     expect(resultsOf("r").size).toBe(1);
   });
+  it("retries for a competing caller after an interrupted read, without losing a newer lookup", async () => {
+    editSheet("r", fill(["item"], [["alice"]], null));
+    await sheetsSaved();
+    const sheet = (await openSheet("r"))!;
+    const runId = await sendSheet("r");
+    resetResultsForTests();
+    let release!: () => void;
+    let entered!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const reading = new Promise<void>((resolve) => { entered = resolve; });
+    const original = runStorage.readRun;
+    const spy = vi.spyOn(runStorage, "readRun").mockImplementationOnce(async (id) => {
+      entered();
+      await gate;
+      return original(id);
+    });
+    const first = loadLastResults("r", 1, sheet.sheetId);
+    await reading;
+    const imported = await landSheets(new Map(), ["r"]);
+    release();
+    await first;
+    imported.undo(() => true);
+    const [a, b] = await Promise.all([loadLastResults("r", 1, sheet.sheetId), loadLastResults("r", 1, sheet.sheetId)]);
+    expect([a?.runId, b?.runId]).toEqual([runId, runId]);
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+  it("allows a failed storage read to be retried", async () => {
+    editSheet("r", fill(["item"], [["alice"]], null));
+    await sheetsSaved();
+    const sheet = (await openSheet("r"))!;
+    const runId = await sendSheet("r");
+    resetResultsForTests();
+    vi.spyOn(runStorage, "readRun").mockRejectedValueOnce(new Error("storage unavailable"));
+    expect(await loadLastResults("r", 1, sheet.sheetId)).toBeNull();
+    expect((await loadLastResults("r", 1, sheet.sheetId))?.runId).toBe(runId);
+  });
+  it("retries for a caller waiting on a failed read", async () => {
+    editSheet("r", fill(["item"], [["alice"]], null));
+    await sheetsSaved();
+    const sheet = (await openSheet("r"))!;
+    const runId = await sendSheet("r");
+    resetResultsForTests();
+    let release!: () => void;
+    let entered!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const reading = new Promise<void>((resolve) => { entered = resolve; });
+    const spy = vi.spyOn(runStorage, "readRun").mockImplementationOnce(async () => {
+      entered();
+      await gate;
+      throw new Error("storage unavailable");
+    });
+    const first = loadLastResults("r", 1, sheet.sheetId);
+    await reading;
+    const waiting = loadLastResults("r", 1, sheet.sheetId);
+    release();
+    expect(await first).toBeNull();
+    expect((await waiting)?.runId).toBe(runId);
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
   it("keeps an in-flight result when deleting all rows is undone", async () => {
     editSheet("r", fill(["item"], [["alice"]], null));
     await sheetsSaved();

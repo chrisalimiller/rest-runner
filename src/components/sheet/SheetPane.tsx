@@ -276,13 +276,13 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ended, typing, view.seenRun]);
   useEffect(() => {
-    if (!stored || run) return;
+    if (!stored || !total || run) return;
     let live = true;
     void loadLastResults(id, total, sheet.sheetId).then((newest) => live && newest && sheetViews.get(id).seenRun === null && afterRun(newest.runId, newest.tookMs));
     return () => void (live = false);
     // Once for a sheet instance, when its rows are there.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, !stored, sheet.sheetId]);
+  }, [id, !stored, sheet.sheetId, total === 0]);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!running) return;

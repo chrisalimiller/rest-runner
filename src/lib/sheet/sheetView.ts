@@ -94,7 +94,8 @@ interface LastRun {
 }
 
 const LOOK_BACK = 5;
-const looked = new Map<string, Promise<LastRun | null>>();
+type Lookup = { newest: LastRun | null; complete: boolean };
+const looked = new Map<string, Promise<Lookup>>();
 const lookKey = (requestId: string, sheetId: string | undefined) => `${requestId}\0${sheetId === undefined ? "legacy:" : `id:${sheetId}`}`;
 
 /**
@@ -103,19 +104,26 @@ const lookKey = (requestId: string, sheetId: string | undefined) => `${requestId
  */
 export function loadLastResults(requestId: string, rows: number, sheetId?: string): Promise<LastRun | null> {
   const key = lookKey(requestId, sheetId);
-  const known = looked.get(key) ?? readLastResults(requestId, rows, sheetId);
-  looked.set(key, known);
-  return known;
+  const known = looked.get(key);
+  if (known) return known.then(({ newest, complete }) =>
+    !complete && hasMatchingSheet(requestId, sheetId) ? loadLastResults(requestId, rows, sheetId) : newest);
+  const pending = readLastResults(requestId, rows, sheetId).then((result) => {
+    if (!result.complete && looked.get(key) === pending) looked.delete(key);
+    return result;
+  });
+  looked.set(key, pending);
+  return pending.then(({ newest }) => newest);
 }
 
-async function readLastResults(requestId: string, rows: number, sheetId?: string): Promise<LastRun | null> {
+async function readLastResults(requestId: string, rows: number, sheetId?: string): Promise<Lookup> {
   let newest: LastRun | null = null;
   try {
     const mine = (await listRuns()).filter((r) => r.requestId === requestId).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
     for (const { id, startedAt, finishedAt } of mine.slice(0, LOOK_BACK)) {
-      if (resultsOf(requestId).size >= rows || !hasMatchingSheet(requestId, sheetId)) break;
+      if (!hasMatchingSheet(requestId, sheetId)) return { newest, complete: false };
+      if (resultsOf(requestId).size >= rows) break;
       const saved = await readRun(id);
-      if (!hasMatchingSheet(requestId, sheetId)) break;
+      if (!hasMatchingSheet(requestId, sheetId)) return { newest, complete: false };
       if (!saved || saved.head.kind !== "csv" || saved.head.run.sheetId !== sheetId || !saved.items.some((i) => "rowId" in i)) continue;
       if (showSavedRun(requestId, saved, { sheetId })) {
         newest ??= { runId: id, tookMs: Date.parse(finishedAt) - Date.parse(startedAt) };
@@ -123,8 +131,9 @@ async function readLastResults(requestId: string, rows: number, sheetId?: string
     }
   } catch {
     // The rows are there without them.
+    return { newest, complete: false };
   }
-  return newest;
+  return { newest, complete: hasMatchingSheet(requestId, sheetId) };
 }
 
 export function resetLastResultsForTests(): void {
