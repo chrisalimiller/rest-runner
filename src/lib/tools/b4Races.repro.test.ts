@@ -3,7 +3,7 @@ import type { SendFn } from "../batch";
 import { inlineScriptRunner } from "../testing/scriptTestHelper";
 import type { PreparedRequest, RequestDef, SendOutcome } from "../types";
 import { tidyTool, updateField } from "./builder";
-import { changeText, collectSamples, metricKey, metricsRecorder, recordRun, selectSeries, sparklinePath, trendOf, type MetricAlert, type RecordMetrics } from "./metrics";
+import { collectSamples, metricsRecorder, recordRun, type MetricAlert } from "./metrics";
 import { memoryMetricsSink } from "./metricsTestHelper";
 import { SessionRegistry, ToolSession, type LookupDeps } from "./session";
 import { newBlock, newCall, newTool } from "./tools";
@@ -23,67 +23,7 @@ function okResult(callId: string, body: unknown): CallResult {
 /** The in-memory store, with a delay before each write as a database that is still opening would have. */
 const makeMemorySink = (delayMs = 0) => memoryMetricsSink(delayMs);
 
-describe("B4 interrogate repros (each test asserts the intent and fails on current HEAD 40341dd)", () => {
-  it("F1: failed auto-refresh must not compare a kept Number value against itself or fabricate a duplicate sparkline point", async () => {
-    const tool: Tool = {
-      ...newTool("CPU Dash"),
-      id: "t-f1",
-      calls: [{ ...newCall("r1", "Stats"), id: "c1" }],
-      blocks: [newBlock("number", 0, { id: "b1", callId: "c1", title: "CPU", fields: [{ path: "$.cpu", label: "CPU", format: "number", track: true }] })],
-    };
-    const key = metricKey("b1", { path: "$.cpu" });
-    const store = makeMemorySink();
-    const record: RecordMetrics = (t, r, at) => recordRun(store.sink, t, r, at, at).then(() => undefined);
-
-    const replies: Array<{ status: number; body: string }> = [
-      { status: 200, body: JSON.stringify({ cpu: 40 }) },
-      { status: 200, body: JSON.stringify({ cpu: 60 }) },
-      { status: 500, body: "internal error" },
-    ];
-    let step = 0;
-    const send: SendFn = async (req: PreparedRequest) => {
-      const r = replies[step++];
-      return {
-        request: req,
-        sentAt: new Date().toISOString(),
-        ok: true,
-        response: { status: r.status, statusText: "", headers: [], body: r.body, sizeBytes: r.body.length, durationMs: 5 },
-      } satisfies SendOutcome;
-    };
-    const deps: LookupDeps = { findRequest, envVars: {}, send, scripts: inlineScriptRunner, save: async () => true, record };
-
-    const session = new ToolSession(tool.id);
-    await session.lookup(tool, deps);
-    await new Promise((r) => setTimeout(r, 10));
-    await session.lookup(tool, deps);
-
-    // Before failed refresh: NumberBody queries until: (when the run its answer is from started) - 1
-    const beforeFailAt = session.getState().stamps["c1"].at;
-    const beforeFailSeries = selectSeries(store.points.filter((p) => p.metricKey === key), { until: beforeFailAt - 1, last: 29 });
-    const beforeFailTrend = trendOf(beforeFailSeries, 60)!;
-    expect(beforeFailTrend.values).toEqual([40, 60]);
-
-    await new Promise((r) => setTimeout(r, 10));
-    // Auto-refresh hits 500: mergeRefresh keeps the 60 result on screen, record stores nothing
-    await session.refreshAll(tool, deps);
-    expect(store.points).toHaveLength(2);
-    expect(session.getState().refreshFailed).toEqual(["c1"]);
-
-    // What NumberBody actually computes after the failed refresh (it reads the stamp of the run its kept answer is from):
-    const afterFailAt = session.getState().stamps["c1"].at;
-    const afterFailSeries = selectSeries(store.points.filter((p) => p.metricKey === key), { until: afterFailAt - 1, last: 29 });
-    const afterFailTrend = trendOf(afterFailSeries, 60)!;
-    const text = changeText(afterFailTrend, "number", Date.now());
-    const spark = sparklinePath(afterFailTrend.values, 72, 20, 2);
-
-    // Intent requires keeping the real previous comparison (+20 (+50%)) and 2 real points [40, 60], not "No change" and [40, 60, 60]
-    expect({ values: afterFailTrend.values, textStartsWith: text.slice(0, 10), spark }).toEqual({
-      values: [40, 60],
-      textStartsWith: "+20 (+50%)",
-      spark: sparklinePath([40, 60], 72, 20, 2),
-    });
-  });
-
+describe("B4 interrogate repros (F1 covered by verify/checks/rewrite-tools.check.ts)", () => {
   it("F3: overlapping lookups in a single ToolSession must not raise duplicate Critical alerts while staying Critical", async () => {
     const tool: Tool = {
       ...newTool("CPU Dash"),
