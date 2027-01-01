@@ -634,7 +634,6 @@ describe("runCompare.ts generalized compareAnyRuns", () => {
   });
 
   it("compares masked runs without treating matching SECRET_MASK values as changes and still detects regressions", () => {
-    const rawSecret = "made-up-compare-secret-42";
     const base = makeCsv("a", false, T0, env);
     const curSame = makeCsv("b", false, T1, env);
     const maskItems = (items: RunItem[]) =>
@@ -655,7 +654,6 @@ describe("runCompare.ts generalized compareAnyRuns", () => {
     expect(failDiff.changes).toHaveLength(1);
     expect(failDiff.changes[0]).toMatchObject({ key: "1", baseStatus: "200", currentStatus: "404", regression: true, kind: "regression" });
     expect(failDiff.counts).toEqual({ regressions: 1, fixes: 0, slower: 0, onlyBase: 0, onlyCurrent: 0 });
-    expect(JSON.stringify(failDiff)).not.toContain(rawSecret);
   });
 
   it("Point 6: Suite compare keys by caseId and iteration (not caseIndex), keeping setup and teardown separate by phase", () => {
