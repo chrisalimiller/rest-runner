@@ -204,6 +204,27 @@ describe("image bytes", () => {
     expect((await kept("l")).bodyBase64).toBeDefined();
     expect(await scrubRuns()).toBe(0);
   });
+
+  it("can still be read when the disk has no room to note the upgrade", async () => {
+    await desktop();
+    await saveLookup(lookup("l", image(png())));
+    const db = await result(indexedDB.open(RUNS_DB));
+    const tx = db.transaction(META, "readwrite");
+    tx.objectStore(META).delete("mask-rules");
+    await new Promise((resolve) => (tx.oncomplete = resolve));
+    db.close();
+    await closeRunsForTests();
+    const put = IDBObjectStore.prototype.put;
+    const full = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === META) throw new DOMException("full", "QuotaExceededError");
+      return put.apply(this, args);
+    });
+    try {
+      expect((await kept("l")).bodyBase64).toBeDefined();
+    } finally {
+      full.mockRestore();
+    }
+  });
 });
 
 // ---- Rows ----

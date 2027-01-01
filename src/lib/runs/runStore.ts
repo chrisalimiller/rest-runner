@@ -203,17 +203,16 @@ function openRuns(): Promise<IDBDatabase> {
  * scrub masks every piece saved before again, and goes on where it stopped if the app closes.
  */
 async function startingVersion(db: IDBDatabase): Promise<number> {
-  const tx = db.transaction(META, "readwrite");
-  const committed = done(tx);
-  const meta = tx.objectStore(META);
+  const meta = db.transaction(META).objectStore(META);
   const [saved = 1, rules] = await Promise.all([result(meta.get(MASK_VERSION) as IDBRequest<number | undefined>), result(meta.get(MASK_RULES) as IDBRequest<number | undefined>)]);
-  const version = rules === RULES ? saved : saved + 1;
-  if (rules !== RULES) {
-    meta.put(version, MASK_VERSION);
-    meta.put(RULES, MASK_RULES);
-  }
-  await committed;
-  return version;
+  if (rules === RULES) return saved;
+  const tx = db.transaction(META, "readwrite");
+  // A full disk must not keep the saved runs from opening. The next start then does this again.
+  await allOrNothing(tx, async () => {
+    tx.objectStore(META).put(saved + 1, MASK_VERSION);
+    tx.objectStore(META).put(RULES, MASK_RULES);
+  }).catch(() => {});
+  return saved + 1;
 }
 
 /** Nothing can be running yet when the database opens for the first time, so a run that says so was cut off. */
