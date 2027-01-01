@@ -44,3 +44,11 @@ it("a copy is beside its original, in the same project, and a copied schedule ha
   expect(libraryStore.get().flows.find((f) => f.id === copy)!.nodes.map((n) => n.id)).not.toContain("daily");
   expect(duplicateItem("suite", "nothing")).toBeNull();
 });
+
+it("refuses to delete a running flow", async () => {
+  const { whyNotDeletable } = await start();
+  const { start: startRun, resetRunsForTests } = await import("../runs/registry");
+  startRun({ kind: "flow", item: "flow:f", name: "Flow", view: { flowId: "f", running: true, steps: [], runningNodeIds: [], startedAt: 0 }, run: () => new Promise(() => {}) });
+  try { expect(whyNotDeletable("flow", "f")).toBe("Stop the run first"); }
+  finally { resetRunsForTests(); }
+});
