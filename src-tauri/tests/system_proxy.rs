@@ -5,7 +5,8 @@
 //! That is also why this test is alone in its own binary.
 #![cfg(windows)]
 
-use std::{ffi::c_void, os::windows::ffi::OsStrExt, path::Path, ptr::{null, null_mut}, time::Duration};
+use std::{ffi::c_void, os::windows::ffi::OsStrExt, path::Path, ptr::{null, null_mut}, sync::Arc, time::Duration};
+use rest_runner_lib::{certs::{CertStore, Keychain}, http::{HttpState, TlsSpec}};
 use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpListener};
 
 type Key = *mut c_void;
@@ -48,14 +49,16 @@ async fn requests_go_through_the_proxy_set_in_windows() {
     let folder = tempfile::tempdir().unwrap();
     set_windows_proxy(&listener.local_addr().unwrap().to_string(), &folder.path().join("user.hiv"));
     // The open registry file keeps the folder in use until this process ends.
+    let cert_dir = folder.path().join("certs");
     std::mem::forget(folder);
     tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await.unwrap();
         let _ = socket.read(&mut [0; 4096]).await;
         let _ = socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\nConnection: close\r\n\r\nvia proxy").await;
     });
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(5)).build().unwrap();
+    let store = Arc::new(CertStore::new(cert_dir, Arc::new(Keychain)));
+    let client = HttpState::new(store).client_for(&TlsSpec::default()).unwrap();
     // No server has this name, so only a proxy can answer.
-    let answer = client.get("http://system-proxy-test.invalid/").send().await.expect("the Windows proxy was not used");
+    let answer = tokio::time::timeout(Duration::from_secs(5), client.get("http://system-proxy-test.invalid/").send()).await.expect("proxy request timed out").expect("the Windows proxy was not used");
     assert_eq!(answer.text().await.unwrap(), "via proxy");
 }

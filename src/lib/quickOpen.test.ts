@@ -6,6 +6,8 @@ import type { StoredRun } from "./runs/record";
 import { collectionItems, flowItems, fuzzyScore, historyItems, KIND_ORDER, readableUrl, runItems, searchQuickOpen, suiteItems, toolItems, type QuickItem } from "./quickOpen";
 import { buildCommands, commandItems, type CommandCtx } from "./commands";
 import { newSuite, newTestCase } from "./testing/suites";
+import { SECRET_MASK } from "./secrets";
+import { resetSecretStoreForTests, setSecrets } from "./secretStore";
 import { newCall, newTool } from "./tools/tools";
 
 function sampleCollections(): Collection[] {
@@ -145,6 +147,31 @@ describe("history items", () => {
   it("still find history by URL", () => {
     const items = historyItems([{ id: "h3", method: "GET", url: "https://api.x/tickets/42", status: 200, sentAt: "2026-10-22T10:00:00Z", def: { ...newRequest(), name: "Get ticket" } }]);
     expect(searchQuickOpen(items, "tickets/42", KIND_ORDER)[0].items[0].id).toBe("h3");
+  });
+
+  it("masks secrets in history item URLs", () => {
+    const envSecret = "quickopen-env-secret-8842";
+    const typedToken = "typedliteral12345";
+    setSecrets("env-q", { apiKey: envSecret });
+    try {
+      const [item] = historyItems([
+        {
+          id: "h-sec",
+          method: "GET",
+          url: `https://api.x/items/${envSecret}?token=${typedToken}`,
+          status: 200,
+          sentAt: "2026-10-22T10:00:00Z",
+          def: { ...newRequest(), name: "", auth: { type: "apikey", key: "token", value: typedToken, addTo: "query" } },
+        },
+      ]);
+      for (const field of [item.title, item.url, item.detail]) {
+        expect(field).not.toContain(envSecret);
+        expect(field).not.toContain(typedToken);
+        expect(field).toContain(SECRET_MASK);
+      }
+    } finally {
+      resetSecretStoreForTests();
+    }
   });
 });
 
