@@ -293,9 +293,11 @@ function maskSummary(summary: RunSummary, needles: Needles): RunSummary {
   return redactRunForStorage({ ...summary, environment }, secrets);
 }
 
+const maskAgain = (value: string, needles: Needles) => maskSecrets(value, secretsFor(value, needles));
+
 /** Packs whole items, masked before, into pieces of up to PIECE_BYTES, or one larger item. */
-function pack(items: readonly KeyedItem[]): Uint8Array[] {
-  const pieces: Uint8Array[] = [];
+function pack(items: readonly KeyedItem[]): { json: Uint8Array; count: number }[] {
+  const pieces: { json: Uint8Array; count: number }[] = [];
   let parts: Uint8Array[] = [];
   let size = 0;
   const close = () => {
@@ -308,7 +310,7 @@ function pack(items: readonly KeyedItem[]): Uint8Array[] {
       at += part.length;
     }
     out[at] = 0x5d; // "]"
-    pieces.push(out);
+    pieces.push({ json: out, count: parts.length });
     parts = [];
     size = 0;
   };
@@ -341,8 +343,20 @@ interface Append {
   keptFrom?: string;
 }
 
-/** The credentials each running run has sent so far, the search for them, and the names under which it sends an API key. */
-const sentBy = new Map<string, { used: ReadonlySet<string>; finder: SecretFinder; keyNames: ReadonlySet<string> }>();
+/**
+ * What was written for a running run, as it was before masking, wherever masking changed it. A credential learned later
+ * may reach across what is a mask by now, so such a part is masked again from this, not from what is stored.
+ */
+interface Originals {
+  /** The items of a piece as JSON, by its place. */
+  pieces: Map<number, string>;
+  /** The row of a listing, by its step. */
+  rows: Map<number, unknown>;
+  cause?: string;
+}
+
+/** What each running run has sent so far: the credentials, the search for them, the names under which it sends an API key, and what was masked. */
+const sentBy = new Map<string, { used: ReadonlySet<string>; finder: SecretFinder; keyNames: ReadonlySet<string>; originals: Originals }>();
 
 /** The only writer of new run data: everything a run stores is masked here. All of it is written, or nothing. */
 export async function appendPieces(append: Append): Promise<void> {
@@ -352,7 +366,8 @@ export async function appendPieces(append: Append): Promise<void> {
   const maskedAt = isHydrated() ? maskVersion() : 0;
   const raw = append.items.map((i) => i.item);
   const id = runIdOf(append.head);
-  const before = sentBy.get(id) ?? { used: new Set<string>(), finder: new SecretFinder(), keyNames: new Set<string>() };
+  const before = sentBy.get(id) ?? { used: new Set<string>(), finder: new SecretFinder(), keyNames: new Set<string>(), originals: { pieces: new Map(), rows: new Map() } as Originals };
+  const { originals } = before;
   const keyNames = new Set(before.keyNames);
   const typed = [...sentCredentials(append.head, keyNames), ...(append.credentials ?? [])];
   const used = new Set([...before.used, ...typed, ...sentCredentials(raw, keyNames)]);
@@ -368,18 +383,28 @@ export async function appendPieces(append: Append): Promise<void> {
     needles,
   );
   const listings = append.listings(head, plain, summary);
+  const unmasked: RunSummary = { ...summarize(append.head, raw), ...(append.state ? { state: append.state } : {}), ...(append.counts ? { counts: append.counts } : {}), ...(append.environment ? { environment: append.environment } : {}) };
+  const rawRows = append.listings(append.head, raw, unmasked);
   const keptFrom = append.keptFrom ?? summary.startedAt;
   const headJson = encode(head);
   const packed = pack(items);
+  let from = 0;
+  const packedFrom = packed.map(({ json, count }) => {
+    const original = JSON.stringify(append.items.slice(from, (from += count)));
+    return { json, original: original === decoder.decode(json) ? undefined : original };
+  });
   const running = summary.state.at === "running";
   // An earlier piece may show a credential that only this one tells apart. It is masked there before this piece is saved.
   // Only what is new is looked for: searching all of them again in each piece took 11 s in a run with 30 tokens.
   if (!append.whole && added.length) await maskRun(db, id, maskedAt, needles, keyNames.size > before.keyNames.size ? "every" : added);
 
+  /** The places the new pieces got, for those that masking changed. */
+  let written: [number, string][] = [];
   const write = async (remove: readonly Candidate[]) => {
     const tx = db.transaction([...ALL_STORES, META], "readwrite");
     let evicted: string[] = [];
     await allOrNothing(tx, async () => {
+      written = [];
       putVersion(tx);
       const runs = tx.objectStore(RUNS);
       const stored = await result(runs.get(id) as IDBRequest<StoredRun | undefined>);
@@ -390,13 +415,16 @@ export async function appendPieces(append: Append): Promise<void> {
       let seq = before?.nextSeq ?? 1;
       const pieces = tx.objectStore(PIECES);
       pieces.put({ runId: id, seq: 0, json: headJson, maskedAt } satisfies StoredPiece);
-      for (const json of packed) pieces.put({ runId: id, seq: seq++, json, maskedAt } satisfies StoredPiece);
+      for (const { json, original } of packedFrom) {
+        if (original !== undefined) written.push([seq, original]);
+        pieces.put({ runId: id, seq: seq++, json, maskedAt } satisfies StoredPiece);
+      }
       for (const l of listings) tx.objectStore(LISTINGS).put(l);
       runs.put({
         id,
-        summary: { ...summary, ...(before?.summary.cause ? { cause: maskSecrets(before.summary.cause, secretsFor(before.summary.cause, needles)) } : {}) },
+        summary: { ...summary, ...(before?.summary.cause ? { cause: maskAgain(originals.cause ?? before.summary.cause, needles) } : {}) },
         startedAt: summary.startedAt,
-        bytes: (before ? before.bytes - before.headBytes : 0) + headJson.byteLength + packed.reduce((n, p) => n + p.byteLength, 0),
+        bytes: (before ? before.bytes - before.headBytes : 0) + headJson.byteLength + packed.reduce((n, p) => n + p.json.byteLength, 0),
         headBytes: headJson.byteLength,
         nextSeq: seq,
         savedAt: new Date().toISOString(),
@@ -422,7 +450,10 @@ export async function appendPieces(append: Append): Promise<void> {
     }
   }
   if (evicted.length) changed(evicted);
-  if (running) sentBy.set(id, { used, finder, keyNames });
+  for (const [seq, original] of written) originals.pieces.set(seq, original);
+  for (const { step, row } of rawRows) if (JSON.stringify(row) !== JSON.stringify(listings.find((l) => l.step === step)?.row)) originals.rows.set(step, row);
+  originals.cause ??= unmasked.cause;
+  if (running) sentBy.set(id, { used, finder, keyNames, originals });
   else {
     sentBy.delete(id);
     void trimRuns().catch(() => {});
@@ -455,7 +486,11 @@ export async function addRunColumn(id: string, rule: CaptureRule, outcomes: Read
     finder.add(used);
     const needles = needlesFor(finder, keyNames);
     // A cell holds a value as it is read out of the answer's JSON, so that is searched too.
-    const secretsOf = (outcome: SendOutcome) => secretsFor([outcome, outcome.ok ? parsedBody(outcome.response.body) : null], needles);
+    // It can also hold a number that is equal to a credential and spelled another way.
+    const secretsOf = (outcome: SendOutcome) => {
+      const body = outcome.ok ? parsedBody(outcome.response.body) : null;
+      return usableSecrets([...secretsFor([outcome, body], needles), ...finder.equalTo(body)]);
+    };
     const widen = (entries: RunEntry[]) => withCaptureColumn({ ...head.run, entries }, rule, outcomes, secretsOf);
     const { capture } = widen([]);
     if (capture === head.run.capture) {
@@ -1058,6 +1093,7 @@ async function maskRun(db: IDBDatabase, id: string, version: number, needles: Ne
   const looked = new SecretFinder();
   if (Array.isArray(which)) looked.add(which);
   const holds = Array.isArray(which) ? (json: string) => looked.find(json).length > 0 : () => true;
+  const originals = sentBy.get(id)?.originals;
   const pieces = db.transaction(PIECES).objectStore(PIECES);
   const keys = await result(every ? pieces.getAllKeys(IDBKeyRange.bound([id, 1], [id, []])) : pieces.index(BY_MASK).getAllKeys(piecesBefore(id, version)));
   if (every && !keys.length) return;
@@ -1066,7 +1102,8 @@ async function maskRun(db: IDBDatabase, id: string, version: number, needles: Ne
     const tx = db.transaction([RUNS, PIECES], "readwrite");
     const committed = done(tx);
     const [piece, run] = await Promise.all([result(tx.objectStore(PIECES).get(key) as IDBRequest<StoredPiece | undefined>), result(tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>)]);
-    if (piece && run && holds(decoder.decode(piece.json))) {
+    const original = piece && originals?.pieces.get(piece.seq);
+    if (piece && run && holds(original ?? decoder.decode(piece.json))) {
       let json: Uint8Array;
       let definitionMasked = false;
       if (piece.seq === 0) {
@@ -1074,7 +1111,8 @@ async function maskRun(db: IDBDatabase, id: string, version: number, needles: Ne
         definitionMasked = masked.definitionMasked;
         json = encode(masked.head);
       } else {
-        json = encode(decode<KeyedItem[]>(piece).map((i) => ({ key: i.key, item: maskItem(run.summary.subject.kind, i.item, needles) })));
+        const items = original === undefined ? decode<KeyedItem[]>(piece) : (JSON.parse(original) as KeyedItem[]);
+        json = encode(items.map((i) => ({ key: i.key, item: maskItem(run.summary.subject.kind, i.item, needles) })));
       }
       tx.objectStore(PIECES).put({ ...piece, json, maskedAt: version } satisfies StoredPiece);
       const change = json.byteLength - piece.json.byteLength;
@@ -1103,8 +1141,9 @@ async function maskRun(db: IDBDatabase, id: string, version: number, needles: Ne
   if (run) {
     // The row of a send holds the request as typed, which stays, as in its head.
     const maskRow = (row: unknown) => (run.summary.subject.kind === "send" && row ? { ...redactRunForStorage({ ...row, def: null }, secretsFor(row, needles)), def: (row as HistoryEntry).def } : redactRunForStorage(row, secretsFor(row, needles)));
-    for (const l of rows) tx.objectStore(LISTINGS).put({ ...l, row: maskRow(l.row) });
-    tx.objectStore(RUNS).put({ ...run, summary: maskSummary(run.summary, needles), ...(left.length ? {} : { maskedAt: version }) } satisfies StoredRun);
+    for (const l of rows) tx.objectStore(LISTINGS).put({ ...l, row: maskRow(originals?.rows.get(l.step) ?? l.row) });
+    const summary = run.summary.cause && originals?.cause ? { ...run.summary, cause: originals.cause } : run.summary;
+    tx.objectStore(RUNS).put({ ...run, summary: maskSummary(summary, needles), ...(left.length ? {} : { maskedAt: version }) } satisfies StoredRun);
   }
   await committed;
 }

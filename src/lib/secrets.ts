@@ -42,6 +42,12 @@ const PLACEHOLDER = /\{\{[^{}]*\}\}/g;
  */
 export function maskSecrets(text: string, secrets: readonly string[], template = false): string {
   if (!text || secrets.length === 0) return text;
+  // UTF-16 read as single bytes has an empty character between the letters, which hides nothing from a reader.
+  if (text.includes("\0")) {
+    const joined = text.replaceAll("\0", "");
+    const masked = maskSecrets(joined, secrets, template);
+    if (masked !== joined) return masked;
+  }
   let needles = needlesOf.get(secrets);
   if (!needles) needlesOf.set(secrets, (needles = [...new Set(secrets.flatMap(variants))]));
   if (needles.length === 0) return text;
@@ -55,6 +61,7 @@ export function maskSecrets(text: string, secrets: readonly string[], template =
       from = at + 1;
     }
   }
+  if (text.includes(SECRET_MASK)) ranges.push(...remainders(text, needles));
   if (template && ranges.length) {
     const kept = [...text.matchAll(PLACEHOLDER)].map((m) => [m.index, m.index + m[0].length]);
     ranges = ranges.filter(([s, e]) => !kept.some(([from, to]) => s >= from && e <= to));
@@ -77,6 +84,34 @@ export function maskSecrets(text: string, secrets: readonly string[], template =
   }
   flush();
   return out + text.slice(cursor);
+}
+
+/** A shorter piece of a secret than this tells too little to be worth taking ordinary text for it. */
+const MIN_REMAINDER = 4;
+
+/**
+ * What an earlier masking left of a secret that was learned after it: a shorter secret inside or across it was a mask
+ * by then, so the whole is not found. Finds its start before a mask, its end after one, and a part between two.
+ */
+function remainders(text: string, needles: readonly string[]): [number, number][] {
+  const found: [number, number][] = [];
+  for (let mask = text.indexOf(SECRET_MASK); mask >= 0; mask = text.indexOf(SECRET_MASK, mask + SECRET_MASK.length)) {
+    const after = mask + SECRET_MASK.length;
+    const next = text.indexOf(SECRET_MASK, after);
+    const between = next < 0 ? "" : text.slice(after, next);
+    for (const needle of needles) {
+      if (needle.length <= MIN_REMAINDER) continue;
+      // Every place in the secret of the character beside the mask is a place where such a piece could end or begin.
+      for (let at = mask > 0 ? needle.indexOf(text[mask - 1], MIN_REMAINDER - 1) : -1; at >= 0 && at < needle.length - 1; at = needle.indexOf(text[mask - 1], at + 1)) {
+        if (at < mask && text.startsWith(needle.slice(0, at + 1), mask - at - 1)) found.push([mask - at - 1, after]);
+      }
+      for (let at = after < text.length ? needle.indexOf(text[after], 1) : -1; at >= 0 && at <= needle.length - MIN_REMAINDER; at = needle.indexOf(text[after], at + 1)) {
+        if (text.startsWith(needle.slice(at), after)) found.push([mask, after + needle.length - at]);
+      }
+      if (between.length >= MIN_REMAINDER && needle.includes(between)) found.push([mask, next + SECRET_MASK.length]);
+    }
+  }
+  return found;
 }
 
 /** Masks both halves of a header list. */

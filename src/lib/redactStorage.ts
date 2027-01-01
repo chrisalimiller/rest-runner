@@ -125,13 +125,19 @@ export class SecretFinder {
   private step = MAX_STEP;
   /** For four characters: the length of each text that has them, and where, as `length * MAX_STEP + offset`. */
   private readonly places = new Map<number, Set<number>>();
+  /** The credentials that are also a number, by that number: an answer can give one back as one. */
+  private readonly numbers = new Map<number, string[]>();
   /** Says of most places at once that nothing is there. */
   private readonly starts = new Uint8Array(0x10000);
 
   add(credentials: Iterable<string>): void {
     const added = [...credentials].filter((c) => !this.learned.has(c));
     if (!added.length) return;
-    for (const c of added) this.learned.add(c);
+    for (const c of added) {
+      this.learned.add(c);
+      const number = c.trim() === "" ? NaN : Number(c);
+      if (Number.isFinite(number)) this.numbers.set(number, [...(this.numbers.get(number) ?? []), c]);
+    }
     const texts: string[] = [];
     let step = this.step;
     for (const form of withEncodedForms(added)) {
@@ -156,8 +162,16 @@ export class SecretFinder {
     const found = new Set<string>();
     if (this.forms.size === 0) return [];
     this.scan(json, found);
+    if (json.includes("\\u0000")) this.scan(json.replaceAll("\\u0000", ""), found);
     for (const [, bytes] of json.matchAll(BYTES)) this.scan(JSON.stringify(byteTexts(bytes as Base64)), found);
     return [...found];
+  }
+
+  /** The credentials equal to a number anywhere in this value. */
+  equalTo(value: unknown): string[] {
+    if (!this.numbers.size) return [];
+    if (typeof value === "number") return this.numbers.get(value) ?? [];
+    return value && typeof value === "object" ? Object.values(value).flatMap((v) => this.equalTo(v)) : [];
   }
 
   private index(text: string): void {
