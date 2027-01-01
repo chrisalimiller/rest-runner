@@ -142,10 +142,13 @@ export class SecretFinder {
     let step = this.step;
     for (const form of withEncodedForms(added)) {
       for (const variant of variants(form)) {
-        const text = JSON.stringify(variant).slice(1, -1);
-        if (!this.forms.has(text)) texts.push(text);
-        this.forms.set(text, form);
-        step = Math.min(step, text.length - 3);
+        const escaped = JSON.stringify(variant).slice(1, -1);
+        // Half a character is written as a code on its own, and as itself where the other half is beside it.
+        for (const text of new Set([escaped, escaped.replace(/\\u(d[89a-f][0-9a-f]{2})/g, (_, code: string) => String.fromCharCode(parseInt(code, 16)))])) {
+          if (!this.forms.has(text)) texts.push(text);
+          this.forms.set(text, form);
+          step = Math.min(step, text.length - 3);
+        }
       }
     }
     const shorter = step < this.step;
