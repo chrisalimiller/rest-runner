@@ -151,43 +151,53 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
             <section className="settings-block"><AppearanceControl /></section>
             <section className="settings-block"><DensityControl /></section>
             <section className="settings-block">
-              <label className="update-setting">
-                <span>Confirm production requests</span>
-                <input type="checkbox" checked={confirmProd} onChange={(e) => { setConfirmProd(e.target.checked); saveConfirmProduction(e.target.checked); }} />
-              </label>
-              <p className="muted small">Ask before you start a send, rows, a suite, case, flow or tool action on an environment marked as production.</p>
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <label htmlFor="setting-confirm-prod" className="settings-row-label">Confirm production requests</label>
+                  <p id="confirm-prod-help" className="muted small">Ask before you start a send, rows, a suite, case, flow or tool action on an environment marked as production.</p>
+                </div>
+                <input id="setting-confirm-prod" type="checkbox" aria-describedby="confirm-prod-help" checked={confirmProd} onChange={(e) => { setConfirmProd(e.target.checked); saveConfirmProduction(e.target.checked); }} />
+              </div>
             </section>
             <section className="settings-block">
-              <label className="update-setting">
-                <span>Rainbow brackets</span>
-                <input type="checkbox" checked={rainbow} onChange={(e) => setRainbowBrackets(e.target.checked)} />
-              </label>
-              <p className="muted small">Colour matching brackets by how deeply they are nested in request and response bodies, scripts, the cURL command and exported scripts. Unmatched brackets show red.</p>
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <label htmlFor="setting-rainbow-brackets" className="settings-row-label">Rainbow brackets</label>
+                  <p id="rainbow-brackets-help" className="muted small">Colour matching brackets by how deeply they are nested in request and response bodies, scripts, the cURL command and exported scripts. Unmatched brackets show red.</p>
+                </div>
+                <input id="setting-rainbow-brackets" type="checkbox" aria-describedby="rainbow-brackets-help" checked={rainbow} onChange={(e) => setRainbowBrackets(e.target.checked)} />
+              </div>
             </section>
             <section className="settings-block">
-              <label className="update-setting">
-                <span>Indent rainbow</span>
-                <input type="checkbox" checked={indentRainbow} onChange={(e) => setIndentRainbow(e.target.checked)} />
-              </label>
-              <p className="muted small">Tint each level of indentation with a faint band, so nesting is easy to follow in request and response bodies, scripts, the cURL command and exported scripts.</p>
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <label htmlFor="setting-indent-rainbow" className="settings-row-label">Indent rainbow</label>
+                  <p id="indent-rainbow-help" className="muted small">Tint each level of indentation with a faint band, so nesting is easy to follow in request and response bodies, scripts, the cURL command and exported scripts.</p>
+                </div>
+                <input id="setting-indent-rainbow" type="checkbox" aria-describedby="indent-rainbow-help" checked={indentRainbow} onChange={(e) => setIndentRainbow(e.target.checked)} />
+              </div>
             </section>
             <section className="settings-block">
-              <label className="update-setting">
-                <span>Response size limit (bytes)</span>
-                <input ref={limitInput} type="number" min={1} max={MAX_RESPONSE_LIMIT} step={1} value={limit} aria-invalid={limitError ? true : undefined} aria-describedby={limitError ? "response-limit-help response-limit-error" : "response-limit-help"}
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <label htmlFor="setting-response-limit" className="settings-row-label">Response size limit (bytes)</label>
+                  <p id="response-limit-help" className="muted small">Largest decoded response body a request may return, up to {MAX_RESPONSE_LIMIT.toLocaleString("en-US")}. Larger responses fail instead of being shown. Default: {DEFAULT_RESPONSE_LIMIT.toLocaleString("en-US")}.</p>
+                  {limitError && <p id="response-limit-error" role="alert" className="update-error">{limitError}</p>}
+                </div>
+                <input id="setting-response-limit" ref={limitInput} type="number" min={1} max={MAX_RESPONSE_LIMIT} step={1} value={limit} aria-invalid={limitError ? true : undefined} aria-describedby={limitError ? "response-limit-help response-limit-error" : "response-limit-help"}
                   onChange={(e) => { setLimit(e.target.value); setLimitError(""); }} onBlur={saveLimit} />
-              </label>
-              <p id="response-limit-help" className="muted small">Largest decoded response body a request may return, up to {MAX_RESPONSE_LIMIT.toLocaleString("en-US")}. Larger responses fail instead of being shown. Default: {DEFAULT_RESPONSE_LIMIT.toLocaleString("en-US")}.</p>
-              {limitError && <p id="response-limit-error" role="alert" className="update-error">{limitError}</p>}
+              </div>
             </section>
             <section className="settings-block">
-              <label className="update-setting">
-                <span>Request time limit (seconds)</span>
-                <input ref={timeoutInput} type="number" min={0} max={MAX_REQUEST_TIMEOUT_SECONDS} step={1} value={timeout} aria-invalid={timeoutError ? true : undefined} aria-describedby={timeoutError ? "request-timeout-help request-timeout-error" : "request-timeout-help"}
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <label htmlFor="setting-request-timeout" className="settings-row-label">Request time limit (seconds)</label>
+                  <p id="request-timeout-help" className="muted small">Time allowed after a request leaves the queue. Default {DEFAULT_REQUEST_TIMEOUT_SECONDS} (5 minutes). Enter 0 to turn off the limit.</p>
+                  {timeoutError && <p id="request-timeout-error" role="alert" className="update-error">{timeoutError}</p>}
+                </div>
+                <input id="setting-request-timeout" ref={timeoutInput} type="number" min={0} max={MAX_REQUEST_TIMEOUT_SECONDS} step={1} value={timeout} aria-invalid={timeoutError ? true : undefined} aria-describedby={timeoutError ? "request-timeout-help request-timeout-error" : "request-timeout-help"}
                   onChange={(e) => { setTimeoutText(e.target.value); setTimeoutError(""); }} onBlur={saveTimeout} />
-              </label>
-              <p id="request-timeout-help" className="muted small">Time allowed after a request leaves the queue. Default {DEFAULT_REQUEST_TIMEOUT_SECONDS} (5 minutes). Enter 0 to turn off the limit.</p>
-              {timeoutError && <p id="request-timeout-error" role="alert" className="update-error">{timeoutError}</p>}
+              </div>
             </section>
             <SavedRunsSetting />
             <section className="settings-block"><strong>Secret storage</strong><p className="muted small">{keychainNote(typeof navigator === "undefined" ? "" : navigator.platform, isBrowserFallback())}</p></section>

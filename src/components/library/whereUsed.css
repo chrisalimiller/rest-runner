@@ -8,7 +8,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-muted);
   background: var(--bg);
 }
 
@@ -22,6 +22,11 @@
   padding: 4px 16px;
 }
 
+.where-used:not(:has(.where-used-count)) .where-used-head {
+  min-height: calc(32px * var(--ui-scale));
+  padding-block: 2px;
+}
+
 .where-used-toggle {
   flex: none;
   display: inline-flex;
@@ -30,14 +35,21 @@
   min-height: calc(26px * var(--ui-scale));
   padding: 2px 6px 2px 2px;
   border-radius: var(--r-sm);
-  color: var(--text);
-  font-size: var(--fs-md);
-  font-weight: 600;
+  color: var(--text-soft);
+  font-size: var(--fs-sm);
+  font-weight: 500;
   white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .where-used-toggle:hover {
   background: var(--bg-hover);
+}
+
+.where-used-toggle:active {
+  background: var(--btn-hover);
 }
 
 .where-used-chevron {
@@ -62,6 +74,7 @@
   color: var(--muted);
   font-size: var(--fs-xs);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
 }
 
@@ -81,12 +94,16 @@
   padding: 2px 16px 12px;
 }
 
+.where-used-body:has(> .where-used-empty) {
+  padding: 0 16px 8px;
+}
+
 .where-used-empty {
   margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--r-md);
-  background: var(--bg-soft);
-  box-shadow: inset 0 0 0 1px var(--border-muted);
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--bg-soft) 45%, transparent);
+  box-shadow: none;
 }
 
 .where-used-list {
@@ -95,7 +112,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .where-used-row {
@@ -203,15 +220,34 @@
 
 /* ---------- "+ Use this request in..." button and popover ---------- */
 
-.use-in-btn {
+button.secondary.use-in-btn {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: calc(26px * var(--ui-scale));
   padding: 0 10px;
+  border: 1px solid var(--border-muted);
+  border-radius: var(--r-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-soft);
   font-size: var(--fs-sm);
   white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+button.secondary.use-in-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+button.secondary.use-in-btn:active:not(:disabled) {
+  background: var(--btn-hover);
 }
 
 .use-in-popover {
@@ -232,10 +268,13 @@
   background: var(--bg-inset);
   box-shadow: inset 0 0 0 1px var(--border);
   color: var(--muted);
+  transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .use-in-search:focus-within {
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow:
+    inset 0 0 0 1px var(--border-focus),
+    0 0 0 2px color-mix(in srgb, var(--border-focus) 14%, transparent);
 }
 
 .use-in-search input {
@@ -250,7 +289,8 @@
   font-size: var(--fs-sm);
 }
 
-.use-in-search input:focus {
+.use-in-search input:focus,
+.use-in-search input:focus-visible {
   outline: none;
   box-shadow: none;
 }
@@ -298,6 +338,7 @@
   color: var(--text);
   font-size: var(--fs-sm);
   text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 
 .use-in-item:hover:not(:disabled) {
@@ -368,6 +409,7 @@
   font-size: var(--fs-sm);
   font-weight: 500;
   text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 
 .used-by-trigger:hover:not(:disabled) {
@@ -417,6 +459,7 @@
   color: var(--text);
   font-size: var(--fs-sm);
   text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 
 .used-by-popover-row:hover {

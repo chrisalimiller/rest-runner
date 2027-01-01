@@ -300,7 +300,7 @@ export const WhereUsed = memo(function WhereUsed({ requestId, csvRuns, underRows
         <div ref={list} className="where-used-body" id={panelId} style={{ maxHeight: `max(${room}px, calc(56px * var(--ui-scale)))` }}>
           {uses.items.length === 0 ? (
             <p className="where-used-empty muted small">
-              Nothing uses this request yet. Add it to a suite, flow or tool with &ldquo;Use this request in…&rdquo;.
+              Nothing uses this request yet. Add it to a suite, flow or tool with &ldquo;+ Use this request in…&rdquo;.
             </p>
           ) : (
             <ul className="where-used-list">

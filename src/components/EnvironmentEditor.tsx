@@ -216,18 +216,20 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
                 <div className="dlg-section">
                   <div className="dlg-section-head">
                     <span className="dlg-label">Details</span>
+                    <div className="envdlg-detail-actions">
+                      <button className="secondary ghost envdlg-action" onClick={() => duplicate(selected)}>
+                        Duplicate
+                      </button>
+                      <button className="secondary ghost danger envdlg-action" onClick={() => remove(selected)}>
+                        Delete
+                      </button>
+                    </div>
                   </div>
                   <div className="dlg-field">
                     <label className="dlg-field-label" htmlFor="envdlg-name">
                       Name
                     </label>
                     <input id="envdlg-name" type="text" value={selected.name} onChange={(e) => update(renameEnvironment(selected, e.target.value))} />
-                    <button className="secondary" onClick={() => duplicate(selected)}>
-                      Duplicate
-                    </button>
-                    <button className="secondary danger" onClick={() => remove(selected)}>
-                      Delete
-                    </button>
                   </div>
                   <div className="dlg-field envdlg-colour">
                     <span className="dlg-field-label" id="envdlg-colour-label">
@@ -290,7 +292,8 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
                     )}
                     <EnvVarsTable envId={selected.id} rows={selected.vars} onChange={(vars) => update({ ...selected, vars })} onRemove={(rowId) => removeVariable(selected.id, rowId)} duplicates={duplicates} revealed={revealed} onToggleReveal={toggleReveal} />
                     <p className="dlg-hint">
-                      Use these anywhere in a request as {"{{name}}"}. In a request with rows, a column with the same name wins. Lock a value to mask it on screen and leave it out of exports. The eye shows one value in this environment until you close this dialog.
+                      Use these anywhere in a request as {"{{name}}"}. In a request with rows, a column with the same name wins. Lock a value to mask it on screen and leave it out of exports.
+                      {selected.vars.some((v) => v.secret) && " The eye shows one value in this environment until you close this dialog."}
                     </p>
                   </>
                 ) : (

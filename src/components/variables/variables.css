@@ -267,6 +267,19 @@
   text-underline-offset: 3px;
 }
 
+.url-var {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: color-mix(in srgb, currentColor 38%, transparent);
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--dur-fast) var(--ease-out);
+}
+
+.url-var:hover,
+.url-var:focus-visible {
+  text-decoration-color: currentColor;
+}
+
 .hover-var input {
   cursor: help;
 }

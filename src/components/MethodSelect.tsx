@@ -104,7 +104,21 @@ export function MethodSelect<T extends string>({ value, options, onChange, class
         onKeyDown={onKeyDown}
       >
         <span>{value}</span>
-        <span className="method-caret" aria-hidden />
+        <svg
+          className="method-caret"
+          width={12}
+          height={12}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          data-icon=""
+          aria-hidden="true"
+        >
+          <path d="M6 9l6 6 6-6" />
+        </svg>
       </button>
       {open && (
         <MethodList id={`${id}-list`} role="listbox" className="method-list rr-pop rr-pop-tl" aria-label={rest["aria-label"]}>

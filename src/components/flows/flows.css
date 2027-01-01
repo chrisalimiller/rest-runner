@@ -13,7 +13,7 @@
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--panel-w);
+  grid-template-columns: minmax(0, 1fr) var(--panel-eff-w, var(--panel-w));
 }
 
 /* The drag handle sits on the panel's left edge, over the panel's own border. */
@@ -21,9 +21,15 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  right: var(--panel-w);
+  right: var(--panel-eff-w, var(--panel-w));
   width: 1px;
   z-index: 3;
+}
+
+@media (max-width: 1024px) {
+  .flow-pane {
+    --panel-eff-w: min(var(--panel-w, 260px), 230px);
+  }
 }
 
 .flow-main {
@@ -64,14 +70,26 @@
 .flow-head .secondary {
   height: calc(30px * var(--ui-scale));
   padding: 0 12px;
-  border: 1px solid var(--btn-border);
+  border: 1px solid var(--border-muted);
 }
 
+.flow-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
+  max-width: 100%;
+}
+
+.flow-main > .flow-head > .flow-title,
 .flow-title {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  flex: 0 1 420px;
+  overflow: hidden;
+  flex: 100 1 130px;
+  max-width: 480px;
 }
 
 .flow-title input {
@@ -80,6 +98,8 @@
   background: transparent;
   padding: 1px 6px;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .flow-title input:hover {
@@ -147,8 +167,8 @@
   flex: 0 0 var(--palette-w);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 8px;
+  gap: 8px;
+  padding: 8px 8px 16px;
   border-right: 1px solid var(--border-muted);
   background: var(--bg-soft);
   overflow-y: auto;
@@ -157,11 +177,11 @@
 .palette-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .palette-group-title {
-  padding: 0 4px;
+  padding: 0 6px;
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--muted);
@@ -175,27 +195,40 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: calc(26px * var(--ui-scale));
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-pill);
-  background: var(--btn-bg);
+  min-height: calc(26px * var(--ui-scale));
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
   color: var(--text-soft);
   font-size: var(--fs-sm);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: grab;
   user-select: none;
   touch-action: none;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.palette-item > span:not(.palette-swatch) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .palette-item:hover {
-  background: var(--btn-hover);
+  background: var(--bg-hover);
   color: var(--text);
 }
 
 .palette-swatch {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--r-xs);
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
   background: var(--node-color, var(--other));
 }
 
@@ -252,7 +285,7 @@
   --xy-controls-button-background-color: var(--btn-bg);
   --xy-controls-button-background-color-hover: var(--btn-hover);
   --xy-controls-button-color: var(--text-soft);
-  --xy-controls-button-border-color: var(--border);
+  --xy-controls-button-border-color: var(--border-muted);
   --xy-minimap-background-color: var(--bg-inset);
   --xy-minimap-mask-background-color: var(--minimap-mask);
   --xy-minimap-node-background-color: var(--border);
@@ -260,6 +293,23 @@
   --xy-selection-background-color: var(--accent-subtle);
   --xy-selection-border: 1px dotted var(--accent-fg);
   font-family: var(--sans);
+}
+
+.flow-canvas .react-flow__controls {
+  border: 1px solid var(--border-muted);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  box-shadow: 0 2px 8px var(--shadow-xs);
+}
+
+.flow-canvas .react-flow__attribution {
+  opacity: 0.55;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.flow-canvas .react-flow__attribution:hover,
+.flow-canvas .react-flow__attribution:focus-within {
+  opacity: 1;
 }
 
 .flow-canvas .react-flow__attribution a {
@@ -278,18 +328,23 @@
 /* Step node */
 .flow-node {
   width: 220px;
-  padding: 8px 10px 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  padding: 10px 12px;
+  border: 1px solid var(--border-muted);
+  border-radius: var(--r-lg);
   background: var(--bg-soft);
   color: var(--text);
   font-size: var(--fs-sm);
-  box-shadow: 0 1px 0 var(--shadow-xs);
+  box-shadow: 0 1px 2px var(--shadow-xs);
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.flow-node:hover {
+  border-color: var(--border);
 }
 
 .flow-node.selected {
   border-color: var(--accent-fg);
-  box-shadow: 0 0 0 1px var(--accent-fg);
+  box-shadow: 0 0 0 1px var(--accent-fg), 0 4px 12px var(--shadow-xs);
 }
 
 .flow-node.has-error {
@@ -336,6 +391,7 @@
   font-size: var(--fs-xs);
   color: var(--muted);
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .flow-node-problem {
@@ -437,7 +493,7 @@
 }
 
 .flow-node-output .flow-handle {
-  right: -16px;
+  right: -18px;
 }
 
 .flow-node .flow-handle.out-passed { background: var(--ok); }
@@ -542,7 +598,11 @@
 
 .flow-earlier {
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
+}
+
+.flow-panel .flow-earlier .link-btn {
+  padding-left: 0;
 }
 
 .flow-field {
@@ -581,6 +641,8 @@
 
 .flow-field .env-picker-btn {
   width: 100%;
+  min-width: 0;
+  max-width: none;
   height: auto;
   padding: 6px 8px;
   border: 1px solid var(--border);
@@ -712,6 +774,7 @@ button.flow-problem:hover:not(:disabled) {
   padding: 5px 6px;
   border-radius: var(--r-sm);
   text-align: left;
+  transition: background var(--dur-fast) var(--ease-out);
 }
 
 .flow-step-head:hover {
@@ -753,6 +816,7 @@ button.flow-problem:hover:not(:disabled) {
   font-size: var(--fs-xs);
   color: var(--muted);
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -866,8 +930,22 @@ table.results.flow-report-steps td {
 }
 
 .tidy-btn {
+  height: calc(26px * var(--ui-scale));
+  padding: 0 10px;
   font-size: var(--fs-sm);
-  padding: 3px 10px;
+  font-weight: 500;
+  background: var(--bg-overlay);
+  border: 1px solid var(--border-muted);
+  border-radius: var(--r-md);
+  color: var(--text-soft);
+  box-shadow: 0 2px 8px var(--shadow-xs);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.tidy-btn:hover:not(:disabled) {
+  background: var(--btn-hover);
+  border-color: var(--border);
+  color: var(--text);
 }
 
 .flow-node.compact {

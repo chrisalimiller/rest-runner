@@ -13,7 +13,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
           <CloseIcon />
         </button>
       </div>
-      <div className="shortcuts-body">
+      <div className="shortcuts-body" tabIndex={-1} data-autofocus>
         <ShortcutsList />
       </div>
     </Modal>

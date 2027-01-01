@@ -12,7 +12,8 @@
 
 .flow-head > .flow-title {
   /* Takes the free room before the spacer does, up to its usual width. */
-  flex: 100 1 130px;
+  flex: 100 1 120px;
+  min-width: 0;
   max-width: 420px;
 }
 
@@ -43,6 +44,23 @@
 .flow-last-summary.tone-bad { color: var(--bad); }
 
 @container flow-main (width < 660px) {
+  .flow-head {
+    gap: 6px;
+    padding: 8px 12px;
+  }
+
+  .flow-head > .flow-title {
+    flex: 100 1 100px;
+  }
+
+  .flow-head-actions {
+    gap: 4px;
+  }
+
+  .flow-head .send {
+    padding: 0 10px;
+  }
+
   .flow-last-summary {
     display: none;
   }

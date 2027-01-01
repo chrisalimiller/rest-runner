@@ -79,11 +79,28 @@
   color: var(--muted);
 }
 
-.tool-input input,
+.tool-input input:not([type="checkbox"]),
 .tool-input select {
   height: calc(30px * var(--ui-scale));
   min-width: min(220px, 100%);
   max-width: 100%;
+  border-color: var(--border);
+  border-radius: var(--r-sm);
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.tool-input input:not([type="checkbox"]):hover:not(:focus):not([aria-invalid="true"]),
+.tool-input select:hover:not(:focus):not([aria-invalid="true"]) {
+  border-color: var(--border-strong);
+}
+
+.tool-input input:not([type="checkbox"]):focus:not([aria-invalid="true"]),
+.tool-input select:focus:not([aria-invalid="true"]),
+.tool-input input:not([type="checkbox"]):focus-visible:not([aria-invalid="true"]),
+.tool-input select:focus-visible:not([aria-invalid="true"]) {
+  outline: none;
+  border-color: color-mix(in srgb, var(--border-focus) 45%, var(--border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-focus) 8%, transparent);
 }
 
 .tool-input-block .tool-input input,
@@ -126,32 +143,135 @@
 .tool-head-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   flex: none;
 }
 
 .tool-head-actions .send,
 .tool-head-actions .secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: calc(28px * var(--ui-scale));
-  padding: 0 12px;
+  padding: 0 10px;
   font-size: var(--fs-sm);
+  border-radius: var(--r-sm);
+  white-space: nowrap;
 }
 
 .tool-head-actions .secondary {
-  border: 1px solid var(--btn-border);
+  background: transparent;
+  border: 1px solid var(--border-muted);
+  color: var(--text-soft);
+  box-shadow: none;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.tool-head-actions .secondary:not(.dirty):hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.tool-head-actions .secondary:disabled,
+.tool-head-actions .recent-toggle:disabled {
+  opacity: 1;
+  background: transparent;
+  border-color: color-mix(in srgb, var(--border-muted) 65%, transparent);
+  color: var(--placeholder);
+}
+
+.tool-head-actions .overflow-btn:disabled {
+  opacity: 1;
+  background: transparent;
+  border-color: transparent;
+  color: var(--placeholder);
 }
 
 .tool-refresh {
   display: flex;
   align-items: center;
   gap: 6px;
+  margin-inline: 2px;
   font-size: var(--fs-sm);
+}
+
+.tool-head-actions .tool-refresh {
+  margin-right: 4px;
+  padding-right: 8px;
+  border-right: 1px solid var(--border-muted);
 }
 
 .tool-refresh select {
   height: calc(28px * var(--ui-scale));
-  padding: 0 8px;
+  width: auto;
+  min-width: 0;
+  field-sizing: content;
+  padding: 0 22px 0 8px;
   font-size: var(--fs-sm);
+  background-color: transparent;
+  background-position: right 6px center;
+  border: 1px solid var(--border-muted);
+  border-radius: var(--r-sm);
+  color: var(--text-soft);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.tool-refresh select:hover:not(:disabled):not(:focus) {
+  background-color: var(--bg-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.tool-refresh select:focus,
+.tool-refresh select:focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--border-focus) 45%, var(--border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-focus) 8%, transparent);
+}
+
+.tool-head-actions .recent-toggle {
+  display: inline-flex;
+  align-items: center;
+  height: calc(28px * var(--ui-scale));
+  padding: 0 10px;
+  border: 1px solid var(--border-muted);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-soft);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.tool-head-actions .recent-toggle:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.tool-head-actions .overflow-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(28px * var(--ui-scale));
+  height: calc(28px * var(--ui-scale));
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-soft);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.tool-head-actions .overflow-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-muted);
+  color: var(--text);
 }
 
 .tool-use-head .tool-refresh-note {
@@ -295,6 +415,7 @@
   font-weight: 600;
   text-align: left;
   cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .tool-section-toggle:hover {
@@ -326,6 +447,7 @@
   margin-left: auto;
   font-family: var(--sans);
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
 .tool-section-body {
@@ -375,6 +497,23 @@
   border: 1px solid var(--border-muted);
   border-radius: var(--r-md);
   padding: 12px 16px;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.tool-block.state-idle {
+  padding: 8px 14px;
+  background: color-mix(in srgb, var(--bg-soft) 50%, transparent);
+  border-color: var(--border-muted);
+}
+
+.tool-block.state-idle .tool-block-head {
+  min-height: calc(20px * var(--ui-scale));
+  margin-bottom: 2px;
+}
+
+.tool-block.state-idle .tool-idle {
+  font-size: var(--fs-sm);
+  line-height: 1.3;
 }
 
 .tool-block-head {
@@ -892,7 +1031,8 @@
 
 .tool-block.state-http-error,
 .tool-block.state-network-error {
-  border-color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 38%, var(--border-muted));
+  background: color-mix(in srgb, var(--bad) 5%, var(--bg-soft));
 }
 
 /* Loading */

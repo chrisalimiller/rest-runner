@@ -40,7 +40,7 @@ export function AssertionEditor({ assertions, onChange, results, unit = "case" }
 
   const lastResult = (a: Assertion) => {
     const r = a.enabled ? results?.get(a.id) : undefined;
-    if (!r) return <span className="muted">—</span>;
+    if (!r) return <span className="muted assertion-dash">—</span>;
     return (
       <span className={r.passed ? "tone-ok" : "tone-bad"} title={r.actual}>
         <Mark glyph={r.passed ? "✓" : "✕"} /> {r.actual}
@@ -82,7 +82,7 @@ export function AssertionEditor({ assertions, onChange, results, unit = "case" }
                 {PROPERTY_HINT[a.source] ? (
                   <input value={a.property} onChange={(e) => update(a.id, { property: e.target.value })} placeholder={PROPERTY_HINT[a.source]} title={a.property || undefined} spellCheck={false} aria-label="Property" />
                 ) : (
-                  <span className="muted small">—</span>
+                  <span className="muted small assertion-dash">—</span>
                 )}
               </td>
               <td data-label="Condition">
@@ -106,7 +106,7 @@ export function AssertionEditor({ assertions, onChange, results, unit = "case" }
                     className={/\{\{[^{}]+\}\}/.test(a.expected) ? "has-ph" : undefined}
                   />
                 ) : (
-                  <span className="muted small">—</span>
+                  <span className="muted small assertion-dash">—</span>
                 )}
                 {results && <div className="last-result-inline small">{lastResult(a)}</div>}
               </td>

@@ -423,67 +423,69 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
                   />
                 </label>
               )}
-              <button className="icon-btn" data-history onClick={() => step("undo")} disabled={!flowStack || !canUndo(flowStack) || (flowRunning && activeView === "steps")} aria-label="Undo" title={`Undo (${MOD_KEY}+Z)`}>
-                <UndoIcon />
-              </button>
-              <button className="icon-btn" data-history onClick={() => step("redo")} disabled={!flowStack || !canRedo(flowStack) || (flowRunning && activeView === "steps")} aria-label="Redo" title={`Redo (${MOD_KEY}+Shift+Z)`}>
-                <RedoIcon />
-              </button>
-              <OverflowMenu
-                label="Flow actions"
-                items={[
-                  { label: "Export", icon: <ExportIcon />, onSelect: () => void exportFlows([flow]).then((text) => text && setNotice(text)), title: "Save this flow, with the suites and saved requests it runs, to a file" },
-                  { label: "Duplicate", icon: <CopyIcon />, onSelect: onDuplicate },
-                  { label: "Delete flow", icon: <TrashIcon />, onSelect: onDelete, danger: true, separated: true, disabled: flowRunning, title: flowRunning ? "Stop the run first" : "Its saved runs are kept" },
-                ]}
-              />
               {flowRunning && live && <RunningLine flow={flow} run={live} />}
-              <div
-                className="segmented flow-mode-switch"
-                role="radiogroup"
-                aria-label="Flow view"
-                onKeyDown={(e) => {
-                  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-                  e.preventDefault();
-                  const next: FlowViewMode = activeView === "steps" ? "map" : "steps";
-                  switchView(next);
-                }}
-              >
-                {(["steps", "map"] as const).map((m) => {
-                  const on = activeView === m;
-                  return (
-                    <button
-                      key={m}
-                      ref={(el) => { modeRadioRefs.current[m] = el; }}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      tabIndex={on ? 0 : -1}
-                      className={on ? "on" : ""}
-                      onClick={() => switchView(m)}
-                    >
-                      {m === "steps" ? "Steps" : "Map"}
-                    </button>
-                  );
-                })}
-              </div>
-              {/* Run and Stop are one button element, so focus stays on it after a confirmation. */}
-              {flowRunning ? (
-                <button ref={runButton} className="send cancel" onClick={() => current && stop(current.id)}>
-                  Stop
+              <div className="flow-head-actions">
+                <button className="icon-btn" data-history onClick={() => step("undo")} disabled={!flowStack || !canUndo(flowStack) || (flowRunning && activeView === "steps")} aria-label="Undo" title={`Undo (${MOD_KEY}+Z)`}>
+                  <UndoIcon />
                 </button>
-              ) : (
-                <button
-                  ref={runButton}
-                  className={`send ${guard ? "guarded" : ""}`}
-                  style={guardStyle(guard) as React.CSSProperties | undefined}
-                  onClick={() => runByHand(flow, "Run flow", runEntry?.id)}
-                  disabled={hasErrors(problems)}
-                  title={hasErrors(problems) ? "Fix the problems listed on the right first" : hasStart ? "Run the flow from its Start step" : "Run the flow from its Schedule step now"}
+                <button className="icon-btn" data-history onClick={() => step("redo")} disabled={!flowStack || !canRedo(flowStack) || (flowRunning && activeView === "steps")} aria-label="Redo" title={`Redo (${MOD_KEY}+Shift+Z)`}>
+                  <RedoIcon />
+                </button>
+                <OverflowMenu
+                  label="Flow actions"
+                  items={[
+                    { label: "Export", icon: <ExportIcon />, onSelect: () => void exportFlows([flow]).then((text) => text && setNotice(text)), title: "Save this flow, with the suites and saved requests it runs, to a file" },
+                    { label: "Duplicate", icon: <CopyIcon />, onSelect: onDuplicate },
+                    { label: "Delete flow", icon: <TrashIcon />, onSelect: onDelete, danger: true, separated: true, disabled: flowRunning, title: flowRunning ? "Stop the run first" : "Its saved runs are kept" },
+                  ]}
+                />
+                <div
+                  className="segmented flow-mode-switch"
+                  role="radiogroup"
+                  aria-label="Flow view"
+                  onKeyDown={(e) => {
+                    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                    e.preventDefault();
+                    const next: FlowViewMode = activeView === "steps" ? "map" : "steps";
+                    switchView(next);
+                  }}
                 >
-                  <PlayFilledIcon size={10} /> {guard ? guard.run : "Run"}{warningCount > 0 && ` · ${warningCount} warning${warningCount === 1 ? "" : "s"}`}
-                </button>
-              )}
+                  {(["steps", "map"] as const).map((m) => {
+                    const on = activeView === m;
+                    return (
+                      <button
+                        key={m}
+                        ref={(el) => { modeRadioRefs.current[m] = el; }}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        tabIndex={on ? 0 : -1}
+                        className={on ? "on" : ""}
+                        onClick={() => switchView(m)}
+                      >
+                        {m === "steps" ? "Steps" : "Map"}
+                      </button>
+                    );
+                  })}
+                </div>
+                {/* Run and Stop are one button element, so focus stays on it after a confirmation. */}
+                {flowRunning ? (
+                  <button ref={runButton} className="send cancel" onClick={() => current && stop(current.id)}>
+                    Stop
+                  </button>
+                ) : (
+                  <button
+                    ref={runButton}
+                    className={`send ${guard ? "guarded" : ""}`}
+                    style={guardStyle(guard) as React.CSSProperties | undefined}
+                    onClick={() => runByHand(flow, "Run flow", runEntry?.id)}
+                    disabled={hasErrors(problems)}
+                    title={hasErrors(problems) ? "Fix the problems listed on the right first" : hasStart ? "Run the flow from its Start step" : "Run the flow from its Schedule step now"}
+                  >
+                    <PlayFilledIcon size={10} /> {guard ? guard.run : "Run"}{warningCount > 0 && ` · ${warningCount} warning${warningCount === 1 ? "" : "s"}`}
+                  </button>
+                )}
+              </div>
             </>
           )}
         </div>

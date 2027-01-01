@@ -27,7 +27,12 @@ export function RequestCrumb({ crumbs, name, status, end, onReveal, renaming, on
     <nav className="request-crumb" aria-label="Where this request is saved">
       <ol>
         {crumbs.length === 0 ? (
-          <li className="crumb-unsaved-where">Not in a collection</li>
+          <li>
+            <span className="crumb-unsaved-where">Not in a collection</span>
+            <span className="crumb-sep" aria-hidden>
+              <ChevronRightIcon size={11} />
+            </span>
+          </li>
         ) : (
           crumbs.map((c, i) => (
             <li key={i}>

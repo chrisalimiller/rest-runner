@@ -43,6 +43,24 @@ export function leaveNotices(cameFrom: HTMLElement | null): void {
   else (document.activeElement as HTMLElement | null)?.blur();
 }
 
+/** Decides whether Tab / Shift+Tab should be trapped inside `root` and which item to focus next. */
+export function resolveTabTarget(
+  root: { contains: (node: Node | null) => boolean },
+  items: HTMLElement[],
+  active: Element | null,
+  shift: boolean,
+): { preventDefault: boolean; target?: HTMLElement } {
+  const current = items.indexOf(active as HTMLElement);
+  const next = nextFocusIndex(items.length, current, shift);
+  const atEdge = shift ? current <= 0 : current === items.length - 1;
+  if (next === -1) return { preventDefault: true };
+  // The browser's own order only holds inside the dialog when focus is on a tabbable item inside it.
+  if (atEdge || current === -1 || !root.contains(active) || !root.contains(items[next])) {
+    return { preventDefault: true, target: items[next] };
+  }
+  return { preventDefault: false };
+}
+
 /**
  * Keeps Tab and Shift+Tab inside a modal and the notices while it is open. Focus moves in when the modal opens
  * (to the element marked `data-autofocus`, or the first focusable thing) unless it is already inside.
@@ -60,16 +78,10 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true):
       if (e.key !== "Tab" || e.defaultPrevented || topTrap() !== root) return;
       const notices = document.getElementById(NOTICES_ID);
       const items = [...visibleFocusables(root), ...(notices ? visibleFocusables(notices) : [])];
-      const next = nextFocusIndex(items.length, items.indexOf(document.activeElement as HTMLElement), e.shiftKey);
-      const atEdge = e.shiftKey ? items.indexOf(document.activeElement as HTMLElement) <= 0 : items.indexOf(document.activeElement as HTMLElement) === items.length - 1;
-      if (next === -1) {
+      const action = resolveTabTarget(root, items, document.activeElement, e.shiftKey);
+      if (action.preventDefault) {
         e.preventDefault();
-        return;
-      }
-      // The browser's own order only holds inside the dialog: the notices are elsewhere in the document.
-      if (atEdge || !root.contains(document.activeElement) || !root.contains(items[next])) {
-        e.preventDefault();
-        items[next].focus();
+        action.target?.focus();
       }
     };
     document.addEventListener("keydown", onKey);

@@ -262,7 +262,7 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
               This tab
             </button>
           </div>
-          <span className="muted">and</span>
+          <span className="curl-foot-sep" aria-hidden="true" />
           <label className="check-row" title={openIn === "active" ? "Pick New tab to also save the request" : undefined}>
             <input type="checkbox" checked={save && openIn === "new"} disabled={openIn === "active"} onChange={(e) => setSave(e.target.checked)} /> Save to
           </label>
@@ -425,7 +425,14 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
                 {entries.length} commands found. <button className="link-btn" onClick={() => setEditing(false)}>Show list</button>
               </div>
             ) : (
-              <div className="muted">The request this command makes shows here.</div>
+              <div className="curl-empty">
+                <svg className="curl-empty-icon" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="16" rx="2.5" />
+                  <path d="M7.5 9.5l3 2.5-3 2.5M12.5 14.5h4" />
+                </svg>
+                <strong className="curl-empty-title">Request preview</strong>
+                <span className="muted small">Paste a cURL command to inspect the request here.</span>
+              </div>
             )}
           </div>
         </div>

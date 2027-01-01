@@ -62,6 +62,12 @@
   border-radius: var(--r-sm);
   border: 1px solid var(--border-muted);
   background: var(--bg-soft);
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.case-list-item.special:hover {
+  background: color-mix(in srgb, var(--bg-hover) 65%, transparent);
+  border-color: var(--border);
 }
 
 .case-list-item.special .small {
@@ -71,7 +77,11 @@
 }
 
 .case-list-item.special.active {
-  border-color: var(--accent);
+  background: var(--bg-hover);
+  border-color: var(--border-muted);
+  box-shadow: inset 0 0 0 1px var(--border-muted);
+  color: var(--text);
+  font-weight: 500;
 }
 
 .case-list-title {
@@ -93,14 +103,18 @@ ol.cases li {
   gap: 4px;
   border-radius: var(--r-sm);
   padding: 0 4px;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 
 ol.cases li:hover {
-  background: var(--bg-hover);
+  background: color-mix(in srgb, var(--bg-hover) 65%, transparent);
 }
 
 ol.cases li.active {
-  background: var(--accent-subtle);
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--border-muted);
+  color: var(--text);
+  font-weight: 500;
 }
 
 ol.cases li.disabled .case-pick {
@@ -125,6 +139,7 @@ ol.cases li.disabled .case-pick {
 .case-num {
   width: 16px;
   font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
   text-align: right;
   flex: none;
 }
@@ -245,10 +260,59 @@ ol.cases li.active .case-actions {
   margin: 0 0 6px;
 }
 
+.assertion-table td {
+  vertical-align: middle;
+}
+
 .assertion-table select,
 .assertion-table input:not([type="checkbox"]) {
   width: 100%;
+  height: calc(32px * var(--ui-scale));
+  box-sizing: border-box;
+  line-height: 1.3;
   text-overflow: ellipsis;
+}
+
+.assertion-table tbody td select,
+.assertion-table tbody td input:not([type="checkbox"]) {
+  background-color: transparent;
+  border-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.assertion-table tbody td select:hover:not(:disabled):not(:focus),
+.assertion-table tbody td input:not([type="checkbox"]):hover:not(:disabled):not(:focus) {
+  background-color: var(--bg-soft);
+  border-color: var(--border);
+}
+
+.assertion-table tbody td select:focus,
+.assertion-table tbody td input:not([type="checkbox"]):focus {
+  background-color: var(--bg-input);
+  border-color: var(--border-focus);
+  box-shadow: none;
+}
+
+.assertion-table tbody td select:focus-visible,
+.assertion-table tbody td input:not([type="checkbox"]):focus-visible {
+  outline: none;
+  background-color: var(--bg-input);
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-focus) 20%, transparent);
+}
+
+.assertion-table .assertion-dash {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(32px * var(--ui-scale));
+  line-height: 1;
+  padding: 0 8px;
+}
+
+.assertion-table .last-result-inline .assertion-dash {
+  min-height: 0;
+  line-height: inherit;
+  padding: 0;
 }
 
 /* table-layout: fixed takes widths from the header row; Property and Expected share what is left. */
@@ -275,8 +339,41 @@ ol.cases li.active .case-actions {
 .assertion-add {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 4px;
   margin-top: 8px;
+}
+
+.assertion-add .link-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  background: transparent;
+  border: 1px solid var(--border-muted);
+  color: var(--text-soft);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.assertion-add .link-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.assertion-add .link-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+@media (forced-colors: active) {
+  .assertion-table tbody td select,
+  .assertion-add .link-btn {
+    border-color: ButtonBorder;
+  }
 }
 
 /* Checks list */
@@ -340,6 +437,11 @@ ul.checks li.bad .check-message {
 .suite-settings {
   overflow: auto;
   padding-right: 8px;
+  padding-bottom: 24px;
+}
+
+.sheet .suite-settings {
+  padding-right: 0;
 }
 
 .suite-settings h3 {
@@ -367,14 +469,21 @@ ul.checks li.bad .check-message {
   gap: 8px;
   align-items: flex-start;
   padding: 8px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-muted);
   border-radius: var(--r-sm);
+  background: var(--bg-soft);
   cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.mode-option:hover:not(.active) {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--bg-hover) 55%, var(--bg-soft));
 }
 
 .mode-option.active {
-  border-color: var(--accent);
-  background: var(--accent-subtle);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-soft));
 }
 
 .mode-option > span {
@@ -384,7 +493,54 @@ ul.checks li.bad .check-message {
 }
 
 .suite-options {
-  margin-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+.suite-options:has(input[type="number"]) {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  align-items: center;
+}
+
+.suite-options:has(input[type="number"]) label {
+  display: grid;
+  grid-template-columns: 1fr 96px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  font-size: var(--fs-sm);
+}
+
+.suite-options:has(input[type="number"]) input[type="number"] {
+  width: 96px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.suite-options:has(input[type="number"]) input[type="number"]::-webkit-inner-spin-button,
+.suite-options:has(input[type="number"]) input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.suite-options:has(.check) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+  margin-bottom: 14px;
+}
+
+.suite-options:has(.check) label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
 }
 
 .batch-options label.check {
@@ -411,11 +567,22 @@ ul.checks li.bad .check-message {
   margin: 4px 8px;
 }
 
+.suite-settings .placeholder-check {
+  margin: 12px 0 22px;
+}
+
+.placeholder-check .chip.ok::before {
+  content: "✓ ";
+  font-weight: 600;
+}
+
 .summary-line {
-  margin-top: 14px;
-  padding: 8px 10px;
+  margin: 14px 0 0;
+  padding: 8px 12px;
   background: var(--bg-soft);
+  color: var(--text-soft);
   border-radius: var(--r-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Live run and results tables */
@@ -432,6 +599,7 @@ ul.checks li.bad .check-message {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .live-body {
@@ -469,6 +637,10 @@ table.results tr.failed td:first-child {
 .case-summary table.results th:nth-child(2) { width: auto; }
 .case-summary table.results th:nth-child(n + 3) { width: 80px; }
 
+.suite-steps {
+  padding-bottom: 24px;
+}
+
 @media (max-height: 700px) {
   .testing-mode .suite-doc {
     overflow: auto;
@@ -477,6 +649,7 @@ table.results tr.failed td:first-child {
   .testing-mode .suite-doc > .suite-steps {
     flex: none;
     overflow: visible;
+    padding-bottom: 24px;
   }
 
   @container testing (max-width: 960px) {
@@ -485,6 +658,8 @@ table.results tr.failed td:first-child {
       align-items: baseline;
       gap: 12px;
       padding: 8px 18px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-soft);
     }
 
     .testing-mode .last-run > * {
@@ -517,6 +692,63 @@ table.results tr.failed td:first-child {
   }
 }
 
+/* Compact vertical rhythm on short viewports (e.g. 900x600) so the first assertion row and helper note sit unclipped above the bar. */
+@media (max-height: 680px) {
+  .testing-mode .suite-head {
+    padding-top: 6px;
+    padding-bottom: 6px;
+    gap: 2px 12px;
+  }
+
+  .testing-mode .suite-steps {
+    padding-top: 6px;
+    padding-bottom: 28px;
+  }
+
+  .testing-mode .case-card.open .case-card-head {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    min-height: calc(34px * var(--ui-scale));
+  }
+
+  .testing-mode .case-card-body {
+    padding: 6px 12px 10px;
+    gap: 4px;
+  }
+
+  .testing-mode .case-request {
+    padding: 4px 8px;
+    gap: 2px 8px;
+  }
+
+  .testing-mode .case-runs {
+    margin: 0;
+    gap: 8px;
+  }
+
+  .testing-mode .case-tabs button {
+    height: calc(28px * var(--ui-scale));
+  }
+
+  .testing-mode .table-scroll .kv th {
+    padding: 4px 9px;
+  }
+
+  .testing-mode .assertion-table select,
+  .testing-mode .assertion-table input:not([type="checkbox"]) {
+    height: calc(28px * var(--ui-scale));
+  }
+
+  .testing-mode .assertion-add {
+    margin-top: 4px;
+  }
+
+  .testing-mode .assertions p {
+    margin: 4px 0 0;
+    line-height: 1.35;
+  }
+}
+
 /* Request picker */
 .modal.picker {
   height: min(620px, 86vh);
@@ -544,16 +776,20 @@ ul.picker-list label {
   align-items: center;
   gap: 8px;
   padding: 5px 6px;
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 
 ul.picker-list label:hover {
-  background: var(--bg-hover);
+  background: color-mix(in srgb, var(--bg-hover) 65%, transparent);
 }
 
 ul.picker-list label.active {
-  background: var(--accent-subtle);
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--border-muted);
+  color: var(--text);
+  font-weight: 500;
 }
 
 ul.picker-list .method {
@@ -594,15 +830,18 @@ table.results.test-results .url-cell,
 .case-summary td {
   font-family: var(--sans);
   font-size: var(--fs-md);
+  font-variant-numeric: tabular-nums;
 }
 
 .plan-estimate {
   margin: 4px 0 0;
-  padding: 6px 10px;
-  border: 1px solid var(--border-muted);
-  border-radius: var(--r-sm);
-  background: var(--bg-soft);
-  font-size: var(--fs-md);
+  padding: 2px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 /* CSV rows by cases */
@@ -648,6 +887,7 @@ table.results.test-results .url-cell,
   border-radius: var(--r-sm);
   font: inherit;
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 
@@ -693,6 +933,7 @@ table.results.test-results .url-cell,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .split-btn button[aria-disabled="true"] {

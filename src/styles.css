@@ -1,4 +1,4 @@
-/* GitHub dark (Primer) colors */
+/* Neutral obsidian dark palette with recessed chrome */
 :root {
   /* Display density (Settings > General): <html data-density="compact|comfortable"> changes these two
      numbers. --ui-scale multiplies row and control heights, --type-scale the text. Default is 1 and 1,
@@ -12,16 +12,16 @@
   --fs-lg: calc(15px * var(--type-scale));
   --fs-xl: calc(18px * var(--type-scale));
   --fs-display: calc(22px * var(--type-scale));
-  --bg: #0d1117;
-  --bg-soft: #161b22;
-  --bg-inset: #010409;
-  --bg-input: #0d1117;
-  --bg-overlay: #161b22;
-  --bg-hover: #1c2128;
-  --border: #30363d;
-  --border-muted: #21262d;
-  --text: #e6edf3;
-  --muted: #8d96a0;
+  --bg: #111318;
+  --bg-soft: #171a21;
+  --bg-inset: #0a0c10;
+  --bg-input: #0d1015;
+  --bg-overlay: #181b22;
+  --bg-hover: #1f232c;
+  --border: #2d333f;
+  --border-muted: #212630;
+  --text: #eceef2;
+  --muted: #8b93a1;
   --accent: #2f81f7;
   --accent-fg: #4493f8;
   --focus-ring: 0 0 0 2px var(--accent-fg);
@@ -29,11 +29,12 @@
   --accent-subtle: rgba(56, 139, 253, 0.15);
   --accent-text: #ffffff;
   --tab-underline: #f78166;
-  --btn-bg: #21262d;
-  --btn-hover: #30363d;
+  --btn-bg: #1c2028;
+  --btn-hover: #262b36;
   --btn-border: rgba(240, 246, 252, 0.1);
   --primary: #238636;
   --primary-hover: #1f7a33;
+  --primary-border: rgba(240, 246, 252, 0.14);
   --danger: #f85149;
   --danger-bg: #da3633;
   --ok: #3fb950;
@@ -45,20 +46,21 @@
   --put: #58a6ff;
   --patch: #a371f7;
   --delete: #f85149;
-  --other: #7d8590;
-  --faint: #7d8590;
-  --border-strong: #484f58;
-  --border-focus: #1f6feb;
-  --border-hover: #8b949e;
-  --scroll-thumb: #30363d;
+  --other: #8b93a1;
+  --faint: #7d8596;
+  --placeholder: #687285;
+  --border-strong: #404756;
+  --border-focus: #2f81f7;
+  --border-hover: #4c5466;
+  --scroll-thumb: #2b303c;
   --text-on-accent: #ffffff;
   --danger-fg: #ffa198;
   --danger-hover: #f85149;
   --node-loop: #db61a2;
   --node-note: #e3b341;
   --node-note-fg: #f2cc60;
-  --edge-muted: #6e7681;
-  --canvas-dot: #262c36;
+  --edge-muted: #5f6778;
+  --canvas-dot: #222630;
   --placeholder-fg: #ffa657;
   --placeholder-bg: rgba(255, 166, 87, 0.12);
   /* Brand: braces, hyphen and accents; solid fills. Keep apart from --patch. */
@@ -70,15 +72,15 @@
   --method-font: var(--sans);
   /* Radius scale, by role. One scale for the whole app.
      xs 4  : tiny inline marks (variable chips, swatches, bars)
-     sm 6  : compact controls (inputs, small buttons, rows, tabs)
-     md 8  : standard buttons, cards, menus, code blocks
-     lg 12 : panels, dialogs, drawers
+     sm 5  : compact controls (inputs, small buttons, rows, tabs)
+     md 6  : standard buttons, cards, menus, code blocks
+     lg 8  : panels, dialogs, drawers
      pill  : chips, badges, status tiles, scrollbar thumbs
      50% (circles) and 0 are used directly. */
   --r-xs: 4px;
-  --r-sm: 6px;
-  --r-md: 8px;
-  --r-lg: 12px;
+  --r-sm: 5px;
+  --r-md: 6px;
+  --r-lg: 8px;
 
   /* Motion: exits use --dur-fast, routine state changes --dur-base,
      layout/overlay --dur-slow at most. No bounce/elastic easing. */
@@ -91,7 +93,7 @@
   --r-pill: 999px;
   --ok-subtle: rgba(63, 185, 80, 0.15);
   --bad-subtle: rgba(248, 81, 73, 0.15);
-  --text-soft: #c9d1d9;
+  --text-soft: #c4c9d4;
   /* Request tab group labels: tinted background, readable text. Red is left out; it means errors and Prod. */
   --group-purple-bg: rgba(188, 140, 255, 0.12);
   --group-purple-fg: #bc8cff;
@@ -103,31 +105,31 @@
   --group-amber-fg: #d29922;
   --group-pink-bg: rgba(247, 120, 186, 0.12);
   --group-pink-fg: #f778ba;
-  --group-neutral-bg: rgba(141, 150, 160, 0.12);
+  --group-neutral-bg: rgba(139, 147, 161, 0.12);
   --group-neutral-fg: var(--muted);
   --accent-rgb: 56, 139, 253;
   --node-note-bg: rgba(187, 128, 9, 0.16);
-  --scrim: rgba(1, 4, 9, 0.7);
-  --scrim-soft: rgb(0 0 0 / 35%);
-  --shadow-lg: rgba(1, 4, 9, 0.85);
-  --shadow-pop: rgba(1, 4, 9, 0.65);
-  --shadow-md: rgba(1, 4, 9, 0.6);
-  --shadow-sm: rgba(1, 4, 9, 0.5);
-  --shadow-xs: rgba(1, 4, 9, 0.4);
-  --shadow-ambient: rgb(0 0 0 / 25%);
-  --minimap-mask: rgba(1, 4, 9, 0.6);
-  --selection: rgba(56, 139, 253, 0.4);
+  --scrim: rgba(5, 7, 10, 0.72);
+  --scrim-soft: rgba(5, 7, 10, 0.42);
+  --shadow-lg: rgba(0, 0, 0, 0.62);
+  --shadow-pop: rgba(0, 0, 0, 0.48);
+  --shadow-md: rgba(0, 0, 0, 0.40);
+  --shadow-sm: rgba(0, 0, 0, 0.30);
+  --shadow-xs: rgba(0, 0, 0, 0.22);
+  --shadow-ambient: rgba(0, 0, 0, 0.30);
+  --minimap-mask: rgba(10, 12, 16, 0.62);
+  --selection: rgba(47, 129, 247, 0.35);
   /* Code editor syntax, on --bg-inset. */
   --syn-property: #7ee787;
   --syn-string: #a5d6ff;
   --syn-number: #79c0ff;
-  --syn-punct: #e6edf3;
+  --syn-punct: #eceef2;
   --syn-invalid: #f85149;
   --syn-keyword: #ff7b72;
   --syn-function: #d2a8ff;
-  --syn-comment: #8b949e;
+  --syn-comment: #8b93a1;
   --syn-class: #ffa657;
-  --syn-selection: rgba(56, 139, 253, 0.3);
+  --syn-selection: rgba(47, 129, 247, 0.28);
   --syn-bracket-bg: rgba(63, 185, 80, 0.25);
   --syn-bracket-ring: rgba(63, 185, 80, 0.6);
   /* Rainbow brackets: four colours by nesting depth, then back to the first. */
@@ -151,34 +153,36 @@
   color-scheme: dark;
 }
 
-/* Mist: the light theme. Cool slate, deliberately not bright white.
+/* Mist: crisp white canvas with cool-slate recessed chrome.
    Applies when the app sets data-theme="light", and, before it does, when the system prefers light. */
 :root[data-theme="light"] {
-  --bg: #e9edf2;
-  --bg-soft: #f2f5f8;
-  --bg-inset: #dde3ea;
-  --bg-input: #f2f5f8;
-  --bg-overlay: #f2f5f8;
-  --bg-hover: #e0e6ed;
-  --border: #c8d0da;
-  --border-muted: #d7dde5;
-  --border-strong: #a9b3c0;
-  --text: #18212b;
-  --text-soft: #2e3a47;
-  --muted: #4a5666;
-  --faint: #5a6674;
+  --bg: #ffffff;
+  --bg-soft: #f3f5f8;
+  --bg-inset: #eef1f5;
+  --bg-input: #ffffff;
+  --bg-overlay: #ffffff;
+  --bg-hover: #e6ebf1;
+  --border: #cbd3de;
+  --border-muted: #dde2ea;
+  --border-strong: #aeb8c6;
+  --text: #141920;
+  --text-soft: #2e3744;
+  --muted: #525d6c;
+  --faint: #5b6675;
+  --placeholder: #8a94a4;
   --accent: #1f5fd0;
   --accent-fg: #1a53b8;
   --accent-rgb: 31, 95, 208;
-  --accent-subtle: rgba(31, 95, 208, 0.06);
+  --accent-subtle: rgba(31, 95, 208, 0.08);
   --accent-text: #ffffff;
   --text-on-accent: #ffffff;
   --tab-underline: #c4451c;
-  --btn-bg: #e3e8ee;
-  --btn-hover: #d5dce5;
-  --btn-border: rgba(24, 33, 43, 0.18);
+  --btn-bg: #eef1f5;
+  --btn-hover: #e2e7ee;
+  --btn-border: rgba(20, 25, 32, 0.12);
   --primary: #1a7f37;
   --primary-hover: #166b2e;
+  --primary-border: rgba(20, 25, 32, 0.14);
   --danger: #bf1f2a;
   --danger-bg: #bf1f2a;
   --danger-fg: #a5202b;
@@ -192,16 +196,16 @@
   --put: #0b5cc4;
   --patch: #7240d0;
   --delete: #bf1f2a;
-  --other: #586575;
+  --other: #525d6c;
   --border-focus: #1f5fd0;
-  --border-hover: #7d8896;
-  --scroll-thumb: #b4bdc9;
+  --border-hover: #9aa4b2;
+  --scroll-thumb: #c4ccd6;
   --node-loop: #b0286f;
   --node-note: #9a6700;
   --node-note-fg: #7a5200;
   --node-note-bg: rgba(122, 82, 0, 0.12);
-  --edge-muted: #7a8796;
-  --canvas-dot: #c3cbd6;
+  --edge-muted: #7e8998;
+  --canvas-dot: #cfd6df;
   --placeholder-fg: #8f4500;
   --placeholder-bg: rgba(154, 74, 0, 0.08);
   --brand: #6f3fc9;
@@ -218,30 +222,30 @@
   --group-amber-fg: #7a5200;
   --group-pink-bg: rgba(168, 32, 95, 0.12);
   --group-pink-fg: #a8205f;
-  --group-neutral-bg: rgba(88, 101, 117, 0.08);
+  --group-neutral-bg: rgba(82, 93, 108, 0.08);
   --group-neutral-fg: var(--muted);
-  /* Scrims and shadows: slate instead of near-black. */
-  --scrim: rgba(24, 33, 43, 0.4);
-  --scrim-soft: rgba(24, 33, 43, 0.3);
-  --shadow-lg: rgba(24, 33, 43, 0.28);
-  --shadow-pop: rgba(24, 33, 43, 0.24);
-  --shadow-md: rgba(24, 33, 43, 0.2);
-  --shadow-sm: rgba(24, 33, 43, 0.18);
-  --shadow-xs: rgba(24, 33, 43, 0.12);
-  --shadow-ambient: rgba(24, 33, 43, 0.16);
-  --minimap-mask: rgba(88, 101, 117, 0.28);
-  --selection: rgba(31, 95, 208, 0.28);
+  /* Scrims and shadows: cool-slate elevation. */
+  --scrim: rgba(20, 25, 32, 0.36);
+  --scrim-soft: rgba(20, 25, 32, 0.24);
+  --shadow-lg: rgba(20, 25, 32, 0.18);
+  --shadow-pop: rgba(20, 25, 32, 0.14);
+  --shadow-md: rgba(20, 25, 32, 0.12);
+  --shadow-sm: rgba(20, 25, 32, 0.09);
+  --shadow-xs: rgba(20, 25, 32, 0.06);
+  --shadow-ambient: rgba(20, 25, 32, 0.09);
+  --minimap-mask: rgba(126, 137, 152, 0.24);
+  --selection: rgba(31, 95, 208, 0.24);
   /* Code editor syntax, on --bg-inset. */
   --syn-property: #116329;
   --syn-string: #0a3069;
   --syn-number: #0550ae;
-  --syn-punct: #18212b;
+  --syn-punct: #141920;
   --syn-invalid: #bf1f2a;
   --syn-keyword: #b31d28;
   --syn-function: #6639ba;
-  --syn-comment: #586575;
+  --syn-comment: #525d6c;
   --syn-class: #953800;
-  --syn-selection: rgba(31, 95, 208, 0.24);
+  --syn-selection: rgba(31, 95, 208, 0.20);
   --syn-bracket-bg: rgba(23, 106, 48, 0.18);
   --syn-bracket-ring: rgba(23, 106, 48, 0.6);
   /* Rainbow brackets: four colours by nesting depth, then back to the first. */
@@ -266,31 +270,33 @@
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --bg: #e9edf2;
-    --bg-soft: #f2f5f8;
-    --bg-inset: #dde3ea;
-    --bg-input: #f2f5f8;
-    --bg-overlay: #f2f5f8;
-    --bg-hover: #e0e6ed;
-    --border: #c8d0da;
-    --border-muted: #d7dde5;
-    --border-strong: #a9b3c0;
-    --text: #18212b;
-    --text-soft: #2e3a47;
-    --muted: #4a5666;
-    --faint: #5a6674;
+    --bg: #ffffff;
+    --bg-soft: #f3f5f8;
+    --bg-inset: #eef1f5;
+    --bg-input: #ffffff;
+    --bg-overlay: #ffffff;
+    --bg-hover: #e6ebf1;
+    --border: #cbd3de;
+    --border-muted: #dde2ea;
+    --border-strong: #aeb8c6;
+    --text: #141920;
+    --text-soft: #2e3744;
+    --muted: #525d6c;
+    --faint: #5b6675;
+  --placeholder: #8a94a4;
     --accent: #1f5fd0;
     --accent-fg: #1a53b8;
     --accent-rgb: 31, 95, 208;
-    --accent-subtle: rgba(31, 95, 208, 0.06);
+    --accent-subtle: rgba(31, 95, 208, 0.08);
     --accent-text: #ffffff;
     --text-on-accent: #ffffff;
     --tab-underline: #c4451c;
-    --btn-bg: #e3e8ee;
-    --btn-hover: #d5dce5;
-    --btn-border: rgba(24, 33, 43, 0.18);
+    --btn-bg: #eef1f5;
+    --btn-hover: #e2e7ee;
+    --btn-border: rgba(20, 25, 32, 0.12);
     --primary: #1a7f37;
     --primary-hover: #166b2e;
+    --primary-border: rgba(20, 25, 32, 0.14);
     --danger: #bf1f2a;
     --danger-bg: #bf1f2a;
     --danger-fg: #a5202b;
@@ -304,16 +310,16 @@
     --put: #0b5cc4;
     --patch: #7240d0;
     --delete: #bf1f2a;
-    --other: #586575;
+    --other: #525d6c;
     --border-focus: #1f5fd0;
-    --border-hover: #7d8896;
-    --scroll-thumb: #b4bdc9;
+    --border-hover: #9aa4b2;
+    --scroll-thumb: #c4ccd6;
     --node-loop: #b0286f;
     --node-note: #9a6700;
     --node-note-fg: #7a5200;
     --node-note-bg: rgba(122, 82, 0, 0.12);
-    --edge-muted: #7a8796;
-    --canvas-dot: #c3cbd6;
+    --edge-muted: #7e8998;
+    --canvas-dot: #cfd6df;
     --placeholder-fg: #8f4500;
     --placeholder-bg: rgba(154, 74, 0, 0.08);
     --brand: #6f3fc9;
@@ -330,30 +336,30 @@
     --group-amber-fg: #7a5200;
     --group-pink-bg: rgba(168, 32, 95, 0.12);
     --group-pink-fg: #a8205f;
-    --group-neutral-bg: rgba(88, 101, 117, 0.08);
+    --group-neutral-bg: rgba(82, 93, 108, 0.08);
     --group-neutral-fg: var(--muted);
-    /* Scrims and shadows: slate instead of near-black. */
-    --scrim: rgba(24, 33, 43, 0.4);
-    --scrim-soft: rgba(24, 33, 43, 0.3);
-    --shadow-lg: rgba(24, 33, 43, 0.28);
-    --shadow-pop: rgba(24, 33, 43, 0.24);
-    --shadow-md: rgba(24, 33, 43, 0.2);
-    --shadow-sm: rgba(24, 33, 43, 0.18);
-    --shadow-xs: rgba(24, 33, 43, 0.12);
-    --shadow-ambient: rgba(24, 33, 43, 0.16);
-    --minimap-mask: rgba(88, 101, 117, 0.28);
-    --selection: rgba(31, 95, 208, 0.28);
+    /* Scrims and shadows: cool-slate elevation. */
+    --scrim: rgba(20, 25, 32, 0.36);
+    --scrim-soft: rgba(20, 25, 32, 0.24);
+    --shadow-lg: rgba(20, 25, 32, 0.18);
+    --shadow-pop: rgba(20, 25, 32, 0.14);
+    --shadow-md: rgba(20, 25, 32, 0.12);
+    --shadow-sm: rgba(20, 25, 32, 0.09);
+    --shadow-xs: rgba(20, 25, 32, 0.06);
+    --shadow-ambient: rgba(20, 25, 32, 0.09);
+    --minimap-mask: rgba(126, 137, 152, 0.24);
+    --selection: rgba(31, 95, 208, 0.24);
     /* Code editor syntax, on --bg-inset. */
     --syn-property: #116329;
     --syn-string: #0a3069;
     --syn-number: #0550ae;
-    --syn-punct: #18212b;
+    --syn-punct: #141920;
     --syn-invalid: #bf1f2a;
     --syn-keyword: #b31d28;
     --syn-function: #6639ba;
-    --syn-comment: #586575;
+    --syn-comment: #525d6c;
     --syn-class: #953800;
-    --syn-selection: rgba(31, 95, 208, 0.24);
+    --syn-selection: rgba(31, 95, 208, 0.20);
     --syn-bracket-bg: rgba(23, 106, 48, 0.18);
     --syn-bracket-ring: rgba(23, 106, 48, 0.6);
     /* Rainbow brackets: four colours by nesting depth, then back to the first. */
@@ -382,6 +388,7 @@
   :root {
     --muted: #c9d1d9;
     --faint: #b1bac4;
+    --placeholder: var(--faint);
     --other: #b1bac4;
     --text: #ffffff;
     --text-soft: #e6edf3;
@@ -393,6 +400,7 @@
   :root[data-theme="light"] {
     --muted: #2e3a47;
     --faint: #38444f;
+    --placeholder: var(--faint);
     --other: #38444f;
     --text: #0a1017;
     --text-soft: #18212b;
@@ -417,6 +425,7 @@
   :root:not([data-theme="dark"]) {
     --muted: #2e3a47;
     --faint: #38444f;
+    --placeholder: var(--faint);
     --other: #38444f;
     --text: #0a1017;
     --text-soft: #18212b;
@@ -475,7 +484,8 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: var(--accent);
+  border-color: var(--border-focus);
+  box-shadow: none;
 }
 
 /* Keyboard focus ring (not painted on mouse click). */
@@ -496,11 +506,31 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-focus) 16%, transparent);
 }
 
 [tabindex="-1"]:focus-visible {
   box-shadow: none;
+}
+
+/* Forced colors strips box-shadow, so restore a solid outline for keyboard focus. */
+@media (forced-colors: active) {
+  button:focus-visible,
+  [role="tab"]:focus-visible,
+  [role="menuitem"]:focus-visible,
+  [role="option"]:focus-visible,
+  a:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible,
+  .win-controls button:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  [tabindex="-1"]:focus-visible {
+    outline: none;
+  }
 }
 
 button {
@@ -711,30 +741,66 @@ button:disabled {
 .kv {
   width: 100%;
   border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
 }
 
 .kv th {
   text-align: left;
-  font-weight: 500;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
   color: var(--muted);
-  padding: 4px;
-  border-bottom: 1px solid var(--border);
+  /* 9px matches .kv td input's 1px transparent border + 8px padding. */
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--border-muted);
 }
 
 .kv td {
-  padding: 2px 4px;
-  border-bottom: 1px solid var(--border);
+  padding: 0;
+  border-bottom: 1px solid var(--border-muted);
+  vertical-align: middle;
+}
+
+.kv tbody tr {
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.kv tbody tr:hover {
+  background: color-mix(in srgb, var(--bg-soft) 45%, transparent);
+}
+
+.kv:not(.readonly) tbody tr:last-child td {
+  background: color-mix(in srgb, var(--bg-soft) 20%, transparent);
+}
+
+.kv:not(.readonly) tbody tr:last-child:hover td {
+  background: color-mix(in srgb, var(--bg-soft) 35%, transparent);
 }
 
 .kv td input:not([type="checkbox"]) {
   width: 100%;
-  border-color: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
   background: transparent;
   font-family: var(--mono);
+  padding: 6px 8px;
+}
+
+.kv td input:not([type="checkbox"])::placeholder {
+  color: var(--placeholder);
+  opacity: 1;
+  font-weight: 400;
 }
 
 .kv td input:not([type="checkbox"]):focus {
-  border-color: var(--accent);
+  background: var(--bg-input);
+  border-color: var(--border-focus);
+  box-shadow: none;
+}
+
+.kv td input:not([type="checkbox"]):focus-visible {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-focus) 20%, transparent);
 }
 
 .kv tr.disabled input:not([type="checkbox"]) {
@@ -749,8 +815,28 @@ button:disabled {
   width: 28px;
 }
 
+.kv td.kv-check,
+.kv td.kv-del {
+  text-align: center;
+  padding: 0 4px;
+}
+
+.kv:not(.readonly):not(:has(tbody input[type="checkbox"])) .kv-check,
+.kv:not(.readonly):not(:has(tbody input[type="checkbox"])) .kv-del {
+  display: none;
+}
+
+.kv:not(.readonly):not(:has(tbody input[type="checkbox"])) th:nth-child(2) {
+  padding-left: 4px;
+}
+
+.kv:not(.readonly):not(:has(tbody input[type="checkbox"])) td:nth-child(2) input:not([type="checkbox"]) {
+  padding-left: 3px;
+}
+
 .kv.readonly td {
   font-family: var(--mono);
+  font-size: var(--fs-sm);
   padding: 4px;
   word-break: break-all;
 }
@@ -761,14 +847,45 @@ button:disabled {
 }
 
 .icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
   color: var(--muted);
   font-size: var(--fs-lg);
   line-height: 1;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .icon-btn:hover {
+  .icon-btn:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--bg-hover);
+  }
+
+  td.kv-del .icon-btn:hover:not(:disabled),
+  td.col-remove .icon-btn:hover:not(:disabled),
+  .icon-btn.flow-value-remove:hover:not(:disabled),
+  .icon-btn[aria-label^="Remove"]:hover:not(:disabled) {
     color: var(--bad);
+    background: var(--bad-subtle);
+  }
+}
+
+.icon-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-btn:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .icon-btn:hover:not(:disabled) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
   }
 }
 
@@ -1101,8 +1218,8 @@ table.results tr.selected {
 }
 
 .runs button.active {
-  background: var(--bg-input);
-  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 
 .run-name {
@@ -1375,8 +1492,8 @@ button.chip.active {
 }
 
 .saved .active {
-  background: var(--bg-input);
-  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 
 .history .saved-delete {
@@ -1430,6 +1547,12 @@ button.chip.active {
   font-size: var(--fs-lg);
 }
 
+.modal-head .icon-btn {
+  width: calc(28px * var(--ui-scale));
+  height: calc(28px * var(--ui-scale));
+  padding: 0;
+}
+
 .env-layout {
   flex: 1;
   min-height: 0;
@@ -1453,8 +1576,8 @@ button.chip.active {
 }
 
 .env-list button.active {
-  background: var(--bg-soft);
-  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--border-muted);
 }
 
 .env-list .link-btn {
@@ -1477,7 +1600,7 @@ button.chip.active {
 }
 
 /* ===================================================================
-   GitHub dark polish. Visual only: these rules restyle existing
+   Crisp desktop polish. Visual only: these rules restyle existing
    elements and do not change layout behavior.
    =================================================================== */
 
@@ -1503,18 +1626,25 @@ select option {
 }
 
 /* Scrollbars */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll-thumb) transparent;
+/* Keep standard scrollbar-width out of Chromium so custom ::-webkit-scrollbar pills render without OS arrows. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
 }
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--scroll-thumb);
+  background: color-mix(in srgb, var(--scroll-thumb) 75%, transparent);
   border-radius: var(--r-pill);
   border: 2px solid transparent;
   background-clip: padding-box;
@@ -1540,39 +1670,47 @@ textarea {
 
 input::placeholder,
 textarea::placeholder {
-  color: var(--faint);
+  color: var(--placeholder);
+  opacity: 1;
 }
 
 input:focus,
 select:focus,
 textarea:focus {
   border-color: var(--border-focus);
-  box-shadow: inset 0 0 0 1px var(--border-focus);
+  box-shadow: none;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-focus) 16%, transparent);
 }
 
 input[type="radio"] {
   accent-color: var(--accent);
 }
 
-/* Checkboxes: a soft accent tint with an accent border and check when on, and a dash when only some are. */
+/* Checkboxes: crisp 14x14px neutral fill with a contrasting check when on, and a dash when only some are. */
 input[type="checkbox"] {
   -webkit-appearance: none;
   appearance: none;
   position: relative;
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  background: var(--bg-input);
-  border: 1.5px solid var(--faint, var(--muted));
-  border-radius: 4px;
+  background: transparent;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 3.5px;
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s;
 }
 
-input[type="checkbox"]:hover:not(:disabled) {
+input[type="checkbox"]:not(:checked):not(:indeterminate):hover:not(:disabled) {
   border-color: var(--muted);
 }
 
@@ -1581,11 +1719,11 @@ input[type="checkbox"]::after {
   position: absolute;
   left: 50%;
   top: 45%;
-  width: 4px;
-  height: 8px;
+  width: 3.5px;
+  height: 7px;
   box-sizing: border-box;
-  border: solid var(--accent-fg);
-  border-width: 0 2px 2px 0;
+  border: solid var(--text-on-accent);
+  border-width: 0 1.75px 1.75px 0;
   opacity: 0;
   transform: translate(-50%, -50%) rotate(45deg) scale(0.6);
   transition:
@@ -1595,8 +1733,8 @@ input[type="checkbox"]::after {
 
 input[type="checkbox"]:checked,
 input[type="checkbox"]:indeterminate {
-  background: color-mix(in srgb, var(--accent-fg) 16%, var(--bg-input));
-  border-color: var(--accent-fg);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 input[type="checkbox"]:checked::after {
@@ -1608,9 +1746,9 @@ input[type="checkbox"]:indeterminate::after {
   opacity: 1;
   left: 50%;
   top: 50%;
-  width: 8px;
+  width: 7px;
   height: 0;
-  border-width: 0 0 2px 0;
+  border-width: 0 0 1.75px 0;
   transform: translate(-50%, -50%);
 }
 
@@ -1636,8 +1774,32 @@ input[type="checkbox"]:disabled {
   }
 }
 
+@media (forced-colors: active) {
+  input[type="checkbox"] {
+    appearance: auto;
+    accent-color: Highlight;
+  }
+
+  input[type="checkbox"]::after {
+    display: none;
+  }
+
+  input[type="checkbox"]:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
 select {
   cursor: pointer;
+}
+
+select:disabled {
+  opacity: 1;
+  color: var(--faint);
+  background-color: var(--bg-soft);
+  border-color: var(--border-muted);
+  cursor: default;
 }
 
 /* Buttons */
@@ -1646,9 +1808,10 @@ select {
   background: var(--btn-bg);
   border: 1px solid var(--btn-border);
   border-radius: var(--r-sm);
+  box-shadow: 0 1px 0 var(--shadow-xs);
   color: var(--text);
   font-weight: 500;
-  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1657,6 +1820,11 @@ select {
     background: var(--btn-hover);
     border-color: var(--border-hover);
   }
+}
+
+.secondary:active:not(:disabled),
+.primary-outline:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .primary-outline {
@@ -1675,15 +1843,37 @@ select {
 
 .send {
   background: var(--primary);
-  border: 1px solid var(--btn-border);
+  border: 1px solid var(--primary-border);
   border-radius: var(--r-sm);
+  box-shadow: 0 1px 2px var(--shadow-xs), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   color: var(--text-on-accent);
-  transition: background-color var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .send:hover:not(:disabled) {
     background: var(--primary-hover);
+    box-shadow: 0 1px 3px var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  }
+}
+
+.send:active:not(:disabled) {
+  transform: scale(0.97);
+  box-shadow: 0 0 0 var(--shadow-xs), inset 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+
+.send:disabled {
+  background: var(--bg-soft);
+  color: var(--faint);
+  border-color: var(--border);
+  box-shadow: none;
+  opacity: 1;
+}
+
+@media (forced-colors: active) {
+  .send:disabled {
+    border: 1px solid GrayText;
+    color: GrayText;
   }
 }
 
@@ -1705,6 +1895,7 @@ select {
 
 .icon-btn {
   border-radius: var(--r-sm);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 
 /* Sidebar */
@@ -1730,7 +1921,7 @@ select {
 .runs button.active,
 .saved .active {
   background: var(--bg-hover);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 
 /* Workspace */
@@ -1792,28 +1983,6 @@ textarea {
   color: var(--text);
   font-weight: 600;
   border-bottom-color: var(--tab-underline);
-}
-
-/* Key/value tables */
-.kv th {
-  border-bottom-color: var(--border);
-  font-size: var(--fs-sm);
-}
-
-.kv td {
-  border-bottom-color: var(--border-muted);
-}
-
-.kv tbody tr:hover {
-  background: var(--bg-hover);
-}
-
-.kv td input:not([type="checkbox"]):focus {
-  background: var(--bg-input);
-}
-
-.kv.readonly td {
-  font-size: var(--fs-sm);
 }
 
 /* Code views and editors */
@@ -1914,7 +2083,7 @@ textarea {
 }
 
 .response-meta .status.ok {
-  background: color-mix(in srgb, var(--primary-hover) 15%, transparent);
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
 }
 
 .response-meta .status.bad {
@@ -1942,7 +2111,7 @@ textarea {
 }
 
 .chip.ok {
-  background: color-mix(in srgb, var(--primary-hover) 15%, transparent);
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
   border-color: color-mix(in srgb, var(--ok) 40%, transparent);
   color: var(--ok);
 }
@@ -1970,7 +2139,7 @@ button.chip.active {
 }
 
 .pill.ok {
-  background: var(--primary);
+  background: var(--ok);
 }
 
 .pill.bad {
@@ -2056,9 +2225,9 @@ table.results tr.selected {
 
 .modal {
   background: var(--bg-overlay);
-  border-color: var(--border);
+  border-color: transparent;
   border-radius: var(--r-lg);
-  box-shadow: 0 0 0 1px var(--border), 0 16px 32px var(--shadow-lg);
+  box-shadow: 0 0 0 1px var(--border), 0 8px 24px var(--shadow-md), 0 24px 48px var(--shadow-lg);
 }
 
 .modal-head {
@@ -2080,7 +2249,7 @@ table.results tr.selected {
 
 .env-list button.active {
   background: var(--bg-hover);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 0 0 0 1px var(--border-muted);
 }
 
 /* Status colors for method labels in selects */
@@ -2128,7 +2297,7 @@ select {
 
 .tree-row.active {
   background: var(--bg-hover);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 
 .tree-main {
@@ -2266,9 +2435,9 @@ select {
   z-index: 20;
   min-width: 160px;
   background: var(--bg-overlay);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  box-shadow: 0 8px 24px var(--shadow-lg);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  box-shadow: 0 0 0 1px var(--border), 0 4px 12px var(--shadow-sm), 0 12px 28px var(--shadow-pop);
   padding: 4px;
   display: flex;
   flex-direction: column;

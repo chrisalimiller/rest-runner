@@ -1,19 +1,164 @@
 /* Environments dialog. Shared pieces (layout, pills, banners, table, segmented, reveal) live in dlg.css. */
 
-/* Grow with the window so many variable rows show; the body scrolls if the window is short. */
+/* Poised dialog height that hugs short variable lists and scrolls internally when long. */
 .modal.dlg-modal.envdlg {
-  height: min(900px, 88vh);
-  max-height: 88vh;
+  height: auto;
+  min-height: min(440px, 84vh);
+  max-height: min(640px, 84vh);
 }
 
-/* The table always keeps room for a few rows, even with a banner above it. */
-.envdlg .dlg-scroll {
-  min-height: 168px;
-}
-
+/* Shrink-wrap short variable lists so no empty void sits inside the table; cap and scroll when long. */
 .envdlg .dlg-section.grow {
-  flex-shrink: 0;
-  min-height: 300px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.envdlg .dlg-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  background: color-mix(in srgb, var(--bg-inset) 45%, transparent);
+  border: 1px solid var(--border-muted);
+  border-radius: var(--r-md);
+}
+
+.envdlg .dlg-section > p.dlg-hint {
+  margin: 0;
+}
+
+/* Calm secondary controls so Done reads clearly as the primary dismissal action. */
+.envdlg .dlg-head-actions .secondary {
+  background: transparent;
+  border-color: var(--border-muted);
+  box-shadow: none;
+  color: var(--text-soft);
+}
+
+.envdlg .dlg-side-foot {
+  margin-top: 4px;
+  justify-content: flex-start;
+  padding: 8px 10px 6px;
+  border-color: transparent;
+  border-top: 1px solid var(--border-muted);
+  border-radius: 0 0 var(--r-sm) var(--r-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-soft);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .envdlg .dlg-head-actions .secondary:hover:not(:disabled) {
+    background: var(--bg-hover);
+    border-color: var(--border);
+    color: var(--text);
+  }
+
+  .envdlg .dlg-side-foot:hover:not(:disabled) {
+    background: var(--bg-hover);
+    border-color: transparent;
+    color: var(--text);
+  }
+}
+
+.envdlg .dlg-foot .secondary {
+  background: var(--btn-hover);
+  border-color: var(--border-strong);
+  color: var(--text);
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .envdlg .dlg-foot .secondary:hover:not(:disabled) {
+    background: var(--bg-hover);
+    border-color: var(--border-hover);
+  }
+}
+
+.envdlg-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-right: -8px;
+}
+
+.envdlg .envdlg-action {
+  height: calc(26px * var(--ui-scale));
+  padding: 0 8px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.envdlg .envdlg-action.danger {
+  color: color-mix(in srgb, var(--bad) 75%, var(--muted));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .envdlg .envdlg-action:hover:not(:disabled) {
+    background: var(--bg-hover);
+    border-color: transparent;
+    color: var(--text);
+  }
+
+  .envdlg .envdlg-action.danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--bad) 12%, transparent);
+    border-color: transparent;
+    color: var(--bad);
+  }
+}
+
+/* Align Production environment checkbox to the 82px control datum (72px label + 10px gap). */
+.envdlg .dlg-check {
+  padding-left: 82px;
+}
+
+@media (max-height: 680px) {
+  .modal.dlg-modal.envdlg {
+    height: auto;
+    min-height: min(440px, 91vh);
+    max-height: min(640px, 91vh);
+  }
+
+  .envdlg .dlg-head {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .envdlg .dlg-foot {
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+
+  .envdlg .dlg-main {
+    padding: 10px 16px;
+    gap: 8px;
+  }
+
+  .envdlg .dlg-section {
+    gap: 5px;
+  }
+
+  .envdlg .dlg-section + .dlg-section {
+    padding-top: 8px;
+  }
+
+  .envdlg .envdlg-colour {
+    row-gap: 5px;
+  }
+
+  .envdlg .dlg-table th {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .envdlg .envdlg-vars td {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
 }
 
 .envdlg-suggest {
@@ -44,18 +189,32 @@
 }
 
 .envdlg-colour {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 9px;
+}
+
+.envdlg-colour > .dlg-field-label {
+  width: auto;
+}
+
+.envdlg-colour > .dlg-hint {
+  grid-column: 2;
 }
 
 .envdlg-swatches {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding: 3px 0 3px 3px;
 }
 
 .envdlg-swatches .env-swatch:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+  outline: 2px solid var(--accent-fg);
+  outline-offset: 2px;
+  box-shadow: none;
 }
 
 .envdlg-name-cell {
@@ -65,14 +224,81 @@
   min-width: 0;
 }
 
-.envdlg-name-cell input[type="checkbox"] {
-  flex: none;
+/* Keep the trailing empty row's input aligned with rows that show a checkbox. */
+.envdlg-name-cell:not(:has(input[type="checkbox"])) {
+  padding-left: 20px;
+}
+
+/* Optical datum alignment: Variable header snaps to checkbox (14px) + gap (6px) + td (6px) + input border/pad (9px);
+   Value header snaps to td (6px) + input border/pad (9px). */
+.envdlg-vars th:first-child {
+  padding-left: 35px;
+}
+
+.envdlg-vars th:nth-child(2) {
+  padding-left: 15px;
+}
+
+.envdlg-vars th.col-secret,
+.envdlg-vars th.col-show {
+  padding-left: 6px;
+  padding-right: 6px;
+  text-align: center;
 }
 
 .envdlg-name-cell input:not([type="checkbox"]) {
   flex: 1;
   min-width: 0;
   font-family: var(--mono);
+}
+
+.envdlg-vars td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.envdlg-vars tbody tr:last-child td,
+.envdlg-matrix tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.envdlg-vars tbody tr:not(.envdlg-dup-row):hover td {
+  background: color-mix(in srgb, var(--bg-hover) 24%, transparent);
+}
+
+.envdlg-vars input:not([type="checkbox"]) {
+  font-family: var(--mono);
+  font-weight: 400;
+}
+
+.envdlg-vars input:not([type="checkbox"]):not(.envdlg-dup) {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.envdlg-vars input:not([type="checkbox"]):not(.envdlg-dup)::placeholder {
+  color: var(--placeholder);
+  opacity: 1;
+}
+
+.envdlg-vars input:not([type="checkbox"]):not(.envdlg-dup):hover:not(:focus) {
+  background: var(--bg-soft);
+  border-color: var(--border);
+}
+
+.envdlg-vars input:not([type="checkbox"]):not(.envdlg-dup):focus {
+  background: var(--bg-input);
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-focus) 14%, transparent);
+}
+
+.envdlg-vars input:not([type="checkbox"]):not(.envdlg-dup):focus-visible {
+  outline: none;
+  background: var(--bg-input);
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-focus) 16%, transparent);
 }
 
 .envdlg-vars tr.disabled input:not([type="checkbox"]) {
@@ -152,6 +378,7 @@
   font-weight: 600;
   text-align: left;
   cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
 }
 
 .dlg-th-btn:hover {

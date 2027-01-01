@@ -81,7 +81,8 @@ function IdleTabs() {
 export function ResponsePane({ outcome, sending, onCancel, runEnvironment, currentEnvironment, isSample = false, sampleLabel, errorHint, scripts, scriptVars, bodyNote, earlier }: Props) {
   const [chosenTab, setTab] = useState<Tab>("body");
   const tabStrip = useRef<HTMLDivElement>(null);
-  useSlidingUnderline(tabStrip, chosenTab);
+  const underlineKey = sending ? "sending" : !outcome ? "idle" : chosenTab;
+  useSlidingUnderline(tabStrip, underlineKey);
   const onTabKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)')];
     const i = tabs.indexOf(document.activeElement as HTMLButtonElement);
@@ -165,18 +166,22 @@ export function ResponsePane({ outcome, sending, onCancel, runEnvironment, curre
     return (
       <section className="response">
         <>
-        <Band>
-          <span className="field-main">
-            <span className="field-note muted">No response yet</span>
-          </span>
-          {earlier}
-        </Band>
-        <IdleTabs />
+        {earlier && (
+          <>
+            <Band>
+              <span className="field-main">
+                <span className="field-note muted" aria-hidden="true" />
+              </span>
+              {earlier}
+            </Band>
+            <IdleTabs />
+          </>
+        )}
         <div className="response-body state">
           <RunnerMark className="state-icon" />
           <p className="state-title">No response yet</p>
           <p className="muted small">
-            Press Send or {MOD_KEY} + Enter to see the response here.{earlier ? " Earlier sends of this request are in the list above." : ""}
+            Press Send or <kbd>{MOD_KEY}+Enter</kbd> to see the response here.{earlier ? " Earlier sends of this request are in the list above." : ""}
           </p>
         </div>
         </>

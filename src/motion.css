@@ -18,7 +18,8 @@
 .page-tab {
   transition:
     background-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
+    color var(--dur-fast) var(--ease-out),
+    transform 140ms var(--ease-out);
 }
 
 .page-tab::after {
@@ -33,7 +34,8 @@
   transition:
     width var(--dur-slow) var(--ease-out),
     background-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
+    color var(--dur-fast) var(--ease-out),
+    transform 140ms var(--ease-out);
 }
 
 .sb-sidebar.docked.on {
@@ -188,11 +190,11 @@
     background-color var(--dur-base) var(--ease-out),
     color var(--dur-base) var(--ease-out),
     box-shadow var(--dur-base) var(--ease-out),
-    transform 60ms var(--ease-out);
+    transform 140ms var(--ease-out);
 }
 
 .url-row .send:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 /* ---------- Tabs ---------- */

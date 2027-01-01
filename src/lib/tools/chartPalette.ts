@@ -5,13 +5,13 @@
  */
 
 export const CHART_PALETTE = {
-  /** On the dark block background (#161b22). */
+  /** On the dark block background (#171a21). */
   dark: ["#58a6ff", "#ffa657", "#3fb950", "#bc8cff", "#f778ba", "#e3b341"],
-  /** On the light "Mist" block background (#f2f5f8). */
+  /** On the light "Mist" block background (#f3f5f8). */
   light: ["#1f5fd0", "#a85200", "#176a30", "#6f3fc9", "#b0286f", "#8a6a00"],
 } as const;
 
-export const CHART_SURFACE = { dark: "#161b22", light: "#f2f5f8" } as const;
+export const CHART_SURFACE = { dark: "#171a21", light: "#f3f5f8" } as const;
 
 function channel(v: number): number {
   const s = v / 255;
