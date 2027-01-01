@@ -521,22 +521,85 @@ describe("rerun.ts", () => {
 
 describe("export.ts", () => {
   const env = { environmentId: "env-sample", environmentName: "Sample", values: {} };
+  const secret = "export-mask-secret-9481";
 
-  it("builds exports for every kind and masks secrets", async () => {
+  const withFlowCapture = (saved: SavedRun): SavedRun => {
+    const loopStep: FlowStep = {
+      index: 2,
+      nodeId: "loop1",
+      nodeType: "loop",
+      label: "Loop people",
+      status: "done",
+      startedAt: T1,
+      durationMs: 30,
+      varsBefore: {},
+      varsAfter: {},
+      notes: [],
+      capture: { columns: [{ ruleId: "cap1", label: "Token", path: "$.token" }] },
+      rowOutcomes: [{ row: 0, result: "passed", durationMs: 30, captures: [{ status: "ok", value: secret }] }],
+    };
+    return { ...saved, items: [...saved.items, loopStep] };
+  };
+
+  it("builds exports for every kind and masks secrets present in each fixture", async () => {
     const lib = emptyLib();
-    const secrets = ["top-secret-token"];
-    for (const saved of [
-      makeSend("s1", 200, T1, env),
-      makeCsv("c1", false, T1, env),
-      makeSuiteRun("t1", false, T1, env),
-      makeFlowRun("f1", false, T1, env),
-      makeLookupRun("l1", false, T1, env),
-    ]) {
-      const opts = buildRunExports(saved, lib, secrets);
-      expect(opts.length).toBeGreaterThan(0);
-      const first = await opts[0].run();
-      expect(first.content.length).toBeGreaterThan(0);
-      expect(first.content).not.toContain(secrets[0]);
+    const sendBase = makeSend("s1", 200, T1, env);
+    if (sendBase.head.kind !== "send") throw new Error("expected send");
+    const send: SavedRun = {
+      ...sendBase,
+      head: {
+        kind: "send",
+        entry: {
+          ...sendBase.head.entry,
+          def: { ...sendBase.head.entry.def, headers: [{ id: "h1", key: "X-Custom-Token", value: secret, enabled: true }] },
+          response: { ...sendBase.head.entry.response!, body: `{"echo":"${secret}"}` },
+        },
+      },
+    };
+
+    const csvBase = makeCsv("c1", false, T1, env);
+    const csvItems = (csvBase.items as RunEntry[]).map((e, i) =>
+      i === 0 ? { ...e, vars: { ...e.vars, apiKey: secret }, outcome: okOutcome("https://api.test/people/1", 200, `{"echo":"${secret}"}`) } : e,
+    );
+    const csv: SavedRun = { ...csvBase, items: csvItems };
+
+    const suiteBase = makeSuiteRun("t1", false, T1, env);
+    const suiteItems = (suiteBase.items as CaseResult[]).map((r) => ({ ...r, outcome: okOutcome("https://api.test/people", 200, `{"echo":"${secret}"}`, 42) }));
+    const suite: SavedRun = { ...suiteBase, items: suiteItems };
+
+    const flowBase = makeFlowRun("f1", false, T1, env);
+    const flowItems = (flowBase.items as FlowStep[]).map((s) => (s.index === 1 ? { ...s, notes: [`echo ${secret}`], varsAfter: { id: "7", tok: secret } } : s));
+    const flow = withFlowCapture({ ...flowBase, items: flowItems });
+
+    const lookupBase = makeLookupRun("l1", false, T1, env);
+    const lookupItems = (lookupBase.items as CallResult[]).map((c) => ({ ...c, response: { ...c.response!, body: `{"name":"${secret}"}` } }));
+    const lookup: SavedRun = { ...lookupBase, items: lookupItems };
+    const lookupTool = lookupBase.head.kind === "lookup" ? lookupBase.head.tool : undefined;
+    const lookupLib: LibraryState = lookupTool ? { ...lib, tools: [lookupTool] } : lib;
+
+    const expectedOptions: Record<string, string[]> = {
+      send: ["send-curl-bash", "send-curl-cmd", "send-body", "send-copy-curl"],
+      csv: ["csv-html", "csv-csv"],
+      suite: ["suite-html", "suite-csv"],
+      flow: ["flow-html", "flow-csv", "flow-captures"],
+      lookup: ["lookup-html"],
+    };
+
+    for (const saved of [send, csv, suite, flow, lookup]) {
+      const targetLib = saved.head.kind === "lookup" ? lookupLib : lib;
+      const maskedOpts = buildRunExports(saved, targetLib, [secret]);
+      const unmaskedOpts = buildRunExports(saved, targetLib, []);
+      expect(maskedOpts.map((o) => o.id)).toEqual(expectedOptions[saved.head.kind]);
+      for (let i = 0; i < maskedOpts.length; i++) {
+        const option = maskedOpts[i];
+        expect(option.disabled).toBeFalsy();
+        const unmasked = await unmaskedOpts[i].run();
+        expect(unmasked.content, `${option.id} fixture must contain the secret before masking`).toContain(secret);
+        const masked = await option.run();
+        expect(masked.content.length).toBeGreaterThan(0);
+        expect(masked.content, `${option.id} must not leak the secret`).not.toContain(secret);
+        expect(masked.content, `${option.id} must show SECRET_MASK`).toContain(SECRET_MASK);
+      }
     }
   });
 });
@@ -570,8 +633,27 @@ describe("runCompare.ts generalized compareAnyRuns", () => {
     expect(extractCompareItems(base).map((i) => i.key)).toEqual(["call1:0", "call1:1"]);
   });
 
-  it("never reports SECRET_MASK as a leaked secret when comparing", () => {
-    expect(SECRET_MASK.length).toBeGreaterThan(0);
+  it("compares masked runs without treating matching SECRET_MASK values as changes and still detects regressions", () => {
+    const base = makeCsv("a", false, T0, env);
+    const curSame = makeCsv("b", false, T1, env);
+    const maskItems = (items: RunItem[]) =>
+      (items as RunEntry[]).map((e) => ({
+        ...e,
+        vars: { ...e.vars, apiKey: SECRET_MASK },
+        outcome: e.outcome.ok ? { ...e.outcome, response: { ...e.outcome.response, body: `{"token":"${SECRET_MASK}"}` } } : e.outcome,
+      }));
+    const sameDiff = compareAnyRuns({ ...base, items: maskItems(base.items) }, { ...curSame, items: maskItems(curSame.items) });
+    expect(sameDiff.compared).toBe(2);
+    expect(sameDiff.unchanged).toBe(2);
+    expect(sameDiff.changes).toEqual([]);
+    expect(sameDiff.counts).toEqual({ regressions: 0, fixes: 0, slower: 0, onlyBase: 0, onlyCurrent: 0 });
+    expect(sameDiff.warnings).toEqual([]);
+
+    const curFail = makeCsv("c", true, T1, env);
+    const failDiff = compareAnyRuns({ ...base, items: maskItems(base.items) }, { ...curFail, items: maskItems(curFail.items) });
+    expect(failDiff.changes).toHaveLength(1);
+    expect(failDiff.changes[0]).toMatchObject({ key: "1", baseStatus: "200", currentStatus: "404", regression: true, kind: "regression" });
+    expect(failDiff.counts).toEqual({ regressions: 1, fixes: 0, slower: 0, onlyBase: 0, onlyCurrent: 0 });
   });
 
   it("Point 6: Suite compare keys by caseId and iteration (not caseIndex), keeping setup and teardown separate by phase", () => {
@@ -636,6 +718,22 @@ describe("exporting a send as cURL", () => {
       if (option.disabled) continue;
       const { content } = await option.run();
       expect(content).not.toContain(btoa(`u:${secret}`));
+    }
+  });
+
+  it("masks a plain secret in a cURL export header, not only inside a Basic header", async () => {
+    const secret = "plain-header-secret-7319";
+    const def = {
+      ...newRequest(),
+      url: "https://api.test/a",
+      headers: [{ id: "h1", key: "X-Custom-Auth", value: `Token ${secret}`, enabled: true }],
+    } as RequestDef;
+    const entry = { id: "s", method: "GET", url: def.url, def, status: 200, sentAt: T1 } as HistoryEntry;
+    const saved = storedOf({ kind: "send", entry }, []);
+    for (const id of ["send-curl-bash", "send-curl-cmd", "send-copy-curl"]) {
+      const { content } = await buildRunExports(saved, emptyLib(), [secret]).find((o) => o.id === id)!.run();
+      expect(content, `${id} must not contain plain secret`).not.toContain(secret);
+      expect(content, `${id} must mask plain secret`).toContain(SECRET_MASK);
     }
   });
 });
