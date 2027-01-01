@@ -505,6 +505,16 @@
           "reasoningEffort": "medium"
         }
       }
+    },
+    {
+      "vendor": "google",
+      "target": {
+        "providerInstanceId": "antigravity",
+        "model": "gemini-helium",
+        "options": {
+          "thought_level": "medium"
+        }
+      }
     }
   ],
   "bug-assessment": [
@@ -709,6 +719,16 @@
         "model": "gpt-6.1-terra",
         "options": {
           "reasoningEffort": "medium"
+        }
+      }
+    },
+    {
+      "vendor": "google",
+      "target": {
+        "providerInstanceId": "antigravity",
+        "model": "gemini-helium",
+        "options": {
+          "thought_level": "medium"
         }
       }
     }
