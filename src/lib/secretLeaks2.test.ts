@@ -5,7 +5,7 @@ import { loadCertificates, resetCertificateCache, saveCertificates } from "./cer
 import { certificatesForExport, importCertificates } from "./certificatesFile";
 import { newRequest } from "./defaults";
 import { result } from "./idb";
-import { forgetSecretsForTests, SecretFinder, withEncodedForms } from "./redactStorage";
+import { forgetSecretsForTests, redactRunForStorage, SecretFinder, withEncodedForms } from "./redactStorage";
 import { bytesUnlessText, lossyText } from "./responseBody";
 import { buildRun } from "./run";
 import { csvListings, saveRun } from "./runStore";
@@ -13,7 +13,7 @@ import { csvRecord } from "./runs/record";
 import { addRunColumn, closeRunsForTests, readRun, RunWriter, scrubRuns } from "./runs/runStore";
 import { ALL_STORES, META, PIECES, RUNS, RUNS_DB } from "./runs/trim";
 import { createFakeBackend, initSecretStore, resetSecretStoreForTests, setBackend, setSecrets } from "./secretStore";
-import { maskSecrets, SECRET_MASK } from "./secrets";
+import { BYTES_NOT_KEPT, maskSecrets, SECRET_MASK } from "./secrets";
 import { installFakeIndexedDb } from "./tools/fakeIndexedDbHelper";
 import { getLookup, saveLookup } from "./tools/lookupStore";
 import { toToolSnapshot } from "./tools/snapshot";
@@ -136,6 +136,19 @@ describe("image bytes", () => {
     expect(await dump()).not.toContain(SECRET);
   });
 
+  // Only reading two bytes as one character shows a secret outside Latin-1.
+  it.each(["utf16le", "utf16be"] as const)("are dropped, and no other bytes are kept as text, when they hold a secret outside Latin-1 in %s", async (encoding) => {
+    const value = "made-up-ключ-Q7x9";
+    await desktop({ env: { tok: value } });
+    const text = Buffer.from(value, "utf16le");
+    if (encoding === "utf16be") text.swap16();
+    await saveLookup(lookup("l", image(png([], text))));
+    expect((await kept("l")).bodyBase64).toBeUndefined();
+    const other = redactRunForStorage({ response: image(bytes([0xff, 0xfd], text), "application/octet-stream") }, [value]);
+    expect(other.response).toMatchObject({ body: BYTES_NOT_KEPT });
+    expect(other.response.bodyBase64).toBeUndefined();
+  });
+
   it.each([
     ["a broken file", "image/png", bytes([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], `tEXt ${SECRET}`)],
     ["a kind that is not rebuilt", "image/bmp", bytes("BM", Buffer.from(SECRET, "utf16le"))],
@@ -146,6 +159,17 @@ describe("image bytes", () => {
     expect((await kept("l")).bodyBase64).toBeUndefined();
     setSecrets("env", { tok: SECRET });
     await scrubRuns();
+    expect(await dump()).not.toContain(SECRET);
+  });
+
+  // CSV and suite runs and sends keep the text of an answer, not its bytes.
+  it("are not kept as the text they decode to", async () => {
+    await desktop();
+    for (const type of ["image/png", "application/octet-stream"]) {
+      const response = image(png([chunk("tEXt", Buffer.from(value))]), type);
+      delete response.bodyBase64;
+      await saveRun(csv(type.replace("/", "-"), [{ ...(outcome("x", "") as SendOutcome & { ok: true }), response }]));
+    }
     expect(await dump()).not.toContain(SECRET);
   });
 
@@ -238,9 +262,13 @@ describe("a credential learned after a part of it was masked", () => {
     const expanded = withEncodedForms(all);
     for (const [i, secret] of all.entries()) {
       for (let pad = 0; pad < 20; pad++) {
-        const text = `${".".repeat(pad)}${secret}:${encodeURIComponent(secret)}:${all[(i + pad * 7) % all.length]}`;
-        const found = finder.find(JSON.stringify({ body: text }));
-        expect(maskSecrets(text, found), text).toBe(maskSecrets(text, expanded));
+        // Each way a value can be written, one at a time, so that none is found only because another is there.
+        const forms = [secret, encodeURIComponent(secret.replace(/[\uD800-\uDFFF]/gu, "\uFFFD")), JSON.stringify(secret).slice(1, -1), secret.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;"), secret.replaceAll('"', '""')];
+        for (const form of forms) {
+          const text = `${".".repeat(pad)}${form}:${all[(i + pad * 7) % all.length]}`;
+          const found = finder.find(JSON.stringify({ body: text }));
+          expect(maskSecrets(text, found), text).toBe(maskSecrets(text, expanded));
+        }
       }
     }
   });
