@@ -29,6 +29,7 @@
 | `verification-large-blast-radius` | tester | Use for broad-impact implementations, including verification in a swarm. Apply this route when a change meets the high-blast-radius criteria under Review tiers. |
 | `swarm-edit`, `swarm-verify`, `swarm-research` | implementer, tester, researcher | Choose according to each lane’s scope. |
 | `review`, `no-comments` | reviewer, researcher | Use review for PR review and re-review. Use no-comments for a delegated cleanup review. |
+| `bug-assessment` | reviewer | Assess a repeating bug in its own worktree under Repeating bugs. |
 | `interrogate` | panel (review) | Run each seat in a separate worktree. |
 | `arena-runners`, `eval-candidates` | panel (design) | One seat per candidate. A generation-bound arena may repeat a seat. Eval keeps its own trial and blinding rules. |
 | `arena-judges`, `eval-judges` | panel (review) | Pick one eligible judge from the configured pool in order. |
@@ -46,7 +47,7 @@ Every brief is self-contained, because children get no conversation history. Poi
 7. Wiki pages to read (absolute paths) and the exact inbox filename to write.
 8. For worktree roles: the base commit, an instruction to run `npm ci` first when its checks need npm (a new child worktree has no `node_modules`), and an instruction to report its branch name and head SHA.
 
-**Fresh children by default** (pstack): a fix round, retry, or re-review is a new `delegate_task` with the original brief, later directives, and the prior report and branch. You own every child's work: review the diff yourself before integrating.
+**Fresh children by default** (pstack): a fix round, retry, or re-review is a new `delegate_task` with the original brief, later directives, and the prior report and branch. For repeating bugs, follow the limit under Repeating bugs. You own every child's work: review the diff yourself before integrating.
 
 ### Worktrees and integration
 - T3 `isolation: worktree` starts a child from your current commit, and uncommitted edits don't carry over. Commit before delegating to a worktree role.
@@ -56,11 +57,23 @@ Every brief is self-contained, because children get no conversation history. Poi
 - After the task lands, clean up finished worktrees per the pstack **Worktree cleanup** playbook. Never remove one with uncommitted work without asking me.
 
 ### Review tiers
-- **Every change:** before review, run `no-comments` over the diff and reread it to cut slop (pstack's `deslop` fallback). Then delegate the reviewer, after integration. Findings without a run behind them come back labeled unverified. Unverified findings never block.
+- **Every change:** before review, run `no-comments` over the diff and reread it to cut slop (pstack's `deslop` fallback). Then delegate the reviewer, after integration. Findings without a run behind them come back labeled unverified. Unverified findings do not block on their first appearance; see Repeating bugs for repeats.
 - **Contested design, or high blast radius** (public API, data model or migration, concurrency, security, auth, money, or a change spanning several subsystems): also run pstack `interrogate` with the configured interrogate reviewers, each in its own worktree. Only findings a rerun confirms survive.
 - **Implementation admits several valid shapes:** pstack Feature makes **arena** mandatory. Use the configured arena runners and judge pool. For a large or contested design, **architect** first.
-- Each re-review is a new reviewer delegate that includes the previous findings and your objections.
+- Each re-review is a new reviewer delegate that includes the previous findings and your objections, subject to Repeating bugs.
 - Verdicts are VERIFIED, NOT VERIFIED, or INCONCLUSIVE. Inconclusive is not a pass (**principle-prove-it-works**).
+
+### Repeating bugs
+This rule overrides pstack. A cycle is implementation, verification, and review; a cycle that stops at failed verification still counts. Record the count per task in the decision trail so it survives a session change. If the same or a similar bug remains after cycle 2 (found in cycle 1, with one fix attempt in cycle 2), stop the loop for that bug. A bug is the same or similar if it has the same root cause or user-visible failure, even in another file or code path. When unsure, count it. A repeated unverified reviewer suspicion counts too.
+
+Start a fresh `bug-assessment` reviewer in its own worktree. Pick the first route entry whose vendor wrote none of the fixes. Give the assessor the bug, evidence, and code, but not the fixers' reasoning or opinions. Ask it to reproduce the bug where it can and rate the impact.
+
+- Never rate these medium or below: data loss or corruption; an exposed secret or a production call without asking; a wrong or duplicated request; or a core flow broken with no workaround (sending, CSV runs, suites, flows, lookups, or import).
+- If the impact is medium or below and does not affect primary functionality, add the bug to the backlog and give the user a decision card. If everything else passes, merge with the bug disclosed in the PR. Mark its repro as an expected failure so no check remains failing. Keep nothing from the failed fixes that does not stand on its own.
+- If the impact is above medium, run exactly one more cycle with a different approach based on the assessment. If the bug appears again, stop and ask the user, providing the assessment, both approaches, and why each failed.
+- If the assessor cannot reproduce a suspicion, record it as unverified in the backlog with a decision card. It does not block unless its claimed impact is in the list above; in that case, stop and ask the user.
+
+Save each decision card as `rest-runner/research/bug-YYYY-MM-DD-<slug>.md` in the wiki, link it from the backlog line, and show it in the final report. Include what the user sees, how to reproduce it, severity and why, what was tried, and the recommended next step.
 
 ### Commits and PRs
 - Children commit on their own worktree branches in small, ordered commits. For a bug fix, the failing repro lands before the fix.

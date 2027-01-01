@@ -507,6 +507,38 @@
       }
     }
   ],
+  "bug-assessment": [
+    {
+      "vendor": "anthropic",
+      "target": {
+        "providerInstanceId": "claudeAgent",
+        "model": "claude-opus-5-6",
+        "options": {
+          "effort": "medium"
+        }
+      }
+    },
+    {
+      "vendor": "openai",
+      "target": {
+        "providerInstanceId": "codex",
+        "model": "gpt-6.2-sol",
+        "options": {
+          "reasoningEffort": "medium"
+        }
+      }
+    },
+    {
+      "vendor": "google",
+      "target": {
+        "providerInstanceId": "antigravity",
+        "model": "gemini-4-neon",
+        "options": {
+          "thought_level": "medium"
+        }
+      }
+    }
+  ],
   "no-comments": [
     {
       "vendor": "anthropic",
