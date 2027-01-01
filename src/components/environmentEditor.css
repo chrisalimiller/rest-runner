@@ -291,7 +291,7 @@
 .envdlg-vars input:not([type="checkbox"]):not(.envdlg-dup):focus {
   background: var(--bg-input);
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-focus) 14%, transparent);
+  box-shadow: none;
 }
 
 .envdlg-vars input:not([type="checkbox"]):not(.envdlg-dup):focus-visible {

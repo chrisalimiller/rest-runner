@@ -38,8 +38,10 @@ export function AssertionEditor({ assertions, onChange, results, unit = "case" }
       }),
     );
 
+  const resultFor = (a: Assertion) => (a.enabled ? results?.get(a.id) : undefined);
+
   const lastResult = (a: Assertion) => {
-    const r = a.enabled ? results?.get(a.id) : undefined;
+    const r = resultFor(a);
     if (!r) return <span className="muted assertion-dash">—</span>;
     return (
       <span className={r.passed ? "tone-ok" : "tone-bad"} title={r.actual}>
@@ -108,7 +110,7 @@ export function AssertionEditor({ assertions, onChange, results, unit = "case" }
                 ) : (
                   <span className="muted small assertion-dash">—</span>
                 )}
-                {results && <div className="last-result-inline small">{lastResult(a)}</div>}
+                {resultFor(a) && <div className="last-result-inline small">{lastResult(a)}</div>}
               </td>
               {results && <td className="last-result" data-label="Last result">{lastResult(a)}</td>}
               <td className="kv-del">

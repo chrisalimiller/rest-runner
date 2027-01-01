@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type HTMLAttributes, type KeyboardE
 import { useExitTransition } from "./useExitTransition";
 import "./popoversMotion.css";
 import { moveIndex, typeAheadIndex } from "../lib/listbox";
-import { CheckIcon } from "./shell/Icons";
+import { CheckIcon, ChevronDownIcon } from "./shell/Icons";
 
 type Props<T extends string> = {
   value: T;
@@ -104,21 +104,7 @@ export function MethodSelect<T extends string>({ value, options, onChange, class
         onKeyDown={onKeyDown}
       >
         <span>{value}</span>
-        <svg
-          className="method-caret"
-          width={12}
-          height={12}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          data-icon=""
-          aria-hidden="true"
-        >
-          <path d="M6 9l6 6 6-6" />
-        </svg>
+        <ChevronDownIcon size={12} className="method-caret" />
       </button>
       {open && (
         <MethodList id={`${id}-list`} role="listbox" className="method-list rr-pop rr-pop-tl" aria-label={rest["aria-label"]}>

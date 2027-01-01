@@ -257,7 +257,7 @@ ol.cases li.active .case-actions {
 
 /* Assertions */
 .assertions p {
-  margin: 0 0 6px;
+  margin: 8px 0 6px;
 }
 
 .assertion-table td {

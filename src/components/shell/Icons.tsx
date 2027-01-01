@@ -42,9 +42,9 @@ export function SearchIcon({ size = 14 }: IconProps) {
   );
 }
 
-export function ChevronDownIcon({ size = 12 }: IconProps) {
+export function ChevronDownIcon({ size = 12, className }: IconProps) {
   return (
-    <svg {...base(size)} strokeWidth={2}>
+    <svg {...base(size)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className}>
       <path d="M6 9l6 6 6-6" />
     </svg>
   );
@@ -245,6 +245,15 @@ export function SidebarIcon({ size = 16 }: IconProps) {
     <svg {...base(size)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
       <path d="M9.5 4.5v15" />
+    </svg>
+  );
+}
+
+export function TerminalIcon({ size = 16, className, label }: IconProps) {
+  return (
+    <svg {...base(size, label)} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <path d="M7.5 9.5l3 2.5-3 2.5M12.5 14.5h4" />
     </svg>
   );
 }

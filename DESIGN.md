@@ -1,20 +1,21 @@
 ---
 name: REST Runner
-description: A quiet, precision-engineered desktop API workbench — obsidian dark default with a crisp cool-slate light twin.
+description: A quiet, precision-engineered desktop API workbench — GitHub Dark default with a crisp cool-slate light twin.
 colors:
-  bg: "#111318"
-  bg-soft: "#171a21"
-  bg-inset: "#0a0c10"
-  bg-input: "#0d1015"
-  bg-overlay: "#181b22"
-  bg-hover: "#1f232c"
-  border: "#262a33"
-  border-muted: "#1b1e26"
-  border-strong: "#363c49"
-  text: "#eceef2"
-  text-soft: "#c4c9d4"
-  muted: "#8b93a1"
-  faint: "#6e7685"
+  bg: "#0d1117"
+  bg-soft: "#161b22"
+  bg-inset: "#010409"
+  bg-input: "#090d13"
+  bg-overlay: "#161b22"
+  bg-hover: "#21262d"
+  border: "#30363d"
+  border-muted: "#21262d"
+  border-strong: "#484f58"
+  text: "#e6edf3"
+  text-soft: "#c9d1d9"
+  muted: "#8b949e"
+  faint: "#7d8590"
+  placeholder: "#768390"
   accent: "#2f81f7"
   accent-fg: "#4493f8"
   primary: "#238636"
@@ -37,13 +38,14 @@ colors:
   bg-soft-light: "#f3f5f8"
   bg-inset-light: "#eef1f5"
   bg-hover-light: "#e6ebf1"
-  border-light: "#d5dbe3"
-  border-muted-light: "#e3e7ed"
-  border-strong-light: "#bcc4cf"
+  border-light: "#cbd3de"
+  border-muted-light: "#dde2ea"
+  border-strong-light: "#aeb8c6"
   text-light: "#141920"
   text-soft-light: "#2e3744"
   muted-light: "#525d6c"
-  faint-light: "#687382"
+  faint-light: "#5b6675"
+  placeholder-light: "#636c76"
   accent-light: "#1f5fd0"
   accent-fg-light: "#1a53b8"
   primary-light: "#1a7f37"
@@ -81,7 +83,7 @@ REST Runner is an **Operate** desktop tool built for hours of focused API work. 
   - **Brand Purple (`--brand` / `--brand-strong`)** — brand mark, wordmark hyphen, pinned-tab ring, Start/Schedule nodes. Never swapped with `--patch`.
   - **Tab Underline Coral (`--tab-underline`)** — crisp 2px active tab indicator (sliding with `useSlidingUnderline`).
   - **Focus Blue (`--accent` / `--accent-fg`)** — single keyboard focus ring, links, active progress, and text selection.
-- **Two themes from one token set.** Obsidian dark (`:root`) default and crisp white + cool-slate chrome light (`[data-theme="light"]`, mirrored in `prefers-color-scheme: light`). Every secondary/status pair passes WCAG AA (`>= 4.5:1`), and `prefers-contrast: more` raises secondary text to `>= 7:1` (`contrast.test.ts`).
+- **Two themes from one token set.** GitHub Dark (`:root`) default and crisp white + cool-slate chrome light (`[data-theme="light"]`, mirrored in `prefers-color-scheme: light`). Every secondary/status pair passes WCAG AA (`>= 4.5:1`), and `prefers-contrast: more` raises secondary text to `>= 7:1` (`contrast.test.ts`).
 
 ## Typography & Density
 
@@ -94,7 +96,7 @@ REST Runner is an **Operate** desktop tool built for hours of focused API work. 
 
 ## Layout, Elevation & Borders
 
-- **Fixed shell.** Top bar (`44px * --ui-scale`), full-bleed Workspace, bottom Status bar (`30px * --ui-scale`), optional 320px right panel slot. Library tab strip is `38px * --ui-scale`. Inspector panes split cleanly on a `1px` hairline splitter (7px hit target, highlights on hover/focus) with aligned `34px` strip headers and `56px` URL/status bands.
+- **Fixed shell.** Top bar (`44px * --ui-scale`), full-bleed Workspace, bottom Status bar (`40px * --ui-scale`), optional 320px right panel slot. Library tab strip is `38px * --ui-scale`. Inspector panes split cleanly on a `1px` hairline splitter (7px hit target, highlights on hover/focus) with aligned `34px` strip headers and `56px` URL/status bands.
 - **Declare elevation once.**
   - **Resting surfaces:** tonal step or `1px` hairline (`--border-muted`), never a drop shadow.
   - **Floating overlays** (menus, popovers, dialogs, toasts, quick open): soft multi-layer offset shadow (`--shadow-sm/md/pop/lg`) plus a crisp `1px` ring (`--border`).
@@ -117,7 +119,7 @@ REST Runner is an **Operate** desktop tool built for hours of focused API work. 
 
 ## Key Component Rules
 
-- **Top bar & chrome:** Keep controls quiet at rest (subtle tonal fills, minimal borders). Single `BETA` badge beside the wordmark — do not duplicate it inside modal titles.
+- **Top bar & chrome:** Keep controls quiet at rest (subtle tonal fills, minimal borders). Single `BETA` badge beside the wordmark in the top bar; keep the `Settings Beta` and `About REST Runner Beta` headings intact to satisfy the `beta-identity.check.ts` test contract (`verify/checks/beta-identity.check.ts:67`).
 - **Buttons:** Secondary uses subtle tonal fill with translucent hairline (`--btn-border`), lifting smoothly on hover. Guarded production actions use transparent fill + `--guard` outline (or filled env color for request Send) with stable widths so labels never cause layout shift.
 - **Tabs & segmented controls:** Underline tabs animate smoothly with `--tab-underline`. Segmented controls use quiet recessed tracks with a single crisp lifted active pill — never heavy inner grid borders.
 - **Key/value & assertion tables:** Clean horizontal hairlines only, flush column datums (`th` aligns pixel-for-pixel with `td input`), quiet hover rows, no nested rounded frames.
@@ -127,6 +129,6 @@ REST Runner is an **Operate** desktop tool built for hours of focused API work. 
 ## Guardrails
 
 - Do not hard-code hex values in component stylesheets (only token blocks, `theme.ts`, and select caret SVG).
-- Do not break `data-testid`, accessible names, `aria-*` roles, `contrast.test.ts`, or `.unsaved-bar .kbd-hint` opacity rule.
+- Do not break `data-testid`, accessible names, `aria-*` roles, `contrast.test.ts`, the `Settings Beta` heading contract (`verify/checks/beta-identity.check.ts:67`), or `.unsaved-bar .kbd-hint` opacity rule.
 - Do not put white text on dark `--accent` (`#2f81f7` is 3.75:1; use neutral fills or `--accent-fg` for text).
 - Keep the CSS cascade single-source: remove duplicate legacy rules in `src/styles.css` rather than piling on higher-specificity overrides.

@@ -12,7 +12,7 @@ import { Modal } from "../shell/Modal";
 import { RevealButton } from "../shell/RevealButton";
 import { WithPlaceholders } from "./RequestEditor";
 import "./curlImport.css";
-import { ArrowRightIcon, CloseIcon } from "../shell/Icons";
+import { ArrowRightIcon, CloseIcon, TerminalIcon } from "../shell/Icons";
 import { formatDate } from "../../lib/format";
 
 /** What the person chose in the dialog. App turns it into tabs and saved requests. */
@@ -426,10 +426,7 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
               </div>
             ) : (
               <div className="curl-empty">
-                <svg className="curl-empty-icon" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect x="3" y="4" width="18" height="16" rx="2.5" />
-                  <path d="M7.5 9.5l3 2.5-3 2.5M12.5 14.5h4" />
-                </svg>
+                <TerminalIcon size={20} className="curl-empty-icon" />
                 <strong className="curl-empty-title">Request preview</strong>
                 <span className="muted small">Paste a cURL command to inspect the request here.</span>
               </div>

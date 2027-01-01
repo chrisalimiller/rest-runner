@@ -1,4 +1,4 @@
-/* Neutral obsidian dark palette with recessed chrome */
+/* GitHub Dark (Primer) palette */
 :root {
   /* Display density (Settings > General): <html data-density="compact|comfortable"> changes these two
      numbers. --ui-scale multiplies row and control heights, --type-scale the text. Default is 1 and 1,
@@ -12,16 +12,16 @@
   --fs-lg: calc(15px * var(--type-scale));
   --fs-xl: calc(18px * var(--type-scale));
   --fs-display: calc(22px * var(--type-scale));
-  --bg: #111318;
-  --bg-soft: #171a21;
-  --bg-inset: #0a0c10;
-  --bg-input: #0d1015;
-  --bg-overlay: #181b22;
-  --bg-hover: #1f232c;
-  --border: #2d333f;
-  --border-muted: #212630;
-  --text: #eceef2;
-  --muted: #8b93a1;
+  --bg: #0d1117;
+  --bg-soft: #161b22;
+  --bg-inset: #010409;
+  --bg-input: #090d13;
+  --bg-overlay: #161b22;
+  --bg-hover: #21262d;
+  --border: #30363d;
+  --border-muted: #21262d;
+  --text: #e6edf3;
+  --muted: #8b949e;
   --accent: #2f81f7;
   --accent-fg: #4493f8;
   --focus-ring: 0 0 0 2px var(--accent-fg);
@@ -29,8 +29,8 @@
   --accent-subtle: rgba(56, 139, 253, 0.15);
   --accent-text: #ffffff;
   --tab-underline: #f78166;
-  --btn-bg: #1c2028;
-  --btn-hover: #262b36;
+  --btn-bg: #21262d;
+  --btn-hover: #30363d;
   --btn-border: rgba(240, 246, 252, 0.1);
   --primary: #238636;
   --primary-hover: #1f7a33;
@@ -46,21 +46,21 @@
   --put: #58a6ff;
   --patch: #a371f7;
   --delete: #f85149;
-  --other: #8b93a1;
-  --faint: #7d8596;
-  --placeholder: #687285;
-  --border-strong: #404756;
+  --other: #7d8590;
+  --faint: #7d8590;
+  --placeholder: #768390;
+  --border-strong: #484f58;
   --border-focus: #2f81f7;
-  --border-hover: #4c5466;
-  --scroll-thumb: #2b303c;
+  --border-hover: #8b949e;
+  --scroll-thumb: #30363d;
   --text-on-accent: #ffffff;
   --danger-fg: #ffa198;
   --danger-hover: #f85149;
   --node-loop: #db61a2;
   --node-note: #e3b341;
   --node-note-fg: #f2cc60;
-  --edge-muted: #5f6778;
-  --canvas-dot: #222630;
+  --edge-muted: #6e7681;
+  --canvas-dot: #262c36;
   --placeholder-fg: #ffa657;
   --placeholder-bg: rgba(255, 166, 87, 0.12);
   /* Brand: braces, hyphen and accents; solid fills. Keep apart from --patch. */
@@ -93,7 +93,7 @@
   --r-pill: 999px;
   --ok-subtle: rgba(63, 185, 80, 0.15);
   --bad-subtle: rgba(248, 81, 73, 0.15);
-  --text-soft: #c4c9d4;
+  --text-soft: #c9d1d9;
   /* Request tab group labels: tinted background, readable text. Red is left out; it means errors and Prod. */
   --group-purple-bg: rgba(188, 140, 255, 0.12);
   --group-purple-fg: #bc8cff;
@@ -105,7 +105,7 @@
   --group-amber-fg: #d29922;
   --group-pink-bg: rgba(247, 120, 186, 0.12);
   --group-pink-fg: #f778ba;
-  --group-neutral-bg: rgba(139, 147, 161, 0.12);
+  --group-neutral-bg: rgba(139, 148, 158, 0.12);
   --group-neutral-fg: var(--muted);
   --accent-rgb: 56, 139, 253;
   --node-note-bg: rgba(187, 128, 9, 0.16);
@@ -117,17 +117,17 @@
   --shadow-sm: rgba(0, 0, 0, 0.30);
   --shadow-xs: rgba(0, 0, 0, 0.22);
   --shadow-ambient: rgba(0, 0, 0, 0.30);
-  --minimap-mask: rgba(10, 12, 16, 0.62);
+  --minimap-mask: rgba(1, 4, 9, 0.62);
   --selection: rgba(47, 129, 247, 0.35);
   /* Code editor syntax, on --bg-inset. */
   --syn-property: #7ee787;
   --syn-string: #a5d6ff;
   --syn-number: #79c0ff;
-  --syn-punct: #eceef2;
+  --syn-punct: #e6edf3;
   --syn-invalid: #f85149;
   --syn-keyword: #ff7b72;
   --syn-function: #d2a8ff;
-  --syn-comment: #8b93a1;
+  --syn-comment: #8b949e;
   --syn-class: #ffa657;
   --syn-selection: rgba(47, 129, 247, 0.28);
   --syn-bracket-bg: rgba(63, 185, 80, 0.25);
@@ -169,7 +169,7 @@
   --text-soft: #2e3744;
   --muted: #525d6c;
   --faint: #5b6675;
-  --placeholder: #8a94a4;
+  --placeholder: #636c76;
   --accent: #1f5fd0;
   --accent-fg: #1a53b8;
   --accent-rgb: 31, 95, 208;
@@ -283,7 +283,7 @@
     --text-soft: #2e3744;
     --muted: #525d6c;
     --faint: #5b6675;
-  --placeholder: #8a94a4;
+    --placeholder: #636c76;
     --accent: #1f5fd0;
     --accent-fg: #1a53b8;
     --accent-rgb: 31, 95, 208;
@@ -481,13 +481,6 @@ textarea {
   outline: none;
 }
 
-input:focus,
-select:focus,
-textarea:focus {
-  border-color: var(--border-focus);
-  box-shadow: none;
-}
-
 /* Keyboard focus ring (not painted on mouse click). */
 button:focus-visible,
 input:focus-visible,
@@ -501,13 +494,6 @@ a:focus-visible,
 [role="option"]:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
-}
-
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  border-color: var(--border-focus);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-focus) 16%, transparent);
 }
 
 [tabindex="-1"]:focus-visible {
@@ -1217,11 +1203,6 @@ table.results tr.selected {
   gap: 1px;
 }
 
-.runs button.active {
-  background: var(--bg-hover);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-
 .run-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1491,11 +1472,6 @@ button.chip.active {
   min-width: 0;
 }
 
-.saved .active {
-  background: var(--bg-hover);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-
 .history .saved-delete {
   visibility: hidden;
   width: auto;
@@ -1561,7 +1537,8 @@ button.chip.active {
 }
 
 .env-list {
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--border-muted);
+  background: var(--bg);
   padding: 8px;
   display: flex;
   flex-direction: column;
@@ -1573,6 +1550,11 @@ button.chip.active {
   text-align: left;
   padding: 6px 8px;
   border-radius: var(--r-xs);
+  color: var(--text);
+}
+
+.env-list button:hover {
+  background: var(--bg-hover);
 }
 
 .env-list button.active {
@@ -1582,6 +1564,7 @@ button.chip.active {
 
 .env-list .link-btn {
   margin-top: 6px;
+  color: var(--accent-fg);
 }
 
 .env-edit {
@@ -2234,32 +2217,10 @@ table.results tr.selected {
   border-bottom-color: var(--border-muted);
 }
 
-.env-list {
-  border-right-color: var(--border-muted);
-  background: var(--bg);
-}
-
-.env-list button {
-  color: var(--text);
-}
-
-.env-list button:hover {
-  background: var(--bg-hover);
-}
-
-.env-list button.active {
-  background: var(--bg-hover);
-  box-shadow: inset 0 0 0 1px var(--border-muted);
-}
-
 /* Status colors for method labels in selects */
 .method-select option {
   color: var(--text);
   background: var(--bg-soft);
-}
-
-.env-list .link-btn {
-  color: var(--accent-fg);
 }
 
 /* Same dropdown look on macOS and Windows */

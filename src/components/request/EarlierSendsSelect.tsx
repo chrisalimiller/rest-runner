@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { earlierSendLabel, earlierSendTone, sendTooltip, whenLabel, type EarlierSend } from "../../lib/earlierSends";
 import { moveIndex } from "../../lib/listbox";
 import { ExitDiv } from "../ExitDiv";
+import { ChevronDownIcon } from "../shell/Icons";
 import type { HistoryEntry } from "../../lib/types";
 
 interface Props {
@@ -141,21 +142,7 @@ export function EarlierSendsSelect({ items, currentId, envName, history, hasMore
       >
         <i className={`send-dot tone-${dotTone}`} aria-hidden />
         <span>{text}</span>
-        <svg
-          className="earlier-caret"
-          width={12}
-          height={12}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          data-icon=""
-          aria-hidden="true"
-        >
-          <path d="M6 9l6 6 6-6" />
-        </svg>
+        <ChevronDownIcon size={12} className="earlier-caret" />
       </button>
       {open && (
         <ExitDiv id={`${id}-list`} role="listbox" className="earlier-list-popup rr-pop rr-pop-tr" aria-label="Earlier sends of this request">
