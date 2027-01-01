@@ -67,12 +67,26 @@ describe("formatFieldValue", () => {
     expect(formatFieldValue({ a: 1 }, "text")).toBe('{"a":1}');
   });
   it("formats numbers and money with grouping", () => {
-    // Grouped in any locale: something stands between the thousands and the rest.
-    expect(formatFieldValue(1234567.5, "number")).toMatch(/^1\D234\D567[.,]5$/);
-    expect(formatFieldValue("1234567.5", "money")).toMatch(/^1\D234\D567[.,]50$/);
-    expect(formatFieldValue(1.2345678, "number")).toMatch(/^1[.,]234568$/);
-    expect(formatFieldValue(2.346, "money")).toMatch(/^2[.,]35$/);
-    expect(formatFieldValue(3, "money")).toMatch(/^3[.,]00$/);
+    const nf = new Intl.NumberFormat();
+    const parts = nf.formatToParts(1234567.5);
+    const group = parts.find((p) => p.type === "group")?.value ?? "";
+    const decimal = parts.find((p) => p.type === "decimal")?.value ?? ".";
+    const digitMap = new Map(Array.from({ length: 10 }, (_, d) => [nf.format(d), String(d)]));
+    const readNumber = (s: string) => {
+      const mapped = Array.from(s, (ch) => digitMap.get(ch) ?? ch).join("");
+      const [intPart, fracPart, ...rest] = mapped.split(decimal);
+      if (rest.length > 0) return null;
+      return {
+        grouped: group !== "" && intPart.includes(group),
+        int: group === "" ? intPart : intPart.replaceAll(group, ""),
+        frac: fracPart,
+      };
+    };
+    expect(readNumber(formatFieldValue(1234567.5, "number"))).toEqual({ grouped: true, int: "1234567", frac: "5" });
+    expect(readNumber(formatFieldValue("1234567.5", "money"))).toEqual({ grouped: true, int: "1234567", frac: "50" });
+    expect(readNumber(formatFieldValue(1.2345678, "number"))).toEqual({ grouped: false, int: "1", frac: "234568" });
+    expect(readNumber(formatFieldValue(2.346, "money"))).toEqual({ grouped: false, int: "2", frac: "35" });
+    expect(readNumber(formatFieldValue(3, "money"))).toEqual({ grouped: false, int: "3", frac: "00" });
   });
   it("leaves a non-number as it is", () => {
     expect(formatFieldValue("n/a", "number")).toBe("n/a");

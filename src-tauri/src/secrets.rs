@@ -589,11 +589,12 @@ mod tests {
     fn account_scheme() {
         let s = store();
         let long_utf8 = "é".repeat(100);
+        let multi = "x".repeat(CHUNK_BYTES * 3 + 1);
         let cases = [
             ("abc_-9", r#"{"k":"safe"}"#),
             ("X:0", r#"{"k":"colon"}"#),
             ("a%b", r#"{"k":"percent"}"#),
-            ("é", r#"{"k":"utf8"}"#),
+            ("é", multi.as_str()),
             // Reads as the escaped form of another id.
             ("a:b", r#"{"k":"raw"}"#),
             ("a%3Ab", r#"{"k":"escaped"}"#),
@@ -612,11 +613,31 @@ mod tests {
             "secrets:env:abc_-9:0",
             "secrets:env2:X%3A0",
             "secrets:env2:a%25b",
+            "secrets:env2:%C3%A9",
             "secrets:env2:%C3%A9:0",
+            "secrets:env2:%C3%A9:1",
+            "secrets:env2:%C3%A9:2",
+            "secrets:env2:%C3%A9:3",
         ] {
             assert!(stored.iter().any(|k| k == name), "{name}");
         }
         assert!(stored.iter().all(|k| k.len() < 700), "{stored:?}");
+        // Data already stored under the historical names reads back.
+        let hist = store();
+        put(&hist, "secrets:env:abc_-9", "1");
+        put(&hist, "secrets:env:abc_-9:0", r#"{"k":"safe"}"#);
+        put(&hist, "secrets:env2:X%3A0", "1");
+        put(&hist, "secrets:env2:X%3A0:0", r#"{"k":"colon"}"#);
+        put(&hist, "secrets:env2:a%25b", "1");
+        put(&hist, "secrets:env2:a%25b:0", r#"{"k":"percent"}"#);
+        put(&hist, "secrets:env2:%C3%A9", "4");
+        for (n, chunk) in split_chunks(&multi, CHUNK_BYTES).into_iter().enumerate() {
+            put(&hist, &format!("secrets:env2:%C3%A9:{n}"), chunk);
+        }
+        assert_eq!(hist.read_env("abc_-9").unwrap().as_deref(), Some(r#"{"k":"safe"}"#));
+        assert_eq!(hist.read_env("X:0").unwrap().as_deref(), Some(r#"{"k":"colon"}"#));
+        assert_eq!(hist.read_env("a%b").unwrap().as_deref(), Some(r#"{"k":"percent"}"#));
+        assert_eq!(hist.read_env("é").unwrap().as_deref(), Some(multi.as_str()));
         s.delete_env("X:0").unwrap();
         assert_eq!(s.read_env("X:0").unwrap(), None);
         for (id, value) in cases {
