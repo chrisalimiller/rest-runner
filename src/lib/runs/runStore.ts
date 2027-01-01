@@ -1,9 +1,9 @@
 import type { CaptureCell, CaptureRule } from "../capture";
 import { allOrNothing, done, isFull, openDatabase, result } from "../idb";
-import { knownSecrets, redactRunForStorage, rememberSecrets, sentCredentials, usableSecrets, withEncodedForms, withhold } from "../redactStorage";
+import { knownSecrets, redactRunForStorage, rememberSecrets, SecretFinder, sentCredentials, usableSecrets, withEncodedForms, withhold } from "../redactStorage";
 import { withCaptureColumn, type RunEntry } from "../run";
 import { beforeSecretsAreSaved, hydrationEpoch, isHydrated, keychainAnswered, secretChanges, subscribe } from "../secretStore";
-import { holdsSecret, maskSecrets } from "../secrets";
+import { maskSecrets } from "../secrets";
 import type { HistoryEntry, SendOutcome } from "../types";
 import { itemListOf, OWN_STEP, runIdOf, summarize, verdictOf, type RunCut, type KeyedItem, type RunCounts, type RunHead, type RunItem, type RunItems, type RunKind, type RunState, type RunSummary, type StoredListing, type StoredPiece, type StoredRun } from "./record";
 import { ALL_STORES, BY_LIST, BY_MASK, BY_PIN, BY_START, BY_STATE, deleteRunIn, LISTINGS, MASK_VERSION, META, overLimits, pause, PENDING_DELETES, pinned, PIECES, removable, removeCandidates, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB, RUNS_DB_VERSION, upgradeRuns, type Candidate, type RunLimits } from "./trim";
@@ -219,31 +219,29 @@ const decoder = new TextDecoder();
 const encode = (value: unknown) => encoder.encode(JSON.stringify(value));
 const decode = <T,>(piece: StoredPiece) => JSON.parse(decoder.decode(piece.json)) as T;
 
-/** More credentials than this in one run (a token for each row) are looked for only where they were used. */
-const MAX_SHARED_CREDENTIALS = 50;
-
 interface Needles {
   /** The names under which the run's requests send an API key. */
   keyNames: ReadonlySet<string>;
-  /** From the secret store. */
+  /** From the secret store. A request as it was typed has only these masked. */
   known: readonly string[];
-  /** Those, and what this run sent, in the form it was sent. A request as it was typed keeps the latter. */
-  all: readonly string[];
+  /** What this run sent, in the form it was sent. There is one for each row of some runs, so each part is searched for them. */
+  sent: SecretFinder;
 }
 
-function needlesFor(sent: Iterable<string> = [], keyNames: ReadonlySet<string> = new Set()): Needles {
-  const known = withEncodedForms(knownSecrets());
-  return { keyNames, known, all: usableSecrets([...known, ...withEncodedForms([...sent])]) };
+function needlesFor(sent = new SecretFinder(), keyNames: ReadonlySet<string> = new Set()): Needles {
+  return { keyNames, known: withEncodedForms(knownSecrets()), sent };
 }
 
-/** What to mask in one item: the needles, and a credential that it alone sent. */
-function secretsIn(item: unknown, needles: Needles): readonly string[] {
-  const own = sentCredentials(item, new Set(needles.keyNames)).filter((c) => !needles.all.includes(c));
-  return own.length ? usableSecrets([...needles.all, ...withEncodedForms(own)]) : needles.all;
+/** What to mask in one part of a run: every known secret, and every credential of the run that is in it. */
+function secretsFor(part: unknown, needles: Needles): readonly string[] {
+  const found = needles.sent.find(JSON.stringify(part) ?? "");
+  return found.length ? usableSecrets([...needles.known, ...found]) : needles.known;
 }
 
 function maskItem(kind: RunKind, item: RunItem, needles: Needles): RunItem {
-  const secrets = secretsIn(item, needles);
+  // An API key name learned since this item was saved shows credentials in it that were not looked for.
+  needles.sent.add(sentCredentials(item, new Set(needles.keyNames)));
+  const secrets = secretsFor(item, needles);
   if (kind === "csv") {
     const entry = item as RunItems["csv"];
     const { values, withheld } = withhold(entry.vars, secrets, entry.withheld);
@@ -253,7 +251,7 @@ function maskItem(kind: RunKind, item: RunItem, needles: Needles): RunItem {
 }
 
 function maskHead(head: RunHead, needles: Needles): { head: RunHead; definitionMasked: boolean } {
-  const secrets = needles.all;
+  const secrets = secretsFor(head, needles);
   // The request stays as typed, as in the history.
   if (head.kind === "send" && head.entry.inputs) {
     const { values, withheld } = withhold(head.entry.inputs, secrets, head.entry.withheld);
@@ -269,7 +267,8 @@ function maskHead(head: RunHead, needles: Needles): { head: RunHead; definitionM
   return { head: masked, definitionMasked: definition(masked) !== definition(head) };
 }
 
-function maskSummary(summary: RunSummary, secrets: readonly string[]): RunSummary {
+function maskSummary(summary: RunSummary, needles: Needles): RunSummary {
+  const secrets = secretsFor(summary, needles);
   const environment = summary.environment.values ? { ...summary.environment, ...withhold(summary.environment.values, secrets, summary.environment.withheld) } : summary.environment;
   return redactRunForStorage({ ...summary, environment }, secrets);
 }
@@ -322,8 +321,8 @@ interface Append {
   keptFrom?: string;
 }
 
-/** The credentials each running run has sent so far, and the names under which it sends an API key. */
-const sentBy = new Map<string, { used: ReadonlySet<string>; keyNames: ReadonlySet<string> }>();
+/** The credentials each running run has sent so far, the search for them, and the names under which it sends an API key. */
+const sentBy = new Map<string, { used: ReadonlySet<string>; finder: SecretFinder; keyNames: ReadonlySet<string> }>();
 
 /** The only writer of new run data: everything a run stores is masked here. All of it is written, or nothing. */
 export async function appendPieces(append: Append): Promise<void> {
@@ -333,18 +332,20 @@ export async function appendPieces(append: Append): Promise<void> {
   const maskedAt = isHydrated() ? maskVersion() : 0;
   const raw = append.items.map((i) => i.item);
   const id = runIdOf(append.head);
-  const before = sentBy.get(id) ?? { used: new Set<string>(), keyNames: new Set<string>() };
+  const before = sentBy.get(id) ?? { used: new Set<string>(), finder: new SecretFinder(), keyNames: new Set<string>() };
   const keyNames = new Set(before.keyNames);
   const typed = [...sentCredentials(append.head, keyNames), ...(append.credentials ?? [])];
   const used = new Set([...before.used, ...typed, ...sentCredentials(raw, keyNames)]);
-  const shared = used.size <= MAX_SHARED_CREDENTIALS;
-  const needles = needlesFor(shared ? used : typed, keyNames);
+  const added = [...used].filter((c) => !before.used.has(c));
+  const { finder } = before;
+  finder.add(added);
+  const needles = needlesFor(finder, keyNames);
   const { head, definitionMasked } = maskHead(append.head, needles);
   const items = append.items.map(({ key, item }) => ({ key, item: maskItem(append.head.kind, item, needles) }));
   const plain = items.map((i) => i.item);
   const summary = maskSummary(
     { ...summarize(head, plain), ...(append.state ? { state: append.state } : {}), ...(append.counts ? { counts: append.counts } : {}), ...(append.environment ? { environment: append.environment } : {}), ...(definitionMasked ? { definitionMasked } : {}) },
-    needles.all,
+    needles,
   );
   const listings = append.listings(head, plain, summary);
   const keptFrom = append.keptFrom ?? summary.startedAt;
@@ -353,8 +354,7 @@ export async function appendPieces(append: Append): Promise<void> {
   const running = summary.state.at === "running";
   // An earlier piece may show a credential that only this one tells apart. It is masked there before this piece is saved.
   // Only what is new is looked for: searching all of them again in each piece took 11 s in a run with 30 tokens.
-  const added = [...used].filter((c) => !before.used.has(c));
-  if (!append.whole && shared && added.length) await maskRun(db, id, maskedAt, needles, keyNames.size > before.keyNames.size ? "every" : withEncodedForms(added));
+  if (!append.whole && added.length) await maskRun(db, id, maskedAt, needles, keyNames.size > before.keyNames.size ? "every" : added);
 
   const write = async (remove: readonly Candidate[]) => {
     const tx = db.transaction([...ALL_STORES, META], "readwrite");
@@ -374,7 +374,7 @@ export async function appendPieces(append: Append): Promise<void> {
       for (const l of listings) tx.objectStore(LISTINGS).put(l);
       runs.put({
         id,
-        summary: { ...summary, ...(before?.summary.cause ? { cause: maskSecrets(before.summary.cause, needles.all) } : {}) },
+        summary: { ...summary, ...(before?.summary.cause ? { cause: maskSecrets(before.summary.cause, secretsFor(before.summary.cause, needles)) } : {}) },
         startedAt: summary.startedAt,
         bytes: (before ? before.bytes - before.headBytes : 0) + headJson.byteLength + packed.reduce((n, p) => n + p.byteLength, 0),
         headBytes: headJson.byteLength,
@@ -402,7 +402,7 @@ export async function appendPieces(append: Append): Promise<void> {
     }
   }
   if (evicted.length) changed(evicted);
-  if (running) sentBy.set(id, { used, keyNames });
+  if (running) sentBy.set(id, { used, finder, keyNames });
   else {
     sentBy.delete(id);
     void trimRuns().catch(() => {});
@@ -431,8 +431,12 @@ export async function addRunColumn(id: string, rule: CaptureRule, outcomes: Read
     const keyNames = new Set<string>();
     const typed = sentCredentials(head, keyNames);
     const used = new Set([...typed, ...sentCredentials([...outcomes.values()], keyNames)]);
-    const needles = needlesFor(used.size <= MAX_SHARED_CREDENTIALS ? used : typed, keyNames);
-    const widen = (entries: RunEntry[]) => withCaptureColumn({ ...head.run, entries }, rule, outcomes, (outcome) => secretsIn(outcome, needles));
+    const finder = new SecretFinder();
+    finder.add(used);
+    const needles = needlesFor(finder, keyNames);
+    // A cell holds a value as it is read out of the answer's JSON, so that is searched too.
+    const secretsOf = (outcome: SendOutcome) => secretsFor([outcome, outcome.ok ? parsedBody(outcome.response.body) : null], needles);
+    const widen = (entries: RunEntry[]) => withCaptureColumn({ ...head.run, entries }, rule, outcomes, secretsOf);
     const { capture } = widen([]);
     if (capture === head.run.capture) {
       // It has this column, perhaps from before it was taken off the screen.
@@ -448,7 +452,7 @@ export async function addRunColumn(id: string, rule: CaptureRule, outcomes: Read
       pieces.put({ ...piece, json, maskedAt: Math.min(piece.maskedAt, maskedAt) } satisfies StoredPiece);
       return json.byteLength;
     };
-    const headBytes = put(first, { ...head, run: { ...head.run, capture: redactRunForStorage(capture, needles.all) } } satisfies RunHead);
+    const headBytes = put(first, { ...head, run: { ...head.run, capture: redactRunForStorage(capture, secretsFor(capture, needles)) } } satisfies RunHead);
     let bytes = headBytes;
     for (let seq = 1; seq < run.nextSeq; seq++) {
       const piece = await result(pieces.get([id, seq]) as IDBRequest<StoredPiece>);
@@ -463,6 +467,14 @@ export async function addRunColumn(id: string, rule: CaptureRule, outcomes: Read
     throw isFull(e) ? new Error(FULL) : e;
   });
   return cells;
+}
+
+function parsedBody(body: string): unknown {
+  try {
+    return JSON.parse(body);
+  } catch {
+    return null;
+  }
 }
 
 export class RunWriter {
@@ -1020,10 +1032,12 @@ async function scrubOnce(): Promise<number> {
 
 const piecesBefore = (id: string, version: number) => IDBKeyRange.bound([id, 0], [id, Math.max(version, 1)], false, true);
 
-/** Masks the pieces of a run again, one in each transaction: those with an older mask, `every` one except the head, or every one except the head that holds one of the given texts. */
+/** Masks the pieces of a run again, one in each transaction: those with an older mask, `every` one except the head, or every one except the head that holds one of the given credentials. */
 async function maskRun(db: IDBDatabase, id: string, version: number, needles: Needles, which: "older" | "every" | readonly string[] = "older"): Promise<void> {
   const every = which !== "older";
-  const holds = Array.isArray(which) ? holdsSecret(which) : () => true;
+  const looked = new SecretFinder();
+  if (Array.isArray(which)) looked.add(which);
+  const holds = Array.isArray(which) ? (json: string) => looked.find(json).length > 0 : () => true;
   const pieces = db.transaction(PIECES).objectStore(PIECES);
   const keys = await result(every ? pieces.getAllKeys(IDBKeyRange.bound([id, 1], [id, []])) : pieces.index(BY_MASK).getAllKeys(piecesBefore(id, version)));
   if (every && !keys.length) return;
@@ -1032,9 +1046,7 @@ async function maskRun(db: IDBDatabase, id: string, version: number, needles: Ne
     const tx = db.transaction([RUNS, PIECES], "readwrite");
     const committed = done(tx);
     const [piece, run] = await Promise.all([result(tx.objectStore(PIECES).get(key) as IDBRequest<StoredPiece | undefined>), result(tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>)]);
-    const text = piece && decoder.decode(piece.json);
-    // The text of a piece does not show what is in its bytes, so one with bytes is always masked again.
-    if (piece && run && (holds(text!) || text!.includes('"bodyBase64"'))) {
+    if (piece && run && holds(decoder.decode(piece.json))) {
       let json: Uint8Array;
       let definitionMasked = false;
       if (piece.seq === 0) {
@@ -1070,9 +1082,9 @@ async function maskRun(db: IDBDatabase, id: string, version: number, needles: Ne
   ]);
   if (run) {
     // The row of a send holds the request as typed, which stays, as in its head.
-    const maskRow = (row: unknown) => (run.summary.subject.kind === "send" && row ? { ...redactRunForStorage({ ...row, def: null }, needles.all), def: (row as HistoryEntry).def } : redactRunForStorage(row, needles.all));
+    const maskRow = (row: unknown) => (run.summary.subject.kind === "send" && row ? { ...redactRunForStorage({ ...row, def: null }, secretsFor(row, needles)), def: (row as HistoryEntry).def } : redactRunForStorage(row, secretsFor(row, needles)));
     for (const l of rows) tx.objectStore(LISTINGS).put({ ...l, row: maskRow(l.row) });
-    tx.objectStore(RUNS).put({ ...run, summary: maskSummary(run.summary, needles.all), ...(left.length ? {} : { maskedAt: version }) } satisfies StoredRun);
+    tx.objectStore(RUNS).put({ ...run, summary: maskSummary(run.summary, needles), ...(left.length ? {} : { maskedAt: version }) } satisfies StoredRun);
   }
   await committed;
 }

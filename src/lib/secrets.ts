@@ -10,7 +10,7 @@ export const SECRET_MASK = "••••••";
 const wellFormed = (value: string) => value.replace(/[\uD800-\uDFFF]/gu, "\uFFFD");
 
 /** Every way a value can appear in text we show or export: as is, JSON-escaped, URL-encoded, HTML-escaped, CSV-quoted. */
-function variants(value: string): string[] {
+export function variants(value: string): string[] {
   const out = new Set<string>([value]);
   out.add(JSON.stringify(value).slice(1, -1));
   out.add(encodeURIComponent(wellFormed(value)));
@@ -33,12 +33,6 @@ export function encodedForms(value: string): string[] {
 const needlesOf = new WeakMap<readonly string[], string[]>();
 
 const PLACEHOLDER = /\{\{[^{}]*\}\}/g;
-
-/** Whether `maskSecrets` would find one of them somewhere in a value, given the value's JSON. */
-export function holdsSecret(secrets: readonly string[]): (json: string) => boolean {
-  const needles = [...new Set(secrets.flatMap(variants))].map((v) => JSON.stringify(v).slice(1, -1));
-  return (json) => needles.some((n) => json.includes(n));
-}
 
 /**
  * Replaces every occurrence of a secret value with `••••••`. Empty values are ignored.

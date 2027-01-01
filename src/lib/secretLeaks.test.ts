@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { DEFAULT_BATCH_OPTIONS } from "./batch";
 import { newRequest } from "./defaults";
 import { result } from "./idb";
-import { forgetSecretsForTests } from "./redactStorage";
+import { forgetSecretsForTests, SecretFinder } from "./redactStorage";
 import { bytesUnlessText, lossyText } from "./responseBody";
 import { buildRun } from "./run";
 import { csvListings, saveRun } from "./runStore";
@@ -14,7 +14,7 @@ import { ALL_STORES, RUNS_DB } from "./runs/trim";
 import { createFakeBackend, initSecretStore, resetSecretStoreForTests, setBackend, setSecrets } from "./secretStore";
 import { encodedForms, storedSecrets } from "./secrets";
 import { installFakeIndexedDb } from "./tools/fakeIndexedDbHelper";
-import { getLookup, lookupListings, saveLookup } from "./tools/lookupStore";
+import { getLookup, lookupListings, saveLookup, trimLookup } from "./tools/lookupStore";
 import { newTool } from "./tools/tools";
 import type { LookupRecord } from "./tools/types";
 import type { ResponseResult, SendOutcome } from "./types";
@@ -70,7 +70,7 @@ describe("an image that holds a secret", () => {
     id, toolId: "t1", toolName: "T", startedAt: new Date().toISOString(), inputs: {}, stopped: false,
     results: [
       { callId: "a", name: "A", state: "done", status: 200, response },
-      { callId: "b", name: "B", state: "done", status: 200, each: [{ index: 0, value: "1", state: "done", status: 200, response }] },
+      { callId: "b", name: "B", state: "done", status: 200, each: [{ index: 0, state: "done", status: 200, response }] },
     ],
   });
   const tool = { ...newTool("T"), id: "t1", calls: [{ id: "a", name: "A", requestId: "r", write: false, mappings: {} }], blocks: [{ id: "i", type: "image" as const, title: "", callId: "a", row: 0 }] };
@@ -115,7 +115,8 @@ describe("an image that holds a secret", () => {
     await desktop();
     const record = lookup("l", image(`token=${secret}`));
     const writer = new RunWriter(lookupRecord(record).head, { unit: "calls", passed: 0, failed: 0, planned: 2 }, { listings: lookupListings });
-    const [first] = lookupRecord(record).items;
+    // As a running lookup gives its items: trimmed, so an image is only its bytes.
+    const [first] = lookupRecord(trimLookup(record)).items;
     writer.add(first, { unit: "calls", passed: 1, failed: 0, planned: 2 });
     await writer.finish(lookupRecord(record).head, { at: "running" });
     const sent = { method: "GET", url: "https://api.test/", headers: [["Authorization", `Bearer ${secret}`]], body: "" };
@@ -135,14 +136,14 @@ describe("more than 50 credentials in one run", () => {
     request: { method: "GET", url: "https://api.test/me", headers: [["Authorization", `Bearer ${token(i)}`]], body: "" },
     response: answer(body),
   });
-  /** Row 2 echoes the token of row 1 as it was sent, and the last row echoes row 3's in every encoded form. */
-  const echo = (i: number) => (i === 1 ? `previous session was ${token(0)}` : i === COUNT - 1 ? `older ${encodedForms(token(2)).join(" ")}` : "fine");
+  /** Row 2 echoes the token of row 1 as it was sent, the last row echoes row 3's in every encoded form, and row 1 that of a later row. */
+  const echo = (i: number) => (i === 0 ? `next session is ${token(3)}` : i === 1 ? `previous session was ${token(0)}` : i === COUNT - 1 ? `older ${encodedForms(token(2)).join(" ")}` : "fine");
   const run = (id: string, count: number) =>
     buildRun({
       id, request, csvName: "p.csv", columns: ["tok"], totalRows: count, options: DEFAULT_BATCH_OPTIONS, startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), end: "completed", missingPlaceholders: [],
       results: Array.from({ length: count }, (_, i) => ({ index: i, vars: { tok: token(i) }, failed: false, sent: true, outcome: sent(i, echo(i)) })),
     });
-  const leaks = (text: string) => [0, 2].flatMap((i) => [token(i), ...encodedForms(token(i))]).filter((form) => text.includes(form));
+  const leaks = (text: string) => [0, 2, 3].flatMap((i) => [token(i), ...encodedForms(token(i))]).filter((form) => text.includes(form));
 
   it("masks one echoed into another row, in the store and the exports", async () => {
     await desktop();
@@ -166,10 +167,23 @@ describe("more than 50 credentials in one run", () => {
     expect(leaks(await dump())).toEqual([]);
   });
 
+  it("finds a credential wherever it starts, whatever the length of the others", () => {
+    for (const length of [4, 8, 19, 40]) {
+      const finder = new SecretFinder();
+      const values = ["QWERTYUIOPASDFGHJKLZXCVBNMqwertyuiopasdfghjkl".slice(0, length), "0123456789".repeat(5)];
+      // The shorter one comes second, as in a run that sends it later.
+      finder.add([values[1]]);
+      finder.add([values[0]]);
+      for (let at = 0; at < 40; at++) {
+        for (const value of values) expect(finder.find(JSON.stringify(`${".".repeat(at)}${value}`)), `${length} at ${at}`).toContain(value);
+      }
+    }
+  });
+
   it("masks one that a column added later picks out", async () => {
     await desktop();
     await saveRun(run("c", COUNT));
-    const outcomes = new Map(Array.from({ length: COUNT }, (_, i) => [i, sent(i, JSON.stringify({ last: token((i + 1) % COUNT) }))] as const));
+    const outcomes = new Map(Array.from({ length: COUNT }, (_, i) => [i, sent(i, JSON.stringify({ last: token((i + 1) % COUNT) }).replaceAll("/", "\\/"))] as const));
     await addRunColumn("c", { id: "r", label: "Last", path: "$.last" }, outcomes);
     const stored = await dump();
     expect(Array.from({ length: COUNT }, (_, i) => token(i)).filter((t) => stored.includes(t))).toEqual([]);
