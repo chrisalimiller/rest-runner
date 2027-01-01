@@ -335,8 +335,9 @@ export function loadCertificates(): CertificateEntry[] {
 
 /** Returns false when the browser refused to store the list. */
 export function saveCertificates(entries: CertificateEntry[]): boolean {
-  current = entries;
-  const ok = save(CERTIFICATES_KEY, sanitizeCertificates(entries));
+  // What stays in memory goes into workspace exports, so it is cut down like what is stored.
+  current = sanitizeCertificates(entries);
+  const ok = save(CERTIFICATES_KEY, current);
   listeners.forEach((l) => l());
   return ok;
 }
