@@ -69,4 +69,3 @@ it("stops and terminates a worker that exceeds its timeout", async () => {
     expect(terminate).toHaveBeenCalledOnce();
   } finally { globalThis.Worker = original; vi.useRealTimers(); }
 });
-

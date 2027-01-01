@@ -275,7 +275,7 @@ impl HttpState {
         self.clients.lock().unwrap().clear();
     }
 
-    fn client_for(&self, tls: &TlsSpec) -> Result<Client, String> {
+    pub fn client_for(&self, tls: &TlsSpec) -> Result<Client, String> {
         let key = tls.cache_key();
         if let Some(client) = self.clients.lock().unwrap().get(&key) {
             return Ok(client.clone());
