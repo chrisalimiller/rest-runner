@@ -99,7 +99,7 @@ describe("Undo", () => {
       const next = { ...now, collections: taken.restore(now.collections) };
       return { ...next, suites: links.relink(now, next) };
     });
-    expect(store.get().suites).toEqual([held]);
+    expect(store.get().suites).toEqual(suites);
   });
 
   const both = [["suite", "request"], ["request", "suite"]] as const;
