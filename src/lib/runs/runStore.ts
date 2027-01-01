@@ -1032,7 +1032,9 @@ async function maskRun(db: IDBDatabase, id: string, version: number, needles: Ne
     const tx = db.transaction([RUNS, PIECES], "readwrite");
     const committed = done(tx);
     const [piece, run] = await Promise.all([result(tx.objectStore(PIECES).get(key) as IDBRequest<StoredPiece | undefined>), result(tx.objectStore(RUNS).get(id) as IDBRequest<StoredRun | undefined>)]);
-    if (piece && run && holds(decoder.decode(piece.json))) {
+    const text = piece && decoder.decode(piece.json);
+    // The text of a piece does not show what is in its bytes, so one with bytes is always masked again.
+    if (piece && run && (holds(text!) || text!.includes('"bodyBase64"'))) {
       let json: Uint8Array;
       let definitionMasked = false;
       if (piece.seq === 0) {

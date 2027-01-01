@@ -1,6 +1,8 @@
 import { loadEnvironments, type Environment } from "./environments";
+import { byteTexts } from "./responseBody";
 import { allValues } from "./secretStore";
 import { parsePath } from "./testing/jsonPath";
+import type { Base64 } from "./types";
 
 export const SECRET_MASK = "••••••";
 
@@ -163,6 +165,14 @@ interface Storing {
   definition?: boolean;
 }
 
+/** Masking cannot reach into bytes, so a response whose bytes hold a secret keeps their text instead, which is masked. */
+function withoutSecretBytes(value: object, secrets: readonly string[]): object {
+  const { bodyBase64, ...rest } = value as { bodyBase64?: unknown };
+  if (typeof bodyBase64 !== "string") return value;
+  const texts = byteTexts(bodyBase64 as Base64);
+  return texts.some((text) => maskSecrets(text, secrets) !== text) ? { ...rest, body: texts[0] } : value;
+}
+
 /** Copy report data and redact user-controlled strings before any formatting or escaping. */
 export function redactReport<T>(value: T, secrets: readonly string[], field = "", storing?: Storing): T {
   if (storing && !storing.definition && DEFINITIONS.has(field)) storing = { ...storing, definition: true };
@@ -177,7 +187,7 @@ export function redactReport<T>(value: T, secrets: readonly string[], field = ""
     // Transport diagnostics can contain literal credentials the secret store does not know.
     const failedSend = field === "outcome" && "ok" in value && value.ok === false;
     const out = new Map<string, unknown>();
-    for (const [key, entry] of Object.entries(value)) {
+    for (const [key, entry] of Object.entries(named ? value : withoutSecretBytes(value, secrets))) {
       if (failedSend && key === "detail") continue;
       out.set(named ? freeName(maskSecrets(key, secrets), (k) => out.has(k)) : key, redactReport(entry, secrets, named ? "" : key, storing));
     }

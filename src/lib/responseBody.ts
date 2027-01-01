@@ -19,6 +19,15 @@ export function lossyText(bytes: Uint8Array): string {
   return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 }
 
+/** The texts that bytes kept as Base64 can be read as: UTF-8, as the app shows them, and one character for each byte (Latin-1). */
+export function byteTexts(data: Base64): string[] {
+  try {
+    return [lossyText(base64ToBytes(data)), atob(data)];
+  } catch {
+    return [];
+  }
+}
+
 function isUtf8(bytes: Uint8Array): boolean {
   try {
     new TextDecoder("utf-8", { fatal: true }).decode(bytes);
