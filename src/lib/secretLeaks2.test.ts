@@ -1,0 +1,279 @@
+// What still got past masking after the first round of fixes. Made-up secrets only.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_BATCH_OPTIONS } from "./batch";
+import { loadCertificates, resetCertificateCache, saveCertificates } from "./certificates";
+import { certificatesForExport, importCertificates } from "./certificatesFile";
+import { newRequest } from "./defaults";
+import { result } from "./idb";
+import { forgetSecretsForTests, SecretFinder, withEncodedForms } from "./redactStorage";
+import { bytesUnlessText, lossyText } from "./responseBody";
+import { buildRun } from "./run";
+import { csvListings, saveRun } from "./runStore";
+import { csvRecord } from "./runs/record";
+import { addRunColumn, closeRunsForTests, readRun, RunWriter, scrubRuns } from "./runs/runStore";
+import { ALL_STORES, META, PIECES, RUNS, RUNS_DB } from "./runs/trim";
+import { createFakeBackend, initSecretStore, resetSecretStoreForTests, setBackend, setSecrets } from "./secretStore";
+import { maskSecrets, SECRET_MASK } from "./secrets";
+import { installFakeIndexedDb } from "./tools/fakeIndexedDbHelper";
+import { getLookup, saveLookup } from "./tools/lookupStore";
+import { toToolSnapshot } from "./tools/snapshot";
+import { newTool } from "./tools/tools";
+import type { LookupRecord } from "./tools/types";
+import type { ResponseResult, SendOutcome } from "./types";
+
+beforeAll(async () => {
+  await installFakeIndexedDb();
+});
+beforeEach(() => {
+  const local = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => local.get(k) ?? null, setItem: (k: string, v: string) => void local.set(k, v), removeItem: (k: string) => void local.delete(k) });
+});
+afterEach(async () => {
+  await closeRunsForTests();
+  await new Promise((resolve) => (indexedDB.deleteDatabase(RUNS_DB).onsuccess = resolve));
+  resetSecretStoreForTests();
+  resetCertificateCache();
+  forgetSecretsForTests();
+  vi.unstubAllGlobals();
+});
+
+async function desktop(stored: Record<string, Record<string, string>> = {}): Promise<void> {
+  vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
+  const backend = createFakeBackend();
+  for (const [env, vars] of Object.entries(stored)) backend.data.set(env, JSON.stringify(vars));
+  setBackend(backend);
+  await initSecretStore();
+}
+
+/** Everything in the runs database, as text, with the bytes of bodies read in every way. */
+async function dump(): Promise<string> {
+  const db = await result(indexedDB.open(RUNS_DB));
+  let out = "";
+  for (const store of ALL_STORES) {
+    const rows = await result(db.transaction(store).objectStore(store).getAll() as IDBRequest<{ json?: Uint8Array }[]>);
+    for (const row of rows) out += (row.json ? new TextDecoder().decode(row.json) : JSON.stringify(row)) + "\n";
+  }
+  db.close();
+  return readable(out);
+}
+const readable = (text: string) =>
+  [text, ...(text.match(/[A-Za-z0-9+/]{16,}={0,2}/g) ?? []).map((m) => {
+    const bytes = Buffer.from(m, "base64");
+    return [bytes.toString("latin1"), bytes.toString("utf8"), bytes.toString("utf16le"), bytes.subarray(1).toString("utf16le"), Buffer.from(bytes.subarray(0, bytes.length & ~1)).swap16().toString("utf16le")].join("\n");
+  })].join("\n").replaceAll("\u0000", "").replaceAll("\\u0000", "");
+
+const answer = (body: string, extra: Partial<ResponseResult> = {}): ResponseResult => ({ status: 200, statusText: "OK", headers: [["content-type", "text/plain"]], body, sizeBytes: body.length, durationMs: 1, ...extra });
+const request = { ...newRequest(), url: "https://api.test/me", auth: { type: "bearer" as const, token: "{{tok}}" } };
+const outcome = (value: string, body: string): SendOutcome => ({
+  ok: true, sentAt: new Date().toISOString(),
+  request: { method: "GET", url: request.url, headers: [["Authorization", `Bearer ${value}`]], body: "" },
+  response: answer(body),
+});
+const csv = (id: string, rows: readonly SendOutcome[]) =>
+  buildRun({
+    id, request, csvName: "p.csv", columns: ["row"], totalRows: rows.length, options: DEFAULT_BATCH_OPTIONS, startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), end: "completed", missingPlaceholders: [],
+    results: rows.map((sent, index) => ({ index, vars: { row: String(index) }, failed: false, sent: true, outcome: sent })),
+  });
+
+// ---- Images ----
+
+const bytes = (...parts: (string | number[] | Buffer)[]) => Buffer.concat(parts.map((p) => (typeof p === "string" ? Buffer.from(p, "latin1") : Buffer.from(p))));
+const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
+const l32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+const chunk = (type: string, data: Buffer) => bytes(u32(data.length), type, data, u32(0));
+const png = (extra: Buffer[] = [], idat = Buffer.from([0x78, 0x9c, 1, 2]), tail = Buffer.alloc(0)) =>
+  bytes([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], chunk("IHDR", bytes(u32(1), u32(1), [8, 6, 0, 0, 0])), ...extra, chunk("IDAT", idat), chunk("IEND", Buffer.alloc(0)), tail);
+const segment = (marker: number, data: Buffer) => bytes([0xff, marker, (data.length + 2) >> 8, (data.length + 2) & 0xff], data);
+const jpeg = (extra: Buffer[], tail = "") => bytes([0xff, 0xd8], ...extra, segment(0xdb, Buffer.alloc(65)), segment(0xc0, Buffer.from([8, 0, 1, 0, 1, 1, 1, 0x11, 0])), segment(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), [0x12, 0x34, 0xff, 0xd9], tail);
+const gif = (extra: Buffer[], tail = "") => bytes("GIF89a", [1, 0, 1, 0, 0x80, 0, 0], [0, 0, 0, 255, 255, 255], ...extra, [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0], [2, 2, 0x44, 0x01, 0], [0x3b], tail);
+const comment = (text: string) => bytes([0x21, 0xfe, text.length], text, [0]);
+const riffChunk = (type: string, data: Buffer) => bytes(type, l32(data.length), data, data.length & 1 ? [0] : []);
+const webp = (extra: Buffer[], tail = "") => {
+  const body = bytes("WEBP", riffChunk("VP8 ", Buffer.from([1, 2, 3, 4])), ...extra);
+  return bytes("RIFF", l32(body.length), body, tail);
+};
+
+const SECRET = "made-up-secret-Q7x9";
+const image = (file: Buffer, type = "image/png"): ResponseResult => {
+  const data = new Uint8Array(file);
+  return answer(lossyText(data), { headers: [["content-type", type]], ...bytesUnlessText(data, type) });
+};
+const lookup = (id: string, response: ResponseResult, sent?: SendOutcome): LookupRecord => ({
+  id, toolId: "t1", toolName: "T", startedAt: new Date().toISOString(), inputs: {}, stopped: false,
+  results: [
+    { callId: "a", name: "A", state: "done", status: 200, response, request: sent?.request },
+    { callId: "b", name: "B", state: "done", status: 200, each: [{ index: 0, state: "done", status: 200, response }] },
+  ],
+});
+const tool = { ...newTool("T"), id: "t1", calls: [{ id: "a", name: "A", requestId: "r", write: false, mappings: {} }], blocks: [{ id: "i", type: "image" as const, title: "", callId: "a", row: 0, fields: [] }] };
+const page = (record: LookupRecord) => toToolSnapshot({ tool, results: Object.fromEntries(record.results.map((r) => [r.callId, r])), inputs: {}, findRequest: () => null, history: async () => [] });
+const kept = async (id: string) => (await getLookup(id))!.results[0].response!;
+
+describe("image bytes", () => {
+  const value = `token ${SECRET}`;
+  it.each([
+    ["PNG text", "image/png", png([chunk("tEXt", Buffer.from(value))]), png()],
+    ["PNG compressed text and EXIF", "image/png", png([chunk("zTXt", Buffer.from(value)), chunk("eXIf", Buffer.from(value))]), png()],
+    ["PNG trailing data", "image/png", png([], undefined, Buffer.from(value)), png()],
+    ["JPEG comment, EXIF and XMP", "image/jpeg", jpeg([segment(0xfe, Buffer.from(value)), segment(0xe1, Buffer.from(`Exif\0\0${value}`)), segment(0xe1, Buffer.from(`http://ns.adobe.com/xap/1.0/\0${value}`))], value), jpeg([])],
+    ["GIF comment", "image/gif", gif([comment(value)], value), gif([])],
+    ["WebP EXIF", "image/webp", webp([riffChunk("EXIF", Buffer.from(value))], value), webp([])],
+  ])("are rebuilt from what draws the picture: %s", async (_name, type, file, clean) => {
+    await desktop();
+    await saveLookup(lookup("l", image(file, type)));
+    expect(Buffer.from((await kept("l")).bodyBase64!, "base64").toString("latin1")).not.toContain(SECRET);
+    expect(Buffer.from((await kept("l")).bodyBase64!, "base64").length).toBeLessThanOrEqual(clean.length);
+    expect(await dump()).not.toContain(SECRET);
+  });
+
+  it.each(["utf16le", "utf16be", "utf8", "latin1"] as const)("are dropped when what draws the picture holds a secret in %s", async (encoding) => {
+    await desktop({ env: { tok: SECRET } });
+    for (const pad of [0, 1]) {
+      const text = encoding === "utf16be" ? Buffer.from(SECRET, "utf16le").swap16() : Buffer.from(SECRET, encoding);
+      await saveLookup(lookup(`l${pad}`, image(png([], bytes(Buffer.alloc(pad), text)))));
+      expect((await kept(`l${pad}`)).bodyBase64).toBeUndefined();
+    }
+    expect(await dump()).not.toContain(SECRET);
+  });
+
+  it.each([
+    ["a broken file", "image/png", bytes([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], `tEXt ${SECRET}`)],
+    ["a kind that is not rebuilt", "image/bmp", bytes("BM", Buffer.from(SECRET, "utf16le"))],
+    ["a file of another kind", "application/octet-stream", bytes([0, 0xff], Buffer.from(SECRET, "utf16le"))],
+  ])("are not kept from %s, before anything is known about the secret", async (_name, type, file) => {
+    await desktop();
+    await saveLookup(lookup("l", image(file, type)));
+    expect((await kept("l")).bodyBase64).toBeUndefined();
+    setSecrets("env", { tok: SECRET });
+    await scrubRuns();
+    expect(await dump()).not.toContain(SECRET);
+  });
+
+  it("are not exported from a live lookup with a credential it sent", async () => {
+    await desktop();
+    const record = lookup("l", image(png([], Buffer.from(SECRET))), outcome(SECRET, ""));
+    const html = await page(record);
+    expect(readable(html)).not.toContain(SECRET);
+    await saveLookup(record);
+    expect(await dump()).not.toContain(SECRET);
+  });
+
+  it("saved before this version are rebuilt once after the upgrade, also when no secret is known", async () => {
+    await desktop();
+    const old = png([chunk("tEXt", Buffer.from(value))]);
+    await saveLookup(lookup("l", image(png())));
+    // As the version before wrote it: the file as it came, and no note of the masking rules.
+    const db = await result(indexedDB.open(RUNS_DB));
+    const tx = db.transaction([PIECES, RUNS, META], "readwrite");
+    const pieces = await result(tx.objectStore(PIECES).getAll() as IDBRequest<{ seq: number; json: Uint8Array }[]>);
+    for (const piece of pieces) {
+      const json = new TextDecoder().decode(piece.json).replace(/"bodyBase64":"[^"]*"/g, `"bodyBase64":"${old.toString("base64")}"`);
+      tx.objectStore(PIECES).put({ ...piece, json: new TextEncoder().encode(json) });
+    }
+    tx.objectStore(META).delete("mask-rules");
+    await new Promise((resolve) => (tx.oncomplete = resolve));
+    db.close();
+    await closeRunsForTests();
+    expect(await dump()).toContain(SECRET);
+    expect(await scrubRuns()).toBe(1);
+    expect(await dump()).not.toContain(SECRET);
+    expect((await kept("l")).bodyBase64).toBeDefined();
+    expect(await scrubRuns()).toBe(0);
+  });
+});
+
+// ---- Rows ----
+
+const token = (i: number) => `made-up/token+${String(i).padStart(4, "0")}=zz`;
+
+describe("a credential learned after a part of it was masked", () => {
+  const short = "same-prefix-";
+  const long = `${short}new-synthetic-tail`;
+  const head = "new-synthetic-head";
+  const other = `${head}-same-suffix`;
+
+  async function running(id: string) {
+    const record = csvRecord(csv(id, [outcome("shorter-one-1234", `first ${long} then ${other}`), outcome(short, ""), outcome("-same-suffix", ""), outcome(long, ""), outcome(other, "")]));
+    const counts = { unit: "rows" as const, passed: 0, failed: 0, planned: 5 };
+    const writer = new RunWriter(record.head, counts, { listings: csvListings });
+    // Each is saved before the next is known.
+    for (const item of record.items) {
+      writer.add(item, counts);
+      await writer.finish(record.head, { at: "running" });
+    }
+    await writer.finish(record.head);
+  }
+
+  it("leaves nothing of it readable while the run is written", async () => {
+    await desktop();
+    await running("c");
+    const stored = await dump();
+    expect(stored).not.toContain("new-synthetic-tail");
+    expect(stored).not.toContain(head);
+  });
+
+  it("leaves nothing of a secret added later, after the run was read again", async () => {
+    await desktop({ env: { a: short, b: "-same-suffix" } });
+    await saveRun(csv("c", [outcome("x", `first ${long} then ${other} and ${head}-same-suffix.`)]));
+    await closeRunsForTests();
+    setSecrets("env", { a: short, b: "-same-suffix", c: long, d: other });
+    await scrubRuns();
+    const stored = await dump();
+    expect(stored).not.toContain("new-synthetic-tail");
+    expect(stored).not.toContain(head);
+    expect(JSON.stringify((await readRun("c"))!.items)).toContain(`first ${SECRET_MASK} then ${SECRET_MASK}`);
+  });
+
+  it("is found in UTF-16 read as text", async () => {
+    await desktop();
+    await saveRun(csv("c", [outcome(SECRET, [...SECRET].join("\0"))]));
+    expect(await dump()).not.toContain(SECRET);
+  });
+
+  // Nothing the masking of each secret on its own takes out may be left by the one that looks for all of them.
+  it("masks all that a search for each one would", () => {
+    const all = ["test", "abc12", "abc12345", "aaaabbbb", "bbbbcccc", "abc12345longtail", "00 =%'&</+>\\", "café👋", "☃==\t\n", "a\u0000b\"c", ...Array.from({ length: 40 }, (_, i) => token(i))];
+    const finder = new SecretFinder();
+    finder.add(all);
+    const expanded = withEncodedForms(all);
+    for (const [i, secret] of all.entries()) {
+      for (let pad = 0; pad < 20; pad++) {
+        const text = `${".".repeat(pad)}${secret}:${encodeURIComponent(secret)}:${all[(i + pad * 7) % all.length]}`;
+        const found = finder.find(JSON.stringify({ body: text }));
+        expect(maskSecrets(text, found), text).toBe(maskSecrets(text, expanded));
+      }
+    }
+  });
+});
+
+describe("a numeric capture added to a saved run", () => {
+  it.each([2, 61])("is masked by a credential of another of %i rows", async (size) => {
+    await desktop();
+    const rows = Array.from({ length: size }, (_, i) => outcome(i === 0 ? "01234567" : token(i), JSON.stringify({ n: i === 1 ? 1234567 : 0 })));
+    await saveRun(csv("c", rows));
+    const cells = await addRunColumn("c", { id: "n", label: "N", path: "$.n" }, new Map(rows.map((r, i) => [i, r])));
+    expect(cells.get(1)).toMatchObject({ value: SECRET_MASK });
+    expect(JSON.stringify((await readRun("c"))!.items[1])).toContain(`"captures":[{"status":"ok","value":"${SECRET_MASK}"`);
+  });
+});
+
+// ---- Certificates ----
+
+describe("a certificate field with a value of another type", () => {
+  const hidden = "made-up-passphrase-2";
+  const nest = { passphrase: hidden };
+  const details = { subject: "s", issuer: "i", notBefore: 0, notAfter: 1, sha256: "ab" };
+
+  it("is not kept at import, load or export", async () => {
+    const entry = { id: "x", name: "N", enabled: nest, patterns: ["api.test", nest], ca: { count: nest, details: { ...details, subject: nest, notAfter: nest } }, client: { format: nest, separateKey: nest, hasPassphrase: nest, keyUnencrypted: nest, details: nest }, caOnly: nest, needsFile: nest };
+    const imported = await importCertificates([{ ...entry, files: { caData: "AAAA" } }], [], async () => ({ ca: { count: 1, details: { ...details, issuer: nest as never } } }));
+    expect(JSON.stringify(imported.entries)).not.toContain(hidden);
+    expect(JSON.stringify(await certificatesForExport([entry as never].map((e: object) => ({ ...e, needsFile: false }) as never), false))).not.toContain(hidden);
+    saveCertificates([entry as never]);
+    expect(JSON.stringify(loadCertificates())).not.toContain(hidden);
+    resetCertificateCache();
+    localStorage.setItem("rest-runner.certificates", JSON.stringify([entry]));
+    expect(JSON.stringify(loadCertificates())).not.toContain(hidden);
+    expect(loadCertificates()[0].enabled).toBe(false);
+  });
+});
