@@ -41,7 +41,7 @@ for (const [kind, withComment] of Object.entries(WITH_COMMENT)) {
     await app.page.route(`${API}/local/picture`, (route) =>
       route.fulfill({ status: 200, contentType: `image/${kind}`, headers: { "access-control-allow-origin": "*" }, body: withComment(original) }));
     await app.open({ section: "tools", tools: [tool], collections: [{ id: "c", name: "C", items: [saved(request("picture", `${API}/local/picture`))] }], more: { "tool-open": "pic" } });
-    await app.root.getByRole("button", { name: /^(Look up|Run|Refresh)/ }).first().click();
+    await app.root.getByRole("button", { name: /^Look up/ }).first().click();
     await expect(app.root.locator("img.tool-image")).toBeVisible();
 
     await app.goTo("Runs");
