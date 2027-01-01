@@ -293,29 +293,45 @@ export function explainTlsError(message: string, ctx: { host: string; usedCertif
 let current: CertificateEntry[] | null = null;
 const listeners = new Set<() => void>();
 
+const record = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
+const text = (x: unknown) => (typeof x === "string" ? x : "");
+const count = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
+
+function certDetails(raw: unknown): CertDetails {
+  const d = record(raw) ?? {};
+  return { subject: text(d.subject), issuer: text(d.issuer), notBefore: count(d.notBefore), notAfter: count(d.notAfter), sha256: text(d.sha256) };
+}
+
 /**
- * Keeps only the fields of CertificateEntry, so key material or a passphrase can never reach local storage
- * even if one rides along on an entry (a hand-edited or newer-version value, or a workspace file entry).
+ * Builds a CertificateEntry from the fields it has, each only with a value of its type, so key material or a passphrase
+ * can never reach local storage or a workspace file, however it rides along (a hand-edited or newer-version value, a
+ * workspace file entry, or nested in a field that should hold something else).
  * The real files live in the app data folder and the passphrase in the system keychain (src-tauri/src/certs.rs).
  * Entries without an id are dropped.
  */
 export function sanitizeCertificateEntry(raw: unknown): CertificateEntry | null {
-  if (!raw || typeof raw !== "object") return null;
-  const e = raw as Record<string, any>;
-  if (typeof e.id !== "string") return null;
-  const details = (d: any): CertDetails => ({ subject: d?.subject, issuer: d?.issuer, notBefore: d?.notBefore, notAfter: d?.notAfter, sha256: d?.sha256 });
+  const e = record(raw);
+  if (!e || typeof e.id !== "string") return null;
   const out: CertificateEntry = {
     id: e.id,
-    name: e.name,
-    enabled: e.enabled,
-    patterns: Array.isArray(e.patterns) ? e.patterns.filter((p: unknown) => typeof p === "string") : [],
+    name: text(e.name),
+    enabled: e.enabled === true,
+    patterns: Array.isArray(e.patterns) ? e.patterns.filter((p): p is string => typeof p === "string") : [],
   };
-  if (e.client && typeof e.client === "object") {
-    out.client = { format: e.client.format, separateKey: e.client.separateKey, hasPassphrase: e.client.hasPassphrase, keyUnencrypted: e.client.keyUnencrypted, details: details(e.client.details) };
+  const client = record(e.client);
+  if (client) {
+    out.client = {
+      format: client.format === "pkcs12" ? "pkcs12" : "pem",
+      separateKey: client.separateKey === true,
+      hasPassphrase: client.hasPassphrase === true,
+      keyUnencrypted: client.keyUnencrypted === true,
+      details: certDetails(client.details),
+    };
   }
-  if (e.ca && typeof e.ca === "object") out.ca = { count: e.ca.count, details: details(e.ca.details) };
-  if (e.caOnly !== undefined) out.caOnly = e.caOnly;
-  if (e.needsFile !== undefined) out.needsFile = e.needsFile;
+  const ca = record(e.ca);
+  if (ca) out.ca = { count: count(ca.count), details: certDetails(ca.details) };
+  if (typeof e.caOnly === "boolean") out.caOnly = e.caOnly;
+  if (typeof e.needsFile === "boolean") out.needsFile = e.needsFile;
   return out;
 }
 
