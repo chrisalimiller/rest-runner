@@ -594,6 +594,9 @@ mod tests {
             ("X:0", r#"{"k":"colon"}"#),
             ("a%b", r#"{"k":"percent"}"#),
             ("é", r#"{"k":"utf8"}"#),
+            // Reads as the escaped form of another id.
+            ("a:b", r#"{"k":"raw"}"#),
+            ("a%3Ab", r#"{"k":"escaped"}"#),
             (long_utf8.as_str(), r#"{"k":"long"}"#),
         ];
         for (id, value) in cases {
@@ -602,6 +605,18 @@ mod tests {
         for (id, value) in cases {
             assert_eq!(s.read_env(id).unwrap().as_deref(), Some(value), "{id}");
         }
+        // These names are what is already in people's keychains, and an account name has a length limit.
+        let stored = keys(&s);
+        for name in [
+            "secrets:env:abc_-9",
+            "secrets:env:abc_-9:0",
+            "secrets:env2:X%3A0",
+            "secrets:env2:a%25b",
+            "secrets:env2:%C3%A9:0",
+        ] {
+            assert!(stored.iter().any(|k| k == name), "{name}");
+        }
+        assert!(stored.iter().all(|k| k.len() < 700), "{stored:?}");
         s.delete_env("X:0").unwrap();
         assert_eq!(s.read_env("X:0").unwrap(), None);
         for (id, value) in cases {

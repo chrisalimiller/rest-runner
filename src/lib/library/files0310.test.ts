@@ -4,15 +4,17 @@ import sendsText from "../../../verify/fixtures/0310/sends.json?raw";
 import suitesFile from "../../../verify/fixtures/0310/suites.json?raw";
 import toolsFile from "../../../verify/fixtures/0310/tools.json?raw";
 import workspaceFile from "../../../verify/fixtures/0310/workspace.json?raw";
-import { locate, remove, updateRequest, type Collection } from "../collections";
+import { locate, remove, updateExample, updateRequest, type Collection } from "../collections";
+import { newRequest } from "../defaults";
 import { computeImport, defaultChoice, resolutionsFor, scanText, type Resolution } from "../importFlow";
 import { resolveSuites } from "../testing/caseRequest";
+import { partsOf, REQUEST_PARTS, samePart } from "../testing/requestSame";
 import { runSuite } from "../testing/runner";
 import { inlineScriptRunner as scripts } from "../testing/scriptTestHelper";
 import { parseCsv } from "../csv";
 import { runFlow } from "../flows/engine";
 import { runLookup, runWriteCall } from "../tools/engine";
-import type { PreparedRequest, SendOutcome } from "../types";
+import type { PreparedRequest, RequestDef, SendOutcome } from "../types";
 import type { Workspace } from "../workspace";
 
 /**
@@ -113,15 +115,40 @@ describe.each(Object.keys(files) as (keyof typeof files)[])("a %s file from 0.3.
   });
 });
 
-it("an unchanged imported copy still follows edits to its saved request while customized cases keep their own URL", () => {
+it("an imported copy follows its saved request in every part it did not change itself", () => {
   const loaded = load(empty, workspaceFile, "replace");
-  const updatedCollections = updateRequest(loaded.collections, { ...at(loaded.collections, "r-list"), url: "{{baseUrl}}/updated" });
-  const [resolved] = resolveSuites(loaded.suites, updatedCollections);
-  const urlByCase = Object.fromEntries(resolved.cases.map((c) => [c.id, c.request.url]));
-  const [original] = resolveSuites(loaded.suites, loaded.collections);
-  const originalUrlByCase = Object.fromEntries(original.cases.map((c) => [c.id, c.request.url]));
-  expect(urlByCase["k-same"]).toBe("{{baseUrl}}/updated");
-  expect(urlByCase["k-url"]).toBe(originalUrlByCase["k-url"]);
-  expect(urlByCase["k-own"]).toBe(originalUrlByCase["k-own"]);
-  expect(urlByCase["k-gone"]).toBe(originalUrlByCase["k-gone"]);
+  const now: Omit<RequestDef, "id" | "name"> = {
+    ...newRequest(),
+    method: "DELETE",
+    url: "{{baseUrl}}/later",
+    params: [{ id: "later-p", key: "later", value: "1", enabled: true }],
+    headers: [{ id: "later-h", key: "X-Later", value: "1", enabled: true }],
+    bodyMode: "text",
+    body: "later",
+    auth: { type: "bearer", token: "{{later}}" },
+    preScript: "// later",
+    postScript: "// later",
+    noCertificate: true,
+  };
+  // An example has no test scripts of its own to change, but is edited the same way.
+  let cols = loaded.collections;
+  for (const id of ["r-login", "r-list", "r-add", "r-gql"]) cols = updateRequest(cols, { ...now, id, name: at(cols, id).name });
+  cols = updateExample(cols, { ...now, id: "ex-page", name: "Second page" });
+  const parts = partsOf({ ...now, id: "", name: "" });
+  const [suite] = resolveSuites(loaded.suites, cols);
+  const kept = Object.fromEntries(suite.cases.map((c) => [c.id, REQUEST_PARTS.filter((p) => !samePart(partsOf(c.request)[p], parts[p]))]));
+  const all = [...REQUEST_PARTS];
+  expect(kept).toEqual({
+    "k-login": [],
+    "k-same": [],
+    "k-url": ["url", "headers"],
+    "k-example": [],
+    "k-script": ["auth", "scripts"],
+    "k-body": ["body", "noCertificate"],
+    "k-method": ["method", "params"],
+    "k-gql": ["body"],
+    "k-own": all,
+    "k-gone": all,
+    "k-off": [],
+  });
 });

@@ -1,3 +1,4 @@
+import type { Flow } from "../../src/lib/flows/types";
 import type { Tool } from "../../src/lib/tools/types";
 import { expect, suite, test, testCase } from "../check";
 
@@ -10,27 +11,38 @@ test("Requests inspector uses a single row when request is folded or response is
   for (const width of [1280, 640]) {
     await app.page.setViewportSize({ width, height: 800 });
     await expect(inspector).toBeVisible();
+    const both = await inspector.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return cs.gridTemplateRows.trim().split(/\s+/).length;
+    });
+    expect(both, `rows with both panes at ${width}px (stacked at 640px)`).toBe(width === 640 ? 3 : 1); // request, splitter, response
 
     // Fold the request pane (if button available) or toggle class to measure the computed rule at this container width.
     const foldedRows = await inspector.evaluate((el) => {
       const prev = el.getAttribute("class") ?? "";
       el.classList.add("request-folded");
       el.classList.remove("response-hidden");
-      const rows = getComputedStyle(el).gridTemplateRows.trim().split(/\s+/).length;
+      const rows = getComputedStyle(el).gridTemplateRows.trim().split(/\s+/);
+      // The one row takes the whole height, not a part of it.
+      const unused = el.clientHeight - parseFloat(rows[0]);
       el.setAttribute("class", prev);
-      return rows;
+      return { count: rows.length, unused };
     });
-    expect(foldedRows, `request-folded at ${width}px`).toBe(1);
+    expect(foldedRows.count, `request-folded at ${width}px`).toBe(1);
+    expect(foldedRows.unused, `request-folded at ${width}px`).toBeLessThanOrEqual(1);
 
     const hiddenRows = await inspector.evaluate((el) => {
       const prev = el.getAttribute("class") ?? "";
       el.classList.add("response-hidden");
       el.classList.remove("request-folded");
-      const rows = getComputedStyle(el).gridTemplateRows.trim().split(/\s+/).length;
+      const rows = getComputedStyle(el).gridTemplateRows.trim().split(/\s+/);
+      // The one row takes the whole height, not a part of it.
+      const unused = el.clientHeight - parseFloat(rows[0]);
       el.setAttribute("class", prev);
-      return rows;
+      return { count: rows.length, unused };
     });
-    expect(hiddenRows, `response-hidden at ${width}px`).toBe(1);
+    expect(hiddenRows.count, `response-hidden at ${width}px`).toBe(1);
+    expect(hiddenRows.unused, `response-hidden at ${width}px`).toBeLessThanOrEqual(1);
   }
 });
 
@@ -96,8 +108,8 @@ test("Tools Use mode stacks under 720px, prevents horizontal overflow, and honor
     calls: [],
     layout: { sections: [{ id: "s1", title: "Overview" }] },
     blocks: [
-      { id: "b1", type: "note", title: "Left", text: "One", fields: [], row: 0, span: 9, sectionId: "s1" },
-      { id: "b2", type: "note", title: "Right", text: "Two", fields: [], row: 0, span: 3, sectionId: "s1" },
+      { id: "b1", type: "note", title: "Left", text: "One", fields: [], row: 0, span: 6, sectionId: "s1" },
+      { id: "b2", type: "note", title: "Right", text: "Two", fields: [], row: 0, span: 6, sectionId: "s1" },
     ],
     settings: { environment: { kind: "follow" }, runOnOpen: false, keepHistory: false },
   };
@@ -114,7 +126,7 @@ test("Tools Use mode stacks under 720px, prevents horizontal overflow, and honor
     const pane = document.querySelector(".tool-pane, .tools-layout") as HTMLElement | null;
     const cards = [...document.querySelectorAll(".tool-block")].map((el) => el.getBoundingClientRect());
     const chev = document.querySelector(".tool-section-chev");
-    const chevTransition = chev ? getComputedStyle(chev).transitionDuration : "0s";
+    const chevTransition = chev ? getComputedStyle(chev).transitionDuration : "missing";
     return {
       overflow: pane ? pane.scrollWidth - pane.clientWidth : 0,
       firstBottom: cards[0]?.bottom ?? 0,
@@ -127,7 +139,45 @@ test("Tools Use mode stacks under 720px, prevents horizontal overflow, and honor
   expect(layout.overflow).toBeLessThanOrEqual(1);
   expect(layout.secondTop).toBeGreaterThanOrEqual(layout.firstBottom - 1);
   expect(Math.abs(layout.firstLeft - layout.secondLeft)).toBeLessThanOrEqual(1);
-  expect(parseFloat(layout.chevTransition)).toBe(0);
+  expect(layout.chevTransition).toBe("0s");
+  await expect(app.page.locator(".tool-scroll").first()).toHaveCSS("overflow-x", "hidden");
+
+  // The tool's own width decides, not the window's: a wide window with a narrow tool stacks too.
+  await app.page.setViewportSize({ width: 1280, height: 800 });
+  const pane = app.page.locator(".tool-pane").first();
+  const stackedAt = async (paneWidth: number) => {
+    await pane.evaluate((el, w) => Object.assign((el as HTMLElement).style, { width: `${w}px`, flex: "none" }), paneWidth);
+    const [a, b] = await Promise.all([left.boundingBox(), right.boundingBox()]);
+    return Math.abs(a!.x - b!.x) <= 1;
+  };
+  expect(await stackedAt(719)).toBe(true);
+  expect(await stackedAt(720)).toBe(false);
+});
+
+// T02214: Build mode has a resize handle on a block, and none in a tool narrower than 720px.
+test("Tools Build mode drops the resize handle under 720px and keeps it still with reduced motion", async ({ app }) => {
+  const tool: Tool = {
+    id: "build-tool",
+    name: "Build",
+    description: "",
+    inputs: [],
+    calls: [],
+    blocks: [{ id: "b1", type: "note", title: "Left", text: "One", fields: [], row: 0, span: 6 }],
+    settings: { environment: { kind: "follow" }, runOnOpen: false, keepHistory: false },
+  };
+  await app.page.emulateMedia({ reducedMotion: "reduce" });
+  await app.open({ section: "tools", tools: [tool], more: { "tool-open": "build-tool" } });
+  await app.page.setViewportSize({ width: 1280, height: 800 });
+  await app.root.getByRole("button", { name: "Edit", exact: true }).click();
+  const handle = app.page.locator(".build-resize-handle").first();
+  await expect(handle).toBeVisible();
+  const grip = await handle.evaluate((el) => {
+    const cs = getComputedStyle(el, "::after");
+    return { content: cs.content, transition: cs.transitionDuration };
+  });
+  expect(grip).toEqual({ content: '""', transition: "0s" });
+  await app.page.locator(".tool-pane").first().evaluate((el) => Object.assign((el as HTMLElement).style, { width: "700px", flex: "none" }));
+  await expect(handle).toBeHidden();
 });
 
 // T02755: ConfirmProductionDialog draws focus ring on Cancel whenever it has focus (not only focus-visible).
@@ -139,63 +189,89 @@ test("ConfirmProductionDialog draws a focus ring on Cancel when focused programm
   const dialog = app.page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   const cancel = dialog.getByRole("button", { name: "Cancel" });
-  await cancel.focus();
-  const shadow = await cancel.evaluate((el) => getComputedStyle(el).boxShadow);
-  expect(shadow).not.toBe("none");
+  // The dialog opened after a click, so Cancel has focus without being :focus-visible.
+  await expect(cancel).toBeFocused();
+  expect(await cancel.evaluate((el) => el.matches(":focus-visible"))).toBe(false);
+  const shadow = () => cancel.evaluate((el) => getComputedStyle(el).boxShadow);
+  const ring = await cancel.evaluate((el) => {
+    const probe = el.parentElement!.appendChild(document.createElement("div"));
+    probe.style.boxShadow = "var(--focus-ring)";
+    const value = getComputedStyle(probe).boxShadow;
+    probe.remove();
+    return value;
+  });
+  expect(ring).not.toBe("none");
+  await expect.poll(shadow).toBe(ring);
+  await cancel.evaluate((el) => (el as HTMLElement).blur());
+  await expect.poll(shadow).not.toBe(ring);
   await cancel.click();
 });
 
-// T02765-T02769: Dialog/backdrop stacking and side panel placement below topbar and docked >= 1100px.
-test("dialog backdrops share one layer above topbar and side panels, and side panel sits below topbar", async ({ app }) => {
+// T02765-T02767: every full-window backdrop is on the one dialog layer, above the side panels and the top bar.
+test("dialog backdrops share one layer above the top bar and side panels", async ({ app }) => {
   await app.open({ section: "requests" });
   await app.page.setViewportSize({ width: 1280, height: 800 });
 
-  const metrics = await app.page.evaluate(() => {
-    const zOf = (el: Element | null) => (el ? Number(getComputedStyle(el).zIndex) || 0 : 0);
-    const topbar = document.querySelector(".topbar");
-    const body = document.querySelector(".app-body");
-    const slot = body?.querySelector(".side-panel-slot") ?? null;
-    const probe = (cls: string) => {
-      const el = document.createElement("div");
-      el.className = cls;
-      document.body.appendChild(el);
-      const z = zOf(el);
-      el.remove();
-      return z;
-    };
-    const modalZ = probe("modal-backdrop");
-    const sheetZ = probe("sheet-backdrop");
-    const quickZ = probe("modal-backdrop quick-open-backdrop");
-    const firstRunZ = probe("first-run");
-    const topbarZ = zOf(topbar);
-    const topbarBottom = topbar?.getBoundingClientRect().bottom ?? 0;
-    let slotTop = 0;
-    let slotZ = 0;
-    if (body) {
-      const temp = slot ?? document.createElement("div");
-      if (!slot) {
-        temp.className = "side-panel-slot";
-        body.appendChild(temp);
+  const { layers, topbarZ, slotZ } = await app.page.evaluate(() => {
+    // Every class any stylesheet names, so a new backdrop is found without being listed here.
+    const names = new Set<string>();
+    const walk = (rules: CSSRuleList) => {
+      for (const rule of rules) {
+        if (rule instanceof CSSStyleRule) for (const m of rule.selectorText.matchAll(/\.([a-zA-Z][\w-]*)/g)) names.add(m[1]);
+        if ("cssRules" in rule) walk(rule.cssRules as CSSRuleList);
       }
-      slotZ = zOf(temp);
-      slotTop = temp.getBoundingClientRect().top;
-      if (!slot) temp.remove();
-    } else {
-      slotZ = probe("side-panel-slot");
+    };
+    for (const sheet of document.styleSheets) walk(sheet.cssRules);
+    const layers: Record<string, string> = {};
+    for (const name of names) {
+      for (const className of name.endsWith("-backdrop") ? [name, `modal-backdrop ${name}`] : [name]) {
+        const el = document.body.appendChild(Object.assign(document.createElement("div"), { className }));
+        const cs = getComputedStyle(el);
+        const covers = cs.position === "fixed" && [cs.top, cs.right, cs.bottom, cs.left].every((v) => v === "0px");
+        if ((covers || className.includes("-backdrop")) && cs.zIndex !== "auto") layers[className] = cs.zIndex;
+        el.remove();
+      }
     }
-    const mode = document.querySelector(".mode");
-    const modePadding = mode ? parseFloat(getComputedStyle(mode).paddingRight) : 0;
-    return { modalZ, sheetZ, quickZ, firstRunZ, slotZ, topbarZ, topbarBottom, slotTop, modePadding };
+    const z = (selector: string) => Number(getComputedStyle(document.querySelector(selector)!).zIndex);
+    return { layers, topbarZ: z(".topbar"), slotZ: z(".app-body > .side-panel-slot") };
   });
 
-  expect(metrics.modalZ).toBeGreaterThan(0);
-  expect(metrics.sheetZ).toBe(metrics.modalZ);
-  expect(metrics.quickZ).toBe(metrics.modalZ);
-  expect(metrics.firstRunZ).toBe(metrics.modalZ);
-  expect(metrics.modalZ).toBeGreaterThan(metrics.slotZ);
-  expect(metrics.topbarZ).toBeGreaterThan(metrics.slotZ);
-  expect(metrics.topbarZ).toBeLessThan(metrics.modalZ);
-  expect(metrics.slotTop).toBeGreaterThanOrEqual(metrics.topbarBottom - 1);
+  const dialogZ = layers["modal-backdrop"];
+  expect(Object.keys(layers)).toEqual(expect.arrayContaining(["modal-backdrop", "sheet-backdrop", "modal-backdrop quick-open-backdrop", "first-run"]));
+  expect(Object.entries(layers).filter(([, z]) => z !== dialogZ)).toEqual([]);
+  expect(Number(dialogZ)).toBeGreaterThan(slotZ);
+  expect(topbarZ).toBeGreaterThan(slotZ);
+  expect(topbarZ).toBeLessThan(Number(dialogZ));
+});
+
+// T02768, T02769: a side panel sits between the top bar and the status bar. From 1100px the page makes room, a flow does not.
+test("a side panel sits below the top bar and is docked from 1100px, except beside a flow", async ({ app }) => {
+  const flow: Flow = { id: "f1", name: "Flow", description: "", nodes: [{ id: "start", type: "start", position: { x: 0, y: 0 } }], edges: [] };
+  await app.open({ section: "requests", flows: [flow] });
+  // Stands in for a panel: the layout rules only care that the slot has a child.
+  const openPanel = () =>
+    app.page.evaluate(() => {
+      const panel = Object.assign(document.createElement("div"), { className: "probe-panel" });
+      panel.style.cssText = "width: 320px; height: 100%";
+      document.querySelector(".app-body > .side-panel-slot")!.appendChild(panel);
+    });
+  const padding = () => app.page.locator(".mode").filter({ visible: true }).first().evaluate((el) => getComputedStyle(el).paddingRight);
+
+  await app.page.setViewportSize({ width: 1280, height: 800 });
+  await openPanel();
+  const box = (selector: string) => app.page.locator(selector).first().boundingBox();
+  const [topbar, slot, status] = [await box(".topbar"), await box(".app-body > .side-panel-slot"), await box(".status-bar")];
+  expect(Math.abs(slot!.y - (topbar!.y + topbar!.height))).toBeLessThanOrEqual(1);
+  expect(slot!.y + slot!.height).toBeLessThanOrEqual(status!.y + 1);
+  await expect.poll(padding).toBe("320px");
+
+  await app.page.setViewportSize({ width: 1099, height: 800 });
+  await expect.poll(padding).toBe("0px");
+
+  await app.page.setViewportSize({ width: 1280, height: 800 });
+  await app.section("Flows");
+  await expect(app.page.locator(".flows-layout").first()).toBeVisible();
+  await expect.poll(padding).toBe("0px");
 });
 
 // T03905: The Last run column of a suite stacks by the width of the editor container, not the window.

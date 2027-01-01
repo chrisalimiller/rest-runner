@@ -67,8 +67,11 @@ describe("formatFieldValue", () => {
     expect(formatFieldValue({ a: 1 }, "text")).toBe('{"a":1}');
   });
   it("formats numbers and money with grouping", () => {
-    expect(formatFieldValue(1234.5, "number")).toMatch(/^1[^\d]?234[.,]5$/);
-    expect(formatFieldValue("1234.5", "money")).toMatch(/^1[^\d]?234[.,]50$/);
+    // Grouped in any locale: something stands between the thousands and the rest.
+    expect(formatFieldValue(1234567.5, "number")).toMatch(/^1\D234\D567[.,]5$/);
+    expect(formatFieldValue("1234567.5", "money")).toMatch(/^1\D234\D567[.,]50$/);
+    expect(formatFieldValue(1.2345678, "number")).toMatch(/^1[.,]234568$/);
+    expect(formatFieldValue(2.346, "money")).toMatch(/^2[.,]35$/);
     expect(formatFieldValue(3, "money")).toMatch(/^3[.,]00$/);
   });
   it("leaves a non-number as it is", () => {
@@ -445,26 +448,15 @@ describe("colour rules and links in block content", () => {
 });
 
 describe("rowHasDetail", () => {
+  const items: unknown[] = [undefined, null, 0, "", false, "x", 7, [], [1, 2], {}, { name: "a" }, { name: "a", amt: 2 }, { $: 1 }, { name: "a", tags: [] }, { name: "a", lines: [{ sku: "s" }] }, { name: "a", nested: { deep: 1 } }];
+  // For each set of columns, the positions in `items` that leave nothing to show.
   it.each([
-    [undefined, [], false],
-    [null, [], true],
-    [0, [], true],
-    ["", [], true],
-    [false, [], true],
-    ["x", [], true],
-    [7, [], true],
-    [[], [], true],
-    [[1, 2], [], true],
-    [{}, [], false],
-    [{ name: "a" }, [], true],
-    [{ name: "a" }, ["$.name"], false],
-    [{ name: "a", amt: 2 }, ["$.name"], true],
-    [{ name: "a", amt: 2 }, ["name", "$.amt"], false],
-    [{ $: 1 }, ["$"], true],
-    [{ name: "a", tags: [] }, ["$.name"], true],
-    [{ name: "a", lines: [{ sku: "s" }] }, ["$.name"], true],
-    [{ name: "a", nested: { deep: 1 } }, ["$.name"], true],
-  ])("reports %s with columns %j as %s", (item, cols, expected) => {
-    expect(rowHasDetail(item, cols)).toBe(expected);
+    [[], [0, 9]],
+    [["$.name"], [0, 9, 10]],
+    [["name", "$.amt"], [0, 9, 10, 11]],
+    [["$.lines[0].sku"], [0, 9]],
+    [["$"], [0, 9]],
+  ])("with columns %j says which items have something to show", (columns, without) => {
+    expect(items.flatMap((item, i) => (rowHasDetail(item, columns) ? [] : [i]))).toEqual(without);
   });
 });

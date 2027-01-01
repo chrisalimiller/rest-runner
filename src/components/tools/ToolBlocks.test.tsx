@@ -449,6 +449,21 @@ describe("tables on lists you pick in", () => {
   });
 });
 
+describe("when a block draws again", () => {
+  type Compare = (a: Parameters<typeof BlockCard>[0], b: Parameters<typeof BlockCard>[0]) => boolean;
+  const skips = (BlockCard as unknown as { compare: Compare }).compare;
+  const props = (blockId: string, state: SessionState) => ({ block: tool.blocks.find((b) => b.id === blockId)!, tool, state, findRequest, actions });
+  const before = stateOf([subscriber], { running: true, sending: ["c-devices"] });
+  const landed = (r: CallResult) => ({ ...before, results: { ...before.results, [r.callId]: r }, sending: before.sending.filter((id) => id !== r.callId) });
+
+  it("when its own answer lands, the lookup ends, or a prop changes", () => {
+    expect(skips(props("b-devices", before), props("b-devices", landed(done("c-devices", []))))).toBe(false);
+    expect(skips(props("b-subscriber", before), props("b-subscriber", { ...before, running: false }))).toBe(false);
+    expect(skips(props("b-subscriber", before), { ...props("b-subscriber", before), actions: { ...actions } })).toBe(false);
+    expect(skips(props("b-subscriber", before), { ...props("b-subscriber", before), tool: { ...tool } })).toBe(false);
+  });
+});
+
 describe("the board", () => {
   it("groups blocks into rows in order, up to three to a row", () => {
     const html = renderToStaticMarkup(<ToolBoard tool={tool} state={stateOf([])} findRequest={findRequest} actions={actions} />);

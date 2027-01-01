@@ -32,12 +32,15 @@ test("Number block keeps its previous comparison after a failed auto-refresh", a
   await run.click();
   await expect(app.root.locator(".tool-number-value").first()).toHaveText("60");
   await expect(app.root.locator(".tool-number-change, .tool-trend").first()).toContainText("+20 (+50%)");
+  await expect(app.root.locator(".tool-spark").first()).toHaveAttribute("aria-label", "Last 2 readings");
 
   // Auto-refresh hits 500: kept value stays 60 and comparison stays +20 (+50%), not "No change".
   await app.page.clock.fastForward(61_000);
   await expect.poll(() => step).toBeGreaterThanOrEqual(3);
   await expect(app.root.locator(".tool-number-value").first()).toHaveText("60");
   await expect(app.root.locator(".tool-number-change, .tool-trend").first()).toContainText("+20 (+50%)");
+  // No second point for the kept answer.
+  await expect(app.root.locator(".tool-spark").first()).toHaveAttribute("aria-label", "Last 2 readings");
 });
 
 // T02805: Pick-a-row table keyboard navigation (ArrowDown, ArrowUp, Home, End, unrelated key).
@@ -73,32 +76,75 @@ test("pick-a-row table moves focus with ArrowDown, ArrowUp, Home, End and ignore
   await expect(rows.nth(1)).toBeFocused();
   await app.page.keyboard.press("Home");
   await expect(rows.nth(0)).toBeFocused();
+  await app.page.keyboard.press("ArrowUp");
+  await expect(rows.nth(0)).toBeFocused();
 });
 
-// T02817, T02818: Independent block shows its answer while another call is still running, and updates when its own answer lands.
-test("ToolBoard renders each block's answer as its own call completes without disturbing other blocks", async ({ app, api }) => {
+// T02817, T02818: a block shows its own call's answer as it lands, and does not draw again for another call's.
+test("ToolBoard draws a block for its own call's answer and not for another's", async ({ app, api }) => {
   api.on("GET /local/people", { status: 200, json: { name: "Ada" } });
-  api.on("GET /local/people/slow", { status: 200, json: { total: 42 }, delayMs: 400 });
+  api.on("GET /local/people/slow", { status: 200, json: { total: 42 }, delayMs: 600 });
+  api.on("GET /local/people/slower", { status: 200, json: { total: 7 }, delayMs: 2500 });
 
+  // React reports each commit to this hook. A block that was drawn again has a new props object.
+  await app.page.addInitScript(() => {
+    type Fiber = { tag: number; child: Fiber | null; sibling: Fiber | null; return: Fiber | null; memoizedProps: any };
+    const draws = new Map<string, Set<unknown>>();
+    const walk = (fiber: Fiber | null) => {
+      for (; fiber; fiber = fiber.sibling) {
+        const p = fiber.memoizedProps;
+        // The function inside a memo (tag 14) that takes what a block card takes.
+        if (fiber.return?.tag === 14 && p?.block && p.state && p.findRequest) {
+          if (!draws.has(p.block.id)) draws.set(p.block.id, new Set());
+          draws.get(p.block.id)!.add(p);
+        }
+        walk(fiber.child);
+      }
+    };
+    Object.assign(window, {
+      blockDraws: (id: string) => draws.get(id)?.size ?? 0,
+      __REACT_DEVTOOLS_GLOBAL_HOOK__: {
+        supportsFiber: true,
+        renderers: new Map(),
+        inject: () => 1,
+        checkDCE: () => {},
+        onCommitFiberRoot: (_: number, root: { current: Fiber }) => walk(root.current),
+        onCommitFiberUnmount: () => {},
+        onPostCommitFiberRoot: () => {},
+      },
+    });
+  });
+
+  const number = (id: string, callId: string, title: string) => ({ id, type: "number" as const, title, callId, row: 0, fields: [{ path: "$.total", label: "Total", format: "number" as const }] });
   const tool: Tool = {
-    id: "two-calls",
-    name: "Two calls",
+    id: "three-calls",
+    name: "Three calls",
     description: "",
     inputs: [],
     calls: [
       { id: "c1", name: "Fast", requestId: "list-people", mappings: {}, write: false },
       { id: "c2", name: "Slow", requestId: "get-person", mappings: { id: { fixed: "slow" } }, write: false },
+      { id: "c3", name: "Slower", requestId: "get-person", mappings: { id: { fixed: "slower" } }, write: false },
     ],
     blocks: [
       { id: "b1", type: "fields", title: "Fast block", callId: "c1", row: 0, fields: [{ path: "$.name", label: "Name", format: "text" }] },
-      { id: "b2", type: "number", title: "Slow block", callId: "c2", row: 0, fields: [{ path: "$.total", label: "Total", format: "number" }] },
+      number("b2", "c2", "Slow block"),
+      number("b3", "c3", "Slower block"),
     ],
     settings: { environment: { kind: "follow" }, runOnOpen: false, keepHistory: false },
   };
-  await app.open({ section: "tools", tools: [tool], more: { "tool-open": "two-calls" } });
+  await app.open({ section: "tools", tools: [tool], more: { "tool-open": "three-calls" } });
   await app.root.locator(".tools-layout").getByRole("button", { name: /^Look up/ }).first().click();
 
+  const draws = (id: string) => app.page.evaluate((b) => (window as unknown as { blockDraws: (id: string) => number }).blockDraws(b), id);
+  const value = (title: string) => app.root.locator("section").filter({ hasText: title }).locator(".tool-number-value");
   await expect(app.root.getByText("Ada")).toBeVisible();
-  await expect(app.root.locator(".tool-number-value").first()).toHaveText("42", { timeout: 5000 });
+  const [fast, slow] = [await draws("b1"), await draws("b2")];
+  expect(fast).toBeGreaterThan(0);
+  await expect(value("Slow block")).toHaveText("42");
+  await expect(value("Slower block")).toHaveCount(0);
+  expect(await draws("b2")).toBeGreaterThan(slow);
+  expect(await draws("b1"), "the fast block, while another call's answer landed").toBe(fast);
+  await expect(value("Slower block")).toHaveText("7", { timeout: 10_000 });
   await expect(app.root.getByText("Ada")).toBeVisible();
 });
