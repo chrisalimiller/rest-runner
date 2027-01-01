@@ -244,6 +244,14 @@ describe("a credential learned after a part of it was masked", () => {
       }
     }
   });
+
+  // A secret cut in the middle of a character of two halves, as it stands beside the other half in a text.
+  it("finds a secret that begins or ends with half a character", () => {
+    const halves = ["last\ud83d", "\udc4bfirst"];
+    const finder = new SecretFinder();
+    finder.add(halves);
+    for (const text of ["last👋next", "hello👋first"]) expect(maskSecrets(text, finder.find(JSON.stringify({ body: text }))), text).toBe(maskSecrets(text, halves));
+  });
 });
 
 describe("a numeric capture added to a saved run", () => {
