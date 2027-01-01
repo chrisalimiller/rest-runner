@@ -98,7 +98,9 @@ describe("an image that holds a secret", () => {
 
   it("is kept as it is when it holds none", async () => {
     await desktop({ env: { tok: secret } });
-    const picture = image("nothing to hide");
+    // A whole picture of one pixel, with nothing in it but what draws it.
+    const bytes = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
+    const picture = answer(lossyText(bytes), { headers: [["content-type", "image/png"]], ...bytesUnlessText(bytes, "image/png") });
     await saveLookup(lookup("l", picture));
     const back = (await getLookup("l"))!;
     expect(back.results[0].response!.bodyBase64).toBe(picture.bodyBase64);

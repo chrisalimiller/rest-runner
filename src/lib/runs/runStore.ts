@@ -6,7 +6,7 @@ import { beforeSecretsAreSaved, hydrationEpoch, isHydrated, keychainAnswered, se
 import { maskSecrets } from "../secrets";
 import type { HistoryEntry, SendOutcome } from "../types";
 import { itemListOf, OWN_STEP, runIdOf, summarize, verdictOf, type RunCut, type KeyedItem, type RunCounts, type RunHead, type RunItem, type RunItems, type RunKind, type RunState, type RunSummary, type StoredListing, type StoredPiece, type StoredRun } from "./record";
-import { ALL_STORES, BY_LIST, BY_MASK, BY_PIN, BY_START, BY_STATE, deleteRunIn, LISTINGS, MASK_VERSION, META, overLimits, pause, PENDING_DELETES, pinned, PIECES, removable, removeCandidates, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB, RUNS_DB_VERSION, upgradeRuns, type Candidate, type RunLimits } from "./trim";
+import { ALL_STORES, BY_LIST, BY_MASK, BY_PIN, BY_START, BY_STATE, deleteRunIn, LISTINGS, MASK_RULES, MASK_VERSION, META, overLimits, pause, PENDING_DELETES, pinned, PIECES, removable, removeCandidates, removeInBatches, RUN_LIMITS, RUNS, RUNS_DB, RUNS_DB_VERSION, upgradeRuns, type Candidate, type RunLimits } from "./trim";
 
 /**
  * Every saved run of every kind, in one IndexedDB database. Only one copy of the app runs (see src-tauri/src/lib.rs),
@@ -17,6 +17,8 @@ import { ALL_STORES, BY_LIST, BY_MASK, BY_PIN, BY_START, BY_STATE, deleteRunIn, 
 const PIECE_BYTES = 1024 * 1024;
 const FLUSH_MS = 2000;
 const PAGE = 500;
+/** Goes up when masking covers more than before. 2: images are rebuilt. */
+const RULES = 2;
 /** Masking again lets the page draw after this long. */
 const BUSY_MS = 10;
 /** How long the secrets must stay unchanged before saved runs are masked again: a value being typed must not mask its first half everywhere. */
@@ -178,7 +180,7 @@ function openRuns(): Promise<IDBDatabase> {
     .then(async (db) => {
       try {
         if (!recovered) {
-          versionAtStart = versionSaved = (await result(db.transaction(META).objectStore(META).get(MASK_VERSION) as IDBRequest<number | undefined>)) ?? 1;
+          versionAtStart = versionSaved = await startingVersion(db);
           await markBroken(db);
           await drainPendingDeletes(db);
         }
@@ -194,6 +196,24 @@ function openRuns(): Promise<IDBDatabase> {
       throw e;
     });
   return dbPromise;
+}
+
+/**
+ * The version of the secret list as saved. When what masking does has changed since, it goes up by one, so that the
+ * scrub masks every piece saved before again, and goes on where it stopped if the app closes.
+ */
+async function startingVersion(db: IDBDatabase): Promise<number> {
+  const tx = db.transaction(META, "readwrite");
+  const committed = done(tx);
+  const meta = tx.objectStore(META);
+  const [saved = 1, rules] = await Promise.all([result(meta.get(MASK_VERSION) as IDBRequest<number | undefined>), result(meta.get(MASK_RULES) as IDBRequest<number | undefined>)]);
+  const version = rules === RULES ? saved : saved + 1;
+  if (rules !== RULES) {
+    meta.put(version, MASK_VERSION);
+    meta.put(RULES, MASK_RULES);
+  }
+  await committed;
+  return version;
 }
 
 /** Nothing can be running yet when the database opens for the first time, so a run that says so was cut off. */
@@ -1013,8 +1033,8 @@ async function scrubOnce(): Promise<number> {
   if (!isHydrated()) return 0;
   const db = await openRuns();
   const version = maskVersion();
+  // Also with no secrets at all: images are rebuilt whatever is known.
   const needles = needlesFor();
-  if (!needles.known.length) return 0;
   const old = await result(db.transaction(RUNS).objectStore(RUNS).index(BY_MASK).getAllKeys(IDBKeyRange.upperBound(version, true)));
   let count = 0;
   for (const id of old as string[]) {

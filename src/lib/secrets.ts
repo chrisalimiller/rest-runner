@@ -1,5 +1,6 @@
 import { loadEnvironments, type Environment } from "./environments";
-import { byteTexts } from "./responseBody";
+import { rebuildImage } from "./imageClean";
+import { base64ToBytes, byteTexts, bytesToBase64, lossyText, sniffImageMime } from "./responseBody";
 import { allValues } from "./secretStore";
 import { parsePath } from "./testing/jsonPath";
 import type { Base64 } from "./types";
@@ -159,12 +160,33 @@ interface Storing {
   definition?: boolean;
 }
 
-/** Masking cannot reach into bytes, so a response whose bytes hold a secret keeps their text instead, which is masked. */
-function withoutSecretBytes(value: object, secrets: readonly string[]): object {
-  const { bodyBase64, ...rest } = value as { bodyBase64?: unknown };
+/** Takes the place of the text of an image whose bytes are not kept, and of bytes that masking their text would not cover. */
+export const BYTES_NOT_KEPT = "(bytes not kept: they could not be checked for secrets)";
+
+/**
+ * Masking cannot reach into bytes. An image is rebuilt from the parts that draw it and kept when those hold no secret.
+ * No other bytes are kept: their text stays instead, which is masked.
+ */
+function withSafeBytes(value: object, secrets: readonly string[]): object {
+  const { bodyBase64, ...rest } = value as { bodyBase64?: unknown; body?: unknown; headers?: unknown };
   if (typeof bodyBase64 !== "string") return value;
-  const texts = byteTexts(bodyBase64 as Base64);
-  return texts.some((text) => maskSecrets(text, secrets) !== text) ? { ...rest, body: texts[0] } : value;
+  const holds = (texts: readonly string[], of = secrets) => texts.some((text) => maskSecrets(text, of) !== text);
+  let bytes: Uint8Array;
+  try {
+    bytes = base64ToBytes(bodyBase64 as Base64);
+  } catch {
+    return rest;
+  }
+  const image = rebuildImage(bytes);
+  if (image) {
+    const data = bytesToBase64(image);
+    if (!holds([data, ...byteTexts(data)])) return { ...rest, bodyBase64: data, ...(rest.body ? { body: lossyText(image) } : {}) };
+  }
+  const type = Array.isArray(rest.headers) ? String(rest.headers.find((h) => String(h?.[0]).toLowerCase() === "content-type")?.[1] ?? "") : "";
+  if (image || sniffImageMime(bytes) || (/^\s*image\//i.test(type) && !/svg/i.test(type))) return { ...rest, body: BYTES_NOT_KEPT };
+  const [, latin1, ...utf16] = byteTexts(bodyBase64 as Base64);
+  const hidden = holds(utf16) || holds([latin1], secrets.filter((s) => /[^\0-\x7f]/.test(s)));
+  return { ...rest, body: hidden ? BYTES_NOT_KEPT : rest.body || lossyText(bytes) };
 }
 
 /** Copy report data and redact user-controlled strings before any formatting or escaping. */
@@ -181,7 +203,7 @@ export function redactReport<T>(value: T, secrets: readonly string[], field = ""
     // Transport diagnostics can contain literal credentials the secret store does not know.
     const failedSend = field === "outcome" && "ok" in value && value.ok === false;
     const out = new Map<string, unknown>();
-    for (const [key, entry] of Object.entries(named ? value : withoutSecretBytes(value, secrets))) {
+    for (const [key, entry] of Object.entries(named ? value : withSafeBytes(value, secrets))) {
       if (failedSend && key === "detail") continue;
       out.set(named ? freeName(maskSecrets(key, secrets), (k) => out.has(k)) : key, redactReport(entry, secrets, named ? "" : key, storing));
     }

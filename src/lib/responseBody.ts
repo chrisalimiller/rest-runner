@@ -19,10 +19,22 @@ export function lossyText(bytes: Uint8Array): string {
   return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 }
 
-/** The texts that bytes kept as Base64 can be read as: UTF-8, as the app shows them, and one character for each byte (Latin-1). */
+/** Two bytes for each character, in either order, from the first byte or the second. */
+function utf16Texts(bytes: Uint8Array): string[] {
+  const decoder = new TextDecoder("utf-16le", { ignoreBOM: true });
+  return [0, 1].flatMap((offset) => {
+    const little = bytes.subarray(offset, offset + ((bytes.length - offset) & ~1));
+    const big = little.slice();
+    for (let i = 0; i < big.length; i += 2) [big[i], big[i + 1]] = [big[i + 1], big[i]];
+    return [decoder.decode(little), decoder.decode(big)];
+  });
+}
+
+/** The texts that bytes kept as Base64 can be read as: UTF-8, as the app shows them, one character for each byte (Latin-1), and UTF-16. */
 export function byteTexts(data: Base64): string[] {
   try {
-    return [lossyText(base64ToBytes(data)), atob(data)];
+    const bytes = base64ToBytes(data);
+    return [lossyText(bytes), atob(data), ...utf16Texts(bytes)];
   } catch {
     return [];
   }
