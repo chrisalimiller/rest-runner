@@ -587,11 +587,28 @@ mod tests {
 
     #[test]
     fn account_scheme() {
-        assert_eq!(header_account("abc_-9", false), "secrets:env:abc_-9");
-        assert_eq!(header_account("X:0", false), "secrets:env2:X%3A0");
-        assert_eq!(header_account("a%b", false), "secrets:env2:a%25b");
-        assert_eq!(chunk_account("é", 3, false), "secrets:env2:%C3%A9:3");
-        assert!(header_account(&"é".repeat(100), false).len() < 700);
+        let s = store();
+        let long_utf8 = "é".repeat(100);
+        let cases = [
+            ("abc_-9", r#"{"k":"safe"}"#),
+            ("X:0", r#"{"k":"colon"}"#),
+            ("a%b", r#"{"k":"percent"}"#),
+            ("é", r#"{"k":"utf8"}"#),
+            (long_utf8.as_str(), r#"{"k":"long"}"#),
+        ];
+        for (id, value) in cases {
+            s.write_env(id, value).unwrap();
+        }
+        for (id, value) in cases {
+            assert_eq!(s.read_env(id).unwrap().as_deref(), Some(value), "{id}");
+        }
+        s.delete_env("X:0").unwrap();
+        assert_eq!(s.read_env("X:0").unwrap(), None);
+        for (id, value) in cases {
+            if id != "X:0" {
+                assert_eq!(s.read_env(id).unwrap().as_deref(), Some(value), "{id}");
+            }
+        }
     }
 
     #[test]

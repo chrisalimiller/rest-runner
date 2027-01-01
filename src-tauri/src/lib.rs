@@ -429,11 +429,11 @@ mod identity_tests {
     }
 }
 
-/// Two running copies would write the same saved runs. What the plugin does at a real second start needs the app itself.
+/// Source-order guard: two running copies would write the same saved runs. What the plugin does at a real second start needs the desktop app itself.
 #[cfg(test)]
 mod single_instance_tests {
     #[test]
-    fn a_second_start_ends_before_any_other_plugin_runs() {
+    fn single_instance_plugin_is_registered_first_in_run_source() {
         let source = include_str!("lib.rs");
         let run = source.split_once("pub fn run() {").unwrap().1;
         let first = run.split_once(".plugin(").unwrap().1;

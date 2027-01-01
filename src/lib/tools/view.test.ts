@@ -67,9 +67,9 @@ describe("formatFieldValue", () => {
     expect(formatFieldValue({ a: 1 }, "text")).toBe('{"a":1}');
   });
   it("formats numbers and money with grouping", () => {
-    expect(formatFieldValue(1234.5, "number")).toBe((1234.5).toLocaleString(undefined, { maximumFractionDigits: 6 }));
-    expect(formatFieldValue("1234.5", "money")).toBe((1234.5).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    expect(formatFieldValue(3, "money")).toMatch(/3[.,]00$/);
+    expect(formatFieldValue(1234.5, "number")).toMatch(/^1[^\d]?234[.,]5$/);
+    expect(formatFieldValue("1234.5", "money")).toMatch(/^1[^\d]?234[.,]50$/);
+    expect(formatFieldValue(3, "money")).toMatch(/^3[.,]00$/);
   });
   it("leaves a non-number as it is", () => {
     expect(formatFieldValue("n/a", "number")).toBe("n/a");
@@ -445,14 +445,26 @@ describe("colour rules and links in block content", () => {
 });
 
 describe("rowHasDetail", () => {
-  it("is true exactly when rowDetail has something to show", () => {
-    const items: unknown[] = [undefined, null, 0, "", false, "x", 7, [], [1, 2], {}, { name: "a" }, { name: "a", amt: 2 }, { $: 1 }, { name: "a", tags: [] }, { name: "a", lines: [{ sku: "s" }] }, { name: "a", nested: { deep: 1 } }];
-    const columnSets = [[], ["$.name"], ["name", "$.amt"], ["$.lines[0].sku"], ["$"]];
-    for (const cols of columnSets) {
-      for (const item of items) {
-        const d = rowDetail(item, cols);
-        expect(rowHasDetail(item, cols), JSON.stringify({ item, cols })).toBe(d.pairs.length + d.tables.length > 0);
-      }
-    }
+  it.each([
+    [undefined, [], false],
+    [null, [], true],
+    [0, [], true],
+    ["", [], true],
+    [false, [], true],
+    ["x", [], true],
+    [7, [], true],
+    [[], [], true],
+    [[1, 2], [], true],
+    [{}, [], false],
+    [{ name: "a" }, [], true],
+    [{ name: "a" }, ["$.name"], false],
+    [{ name: "a", amt: 2 }, ["$.name"], true],
+    [{ name: "a", amt: 2 }, ["name", "$.amt"], false],
+    [{ $: 1 }, ["$"], true],
+    [{ name: "a", tags: [] }, ["$.name"], true],
+    [{ name: "a", lines: [{ sku: "s" }] }, ["$.name"], true],
+    [{ name: "a", nested: { deep: 1 } }, ["$.name"], true],
+  ])("reports %s with columns %j as %s", (item, cols, expected) => {
+    expect(rowHasDetail(item, cols)).toBe(expected);
   });
 });

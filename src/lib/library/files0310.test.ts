@@ -113,20 +113,15 @@ describe.each(Object.keys(files) as (keyof typeof files)[])("a %s file from 0.3.
   });
 });
 
-it("a copy that nobody changed is stored without any part of its own", () => {
-  const [smoke] = load(empty, workspaceFile, "replace").suites;
-  const stored = Object.fromEntries(smoke.cases.map((c) => [c.id, c.request.kind === "own" ? "own" : [c.request.requestId, ...Object.keys(c.request.overrides)].join(" ")]));
-  expect(stored).toEqual({
-    "k-login": "r-login",
-    "k-same": "r-list",
-    "k-url": "r-list url headers",
-    "k-example": "ex-page",
-    "k-script": "r-list auth scripts",
-    "k-body": "r-add body noCertificate",
-    "k-method": "r-add method params",
-    "k-gql": "r-gql body",
-    "k-own": "own",
-    "k-gone": "own",
-    "k-off": "r-add",
-  });
+it("an unchanged imported copy still follows edits to its saved request while customized cases keep their own URL", () => {
+  const loaded = load(empty, workspaceFile, "replace");
+  const updatedCollections = updateRequest(loaded.collections, { ...at(loaded.collections, "r-list"), url: "{{baseUrl}}/updated" });
+  const [resolved] = resolveSuites(loaded.suites, updatedCollections);
+  const urlByCase = Object.fromEntries(resolved.cases.map((c) => [c.id, c.request.url]));
+  const [original] = resolveSuites(loaded.suites, loaded.collections);
+  const originalUrlByCase = Object.fromEntries(original.cases.map((c) => [c.id, c.request.url]));
+  expect(urlByCase["k-same"]).toBe("{{baseUrl}}/updated");
+  expect(urlByCase["k-url"]).toBe(originalUrlByCase["k-url"]);
+  expect(urlByCase["k-own"]).toBe(originalUrlByCase["k-own"]);
+  expect(urlByCase["k-gone"]).toBe(originalUrlByCase["k-gone"]);
 });

@@ -794,7 +794,7 @@ it("Replace during import asks about an unsaved tool edit before it changes anyt
 });
 
 
-it("the oracle detects three planted faults in observable Library state", async () => {
+it("harness self-test: the oracle detects three planted faults in observable Library state", async () => {
   const session = new Session();
   try {
     session.open(session.entries.get("alpha")!);

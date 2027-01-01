@@ -117,10 +117,14 @@ describe("Run request checks", () => {
     expect(clean.nodes[1]).toMatchObject({ assertions: [good] });
   });
 
-  it("loads a step without the field as having none", () => {
+  it("loads a step without checks as having none", () => {
+    const req = { ...newRequest(), id: "r" };
     const [clean] = cleanFlows([stepWith(undefined)]);
-    expect("assertions" in clean.nodes[1]).toBe(false);
-    expect(newNode("run-request")).not.toHaveProperty("assertions");
+    const node = clean.nodes[1];
+    expect(node.type === "run-request" ? node.assertions ?? [] : null).toEqual([]);
+    const fresh = newNode("run-request");
+    expect(fresh.type === "run-request" ? fresh.assertions ?? [] : null).toEqual([]);
+    expect(validateFlow(clean, [], (id) => (id === "r" ? req : null)).some((p) => /check/.test(p.message))).toBe(false);
   });
 
   it("warns, not errors, on a check with no JSON path or header name", () => {

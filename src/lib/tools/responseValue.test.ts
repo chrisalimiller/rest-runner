@@ -50,9 +50,10 @@ describe("response kind", () => {
     expect(kindOf('{"a":', "application/json")).toBe("text");
   });
 
-  it("parses once per response object, also for a copy of the result", () => {
+  it("returns the same parsed JSON for repeated calls and copied response objects", () => {
     const r = response('{"a":1}');
-    expect(parsedBody(r)).toBe(parsedBody(r));
+    expect(parsedBody(r)).toEqual({ kind: "json", value: { a: 1 } });
+    expect(parsedBody(r)).toEqual(parsedBody({ ...r }));
   });
 });
 

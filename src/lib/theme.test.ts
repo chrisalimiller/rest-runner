@@ -65,11 +65,34 @@ describe("getThemePref", () => {
 
 describe("index.html early script", () => {
   const html = readFileSync("index.html", "utf8");
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
+
+  function runEarlyScript(raw: string | null | "throw", prefersDark: boolean): string | undefined {
+    const dataset: { theme?: string } = {};
+    const storage = {
+      getItem: (key: string) => {
+        if (key !== THEME_KEY) throw new Error(`unexpected key: ${key}`);
+        if (raw === "throw") throw new Error("denied");
+        return raw;
+      },
+    };
+    const matchMedia = () => ({ matches: prefersDark });
+    const win = { matchMedia };
+    const doc = { documentElement: { dataset } };
+    new Function("localStorage", "window", "matchMedia", "document", script)(storage, win, matchMedia, doc);
+    return dataset.theme;
+  }
+
   it("reads the same storage key as theme.ts", () => {
-    expect(html).toContain(`localStorage.getItem("${THEME_KEY}")`);
+    expect(runEarlyScript(JSON.stringify("light"), true)).toBe("light");
+    expect(runEarlyScript(JSON.stringify("dark"), false)).toBe("dark");
   });
   it("sets data-theme to a resolved value only", () => {
-    expect(html).toContain('d ? "dark" : "light"');
-    expect(html).not.toContain('dataset.theme = "system"');
+    expect(runEarlyScript(JSON.stringify("system"), true)).toBe("dark");
+    expect(runEarlyScript(JSON.stringify("system"), false)).toBe("light");
+    expect(runEarlyScript(null, true)).toBe("dark");
+    expect(runEarlyScript(null, false)).toBe("light");
+    expect(runEarlyScript("{bad", false)).toBe("dark");
+    expect(runEarlyScript("throw", false)).toBe("dark");
   });
 });

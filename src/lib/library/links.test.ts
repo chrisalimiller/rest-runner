@@ -10,7 +10,7 @@ import type { RequestDef } from "../types";
 import { toWorkspaceFile } from "../workspace";
 import { reinsert, removeById } from "../listUndo";
 import { createLibraryStore, libraryStore, updateList } from "./libraryStore";
-import { relinkSettled, settleLinks, undoOfDelete } from "./links";
+import { settleLinks, undoOfDelete } from "./links";
 
 const data = new Map<string, string>();
 let room = Infinity;
@@ -63,27 +63,43 @@ describe("a delete of a request", () => {
   });
 
   it("is undone with the links, and an edit made in between stays as an override", () => {
-    const before = cols(req("a"));
-    const suites = [suiteOf("s", req("a"), req("a"))];
-    const taken = removeWithRestore(before, "a")!;
-    const s = settleLinks(before, taken.collections, suites);
-    const edited = s.suites.map((x) => ({ ...x, cases: x.cases.map((c, i) => (i === 1 && c.request.kind === "own" ? { ...c, request: { kind: "own" as const, request: { ...c.request.request, url: "https://mine" } } } : c)) }));
-    const back = relinkSettled(taken.restore(taken.collections), edited, s.settled);
-    expect(back[0].cases[0].request).toEqual(suites[0].cases[0].request);
-    expect(back[0].cases[1].request).toEqual({ kind: "linked", requestId: "a", overrides: { url: "https://mine" } });
+    const store = createLibraryStore();
+    store.update((now) => ({ projects: now.projects, collections: cols(req("a")), suites: [suiteOf("s", req("a"), req("a"))], flows: [], tools: [] }));
+    const { collections, suites } = store.get();
+    const taken = removeWithRestore(collections, "a")!;
+    const links = undoOfDelete(settleLinks(collections, taken.collections, suites).settled);
+    store.update((now) => ({ ...now, collections: taken.collections }));
+    store.update((now) => ({
+      ...now,
+      suites: now.suites.map((x) => ({
+        ...x,
+        cases: x.cases.map((c, i) => (i === 1 && c.request.kind === "own" ? { ...c, request: { kind: "own" as const, request: { ...c.request.request, url: "https://mine" } } } : c)),
+      })),
+    }));
+    store.update((now) => {
+      const next = { ...now, collections: taken.restore(now.collections) };
+      return { ...next, suites: links.relink(now, next) };
+    });
+    expect(store.get().suites[0].cases[0].request).toEqual(suites[0].cases[0].request);
+    expect(store.get().suites[0].cases[1].request).toEqual({ kind: "linked", requestId: "a", overrides: { url: "https://mine" } });
   });
 });
 
 describe("Undo", () => {
   it("gives a case back a part that it holds and that is now as saved", () => {
-    const before = cols(req("a"));
+    const store = createLibraryStore();
     const suite = suiteOf("s", req("a"));
     const held: SavedSuite = { ...suite, cases: suite.cases.map((c) => ({ ...c, request: { kind: "linked", requestId: "a", overrides: { url: "https://a.test/a" } } })) };
-    const taken = removeWithRestore(before, "a")!;
-    // The store takes the link away in its own change.
-    const { settled } = settleLinks(before, taken.collections, [held]);
-    const now = settleLinks(before, taken.collections, [held]).suites;
-    expect(relinkSettled(taken.restore(taken.collections), now, settled)).toEqual([held]);
+    store.update((now) => ({ projects: now.projects, collections: cols(req("a")), suites: [held], flows: [], tools: [] }));
+    const { collections, suites } = store.get();
+    const taken = removeWithRestore(collections, "a")!;
+    const links = undoOfDelete(settleLinks(collections, taken.collections, suites).settled);
+    store.update((now) => ({ ...now, collections: taken.collections }));
+    store.update((now) => {
+      const next = { ...now, collections: taken.restore(now.collections) };
+      return { ...next, suites: links.relink(now, next) };
+    });
+    expect(store.get().suites[0].cases).toEqual(held.cases);
   });
 
   const both = [["suite", "request"], ["request", "suite"]] as const;
