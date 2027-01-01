@@ -2,6 +2,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_BATCH_OPTIONS } from "./batch";
 import { newRequest } from "./defaults";
+import { loadCertificates, resetCertificateCache, saveCertificates } from "./certificates";
+import { certificatesForExport, importCertificates } from "./certificatesFile";
 import { result } from "./idb";
 import { forgetSecretsForTests, SecretFinder } from "./redactStorage";
 import { bytesUnlessText, lossyText } from "./responseBody";
@@ -187,5 +189,20 @@ describe("more than 50 credentials in one run", () => {
     await addRunColumn("c", { id: "r", label: "Last", path: "$.last" }, outcomes);
     const stored = await dump();
     expect(Array.from({ length: COUNT }, (_, i) => token(i)).filter((t) => stored.includes(t))).toEqual([]);
+  });
+});
+
+describe("a certificate rule with fields the app does not know", () => {
+  const passphrase = "made-up-passphrase-1";
+  afterEach(() => resetCertificateCache());
+
+  it("keeps none of them in memory or in a workspace export made in the same session", async () => {
+    const details = { subject: "made up", issuer: "made up", notBefore: 0, notAfter: 1, sha256: "ab" };
+    const file = [{ id: "x", name: "Made up", enabled: true, patterns: ["api.test"], ca: { count: 1, details: { ...details, passphrase }, passphrase }, passphrase, files: { caData: "AAAA" } }];
+    const imported = await importCertificates(file, [], async () => ({ ca: { count: 1, details } }));
+    saveCertificates(imported.entries);
+    expect(loadCertificates()).toHaveLength(1);
+    expect(JSON.stringify(loadCertificates())).not.toContain(passphrase);
+    expect(JSON.stringify(await certificatesForExport(loadCertificates(), false))).not.toContain(passphrase);
   });
 });
