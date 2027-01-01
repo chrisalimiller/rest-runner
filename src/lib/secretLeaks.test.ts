@@ -1,19 +1,23 @@
 // Secrets that once got past masking into the run database, an export or a workspace file. Made-up secrets only.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_BATCH_OPTIONS } from "./batch";
+import { newRequest } from "./defaults";
 import { result } from "./idb";
 import { forgetSecretsForTests } from "./redactStorage";
 import { bytesUnlessText, lossyText } from "./responseBody";
+import { buildRun } from "./run";
+import { csvListings, saveRun } from "./runStore";
 import { buildRunExports } from "./runs/export";
-import { lookupRecord } from "./runs/record";
-import { closeRunsForTests, readRun, RunWriter, scrubRuns } from "./runs/runStore";
+import { csvRecord, lookupRecord } from "./runs/record";
+import { addRunColumn, closeRunsForTests, readRun, RunWriter, scrubRuns } from "./runs/runStore";
 import { ALL_STORES, RUNS_DB } from "./runs/trim";
 import { createFakeBackend, initSecretStore, resetSecretStoreForTests, setBackend, setSecrets } from "./secretStore";
-import { storedSecrets } from "./secrets";
+import { encodedForms, storedSecrets } from "./secrets";
 import { installFakeIndexedDb } from "./tools/fakeIndexedDbHelper";
 import { getLookup, lookupListings, saveLookup } from "./tools/lookupStore";
 import { newTool } from "./tools/tools";
 import type { LookupRecord } from "./tools/types";
-import type { ResponseResult } from "./types";
+import type { ResponseResult, SendOutcome } from "./types";
 
 beforeAll(async () => {
   await installFakeIndexedDb();
@@ -118,5 +122,56 @@ describe("an image that holds a secret", () => {
     writer.add({ key: "later", item: { callId: "z", name: "Z", state: "done", status: 200, request: sent } as never }, { unit: "calls", passed: 2, failed: 0, planned: 2 });
     await writer.finish(lookupRecord(record).head);
     expect(withDecoded(await dump())).not.toContain(secret);
+  });
+});
+
+describe("more than 50 credentials in one run", () => {
+  const COUNT = 60;
+  const token = (i: number) => `made-up/token+${String(i).padStart(4, "0")}=zz`;
+  const request = { ...newRequest(), url: "https://api.test/me", auth: { type: "bearer" as const, token: "{{tok}}" } };
+  const sent = (i: number, body: string): SendOutcome => ({
+    ok: true,
+    sentAt: new Date().toISOString(),
+    request: { method: "GET", url: "https://api.test/me", headers: [["Authorization", `Bearer ${token(i)}`]], body: "" },
+    response: answer(body),
+  });
+  /** Row 2 echoes the token of row 1 as it was sent, and the last row echoes row 3's in every encoded form. */
+  const echo = (i: number) => (i === 1 ? `previous session was ${token(0)}` : i === COUNT - 1 ? `older ${encodedForms(token(2)).join(" ")}` : "fine");
+  const run = (id: string, count: number) =>
+    buildRun({
+      id, request, csvName: "p.csv", columns: ["tok"], totalRows: count, options: DEFAULT_BATCH_OPTIONS, startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), end: "completed", missingPlaceholders: [],
+      results: Array.from({ length: count }, (_, i) => ({ index: i, vars: { tok: token(i) }, failed: false, sent: true, outcome: sent(i, echo(i)) })),
+    });
+  const leaks = (text: string) => [0, 2].flatMap((i) => [token(i), ...encodedForms(token(i))]).filter((form) => text.includes(form));
+
+  it("masks one echoed into another row, in the store and the exports", async () => {
+    await desktop();
+    await saveRun(run("c", COUNT));
+    expect(leaks(await dump())).toEqual([]);
+    const saved = (await readRun("c"))!;
+    const out = await Promise.all(buildRunExports(saved, {} as never, storedSecrets()).map((o) => o.run()));
+    expect(leaks(out.map((o) => o.content).join("\n"))).toEqual([]);
+  });
+
+  it("masks one that a later row shows in an earlier piece of a running run", async () => {
+    await desktop();
+    const { head, items } = csvRecord(run("c", COUNT));
+    const counts = { unit: "rows" as const, passed: 0, failed: 0, planned: COUNT };
+    const writer = new RunWriter(head, counts, { listings: csvListings });
+    // The echoes are saved first, before the rows that send those tokens.
+    for (const i of [1, COUNT - 1]) writer.add(items[i], counts);
+    await writer.finish(head, { at: "running" });
+    for (const [i, item] of items.entries()) if (i !== 1 && i !== COUNT - 1) writer.add(item, counts);
+    await writer.finish(head);
+    expect(leaks(await dump())).toEqual([]);
+  });
+
+  it("masks one that a column added later picks out", async () => {
+    await desktop();
+    await saveRun(run("c", COUNT));
+    const outcomes = new Map(Array.from({ length: COUNT }, (_, i) => [i, sent(i, JSON.stringify({ last: token((i + 1) % COUNT) }))] as const));
+    await addRunColumn("c", { id: "r", label: "Last", path: "$.last" }, outcomes);
+    const stored = await dump();
+    expect(Array.from({ length: COUNT }, (_, i) => token(i)).filter((t) => stored.includes(t))).toEqual([]);
   });
 });
