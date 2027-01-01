@@ -232,7 +232,7 @@ describe("ToolSession.changeListPick", () => {
     expect(session.getState().results.w).toMatchObject({ state: "skipped", message: "No row picked in Devices" });
   });
 
-  it("ignores an index outside the list, a running lookup and an unknown list", async () => {
+  it("ignores an index outside the list and an unknown list", async () => {
     const s = server();
     const tool = twoLists();
     const session = await picked(tool, s);
