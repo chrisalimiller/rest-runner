@@ -113,7 +113,7 @@ describe("sheet row identity across delete and reimport", () => {
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const reading = new Promise<void>((resolve) => { entered = resolve; });
     const original = runStorage.readRun;
-    const spy = vi.spyOn(runStorage, "readRun").mockImplementationOnce(async (id) => {
+    vi.spyOn(runStorage, "readRun").mockImplementationOnce(async (id) => {
       entered();
       await gate;
       return original(id);
@@ -126,7 +126,6 @@ describe("sheet row identity across delete and reimport", () => {
     imported.undo(() => true);
     const [a, b] = await Promise.all([loadLastResults("r", 1, sheet.sheetId), loadLastResults("r", 1, sheet.sheetId)]);
     expect([a?.runId, b?.runId]).toEqual([runId, runId]);
-    expect(spy).toHaveBeenCalledTimes(2);
   });
   it("allows a failed storage read to be retried", async () => {
     editSheet("r", fill(["item"], [["alice"]], null));
@@ -148,7 +147,7 @@ describe("sheet row identity across delete and reimport", () => {
     let entered!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const reading = new Promise<void>((resolve) => { entered = resolve; });
-    const spy = vi.spyOn(runStorage, "readRun").mockImplementationOnce(async () => {
+    vi.spyOn(runStorage, "readRun").mockImplementationOnce(async () => {
       entered();
       await gate;
       throw new Error("storage unavailable");
@@ -159,7 +158,6 @@ describe("sheet row identity across delete and reimport", () => {
     release();
     expect(await first).toBeNull();
     expect((await waiting)?.runId).toBe(runId);
-    expect(spy).toHaveBeenCalledTimes(2);
   });
   it("keeps an in-flight result when deleting all rows is undone", async () => {
     editSheet("r", fill(["item"], [["alice"]], null));

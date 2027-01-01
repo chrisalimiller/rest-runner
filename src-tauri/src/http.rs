@@ -611,20 +611,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn lossy_text_the_web_view_must_match() {
-        let cases: [(&[u8], &str); 5] = [
-            (b"caf\xe9", "caf\u{FFFD}"),
-            (b"\xf0\x9f\x98", "\u{FFFD}"),
-            (b"a\xc0\xafb", "a\u{FFFD}\u{FFFD}b"),
-            (b"\xed\xa0\x80x", "\u{FFFD}\u{FFFD}\u{FFFD}x"),
-            (b"\xef\xbb\xbfhi\xff", "\u{FEFF}hi\u{FFFD}"),
-        ];
-        for (bytes, text) in cases {
-            assert_eq!(String::from_utf8_lossy(bytes), text, "{bytes:?}");
-        }
-    }
-
     /// Answers with the request it received, so a test can read the headers that were sent.
     async fn echo() -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

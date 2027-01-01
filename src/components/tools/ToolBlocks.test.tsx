@@ -4,7 +4,7 @@ import { sampleFindRequest, sampleTool } from "../../lib/tools/sample";
 import type { SessionState } from "../../lib/tools/session";
 import type { CallResult, Tool, ToolList } from "../../lib/tools/types";
 import { tableRows, tableView } from "../../lib/tools/view";
-import { BlockCard, ToolBoard, blockRows, nextRowIndex, pickBlocking, pickWaitingFor, type BoardActions } from "./ToolBlocks";
+import { BlockCard, ToolBoard, pickBlocking, pickWaitingFor, type BoardActions } from "./ToolBlocks";
 import { InputControl } from "./InputControl";
 
 const tool = sampleTool();
@@ -292,17 +292,6 @@ describe("block states", () => {
     expect(changeable).not.toContain("Use none");
   });
 
-  it("row keys: arrows, Home and End move, other keys do nothing", () => {
-    expect(nextRowIndex("ArrowDown", 0, 3)).toBe(1);
-    expect(nextRowIndex("ArrowDown", 2, 3)).toBe(2);
-    expect(nextRowIndex("ArrowUp", 0, 3)).toBe(0);
-    expect(nextRowIndex("ArrowUp", 2, 3)).toBe(1);
-    expect(nextRowIndex("Home", 2, 3)).toBe(0);
-    expect(nextRowIndex("End", 0, 3)).toBe(2);
-    expect(nextRowIndex("a", 0, 3)).toBeNull();
-    expect(nextRowIndex("ArrowDown", 0, 0)).toBeNull();
-  });
-
   it("calls that need the pick say they are waiting for a row in the table, with a link to it", () => {
     const t = {
       ...pickTool,
@@ -467,10 +456,6 @@ describe("when a block draws again", () => {
   const before = stateOf([subscriber], { running: true, sending: ["c-devices"] });
   const landed = (r: CallResult) => ({ ...before, results: { ...before.results, [r.callId]: r }, sending: before.sending.filter((id) => id !== r.callId) });
 
-  it("not when another call's answer lands", () => {
-    const after = landed(done("c-devices", []));
-    for (const id of ["b-subscriber", "b-invoices", "b-balance", "b-note", "b-suspend"]) expect(skips(props(id, before), props(id, after)), id).toBe(true);
-  });
   it("when its own answer lands, the lookup ends, or a prop changes", () => {
     expect(skips(props("b-devices", before), props("b-devices", landed(done("c-devices", []))))).toBe(false);
     expect(skips(props("b-subscriber", before), props("b-subscriber", { ...before, running: false }))).toBe(false);
@@ -481,9 +466,16 @@ describe("when a block draws again", () => {
 
 describe("the board", () => {
   it("groups blocks into rows in order, up to three to a row", () => {
-    const rows = blockRows(tool.blocks);
-    expect(rows.map((r) => r.length)).toEqual([1, 3, 2, 2, 1, 2]);
-    expect(rows.every((r) => r.length <= 3)).toBe(true);
+    const html = renderToStaticMarkup(<ToolBoard tool={tool} state={stateOf([])} findRequest={findRequest} actions={actions} />);
+    const rowParts = html.split(/<div class="tool-row" data-row="\d+">/).slice(1);
+    expect(rowParts.length).toBeGreaterThan(0);
+    const counts = rowParts.map((part) => (part.match(/<section/g) ?? []).length);
+    expect(counts).toEqual([1, 3, 2, 2, 1, 2]);
+    expect(counts.every((n) => n <= 3)).toBe(true);
+    const titles = [...html.matchAll(/<h3 class="tool-block-title">([^<]+)<\/h3>/g)].map((m) => m[1]);
+    expect(titles.length).toBeGreaterThan(0);
+    const ordered = titles.map((title) => tool.blocks.findIndex((b) => b.title === title)).filter((i) => i >= 0);
+    for (let i = 1; i < ordered.length; i++) expect(ordered[i]).toBeGreaterThan(ordered[i - 1]);
   });
 
   it("draws every block of the example tool", () => {

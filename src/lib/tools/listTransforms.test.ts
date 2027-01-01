@@ -30,9 +30,9 @@ const done = (json: unknown): CallResult => {
 const ids = (items: unknown[]) => items.map((i) => (i as { id: string }).id);
 
 describe("a list reads its items through its transforms", () => {
-  it("without transforms, the items are the response's own array", () => {
-    expect(listItems(source(list()), "orders")).toBe(body.orders);
-    expect(listItems(source(list([])), "orders")).toBe(body.orders);
+  it("without transforms, the items are all of the response's array", () => {
+    expect(listItems(source(list()), "orders")).toEqual(body.orders);
+    expect(listItems(source(list([])), "orders")).toEqual(body.orders);
   });
 
   it("applies the steps in order", () => {

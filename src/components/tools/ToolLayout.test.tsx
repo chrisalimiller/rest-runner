@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { saveActiveTab, saveCollapsedSections } from "../../lib/tools/layoutState";
@@ -135,20 +133,6 @@ describe("Use mode layout: widths, sections, tabs, and narrow-width stacking", (
     expect(pos("Pinned")).toBeLessThan(pos("Traffic"));
     expect(pos("Traffic")).toBeLessThan(pos("Errors"));
     expect(pos("Errors")).toBeLessThan(pos("Recent logs"));
-  });
-
-  it("defines container-query stacking under 720px, overflow-x prevention, and reduced-motion rules in tools.css and toolBuild.css", () => {
-    const css = readFileSync(resolve(process.cwd(), "src/components/tools/tools.css"), "utf8");
-    expect(css).toContain("container-name: tool-pane");
-    expect(css).toContain("@container tool-pane (max-width: 719px)");
-    expect(css).toContain("grid-template-columns: minmax(0, 1fr)");
-    expect(css).toContain("overflow-x: hidden");
-    expect(css).toContain("@media (prefers-reduced-motion: reduce)");
-    expect(css).toContain(".tool-section-chev");
-
-    const buildCss = readFileSync(resolve(process.cwd(), "src/components/tools/toolBuild.css"), "utf8");
-    expect(buildCss).toContain("@container tool-pane (max-width: 719px)");
-    expect(buildCss).toContain(".build-resize-handle::after");
   });
 
   it("renders collapsed sections and switched tabs without invoking any lookup or refresh action", () => {

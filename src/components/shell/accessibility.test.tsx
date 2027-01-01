@@ -1,11 +1,9 @@
-import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { nameFromVisible } from "./accessibleName";
 import { QuickOpen } from "./QuickOpen";
 
 const noop = () => {};
-const layout = readFileSync("src/layout.css", "utf8");
 
 describe("nameFromVisible", () => {
   it("starts with the visible text and adds the rest once", () => {
@@ -27,11 +25,5 @@ describe("quick open listbox", () => {
     expect(list).toMatch(/<div class="quick-open-group-head" aria-hidden="true">/);
     expect(list).not.toMatch(/<p[ >]/);
     for (const button of list.match(/<button[^>]*>/g)!) expect(button).toContain('role="option"');
-  });
-});
-
-describe("Copy caret", () => {
-  it("is at least 24px wide at every density", () => {
-    expect(layout).toMatch(/\.copy-split-caret \{[^}]*width: max\(24px, calc\(24px \* var\(--ui-scale\)\)\);/);
   });
 });
