@@ -1,14 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   findLiteralSecrets,
+  forgetSecretsForTests,
   HISTORY_KEY,
   installStorageRedaction,
+  knownSecrets,
   looksLikeLiteralSecret,
   MIN_SECRET_LENGTH,
   redactForStorage,
   redactRunForStorage,
+  rememberSecrets,
   SCRIPT_VARS_KEY,
   scrubPersistedStores,
+  sentCredentials,
   TABS_KEY,
   uninstallStorageRedaction,
   isSecretKey,
@@ -277,5 +281,42 @@ describe("findLiteralSecrets", () => {
     expect(findLiteralSecrets({ auth: { type: "bearer", token: "{{t}}" } })).toEqual([]);
     expect(findLiteralSecrets({ auth: { type: "none" } })).toEqual([]);
     expect(findLiteralSecrets({})).toEqual([]);
+  });
+});
+
+describe("sentCredentials", () => {
+  it("extracts values sent under custom credentialHeaders names and ignores unrelated headers", () => {
+    const customSecret = "partner-badge-secret-9911";
+    const ordinaryValue = "ordinary-header-value-1122";
+    const found = sentCredentials({
+      request: {
+        method: "GET",
+        url: "https://api.test/resource",
+        headers: [
+          ["X-Partner-Badge", customSecret],
+          ["X-Trace-Label", ordinaryValue],
+        ],
+        credentialHeaders: ["X-Partner-Badge"],
+      },
+    });
+    expect(found).toContain(customSecret);
+    expect(found).not.toContain(ordinaryValue);
+  });
+});
+
+describe("knownSecrets", () => {
+  it("keeps a secret remembered at run start after it is removed from the secret store", () => {
+    const rememberedSecret = "remembered-run-secret-7744";
+    forgetSecretsForTests();
+    resetSecretStoreForTests();
+    setSecrets("env-rem", { apiKey: rememberedSecret });
+    try {
+      rememberSecrets();
+      resetSecretStoreForTests();
+      expect(knownSecrets()).toContain(rememberedSecret);
+    } finally {
+      forgetSecretsForTests();
+      resetSecretStoreForTests();
+    }
   });
 });

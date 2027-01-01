@@ -1,5 +1,5 @@
-mod certs;
-mod http;
+pub mod certs;
+pub mod http;
 mod secrets;
 #[cfg(test)]
 mod tls_tests;

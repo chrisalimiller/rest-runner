@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createWorkerScriptRunner } from "./scriptRunner";
 import type { ScriptContext } from "./sandbox";
 const ctx: ScriptContext = { phase: "pre", vars: {}, data: {}, env: {}, iteration: 0, caseName: "", request: { method: "GET", url: "", headers: [] } };
@@ -50,4 +50,22 @@ describe("recyclable runner (StrictMode remount)", () => {
     runner.detach(); // real unmount
     expect(disposed).toEqual(["r1", "r2"]);
   });
+});
+
+it("stops and terminates a worker that exceeds its timeout", async () => {
+  vi.useFakeTimers();
+  const original = globalThis.Worker;
+  const terminate = vi.fn();
+  class FakeWorker {
+    onmessage = null; onerror = null; onmessageerror = null;
+    postMessage() {}
+    terminate = terminate;
+  }
+  globalThis.Worker = FakeWorker as unknown as typeof Worker;
+  try {
+    const result = createWorkerScriptRunner().run("while(true){}", ctx, 50);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(await Promise.race([result, Promise.resolve("pending")])).toMatchObject({ error: "Script did not finish within 50 ms and was stopped" });
+    expect(terminate).toHaveBeenCalledOnce();
+  } finally { globalThis.Worker = original; vi.useRealTimers(); }
 });

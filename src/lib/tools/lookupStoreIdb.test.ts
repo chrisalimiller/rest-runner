@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { closeRunsForTests, setPinned, trimRuns } from "../runs/runStore";
 import { installFakeIndexedDb } from "./fakeIndexedDbHelper";
-import { clearLookups, countLookups, deleteLookups, getLookup, LISTED_LOOKUPS, listLookups, saveLookup } from "./lookupStore";
+import { clearLookups, countLookups, deleteLookups, getLookup, listLookups, saveLookup } from "./lookupStore";
 import type { LookupRecord } from "./types";
 
 beforeAll(async () => {
@@ -35,7 +35,7 @@ describe("a tool's saved lookups", () => {
   it("lists the newest 20 of a tool and keeps the older ones", async () => {
     for (let i = 0; i < 25; i++) await saveLookup(lookup(`a${String(i).padStart(2, "0")}`, "A", at(i)));
     await saveLookup(lookup("b1", "B", at(1)));
-    expect(await ids("A")).toEqual(Array.from({ length: LISTED_LOOKUPS }, (_, i) => `a${String(24 - i).padStart(2, "0")}`));
+    expect(await ids("A")).toEqual(Array.from({ length: 20 }, (_, i) => `a${String(24 - i).padStart(2, "0")}`));
     expect(await countLookups("A")).toBe(25);
     expect(await getLookup("a00")).toEqual(lookup("a00", "A", at(0)));
     expect(await ids("B")).toEqual(["b1"]);
