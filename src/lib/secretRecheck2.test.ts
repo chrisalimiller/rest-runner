@@ -1,6 +1,7 @@
 // Security re-check of 242a8201. Runs on the branch and on origin/beta/ux. Made-up secrets only.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { result } from "./idb";
+import { SECRET_MASK } from "./secrets";
 import { newRequest } from "./defaults";
 import { forgetSecretsForTests } from "./redactStorage";
 import { flowListings } from "./flows/flowRunStore";
@@ -45,7 +46,7 @@ async function dump(): Promise<string> {
 const outcome = (body: string, url = "https://example.test/x") => ({
   ok: true as const,
   sentAt: "2027-01-01T00:00:00.000Z",
-  request: { method: "GET", url, headers: [] as [string, string][] },
+  request: { method: "GET" as const, url, headers: [] as [string, string][] },
   response: { status: 200, statusText: "OK", headers: [] as [string, string][], body, sizeBytes: body.length, durationMs: 1, finalUrl: url },
 });
 const item = (index: number, body: string, url?: string) => ({ key: `row:${index}`, item: { index, vars: {}, outcome: outcome(body, url), failed: false, notes: [] } as never });
@@ -100,6 +101,34 @@ describe("a running run", () => {
     setSecrets("env", { other: "fixture-unrelated-0001" });
     await scrubRuns();
     expect(await cells()).toBe(1);
+  });
+});
+
+
+describe("scrubbing saved runs", () => {
+  it.each(["running", "broken", "finished"])("never unmasks an existing row or added capture in a %s run", async (state) => {
+    await desktop();
+    const oldSecret = "fixture-old-secret-4815";
+    const newSecret = "fixture-new-secret-1623";
+    setSecrets("env", { token: oldSecret });
+    const h = head(state);
+    const w = new RunWriter(h, counts, { listings: csvListings });
+    const answer = JSON.stringify({ n: oldSecret, other: newSecret });
+    w.add(item(0, answer), counts);
+    await flush(w, h);
+    await addRunColumn(state, { id: "c", label: "N", path: "$.n", from: "body" } as never, new Map([[0, outcome(answer)]]));
+    if (state === "finished") await w.finish(h, { at: "ended", finishedAt: new Date().toISOString(), how: "completed" });
+    if (state === "broken") await closeRunsForTests();
+    const before = JSON.stringify((await readRun(state))!.items);
+    expect(before).toContain(SECRET_MASK);
+    expect(before).not.toContain(oldSecret);
+    expect(before).toContain(newSecret);
+    expect(before).toContain("captures");
+    setSecrets("env", { token: newSecret });
+    await scrubRuns();
+    const after = JSON.stringify((await readRun(state))!.items);
+    expect(after).toBe(before.replaceAll(newSecret, SECRET_MASK));
+    expect(after).not.toContain(oldSecret);
   });
 });
 
