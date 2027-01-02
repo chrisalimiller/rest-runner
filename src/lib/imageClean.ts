@@ -92,6 +92,8 @@ function png(bytes: Uint8Array): Uint8Array {
       continue;
     }
     check(PNG_CHUNKS[type](length) && (PNG_REPEATED.has(type) || !seen.has(type)));
+    // Width and height.
+    if (type === "IHDR") check(be32(typed, 4) > 0 && be32(typed, 8) > 0);
     seen.add(type);
     out.push(beBytes(length), typed, beBytes(crc32(typed)));
     if (type === "IEND") break;
@@ -135,7 +137,8 @@ function exifOrientation(data: Uint8Array): number | null {
   const directory = u32(4);
   if (directory < 8 || directory + 2 > tiff.length) return null;
   const end = directory + 2 + 12 * u16(directory);
-  if (end > tiff.length) return null;
+  // A whole directory ends with the place of the next one, in four bytes.
+  if (end + 4 > tiff.length) return null;
   for (let at = directory + 2; at < end; at += 12) {
     if (u16(at) !== 0x0112) continue;
     const value = u16(at + 8);
@@ -176,6 +179,8 @@ function jpeg(bytes: Uint8Array): Uint8Array {
     }
     if (marker === 0xfe) continue;
     check(jpegSegment(marker, data));
+    // Height and width.
+    if (isFrame(marker)) check(be16(data, 1) > 0 && be16(data, 3) > 0);
     segment(marker, data);
     frame ||= isFrame(marker);
     if (marker !== 0xda) continue;
@@ -201,6 +206,9 @@ function jpeg(bytes: Uint8Array): Uint8Array {
 
 function gif(bytes: Uint8Array): Uint8Array {
   const screen = take(bytes, 0, 13);
+  /** Four bytes: a width and a height, neither zero. */
+  const sized = (at: Uint8Array) => check((at[0] | at[1]) > 0 && (at[2] | at[3]) > 0);
+  sized(screen.subarray(6));
   const out: ArrayLike<number>[] = [screen];
   let at = 13;
   const next = (length: number) => {
@@ -225,6 +233,7 @@ function gif(bytes: Uint8Array): Uint8Array {
     if (kind === 0x3b) break;
     if (kind === 0x2c) {
       const descriptor = next(9);
+      sized(descriptor.subarray(4));
       out.push([kind], descriptor);
       table(descriptor[8]);
       out.push(next(1), blocks().all);
@@ -261,6 +270,8 @@ function webpChunks(bytes: Uint8Array, inFrame: boolean): { parts: ArrayLike<num
     const length = le32(head, 4);
     let data: Uint8Array = take(bytes, at + 8, length);
     at += 8 + length + (length & 1);
+    // A lossy picture names its width and height after a start code, in 14 bits each. The other sizes in WebP cannot be zero.
+    if (type === "VP8 " && length >= 10) check(((data[6] | (data[7] << 8)) & 0x3fff) > 0 && ((data[8] | (data[9] << 8)) & 0x3fff) > 0);
     if (type === "VP8 " || type === "VP8L") picture = true;
     else if (type === "VP8X" && !inFrame) {
       check(length === 10);
