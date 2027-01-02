@@ -120,7 +120,7 @@ describe("editing", () => {
   });
   it("promote leaves permanent tabs alone", () => {
     const s = initialTabs(req("A"));
-    expect(promote(s, s.activeId)).toBe(s);
+    expect(promote(s, s.activeId)).toEqual(s);
   });
 });
 

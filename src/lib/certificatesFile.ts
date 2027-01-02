@@ -1,4 +1,4 @@
-import type { CertificateEntry } from "./certificates";
+import { sanitizeCertificates, type CertificateEntry } from "./certificates";
 import { deleteCertificateFiles, exportCertificateFiles, importCertificate, type ExportedCertificateFiles } from "./certificatesNative";
 import { newId } from "./ids";
 
@@ -18,7 +18,7 @@ export function fingerprintOf(entry: Pick<CertificateEntry, "client" | "ca">): s
  */
 export async function certificatesForExport(entries: readonly CertificateEntry[], includeFiles: boolean): Promise<ExportedCertificate[]> {
   const out: ExportedCertificate[] = [];
-  for (const { needsFile, ...entry } of entries) {
+  for (const { needsFile, ...entry } of sanitizeCertificates(entries)) {
     if (needsFile) continue;
     out.push(includeFiles ? { ...entry, files: await exportCertificateFiles(entry.id) } : entry);
   }
@@ -51,7 +51,8 @@ export async function importCertificates(
   importFiles: typeof importCertificate = importCertificate,
   deleteFiles: typeof deleteCertificateFiles = deleteCertificateFiles,
 ): Promise<CertificateImport> {
-  const incoming = (Array.isArray(data) ? data : []).filter(isExported);
+  // The files are the one part that is not a field of an entry. They are checked where they are used.
+  const incoming = (Array.isArray(data) ? data : []).filter(isExported).flatMap((raw) => sanitizeCertificates([raw]).map((meta) => ({ ...meta, files: raw.files })));
   const entries = [...current];
   const result: CertificateImport = { entries, added: 0, updated: 0, needFiles: [], warnings: [] };
   for (const { files, ...meta } of incoming) {
@@ -71,7 +72,7 @@ export async function importCertificates(
         }
         if (!files.certData && !files.caData) throw new Error("Certificate file data is missing.");
         const imported = await importFiles({ id, certData: files.certData, certName: files.certName, keyData: files.keyData, caData: files.caData, passphrase: files.passphrase });
-        const actual = { ...meta, id, client: imported.client ?? undefined, ca: imported.ca ?? undefined };
+        const [actual] = sanitizeCertificates([{ ...meta, id, client: imported.client, ca: imported.ca }]);
         const actualFingerprint = fingerprintOf(actual);
         const duplicate = actualFingerprint && entries.find((entry) => fingerprintOf(entry) === actualFingerprint);
         if (duplicate) {

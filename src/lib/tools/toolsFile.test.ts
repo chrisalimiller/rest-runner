@@ -91,10 +91,10 @@ describe("describeToolsImport wording", () => {
 describe("expandable rows in a tools file", () => {
   it("keeps the option on load, and only a tool using it makes a version 2 file", () => {
     const { collections, tool } = setup();
-    expect(JSON.parse(toToolsFile([tool], collections)).version).toBe(1);
-    const table = tool.blocks.find((b) => b.type === "table");
-    if (!table) return;
-    const withOpt = { ...tool, blocks: tool.blocks.map((b) => (b.id === table.id ? { ...b, expandable: true } : b)) };
+    const table = newBlock("table", 0, { callId: tool.calls[0].id, fields: [{ path: "$.a", label: "A", format: "text" }] });
+    const plain = { ...tool, blocks: [table] };
+    expect(JSON.parse(toToolsFile([plain], collections)).version).toBe(1);
+    const withOpt = { ...tool, blocks: [{ ...table, expandable: true }] };
     const file = toToolsFile([withOpt], collections);
     expect(JSON.parse(file).version).toBe(2);
     const r = importToolsFile(file, { tools: [], collections: [], environments: [] });

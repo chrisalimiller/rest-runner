@@ -704,7 +704,9 @@ it("reopen after Close, Open, Type should preserve the edit in one tab for the s
   session.open(alpha);
   const typed = "https://example.test/new-edit";
   session.app = updateTabDef(session.app, session.appTab(alpha.id).id, { url: typed });
+  const count = session.app.tabs.length;
   session.app = reopenClosed(session.app);
+  expect(session.app.tabs).toHaveLength(count);
   expect(session.app.tabs.filter((t) => t.def?.id === alpha.id).map((t) => t.def?.url)).toEqual([typed]);
 }));
 
@@ -794,7 +796,7 @@ it("Replace during import asks about an unsaved tool edit before it changes anyt
 });
 
 
-it("the oracle detects three planted faults in observable Library state", async () => {
+it("harness self-test: the oracle detects three planted faults in observable Library state", async () => {
   const session = new Session();
   try {
     session.open(session.entries.get("alpha")!);

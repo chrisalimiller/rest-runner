@@ -90,7 +90,7 @@ it("a web page cannot take turns, start the browser or stop the service", async 
   expect(await status("/__rr/retire", { method: "POST" })).toBe(403);
 });
 
-it("answers after a build that kept this process busy for longer than the service keeps a connection", async () => {
+it("answers after this process stays idle for longer than the service keeps a connection", async () => {
   await ensureService();
   const { pid } = await serviceInfo();
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 7000);

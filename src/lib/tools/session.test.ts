@@ -393,6 +393,30 @@ describe("ToolSession.changePick", () => {
     expect(s.sent[0]).toContain("3502");
   });
 
+  it("keeps the latest pick and its loading state when an older refresh finishes", async () => {
+    const s = server();
+    const tool = pickTool();
+    const session = await pickedSession(s, tool);
+    const pending: Array<() => void> = [];
+    const send: SendFn = async (req) => {
+      await new Promise<void>((resolve) => pending.push(resolve));
+      const body = JSON.stringify({ url: req.url });
+      return { request: req, sentAt: new Date().toISOString(), ok: true, response: { status: 200, statusText: "", headers: [], body, sizeBytes: body.length, durationMs: 1 } } satisfies SendOutcome;
+    };
+    const first = session.changePick(tool, "c-devices", 1, depsOf(send));
+    const second = session.changePick(tool, "c-devices", 0, depsOf(send));
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
+    pending[0]();
+    await first;
+    expect(session.getState().sending).toContain("c-plan");
+    expect(session.getState().results["c-plan"]).toBeUndefined();
+    pending[1]();
+    await second;
+    expect(session.getState().results["c-devices"].picked).toEqual({ index: 0 });
+    expect(session.getState().results["c-plan"].response?.body).toContain("3501");
+    expect(session.getState().sending).toEqual([]);
+  });
+
   it("clears the pick for null", async () => {
     const s = server();
     const tool = pickTool();
@@ -421,3 +445,4 @@ describe("sample tool", () => {
     expect(t.calls.filter((c) => c.write).map((c) => c.id)).toEqual(["c-suspend"]);
   });
 });
+

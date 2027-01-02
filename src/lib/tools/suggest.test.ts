@@ -3,7 +3,7 @@ import type { ResponseResult } from "../types";
 import { connectSuggestion } from "./builder";
 import { listSourceOf } from "./chartSpec";
 import { newBlock, newCall, newTool } from "./tools";
-import { RULES, suggestViews, suggestionsForCall, TOP_SUGGESTIONS, type Suggestion } from "./suggest";
+import { suggestViews, suggestionsForCall, TOP_SUGGESTIONS, type Suggestion } from "./suggest";
 import type { CallResult } from "./types";
 
 function response(body: string, contentType = "application/json", extra: Partial<ResponseResult> = {}): ResponseResult {
@@ -232,8 +232,10 @@ describe("ranking", () => {
     expect(suggestViews(json({ x: 1 }))[0].type).toBe("json");
   });
 
-  it("has a rule table whose order is the ranking, so a new rule is one more entry", () => {
-    expect(RULES.map((r) => r.id)).toEqual(["image", "table", "chart", "fields", "status", "number", "text"]);
+  it("ranks an image alone, and a list with a date and numbers as table then chart ahead of status and number", () => {
+    const days = Array.from({ length: 4 }, (_, i) => ({ day: `2026-12-0${i + 1}`, count: i + 1 }));
+    expect(types(suggestViews(json({ days, status: "ok", total: 10 })))).toEqual(["table", "chart", "status", "number"]);
+    expect(types(suggestViews(response("x", "image/png", { bodyBase64: "iVBORw0KGgo=" as never })))).toEqual(["image"]);
   });
 });
 

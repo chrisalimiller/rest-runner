@@ -18,7 +18,8 @@ import { toWorkspaceFile } from "../../lib/workspace";
 import { stepsFor } from "./ConnectDialog";
 import { BlockCard, type BoardActions } from "./ToolBlocks";
 
-const PNG = "iVBORw0KGgoA/w==" as Base64;
+// A whole picture of one pixel: a saved page keeps only an image that can be rebuilt.
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" as Base64;
 
 function done(body: string, contentType: string, bytes?: Base64): ResponseSource & CallResult {
   return { callId: "c-subscriber", name: "Subscriber", state: "done", status: 200, durationMs: 5, response: { status: 200, statusText: "OK", headers: [["Content-Type", contentType]], body, ...(bytes ? { bodyBase64: bytes } : {}), sizeBytes: body.length, durationMs: 5 } };

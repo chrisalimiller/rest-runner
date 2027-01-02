@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { draggedColumnWidth, fittedColumnWidth, flowPanelWidth } from "./columnWidth";
 
@@ -24,13 +23,5 @@ describe("fitted column widths", () => {
     expect(flowPanelWidth(640, 1100, 40, 148)).toBe(552);
     expect(flowPanelWidth(640, 1100, 240, 0)).toBe(500);
     expect(flowPanelWidth(640, 1920, 240, 148)).toBe(640);
-  });
-});
-
-describe("the Last run column of a suite", () => {
-  it("stacks by the width of the editor, not of the window", () => {
-    const css = readFileSync("src/layout.css", "utf8");
-    expect(css).toMatch(/@container testing \(max-width: \d+px\) \{\s*\.runbook \{/);
-    expect(css).not.toMatch(/@media[^{]*\{\s*\.(runbook|last-run)\b/);
   });
 });

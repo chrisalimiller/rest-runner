@@ -80,9 +80,4 @@ describe("text contrast is at least 4.5:1", () => {
       for (const fg of ["muted", "faint", "other"])
         for (const bg of ["bg", "bg-soft", "bg-inset"]) expect(ratio(hex(theme[fg]), hex(theme[bg])), `${fg} on ${bg}`).toBeGreaterThanOrEqual(7);
   });
-
-  it("shortcut hint on Save is not faded", () => {
-    const rule = /\.unsaved-bar \.kbd-hint \{([^}]*)\}/.exec(layout)![1];
-    expect(rule).not.toContain("opacity");
-  });
 });

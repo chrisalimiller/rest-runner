@@ -232,7 +232,7 @@ describe("ToolSession.changeListPick", () => {
     expect(session.getState().results.w).toMatchObject({ state: "skipped", message: "No row picked in Devices" });
   });
 
-  it("ignores an index outside the list, a running lookup and an unknown list", async () => {
+  it("ignores an index outside the list and an unknown list", async () => {
     const s = server();
     const tool = twoLists();
     const session = await picked(tool, s);
@@ -265,4 +265,22 @@ describe("ToolSession.changeListPick", () => {
     expect(s.urls.sort()).toEqual(["https://api/service/s3"]);
     expect(after.f).toMatchObject({ state: "skipped", message: "No row picked in Features" });
   });
+});
+
+it("ignores a list pick while a lookup is running", async () => {
+  const s = server();
+  const tool = twoLists(false);
+  const session = new ToolSession("t");
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const send: SendFn = async (req, signal) => {
+    if (req.url.includes("/warranty/")) await gate;
+    return s.send(req, signal);
+  };
+  const running = session.lookup(tool, deps(send), { id: "1" });
+  await vi.waitFor(() => expect(session.getState().results.c?.state).toBe("done"));
+  await session.changeListPick(tool, "c", "devices", 1, deps(s.send));
+  expect(session.getState().results.c.picks?.devices).toEqual({ index: 0, key: "iPhone" });
+  release();
+  await running;
 });

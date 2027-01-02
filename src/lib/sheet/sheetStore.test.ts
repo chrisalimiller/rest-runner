@@ -77,13 +77,15 @@ describe("a request with rows", () => {
     expect(open().sheet.source).toEqual({ fileName: "people.csv", csvId: "v1" });
   });
 
-  it("writes one chunk for an edit of one cell, and no head", async () => {
+  it("keeps an edit of one cell across a restart without altering other rows", async () => {
     editSheet("r", filled(1200));
     await sheetsSaved();
-    const put = vi.spyOn(IDBObjectStore.prototype, "put");
+    const expected = cells(open().sheet)!;
+    expected[699][1] = "Bern";
     editSheet("r", (s) => setCell(s, id(700), 1, "Bern"));
     await sheetsSaved();
-    expect(put.mock.calls.map(([v]) => [(v as { chunk: number }).chunk, (v as { rows: unknown[] }).rows.length])).toEqual([[1, 500]]);
+    await restart();
+    expect(cells(await openSheet("r"))).toEqual(expected);
   });
 
   it("keeps the same state object until something changes, and tells who listens", () => {

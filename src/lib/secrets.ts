@@ -1,6 +1,9 @@
 import { loadEnvironments, type Environment } from "./environments";
+import { rebuildImage } from "./imageClean";
+import { base64ToBytes, byteTexts, bytesToBase64, lossyText, sniffImageMime } from "./responseBody";
 import { allValues } from "./secretStore";
 import { parsePath } from "./testing/jsonPath";
+import type { Base64 } from "./types";
 
 export const SECRET_MASK = "••••••";
 
@@ -8,7 +11,7 @@ export const SECRET_MASK = "••••••";
 const wellFormed = (value: string) => value.replace(/[\uD800-\uDFFF]/gu, "\uFFFD");
 
 /** Every way a value can appear in text we show or export: as is, JSON-escaped, URL-encoded, HTML-escaped, CSV-quoted. */
-function variants(value: string): string[] {
+export function variants(value: string): string[] {
   const out = new Set<string>([value]);
   out.add(JSON.stringify(value).slice(1, -1));
   out.add(encodeURIComponent(wellFormed(value)));
@@ -32,10 +35,13 @@ const needlesOf = new WeakMap<readonly string[], string[]>();
 
 const PLACEHOLDER = /\{\{[^{}]*\}\}/g;
 
-/** Whether `maskSecrets` would find one of them somewhere in a value, given the value's JSON. */
-export function holdsSecret(secrets: readonly string[]): (json: string) => boolean {
-  const needles = [...new Set(secrets.flatMap(variants))].map((v) => JSON.stringify(v).slice(1, -1));
-  return (json) => needles.some((n) => json.includes(n));
+/** Where each of the texts looked for is, from the first character to the one after the last. */
+function occurrences(text: string, needles: readonly string[]): [number, number][] {
+  const found: [number, number][] = [];
+  for (const needle of needles) {
+    for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) found.push([at, at + needle.length]);
+  }
+  return found;
 }
 
 /**
@@ -48,15 +54,13 @@ export function maskSecrets(text: string, secrets: readonly string[], template =
   let needles = needlesOf.get(secrets);
   if (!needles) needlesOf.set(secrets, (needles = [...new Set(secrets.flatMap(variants))]));
   if (needles.length === 0) return text;
-  let ranges: [number, number][] = [];
-  for (const needle of needles) {
-    let from = 0;
-    for (;;) {
-      const at = text.indexOf(needle, from);
-      if (at === -1) break;
-      ranges.push([at, at + needle.length]);
-      from = at + 1;
-    }
+  let ranges = occurrences(text, needles);
+  // UTF-16 read as single bytes has an empty character between the letters, which hides nothing from a reader. What is
+  // found across them is masked where it stands, and the others stay.
+  if (text.includes("\0")) {
+    const places: number[] = [];
+    for (let at = 0; at < text.length; at++) if (text[at] !== "\0") places.push(at);
+    for (const [s, e] of occurrences(text.replaceAll("\0", ""), needles)) ranges.push([places[s], places[e - 1] + 1]);
   }
   if (template && ranges.length) {
     const kept = [...text.matchAll(PLACEHOLDER)].map((m) => [m.index, m.index + m[0].length]);
@@ -163,6 +167,43 @@ interface Storing {
   definition?: boolean;
 }
 
+/** Takes the place of the text of an image whose bytes are not kept, and of bytes that masking their text would not cover. */
+export const BYTES_NOT_KEPT = "(bytes not kept: they could not be checked for secrets)";
+
+/** How the text of PNG, JPEG, GIF and WebP bytes begins. */
+const IMAGE_START = /^(\uFFFDPNG\r\n|\uFFFD\uFFFD\uFFFD|GIF8[79]a|RIFF[^]{4}WEBP)/;
+
+/**
+ * Masking cannot reach into bytes. An image is rebuilt from the parts that draw it and kept when those hold no secret.
+ * No other bytes are kept: their text stays instead, which is masked.
+ */
+function withSafeBytes(value: object, secrets: readonly string[], storing: boolean): object {
+  const { bodyBase64, ...rest } = value as { bodyBase64?: unknown; body?: unknown; headers?: unknown };
+  const type = Array.isArray(rest.headers) ? String(rest.headers.find((h) => String(h?.[0]).toLowerCase() === "content-type")?.[1] ?? "") : "";
+  const imageType = /^\s*image\//i.test(type) && !/svg/i.test(type);
+  // Without its bytes an image can still be stored as the text they decode to, which holds all that they did.
+  if (typeof bodyBase64 !== "string") {
+    const decoded = storing && typeof rest.body === "string" && /[\0-\x08\uFFFD]/.test(rest.body) && (imageType || IMAGE_START.test(rest.body));
+    return decoded ? { ...rest, body: BYTES_NOT_KEPT } : value;
+  }
+  const holds = (texts: readonly string[], of = secrets) => texts.some((text) => maskSecrets(text, of) !== text);
+  let bytes: Uint8Array;
+  try {
+    bytes = base64ToBytes(bodyBase64 as Base64);
+  } catch {
+    return rest;
+  }
+  const image = rebuildImage(bytes);
+  if (image) {
+    const data = bytesToBase64(image);
+    if (!holds([data, ...byteTexts(data)])) return { ...rest, bodyBase64: data, ...(rest.body ? { body: lossyText(image) } : {}) };
+  }
+  if (image || sniffImageMime(bytes) || imageType) return { ...rest, body: BYTES_NOT_KEPT };
+  const [, latin1, ...utf16] = byteTexts(bodyBase64 as Base64);
+  const hidden = holds(utf16) || holds([latin1], secrets.filter((s) => /[^\0-\x7f]/.test(s)));
+  return { ...rest, body: hidden ? BYTES_NOT_KEPT : rest.body || lossyText(bytes) };
+}
+
 /** Copy report data and redact user-controlled strings before any formatting or escaping. */
 export function redactReport<T>(value: T, secrets: readonly string[], field = "", storing?: Storing): T {
   if (storing && !storing.definition && DEFINITIONS.has(field)) storing = { ...storing, definition: true };
@@ -177,7 +218,7 @@ export function redactReport<T>(value: T, secrets: readonly string[], field = ""
     // Transport diagnostics can contain literal credentials the secret store does not know.
     const failedSend = field === "outcome" && "ok" in value && value.ok === false;
     const out = new Map<string, unknown>();
-    for (const [key, entry] of Object.entries(value)) {
+    for (const [key, entry] of Object.entries(named ? value : withSafeBytes(value, secrets, storing !== undefined))) {
       if (failedSend && key === "detail") continue;
       out.set(named ? freeName(maskSecrets(key, secrets), (k) => out.has(k)) : key, redactReport(entry, secrets, named ? "" : key, storing));
     }

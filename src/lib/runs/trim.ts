@@ -13,6 +13,8 @@ export const ALL_STORES = [RUNS, PIECES, LISTINGS];
 /** One number under MASK_VERSION: it goes up with every added or changed secret, and says nothing about them. */
 export const META = "meta";
 export const MASK_VERSION = "mask-version";
+/** Which rules of masking the saved runs have been brought up to. */
+export const MASK_RULES = "mask-rules";
 
 /** `[startedAt, id]`: runs of the same moment have an order too, so a page can go on after any of them. */
 export const BY_START = "start";

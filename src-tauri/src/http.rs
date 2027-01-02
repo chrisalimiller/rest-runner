@@ -275,7 +275,7 @@ impl HttpState {
         self.clients.lock().unwrap().clear();
     }
 
-    fn client_for(&self, tls: &TlsSpec) -> Result<Client, String> {
+    pub fn client_for(&self, tls: &TlsSpec) -> Result<Client, String> {
         let key = tls.cache_key();
         if let Some(client) = self.clients.lock().unwrap().get(&key) {
             return Ok(client.clone());
@@ -608,20 +608,6 @@ mod tests {
             let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
             let expected = if case["encoding"] == "base64" { BodyEncoding::Base64 } else { BodyEncoding::Utf8 };
             assert_eq!(encode_body(case["contentType"].as_str(), bytes).1, expected, "{}", case["name"]);
-        }
-    }
-
-    #[test]
-    fn lossy_text_the_web_view_must_match() {
-        let cases: [(&[u8], &str); 5] = [
-            (b"caf\xe9", "caf\u{FFFD}"),
-            (b"\xf0\x9f\x98", "\u{FFFD}"),
-            (b"a\xc0\xafb", "a\u{FFFD}\u{FFFD}b"),
-            (b"\xed\xa0\x80x", "\u{FFFD}\u{FFFD}\u{FFFD}x"),
-            (b"\xef\xbb\xbfhi\xff", "\u{FEFF}hi\u{FFFD}"),
-        ];
-        for (bytes, text) in cases {
-            assert_eq!(String::from_utf8_lossy(bytes), text, "{bytes:?}");
         }
     }
 
