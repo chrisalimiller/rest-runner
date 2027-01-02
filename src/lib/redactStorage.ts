@@ -1,8 +1,10 @@
 import { COLLECTIONS_KEY } from "./collections";
 import type { Environment } from "./environments";
+import { byteTexts } from "./responseBody";
 import { replacedValues, status as secretStatus } from "./secretStore";
-import { encodedForms, freeName, holdsNames, isTypedRequest, maskSecrets, redactReport, SECRET_MASK, storedSecrets } from "./secrets";
+import { encodedForms, freeName, holdsNames, isTypedRequest, maskSecrets, redactReport, SECRET_MASK, storedSecrets, variants } from "./secrets";
 import { setSaveTransform } from "./storage";
+import type { Base64 } from "./types";
 
 /**
  * Redaction of secret environment values from the stores that persist data other than the
@@ -101,6 +103,107 @@ export function forgetSecretsForTests(): void {
 /** The secrets, and the encoded forms they may come back in. */
 export function withEncodedForms(secrets: readonly string[]): string[] {
   return usableSecrets(secrets.flatMap((s) => [s, ...encodedForms(s)]));
+}
+
+/** Bytes in the JSON of run data, which a search of that JSON cannot see into. */
+const BYTES = /"bodyBase64":"([A-Za-z0-9+/=]+)"/g;
+
+/** The most characters the search moves on at a time. Offsets below it fit in four bits. */
+const MAX_STEP = 16;
+
+/**
+ * Finds which of many credentials are in some run data, in one pass over it however many there are: a run can send a
+ * different token in every row. Each is looked for in every form `maskSecrets` would find once it is given back.
+ *
+ * Only every `step`th place is looked at. The shortest text has `step + 3` characters, so each of them covers one such
+ * place with one of its first `step` runs of four characters.
+ */
+export class SecretFinder {
+  private readonly learned = new Set<string>();
+  /** From a text as it stands in JSON, to the form of a credential that it shows. */
+  private readonly forms = new Map<string, string>();
+  private step = MAX_STEP;
+  /** For four characters: the length of each text that has them, and where, as `length * MAX_STEP + offset`. */
+  private readonly places = new Map<number, Set<number>>();
+  /** The credentials that are also a number, by that number: an answer can give one back as one. */
+  private readonly numbers = new Map<number, string[]>();
+  /** Says of most places at once that nothing is there. */
+  private readonly starts = new Uint8Array(0x10000);
+
+  add(credentials: Iterable<string>): void {
+    const added = [...credentials].filter((c) => !this.learned.has(c));
+    if (!added.length) return;
+    for (const c of added) {
+      this.learned.add(c);
+      const number = c.trim() === "" ? NaN : Number(c);
+      if (Number.isFinite(number)) this.numbers.set(number, [...(this.numbers.get(number) ?? []), c]);
+    }
+    const texts: string[] = [];
+    let step = this.step;
+    for (const form of withEncodedForms(added)) {
+      for (const variant of variants(form)) {
+        const escaped = JSON.stringify(variant).slice(1, -1);
+        // Half a character is written as a code on its own, and as itself where the other half is beside it.
+        for (const text of new Set([escaped, escaped.replace(/\\u(d[89a-f][0-9a-f]{2})/g, (_, code: string) => String.fromCharCode(parseInt(code, 16)))])) {
+          if (!this.forms.has(text)) texts.push(text);
+          this.forms.set(text, form);
+          step = Math.min(step, text.length - 3);
+        }
+      }
+    }
+    const shorter = step < this.step;
+    this.step = step;
+    if (shorter) {
+      this.places.clear();
+      this.starts.fill(0);
+    }
+    for (const text of shorter ? this.forms.keys() : texts) this.index(text);
+  }
+
+  /** The forms that are somewhere in the data with this JSON, also in the text of a body kept as bytes. */
+  find(json: string): string[] {
+    const found = new Set<string>();
+    if (this.forms.size === 0) return [];
+    this.scan(json, found);
+    if (json.includes("\\u0000")) this.scan(json.replaceAll("\\u0000", ""), found);
+    for (const [, bytes] of json.matchAll(BYTES)) this.scan(JSON.stringify(byteTexts(bytes as Base64)), found);
+    return [...found];
+  }
+
+  /** The credentials equal to a number anywhere in this value. */
+  equalTo(value: unknown): string[] {
+    if (!this.numbers.size) return [];
+    if (typeof value === "number") return this.numbers.get(value) ?? [];
+    return value && typeof value === "object" ? Object.values(value).flatMap((v) => this.equalTo(v)) : [];
+  }
+
+  private index(text: string): void {
+    for (let offset = 0; offset < this.step; offset++) {
+      const key = fourAt(text, offset);
+      let places = this.places.get(key);
+      if (!places) this.places.set(key, (places = new Set()));
+      places.add(text.length * MAX_STEP + offset);
+      this.starts[(key ^ (key >>> 16)) & 0xffff] = 1;
+    }
+  }
+
+  private scan(json: string, found: Set<string>): void {
+    for (let at = 0; at + 4 <= json.length; at += this.step) {
+      const key = fourAt(json, at);
+      if (!this.starts[(key ^ (key >>> 16)) & 0xffff]) continue;
+      for (const place of this.places.get(key) ?? []) {
+        const start = at - (place % MAX_STEP);
+        if (start < 0) continue;
+        const form = this.forms.get(json.substring(start, start + Math.floor(place / MAX_STEP)));
+        if (form !== undefined) found.add(form);
+      }
+    }
+  }
+}
+
+/** Four characters as one number. */
+function fourAt(text: string, at: number): number {
+  return (text.charCodeAt(at) << 24) ^ (text.charCodeAt(at + 1) << 16) ^ (text.charCodeAt(at + 2) << 8) ^ text.charCodeAt(at + 3);
 }
 
 /** Run data with secrets masked, using the same rules as exported reports. `inRequests`: what to mask inside a request as it was typed. */

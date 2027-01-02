@@ -1,4 +1,5 @@
 import type { RequestLookup } from "../flows/flows";
+import { knownSecrets, sentCredentials, withEncodedForms } from "../redactStorage";
 import { redactReport } from "../secrets";
 import { prettyBody } from "../format";
 import { chartEmptyMessage, chartSummary, chartView } from "./chartData";
@@ -222,7 +223,9 @@ ${CHART_PAGE_CSS}`;
 
 /** The page. Secrets are masked in everything shown (values, errors and response text) with the rules history and reports use. */
 export async function toToolSnapshot(input: SnapshotInput): Promise<string> {
-  const safe = redactReport(input, input.secrets ?? []) as SnapshotInput;
+  // As saved history does: every secret of this session, and every credential these answers were asked with.
+  const secrets = withEncodedForms([...(input.secrets ?? []), ...knownSecrets(), ...sentCredentials(Object.values(input.results))]);
+  const safe = redactReport(input, secrets) as SnapshotInput;
   // redactReport copies plain data; the functions are kept as given.
   const data: SnapshotInput = { ...safe, findRequest: input.findRequest, search: input.search, metricInputsByCall: input.metricInputsByCall, metricInputFallback: input.inputs, metricEnvironmentId: input.metricEnvironmentId };
   const summary = inputsSummary(data.inputs);
