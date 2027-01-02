@@ -457,3 +457,21 @@ describe("the scrub while a run is being written", () => {
     expect(masks(after)).toBeGreaterThanOrEqual(masks(before));
   });
 });
+
+describe("NUL separators beside a masked value", () => {
+  const credential = "fixture-plain-text-credential";
+
+  it("stay where they are when a saved response is scrubbed", async () => {
+    await desktop();
+    await saveRun(csv("nul-separated", [outcome("fixture-other-304", `left\0right:${credential}:end\0tail`)]));
+    setSecrets("env", { newlyKnown: credential });
+    expect(await scrubRuns()).toBe(1);
+    const row = (await readRun("nul-separated"))!.items[0] as { outcome: SendOutcome & { ok: true } };
+    expect(row.outcome.response.body.split("\0")).toEqual(["left", `right:${SECRET_MASK}:end`, "tail"]);
+  });
+
+  it("go only with the span they are inside", () => {
+    const wide = [...credential].join("\0");
+    expect(maskSecrets(`a\0b ${wide}\0z ${credential}\0${credential}\0end`, [credential])).toBe(`a\0b ${SECRET_MASK}\0z ${SECRET_MASK}\0${SECRET_MASK}\0end`);
+  });
+});
