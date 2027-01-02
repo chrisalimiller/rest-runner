@@ -257,6 +257,7 @@ export class ToolSession {
   private listeners = new Set<() => void>();
   private abort: AbortController | null = null;
   private refreshAbort: AbortController | null = null;
+  private followUps = new Map<string, object>();
   private picks = new Map<string, (index: number | null) => void>();
   /** The inputs the answers on screen were made with (a lookup made now, or a saved one being viewed). */
   private shownInputs: Record<string, string> | null = null;
@@ -274,6 +275,7 @@ export class ToolSession {
 
   private replacePage() {
     this.page++;
+    this.followUps.clear();
     this.refreshAbort?.abort();
     this.refreshAbort = null;
   }
@@ -386,7 +388,7 @@ export class ToolSession {
    * are not changed by anything else meanwhile.
    */
   private get busy(): boolean {
-    return this.state.running || this.state.refreshing || this.state.recording || this.state.releasedFrom !== null;
+    return this.state.running || this.state.refreshing || this.state.recording || this.state.releasedFrom !== null || this.state.sending.length > 0;
   }
 
   private elsewhere(deps: Pick<LookupDeps, "environmentId" | "environmentName">): string | null {
@@ -534,7 +536,7 @@ export class ToolSession {
    */
   async changePick(tool: Tool, callId: string, index: number | null, deps: Omit<LookupDeps, "save">): Promise<void> {
     const prev = this.state.results[callId];
-    if (this.busy || this.elsewhere(deps) !== null || !prev || prev.state !== "done") return;
+    if (this.state.running || this.state.refreshing || this.state.recording || this.state.releasedFrom !== null || this.elsewhere(deps) !== null || !prev || prev.state !== "done") return;
     const { picked: _old, ...rest } = prev;
     const next: CallResult = index === null ? rest : { ...rest, picked: { index } };
     const seeds = dependentCalls(tool, callId, deps.findRequest).filter((c) => !c.write).map((c) => c.id);
@@ -552,7 +554,7 @@ export class ToolSession {
     const prev = this.state.results[callId];
     const call = tool.calls.find((c) => c.id === callId);
     const list = call ? findList(call, listId) : undefined;
-    if (this.busy || this.elsewhere(deps) !== null || !prev || prev.state !== "done" || !call || !list) return;
+    if (this.state.running || this.state.refreshing || this.state.recording || this.state.releasedFrom !== null || this.elsewhere(deps) !== null || !prev || prev.state !== "done" || !call || !list) return;
     const resolve = valueResolver(tool, resolveInputs(tool, this.state.inputs), this.state.results);
     const read = readList(listSource(call, prev, resolve), listId);
     if (!read.ok) return;
@@ -605,15 +607,20 @@ export class ToolSession {
     const results = { ...this.state.results, [callId]: next };
     for (const id of sequence) delete results[id];
     const page = this.page;
-    this.set({ results, sending: [...this.state.sending, ...sequence], refreshFailed: this.state.refreshFailed.filter((x) => !affected.has(x)) });
+    const owner = {};
+    for (const id of sequence) this.followUps.set(id, owner);
+    this.set({ results, sending: [...new Set([...this.state.sending, ...sequence])], refreshFailed: this.state.refreshFailed.filter((x) => !affected.has(x)) });
     for (const id of sequence) {
       if (!this.onPage(page)) return;
+      if (this.followUps.get(id) !== owner) continue;
       try {
         const r = await runLookupCall(tool, id, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, share: deps.share, prior: this.state.results });
         if (!this.onPage(page)) return;
+        if (this.followUps.get(id) !== owner) continue;
         this.set({ results: { ...this.state.results, [id]: r }, stamps: this.restamp(tool, [id]), sending: this.state.sending.filter((x) => x !== id) });
       } catch {
         if (!this.onPage(page)) return;
+        if (this.followUps.get(id) !== owner) continue;
         this.set({ sending: this.state.sending.filter((x) => x !== id) });
       }
     }
@@ -706,14 +713,15 @@ export class ToolSession {
   async retryCall(tool: Tool, callId: string, deps: Omit<LookupDeps, "save">): Promise<CallResult | null> {
     if (this.busy || this.elsewhere(deps) !== null || this.foreign(tool) || this.state.sending.includes(callId)) return null;
     const page = this.page;
+    const owner = this.followUps.get(callId);
     this.set({ sending: [...this.state.sending, callId] });
     try {
       const r = await runLookupCall(tool, callId, this.state.inputs, { findRequest: deps.findRequest, envVars: deps.envVars, send: deps.send, scripts: deps.scripts, share: deps.share, prior: this.state.results });
-      if (!this.onPage(page)) return null;
+      if (!this.onPage(page) || this.followUps.get(callId) !== owner) return null;
       this.set({ results: { ...this.state.results, [callId]: r }, stamps: this.restamp(tool, [callId]), sending: this.state.sending.filter((id) => id !== callId), refreshFailed: this.state.refreshFailed.filter((id) => id !== callId) });
       return r;
     } catch {
-      if (!this.onPage(page)) return null;
+      if (!this.onPage(page) || this.followUps.get(callId) !== owner) return null;
       this.set({ sending: this.state.sending.filter((id) => id !== callId) });
       return null;
     }
@@ -728,6 +736,7 @@ export class ToolSession {
     const old = prev?.each?.find((e) => e.index === index);
     if (this.busy || this.elsewhere(deps) !== null || this.foreign(tool) || !prev || !old || old.state === "pending") return;
     const page = this.page;
+    const owner = this.followUps.get(callId);
     const waiting = { index, ...(old.key ? { key: old.key } : {}), state: "pending" as const };
     this.set({ results: { ...this.state.results, [callId]: withEachResult(prev, waiting) } });
     let entry;
@@ -737,7 +746,7 @@ export class ToolSession {
       entry = { ...old, state: "network-error" as const, error: e instanceof Error ? e.message : String(e) };
     }
     const now = this.state.results[callId];
-    if (!now || !this.onPage(page)) return;
+    if (!now || !this.onPage(page) || this.followUps.get(callId) !== owner) return;
     this.mixSetup(tool);
     this.set({ results: { ...this.state.results, [callId]: withEachResult(now, entry) } });
   }

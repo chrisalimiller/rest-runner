@@ -398,7 +398,7 @@ describe("ToolSession.changePick", () => {
     const tool = pickTool();
     const session = await pickedSession(s, tool);
     const pending: Array<() => void> = [];
-    const send: SendFn = async (req, signal) => {
+    const send: SendFn = async (req) => {
       await new Promise<void>((resolve) => pending.push(resolve));
       const body = JSON.stringify({ url: req.url });
       return { request: req, sentAt: new Date().toISOString(), ok: true, response: { status: 200, statusText: "", headers: [], body, sizeBytes: body.length, durationMs: 1 } } satisfies SendOutcome;
