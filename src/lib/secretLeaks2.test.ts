@@ -475,3 +475,32 @@ describe("NUL separators beside a masked value", () => {
     expect(maskSecrets(`a\0b ${wide}\0z ${credential}\0${credential}\0end`, [credential])).toBe(`a\0b ${SECRET_MASK}\0z ${SECRET_MASK}\0${SECRET_MASK}\0end`);
   });
 });
+
+describe("an EXIF directory without its end", () => {
+  it.each(["II", "MM"] as const)("gives no orientation, byte order %s", (order) => {
+    const little = order === "II";
+    const b16 = (n: number) => (little ? [n, 0] : [0, n]);
+    const b32 = (n: number) => (little ? [n, 0, 0, 0] : [0, 0, 0, n]);
+    const entry = [...b16(1), ...(little ? [0x12, 1] : [1, 0x12]), ...b16(3), ...b32(1), ...b16(6), 0, 0];
+    // The four bytes that say where the next directory is are cut short.
+    for (const next of [0, 3]) {
+      const data = bytes("Exif\0\0", order, b16(42), b32(8), entry, new Array(next).fill(0));
+      expect(rebuilt(jpeg([segment(0xe1, data)]))).toEqual(jpeg([]));
+    }
+  });
+});
+
+describe("a picture with no width or no height", () => {
+  const no = (image: Buffer) => expect(rebuildImage(image)).toBeNull();
+
+  it.each([[0, 1], [1, 0]])("is not kept, %i by %i", (width, height) => {
+    const ihdr = chunk("IHDR", bytes(u32(width), u32(height), [8, 6, 0, 0, 0]));
+    no(bytes([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], ihdr, chunk("IDAT", Buffer.from([0x78, 0x9c, 1, 2])), chunk("IEND", Buffer.alloc(0))));
+    no(bytes([0xff, 0xd8], segment(0xdb, Buffer.alloc(65)), segment(0xc0, Buffer.from([8, 0, height, 0, width, 1, 1, 0x11, 0])), segment(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), [0x12, 0xff, 0xd9]));
+    const gifOf = (screen: number[], frame: number[]) => bytes("GIF89a", screen, [0x80, 0, 0], [0, 0, 0, 255, 255, 255], [0x2c, 0, 0, 0, 0], frame, [0], [2, 2, 0x44, 0x01, 0, 0x3b]);
+    no(gifOf([width, 0, height, 0], [1, 0, 1, 0]));
+    no(gifOf([1, 0, 1, 0], [width, 0, height, 0]));
+    const vp8 = riffChunk("VP8 ", Buffer.from([0x10, 0, 0, 0x9d, 0x01, 0x2a, width, 0, height, 0]));
+    no(bytes("RIFF", l32(4 + vp8.length), "WEBP", vp8));
+  });
+});
