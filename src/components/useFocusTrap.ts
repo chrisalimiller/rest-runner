@@ -68,7 +68,7 @@ export function resolveTabTarget(
  * after `autoFocus` has run.
  * Pair it with `useEscape`, which puts focus back where it was when the modal closes.
  */
-export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true): void {
+export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true, capture = false): void {
   const pageActive = usePageActive();
   useEffect(() => {
     const root = ref.current;
@@ -84,14 +84,14 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true):
         action.target?.focus();
       }
     };
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, capture);
     return () => {
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, capture);
       traps.splice(traps.lastIndexOf(root), 1);
       root.removeAttribute("aria-owns");
       ownNotices();
     };
-  }, [ref, active]);
+  }, [ref, active, capture]);
 
   useEffect(() => {
     const root = ref.current;

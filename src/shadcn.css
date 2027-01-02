@@ -18,6 +18,15 @@
 @import "./layout.css" layer(legacy);
 @import "./motion.css" layer(legacy);
 
+/* Windows: dialogs and sheets keep clear of the window buttons drawn over them (DialogTitleBar). Unlayered, to beat utilities. */
+.custom-titlebar [data-slot="dialog-content"] {
+  max-height: calc(100vh - 2 * var(--topbar-h));
+}
+.custom-titlebar [data-slot="sheet-content"] {
+  top: var(--topbar-h);
+  height: auto;
+}
+
 @custom-variant dark (&:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *));
 
 /* Dark theme (default) */

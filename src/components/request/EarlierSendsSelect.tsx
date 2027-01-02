@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,7 @@ const idOf = (item: EarlierSend) => (item.kind === "send" ? item.entry.id : item
 export function EarlierSendsSelect({ items, currentId, envName, history, hasMore, onShowMore, onOpen }: Props) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const command = useRef<HTMLDivElement>(null);
   const now = new Date();
 
   if (items.length === 0) return null;
@@ -81,9 +82,14 @@ export function EarlierSendsSelect({ items, currentId, envName, history, hasMore
       <PopoverContent
         align="end"
         sideOffset={4}
+        // There is no search field: the list itself takes the keyboard.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          command.current?.focus();
+        }}
         className="w-[min(320px,calc(100vw-24px))] max-h-[340px] p-0 overflow-hidden"
       >
-        <Command shouldFilter={false}>
+        <Command ref={command} shouldFilter={false}>
           <CommandList id={`${id}-list`} className="max-h-[320px]" aria-label="Earlier sends of this request">
             <CommandGroup heading="Sends of this request">
               {items.map((item, i) => (

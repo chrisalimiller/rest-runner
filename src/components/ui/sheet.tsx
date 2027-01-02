@@ -2,9 +2,16 @@ import type * as React from "react";
 import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DialogTitleBar } from "../shell/WindowControls";
+import { OpenerContext, useDialogContent, useDialogRoot } from "./dialog";
 
 function Sheet(props: React.ComponentProps<typeof SheetPrimitive.Root>) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />;
+  const { opener, open } = useDialogRoot(props.open);
+  return (
+    <OpenerContext.Provider value={opener}>
+      <SheetPrimitive.Root data-slot="sheet" {...props} open={open} />
+    </OpenerContext.Provider>
+  );
 }
 
 function SheetTrigger(props: React.ComponentProps<typeof SheetPrimitive.Trigger>) {
@@ -53,22 +60,28 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  onEscapeKeyDown,
+  onInteractOutside,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: SheetSide;
   showCloseButton?: boolean;
 }) {
+  const content = useDialogContent({ onEscapeKeyDown, onInteractOutside, onCloseAutoFocus });
   return (
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Content
         data-slot="sheet-content"
+        aria-modal="true"
         className={cn(
           "fixed z-[1200] flex flex-col gap-4 bg-popover text-popover-foreground shadow-[0_16px_40px_-8px_rgba(1,4,9,0.72),inset_0_1px_0_0_rgba(255,255,255,0.045)] outline-none",
           sheetSideClasses[side],
           className,
         )}
         {...props}
+        {...content}
       >
         {children}
         {showCloseButton && (
@@ -81,6 +94,7 @@ function SheetContent({
           </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Content>
+      <DialogTitleBar />
     </SheetPortal>
   );
 }

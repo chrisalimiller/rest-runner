@@ -1,10 +1,82 @@
-import type * as React from "react";
+import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { usePageActive } from "../pageActive";
+import { keepFocus } from "../shell/focusHome";
+import { DialogTitleBar } from "../shell/WindowControls";
+import { useFocusTrap } from "../useFocusTrap";
+
+/** Where focus was when the dialog opened. */
+const OpenerContext = React.createContext<React.RefObject<HTMLElement | null> | null>(null);
+
+/**
+ * Root state shared by dialogs and sheets. A hidden page stays mounted but its dialog is portaled to the body,
+ * so the dialog is closed (not dismissed) while its page is hidden.
+ */
+function useDialogRoot(open: boolean | undefined) {
+  const pageActive = usePageActive();
+  const opener = React.useRef<HTMLElement | null>(null);
+  const wasOpen = React.useRef(false);
+  // Taken while rendering: focus moves into the dialog during the commit, before any effect runs.
+  if (open && !wasOpen.current && typeof document !== "undefined") opener.current = document.activeElement as HTMLElement | null;
+  wasOpen.current = !!open;
+  return { opener, open: open === undefined ? undefined : open && pageActive };
+}
+
+type ContentProps = React.ComponentProps<typeof DialogPrimitive.Content>;
+
+/**
+ * Content behaviour shared by dialogs and sheets: Tab reaches the notices, using them or the window buttons
+ * does not dismiss, and focus returns to the opener although no `DialogTrigger` is used.
+ */
+function useDialogContent({
+  onEscapeKeyDown,
+  onInteractOutside,
+  onCloseAutoFocus,
+}: Pick<ContentProps, "onEscapeKeyDown" | "onInteractOutside" | "onCloseAutoFocus">) {
+  const opener = React.useContext(OpenerContext);
+  const pageActive = usePageActive();
+  const pageActiveRef = React.useRef(pageActive);
+  pageActiveRef.current = pageActive;
+  const [node, setNode] = React.useState<HTMLDivElement | null>(null);
+  // Captured before Radix's own Tab loop, which knows nothing of the notices.
+  useFocusTrap(React.useMemo(() => ({ current: node }), [node]), true, true);
+  return {
+    ref: setNode,
+    onEscapeKeyDown: (e: KeyboardEvent) => {
+      onEscapeKeyDown?.(e);
+      // Escape in a notice only goes back to the dialog (Toast.tsx).
+      if (e.target instanceof Element && e.target.closest(".toast-region")) e.preventDefault();
+    },
+    onInteractOutside: (e: Parameters<NonNullable<ContentProps["onInteractOutside"]>>[0]) => {
+      onInteractOutside?.(e);
+      const target = e.detail.originalEvent.target;
+      if (target instanceof Element && target.closest(".toast-region, .dialog-titlebar")) e.preventDefault();
+    },
+    onCloseAutoFocus: (e: Event) => {
+      onCloseAutoFocus?.(e);
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      // Switching pages hides the dialog without closing it: leave focus on the page being shown.
+      if (!pageActiveRef.current) return;
+      // Whatever closed the dialog may have put focus somewhere on purpose.
+      const focused = document.activeElement;
+      if (focused && focused !== document.body && focused.isConnected) return;
+      const back = opener?.current;
+      if (back && back !== document.body && back.isConnected && back.getClientRects().length > 0 && !back.closest("[inert]")) back.focus();
+      else keepFocus();
+    },
+  };
+}
 
 function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+  const { opener, open } = useDialogRoot(props.open);
+  return (
+    <OpenerContext.Provider value={opener}>
+      <DialogPrimitive.Root data-slot="dialog" {...props} open={open} />
+    </OpenerContext.Provider>
+  );
 }
 
 function DialogTrigger(props: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
@@ -39,10 +111,14 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onEscapeKeyDown,
+  onInteractOutside,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
 }) {
+  const content = useDialogContent({ onEscapeKeyDown, onInteractOutside, onCloseAutoFocus });
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -54,6 +130,7 @@ function DialogContent({
           className,
         )}
         {...props}
+        {...content}
       >
         {children}
         {showCloseButton && (
@@ -66,6 +143,7 @@ function DialogContent({
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>
+      <DialogTitleBar />
     </DialogPortal>
   );
 }
@@ -127,4 +205,7 @@ export {
   DialogPortal,
   DialogTitle,
   DialogTrigger,
+  OpenerContext,
+  useDialogContent,
+  useDialogRoot,
 };

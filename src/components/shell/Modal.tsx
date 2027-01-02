@@ -15,9 +15,6 @@ interface Props {
   sheet?: boolean;
 }
 
-const isDialogKeepOpenTarget = (target: EventTarget | null) =>
-  target instanceof Element && !!target.closest(".toast-region, .dialog-titlebar");
-
 /**
  * A modal dialog backed by shadcn Dialog / Sheet: a click on the backdrop and Escape close it
  * (ignoring the second click of a double click that opened it), focus stays inside and returns on close.
@@ -51,10 +48,7 @@ export function Modal({ label, onClose, onChange, children, className = "", shee
           aria-label={label}
           onChange={onChange}
           onPointerDownOutside={(e) => {
-            if (e.detail.originalEvent.detail >= 2 || isDialogKeepOpenTarget(e.detail.originalEvent.target)) e.preventDefault();
-          }}
-          onInteractOutside={(e) => {
-            if (isDialogKeepOpenTarget(e.detail.originalEvent.target)) e.preventDefault();
+            if (e.detail.originalEvent.detail >= 2) e.preventDefault();
           }}
           className={cn(
             "sheet gap-0 border-l border-border bg-popover p-0 text-popover-foreground shadow-[0_16px_40px_-8px_rgba(1,4,9,0.72),inset_0_1px_0_0_rgba(255,255,255,0.045)]",
@@ -64,7 +58,6 @@ export function Modal({ label, onClose, onChange, children, className = "", shee
           <SheetTitle className="sr-only">{label}</SheetTitle>
           <SheetDescription className="sr-only">{label}</SheetDescription>
           {children}
-          <DialogTitleBar />
         </SheetContent>
       </Sheet>
     );
@@ -77,10 +70,7 @@ export function Modal({ label, onClose, onChange, children, className = "", shee
         aria-label={label}
         onChange={onChange}
         onPointerDownOutside={(e) => {
-          if (e.detail.originalEvent.detail >= 2 || isDialogKeepOpenTarget(e.detail.originalEvent.target)) e.preventDefault();
-        }}
-        onInteractOutside={(e) => {
-          if (isDialogKeepOpenTarget(e.detail.originalEvent.target)) e.preventDefault();
+          if (e.detail.originalEvent.detail >= 2) e.preventDefault();
         }}
         className={cn(
           "modal gap-0 border border-border/90 bg-popover p-0 text-popover-foreground shadow-[0_16px_40px_-8px_rgba(1,4,9,0.72),0_4px_14px_-4px_rgba(1,4,9,0.48),inset_0_1px_0_0_rgba(255,255,255,0.05)]",
@@ -91,7 +81,6 @@ export function Modal({ label, onClose, onChange, children, className = "", shee
         <DialogDescription className="sr-only">{label}</DialogDescription>
         {children}
       </DialogContent>
-      <DialogTitleBar />
     </Dialog>
   );
 }

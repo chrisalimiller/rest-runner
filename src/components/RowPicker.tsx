@@ -165,7 +165,7 @@ export const RowPicker = memo(function RowPicker({ csv, selected, onChange, stat
       </div>
 
       <div className="row-picker-scroll overflow-auto rounded-md border border-border" style={{ maxHeight: VIEWPORT_H }} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
-        <Table className="results row-picker-table" style={{ minWidth: 84 + csv.headers.length * 150 + (hasHistory ? 110 : 0) }}>
+        <Table className="results row-picker-table [&_td]:py-0" style={{ minWidth: 84 + csv.headers.length * 150 + (hasHistory ? 110 : 0) }}>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="rp-check w-9">

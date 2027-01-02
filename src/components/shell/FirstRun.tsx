@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import sample from "../../assets/sample-workspace.json";
 import { APP_NAME } from "../../lib/identity";
-import { DialogTitleBar } from "./WindowControls";
 import "../revealsMotion.css";
 import { setActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { importWorkspace } from "../../lib/workspace";
@@ -131,7 +130,6 @@ export function FirstRun({ onDone }: Props) {
             }}
           />
         </div>
-        <DialogTitleBar />
       </DialogContent>
     </Dialog>
   );

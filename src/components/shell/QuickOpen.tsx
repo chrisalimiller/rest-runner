@@ -249,7 +249,6 @@ export function QuickOpen({ onClose, onPick, onClearHistory, commands, ctx }: Pr
         </DialogDescription>
         {paletteBody}
       </DialogContent>
-      <DialogTitleBar />
     </Dialog>
   );
 }

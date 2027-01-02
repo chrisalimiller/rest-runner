@@ -273,7 +273,7 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
       const key = e.key.toLowerCase();
       if (key !== "z" && key !== "y") return;
       const t = e.target as HTMLElement | null;
-      if (t && (t.closest("input, textarea, select, [contenteditable=true], .cm-editor") || document.querySelector(".modal-backdrop, .sheet-backdrop"))) return;
+      if (t && (t.closest("input, textarea, select, [contenteditable=true], .cm-editor") || document.querySelector('[aria-modal="true"]'))) return;
       e.preventDefault();
       step(key === "y" || e.shiftKey ? "redo" : "undo");
     };

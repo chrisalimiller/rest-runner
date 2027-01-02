@@ -205,6 +205,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   useClearOfFooters(region, items.length > 0);
   const cameFrom = useRef<HTMLElement | null>(null);
 
+  // A Radix dialog pulls focus back from anything outside it, and closes when focus lands there. The notices
+  // belong to the dialog on top, so their focus events stop short of the document, where Radix listens.
+  useEffect(() => {
+    const keep = (e: FocusEvent) => {
+      const el = region.current;
+      if (el && (el.contains(e.target as Node) || el.contains(e.relatedTarget as Node | null))) e.stopPropagation();
+    };
+    document.body.addEventListener("focusin", keep);
+    document.body.addEventListener("focusout", keep);
+    return () => {
+      document.body.removeEventListener("focusin", keep);
+      document.body.removeEventListener("focusout", keep);
+    };
+  }, []);
+
   useEffect(() => {
     const onVis = () => setHidden(document.visibilityState === "hidden");
     document.addEventListener("visibilitychange", onVis);
