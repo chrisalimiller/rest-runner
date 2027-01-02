@@ -428,3 +428,32 @@ describe("a certificate field with a value of another type", () => {
     expect(loadCertificates()[0].enabled).toBe(false);
   });
 });
+
+describe("the scrub while a run is being written", () => {
+  const marker = "fixture-cross-row-redaction-532";
+  const saved = "fixture-saved-secret-771";
+
+  async function running(rows: readonly SendOutcome[]) {
+    const record = csvRecord(csv("active-scrub", rows));
+    const counts = { unit: "rows" as const, passed: 0, failed: 0, planned: rows.length };
+    const writer = new RunWriter(record.head, counts, { listings: csvListings });
+    for (const item of record.items) writer.add(item, counts);
+    await writer.finish(record.head, { at: "running" });
+  }
+
+  it("leaves nothing readable that was masked before it ran", async () => {
+    await desktop({ env: { a: saved } });
+    await running([outcome("fixture-other-284", `Echo ${marker} ${btoa(marker)} ${saved}`), outcome(marker, `left\0${marker}\0right`)]);
+    const masks = (text: string) => text.split(SECRET_MASK).length - 1;
+    const before = await dump();
+    expect(before).not.toContain(marker);
+    expect(before).not.toContain(saved);
+    setSecrets("env", { unrelated: "fixture-unrelated-331" });
+    expect(await scrubRuns()).toBe(1);
+    const after = await dump();
+    expect(after).not.toContain(marker);
+    expect(after).not.toContain(btoa(marker));
+    expect(after).not.toContain(saved);
+    expect(masks(after)).toBeGreaterThanOrEqual(masks(before));
+  });
+});
