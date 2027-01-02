@@ -1089,10 +1089,14 @@ const piecesBefore = (id: string, version: number) => IDBKeyRange.bound([id, 0],
 /** Masks the pieces of a run again, one in each transaction: those with an older mask, `every` one except the head, or every one except the head that holds one of the given credentials. */
 async function maskRun(db: IDBDatabase, id: string, version: number, needles: Needles, which: "older" | "every" | readonly string[] = "older"): Promise<void> {
   const every = which !== "older";
+  // What was written for a running run can be masked from its original only with the credentials the run sent, or one of
+  // them would show again. Both are held together, and without them the stored text, with its masks, is what is masked.
+  const live = sentBy.get(id);
+  if (live) needles = { ...needles, sent: live.finder, keyNames: live.keyNames };
   const looked = new SecretFinder();
   if (Array.isArray(which)) looked.add(which);
   const holds = Array.isArray(which) ? (json: string) => looked.find(json).length > 0 : () => true;
-  const originals = sentBy.get(id)?.originals;
+  const originals = live?.originals;
   const pieces = db.transaction(PIECES).objectStore(PIECES);
   const keys = await result(every ? pieces.getAllKeys(IDBKeyRange.bound([id, 1], [id, []])) : pieces.index(BY_MASK).getAllKeys(piecesBefore(id, version)));
   if (every && !keys.length) return;
