@@ -8,10 +8,13 @@ const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255,
 const l32 = (n: number) => u32(n).reverse();
 const note = Buffer.from(HIDDEN);
 
+// A quarter turn, as a phone notes it: little-endian EXIF with the orientation tag and nothing else.
+const TURNED = Buffer.from([0xff, 0xe1, 0, 34, ...Buffer.from("Exif\0\0II*\0"), ...l32(8), 1, 0, 0x12, 1, 3, 0, ...l32(1), 6, 0, 0, 0, ...l32(0)]);
+
 /** The picture with a comment put where each format allows one. */
 const WITH_COMMENT: Record<string, (file: Buffer) => Buffer> = {
   png: (f) => Buffer.concat([f.subarray(0, 33), Buffer.from([...u32(note.length), ...Buffer.from("tEXt"), ...note, 0, 0, 0, 0]), f.subarray(33)]),
-  jpeg: (f) => Buffer.concat([f.subarray(0, 2), Buffer.from([0xff, 0xfe, 0, note.length + 2]), note, f.subarray(2)]),
+  jpeg: (f) => Buffer.concat([f.subarray(0, 2), TURNED, Buffer.from([0xff, 0xfe, 0, note.length + 2]), note, f.subarray(2)]),
   gif: (f) => Buffer.concat([f.subarray(0, 19), Buffer.from([0x21, 0xfe, note.length]), note, Buffer.from([0]), f.subarray(19)]),
   webp: (f) => {
     const chunk = Buffer.concat([Buffer.from("EXIF"), Buffer.from(l32(note.length)), note, Buffer.alloc(note.length & 1)]);
@@ -62,6 +65,7 @@ for (const [kind, withComment] of Object.entries(WITH_COMMENT)) {
       await image.decode();
       return image.naturalWidth;
     }, data!);
-    expect(width).toBe(kind === "gif" ? 1 : 12);
+    // The JPEG is 12 wide and 8 high as coded, and stands on its side.
+    expect(width).toBe(kind === "gif" ? 1 : kind === "jpeg" ? 8 : 12);
   });
 }
