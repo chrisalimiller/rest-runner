@@ -269,6 +269,23 @@ describe("a credential learned after a part of it was masked", () => {
     expect(JSON.stringify((await readRun("c"))!.items)).toContain(`first ${SECRET_MASK} then ${SECRET_MASK}`);
   });
 
+  it("keeps ordinary text beside a mask when a secret ends the same way, through save, reload and the upgrade cleanup", async () => {
+    await desktop({ env: { other: "other-secret-invoice.pdf" } });
+    const text = `Reference ${SECRET_MASK}invoice.pdf. Done.`;
+    const body = async () => ((await readRun("c"))!.items[0] as { outcome: SendOutcome & { ok: true } }).outcome.response.body;
+    await saveRun(csv("c", [outcome("shorter-one-1234", text)]));
+    expect(await body()).toBe(text);
+    // As after an upgrade: no note of the masking rules, so all that was saved is masked again.
+    const db = await result(indexedDB.open(RUNS_DB));
+    const tx = db.transaction(META, "readwrite");
+    tx.objectStore(META).delete("mask-rules");
+    await new Promise((resolve) => (tx.oncomplete = resolve));
+    db.close();
+    await closeRunsForTests();
+    expect(await scrubRuns()).toBe(1);
+    expect(await body()).toBe(text);
+  });
+
   it("is found in UTF-16 read as text", async () => {
     await desktop();
     await saveRun(csv("c", [outcome(SECRET, [...SECRET].join("\0"))]));
