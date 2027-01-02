@@ -6,6 +6,7 @@ import { certificatesForExport, importCertificates } from "./certificatesFile";
 import { newRequest } from "./defaults";
 import { result } from "./idb";
 import { forgetSecretsForTests, redactRunForStorage, SecretFinder, withEncodedForms } from "./redactStorage";
+import { rebuildImage } from "./imageClean";
 import { bytesUnlessText, lossyText } from "./responseBody";
 import { buildRun } from "./run";
 import { csvListings, saveRun } from "./runStore";
@@ -224,6 +225,53 @@ describe("image bytes", () => {
     } finally {
       full.mockRestore();
     }
+  });
+});
+
+/** An EXIF segment as a camera writes one: the orientation among other tags, here a comment, a GPS block and a thumbnail. */
+function exif(order: "II" | "MM", orientation: number, type = 3, count = 1): Buffer {
+  const le = order === "II";
+  const u16 = (n: number) => { const b = Buffer.alloc(2); b[le ? "writeUInt16LE" : "writeUInt16BE"](n); return b; };
+  const word = le ? l32 : u32;
+  const entry = (tag: number, kind: number, n: number, value: Buffer) => bytes(u16(tag), u16(kind), word(n), value, Buffer.alloc(4 - value.length));
+  const note = Buffer.from("made-up camera note 7731\0");
+  const extra = 8 + 2 + 3 * 12 + 4;
+  return segment(0xe1, bytes("Exif\0\0", order, u16(42), word(8), u16(3),
+    entry(0x010e, 2, note.length, word(extra)), entry(0x0112, type, count, u16(orientation)), entry(0x8825, 4, 1, word(extra + note.length)), word(0),
+    note, "made-up GPS 51.5N", [0xff, 0xd8], "made-up thumbnail", [0xff, 0xd9]));
+}
+/** All that is left of it: one tag. */
+const turned = (orientation: number) => segment(0xe1, bytes("Exif\0\0MM", [0, 42], u32(8), [0, 1], [1, 0x12, 0, 3], u32(1), [0, orientation, 0, 0], u32(0)));
+
+describe("the rotation of a rebuilt JPEG", () => {
+  const rebuilt = (file: Buffer) => Buffer.from(rebuildImage(new Uint8Array(file))!);
+
+  it.each(["II", "MM"] as const)("is kept from %s EXIF, and nothing else of it", (order) => {
+    for (let orientation = 1; orientation <= 8; orientation++) {
+      const once = rebuilt(jpeg([exif(order, orientation)]));
+      expect(once).toEqual(jpeg([turned(orientation)]));
+      expect(rebuilt(once)).toEqual(once);
+    }
+  });
+
+  it("is taken from the first segment that has one", () => {
+    expect(rebuilt(jpeg([segment(0xe1, Buffer.from("http://ns.adobe.com/xap/1.0/\0x")), exif("MM", 6), exif("II", 3)]))).toEqual(jpeg([turned(6)]));
+  });
+
+  const whole = exif("MM", 6).subarray(4);
+  const altered = (at: number, value: number) => { const b = Buffer.from(whole); b[at] = value; return segment(0xe1, b); };
+  it.each([
+    ["the value 0", exif("MM", 0)],
+    ["the value 9", exif("II", 9)],
+    ["a value of another type", exif("MM", 6, 4)],
+    ["more than one value", exif("MM", 6, 3, 2)],
+    ["an unknown byte order", altered(6, 0x58)],
+    ["a wrong TIFF mark", altered(9, 43)],
+    ["a directory outside the segment", altered(10, 0xff)],
+    ["more entries than there are", segment(0xe1, whole.subarray(0, 20))],
+    ["a segment cut short", segment(0xe1, whole.subarray(0, 10))],
+  ])("is not kept from EXIF with %s", (_name, extra) => {
+    expect(rebuilt(jpeg([extra]))).toEqual(jpeg([]));
   });
 });
 
