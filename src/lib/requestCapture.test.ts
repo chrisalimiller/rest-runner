@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_BATCH_OPTIONS, runBatch, buildRerunInput, type BatchItemResult } from "./batch";
-import { compileCaptureRules, type CaptureRule } from "./capture";
+import type { CaptureRule } from "./capture";
 import { newRequest } from "./defaults";
 import { toCsvReport, toHtmlReport } from "./report";
 import { buildRun, MAX_SAVED_BODY, summaryOf, type Run } from "./run";
@@ -68,12 +68,13 @@ describe("Requests capture in buildRun", () => {
     expect(rerun.entries[0].captures).toEqual([{ status: "ok", value: 2 }]);
   });
 
-  it("sends nothing extra", async () => {
+  it("captures both rows from their responses without sending anything extra", async () => {
     const send = vi.fn(async () => ok('{"s":1}'));
     const results: BatchItemResult[] = [];
     await runBatch({ ...newRequest(), url: "https://a.test/{{id}}" }, [{ id: "1" }, { id: "2" }], DEFAULT_BATCH_OPTIONS, send, (r) => results.push(r), new AbortController().signal);
-    build(results, [rule("s", "S", "$.s")]);
+    const run = build(results, [rule("s", "S", "$.s")]);
     expect(send).toHaveBeenCalledTimes(2);
+    expect(run.entries.map((e) => e.captures)).toEqual([[{ status: "ok", value: 1 }], [{ status: "ok", value: 1 }]]);
   });
 });
 
@@ -122,7 +123,12 @@ describe("Requests capture reports", () => {
     expect(toHtmlReport(r, { secrets: [secret] })).not.toContain(secret);
   });
 
-  it("compiles the same columns the run snapshot holds", () => {
-    expect(build([item(0, ok("{}"))], rules).capture?.columns).toEqual(compileCaptureRules(rules).map((c) => c.column));
+  it("stores the expected capture columns in the run snapshot", () => {
+    expect(build([item(0, ok("{}"))], rules).capture?.columns).toEqual([
+      { ruleId: "n", label: "N", path: "$.n" },
+      { ruleId: "e", label: "E", path: "$.e" },
+      { ruleId: "s", label: "S", path: "$.s" },
+      { ruleId: "m", label: "M", path: "$.m" },
+    ]);
   });
 });

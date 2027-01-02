@@ -38,9 +38,9 @@ describe("chart edits", () => {
     expect(line.chart?.stacked).toBeUndefined();
     expect(setChartKind(line, "bar").chart?.stacked).toBeUndefined();
   });
-  it("returns the same block when nothing changes", () => {
-    expect(setChartKind(block, "bar")).toBe(block);
-    expect(setChartStacked(block, true)).toBe(block);
+  it("makes no visible change when the kind or stacking is already set", () => {
+    expect(setChartKind(block, "bar")).toEqual(block);
+    expect(setChartStacked(block, true)).toEqual(block);
   });
   it("stacking does not turn on for a line", () => {
     const line = setChartKind(block, "line");

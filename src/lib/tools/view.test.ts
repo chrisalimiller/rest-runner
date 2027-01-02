@@ -67,9 +67,26 @@ describe("formatFieldValue", () => {
     expect(formatFieldValue({ a: 1 }, "text")).toBe('{"a":1}');
   });
   it("formats numbers and money with grouping", () => {
-    expect(formatFieldValue(1234.5, "number")).toBe((1234.5).toLocaleString(undefined, { maximumFractionDigits: 6 }));
-    expect(formatFieldValue("1234.5", "money")).toBe((1234.5).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    expect(formatFieldValue(3, "money")).toMatch(/3[.,]00$/);
+    const nf = new Intl.NumberFormat();
+    const parts = nf.formatToParts(1234567.5);
+    const group = parts.find((p) => p.type === "group")?.value ?? "";
+    const decimal = parts.find((p) => p.type === "decimal")?.value ?? ".";
+    const digitMap = new Map(Array.from({ length: 10 }, (_, d) => [nf.format(d), String(d)]));
+    const readNumber = (s: string) => {
+      const mapped = Array.from(s, (ch) => digitMap.get(ch) ?? ch).join("");
+      const [intPart, fracPart, ...rest] = mapped.split(decimal);
+      if (rest.length > 0) return null;
+      return {
+        grouped: group !== "" && intPart.includes(group),
+        int: group === "" ? intPart : intPart.replaceAll(group, ""),
+        frac: fracPart,
+      };
+    };
+    expect(readNumber(formatFieldValue(1234567.5, "number"))).toEqual({ grouped: true, int: "1234567", frac: "5" });
+    expect(readNumber(formatFieldValue("1234567.5", "money"))).toEqual({ grouped: true, int: "1234567", frac: "50" });
+    expect(readNumber(formatFieldValue(1.2345678, "number"))).toEqual({ grouped: false, int: "1", frac: "234568" });
+    expect(readNumber(formatFieldValue(2.346, "money"))).toEqual({ grouped: false, int: "2", frac: "35" });
+    expect(readNumber(formatFieldValue(3, "money"))).toEqual({ grouped: false, int: "3", frac: "00" });
   });
   it("leaves a non-number as it is", () => {
     expect(formatFieldValue("n/a", "number")).toBe("n/a");
@@ -445,14 +462,15 @@ describe("colour rules and links in block content", () => {
 });
 
 describe("rowHasDetail", () => {
-  it("is true exactly when rowDetail has something to show", () => {
-    const items: unknown[] = [undefined, null, 0, "", false, "x", 7, [], [1, 2], {}, { name: "a" }, { name: "a", amt: 2 }, { $: 1 }, { name: "a", tags: [] }, { name: "a", lines: [{ sku: "s" }] }, { name: "a", nested: { deep: 1 } }];
-    const columnSets = [[], ["$.name"], ["name", "$.amt"], ["$.lines[0].sku"], ["$"]];
-    for (const cols of columnSets) {
-      for (const item of items) {
-        const d = rowDetail(item, cols);
-        expect(rowHasDetail(item, cols), JSON.stringify({ item, cols })).toBe(d.pairs.length + d.tables.length > 0);
-      }
-    }
+  const items: unknown[] = [undefined, null, 0, "", false, "x", 7, [], [1, 2], {}, { name: "a" }, { name: "a", amt: 2 }, { $: 1 }, { name: "a", tags: [] }, { name: "a", lines: [{ sku: "s" }] }, { name: "a", nested: { deep: 1 } }];
+  // For each set of columns, the positions in `items` that leave nothing to show.
+  it.each([
+    [[], [0, 9]],
+    [["$.name"], [0, 9, 10]],
+    [["name", "$.amt"], [0, 9, 10, 11]],
+    [["$.lines[0].sku"], [0, 9]],
+    [["$"], [0, 9]],
+  ])("with columns %j says which items have something to show", (columns, without) => {
+    expect(items.flatMap((item, i) => (rowHasDetail(item, columns) ? [] : [i]))).toEqual(without);
   });
 });
